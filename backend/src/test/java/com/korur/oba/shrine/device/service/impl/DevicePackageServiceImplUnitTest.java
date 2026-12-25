@@ -18,6 +18,7 @@ import com.dd.plist.PropertyListParser;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.device.dto.DevicePackageDefinition;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 import com.korur.oba.shrine.device.dto.request.DevicePackageUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DeviceCommand;
@@ -44,6 +46,7 @@ import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DeviceCommandService;
 import com.korur.oba.shrine.device.validator.DevicePackageValidator;
+import com.korur.oba.shrine.device.validator.DeviceValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,6 +58,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -70,7 +74,7 @@ import static org.mockito.Mockito.when;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Device packages")
@@ -96,6 +100,9 @@ class DevicePackageServiceImplUnitTest {
     private DevicePackageValidator devicePackageValidator;
 
     @Mock
+    private DeviceValidator deviceValidator;
+
+    @Mock
     private AuditService auditService;
 
     @Mock
@@ -109,8 +116,8 @@ class DevicePackageServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new DevicePackageServiceImpl(devicePackageRepository, devicePackageInstallRepository,
-                deviceCommandService, devicePackageValidator, new DevicePackageHelper(), new DevicePackageMapper(),
-                auditService, auditLogMapper, loggingService);
+                deviceCommandService, devicePackageValidator, deviceValidator, new DevicePackageHelper(),
+                new DevicePackageMapper(), auditService, auditLogMapper, loggingService);
     }
 
     private static DevicePackageDefinition aNewFile() {
@@ -371,6 +378,55 @@ class DevicePackageServiceImplUnitTest {
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.STA_DEVICE_NOT_ENROLLED.getCode());
             verify(devicePackageInstallRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Installing a required app on a Mac that misses it")
+    class InstallMissingRequiredApp {
+
+        private static final Instant ONE_DAY_AGO = Instant.parse("2026-12-21T10:00:00Z");
+
+        @Test
+        @DisplayName("A Mac that misses the app is locked, checked and then queued")
+        void macMissingTheApp_isLockedCheckedAndQueued() {
+            // Arrange: under the lock the Mac still misses the app.
+            DevicePackage stored = aStoredPackage();
+            when(devicePackageInstallRepository.findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, stored.getId(),
+                    ONE_DAY_AGO, 3600L)).thenReturn(Optional.of(mock(DevicePackageTargetProjection.class)));
+            when(devicePackageValidator.ensurePackageExists(ORGANIZATION_ID, stored.getId())).thenReturn(stored);
+            DeviceCommand queuedCommand = DeviceCommand.builder().build();
+            queuedCommand.setId(UUID.randomUUID());
+            when(deviceCommandService.enqueue(eq(ORGANIZATION_ID), eq(DEVICE_ID),
+                    eq(DeviceCommandRequestType.INSTALL_ENTERPRISE_APPLICATION), anyString()))
+                    .thenReturn(queuedCommand);
+
+            // Act: the rollout asks for the Mac.
+            boolean queued = service.installMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, stored.getId(), ONE_DAY_AGO);
+
+            // Assert: the lock comes before the check and the command after it.
+            assertThat(queued).isTrue();
+            InOrder order = inOrder(deviceValidator, devicePackageInstallRepository, deviceCommandService);
+            order.verify(deviceValidator).ensureDeviceExistsForUpdate(ORGANIZATION_ID, DEVICE_ID);
+            order.verify(devicePackageInstallRepository).findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID,
+                    stored.getId(), ONE_DAY_AGO, 3600L);
+            order.verify(deviceCommandService).enqueue(any(), any(), any(), anyString());
+        }
+
+        @Test
+        @DisplayName("A Mac that no longer misses the app is sent nothing")
+        void macWithTheApp_isSentNothing() {
+            // Arrange: another run queued the file since the Mac was listed.
+            UUID packageId = UUID.randomUUID();
+            when(devicePackageInstallRepository.findMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, packageId,
+                    ONE_DAY_AGO, 3600L)).thenReturn(Optional.empty());
+
+            // Act: the rollout asks for the Mac.
+            boolean queued = service.installMissingRequiredApp(ORGANIZATION_ID, DEVICE_ID, packageId, ONE_DAY_AGO);
+
+            // Assert: nothing is queued.
+            assertThat(queued).isFalse();
+            verifyNoInteractions(deviceCommandService);
         }
     }
 
