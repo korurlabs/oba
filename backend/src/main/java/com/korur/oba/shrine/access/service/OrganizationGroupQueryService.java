@@ -5,6 +5,7 @@ package com.korur.oba.shrine.access.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -66,6 +67,21 @@ public interface OrganizationGroupQueryService {
      * @return the group id, or empty when the organization has no live Everyone group
      */
     Optional<UUID> findEveryoneGroupId(UUID organizationId);
+
+    /**
+     * Finds which of the given groups are live groups of the organization, for another app that hands
+     * something to groups, such as a chat space, and refuses a group that is missing, deleted or of
+     * another organization before it does.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     * @param organizationId the organization identifier
+     * @param groupIds       the group identifiers
+     * @return the ids of the live groups of the organization among them, in no particular order
+     */
+    List<UUID> findLiveGroupIds(UUID organizationId, Collection<UUID> groupIds);
 
     /**
      * Lists the users whom a grant to a group reaches. The Everyone group has no member rows, so it reaches
