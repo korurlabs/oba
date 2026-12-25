@@ -48,33 +48,48 @@ function Pane() {
 }
 
 const button = (name: string) => [...document.querySelectorAll("button")].find((element) => element.textContent === name);
-const focused = () => document.activeElement?.textContent;
+/** The element is compared, not its text: the body can hold the same text. */
+const hasFocus = (name: string) => !!button(name) && document.activeElement === button(name);
+const sheetHasFocus = () => !!document.querySelector("[role=dialog]")?.contains(document.activeElement);
 const press = (name: string) =>
   act(async () => {
     button(name)?.focus();
     button(name)?.click();
-    // The sheet hands the focus over once it is gone.
-    await new Promise((resolve) => setTimeout(resolve, 10));
   });
+
+/**
+ * The sheet gives the focus back in a timer of its own, which starts only once
+ * the sheet is gone. So this waits for the focus and not for a fixed time,
+ * which a busy machine can use up before that timer runs.
+ */
+async function until(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 3000;
+  while (!condition() && Date.now() < deadline) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+  }
+}
 
 async function openThread(): Promise<void> {
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(<Pane />));
   await press("Open thread");
-  expect(document.querySelector("[role=dialog]")?.contains(document.activeElement)).toBe(true);
+  await until(sheetHasFocus);
+  expect(sheetHasFocus()).toBe(true);
 }
 
 describe("useSheetFocusReturn", () => {
   test("gives the focus back to what opened the sheet", async () => {
     await openThread();
     await press("Close thread");
-    expect(focused()).toBe("Open thread");
+    await until(() => hasFocus("Open thread"));
+    expect(hasFocus("Open thread")).toBe(true);
   });
 
   test("gives it to the header when what opened the sheet is gone", async () => {
     await openThread();
     await press("Remove the card");
     await press("Close thread");
-    expect(focused()).toBe("Show threads");
+    await until(() => hasFocus("Show threads"));
+    expect(hasFocus("Show threads")).toBe(true);
   });
 });

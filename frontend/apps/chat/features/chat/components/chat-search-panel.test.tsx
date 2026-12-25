@@ -111,6 +111,19 @@ const key = (name: string) =>
     field()?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
   });
 
+describe("the state of a search", () => {
+  test("is told by one status that stays, from the hint to the results", async () => {
+    initialText = "r";
+    await render();
+    const region = panel()?.querySelector('[role="status"]');
+    expect(region?.textContent).toBe("Type at least 2 characters to search the channel and its threads.");
+    initialText = "release";
+    await render();
+    expect(region?.textContent).toBe("1 message shown");
+    expect(region?.isConnected).toBe(true);
+  });
+});
+
 describe("ChatSearchField", () => {
   test("Enter and ArrowDown go to the first result", async () => {
     await render();
