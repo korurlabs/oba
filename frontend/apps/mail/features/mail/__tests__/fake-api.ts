@@ -45,6 +45,9 @@ export function allowRequests(): void {
   failures.clear();
 }
 
+/** What stores something new answers 201, as the API does; everything else 200. */
+const STORES = ["post /mail/drafts", "post /mail/attachments"];
+
 function findFailure(line: string) {
   return [...failures].find(([start]) => line.startsWith(start))?.[1];
 }
@@ -88,7 +91,7 @@ const adapter: AxiosAdapter = async (config) => {
   if (data instanceof Blob) return { status: 200, statusText: "", headers: {}, config, data };
   if (!(data instanceof Refusal)) {
     return {
-      status: 200,
+      status: STORES.includes(line) ? 201 : 200,
       statusText: "",
       headers: {},
       config,

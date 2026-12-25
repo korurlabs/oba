@@ -395,9 +395,10 @@ export function useDownloadFile(mailId: string, { id, name }: MailFile) {
     onError: (error) => {
       // The refusal of a file comes as a file too, so only its status can be read.
       const status = isApiError(error) ? error.status : undefined;
-      if (status !== 404 && status !== 422) return onError(error);
+      const isTooLarge = status === 413 || status === 422;
+      if (status !== 404 && !isTooLarge) return onError(error);
       console.error("[mail] download failed:", error);
-      toast.error(t(status === 404 ? "gone" : "tooLargeToOpen", { name }));
+      toast.error(t(isTooLarge ? "tooLargeToOpen" : "gone", { name }));
     },
   });
 }
