@@ -45,7 +45,6 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
-import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -228,15 +227,14 @@ public class MailboxValidator {
      * Ensures an upload holds a file that is small enough to attach.
      *
      * @param file the file, or null when the request had none
-     * @throws ValidationException  VALIDATION without a file
+     * @throws ValidationException  VAL_FILE_MISSING without a file
      * @throws ApplicationException FILE_TOO_LARGE as 413 above the limit, as the other uploads of Oba answer
      */
     public void ensureUploadableFile(MultipartFile file) {
         // Without its part the request holds nothing to attach
         if (file == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FILE_MISSING);
-            throw new ValidationException(ExceptionValidationError.VALIDATION,
-                    Map.of(MailboxConstant.PART_FILE, MailboxConstant.FILE_REQUIRED_MESSAGE));
+            throw new ValidationException(ExceptionDomainMailError.VAL_FILE_MISSING);
         }
         // A request may be larger than its file, so the filter in front of it lets a little more through
         if (file.getSize() > MailboxConstant.FILE_MAX_BYTES) {
@@ -259,6 +257,25 @@ public class MailboxValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
             throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
         }
+    }
+
+    /**
+     * Ensures a reply leaves from an address the user still has. The user cannot choose it, so their personal one never
+     * takes its place without a word.
+     *
+     * @param sender   the mailbox with that address, or empty
+     * @param answered the mail that is answered
+     * @return the mailbox
+     * @throws ValidationException VAL_SENDER_NOT_ALLOWED when the user is no longer in it
+     */
+    public MailboxKey ensureSenderMailbox(Optional<MailboxKey> sender, FoundMail answered) {
+        // The user wrote it from info and is not in info any more
+        if (sender.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.REPLY_SENDER_GONE,
+                    answered);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED);
+        }
+        return sender.get();
     }
 
     /**
