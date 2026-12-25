@@ -28,11 +28,14 @@ export function MailHtml({ mail, html }: { mail: Mail; html: string }) {
     () => false
   );
   const pictures = useShowPictures();
-  const shown = pictures.data?.data?.html ?? html;
+  const withPictures = pictures.data?.data;
+  const shown = withPictures?.html ?? html;
   const hasHidden = mail.hasBlockedImages && !pictures.isSuccess;
-  // The API still hides a picture it will not show at all, such as one over plain http.
+  // The API still hides a picture it will not show at all, such as one over plain http, and
+  // gives no layout at all when the pictures make it too long or unsafe to show.
   const hasFailed =
-    pictures.isSuccess && (pictures.data?.data?.hasBlockedImages || REMOTE_PICTURE.test(shown));
+    pictures.isSuccess &&
+    (!withPictures?.html || withPictures.hasBlockedImages || REMOTE_PICTURE.test(shown));
   const [nonce] = useState(() => crypto.randomUUID());
   const srcDoc = useMemo(
     () => (isClient ? mailDocument(shown, resolvedTheme === "dark", nonce) : undefined),

@@ -67,6 +67,14 @@ describe("a mail with a layout", () => {
     expect(screen.text()).toContain("The pictures cannot be shown.");
   });
 
+  test("says so when the layout with its pictures is too long or unsafe to show", async () => {
+    withPictures.set("atlas-sla", null);
+    const screen = await open(HIDDEN);
+    await press(screen, "Show pictures");
+    expect(screen.byTag("iframe")[0]?.attribute("srcDoc")).toContain("<img alt='Logo'>");
+    expect(screen.text()).toContain("The pictures cannot be shown.");
+  });
+
   test("keeps the mail and the button when the pictures do not come", async () => {
     const log = spyOn(console, "error").mockImplementation(() => undefined);
     const screen = await open(HIDDEN);

@@ -34,8 +34,8 @@ export function resetMailRoutes(): void {
 
 const GONE = new Refusal(404, "MAIL_NOT_001");
 
-/** What the layout of a mail is with its pictures, by the id of the mail. */
-export const withPictures = new Map<string, string>();
+/** What the layout of a mail is with its pictures, by the id of the mail; null when it cannot be shown. */
+export const withPictures = new Map<string, string | null>();
 
 /** Answers with one mail, or as the server does for one that is gone. */
 function withMail(mailId: string | undefined, answer: (mail: Mail) => unknown): unknown {
@@ -193,7 +193,7 @@ export const MAIL_ROUTES: Route[] = [
     ({ ids, params }) =>
       withMail(ids[0], (mail) => {
         const html = params.showRemoteImages ? withPictures.get(mail.id) : undefined;
-        return html ? { ...mail, html, hasBlockedImages: false } : mail;
+        return html === undefined ? mail : { ...mail, html, hasBlockedImages: false };
       }),
   ],
   [
