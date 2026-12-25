@@ -51,7 +51,7 @@ public class StalwartAnswerReader {
      * @throws BadGatewayException when the object does not fit the record
      */
     public <T> T read(JsonNode answer, Class<T> record) {
-        // A missing number or a wrong date fails here, so it never reaches a caller as a default value
+        // A word where a number or a date belongs is refused; a number the server leaves out is read as 0, its default
         try {
             return objectMapper.treeToValue(answer, record);
         } catch (JacksonException exception) {
