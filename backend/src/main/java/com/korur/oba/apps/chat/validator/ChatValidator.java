@@ -935,15 +935,19 @@ public class ChatValidator {
      * @since 2026-12-25
      * @updated 2026-12-25
      * @param channel the stored channel
-     * @param version the version the client read
-     * @throws ConflictException STA_CHAT_SPACE_VERSION_OUTDATED when another update was stored since
+     * @param version the version the client read, null from an installed mobile app that does not send it yet
+     * @throws ConflictException STA_CHAT_CHANNEL_VERSION_OUTDATED when another update was stored since
      */
-    public void ensureChannelVersionCurrent(ChatChannel channel, long version) {
+    public void ensureChannelVersionCurrent(ChatChannel channel, Long version) {
+        // No version: an installed mobile app that predates the check, whose update runs as before.
+        if (version == null) {
+            return;
+        }
         // A version other than the stored one means another admin changed the channel since the client read it.
-        if (version != channel.getVersion()) {
+        if (version.longValue() != channel.getVersion()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_CHANNEL_VERSION_OUTDATED,
                     channel.getId(), version, channel.getVersion());
-            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_CHANNEL_VERSION_OUTDATED);
         }
     }
 }

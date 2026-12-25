@@ -42,8 +42,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller for the groups (sections) of a chat space. The
- * organization is the request's required X-Organization-ID header. Every
- * write answers the group's space.
+ * organization is the request's required X-Organization-ID header. A
+ * create and a rename answer the group's space; a delete answers no data.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -128,7 +128,7 @@ public class ChatSpaceGroupController {
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Group not found (KAZ_NOT_036)"),
             @ApiResponse(responseCode = "409", description = "The group was renamed since the version read "
-                    + "(KAZ_STA_049)"),
+                    + "(KAZ_STA_051)"),
             @ApiResponse(responseCode = "422", description = "Blank or too long name, or no version (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

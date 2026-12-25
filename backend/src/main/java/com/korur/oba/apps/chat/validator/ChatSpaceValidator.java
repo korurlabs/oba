@@ -319,7 +319,7 @@ public class ChatSpaceValidator {
      * @updated 2026-12-25
      * @param group   the stored group
      * @param version the version the client read
-     * @throws ConflictException STA_CHAT_SPACE_VERSION_OUTDATED when another rename was stored since
+     * @throws ConflictException STA_CHAT_SPACE_GROUP_VERSION_OUTDATED when another rename was stored since
      */
     public void ensureSpaceGroupVersionCurrent(ChatSpaceGroup group, long version) {
         // A version other than the stored one means another admin renamed the group since the client read it.
@@ -327,7 +327,7 @@ public class ChatSpaceValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_SPACE_GROUP_VERSION_OUTDATED, group.getId(), version,
                     group.getVersion());
-            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED);
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_GROUP_VERSION_OUTDATED);
         }
     }
 }

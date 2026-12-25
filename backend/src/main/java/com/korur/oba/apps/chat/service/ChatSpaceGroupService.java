@@ -15,8 +15,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Write operations for the groups (sections) of a chat space, which order
- * its channels under collapsible labels. Every write answers the space,
- * whose groups are part of it.
+ * its channels under collapsible labels. A create and a rename answer the
+ * space, whose groups are part of it; a delete answers nothing.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -56,7 +56,7 @@ public interface ChatSpaceGroupService {
      * @param request        the new name and the version read
      * @return the group's space, the group with its new version
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_GROUP_FOUND
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_CHAT_SPACE_VERSION_OUTDATED
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_CHAT_SPACE_GROUP_VERSION_OUTDATED
      *                                                                          when the group was renamed since
      */
     ChatSpaceResponse updateGroup(User user, UUID organizationId, UUID spaceGroupId,

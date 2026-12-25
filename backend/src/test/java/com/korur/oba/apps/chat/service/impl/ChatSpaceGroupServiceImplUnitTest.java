@@ -327,7 +327,7 @@ class ChatSpaceGroupServiceImplUnitTest {
         void outdatedVersion_changesNothing() {
             // Arrange: a live group whose version the validator finds outdated.
             when(chatSpaceQueryService.getGroupEntityById(organizationId, group.getId())).thenReturn(group);
-            doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED))
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_CHAT_SPACE_GROUP_VERSION_OUTDATED))
                     .when(chatSpaceValidator).ensureSpaceGroupVersionCurrent(group, 0L);
 
             // Act and Assert: the rename is refused, nothing is applied or stored and nobody is told.

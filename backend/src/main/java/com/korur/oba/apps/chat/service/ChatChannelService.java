@@ -62,8 +62,8 @@ public interface ChatChannelService {
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_SLUG_TAKEN}
      * (KAZ_STA_017) and a retry succeeds. An update based on a version other
      * than the stored one is refused with 409
-     * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_SPACE_VERSION_OUTDATED}
-     * (KAZ_STA_049).
+     * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_CHANNEL_VERSION_OUTDATED}
+     * (KAZ_STA_050); an update without a version, from an installed mobile app, runs unchecked.
      *
      * @docType STANDARD
      * @author Merthan Tukus
