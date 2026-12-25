@@ -104,6 +104,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxWriteServiceImpl writeService;
     public final MailSentHelper sentHelper;
     public final MailSendHelper sendHelper;
+    /** Gives turns as usual, and a test can make it refuse one. */
     public final MailTransferLimiter transferLimiter;
     public final MailboxQueryServiceImpl queryService;
 
@@ -136,7 +137,7 @@ public final class MailTestBench implements AutoCloseable {
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService, clock);
-        transferLimiter = new MailTransferLimiter(validator, loggingService);
+        transferLimiter = spy(new MailTransferLimiter(validator, loggingService));
         sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, transferLimiter,
                 validator, submissionClient, loggingService);
         writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,

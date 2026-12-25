@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
@@ -17,7 +16,6 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,7 +31,9 @@ import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.helper.MailTransferLimiter;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -44,7 +44,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -95,6 +98,16 @@ class MailboxWriteServiceImplUnitTest {
         bench.changeService.undoChange(undoToken);
     }
 
+    private static MailboxWriteRequest draftWithFile() {
+        return new MailboxWriteRequest(null, MailboxKey.OWN, "", "Offer", "Dear Berk", null,
+                List.of(new MailboxFileRequest("b1", "offer.pdf", "application/pdf")));
+    }
+
+    private static TooManyRequestsException noTurn() {
+        return new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
+                MailboxConstant.TRANSFER_RETRY_AFTER);
+    }
+
     private void verifyNoErrorLogged() {
         verify(bench.loggingService, never()).error(any(), any(), anyString(), any(Object[].class));
         verify(bench.loggingService, never()).error(any(), any(), anyString(), any(Throwable.class),
@@ -121,6 +134,47 @@ class MailboxWriteServiceImplUnitTest {
             assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("ayla@example.test");
             assertThat(createdMail().path("keywords").path("$draft").asBoolean()).isTrue();
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("One with a file waits for its turn, and gives it back")
+        void draftWithFile_givesItsTurnBack() {
+            // Arrange: its turn.
+            MailTransferLimiter.Turn turn = mock(MailTransferLimiter.Turn.class);
+            doReturn(turn).when(bench.transferLimiter).enterMail(eq(MailTestBench.AYLA_ACCOUNT),
+                    argThat(StalwartNewEmail::hasFiles));
+
+            // Act: save it.
+            service.saveDraft(draftWithFile());
+
+            // Assert: the next one can go.
+            verify(turn).close();
+        }
+
+        @Test
+        @DisplayName("One with a file that the mail server refuses gives its turn back too")
+        void failedDraftWithFile_givesItsTurnBack() {
+            // Arrange: its turn, and a mail server that takes no mail.
+            MailTransferLimiter.Turn turn = mock(MailTransferLimiter.Turn.class);
+            doReturn(turn).when(bench.transferLimiter).enterMail(any(), any());
+            bench.stalwart.refuseMethod("Email/set", "serverFail");
+
+            // Act and Assert: it failed, and the next one can go.
+            assertThatThrownBy(() -> service.saveDraft(draftWithFile())).isInstanceOf(BadGatewayException.class);
+            verify(turn).close();
+        }
+
+        @Test
+        @DisplayName("One with a file and no turn is refused before it reaches the mail server")
+        void draftWithoutATurn_isRefused() {
+            // Arrange: no turn came free in time.
+            doThrow(noTurn()).when(bench.transferLimiter).enterMail(eq(MailTestBench.AYLA_ACCOUNT),
+                    argThat(StalwartNewEmail::hasFiles));
+
+            // Act and Assert: told to try again, and nothing is saved.
+            assertThatThrownBy(() -> service.saveDraft(draftWithFile()))
+                    .isExactlyInstanceOf(TooManyRequestsException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 
         @Test
@@ -618,11 +672,8 @@ class MailboxWriteServiceImplUnitTest {
         @Test
         @DisplayName("A file above the limit of all people together is refused before it reaches the mail server")
         void fileWithoutATurn_isRefused() {
-            // Arrange: as many files of others on their way as may, and no patience to wait for them.
-            ReflectionTestUtils.setField(bench.transferLimiter, "maxWait", Duration.ofMillis(20));
-            for (int person = 0; person < MailboxConstant.UPLOADS_MAX; person++) {
-                bench.transferLimiter.enterUpload("person-" + person);
-            }
+            // Arrange: no turn came free in time.
+            doThrow(noTurn()).when(bench.transferLimiter).enterUpload(MailTestBench.AYLA_ACCOUNT);
             MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
 
             // Act and Assert: told to try again, and the mail server never sees the file.

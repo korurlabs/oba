@@ -43,6 +43,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -272,6 +273,30 @@ class MailboxValidatorUnitTest {
             // Act and Assert: she may not send from it.
             assertThatThrownBy(() -> bench.validator.ensureSender(Optional.empty(), MailboxKey.INFO))
                     .isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("A turn to pass a file on")
+    class EnsureTurn {
+
+        @Test
+        @DisplayName("Whoever has one goes on")
+        void turn_passes() {
+            // Act and Assert: nothing to say.
+            assertThatCode(() -> bench.validator.ensureTurn(true, "acc-ayla")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Whoever has none is told when to try again")
+        void noTurn_isRefused() {
+            // Act and Assert: the web app tells it from other refusals by the code, and waits as long as it is told.
+            assertThatThrownBy(() -> bench.validator.ensureTurn(false, "acc-ayla")).isInstanceOfSatisfying(
+                    TooManyRequestsException.class, refusal -> {
+                        assertThat(refusal.getErrorCode())
+                                .isEqualTo(ExceptionDomainMailError.API_TRANSFERS_BUSY.getCode());
+                        assertThat(refusal.getRetryAfter()).isEqualTo(MailboxConstant.TRANSFER_RETRY_AFTER);
+                    });
         }
     }
 
