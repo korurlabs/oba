@@ -17,7 +17,7 @@ interface ChatDirectHeaderProps {
   onClose: () => void;
 }
 
-/** The header of every view of the direct message panel: back, title, the view's actions, close. */
+/** The header of a direct conversation's page and of each view in the direct message dialog: back, title, the view's actions, close. */
 export function ChatDirectHeader({ title, subtitle, onBack, leading, actions, onClose }: ChatDirectHeaderProps) {
   const t = useTranslations("chat.direct");
   return (

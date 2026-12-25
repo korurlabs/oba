@@ -28,7 +28,7 @@ import { ChatDirectHeader } from "./chat-direct-header";
 import { useChatDirectDisplay } from "./use-direct-display";
 
 /**
- * One direct message or group chat in the panel: the same message list,
+ * One direct message or group chat on its own page: the same message list,
  * composer and actions as a channel (files, pasted images, `@` mentions of
  * its members, `#` tickets, replies, reactions, edits). No thread can be
  * started here, but a group chat that was a private channel keeps the
@@ -41,7 +41,6 @@ export function ChatDirectConversation({
   channelId,
   jumpTo = null,
   onJumpConsumed,
-  onBack = () => chatDirectPanel.inbox(),
   onClose,
 }: {
   channelId: string;
@@ -49,8 +48,6 @@ export function ChatDirectConversation({
   jumpTo?: string | null;
   /** Called once the message list handled `jumpTo`, so the same message can be asked for again. */
   onJumpConsumed?: () => void;
-  /** Back to the list; the panel's inbox by default, none on the conversation's own page. */
-  onBack?: (() => void) | null;
   onClose: () => void;
 }) {
   const t = useTranslations("chat.direct");
@@ -127,12 +124,10 @@ export function ChatDirectConversation({
     [canWrite, threadId],
   );
 
-  const back = onBack ?? undefined;
-
   if (gone || !conversation) {
     return (
       <>
-        <ChatDirectHeader title={t("title")} onBack={back} onClose={onClose} />
+        <ChatDirectHeader title={t("title")} onClose={onClose} />
         {isPending && !gone ? (
           <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-xs">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -142,12 +137,7 @@ export function ChatDirectConversation({
           <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
             <AlertCircle className="text-destructive h-6 w-6" />
             <p className="text-foreground text-sm">{gone ? t("gone") : t("loadError")}</p>
-            {back && (
-              <Button variant="outline" size="sm" onClick={back}>
-                {t("backToInbox")}
-              </Button>
-            )}
-            {!back && !gone && (
+            {!gone && (
               <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
                 {t("retry")}
               </Button>
@@ -168,7 +158,6 @@ export function ChatDirectConversation({
       <ChatDirectHeader
         title={title}
         subtitle={group ? t("memberCount", { count: conversation.memberIds.length }) : undefined}
-        onBack={back}
         onClose={onClose}
         leading={
           group ? (

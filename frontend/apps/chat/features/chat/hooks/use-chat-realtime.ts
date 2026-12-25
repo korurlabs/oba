@@ -345,7 +345,7 @@ async function applyMessageUpdated(
 export interface UseChatRealtimeOptions {
   /**
    * The channel to follow; by default the one the chat route names. The
-   * direct message panel names its open conversation, which no route does.
+   * page of a direct conversation names that conversation.
    */
   channelId?: string;
   /** The thread open in the panel; its list is re-synced and its new messages counted. */

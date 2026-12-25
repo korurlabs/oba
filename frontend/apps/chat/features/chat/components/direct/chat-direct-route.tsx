@@ -23,7 +23,6 @@ export function ChatDirectRoute({ channelId }: { channelId: string }) {
         channelId={channelId}
         jumpTo={jump}
         onJumpConsumed={onJumpConsumed}
-        onBack={null}
         onClose={() => router.push(CHATS_PATH)}
       />
     </div>

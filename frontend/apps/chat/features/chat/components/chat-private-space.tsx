@@ -22,7 +22,7 @@ import { useChatDirectDisplay } from "./direct/use-direct-display";
 /**
  * The rows of the private space: the reader's direct messages and
  * group chats, most recent first, each opening its own page. A new
- * conversation starts in the direct message panel, which holds the people
+ * conversation starts in the direct message dialog, which holds the people
  * picker.
  */
 export function ChatPrivateSpace({ activePath, onNavigate }: { activePath: string; onNavigate: () => void }) {
