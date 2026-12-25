@@ -23,7 +23,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
-import com.korur.oba.apps.mail.constant.service.MailAccountLogConstant;
 import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
@@ -35,6 +34,9 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.outbox.entity.OutboxEvent;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
+import com.korur.oba.connect.outbox.exception.ExceptionDomainOutboxError;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -628,9 +630,23 @@ public class MailboxValidator {
     public void ensureAccountOwner(Optional<MailAccount> stored, UUID userId) {
         // One that Oba gave to nobody holds only mail that was sent to this address since it appeared
         if (stored.isPresent() && !userId.equals(stored.get().getUserId())) {
-            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailAccountLogConstant.ACCOUNT_OF_ANOTHER_USER,
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ACCOUNT_OF_ANOTHER_USER,
                     userId, stored.get().getAccountId());
             throw new InternalProcessException(ExceptionDomainMailError.INT_ACCOUNT_TAKEN, null);
+        }
+    }
+
+    /**
+     * Ensures an outbox event is the one for mail accounts. Any other is a mistake no retry repairs.
+     *
+     * @param event the event
+     * @throws InternalProcessException INT_UNSUPPORTED_EVENT_TYPE for any other
+     */
+    public void ensureMailAccountSync(OutboxEvent event) {
+        if (event.getOutboxEventType() != OutboxEventType.MAIL_ACCOUNT_SYNC) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.EVENT_UNSUPPORTED,
+                    event.getId(), event.getOutboxEventType());
+            throw new InternalProcessException(ExceptionDomainOutboxError.INT_UNSUPPORTED_EVENT_TYPE, null);
         }
     }
 }

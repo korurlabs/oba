@@ -16,6 +16,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
+import org.assertj.core.api.ThrowableAssert;
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
@@ -38,6 +39,8 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.connect.outbox.entity.OutboxEvent;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
@@ -617,6 +620,29 @@ class MailboxValidatorUnitTest {
             assertThatThrownBy(() -> bench.validator.ensureAccountOwner(openedFor(UUID.randomUUID()), userId))
                     .isInstanceOfSatisfying(InternalProcessException.class, exception ->
                             assertThat(exception.getCode()).isEqualTo("MAIL_INT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The outbox events for the mail server")
+    class EnsureMailAccountSync {
+
+        @ParameterizedTest
+        @EnumSource(OutboxEventType.class)
+        @DisplayName("Only the one for mail accounts passes")
+        void event_isForMailAccounts(OutboxEventType type) {
+            // Arrange: an event of this type.
+            OutboxEvent event = OutboxEvent.builder().outboxEventType(type).build();
+
+            // Act: ask about it.
+            ThrowableAssert.ThrowingCallable check = () -> bench.validator.ensureMailAccountSync(event);
+
+            // Assert: any other is refused for good.
+            if (type == OutboxEventType.MAIL_ACCOUNT_SYNC) {
+                assertThatCode(check).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(check).isInstanceOf(InternalProcessException.class);
+            }
         }
     }
 }

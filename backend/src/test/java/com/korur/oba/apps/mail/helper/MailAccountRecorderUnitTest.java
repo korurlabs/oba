@@ -14,6 +14,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.repository.MailAccountRepository;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -40,7 +41,7 @@ class MailAccountRecorderUnitTest {
             UUID userId = UUID.randomUUID();
 
             // Act: store it.
-            new MailAccountRecorder(repository).record(userId, "example.test", "a1");
+            new MailAccountRecorder(repository, new LoggingService()).record(userId, "example.test", "a1");
 
             // Assert: later events find the mailbox by these.
             ArgumentCaptor<MailAccount> stored = ArgumentCaptor.forClass(MailAccount.class);
