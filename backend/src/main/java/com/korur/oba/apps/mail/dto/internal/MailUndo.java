@@ -17,7 +17,7 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
  * @updated 2026-12-24
  * @param submissionId  the sending to cancel first, or null when nothing was sent
  * @param earlierAnswer the answer to give an event again, or null when none was given
- * @param restores      the mails to put back, in order
+ * @param restores      the mails to put back, in order; only an answer can be without one, when its mail was not marked
  */
 public record MailUndo(String submissionId, EventAnswer earlierAnswer, List<MailRestore> restores) {
 
@@ -25,7 +25,9 @@ public record MailUndo(String submissionId, EventAnswer earlierAnswer, List<Mail
     private static final int MAX_RESTORES = 4;
 
     public MailUndo {
-        if (restores == null || restores.isEmpty() || restores.size() > MAX_RESTORES) {
+        boolean isEmpty = restores == null || (restores.isEmpty() && earlierAnswer == null);
+        // Nothing to undo, or more than any change does
+        if (isEmpty || restores.size() > MAX_RESTORES) {
             throw new IllegalArgumentException(MailUndoConstant.RESTORES_WRONG);
         }
         // The copy refuses an empty place in the list, which only a forged token has
