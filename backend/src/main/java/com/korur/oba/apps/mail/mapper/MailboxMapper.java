@@ -51,7 +51,9 @@ public class MailboxMapper {
      * @return the answer
      */
     public MailboxChangeResponse toChangeResponse(String undoToken) {
-        return new MailboxChangeResponse(undoToken);
+        return MailboxChangeResponse.builder()
+                .undoToken(undoToken)
+                .build();
     }
 
     private StalwartMailbox findFolder(MailFolders folders, MailboxFolder wanted) {

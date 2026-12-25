@@ -17,16 +17,16 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
-import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
-import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
-import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailSendRegister;
 import com.korur.oba.apps.mail.helper.MailSentHelper;
+import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;

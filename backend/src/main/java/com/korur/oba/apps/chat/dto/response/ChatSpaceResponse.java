@@ -51,7 +51,10 @@ public record ChatSpaceResponse(
         List<OrganizationGroup> organizationGroups,
 
         @Schema(description = "Creation time (UTC)", example = "2026-12-22T08:15:00Z")
-        Instant createdAt
+        Instant createdAt,
+
+        @Schema(description = "Version of the space; an update sends it back", example = "3")
+        long version
 ) {
 
     /**

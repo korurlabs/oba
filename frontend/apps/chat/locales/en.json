@@ -20,14 +20,7 @@
     }
   },
   "sidebar": {
-    "navigation": "Navigation",
-    "chats": "Chats",
-    "language": "Language",
-    "unread": "{count} unread",
-    "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
-    "unreadMentionsCapped": "{count} unread, more than {mentions} notifications",
-    "hideChannels": "Hide channels",
-    "showChannels": "Show channels"
+    "language": "Language"
   },
   "organizationGate": {
     "title": "No organization yet",
@@ -400,25 +393,13 @@
       }
     },
     "channels": {
-      "listLabel": "Channels",
       "loadError": "Channels could not be loaded.",
       "retry": "Try again",
-      "empty": "No channels",
       "new": "New channel",
       "unread": "{count} unread",
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
       "notMember": "You are not a member of this channel's space, so it does not open.",
       "joinVoice": "Join the call in {name}",
-      "rowActions": "Actions for {name}",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "orderSaveError": "Your channel order could not be saved.",
-      "drag": {
-        "picked": "Picked up {name}.",
-        "over": "{name} is at position {position} of {total}.",
-        "dropped": "{name} was dropped at position {position} of {total}.",
-        "cancelled": "{name} was not moved."
-      },
       "private": "Private channel",
       "menu": "Channel settings",
       "change": "Change channel",
@@ -428,33 +409,24 @@
       "deleted": "{name} was deleted.",
       "lost": {
         "title": "You no longer have access to this channel",
-        "description": "It was deleted or made private, or you were removed from it.",
+        "description": "It was deleted, or you no longer read its space.",
         "notice": "You no longer have access to {name}. Another channel is open now.",
         "dismiss": "Dismiss"
       },
       "none": {
         "title": "No channels",
-        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to one."
+        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to a space."
       },
       "dialog": {
         "createTitle": "New channel",
-        "createDescription": "Everyone in the organization reads a public channel. Only its members read a private channel.",
+        "createDescription": "The channel's space decides who reads it: everyone on the space reads all its channels.",
         "changeTitle": "Change channel",
-        "changeDescription": "Change the name and who can read the channel.",
+        "changeDescription": "Change the name of the channel.",
         "name": "Name",
         "namePlaceholder": "For example: design",
         "type": "Type",
         "typeText": "Text: messages and threads",
         "typeVoice": "Voice: talk, camera and screen share",
-        "visibility": "Visibility",
-        "visibilityPublic": "Public: everyone in the organization",
-        "visibilityPrivate": "Private: only its members",
-        "makesPublicWarning": "All past messages of this channel become visible to the whole organization.",
-        "members": "Members",
-        "membersHint": "You are added as a member yourself.",
-        "membersAuthorsHint": "Everyone who wrote in this channel is selected. You are added as a member yourself.",
-        "membersPlaceholder": "Choose members",
-        "membersSearch": "Search members",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create"
@@ -466,14 +438,9 @@
         "confirm": "Delete"
       },
       "errors": {
-        "membersNotExpected": "Members can only be chosen when a channel becomes private.",
-        "notPrivate": "Members are managed only in a private channel.",
-        "purposePrivate": "Set this channel to General before making it private.",
         "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
-        "memberNotActive": "Everyone you add must be an active member of the organization.",
         "notFound": "This channel no longer exists, or you no longer have access to it.",
-        "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
+        "notAllowed": "Only an owner or admin of the organization can do this."
       }
     },
     "forward": {
@@ -608,6 +575,21 @@
       "readByAll": "Read by everyone",
       "readHeading": "Read",
       "notReadYet": "Not read yet"
+    },
+    "spaces": {
+      "railLabel": "Spaces",
+      "private": "Direct messages",
+      "notMember": "not a member",
+      "members": "{count, plural, one {# member} other {# members}}",
+      "menu": "Menu of {name}",
+      "settings": "Space settings",
+      "createChannel": "Create channel",
+      "createGroup": "Create group",
+      "channelsLabel": "Channels of {name}",
+      "empty": "No channels in this space yet.",
+      "loadError": "Spaces could not be loaded.",
+      "retry": "Try again",
+      "collapseSaveError": "Your closed groups could not be saved."
     }
   },
   "voice": {

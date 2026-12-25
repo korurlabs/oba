@@ -25,6 +25,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * It knows only what went through this one server since it started. For every other request the mail server compares
  * the state of the mailbox, and refuses a mail when another one was sent since.
  *
+ * Each method logs once, at its end: it only reads or changes memory, so nothing can happen in between.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-25

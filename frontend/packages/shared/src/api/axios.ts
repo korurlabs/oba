@@ -65,8 +65,8 @@ function toApiError(message: string, error: AxiosError): ApiError {
 /** Status codes that should never be retried */
 const NON_RETRYABLE_STATUSES = new Set([401, 403, 404, 409, 422, 429]);
 
-/** Max retries for transient server errors (500, 502, 503, 504) */
-const MAX_RETRIES = 2;
+/** Max retries for transient server errors (500, 502, 503, 504), unless a client sets its own. */
+const DEFAULT_MAX_RETRIES = 2;
 
 /** Delay between retries in ms */
 const RETRY_DELAY_MS = 1000;
@@ -84,7 +84,19 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function createApiClient(config?: CreateAxiosDefaults) {
+export type ApiClientConfig = CreateAxiosDefaults & {
+  /**
+   * How often a request is sent again after a 5xx answer. Set it to 0 when a
+   * request must never be carried out twice, such as one that sends a mail:
+   * the server may have finished it before the answer got lost.
+   */
+  maxRetries?: number;
+};
+
+export function createApiClient({
+  maxRetries = DEFAULT_MAX_RETRIES,
+  ...config
+}: ApiClientConfig = {}) {
   const client = axios.create({ timeout: 30000, ...config });
 
   client.interceptors.request.use(async (req) => {
@@ -178,12 +190,12 @@ export function createApiClient(config?: CreateAxiosDefaults) {
         return Promise.reject(toApiError("Unauthorized. Please sign in again.", error));
       }
 
-      // Retry transient server errors (500, 502, 503, 504) up to MAX_RETRIES
-      if (isRetryableServerError(error) && config && retryCount < MAX_RETRIES) {
+      // Retry transient server errors (500, 502, 503, 504) up to maxRetries
+      if (isRetryableServerError(error) && config && retryCount < maxRetries) {
         (config as unknown as Record<string, unknown>).__retryCount = retryCount + 1;
 
         devLog(
-          `[API Retry ${retryCount + 1}/${MAX_RETRIES}] ${config.method?.toUpperCase()} ${config.url}`,
+          `[API Retry ${retryCount + 1}/${maxRetries}] ${config.method?.toUpperCase()} ${config.url}`,
         );
 
         await delay(RETRY_DELAY_MS * (retryCount + 1));

@@ -18,8 +18,8 @@ import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
-import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
@@ -142,8 +142,12 @@ public class MailboxMessageMapper {
             if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
                 contentType = file.type();
             }
-            attachments.add(new MailboxAttachmentResponse(file.blobId(), MailFileNameUtil.clean(file.name()),
-                    contentType, file.size()));
+            attachments.add(MailboxAttachmentResponse.builder()
+                    .id(file.blobId())
+                    .name(MailFileNameUtil.clean(file.name()))
+                    .contentType(contentType)
+                    .size(file.size())
+                    .build());
         }
         return attachments;
     }
