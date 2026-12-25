@@ -69,6 +69,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_IDS_FOUND_BY = "#ids";
     public static final String FIELD_IF_IN_STATE = "ifInState";
     public static final String FIELD_IN_MAILBOX = "inMailbox";
+    public static final String FIELD_IN_MAILBOX_OTHER_THAN = "inMailboxOtherThan";
     public static final String FIELD_IS_ASCENDING = "isAscending";
     public static final String FIELD_IS_DEFAULT = "isDefault";
     public static final String FIELD_IS_DRAFT = "isDraft";

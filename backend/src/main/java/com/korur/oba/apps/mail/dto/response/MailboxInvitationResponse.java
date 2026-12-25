@@ -39,8 +39,8 @@ public record MailboxInvitationResponse(
                 example = "2026-12-29", nullable = true)
         LocalDate endDate,
 
-        @Schema(description = "Whether the user has nothing else then", example = "true",
-                requiredMode = Schema.RequiredMode.REQUIRED)
-        boolean isFree
+        @Schema(description = "Whether the user has nothing else then; null when their calendar could not be read",
+                example = "true", nullable = true)
+        Boolean isFree
 ) {
 }

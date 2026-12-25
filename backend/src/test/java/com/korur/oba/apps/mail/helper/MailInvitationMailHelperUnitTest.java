@@ -62,6 +62,36 @@ class MailInvitationMailHelperUnitTest {
         }
 
         @Test
+        @DisplayName("What is in the bin is not looked at, so an older copy elsewhere is found")
+        void bin_isLeftOut() {
+            // Arrange: a mailbox with a bin.
+            bench.stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f-bin\",\"role\":\"trash\"}]}");
+            haveMails();
+
+            // Act: look for the mail of an event.
+            findMails(event("u1", "Planning"));
+
+            // Assert: the server leaves the folder out, before it counts the newest ones.
+            assertThat(bench.stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .contains("{\"inMailboxOtherThan\":[\"f-bin\"]}");
+        }
+
+        @Test
+        @DisplayName("Without a bin nothing is left out")
+        void noBin_leavesNothingOut() {
+            // Arrange: nothing was deleted yet.
+            bench.stalwart.answerMethod("Mailbox/get", "{\"list\":[]}");
+            haveMails();
+
+            // Act: look for the mail of an event.
+            findMails(event("u1", "Planning"));
+
+            // Assert: every folder counts.
+            assertThat(bench.stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .doesNotContain("inMailboxOtherThan");
+        }
+
+        @Test
         @DisplayName("Without a title nothing is looked for, because every mail would match")
         void noTitle_looksForNothing() {
             // Act and Assert: no mail, and no question.

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
@@ -38,12 +39,14 @@ import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -309,6 +312,47 @@ class MailboxQueryServiceImplUnitTest {
             // Assert: when it is, and that the user can come.
             assertThat(invitation.startsAt()).isEqualTo("2026-12-28T08:00:00Z");
             assertThat(invitation.isFree()).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"CalendarEvent/query", "CalendarEvent/get"})
+        @DisplayName("An invitation is still shown when only the user's calendar cannot be read")
+        void refusedCalendar_leavesTheInvitation(String method) {
+            // Arrange: the file is read, and the server refuses the calendar.
+            answerInvitation();
+            bench.stalwart.refuseMethod(method, "serverFail");
+
+            // Act: read the mail.
+            MailboxInvitationResponse invitation = service.getMail("own.m1", false, ZoneOffset.UTC).invitation();
+
+            // Assert: when it is, and that Oba does not know whether the user can come.
+            assertThat(invitation.startsAt()).isEqualTo("2026-12-28T08:00:00Z");
+            assertThat(invitation.isFree()).isNull();
+            verify(bench.loggingService).error(any(), eq(LogLayer.SERVICE),
+                    eq(MailboxExceptionLogConstant.CALENDAR_UNREADABLE), any(Object[].class));
+        }
+
+        @Test
+        @DisplayName("An invitation is still shown when another event has a time nobody can read")
+        void unreadableOtherEvent_leavesTheInvitation() {
+            // Arrange: an event of the user's own that another program wrote wrong.
+            answerInvitation();
+            bench.stalwart.answerMethod("CalendarEvent/get", MailTestBench.listed(
+                    MailTestBench.event("e2", "2026-12-28", "accepted", "").replace("\"utcStart\":\"", "\"utcStart\":\"x")));
+
+            // Act: read the mail.
+            MailboxInvitationResponse invitation = service.getMail("own.m1", false, ZoneOffset.UTC).invitation();
+
+            // Assert: the invitation itself is fine.
+            assertThat(invitation.startsAt()).isEqualTo("2026-12-28T08:00:00Z");
+            assertThat(invitation.isFree()).isNull();
+        }
+
+        private void answerInvitation() {
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse",
+                    MailTestBench.parsed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[\"e2\"]}");
         }
 
         @Test

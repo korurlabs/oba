@@ -19,7 +19,6 @@ import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,7 +37,6 @@ import static org.mockito.Mockito.when;
 class MailAccountQueueServiceImplUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
-    private final User admin = User.builder().id(UUID.randomUUID()).build();
     private final StalwartProperties stalwartProperties = new StalwartProperties();
     private final MailAccountQueueHelper queueHelper = mock(MailAccountQueueHelper.class);
 
@@ -66,14 +64,14 @@ class MailAccountQueueServiceImplUnitTest {
             when(queueHelper.queue(null, organizationId)).thenReturn(3);
 
             // Act and Assert: all three.
-            assertThat(service.queueAccounts(organizationId, admin).queued()).isEqualTo(3);
+            assertThat(service.queueAccounts(organizationId).queued()).isEqualTo(3);
         }
 
         @Test
         @DisplayName("An organization without a mail domain is refused instead of queueing nobody")
         void noMailDomain_isRefused() {
             // Act and Assert: the administrator is told.
-            assertThatThrownBy(() -> service.queueAccounts(UUID.randomUUID(), admin))
+            assertThatThrownBy(() -> service.queueAccounts(UUID.randomUUID()))
                     .isInstanceOf(ValidationException.class);
             verifyNoInteractions(queueHelper);
         }
@@ -85,7 +83,7 @@ class MailAccountQueueServiceImplUnitTest {
             stalwartProperties.setManagementApiKey("");
 
             // Act and Assert: no member waits for an account that never comes.
-            assertThatThrownBy(() -> service.queueAccounts(organizationId, admin))
+            assertThatThrownBy(() -> service.queueAccounts(organizationId))
                     .isInstanceOf(ServiceUnavailableException.class);
             verifyNoInteractions(queueHelper);
         }
