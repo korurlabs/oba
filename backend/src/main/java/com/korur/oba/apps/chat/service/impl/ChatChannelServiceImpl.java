@@ -219,21 +219,36 @@ public class ChatChannelServiceImpl implements ChatChannelService {
      * Picks the space a new channel goes into. A named space must be a live
      * space of the organization and the channel a GENERAL one; without a
      * named space a GENERAL channel goes into the organization's first live
-     * space and a purpose channel into none.
+     * space and a purpose channel into none. The chosen space's row is
+     * locked until the channel is stored, the lock a space delete takes
+     * before it checks for channels, so the channel never lands in a space
+     * deleted in the meantime.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId   ID of the organization
+     * @param purpose          the purpose the request asks for
+     * @param requestedSpaceId the space the request names, or null
      * @return the space, or null for a purpose channel
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH
+     *         for a space the channel cannot go into
      */
     private UUID selectChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID requestedSpaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTING,
                 organizationId, purpose, requestedSpaceId);
         UUID spaceId = null;
         if (requestedSpaceId != null) {
-            boolean spaceOfOrganization = chatSpaceRepository.existsByIdAndOrganizationId(requestedSpaceId,
-                    organizationId);
-            chatValidator.ensureChannelSpace(organizationId, purpose, requestedSpaceId, spaceOfOrganization);
             spaceId = requestedSpaceId;
         } else if (purpose == ChatChannelPurpose.GENERAL) {
             spaceId = chatSpaceService.findOrCreateDefaultSpace(organizationId);
+        }
+        // A channel that goes into a space holds the space's row lock, and the space must still be live.
+        if (spaceId != null) {
+            boolean spaceOfOrganization = chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId,
+                    organizationId).isPresent();
+            chatValidator.ensureChannelSpace(organizationId, purpose, spaceId, spaceOfOrganization);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_SPACE_SELECTED,
                 organizationId, purpose, spaceId);

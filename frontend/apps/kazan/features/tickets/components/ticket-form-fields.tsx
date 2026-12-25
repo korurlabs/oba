@@ -57,6 +57,7 @@ import { isAgent } from "@/lib/agent-member";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { SubTicketList } from "./sub-ticket-list";
 import { TicketComments } from "./ticket-comments";
+import { TICKET_COMMENTS_SECTION_ID } from "./ticket-comments-jump";
 import { TicketFormSkeleton } from "./ticket-form-skeleton";
 import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import type { MarkdownEditorComponents } from "@oba/shared/components/markdown-editor-components";
@@ -1377,9 +1378,14 @@ export function TicketFormFields({
   // second row is `1fr` on purpose: a spanning item's extra height is
   // distributed to flexible tracks only, so a panel taller than the Title
   // grows the content row instead of pushing a gap in under the Title.
+  //
+  // `relative` keeps absolutely positioned content (screen-reader text, the
+  // native selects Radix hides) inside this scroll box. Without it they
+  // overflow the dialog itself, and the header's jump to the comments then
+  // scrolls the header out of view.
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
         <div className={cn(PANES_CLASS, "lg:grid-rows-[auto_1fr]")}>
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">{titleField}</div>
 
@@ -1390,6 +1396,21 @@ export function TicketFormFields({
             {drillBrief}
             {attachmentsSection}
             {subTicketsSection}
+            {commentsSection && (
+              <section
+                id={TICKET_COMMENTS_SECTION_ID}
+                aria-labelledby={`${TICKET_COMMENTS_SECTION_ID}-title`}
+                className="border-border scroll-mt-4 border-t pt-3"
+              >
+                <h3
+                  id={`${TICKET_COMMENTS_SECTION_ID}-title`}
+                  className="text-foreground mb-2 text-xs font-semibold"
+                >
+                  {t("ticket.tabs.comments")}
+                </h3>
+                {commentsSection}
+              </section>
+            )}
             {mentionedInSection}
             {dangerZone}
           </div>

@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "Henüz yorum yok.",
-      "loadError": "Yorumlar yüklenemedi."
+      "loadError": "Yorumlar yüklenemedi.",
+      "jump": "{count, plural, other {# yoruma git}}"
     },
     "status": {
       "TODO": "Yapılacak",
@@ -3524,8 +3525,11 @@
         "purposeDailyUpdates": "Günlük güncellemeler",
         "purposePullRequests": "Pull request'ler",
         "autoPostPrivate": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın veya Genel'i seçin.",
+        "autoPostPrivateChange": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın.",
         "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor.",
         "pullRequestsTaken": "Pull request kanalı {name}.",
+        "dailyUpdatesTakenDelete": "Burada Günlük güncellemeler seçmek için önce o kanalı silin.",
+        "pullRequestsTakenDelete": "Burada Pull request'ler seçmek için önce o kanalı silin.",
         "saving": "Kaydediliyor…",
         "save": "Kaydet",
         "create": "Oluştur"

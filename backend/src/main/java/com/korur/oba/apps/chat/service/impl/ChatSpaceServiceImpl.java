@@ -29,6 +29,7 @@ import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceMember;
 import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
@@ -56,11 +57,16 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * before or after spaces existed. No agent is named on it: a new
  * organization has none yet.
  *
- * Every other write publishes a space change after commit, which tells the
- * space's readers, the users it concerns and the online owners and admins.
- * A group write names as concerned the users whose reading it changed,
- * found by comparing the space's readers before and after it, so a user who
- * still reads the space by name or through another group does not lose it.
+ * Creating a space locks the organization row before it counts the
+ * spaces, so two creates at the limit never both pass. Deleting a space
+ * locks the space row before it checks for channels, the lock a channel
+ * create into the space takes too, so no channel is left in a deleted
+ * space. Every write other than the default space publishes a space
+ * change after commit, which tells the space's readers, the users it
+ * concerns and the online owners and admins. A group write names as concerned the users
+ * whose reading it changed, found by comparing the space's readers before
+ * and after it, so a user who still reads the space by name or through
+ * another group does not lose it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -80,6 +86,7 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     private final ChatSpaceMemberRepository chatSpaceMemberRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final ChatSpaceMapper chatSpaceMapper;
     private final ChatValidator chatValidator;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -111,6 +118,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATING,
                 organizationId, request.memberIds().size());
 
+        // The organization is locked first, so two creates count its spaces one after the other.
+        organizationQueryService.lockOrganization(organizationId);
         // The organization's live spaces, in its order.
         List<ChatSpace> spaces = chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId);
         // An organization has at most 50 spaces.
@@ -135,8 +144,9 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_CREATED,
                 space.getId(), organizationId, space.getPosition());
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        // An owner or admin reads every space, which the response tells the client.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override
@@ -155,8 +165,9 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
                 organizationId, spaceId, List.of()));
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_UPDATED, spaceId);
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        // An owner or admin reads every space, which the response tells the client.
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override
@@ -164,6 +175,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     public void deleteSpace(UUID organizationId, UUID spaceId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_DELETING, spaceId);
 
+        // The space row is locked first, so a channel create into it waits or is seen by the check below.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // A space with live channels would hide them from everyone but owners and admins.
@@ -200,8 +213,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDED,
                 spaceId, newlyNamed);
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override
@@ -213,8 +226,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // A space the caller does not see is reported as missing, before any permission check.
         chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
         // Owners and admins remove anyone, everyone else only themselves.
-        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(),
-                chatSpaceQueryService.readsEverySpace(organizationId, user.getId()), userId);
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        chatValidator.ensureCanRemoveSpaceMember(spaceId, user.getId(), ownerOrAdmin, userId);
         // The user is taken off the list; a user reached through an organization group keeps reading the space.
         int removed = chatSpaceMemberRepository.deleteBySpaceIdAndUserId(spaceId, userId);
         // The readers and the removed user hear of it; the removed user's open subscriptions are checked again.
@@ -254,8 +267,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDED, spaceId, assigned, gained.size());
-        return chatSpaceMapper.toResponse(user.getId(), chatSpaceQueryService.readsEverySpace(organizationId,
-                user.getId()), space);
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
+        return chatSpaceMapper.toResponse(user.getId(), ownerOrAdmin, space);
     }
 
     @Override
