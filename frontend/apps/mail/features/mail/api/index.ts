@@ -8,6 +8,7 @@ import {
   newMailId,
   undoChange,
 } from "../sample/mail-store";
+import { ensureSent } from "../lib/change-error";
 import { MAIL_NOT_FOUND } from "../lib/mail-problem";
 import {
   MailAnswer,
@@ -34,6 +35,9 @@ export const CHANGE_NOT_FOUND = "MAIL_NOT_002";
 function answer<T>(data: T): ApiResponse<T> {
   return { success: true, message: "", data };
 }
+
+/** The sample reaches every address. */
+const SENT = { outcome: "sent", refusedRecipients: [] };
 
 /** The sample mail with this id, or the refusal a server would give. */
 function requireMail(mailId: string): Mail {
@@ -141,7 +145,7 @@ export async function replyToMail({
     preparedReply: null,
   };
   const answered: Mail = { ...mail, answer: MailAnswer.replied, needsAnswer: false };
-  return answer({ undoToken: changeMails([answered, reply]) });
+  return ensureSent(answer({ undoToken: changeMails([answered, reply]), ...SENT }));
 }
 
 /** Accepts or declines the invitation in a mail. */
@@ -184,5 +188,6 @@ export async function saveDraft(written: WrittenMail): Promise<ApiResponse<MailC
 export async function sendMail(written: WrittenMail): Promise<ApiResponse<MailChange>> {
   const draft = toDraft(written);
   changeMails([draft]);
-  return answer({ undoToken: changeMails([{ ...draft, folder: MailFolder.sent }]) });
+  const undoToken = changeMails([{ ...draft, folder: MailFolder.sent }]);
+  return ensureSent(answer({ undoToken, ...SENT }));
 }

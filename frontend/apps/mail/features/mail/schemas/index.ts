@@ -136,14 +136,20 @@ export const writtenMailSchema = composeValuesSchema.extend({
 export type WrittenMail = z.infer<typeof writtenMailSchema>;
 
 /** The answer to a change of mail: the token that undoes it, or null when it can no longer be undone. */
-export type MailChange = { undoToken: string | null };
+export const mailChangeSchema = z.object({ undoToken: z.string().nullable().default(null) });
+export type MailChange = z.infer<typeof mailChangeSchema>;
 
-/** The answer to a send. Unless the outcome is "sent", nobody got the mail. */
-export type SentAnswer = MailChange & {
-  outcome: "sent" | "recipientOutside" | "recipientRefused";
+/** What became of a send. Unless it is "sent", nobody got the mail. */
+export const SendOutcomeSchema = z.enum(["sent", "recipientOutside", "recipientRefused"]);
+export type SendOutcome = z.infer<typeof SendOutcomeSchema>;
+export const SendOutcome = SendOutcomeSchema.enum;
+
+export const sentAnswerSchema = mailChangeSchema.extend({
+  outcome: SendOutcomeSchema,
   /** The addresses that did not get the mail. When it was sent, the others did. */
-  refusedRecipients: string[];
-};
+  refusedRecipients: z.string().array().default([]),
+});
+export type SentAnswer = z.infer<typeof sentAnswerSchema>;
 
 /** What a mail list is asked for. */
 export const mailListRequestSchema = z.object({
