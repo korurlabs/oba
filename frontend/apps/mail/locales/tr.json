@@ -220,7 +220,7 @@
     },
     "signInRefused": {
       "title": "Mail girişinizi kabul etmiyor",
-      "hint": "Tekrar giriş yapın. İşe yaramazsa destek ile iletişime geçin."
+      "hint": "Tekrar giriş yapın. Bu tarayıcıdaki diğer Oba uygulamaları da sizden tekrar giriş yapmanızı ister. İşe yaramazsa destek ile iletişime geçin."
     }
   }
 }
