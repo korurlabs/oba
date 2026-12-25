@@ -8,11 +8,16 @@ import org.springframework.stereotype.Component;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
+// 3. Java SDK
+import java.util.UUID;
+
 // 4. Internal
 import com.korur.oba.apps.mail.constant.service.MailAccountLogConstant;
 import com.korur.oba.apps.mail.service.MailAccountQueueService;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
@@ -39,13 +44,17 @@ public class MailAccountStartListener {
      */
     @EventListener(ApplicationReadyEvent.class)
     public void queueAccountsOnStart() {
+        // One id for the whole start, so its lines can be read together
+        LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
         try {
             // Only queued here: the outbox asks the mail server later
             mailAccountQueueService.queueAllAccounts();
         } catch (RuntimeException exception) {
             // rule-10-no-op -- reason: the rest of Oba must start without mail; the log says how to try again
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, MailAccountLogConstant.START_FAILED,
-                    exception.getClass().getSimpleName());
+            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, MailAccountLogConstant.START_FAILED, exception);
+        } finally {
+            // The thread goes on with other work
+            LoggingMdc.clearManagedContext();
         }
     }
 }

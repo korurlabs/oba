@@ -19,8 +19,6 @@ import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -49,7 +47,7 @@ class MailAccountControllerContractTest {
         @DisplayName("It is accepted with the number of members")
         void members_areAccepted() throws Exception {
             // Arrange: 24 members.
-            when(service.queueAccounts(eq(organizationId), any())).thenReturn(new MailAccountSyncResponse(24));
+            when(service.queueAccounts(organizationId)).thenReturn(new MailAccountSyncResponse(24));
 
             // Act and Assert: it runs in the background.
             mockMvc.perform(post("/mail/accounts/sync").header(CommonConstant.HEADER_ORGANIZATION_ID, organizationId))
@@ -61,7 +59,7 @@ class MailAccountControllerContractTest {
         @DisplayName("An organization without a mail domain is told so")
         void noMailDomain_answers422() throws Exception {
             // Arrange: not set up.
-            when(service.queueAccounts(eq(organizationId), any()))
+            when(service.queueAccounts(organizationId))
                     .thenThrow(new ValidationException(ExceptionDomainMailError.VAL_NO_MAIL_DOMAIN));
 
             // Act and Assert: a code the web app knows.

@@ -34,6 +34,7 @@ import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -131,9 +132,9 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         // Answer it in the calendar, which tells the organizer
         EventAnswer earlierAnswer = mailInvitationHelper.answer(mailboxes, invitation, answer.getValue());
         // The mail shows the answer and no longer asks
-        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, selectMarks(answer));
+        List<MailRestore> restores = markInvitation(mailboxes, mail, answer);
         // The undo gives the earlier answer again and takes the mark away
-        String undoToken = mailUndoTokenHelper.write(new MailUndo(null, earlierAnswer, List.of(restore)));
+        String undoToken = mailUndoTokenHelper.write(new MailUndo(null, earlierAnswer, restores));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERED,
                 mailId, answer);
         return mailboxMapper.toChangeResponse(undoToken);
@@ -193,6 +194,23 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
     }
 
+    private List<MailRestore> markInvitation(OpenMailboxes mailboxes, FoundMail mail, MailboxInvitationAnswer answer) {
+        try {
+            return List.of(mailChangeHelper.mark(mailboxes, mail, selectMarks(answer)));
+        } catch (NotFoundException exception) {
+            // rule-10-no-op -- reason: somebody deleted the mail meanwhile, so nothing is left to mark or to undo.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.ANSWERED_MAIL_GONE,
+                    mail.location().toMailId());
+            return List.of();
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: the organizer has the answer, and an error here would tell the user otherwise.
+            // The user sees that the mail still asks, and the undo still takes the answer back.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.ANSWERED_MAIL_NOT_MARKED,
+                    mail.location().toMailId(), exception.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
     private Map<String, Boolean> selectMarks(MailboxInvitationAnswer answer) {
         Map<String, Boolean> marks = new HashMap<>();
         // The mark of the other answer goes, so the mail shows one
@@ -220,7 +238,8 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
                 // Somebody moved or deleted this one meanwhile, which is no reason to leave the others where they are
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.MAIL_NOT_RESTORED,
                         restore.mailId(), undo.submissionId());
-                isAllRestored = false;
+                // The organizer has the earlier answer again, and a mail that is gone has no mark to lose
+                isAllRestored = isAllRestored && undo.earlierAnswer() != null;
             }
         }
         return isAllRestored;

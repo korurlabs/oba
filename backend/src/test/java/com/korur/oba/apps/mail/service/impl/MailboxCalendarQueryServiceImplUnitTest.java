@@ -14,22 +14,24 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
-import java.time.LocalDate;
+import java.time.Instant;
+import java.time.ZoneId;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.request.MailboxEventQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxEventInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxEventResponse;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
 import static com.korur.oba.apps.mail.mock_data.MailTestBench.event;
 import static com.korur.oba.apps.mail.mock_data.MailTestBench.listed;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("Reading the user's calendar")
 class MailboxCalendarQueryServiceImplUnitTest {
-
-    private static final LocalDate WEEK = LocalDate.of(2026, 12, 28);
 
     private MailTestBench bench;
 
@@ -44,24 +46,38 @@ class MailboxCalendarQueryServiceImplUnitTest {
         bench.close();
     }
 
+    /** From Monday to Monday in Istanbul, three hours before midnight in UTC. */
+    private static MailboxEventQueryRequest week() {
+        MailboxEventQueryRequest request = new MailboxEventQueryRequest();
+        request.setFrom(Instant.parse("2026-12-27T21:00:00Z"));
+        request.setTo(Instant.parse("2027-01-03T21:00:00Z"));
+        request.setTimeZone(ZoneId.of("Europe/Istanbul"));
+        return request;
+    }
+
+    private static String timed(String start, String end) {
+        return event("e1", "2026-12-28", "accepted", "").replace("2026-12-28T08:00:00Z", start)
+                .replace("2026-12-28T09:00:00Z", end);
+    }
+
     @Nested
-    @DisplayName("The events of a week")
+    @DisplayName("The events of a period")
     class ListEvents {
 
         @Test
-        @DisplayName("Asks for the week and a day on both sides, in the user's own account")
+        @DisplayName("Asks for the period and a day on both sides, in the user's own account")
         void week_isAskedWithADayToSpare() {
             // Arrange: an empty week.
             bench.stalwart.answerMethod("CalendarEvent/get", listed());
 
             // Act: read it.
-            assertThat(bench.calendarService.listEvents(WEEK)).isEmpty();
+            assertThat(bench.calendarService.listEvents(week())).isEmpty();
 
-            // Assert: from Sunday to the end of the next Monday.
+            // Assert: one day before and one after.
             JsonNode query = bench.stalwart.callsOf("CalendarEvent/query").getFirst();
             assertThat(query.path("accountId").asString()).isEqualTo(MailTestBench.AYLA_ACCOUNT);
-            assertThat(query.path("filter").path("after").asString()).isEqualTo("2026-12-27T00:00:00");
-            assertThat(query.path("filter").path("before").asString()).isEqualTo("2027-01-05T00:00:00");
+            assertThat(query.path("filter").path("after").asString()).isEqualTo("2026-12-26T21:00:00");
+            assertThat(query.path("filter").path("before").asString()).isEqualTo("2027-01-04T21:00:00");
         }
 
         @Test
@@ -72,8 +88,54 @@ class MailboxCalendarQueryServiceImplUnitTest {
                     event("e1", "2026-12-28", "needs-action", "")));
 
             // Act and Assert: also one that the user has not answered yet.
-            assertThat(bench.calendarService.listEvents(WEEK)).extracting(MailboxEventResponse::id)
+            assertThat(bench.calendarService.listEvents(week())).extracting(MailboxEventResponse::id)
                     .containsExactly("e1", "e2");
+        }
+
+        @ParameterizedTest(name = "{0} to {1}")
+        @CsvSource({
+                "2026-12-27T20:00:00Z,2026-12-27T21:00:00Z,false", "2026-12-27T20:00:00Z,2026-12-27T21:01:00Z,true",
+                "2026-12-27T21:00:00Z,2026-12-27T21:00:00Z,true", "2027-01-03T20:59:00Z,2027-01-03T22:00:00Z,true",
+                "2027-01-03T21:00:00Z,2027-01-03T22:00:00Z,false", "2026-12-20T08:00:00Z,2027-01-10T08:00:00Z,true"})
+        @DisplayName("Only an event with a part in the period is listed, although a day more is asked for")
+        void eventAroundThePeriod_isLeftOut(String start, String end, boolean isListed) {
+            // Arrange: an event near the start or the end.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(timed(start, end)));
+
+            // Act and Assert: the end of the period is no part of it.
+            assertThat(bench.calendarService.listEvents(week())).hasSize(countOf(isListed));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"2026-12-27,false", "2026-12-28,true", "2027-01-03,true", "2027-01-04,false"})
+        @DisplayName("An event of a whole day is listed when that day of the viewer is in the period")
+        void wholeDay_isTheViewersDay(String day, boolean isListed) {
+            // Arrange: a day the server counts from midnight in UTC.
+            bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", day, "accepted",
+                    ",\"showWithoutTime\":true").replace("PT1H", "P1D")));
+
+            // Act and Assert: Monday to Sunday.
+            assertThat(bench.calendarService.listEvents(week())).hasSize(countOf(isListed));
+        }
+
+        private int countOf(boolean isListed) {
+            if (isListed) {
+                return 1;
+            }
+            return 0;
+        }
+
+        @Test
+        @DisplayName("A period no calendar shows is refused before the mail server is asked")
+        void longPeriod_isRefused() {
+            // Arrange: a year.
+            MailboxEventQueryRequest request = week();
+            request.setTo(Instant.parse("2027-12-28T00:00:00Z"));
+
+            // Act and Assert: nothing is read.
+            assertThatThrownBy(() -> bench.calendarService.listEvents(request))
+                    .isInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.requests()).isEmpty();
         }
 
         @ParameterizedTest(name = "answer={0}{1}")
@@ -84,7 +146,7 @@ class MailboxCalendarQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("CalendarEvent/get", listed(event("e1", "2026-12-28", answer, more)));
 
             // Act and Assert: not shown.
-            assertThat(bench.calendarService.listEvents(WEEK)).isEmpty();
+            assertThat(bench.calendarService.listEvents(week())).isEmpty();
         }
 
         @Test
@@ -99,7 +161,7 @@ class MailboxCalendarQueryServiceImplUnitTest {
                     "{\"parsed\":{\"b1\":{\"uid\":\"uid-e1\",\"method\":\"request\"}}}");
 
             // Act and Assert: with the mailbox it is in.
-            assertThat(bench.calendarService.listEvents(WEEK).getFirst().invitation().mailId()).isEqualTo("own.m1");
+            assertThat(bench.calendarService.listEvents(week()).getFirst().invitation().mailId()).isEqualTo("own.m1");
         }
 
         @Test
@@ -110,7 +172,7 @@ class MailboxCalendarQueryServiceImplUnitTest {
             bench.stalwart.refuseMethod("Email/query", "serverFail");
 
             // Act: read the week.
-            MailboxEventResponse event = bench.calendarService.listEvents(WEEK).getFirst();
+            MailboxEventResponse event = bench.calendarService.listEvents(week()).getFirst();
 
             // Assert: without the mail.
             assertThat(event.invitation())
@@ -126,7 +188,7 @@ class MailboxCalendarQueryServiceImplUnitTest {
                      "utcEnd":"2026-12-28T09:00:00Z","start":"2026-12-28T09:00:00","duration":"PT1H"}"""));
 
             // Act: read the week.
-            bench.calendarService.listEvents(WEEK);
+            bench.calendarService.listEvents(week());
 
             // Assert: one request less.
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();

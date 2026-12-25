@@ -14,8 +14,8 @@ public final class MailboxCalendarServiceLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String EVENTS_LISTING = "Listing the events of the week of {}";
-    public static final String EVENTS_LISTED = "Listed {} events of the week of {}";
+    public static final String EVENTS_LISTING = "Listing the events from {} to {}";
+    public static final String EVENTS_LISTED = "Listed {} events from {} to {}";
     public static final String INVITATION_MAILS_FINDING = "Finding the mails that invited the user to {} events";
     public static final String INVITATION_MAILS_FOUND = "Found the mails that invited the user to {} events";
 }

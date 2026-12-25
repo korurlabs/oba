@@ -45,6 +45,7 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailFilter;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
@@ -206,7 +207,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
             if (invitation.isEmpty()) {
                 return null;
             }
-            boolean isFree = mailInvitationHelper.isFree(mailboxes, invitation.get().event(), timeZone);
+            Boolean isFree = checkIsFree(mailboxes, mail, invitation.get().event(), timeZone);
             return mailboxMessageMapper.toInvitationResponse(invitation.get().event(), isFree);
         } catch (DateTimeException exception) {
             // rule-10-no-op -- reason: the sender wrote its times, which can lie beyond every calendar.
@@ -216,6 +217,19 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private Boolean checkIsFree(OpenMailboxes mailboxes, FoundMail mail, StalwartCalendarEvent event,
+                                ZoneId timeZone) {
+        try {
+            return mailInvitationHelper.isFree(mailboxes, event, timeZone);
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: the invitation was read and can be answered. The user sees that Oba does not
+            // know whether they are free.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.CALENDAR_UNREADABLE,
                     mail, exception.getClass().getSimpleName());
             return null;
         }

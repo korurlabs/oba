@@ -16,10 +16,13 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
+import org.assertj.core.api.ThrowableAssert;
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +40,8 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.connect.outbox.entity.OutboxEvent;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
@@ -403,6 +408,31 @@ class MailboxValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("The period of a calendar")
+    class EnsurePeriod {
+
+        private static final Instant START = Instant.parse("2026-12-28T00:00:00Z");
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PT1S", "P7D", "P8D"})
+        @DisplayName("One of up to eight days passes")
+        void shortPeriod_passes(Duration length) {
+            // Act and Assert: the longest one included.
+            assertThatCode(() -> bench.validator.ensurePeriod(START, START.plus(length))).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PT0S", "-PT1S", "P8DT1S"})
+        @DisplayName("One that does not end after its start, or is longer, is refused")
+        void otherPeriod_isRefused(Duration length) {
+            // Act and Assert: with its own code.
+            assertThatThrownBy(() -> bench.validator.ensurePeriod(START, START.plus(length)))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_PERIOD_INVALID.getMessage());
+        }
+    }
+
+    @Nested
     @DisplayName("A mail that was changed")
     class EnsureChanged {
 
@@ -604,7 +634,7 @@ class MailboxValidatorUnitTest {
         void domain_passes() {
             // Act and Assert: set up.
             assertThatCode(() -> bench.validator.ensureMailDomain(
-                    Optional.of(new MailAccountDomain("example.test", "example.test")), UUID.randomUUID()))
+                    Optional.of(new MailAccountDomain("example.test", "example.test"))))
                     .doesNotThrowAnyException();
         }
 
@@ -612,7 +642,7 @@ class MailboxValidatorUnitTest {
         @DisplayName("One without is refused")
         void noDomain_isRefused() {
             // Act and Assert: not set up.
-            assertThatThrownBy(() -> bench.validator.ensureMailDomain(Optional.empty(), UUID.randomUUID()))
+            assertThatThrownBy(() -> bench.validator.ensureMailDomain(Optional.empty()))
                     .isInstanceOf(ValidationException.class);
         }
     }
@@ -634,6 +664,29 @@ class MailboxValidatorUnitTest {
             // Act and Assert: not set.
             assertThatThrownBy(() -> bench.validator.ensureManaged(false))
                     .isInstanceOf(ServiceUnavailableException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("The outbox events for the mail server")
+    class EnsureMailAccountSync {
+
+        @ParameterizedTest
+        @EnumSource(OutboxEventType.class)
+        @DisplayName("Only the one for mail accounts passes")
+        void event_isForMailAccounts(OutboxEventType type) {
+            // Arrange: an event of this type.
+            OutboxEvent event = OutboxEvent.builder().outboxEventType(type).build();
+
+            // Act: ask about it.
+            ThrowableAssert.ThrowingCallable check = () -> bench.validator.ensureMailAccountSync(event);
+
+            // Assert: any other is refused for good.
+            if (type == OutboxEventType.MAIL_ACCOUNT_SYNC) {
+                assertThatCode(check).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(check).isInstanceOf(InternalProcessException.class);
+            }
         }
     }
 }
