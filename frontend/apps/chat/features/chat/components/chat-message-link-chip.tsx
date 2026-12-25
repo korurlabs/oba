@@ -24,11 +24,9 @@ const CHIP_CLASS =
 
 /**
  * A loaded chip is about one line of text wide (`max-w-md` on the chip) and
- * never wider than the message bubble it sits in (this frame), so it does not
- * run over the bubble's edge or the time beside it. The two caps sit on two
- * elements because the bubble sizes itself to its content: a fixed cap is
- * seen in that measurement, a percentage cap is not, and one percentage cap
- * on the chip would let a long snippet widen the bubble far past the chip.
+ * never wider than the text column it sits in (this frame), so it does not
+ * run over the time beside it. The two caps sit on two elements, because one
+ * element has only one maximum width.
  */
 const LOADED_CHIP_FRAME_CLASS = "inline-flex max-w-full min-w-0 align-middle";
 
