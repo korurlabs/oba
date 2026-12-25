@@ -26,20 +26,16 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     VAL_FOLDER_NOT_ALLOWED("MAIL_VAL_002", "Mail cannot be moved to this folder.", ExceptionCategory.VAL),
     VAL_SENDER_NOT_ALLOWED("MAIL_VAL_003", "You cannot send from this address.", ExceptionCategory.VAL),
     VAL_RECIPIENT_INVALID("MAIL_VAL_004", "Enter one valid email address.", ExceptionCategory.VAL),
-    VAL_RECIPIENT_REFUSED("MAIL_VAL_007", "This address cannot receive mail. The mail was not sent.",
-            ExceptionCategory.VAL),
-    VAL_RECIPIENT_OUTSIDE("MAIL_VAL_006",
-            "This address is outside your organization. Sending outside is not available yet.",
-            ExceptionCategory.VAL),
-    // The server refused the recipient, the sender or the size; its reason is in the log only.
+    // The server refused the sender or the size; its reason is in the log only.
     VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
             ExceptionCategory.VAL),
-
+    // MAIL_VAL_006 and 007 are not used: an address that cannot get the mail is no error, the answer to the request
+    // names it.
+    VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
     VAL_NO_MAIL_DOMAIN("MAIL_VAL_009", "Your organization has no mail domain yet.", ExceptionCategory.VAL),
     VAL_ALREADY_DELETED("MAIL_VAL_010", "This mail is already in the bin.", ExceptionCategory.VAL),
     VAL_FILES_BLOCKED("MAIL_VAL_011", "This mail was blocked, so its files cannot be opened.",
             ExceptionCategory.VAL),
-    VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
 
     // Nothing was passed on yet, so the same request can be sent again.
     API_TRANSFERS_BUSY("MAIL_API_001", "Many files are being sent right now. Try again in a few seconds.",
@@ -47,6 +43,11 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
 
     // An address that was somebody else's before; an administrator decides what happens to the mail in it.
     INT_ACCOUNT_TAKEN("MAIL_INT_001", "The mailbox of this address belongs to somebody else.", ExceptionCategory.INT),
+
+    // Not "too late to undo", which would read as if the mail had gone out.
+    STA_MAIL_NOT_RESTORED("MAIL_STA_001",
+            "The mail was not sent, but it could not be put back as it was. Somebody moved or deleted it meanwhile.",
+            ExceptionCategory.STA),
 
     // An API token carries no sign-in the mail server knows, so it can open no mailbox.
     SEC_SIGN_IN_REQUIRED("MAIL_SEC_001",

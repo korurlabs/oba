@@ -12,6 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailAccountSyncPayload;
+import com.korur.oba.apps.mail.mock_data.MovableClock;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.connect.outbox.dto.OutboxCreateDTO;
 import com.korur.oba.connect.outbox.enums.ConnectOutboxSystem;
@@ -53,7 +54,7 @@ class MailAccountQueueHelperUnitTest {
         MailAccountProperties properties = new MailAccountProperties();
         properties.setDomains(List.of(organizationId + ":example.test", sisterId + ":other.test"));
         helper = new MailAccountQueueHelper(properties, organizationMemberQueryService, outboxEventService,
-                new LoggingService());
+                new LoggingService(), new MovableClock());
     }
 
     private OutboxCreateDTO sync(UUID organization, UUID memberId) {
