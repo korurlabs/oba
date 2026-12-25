@@ -25,6 +25,7 @@ public final class MailboxExceptionLogConstant {
     public static final String CHANGE_NOT_FOUND = "A change of mail {} can no longer be undone";
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
+    public static final String REPLY_SENDER_GONE = "Mail {} is from an address the user no longer has";
     public static final String RECIPIENT_INVALID = "A mail to send has no valid recipient";
     public static final String MAIL_NOT_SENT = "The mail server did not take mail {} to send";
     public static final String RECIPIENT_OUTSIDE = "The mail server does not send to {} recipients of mail {}: outside";

@@ -129,7 +129,7 @@ public class MailboxWriteController {
     @PostMapping("/messages/{mailId}/reply")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Reply to a mail",
-            description = "From the mailbox the mail arrived in. The reply leaves after 20 seconds, once per sendId")
+            description = "From the mailbox it arrived in or was sent from. It leaves after 20 seconds, once per sendId")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The outcome says whether it was sent"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
@@ -169,7 +169,7 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "413", description = "The file is over 25 MiB (GEN_API_008)"),
-            @ApiResponse(responseCode = "422", description = "The request has no file (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "The request has no file (MAIL_VAL_006)"),
             @ApiResponse(responseCode = "429", description = "The caller uploaded too much for now (STW_API_001), or "
                     + "too many files are on their way; try again after Retry-After (MAIL_API_001, STW_API_002, "
                     + "STW_API_003)"),
