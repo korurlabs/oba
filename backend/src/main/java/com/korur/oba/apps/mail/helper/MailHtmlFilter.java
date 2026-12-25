@@ -85,12 +85,14 @@ public class MailHtmlFilter {
      */
     public FilteredHtml filter(String html, boolean showRemoteImages) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERING, html.length(), showRemoteImages);
+        // Read it as a browser would
+        Optional<Document> parsed = parse(html);
         // Keep only the allowed tags, attributes and addresses
-        Document document = clean(html);
+        Document document = clean(parsed);
         // Leave out the pictures that would tell another server that the mail was opened
         boolean hasBlockedImages = blockImages(document, showRemoteImages);
         // What is left goes to the browser as it is, so it is checked again
-        FilteredHtml filtered = write(document.body(), showRemoteImages, hasBlockedImages);
+        FilteredHtml filtered = write(parsed.isPresent(), document.body(), showRemoteImages, hasBlockedImages);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_FILTERED, filtered.html() != null, hasBlockedImages);
         return filtered;
     }
@@ -120,7 +122,7 @@ public class MailHtmlFilter {
     public String toText(String html) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, TEXT_TAKING, html.length());
         // Scripts and style sheets are not text, so they go first
-        Document document = clean(html);
+        Document document = clean(parse(html));
         // A paragraph or a row ends a line. Going through the document once keeps this fast for a mail with a hundred
         // thousand tags, where changing the document would take minutes
         StringBuilder text = new StringBuilder();
@@ -149,15 +151,19 @@ public class MailHtmlFilter {
         long length = 0;
         // This parser hands out one element after the other, so it stops before the repeated ones fill the memory
         try (StreamParser parser = new StreamParser(Parser.htmlParser()).parse(html, NO_BASE_ADDRESS)) {
-            Iterator<Element> elements = parser.iterator();
+            ElementReader elements = new ElementReader(parser.iterator());
             // Until the end of the mail, or until it is too much
-            while (elements.hasNext()) {
-                Element element = elements.next();
+            for (Element element = elements.readNext(); element != null; element = elements.readNext()) {
                 length += MailHtmlOutputUtil.measure(element);
                 if (length > MailHtmlConstant.DOCUMENT_MAX_LENGTH
                         || element.attributesSize() > MailHtmlConstant.TAG_ATTRIBUTES_MAX) {
                     return true;
                 }
+            }
+            // HTML that cannot be read to its end is shown as little as HTML that is too long
+            if (elements.failure != null) {
+                loggingService.warn(LOG_PREFIX, LogLayer.HELPER, HTML_UNREADABLE, html.length(), elements.failure);
+                return true;
             }
             // The copies it makes at an end tag inside open blocks are only found in the finished document
             return MailHtmlOutputUtil.isTooLong(parser.document());
@@ -175,12 +181,32 @@ public class MailHtmlFilter {
         return MailHtmlConstant.HTML_OF_TEXT.formatted(escaped.replace("\n", MailHtmlConstant.HTML_LINE_BREAK));
     }
 
-    private Document clean(String html) {
-        Document parsed = Jsoup.parse(html, NO_BASE_ADDRESS);
+    private Optional<Document> parse(String html) {
+        try {
+            return Optional.of(Jsoup.parse(html, NO_BASE_ADDRESS));
+        } catch (RuntimeException exception) {
+            // Hundreds of open tags inside each other break the parser itself; the caller reports what is missing
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, HTML_UNREADABLE, html.length(),
+                    exception.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private Document clean(Optional<Document> html) {
+        // Nothing is left of HTML that cannot be read
+        if (html.isEmpty()) {
+            return Document.createShell(NO_BASE_ADDRESS);
+        }
+        Document parsed = html.get();
         // The words of a tag that is left out stay, so those that a browser never shows go first
         parsed.select(MailHtmlConstant.UNSEEN_ELEMENTS).remove();
         // The words of two forms or two choices stand apart, also without the form
         parsed.select(MailHtmlConstant.REPLACED_BLOCKS).tagName(MailHtmlConstant.TAG_BLOCK);
+        // An address without a protocol takes that of the page, which is a web address like any other
+        for (Element image : parsed.select(MailHtmlConstant.IMAGES_WITHOUT_PROTOCOL)) {
+            image.attr(MailHtmlConstant.IMAGE_ADDRESS, MailHtmlConstant.PROTOCOL_OF_PAGE
+                    + image.attr(MailHtmlConstant.IMAGE_ADDRESS).trim());
+        }
         Document document = new Cleaner(SAFELIST).clean(parsed);
         document.outputSettings(new Document.OutputSettings().prettyPrint(false));
         return document;
@@ -200,7 +226,11 @@ public class MailHtmlFilter {
         return hasBlockedImages;
     }
 
-    private FilteredHtml write(Element body, boolean showRemoteImages, boolean hasBlockedImages) {
+    private FilteredHtml write(boolean isRead, Element body, boolean showRemoteImages, boolean hasBlockedImages) {
+        // The parser failed on it, so there is nothing that could be checked
+        if (!isRead) {
+            return new FilteredHtml(null, false);
+        }
         // The filter let something through that is not named, so nothing of this HTML can be trusted
         if (!MailHtmlOutputUtil.isSafe(body, showRemoteImages)) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, HTML_UNSAFE);
@@ -234,6 +264,27 @@ public class MailHtmlFilter {
             safelist.addEnforcedAttribute(MailHtmlConstant.TAG_LINK, attribute.getKey(), attribute.getValue());
         }
         return safelist;
+    }
+
+    // Hands out one element after the other, and stops when the parser itself fails on hostile HTML.
+    @RequiredArgsConstructor
+    private static final class ElementReader {
+
+        private final Iterator<Element> elements;
+        private String failure;
+
+        private Element readNext() {
+            try {
+                // Asking for the next one is what makes the parser read on
+                if (elements.hasNext()) {
+                    return elements.next();
+                }
+            } catch (RuntimeException exception) {
+                // Its message can quote the mail, so only its kind is kept, and whoever reads the elements logs it
+                failure = exception.getClass().getSimpleName();
+            }
+            return null;
+        }
     }
 
     // Writes the text of a document as a browser shows it, with the end of a line where one is seen.
