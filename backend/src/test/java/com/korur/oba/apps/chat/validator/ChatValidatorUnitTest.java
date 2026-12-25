@@ -1090,35 +1090,6 @@ class ChatValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("ensureSpaceGroupLimitNotReached: a space has at most 50 groups")
-    class EnsureSpaceGroupLimitNotReached {
-
-        @Test
-        @DisplayName("A space below the limit takes another group")
-        void belowLimit_passes() {
-            // Arrange: a space with 49 groups.
-            long liveGroups = 49;
-
-            // Act and Assert: the check passes.
-            assertThatCode(() -> validator.ensureSpaceGroupLimitNotReached(UUID.randomUUID(), liveGroups))
-                    .doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("A space with 50 groups takes no more")
-        void atLimit_isRefused() {
-            // Arrange: a space with 50 groups.
-            long liveGroups = 50;
-
-            // Act and Assert: the check refuses another group with KAZ_VAL_124.
-            assertThatThrownBy(() -> validator.ensureSpaceGroupLimitNotReached(UUID.randomUUID(), liveGroups))
-                    .isInstanceOf(ValidationException.class)
-                    .extracting("errorCode")
-                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED.getCode());
-        }
-    }
-
-    @Nested
     @DisplayName("ensureSpaceOrganizationGroupAssigned: only an assigned group is taken off a space")
     class EnsureSpaceOrganizationGroupAssigned {
 

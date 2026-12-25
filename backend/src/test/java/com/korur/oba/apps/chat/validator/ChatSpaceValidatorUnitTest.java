@@ -12,17 +12,22 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+// 2. Third-party
+
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Pins the check that hides a chat space from users who do not see it.
+ * Pins the checks on a chat space: the one that hides a space from users who
+ * do not see it, and the space's group limit.
  *
  * Bigger picture:
  * A space the user neither reads nor sees as an owner or admin must answer
@@ -71,6 +76,35 @@ class ChatSpaceValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureSpaceSeen(spaceId, userId, sees))
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceGroupLimitNotReached: a space holds a limited number of groups")
+    class EnsureSpaceGroupLimitNotReached {
+
+        @Test
+        @DisplayName("A space one group below the limit takes another group")
+        void belowLimit_passes() {
+            // Arrange: a space one group below the limit.
+            long liveGroups = ChatConstant.MAX_GROUPS_PER_SPACE - 1;
+
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureSpaceGroupLimitNotReached(spaceId, liveGroups))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space at the limit takes no further group")
+        void atLimit_isRefused() {
+            // Arrange: a space at the limit.
+            long liveGroups = ChatConstant.MAX_GROUPS_PER_SPACE;
+
+            // Act and Assert: the check refuses another group with the group limit code.
+            assertThatThrownBy(() -> validator.ensureSpaceGroupLimitNotReached(spaceId, liveGroups))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_GROUP_LIMIT_REACHED.getCode());
         }
     }
 }

@@ -15,9 +15,10 @@ import java.util.UUID;
  * named on it or taken off its list, when organization groups were assigned
  * to it or taken off it, or when one of its groups was created or renamed.
  * Consumers act after the commit and tell the space's readers, the users in
- * affectedUserIds and the online owners and admins, who see every space. MEMBERS_REMOVED and ORGANIZATION_GROUP_REMOVED
- * can end a user's right to read the space's channels, so the realtime layer
- * checks those users' open subscriptions again.
+ * affectedUserIds and the online owners and admins, who see every space.
+ * MEMBERS_REMOVED and ORGANIZATION_GROUP_REMOVED can end a user's right to
+ * read the space's channels, so the realtime layer checks those users' open
+ * subscriptions again.
  *
  * @docType STANDARD
  * @author Merthan Tukus

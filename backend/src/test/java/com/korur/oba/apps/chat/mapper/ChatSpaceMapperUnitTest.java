@@ -223,22 +223,19 @@ class ChatSpaceMapperUnitTest {
     class ToGroupEntity {
 
         @Test
-        @DisplayName("The name is stored trimmed, in the given space and place, with the creator")
-        void request_buildsTrimmedGroupOfTheSpace() {
-            // Arrange: a space, a creator and a request named " Projects ".
-            UUID spaceId = UUID.randomUUID();
-            UUID creatorId = UUID.randomUUID();
+        @DisplayName("The name is stored trimmed, in the organization of the space")
+        void request_buildsTrimmedGroupOfTheOrganization() {
+            // Arrange: a request named " Projects ".
+            ChatSpaceGroupRequest request = new ChatSpaceGroupRequest(" Projects ");
 
-            // Act: the request is mapped for position 4.
-            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, spaceId, creatorId, 4,
-                    new ChatSpaceGroupRequest(" Projects "));
+            // Act: the request is mapped for the organization.
+            ChatSpaceGroup group = mapper.toGroupEntity(organizationId, request);
 
-            // Assert: the group is named "Projects", sits at position 4 of the space and names its creator.
+            // Assert: the group is named "Projects" and belongs to the organization; the service sets the rest.
             assertThat(group.getName()).isEqualTo("Projects");
-            assertThat(group.getSpaceId()).isEqualTo(spaceId);
             assertThat(group.getOrganizationId()).isEqualTo(organizationId);
-            assertThat(group.getPosition()).isEqualTo(4);
-            assertThat(group.getCreatedBy()).isEqualTo(creatorId);
+            assertThat(group.getSpaceId()).isNull();
+            assertThat(group.getCreatedBy()).isNull();
         }
     }
 
