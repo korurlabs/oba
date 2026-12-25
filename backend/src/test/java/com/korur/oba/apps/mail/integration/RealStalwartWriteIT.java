@@ -110,7 +110,8 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         assertThat(find(MailboxView.DRAFTS, "Draft one")).isEmpty();
         assertThat(find(MailboxView.TRASH, "Draft one")).isEmpty();
         assertThat(find(MailboxView.DRAFTS, "Draft two")).hasSize(1);
-        assertThat(bench.queryService.getMail(second.draftId(), false, ZoneOffset.UTC).text()).isEqualTo("Text of Draft two");
+        assertThat(bench.queryService.getMail(second.draftId(), false, ZoneOffset.UTC).text())
+                .isEqualTo("Text of Draft two");
         bench.changeService.undoChange(second.undoToken());
         assertThat(find(MailboxView.DRAFTS, "Draft one")).hasSize(1);
         assertThat(find(MailboxView.DRAFTS, "Draft two")).isEmpty();
@@ -123,14 +124,16 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         byte[] content = bytes(1000);
         MailboxDraftResponse draft = bench.writeService.saveDraft(written(MailboxKey.OWN, BERK, "Draft with file",
                 null, List.of(upload("a.pdf", content))));
-        MailboxAttachmentResponse file = bench.queryService.getMail(draft.draftId(), false, ZoneOffset.UTC).attachments().getFirst();
+        MailboxAttachmentResponse file = bench.queryService.getMail(draft.draftId(), false, ZoneOffset.UTC)
+                .attachments().getFirst();
 
         // Act: save it again with the file as the draft names it.
         MailboxDraftResponse again = bench.writeService.saveDraft(written(MailboxKey.OWN, BERK, "Draft with file",
                 draft.draftId(), List.of(new MailboxFileRequest(file.id(), file.name(), file.contentType()))));
 
         // Assert: the file is still whole.
-        MailboxAttachmentResponse kept = bench.queryService.getMail(again.draftId(), false, ZoneOffset.UTC).attachments().getFirst();
+        MailboxAttachmentResponse kept = bench.queryService.getMail(again.draftId(), false, ZoneOffset.UTC)
+                .attachments().getFirst();
         try (InputStream stream = bench.queryService.openAttachment(again.draftId(), kept.id()).content()) {
             assertThat(stream.readAllBytes()).isEqualTo(content);
         }
@@ -188,7 +191,8 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         // Arrange: a mail with its own message id.
         MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Question",
                 "Message-ID: <question-1@outside.example>\n\nWell?\n");
-        String undone = bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "No", List.of()))
+        String undone = bench.writeService.replyToMail(row.id(),
+                new MailboxReplyRequest(UUID.randomUUID(), "No", List.of()))
                 .undoToken();
         MailboxAnswer answerBefore = find(MailboxView.INBOX, "Question").getFirst().answer();
         bench.changeService.undoChange(undone);
@@ -242,7 +246,8 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
         // Assert: one arrives outside, the other is reported back.
         RealStalwartBench.waitFor("the mail leaves", () -> left("Leaving"));
-        RealStalwartBench.waitFor("the bounce arrives", () -> !bench.list(MailboxView.INBOX, "nobody@outside.example").isEmpty());
+        RealStalwartBench.waitFor("the bounce arrives",
+                () -> !bench.list(MailboxView.INBOX, "nobody@outside.example").isEmpty());
         assertThat(find(MailboxView.SENT, "Bouncing")).hasSize(1);
     }
 
@@ -271,7 +276,8 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         // Assert: it arrives as it was.
         signIn(BERK);
         MailboxMessageSummaryResponse row = await(MailboxView.INBOX, "Large");
-        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).attachments().getFirst();
+        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC)
+                .attachments().getFirst();
         try (InputStream stream = bench.queryService.openAttachment(row.id(), file.id()).content()) {
             assertThat(stream.readAllBytes()).isEqualTo(content);
         }
@@ -452,7 +458,8 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
                 %s
                 --b--
                 """.formatted(Base64.getMimeEncoder().encodeToString(content)));
-        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).attachments().getFirst();
+        MailboxAttachmentResponse file = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC)
+                .attachments().getFirst();
 
         // Act: send it on.
         bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Fwd: Large one", null,

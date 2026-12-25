@@ -207,7 +207,8 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         signIn(BERK);
         assertThatThrownBy(() -> bench.list(MailboxView.INFO, null))
                 .isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> bench.queryService.getMail(row.id(), false, ZoneOffset.UTC)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> bench.queryService.getMail(row.id(), false, ZoneOffset.UTC))
+                .isInstanceOf(NotFoundException.class);
     }
 
     @Test

@@ -99,7 +99,8 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
         // Act: delete it.
         String undoToken = bench.changeService.deleteMail(row.id()).undoToken();
         assertThat(find(MailboxView.TRASH, "Delete me")).hasSize(1);
-        assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).row().folder()).isEqualTo(MailboxFolder.TRASH);
+        assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).row().folder())
+                .isEqualTo(MailboxFolder.TRASH);
         assertThatThrownBy(() -> bench.changeService.deleteMail(row.id())).isInstanceOf(ValidationException.class);
         assertThat(find(MailboxView.TRASH, "Delete me")).hasSize(1);
         bench.changeService.undoChange(undoToken);
