@@ -1,6 +1,11 @@
 package com.korur.oba.apps.mail.controller;
 
 // 1. Framework-level
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,10 +25,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
+import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
@@ -111,6 +118,37 @@ public class MailboxController {
         MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.GET_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_RETRIEVED, response);
+    }
+
+    /**
+     * Downloads a file of a mail. It is always saved and never opened in the page: the browser gets no content type
+     * to act on, and is told not to guess one.
+     */
+    @GetMapping("/messages/{mailId}/attachments/{attachmentId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Download a file of a mail", description = "The file as a download, at most 25 MB")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "The file"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
+            @ApiResponse(responseCode = "404", description = "No such mail (MAIL_NOT_001) or file (MAIL_NOT_003)"),
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
+    })
+    public ResponseEntity<InputStreamResource> downloadAttachment(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable String mailId,
+            @PathVariable String attachmentId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_REQUEST);
+        MailFile file = mailboxQueryService.openAttachment(mailId, attachmentId);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_COMPLETED);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .contentLength(file.size())
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(file.name(), StandardCharsets.UTF_8).build().toString())
+                .body(new InputStreamResource(file.content()));
     }
 
     /**

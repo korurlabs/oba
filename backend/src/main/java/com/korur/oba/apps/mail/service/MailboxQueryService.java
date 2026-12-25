@@ -1,10 +1,12 @@
 package com.korur.oba.apps.mail.service;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 
 /**
@@ -34,6 +36,15 @@ public interface MailboxQueryService {
      * @return the mail, its HTML filtered
      */
     MailboxMessageResponse getMail(String mailId, boolean showRemoteImages);
+
+    /**
+     * Opens a file of a mail.
+     *
+     * @param mailId       the mail
+     * @param attachmentId the file, as the mail names it
+     * @return the file, which the caller closes
+     */
+    MailFile openAttachment(String mailId, String attachmentId);
 
     /**
      * Counts the mail of the user's own folders.

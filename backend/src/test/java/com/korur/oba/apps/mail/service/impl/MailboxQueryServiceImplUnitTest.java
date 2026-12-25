@@ -11,11 +11,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
@@ -28,6 +30,8 @@ import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -86,22 +90,26 @@ class MailboxQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A photo between two paragraphs is one of the files, once")
-        void photoInTheText_isAFile() {
+        @DisplayName("A photo between two paragraphs is one of the files, once, and can be opened")
+        void photoInTheText_isAFile() throws IOException {
             // Arrange: as Apple Mail sends it, in both bodies and not among the attachments.
             String body = "[{\"partId\":\"1\",\"blobId\":\"t1\",\"size\":2,\"type\":\"text/plain\"},"
                     + "{\"partId\":\"2\",\"blobId\":\"b1\",\"size\":3000000,\"name\":\"photo.jpg\","
                     + "\"type\":\"image/jpeg\"}]";
             answerMail("\"mailboxIds\":{\"f-inbox\":true},\"textBody\":" + body + ",\"htmlBody\":" + body
                     + ",\"attachments\":[],\"bodyValues\":{\"1\":{\"value\":\"Hi\"}}");
+            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("image/jpeg", new byte[]{7}));
 
-            // Act: read the mail.
+            // Act: read the mail, and open the photo.
             MailboxMessageResponse mail = service.getMail("own.m1", false);
 
-            // Assert: listed once, its size does not keep the text away.
+            // Assert: listed once, its size does not keep the text away, and its bytes arrive.
             assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg", 3000000));
             assertThat(mail.text()).isEqualTo("Hi");
             assertThat(mail.isCut()).isFalse();
+            try (InputStream content = service.openAttachment("own.m1", "b1").content()) {
+                assertThat(content.readAllBytes()).containsExactly(7);
+            }
         }
 
         @Test
@@ -152,6 +160,52 @@ class MailboxQueryServiceImplUnitTest {
 
             // Act and Assert: gone for the web app.
             assertThatThrownBy(() -> service.getMail("own.m1", false)).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Opening a file")
+    class OpenAttachment {
+
+        @Test
+        @DisplayName("The file comes with a safe name")
+        void file_isOpened() throws IOException {
+            // Arrange: a name with a line break and a character that turns the reading direction.
+            answerMail("\"mailboxIds\":{\"f-inbox\":true},\"attachments\":[{\"blobId\":\"b1\","
+                    + "\"name\":\"a\\r\\n\\u202efdp.exe\",\"size\":3}]");
+            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("text/html",
+                    new byte[]{1, 2, 3}));
+
+            // Act: open it.
+            MailFile file = service.openAttachment("own.m1", "b1");
+
+            // Assert: its bytes and its cleaned name.
+            try (InputStream content = file.content()) {
+                assertThat(content.readAllBytes()).containsExactly(1, 2, 3);
+            }
+            assertThat(file.name()).isEqualTo("afdp.exe");
+        }
+
+        @Test
+        @DisplayName("A file of another mail is not found, even in the same mailbox")
+        void fileOfAnotherMail_isNotFound() {
+            // Arrange: the mail has no file, the mailbox has one.
+            answerMail("\"mailboxIds\":{\"f-inbox\":true}");
+            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b2", new StoredBlob("text/plain", new byte[1]));
+
+            // Act and Assert: refused.
+            assertThatThrownBy(() -> service.openAttachment("own.m1", "b2")).isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("A file over the limit is refused before it is fetched")
+        void oversizedFile_isRefused() {
+            // Arrange: a file of 25 MiB and one byte.
+            answerMail("\"mailboxIds\":{\"f-inbox\":true},\"attachments\":[{\"blobId\":\"b1\",\"size\":26214401}]");
+
+            // Act and Assert: refused, and no download was started.
+            assertThatThrownBy(() -> service.openAttachment("own.m1", "b1")).isInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.requests()).noneMatch(request -> request.path().contains("/download/"));
         }
     }
 

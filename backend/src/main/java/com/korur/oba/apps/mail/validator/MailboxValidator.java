@@ -13,16 +13,20 @@ import lombok.RequiredArgsConstructor;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -94,6 +98,21 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures a file is small enough to pass on.
+     *
+     * @param size the file's size in bytes
+     * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
+     */
+    public void ensureFileSize(long size) {
+        // The mail server says how large a file is before it is fetched
+        if (size > MailboxConstant.FILE_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
+                    MailboxConstant.FILE_MAX_BYTES);
+            throw new ValidationException(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE);
+        }
+    }
+
+    /**
      * Ensures the user is in a mailbox.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
@@ -123,6 +142,23 @@ public class MailboxValidator {
         if (found.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND, mailId);
             throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
+        }
+        return found.get();
+    }
+
+    /**
+     * Ensures a mail has the file that was asked for.
+     *
+     * @param found the file, or empty
+     * @param mail  the mail
+     * @return the file
+     * @throws NotFoundException NOT_ATTACHMENT_FOUND when the mail has no such file
+     */
+    public StalwartEmailPart ensureAttachment(Optional<StalwartEmailPart> found, FoundMail mail) {
+        // Also for a file of another mail of the same user
+        if (found.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_NOT_FOUND, mail);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_ATTACHMENT_FOUND);
         }
         return found.get();
     }

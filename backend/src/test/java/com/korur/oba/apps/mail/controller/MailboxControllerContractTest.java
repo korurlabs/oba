@@ -22,6 +22,7 @@ import com.korur.oba.apps.mail.converter.MailboxViewConverter;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
+import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -148,6 +149,29 @@ class MailboxControllerContractTest {
             mockMvc.perform(read("/mail/messages/own.m1"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error.code").value("MAIL_NOT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /mail/messages/{mailId}/attachments/{attachmentId}")
+    class DownloadAttachment {
+
+        @Test
+        @DisplayName("A page sent as a file is saved, not opened")
+        void htmlFile_isADownload() throws Exception {
+            // Arrange: a file that would run in the browser.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"attachments\":[{\"blobId\":\"b1\",\"name\":\"page.html\",\"type\":\"text/html\",\"size\":2}]}]}");
+            bench.stalwart.storeBlob(MailTestBench.AYLA_ACCOUNT, "b1", new StoredBlob("text/html", new byte[]{65, 66}));
+
+            // Act and Assert: no content type to act on, and a name to save under.
+            mockMvc.perform(read("/mail/messages/own.m1/attachments/b1"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "application/octet-stream"))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Content-Disposition",
+                            org.hamcrest.Matchers.startsWith("attachment;")))
+                    .andExpect(content().bytes(new byte[]{65, 66}));
         }
     }
 
