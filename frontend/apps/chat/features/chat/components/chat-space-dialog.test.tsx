@@ -41,6 +41,7 @@ const space: ChatSpaceResponse = {
 
 let calls: unknown[][];
 let toasts: string[];
+let removeGroupError: Error | null;
 /** The space as the server has it; a rename on another version is refused. */
 let stored: ChatSpaceResponse;
 const record =
@@ -110,7 +111,10 @@ mock.module("../api", () => ({
   },
   addChatSpaceMembers: record("addPeople"),
   addChatSpaceOrganizationGroups: record("addGroups"),
-  removeChatSpaceOrganizationGroup: record("removeGroup"),
+  removeChatSpaceOrganizationGroup: async (...args: unknown[]) => {
+    calls.push(["removeGroup", ...args]);
+    if (removeGroupError) throw removeGroupError;
+  },
 }));
 mock.module("../hooks/use-chat-messages", () => ({
   ...actualMessages,
@@ -133,6 +137,7 @@ afterAll(() => {
 beforeEach(() => {
   calls = [];
   toasts = [];
+  removeGroupError = null;
   stored = space;
 });
 afterEach(cleanup);
@@ -205,5 +210,21 @@ describe("ChatSpaceDialog", () => {
       ["addGroups", "s-1", { groupIds: ["og-2"] }],
       ["removeGroup", "s-1", "og-1"],
     ]);
+  });
+
+  test("stays open with the error when a group change fails, and the next save sends only the rest", async () => {
+    removeGroupError = new Error("refused");
+    const screen = await render();
+    await screen.byAttribute("data-offered-group", "og-2")[0]?.click();
+    await screen.byAttribute("aria-label", "Remove Everyone")[0]?.click();
+    await save(screen);
+    expect(toasts).toEqual(["refused"]);
+    expect(screen.text()).toContain("settings open");
+
+    removeGroupError = null;
+    calls = [];
+    await save(screen);
+    expect(writes()).toEqual([["removeGroup", "s-1", "og-1"]]);
+    expect(screen.text()).toContain("settings closed");
   });
 });

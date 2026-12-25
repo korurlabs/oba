@@ -19,6 +19,7 @@ import {
 import { chatSpaceGroupChanges } from "../lib/chat-space-form";
 import {
   CHAT_ERROR_CODES,
+  CHAT_SPACE_MAX_GROUPS,
   type ChatSpaceCreateRequest,
   type ChatSpaceForm,
   type ChatSpaceGroup,
@@ -94,6 +95,8 @@ export interface ChatSpaceSaveVariables {
   onSeen: (space: ChatNameState) => void;
   /** The organization groups the dialog opened with; only these can be unassigned. */
   openedGroupIds: readonly string[];
+  /** Called with those groups after each change that was saved, so a save after a failure goes on from there. */
+  onOpenedGroups: (groupIds: readonly string[]) => void;
 }
 
 /** Renames the space when the reader changed its name; a rename on an outdated version loads the space again. */
@@ -115,9 +118,15 @@ async function saveSpaceName({ space, values, seen, onSeen }: ChatSpaceSaveVaria
  * The calls of a space save, in order; only what changed is sent. A group
  * that someone else assigned or unassigned while the dialog was open stays
  * as it is.
+ *
+ * New groups are assigned before removed ones are unassigned, so that people
+ * in both never lose the space in between. Only when that would pass the
+ * server's limit are the removed ones unassigned first: people who read the
+ * space through those alone lose it a moment earlier. If the assignment then
+ * fails, the removals stay, and the next save sends only what is missing.
  */
 export async function saveChatSpace(variables: ChatSpaceSaveVariables): Promise<void> {
-  const { space, values, openedGroupIds } = variables;
+  const { space, values, openedGroupIds, onOpenedGroups } = variables;
   await saveSpaceName(variables);
   if (values.memberIds.length > 0) await addChatSpaceMembers(space.id, { userIds: values.memberIds });
   const groups = chatSpaceGroupChanges(
@@ -125,8 +134,21 @@ export async function saveChatSpace(variables: ChatSpaceSaveVariables): Promise<
     values.groupIds,
     openedGroupIds,
   );
-  if (groups.add.length > 0) await addChatSpaceOrganizationGroups(space.id, { groupIds: groups.add });
-  for (const groupId of groups.remove) await removeChatSpaceOrganizationGroup(space.id, groupId);
+  let opened = openedGroupIds;
+  const assign = async () => {
+    if (groups.add.length === 0) return;
+    await addChatSpaceOrganizationGroups(space.id, { groupIds: groups.add });
+    opened = [...opened, ...groups.add];
+    onOpenedGroups(opened);
+  };
+  const removeFirst = space.organizationGroups.length + groups.add.length > CHAT_SPACE_MAX_GROUPS;
+  if (!removeFirst) await assign();
+  for (const groupId of groups.remove) {
+    await removeChatSpaceOrganizationGroup(space.id, groupId);
+    opened = opened.filter((id) => id !== groupId);
+    onOpenedGroups(opened);
+  }
+  if (removeFirst) await assign();
 }
 
 /**
