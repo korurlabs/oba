@@ -6,11 +6,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
-import com.korur.oba.apps.mail.mock_data.MovableClock;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,7 +24,7 @@ class MailSendRegisterUnitTest {
     private static final String FIRST = "send-1@example.test";
     private static final String SECOND = "send-2@example.test";
 
-    private final MovableClock clock = new MovableClock();
+    private final MutableClock clock = new MutableClock();
     private final MailSendRegister register = new MailSendRegister(new LoggingService(), clock);
 
     @Nested
@@ -74,13 +77,13 @@ class MailSendRegisterUnitTest {
         void secondMark_startsAgain() {
             // Arrange: marked just before the end of the first period.
             register.markUnsettled(FIRST);
-            clock.move(MailboxConstant.SENDING_SETTLE_PERIOD);
+            clock.advance(MailboxConstant.SENDING_SETTLE_PERIOD);
 
             // Act: again without an answer.
             register.markUnsettled(FIRST);
 
             // Assert: the server may be at work on the second request.
-            clock.move(MailboxConstant.SENDING_SETTLE_PERIOD);
+            clock.advance(MailboxConstant.SENDING_SETTLE_PERIOD);
             assertThat(register.isSettled(FIRST)).isFalse();
         }
     }
@@ -124,10 +127,35 @@ class MailSendRegisterUnitTest {
             register.markUnsettled(FIRST);
 
             // Act and Assert: open to the last moment, and settled after it.
-            clock.move(MailboxConstant.SENDING_SETTLE_PERIOD);
+            clock.advance(MailboxConstant.SENDING_SETTLE_PERIOD);
             assertThat(register.isSettled(FIRST)).isFalse();
-            clock.move(Duration.ofSeconds(1));
+            clock.advance(Duration.ofSeconds(1));
             assertThat(register.isSettled(FIRST)).isTrue();
+        }
+    }
+
+    /** A clock that stands still until a test lets time pass. */
+    private static final class MutableClock extends Clock {
+
+        private Instant now = Instant.parse("2026-12-24T10:00:00Z");
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
         }
     }
 }
