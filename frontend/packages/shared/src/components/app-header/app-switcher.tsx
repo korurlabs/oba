@@ -11,29 +11,24 @@ import { canOpenApp } from "../../features/organizations/lib/app-access";
 import { useGetMe } from "../../features/users/hooks/use-get-me";
 import { useRuntimeConfig } from "../../providers/RuntimeConfigProvider";
 
-/*
- * The menu's colours, a light and a dark set, written as literals because the
- * apps' themes hold no tokens for them. Every text colour keeps at least 4.5:1
- * on the panel and on the tint.
+/**
+ * The panel of the app menu. It is a place to choose an app, not a list of
+ * settings, so it does not take the ops grid look of the header's other
+ * panels: a plain surface with rounded tiles lets the marks stand out
+ * and shows the current app by its tint alone. It scrolls inside a window that
+ * is too short for it, such as a phone's.
  */
-const MUTED = "text-[#4b647b] dark:text-[#98b1c8]";
-const LINK = "text-[#125aa6] dark:text-[#8ec8ff]";
-const TINT = "bg-[#dcebfa] dark:bg-[#1d3b59]";
-
-/** The rounded panel. It scrolls inside a window that is too short for it, such as a phone's. */
 const PANEL = cn(
   "max-h-(--radix-popover-content-available-height) w-[min(520px,calc(100vw-40px))] overflow-y-auto",
-  "rounded-[10px] border-[#b4c8dc] bg-white px-3 pt-3.5 pb-3 text-[#112a41]",
-  "shadow-[0_24px_70px_rgb(30_70_110/0.24)]",
-  "dark:border-[#35577a] dark:bg-[#0f2032] dark:text-[#eaf3fc] dark:shadow-[0_24px_70px_rgb(0_0_0/0.55)]"
+  "rounded-[10px] border-app-menu-border bg-popover px-3 pt-3.5 pb-3 text-app-menu-foreground shadow-(--app-menu-shadow)"
 );
 const TILE = "flex min-w-0 flex-col items-start gap-[9px] rounded-lg px-[13px] pt-[13px] pb-3";
 /** A tile that opens an app: a lighter tint under the pointer and an outline on keyboard focus. */
 const TILE_LINK = cn(
   "transition-[background-color] duration-150 motion-reduce:transition-none",
-  "hover:bg-[#eef5fb] dark:hover:bg-[#162d45]",
+  "hover:bg-app-menu-hover",
   "focus-visible:ring-0 focus-visible:ring-offset-0",
-  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-[#1f7fd9] dark:focus-visible:outline-[#4aa3ff]"
+  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-app-mark"
 );
 
 export interface AppSwitcherProps {
@@ -79,8 +74,7 @@ export function AppSwitcher({ currentAppId, className }: AppSwitcherProps) {
           size="icon"
           className={cn(
             "h-8 w-8 cursor-pointer rounded-lg",
-            "data-[state=open]:bg-[#dcebfa] data-[state=open]:text-[#125aa6]",
-            "dark:data-[state=open]:bg-[#1d3b59] dark:data-[state=open]:text-[#8ec8ff]",
+            "data-[state=open]:bg-app-menu-current data-[state=open]:text-app-menu-link",
             className
           )}
           aria-label={t("switchApp")}
@@ -117,12 +111,12 @@ export function AppSwitcher({ currentAppId, className }: AppSwitcherProps) {
                   <span className="flex flex-wrap items-center gap-x-[7px] text-sm leading-5 font-semibold">
                     {t(`${app.id}.name`)}
                     {isCurrent && (
-                      <span className={cn("text-[11px] leading-4 font-medium", LINK)}>
+                      <span className="text-app-menu-link text-[11px] leading-4 font-medium">
                         {t("current")}
                       </span>
                     )}
                   </span>
-                  <span className={cn("text-xs leading-[17px]", MUTED)}>
+                  <span className="text-app-menu-muted text-xs leading-[17px]">
                     {t(`${app.id}.description`)}
                   </span>
                 </span>
@@ -130,7 +124,7 @@ export function AppSwitcher({ currentAppId, className }: AppSwitcherProps) {
             );
 
             return isCurrent ? (
-              <div key={app.id} aria-current="page" className={cn(TILE, TINT)}>
+              <div key={app.id} aria-current="page" className={cn(TILE, "bg-app-menu-current")}>
                 {tile}
               </div>
             ) : (

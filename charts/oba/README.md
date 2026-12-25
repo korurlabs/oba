@@ -93,7 +93,7 @@ Every web app reads the same keys:
 | `AUTH_SECRET` | Auth.js session secret, for example `openssl rand -base64 32`. |
 | `AUTH_KEYCLOAK_ISSUER` | Issuer URL of the OpenID Connect realm. |
 | `AUTH_KEYCLOAK_ID`, `AUTH_KEYCLOAK_SECRET` | The OpenID Connect client of this app. |
-| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. |
+| `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `MAIL_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. An unset one falls back to its `korur.com` address. |
 | `VAULT_URL` | Optional. Address of Vault, which the app switcher links to. Default `https://kagi.pw`. |
 
 The chart sets `HOSTNAME=0.0.0.0`, so that Next.js listens on every interface of the pod.
