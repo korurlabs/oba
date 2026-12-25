@@ -15,13 +15,12 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
+import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
-import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A server that sends nothing outside, as Oba starts with.
@@ -31,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RealStalwartLocalOnlyIT {
 
     @Test
-    @DisplayName("An address outside is refused at once with its own error, and a mail to a colleague arrives")
+    @DisplayName("An address outside is named at once, and a mail to a colleague arrives")
     void outsideIsRefused() throws IOException, InterruptedException, JOSEException {
         try (RealStalwartServer server = new RealStalwartServer(true)) {
             // Arrange: Ayla is signed in.
@@ -41,12 +40,12 @@ class RealStalwartLocalOnlyIT {
             bench.signIn(server.issuer.token(ayla), ayla, ayla);
 
             // Act: write to somebody outside, and to Berk.
-            assertThatThrownBy(() -> bench.writeService.sendMail(written("eve@outside.example", "Outside")))
-                    .isInstanceOf(ValidationException.class)
-                    .hasMessage(ExceptionDomainMailError.VAL_RECIPIENT_OUTSIDE.getMessage());
+            MailboxSentResponse outside = bench.writeService.sendMail(written("eve@outside.example", "Outside"));
             bench.writeService.sendMail(written(berk, "Inside"));
 
             // Assert: nothing of the first is left behind as sent, and the second arrives.
+            assertThat(outside).isEqualTo(new MailboxSentResponse(null, MailSendOutcome.RECIPIENT_OUTSIDE,
+                    List.of("eve@outside.example")));
             assertThat(bench.list(MailboxView.SENT, null)).hasSize(1);
             bench.signIn(server.issuer.token(berk), berk, berk);
             RealStalwartBench.waitFor("Inside arrives", () -> !bench.list(MailboxView.INBOX, null).isEmpty());

@@ -39,6 +39,8 @@ import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
+import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
@@ -171,6 +173,19 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     }
 
     @Test
+    @DisplayName("An undo that cannot put the mail back does not stop it")
+    void refusedUndo_sendsTheMail() {
+        // Arrange: the copy in Sent was thrown away while the mail waits.
+        String undoToken = bench.writeService.sendMail(written(BERK, "Copy gone")).undoToken();
+        bench.changeService.deleteMail(find(MailboxView.SENT, "Copy gone").getFirst().id());
+
+        // Act and Assert: refused, and Berk gets it.
+        assertThatThrownBy(() -> bench.changeService.undoChange(undoToken)).isInstanceOf(NotFoundException.class);
+        signIn(BERK);
+        await(MailboxView.INBOX, "Copy gone");
+    }
+
+    @Test
     @DisplayName("After the hold the undo answers that it is too late and leaves the mail in Sent")
     void undoTooLate() {
         // Arrange: a mail that has arrived.
@@ -254,9 +269,13 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     @Test
     @DisplayName("A mail to an address the own domain does not have is refused, not reported as sent")
     void unknownOwnAddress() {
-        // Act and assert: the server drops it without a report, so the sender must be told at once.
-        assertThatThrownBy(() -> bench.writeService.sendMail(written("ghost@test.example", "To a ghost")))
-                .isInstanceOf(ApplicationException.class);
+        // Act: the server drops it without a report, so the sender must be told at once.
+        MailboxSentResponse answer = bench.writeService.sendMail(written("ghost@test.example", "To a ghost"));
+
+        // Assert: nobody got it, and no copy says otherwise.
+        assertThat(answer).isEqualTo(new MailboxSentResponse(null, MailSendOutcome.RECIPIENT_REFUSED,
+                List.of("ghost@test.example")));
+        assertThat(find(MailboxView.SENT, "To a ghost")).isEmpty();
     }
 
     @Test

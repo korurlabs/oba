@@ -43,6 +43,7 @@ import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
+import com.korur.oba.apps.mail.mock_data.MovableClock;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
@@ -114,11 +115,12 @@ final class RealStalwartBench {
         changeService = new MailboxChangeServiceImpl(accessHelper, locator, changeHelper, invitationHelper,
                 undoTokenHelper, submissionClient, validator, new MailboxMapper(), loggingService);
         MailTransferLimiter transferLimiter = new MailTransferLimiter(validator, loggingService);
-        MailSentHelper sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService);
+        MailSentHelper sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService,
+                new MovableClock());
         writeService = new MailboxWriteServiceImpl(accessHelper, locator, changeHelper,
                 new MailComposeHelper(submissionClient, validator, loggingService),
-                new MailSendHelper(new MailSendRegister(loggingService), sentHelper, transferLimiter, validator,
-                        submissionClient, loggingService),
+                new MailSendHelper(new MailSendRegister(loggingService, new MovableClock()), sentHelper, transferLimiter,
+                        validator, submissionClient, loggingService),
                 transferLimiter, undoTokenHelper, validator, new MailboxMapper(), mailClient, submissionClient,
                 fileClient, loggingService);
         calendarService = new MailboxCalendarQueryServiceImpl(accessHelper,
