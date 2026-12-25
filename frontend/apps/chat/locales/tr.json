@@ -601,7 +601,6 @@
       "collapseSaveError": "Kapattığın gruplar kaydedilemedi.",
       "create": "Yeni alan",
       "newChannel": "Yeni kanal",
-      "changeGroup": "{name} grubunu değiştir",
       "dialog": {
         "createTitle": "Yeni alan",
         "changeTitle": "Alan ayarları",

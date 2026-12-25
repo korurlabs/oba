@@ -601,7 +601,6 @@
       "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen.",
       "create": "Nieuwe ruimte",
       "newChannel": "Nieuw kanaal",
-      "changeGroup": "Groep {name} wijzigen",
       "dialog": {
         "createTitle": "Nieuwe ruimte",
         "changeTitle": "Ruimte-instellingen",

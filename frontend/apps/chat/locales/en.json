@@ -601,7 +601,6 @@
       "collapseSaveError": "Your closed groups could not be saved.",
       "create": "New space",
       "newChannel": "New channel",
-      "changeGroup": "Change group {name}",
       "dialog": {
         "createTitle": "New space",
         "changeTitle": "Space settings",
