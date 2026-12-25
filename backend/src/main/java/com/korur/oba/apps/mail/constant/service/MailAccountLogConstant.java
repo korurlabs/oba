@@ -14,6 +14,8 @@ public final class MailAccountLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
+    public static final String QUEUEING = "Queueing mail accounts: user={}, organization={}";
+    public static final String QUEUED = "Queued {} mail accounts: user={}, organization={}";
     public static final String SYNC_REQUESTED = "Mail account of user {} in organization {} is to be brought in line";
     public static final String SYNC_COMPLETED = "Mail account of user {} in organization {} was handled";
     public static final String SKIPPED = "User {} gets no mail account in organization {}";
