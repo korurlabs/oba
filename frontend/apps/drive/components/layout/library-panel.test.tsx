@@ -50,8 +50,16 @@ mock.module("@oba/ui/sky/dropdown-menu", () => ({
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
   DropdownMenuContent: ({ children }: { children: ReactNode }) => <ul>{children}</ul>,
   DropdownMenuSeparator: () => null,
-  DropdownMenuItem: ({ children, onSelect }: { children: ReactNode; onSelect?: () => void }) => (
-    <li data-item="" onClick={() => onSelect?.()}>
+  DropdownMenuItem: ({
+    children,
+    disabled,
+    onSelect,
+  }: {
+    children: ReactNode;
+    disabled?: boolean;
+    onSelect?: () => void;
+  }) => (
+    <li data-item="" aria-disabled={disabled ?? false} onClick={() => onSelect?.()}>
       {children}
     </li>
   ),
@@ -195,5 +203,17 @@ describe("LibraryPanel", () => {
 
     expect(screen.byAttribute("data-item", "")).toHaveLength(2);
     expect(screen.text()).not.toContain(en.documents.new);
+  });
+
+  test("New puts nothing into a folder that no longer exists", async () => {
+    const disabled = async () =>
+      (await render()).byAttribute("aria-disabled", "true").map((item) => item.text);
+
+    actions = { ...actions, folderId: "f-sales" };
+    expect(await disabled()).toEqual([]);
+    await cleanup();
+
+    actions = { ...actions, folderId: "f-gone" };
+    expect(await disabled()).toHaveLength(3);
   });
 });
