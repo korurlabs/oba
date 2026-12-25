@@ -321,7 +321,11 @@
       "notEditable": "Düzenleyicide yalnızca en fazla 100 MB boyutundaki Word (.docx) ve Excel (.xlsx) dosyaları açılır.",
       "notConfigured": "Düzenleyici henüz kullanılamıyor. Kurulması için bir yöneticiye başvurun."
     },
-    "recentTitle": "Son değişenler"
+    "recentTitle": "Son değişenler",
+    "periods": {
+      "thisWeek": "Bu hafta",
+      "thisMonth": "{month}, daha önce"
+    }
   },
   "documentTemplates": {
     "title": "Şablonlar",

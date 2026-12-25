@@ -321,7 +321,11 @@
       "notEditable": "Alleen Word- (.docx) en Excel-bestanden (.xlsx) van maximaal 100 MB openen in de editor.",
       "notConfigured": "De editor is nog niet beschikbaar. Vraag een beheerder om hem in te stellen."
     },
-    "recentTitle": "Recent"
+    "recentTitle": "Recent",
+    "periods": {
+      "thisWeek": "Deze week",
+      "thisMonth": "Eerder in {month}"
+    }
   },
   "documentTemplates": {
     "title": "Sjablonen",

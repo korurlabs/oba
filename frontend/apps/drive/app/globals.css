@@ -41,6 +41,18 @@
   --color-tint: var(--tint);
   --color-neutral-tint: var(--neutral-tint);
   --color-thumb: var(--thumb);
+  --color-file-text: var(--file-text);
+  --color-file-text-tint: var(--file-text-tint);
+  --color-file-pdf: var(--file-pdf);
+  --color-file-pdf-tint: var(--file-pdf-tint);
+  --color-file-sheet: var(--file-sheet);
+  --color-file-sheet-tint: var(--file-sheet-tint);
+  --color-person: var(--person);
+  --color-person-1: var(--person-1);
+  --color-person-2: var(--person-2);
+  --color-person-3: var(--person-3);
+  --color-person-4: var(--person-4);
+  --color-person-5: var(--person-5);
 }
 
 :root {
@@ -56,6 +68,20 @@
   --tint: #e1effd;
   --neutral-tint: #e4ecf4;
   --thumb: #e6eff8;
+  /* A family of files keeps its colour in every list: its icon on its tint. */
+  --file-text: #1662b5;
+  --file-text-tint: #e1effd;
+  --file-pdf: #b0401f;
+  --file-pdf-tint: #fde8e1;
+  --file-sheet: #0b6b5c;
+  --file-sheet-tint: #dbf3ed;
+  /* The colours that tell people apart, below dark initials, in both palettes. */
+  --person: #0d1c2a;
+  --person-1: #7fb2e0;
+  --person-2: #e0a08c;
+  --person-3: #b2a6e8;
+  --person-4: #7cc3b6;
+  --person-5: #e2c27a;
   --header: #ffffff;
   --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.35), transparent);
 
@@ -93,6 +119,12 @@
   --tint: rgb(74 163 255 / 0.14);
   --neutral-tint: rgb(142 168 192 / 0.14);
   --thumb: #0b1825;
+  --file-text: #8ec8ff;
+  --file-text-tint: rgb(74 163 255 / 0.16);
+  --file-pdf: #f7a08a;
+  --file-pdf-tint: rgb(242 135 107 / 0.16);
+  --file-sheet: #5fdcc7;
+  --file-sheet-tint: rgb(56 195 176 / 0.15);
   --header: #071019;
   --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.28), transparent);
 

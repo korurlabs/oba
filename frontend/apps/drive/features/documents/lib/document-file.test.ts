@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { File, FileImage, FileSpreadsheet, FileText, Presentation } from "lucide-react";
-import { fileIconFor, formatFileSize, isEditableInOffice } from "./document-file";
+import { fileFamily, fileIconFor, formatFileSize, isEditableInOffice } from "./document-file";
 
 describe("fileIconFor", () => {
   test.each([
@@ -70,5 +70,19 @@ describe("isEditableInOffice", () => {
 
   test("an HTML document does not, whatever its file name", () => {
     expect(isEditableInOffice({ kind: "HTML", fileName: "a.docx", fileSize: 1024 })).toBe(false);
+  });
+});
+
+describe("fileFamily", () => {
+  test.each([
+    ["FILE", "Contract.PDF", "pdf"],
+    ["FILE", "Offer.docx", "text"],
+    ["FILE", "prices.csv", "sheet"],
+    ["FILE", "photo.png", "other"],
+    ["FILE", null, "other"],
+    // A document written in the app has no file name.
+    ["HTML", null, "text"],
+  ] as const)("%s %s belongs to %s", (kind, fileName, family) => {
+    expect(fileFamily({ kind, fileName })).toBe(family);
   });
 });

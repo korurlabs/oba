@@ -321,7 +321,11 @@
       "notEditable": "Only Word (.docx) and Excel (.xlsx) files of at most 100 MB open in the editor.",
       "notConfigured": "The editor is not available yet. Ask an administrator to set it up."
     },
-    "recentTitle": "Recent"
+    "recentTitle": "Recent",
+    "periods": {
+      "thisWeek": "This week",
+      "thisMonth": "Earlier in {month}"
+    }
   },
   "documentTemplates": {
     "title": "Templates",
