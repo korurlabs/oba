@@ -225,7 +225,7 @@ public class StalwartJmapClient {
                 }
                 // The mail the page goes on after was moved or deleted meanwhile, so the web app starts again
                 if (StalwartConstant.PAGE_START_MISSING_ERROR.equals(error)) {
-                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, METHOD_OUT_OF_REACH, callId, error);
+                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, PAGE_START_GONE, callId);
                     throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
                 }
                 // A mailbox the user may only read is known to them, so they are told that they may not change it

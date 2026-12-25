@@ -6,6 +6,8 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -26,4 +28,17 @@ import com.korur.oba.dojo.repository.SoftDeleteRepository;
  */
 @Repository
 public interface ChatSpaceGroupRepository extends SoftDeleteRepository<ChatSpaceGroup, UUID> {
+
+    /**
+     * Lists the live groups of the given spaces, each space's groups in
+     * their order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param spaceIds IDs of the spaces
+     * @return the groups
+     */
+    List<ChatSpaceGroup> findBySpaceIdInOrderByPositionAscIdAsc(Collection<UUID> spaceIds);
 }

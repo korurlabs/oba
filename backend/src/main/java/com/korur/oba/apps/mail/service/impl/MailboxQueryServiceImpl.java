@@ -25,7 +25,6 @@ import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
-import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailLocator;
@@ -87,11 +86,12 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         mailboxValidator.ensurePageStart(view, request.getBefore());
         // The mail server's name for that mailbox
         StalwartAccount account = mailboxes.accounts().get(view.getMailbox());
-        // The folder the view shows
-        String folderId = findFolderId(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()),
-                view.getFolder());
+        // The folders of that mailbox
+        MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()));
+        // The one the view shows
+        Optional<StalwartMailbox> folder = folders.find(view.getFolder().getRole());
         // One mail more than the page holds tells whether there are older ones
-        List<StalwartEmail> emails = listFolder(mailboxes.accessToken(), account, folderId, request);
+        List<StalwartEmail> emails = listFolder(mailboxes.accessToken(), account, folder, request);
         // The rows the web app shows
         MailboxMessagePageResponse page = mailboxMessageMapper.toPageResponse(view, account, emails,
                 request.getLimit());
@@ -120,7 +120,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     @Override
     public MailFile openAttachment(String mailId, String attachmentId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENING, mailId);
-        // The mail the file belongs to, among the user's own
+        // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The mail itself; one of somebody else is not found
         FoundMail mail = mailLocator.find(mailboxes, mailId);
@@ -133,6 +133,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                 file.blobId());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_OPENED, mailId,
                 file.size());
+        // Under a name that is safe to save it with
         return new MailFile(MailFileNameUtil.clean(file.name()), file.size(), content);
     }
 
@@ -171,19 +172,10 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         return Optional.empty();
     }
 
-    private String findFolderId(List<StalwartMailbox> folders, MailboxFolder wanted) {
-        Optional<StalwartMailbox> folder = new MailFolders(folders).find(wanted.getRole());
-        // A mailbox gets some folders only once something is put in them
+    private List<StalwartEmail> listFolder(String accessToken, StalwartAccount account,
+                                           Optional<StalwartMailbox> folder, MailboxMessageQueryRequest request) {
+        // A mailbox gets some folders only once something is put in them, so one that is missing is empty
         if (folder.isEmpty()) {
-            return null;
-        }
-        return folder.get().id();
-    }
-
-    private List<StalwartEmail> listFolder(String accessToken, StalwartAccount account, String folderId,
-                                           MailboxMessageQueryRequest request) {
-        // A folder that is not there yet has no mail in it
-        if (folderId == null) {
             return List.of();
         }
         String olderThanId = null;
@@ -191,7 +183,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         if (request.getBefore() != null) {
             olderThanId = MailLocation.readEmailId(request.getBefore());
         }
-        return stalwartMailClient.listEmails(accessToken, account.id(), folderId, request.getSearch(), olderThanId,
-                Math.addExact(request.getLimit(), 1));
+        return stalwartMailClient.listEmails(accessToken, account.id(), folder.get().id(), request.getSearch(),
+                olderThanId, Math.addExact(request.getLimit(), 1));
     }
 }
