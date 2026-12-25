@@ -32,8 +32,9 @@ public final class MailboxConstant {
     public static final long TEXT_TOTAL_MAX_BYTES = 2L * 1024 * 1024;
 
     // What the mail server's ids are made of; anything else is not sent to it.
+    public static final String SERVER_ID_PATTERN = "[A-Za-z0-9_-]{1,255}";
     public static final String FILE_ID_REFUSED = "This is no id of a file";
-    public static final Pattern SERVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,255}");
+    public static final Pattern SERVER_ID = Pattern.compile(SERVER_ID_PATTERN);
 
     public static final String ROLE_TRASH = "trash";
 
