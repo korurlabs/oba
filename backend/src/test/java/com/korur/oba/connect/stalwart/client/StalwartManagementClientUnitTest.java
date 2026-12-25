@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.RestClient;
 
 // 2. Third-party
@@ -88,6 +89,34 @@ class StalwartManagementClientUnitTest {
             // Act and Assert: a failure that can be retried once the key is there.
             assertThatThrownBy(() -> client.findDomainId("example.test")).isInstanceOf(BadGatewayException.class);
             assertThat(stalwart.requests()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("A key the server refuses")
+    class RefusedKey {
+
+        @ParameterizedTest(name = "status {0}")
+        @ValueSource(ints = {401, 403})
+        @DisplayName("Is a failure of Oba, not a reason for the user to sign in again")
+        void refusedKey_isAFailure(int status) {
+            // Arrange: the key was revoked, or may nothing.
+            stalwart.failWith(status);
+
+            // Act and Assert: the outbox tries again once the key is right.
+            assertThatThrownBy(() -> client.readAccount("a1")).isInstanceOf(BadGatewayException.class);
+            assertThatThrownBy(() -> client.findDomainId("example.test")).isInstanceOf(BadGatewayException.class);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"forbidden", "accountNotFound", "accountReadOnly"})
+        @DisplayName("Without a permission it needs is a failure too, not a missing mailbox")
+        void missingPermission_isAFailure(String error) {
+            // Arrange: the key may not read accounts.
+            stalwart.refuseMethod("x:Account/get", error);
+
+            // Act and Assert: nobody takes the account for one that is gone.
+            assertThatThrownBy(() -> client.readAccount("a1")).isInstanceOf(BadGatewayException.class);
         }
     }
 

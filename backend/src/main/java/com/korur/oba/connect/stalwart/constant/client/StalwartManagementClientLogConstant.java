@@ -28,5 +28,6 @@ public final class StalwartManagementClientLogConstant {
     public static final String ACCESS_CHANGED = "Changed the access of account {}: blocked={}";
     public static final String CHANGE_REFUSED = "Stalwart refused an account change: type={}";
     public static final String NOT_A_PERSON = "The Stalwart account with this address is not a person's: type={}";
+    public static final String KEY_REFUSED = "Stalwart refused Oba's management key: cause={}";
     public static final String NOT_CONFIGURED = "Stalwart accounts cannot be managed: no address or no management key";
 }

@@ -140,7 +140,7 @@ public final class MailTestBench implements AutoCloseable {
         mailLocator = new MailLocator(validator, mailClient, loggingService);
         StalwartCalendarClient calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
         invitationHelper = new MailInvitationHelper(validator, calendarClient, loggingService);
-        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, new MailboxEventMapper(), calendarClient,
+        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, validator, new MailboxEventMapper(), calendarClient,
                 loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
                 new MailContentReader(new MailHtmlFilter(loggingService), loggingService), invitationHelper, validator,

@@ -12,6 +12,8 @@ import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -578,6 +580,21 @@ public class MailboxValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PAGE_START_ELSEWHERE,
                     before, view);
             throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a period is one a calendar shows, so that nobody asks for the events of years.
+     *
+     * @param from when it starts
+     * @param to   when it ends
+     * @throws ValidationException VAL_PERIOD_INVALID when it does not end after its start, or is too long
+     */
+    public void ensurePeriod(Instant from, Instant to) {
+        // Every repeat of an event counts as one, so a long period can hold any number
+        if (!to.isAfter(from) || Duration.between(from, to).compareTo(MailboxConstant.EVENT_PERIOD_MAX) > 0) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PERIOD_REFUSED, from, to);
+            throw new ValidationException(ExceptionDomainMailError.VAL_PERIOD_INVALID);
         }
     }
 
