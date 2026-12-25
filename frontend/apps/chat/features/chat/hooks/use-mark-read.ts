@@ -20,16 +20,16 @@ const MARK_READ_DEBOUNCE_MS = 500;
  * the chat view, so it is mounted many times at once; it only reads the
  * cache. Keeping the counts live is `useChatChannelListRealtime`, mounted
  * once: each component refetching on its own would send one request per
- * mounted copy after every reconnect. It waits until Kazan is open in the
+ * mounted copy after every reconnect. It waits until Chat is open in the
  * organization, as the sidebar badge would otherwise be refused on every page.
  */
 export function useChatUnread() {
   const orgId = useChatOrganizationId();
-  const kazanOpen = useChatOpen();
+  const chatOpen = useChatOpen();
   return useQuery({
     queryKey: CHAT_KEYS.unread(orgId ?? ""),
     queryFn: async () => requireChatData(await getChatUnread()),
-    enabled: !!orgId && kazanOpen,
+    enabled: !!orgId && chatOpen,
   });
 }
 

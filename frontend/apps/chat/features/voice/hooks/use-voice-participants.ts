@@ -26,11 +26,11 @@ const NO_PARTICIPANTS: readonly ChatVoiceParticipant[] = [];
  */
 export function useVoiceParticipants() {
   const orgId = useChatOrganizationId();
-  const kazanOpen = useChatOpen();
+  const chatOpen = useChatOpen();
   return useQuery({
     queryKey: VOICE_KEYS.participants(orgId ?? ""),
     queryFn: async () => requireChatData(await listChatVoiceParticipants()),
-    enabled: !!orgId && kazanOpen,
+    enabled: !!orgId && chatOpen,
   });
 }
 

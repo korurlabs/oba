@@ -52,7 +52,7 @@ export function ChatDirectConversation({
 }) {
   const t = useTranslations("chat.direct");
   const meId = useChatMeId();
-  const { data: conversation, isPending, isError, error } = useChatDirectConversation(channelId);
+  const { data: conversation, isPending, isError, error, refetch, isFetching } = useChatDirectConversation(channelId);
   // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
   const gone = useChatDirectGone(channelId, isError, error);
   const display = useChatDirectDisplay(meId);
@@ -136,6 +136,11 @@ export function ChatDirectConversation({
             {back && (
               <Button variant="outline" size="sm" onClick={back}>
                 {t("backToInbox")}
+              </Button>
+            )}
+            {!back && !gone && (
+              <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+                {t("retry")}
               </Button>
             )}
           </div>

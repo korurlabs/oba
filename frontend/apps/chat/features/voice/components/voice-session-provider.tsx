@@ -51,7 +51,7 @@ export function useVoiceActiveSpeakers(channelId: string): ReadonlySet<string> {
 
 /**
  * Holds the tab's voice call above every page, so the call goes on while
- * the user moves through Kazan. The call ends on leave, on an organization
+ * the user moves through Chat. The call ends on leave, on an organization
  * switch and when the tab is closed or left, and every failure is told in a
  * toast.
  */
