@@ -159,10 +159,11 @@ public class MailSentHelper {
                 // It was called back, so nobody got it, and it must not stay in Sent
                 mailChangeHelper.discard(mailboxes, new MailLocation(MailboxKey.OWN, mailboxes.ownAccountId(),
                         email.id()), folders);
-            } else {
+            } else if (submission.isEmpty()) {
+                // One in Drafts that was called back is the draft the user goes on with; this one never left
                 unsentIds.add(email.id());
                 // The request that wrote it only just now may still be about to send it
-                isBeingSent = isBeingSent || (submission.isEmpty() && email.receivedAt() != null
+                isBeingSent = isBeingSent || (email.receivedAt() != null
                         && email.receivedAt().isAfter(settledBefore));
             }
         }
