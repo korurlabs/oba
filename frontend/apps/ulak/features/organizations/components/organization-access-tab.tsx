@@ -24,7 +24,7 @@ import { DataTable } from "@/components/data-table";
 import { useClearSearchLabel, useListEmptyLabels } from "@/components/list-labels";
 import { cn } from "@/lib/utils";
 import {
-  GrantedAppSchema,
+  OFFERED_APPS,
   type AppGrant,
   type MemberAppAccess,
 } from "@oba/shared/features/organizations/schemas";
@@ -139,8 +139,8 @@ interface AccessListProps {
 }
 
 /**
- * One card per grantable app with its grants. An app value this build does
- * not know yet still gets a card under its raw name, so no grant is hidden
+ * One card per offered app with its grants. A grant of any other app, also of
+ * one this build does not know yet, still gets a card, so no grant is hidden
  * from the admin who has to revoke it. While a search narrows the grants,
  * only the apps with a matching grant keep their card.
  */
@@ -156,7 +156,7 @@ function GrantsList({ organizationId, search, isFiltered, onClearSearch }: Acces
 
   const grantsByApp = useMemo(() => {
     const byApp = new Map<string, AppGrant[]>(
-      GrantedAppSchema.options.map((app) => [app, [] as AppGrant[]])
+      OFFERED_APPS.map((app) => [app, [] as AppGrant[]])
     );
     for (const grant of filterGrants(grantsResponse?.data ?? [], search)) {
       const appGrants = byApp.get(grant.app);
