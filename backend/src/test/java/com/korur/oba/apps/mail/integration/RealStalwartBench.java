@@ -119,8 +119,8 @@ final class RealStalwartBench {
                 new MovableClock());
         writeService = new MailboxWriteServiceImpl(accessHelper, locator, changeHelper,
                 new MailComposeHelper(submissionClient, validator, loggingService),
-                new MailSendHelper(new MailSendRegister(loggingService, new MovableClock()), sentHelper, transferLimiter,
-                        validator, submissionClient, loggingService),
+                new MailSendHelper(new MailSendRegister(loggingService, new MovableClock()), sentHelper,
+                        transferLimiter, validator, submissionClient, loggingService),
                 transferLimiter, undoTokenHelper, validator, new MailboxMapper(), mailClient, submissionClient,
                 fileClient, loggingService);
         calendarService = new MailboxCalendarQueryServiceImpl(accessHelper,
