@@ -70,6 +70,34 @@ class MailContentReaderUnitTest {
         }
 
         @Test
+        @DisplayName("A plain note above the HTML and a plain footer below it are shown with it, in their order")
+        void plainPartsBesideHtml_areShownWithIt() {
+            // Arrange: a forwarded offer with a note, and the footer of a mailing list.
+            StalwartEmailPart footer = new StalwartEmailPart("3", "b3", 10, null, "text/plain");
+            List<StalwartEmailPart> parts = List.of(PLAIN, HTML, footer);
+            Map<String, StalwartEmailText> texts = Map.of("1", new StalwartEmailText("Please sign\n<today>", false),
+                    "2", new StalwartEmailText("<p>Offer</p>", false), "3", new StalwartEmailText("The list", false));
+
+            // Act: read it.
+            MailContent content = reader.read(mail(parts, parts), texts, false);
+
+            // Assert: the sender's words are there, on their own lines and not taken for tags.
+            assertThat(content.html()).isEqualTo(
+                    "<div>Please sign<br>&lt;today&gt;</div>\n<p>Offer</p>\n<div>The list</div>\n");
+            assertThat(content.isCut()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A plain part beside the HTML that the server cut says so")
+        void plainPartBesideHtmlIsCut_isCut() {
+            // Arrange: the note is longer than what was fetched, and is not part of the text body.
+            StalwartEmail email = mail(List.of(), List.of(PLAIN, HTML));
+
+            // Act and Assert: the reader is told.
+            assertThat(reader.read(email, texts("Please", "<p>Offer</p>", true), false).isCut()).isTrue();
+        }
+
+        @Test
         @DisplayName("A mail of text only has no HTML")
         void textOnly_hasNoHtml() {
             // Arrange: JMAP names the plain part as the HTML body too.

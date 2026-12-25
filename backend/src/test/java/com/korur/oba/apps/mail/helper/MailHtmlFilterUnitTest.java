@@ -130,6 +130,18 @@ class MailHtmlFilterUnitTest {
     }
 
     @Nested
+    @DisplayName("Writing plain text as HTML")
+    class ToHtml {
+
+        @Test
+        @DisplayName("Its lines stay, and what looks like a tag is shown as it was written")
+        void plainText_keepsItsLinesAndCharacters() {
+            // Act and Assert: a line break, and no tag of the sender's.
+            assertThat(filter.toHtml("Hi <b>\n1 & 2")).isEqualTo("<div>Hi &lt;b&gt;<br>1 &amp; 2</div>");
+        }
+    }
+
+    @Nested
     @DisplayName("Reading it as text")
     class ToText {
 
@@ -139,6 +151,22 @@ class MailHtmlFilterUnitTest {
             // Act and Assert: two paragraphs, a line break and a script.
             assertThat(filter.toText("<p>Hello</p><script>evil()</script><p>Bye<br>Selin</p>"))
                     .isEqualTo("Hello\nBye\nSelin");
+        }
+
+        @ParameterizedTest(name = "{1}")
+        @CsvSource(delimiter = '|', textBlock = """
+                '<p>Thank you for\n  your order</p>'                    | 'Thank you for your order'
+                '<p>Thank</p>\n\n<p>you</p>'                            | 'Thank\nyou'
+                'Thank <b> you</b>'                                     | 'Thank you'
+                'Thank<div>you</div>'                                   | 'Thank\nyou'
+                '<pre>Thank  you\nAyla</pre>'                           | 'Thank  you\nAyla'
+                '<table><tr><td>Total</td><td>100</td></tr></table>'    | 'Total 100'
+                '<table><tr><th>A</th>\n<th>B</th></tr>\n<tr><td>1</td><td><p>2</p></td></tr></table>' | 'A B\n1\n2'
+                """)
+        @DisplayName("White space, paragraphs and cells are read as a browser shows them")
+        void sourceLayout_isReadAsShown(String html, String text) {
+            // Act and Assert: the lines of the source are not those of the reader.
+            assertThat(filter.toText(html)).isEqualTo(text);
         }
     }
 }
