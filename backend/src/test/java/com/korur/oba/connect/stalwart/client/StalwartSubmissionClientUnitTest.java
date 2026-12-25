@@ -113,11 +113,6 @@ class StalwartSubmissionClientUnitTest {
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class);
         }
-    }
-
-    @Nested
-    @DisplayName("Sending without an answer")
-    class SendWithoutAnswer {
 
         @Test
         @DisplayName("A server that failed may have sent the mail")
