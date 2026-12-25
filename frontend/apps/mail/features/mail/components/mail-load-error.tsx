@@ -2,10 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { isApiError } from "@oba/shared/api/axios";
+import { submitLogout } from "@oba/shared/libs/auth/logout-client";
 import { LoadError } from "@oba/ui/sky/page-states";
 import { useSecondsUntil } from "@/hooks/use-seconds-until";
 import { busyUntil } from "@/lib/api/busy";
 import { loginPath } from "@/lib/routes";
+import { keepOverSignOut } from "../lib/kept-unsent";
 import { MAILBOX_NOT_FOUND, mailProblemOf } from "../lib/mail-problem";
 
 export type MailLoadErrorProps = {
@@ -22,6 +24,16 @@ function signInAgain(): void {
 }
 
 /**
+ * Ends the session first: a sign-in that Mail refuses still has a healthy one,
+ * and the sign-in page sends that straight back here. What the user is writing
+ * waits in the tab until they are back.
+ */
+function signInAfresh(): void {
+  keepOverSignOut();
+  submitLogout();
+}
+
+/**
  * Says why mail or the calendar could not be loaded and what helps. It stands
  * where the content would be, so a failure never looks like an empty mailbox.
  */
@@ -30,17 +42,22 @@ export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailL
   const problem = mailProblemOf(error);
   const text = isSharedMailbox && isApiError(error, MAILBOX_NOT_FOUND) ? "notInMailbox" : problem;
   const wait = useSecondsUntil(busyUntil(error));
-  const needsSignIn = problem === "sessionEnded" || problem === "signInRefused";
+  const signIn =
+    problem === "sessionEnded"
+      ? signInAgain
+      : problem === "signInRefused"
+        ? signInAfresh
+        : undefined;
 
   return (
     <LoadError
       title={t(`${text}.title`)}
       message={t(`${text}.hint`)}
       retryLabel={
-        needsSignIn ? t("signIn") : wait > 0 ? t("retryIn", { seconds: wait }) : t("retry")
+        signIn ? t("signIn") : wait > 0 ? t("retryIn", { seconds: wait }) : t("retry")
       }
       onRetry={() => {
-        if (needsSignIn) signInAgain();
+        if (signIn) signIn();
         // A busy server would only turn the request away again.
         else if (wait === 0) onRetry();
       }}
