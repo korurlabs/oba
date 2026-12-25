@@ -43,6 +43,6 @@ public record MailboxReplyRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = MailboxWriteMessageConstant.FILES_REQUIRED)
         @Size(max = MailboxConstant.FILES_MAX_COUNT, message = MailboxWriteMessageConstant.FILES_TOO_MANY)
-        List<@NotNull(message = MailboxWriteMessageConstant.FILE_ID_WRONG) @Valid MailboxFileRequest> attachments
+        List<@NotNull(message = MailboxConstant.FILE_ID_REFUSED) @Valid MailboxFileRequest> attachments
 ) {
 }
