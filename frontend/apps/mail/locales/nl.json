@@ -104,7 +104,7 @@
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
         "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
         "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
-        "senderRefused": "Je kunt niet vanaf dit adres versturen.",
+        "senderRefused": "Je kunt niet meer vanaf dit adres versturen, dus deze mail is niet verzonden. Je tekst staat er nog.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",
         "sendUnclear": "We konden niet bevestigen dat deze mail is verzonden. Kijk in Verzonden voordat je het opnieuw probeert.",
@@ -113,7 +113,8 @@
         "partlyRefused": "De mail is verzonden, maar deze adressen hebben hem niet gekregen: {addresses}",
         "filesTooLarge": "De bestanden van deze mail zijn samen groter dan 25 MB. Verwijder een bestand en probeer het opnieuw.",
         "fileGone": "Een bestand van deze mail is niet meer opgeslagen. Verwijder het en voeg het opnieuw toe.",
-        "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail."
+        "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail.",
+        "mailTooLarge": "Deze mail is te groot voor de mailserver, die maximaal {limit, number} MB aanneemt. Je tekst staat er nog."
       }
     },
     "response": {
@@ -182,6 +183,8 @@
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
       "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van één mail mogen samen maximaal 25 MB zijn.",
       "quotaUsed": "{name} is niet bijgevoegd. Je hebt voorlopig zoveel geüpload als de mailserver toelaat. Probeer het later opnieuw.",
+      "noFile": "{name} is niet bijgevoegd. Het bestand kon niet worden gelezen. Kies het opnieuw.",
+      "tooLargeForServer": "{name} is niet bijgevoegd. De mailserver neemt maximaal {limit, number} MB aan.",
       "failed": "{name} is niet bijgevoegd. {reason}",
       "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe.",
       "download": "{name} downloaden",
