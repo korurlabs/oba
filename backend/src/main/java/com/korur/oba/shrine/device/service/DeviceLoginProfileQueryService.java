@@ -4,6 +4,7 @@ package com.korur.oba.shrine.device.service;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.projection.DeviceAppListTargetProjection;
 import com.korur.oba.shrine.device.dto.projection.DeviceLoginProfileTargetProjection;
 
 /**
@@ -34,4 +35,21 @@ public interface DeviceLoginProfileQueryService {
      * @return the Macs; empty when every Mac has what it needs
      */
     List<DeviceLoginProfileTargetProjection> listMacsMissingLoginProfile(int limit);
+
+    /**
+     * Purpose:
+     * Lists the Macs that accepted the login app but have not listed it since.
+     *
+     * Bigger picture:
+     * The login profile waits for the Mac to list the app, and Macs list their apps once a day. Asking these
+     * Macs now lets a new Mac sign in within minutes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param limit the most Macs to return
+     * @return the Macs; empty when no Mac is waiting
+     */
+    List<DeviceAppListTargetProjection> listMacsToAskForTheirApps(int limit);
 }

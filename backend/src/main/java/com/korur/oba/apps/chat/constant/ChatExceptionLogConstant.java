@@ -360,6 +360,9 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_SPACE_VERSION_OUTDATED = "Chat space update based on an outdated version: spaceId={}, version={}, storedVersion={}";
     public static final String CHAT_SPACE_MEMBER_NOT_ACTIVE = "Chat space member is no active member of the organization: userId={}";
     public static final String CHAT_SPACE_MEMBER_REMOVE_REFUSED = "Chat space member removal refused: spaceId={}, userId={}";
+    public static final String CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED = "Chat space organization group limit reached: spaceId={}, groups={}";
+    public static final String CHAT_SPACE_ORGANIZATION_GROUP_NOT_FOUND = "Chat space organization group is no live group of the organization: groupId={}";
+    public static final String CHAT_SPACE_ORGANIZATION_GROUP_NOT_ASSIGNED = "Chat space organization group not assigned: spaceId={}, groupId={}";
     public static final String CHAT_SPACE_REVALIDATION_FAILED = "Chat space subscription revalidation failed: spaceId={}, users={}";
     public static final String CHAT_SPACE_SIGNAL_PUBLISH_FAILED = "Chat space signal publish failed: type={}, spaceId={}";
 }

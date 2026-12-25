@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceMembersRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceOrganizationGroupsRequest;
 import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
@@ -64,6 +66,9 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * space. Every write other than the default space publishes a space change
  * after commit, which tells the space's readers, the users it concerns and
  * the online owners and admins.
+ * Every write that changes who reads a space takes the space-row lock
+ * first, as the repository's lock explains. A group write names only the
+ * users whose reading it changed, not one who still reads it another way.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -223,6 +228,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBERS_ADDING,
                 spaceId, request.userIds().size());
 
+        // The space row is locked first, so a concurrent removal compares the readers only after this one commits.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // The space must be a live space of the organization.
         ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
         // The membership status of each requested user who belongs to the organization.
@@ -257,6 +264,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVING,
                 spaceId, userId);
 
+        // The space row is locked first, so a concurrent group removal sees this removal and this one sees it.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
         // A space the caller does not see is reported as missing, before any permission check.
         chatSpaceQueryService.verifySpaceAccess(organizationId, user.getId(), spaceId);
         // An owner or admin decides who reads a space.
@@ -273,6 +282,110 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         // Record the removal and whether the user was on the list, the business event of this write.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_MEMBER_REMOVED,
                 spaceId, userId, removedRows);
+    }
+
+    @Override
+    @Transactional
+    public ChatSpaceResponse addOrganizationGroups(User user, UUID organizationId, UUID spaceId,
+                                                   ChatSpaceOrganizationGroupsRequest request) {
+        // Record which space gets groups and how many were asked for; the log context says who asked.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDING, spaceId, request.groupIds().size());
+
+        // The space row is locked first, so a concurrent assign counts the groups only after this one commits.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
+        // The space must be a live space of the organization.
+        ChatSpace space = chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // The requested groups that are live groups of the same organization.
+        List<UUID> liveGroups = organizationGroupQueryService.findLiveGroupIds(organizationId, request.groupIds());
+        // Every requested group must be one of them.
+        chatSpaceValidator.ensureSpaceOrganizationGroupsLive(request.groupIds(), liveGroups);
+        // Who reads the space before the groups reach anyone.
+        List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
+        // The groups are assigned in one statement; groups assigned already stay as they are.
+        int newlyAssigned = chatSpaceOrganizationGroupRepository.insertGroupsIfAbsent(spaceId, request.groupIds(),
+                user.getId());
+        // The space's live groups, the new ones included, counted under the space-row lock taken above.
+        int groupsOnTheSpace = chatSpaceOrganizationGroupRepository.countLiveGroupsBySpaceId(spaceId);
+        // A space carries at most 50 live groups; a refusal rolls the assignment back.
+        chatSpaceValidator.ensureSpaceOrganizationGroupLimitNotExceeded(spaceId, groupsOnTheSpace);
+        // Who reads the space now that the groups reach their members.
+        List<UUID> readersAfter = chatSpaceQueryService.findMemberIds(spaceId);
+        // The users the groups brought in are the readers now who did not read the space before.
+        List<UUID> usersWhoGainedTheSpace = selectReadersMissingFrom(readersAfter, readersBefore);
+        // They hear of the space, with its readers and the online owners and admins.
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
+                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUPS_ADDED, organizationId, spaceId,
+                usersWhoGainedTheSpace));
+        // An owner or admin reads every space, which the response tells the client.
+        boolean callerIsOwnerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)
+                .contains(user.getId());
+        // The caller gets the space as the space list shows it.
+        ChatSpaceResponse spaceWithItsGroups = chatSpaceMapper.toResponse(user.getId(), callerIsOwnerOrAdmin,
+                space);
+
+        // Record how many groups were newly assigned and how many users gained the space, the business event.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUPS_ADDED,
+                spaceId, newlyAssigned, usersWhoGainedTheSpace.size());
+        return spaceWithItsGroups;
+    }
+
+    @Override
+    @Transactional
+    public void removeOrganizationGroup(UUID organizationId, UUID spaceId, UUID groupId) {
+        // Record which group is taken off which space; the log context says who asked and where.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVING, spaceId, groupId);
+
+        // The space row is locked first, so the readers below already reflect any removal that committed before.
+        chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
+        // The space must be a live space of the organization.
+        chatSpaceQueryService.getEntityById(organizationId, spaceId);
+        // Who reads the space while the group still reaches its members.
+        List<UUID> readersBefore = chatSpaceQueryService.findMemberIds(spaceId);
+        // The group is taken off the space.
+        int removedAssignments = chatSpaceOrganizationGroupRepository.deleteBySpaceIdAndGroupId(spaceId, groupId);
+        // Only a group assigned to the space can be taken off it.
+        chatSpaceValidator.ensureSpaceOrganizationGroupAssigned(spaceId, groupId, removedAssignments);
+        // Who reads the space now that the group no longer reaches its members.
+        List<UUID> readersAfter = chatSpaceQueryService.findMemberIds(spaceId);
+        // Members who read the space by no other path lose it; their voice seats go at the next reconciliation.
+        List<UUID> usersWhoLostTheSpace = selectReadersMissingFrom(readersBefore, readersAfter);
+        // The readers and the users who lost the space hear of it; their open subscriptions are checked again.
+        applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(
+                ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_REMOVED, organizationId, spaceId,
+                usersWhoLostTheSpace));
+
+        // Record the unassignment and how many users lost the space, the business event of this write.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_ORGANIZATION_GROUP_REMOVED,
+                spaceId, groupId, usersWhoLostTheSpace.size());
+    }
+
+    /**
+     * The readers of one list who are not on the other, in the first list's
+     * order: the users a group change brought in or cut off, so a user who
+     * still reads the space by name or through another group is left out.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     */
+    private List<UUID> selectReadersMissingFrom(List<UUID> readers, List<UUID> otherReaders) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHANGES_SELECTING,
+                readers.size(), otherReaders.size());
+        Set<UUID> readersOnTheOtherList = new HashSet<>(otherReaders);
+        List<UUID> missing = new ArrayList<>();
+        // Every reader of the first list is looked at, in its order.
+        for (UUID readerId : readers) {
+            // A reader the other list does not hold changed sides.
+            if (!readersOnTheOtherList.contains(readerId)) {
+                missing.add(readerId);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_SPACE_READER_CHANGES_SELECTED,
+                missing.size());
+        return missing;
     }
 
     /**
