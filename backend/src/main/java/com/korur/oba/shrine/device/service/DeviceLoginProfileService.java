@@ -61,7 +61,7 @@ public interface DeviceLoginProfileService {
      * @param registrationToken the token the login server issued for it
      * @return the queued InstallProfile command
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException DEV_INT_002 when
-     *         the Mac was not claimed first
+     *         the Mac has no claim within the request interval, so every renewal needs a new claim
      */
     DeviceCommand queueLoginProfile(DeviceLoginProfileTargetProjection target,
             MacRegistrationToken registrationToken);

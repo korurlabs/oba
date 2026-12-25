@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,10 +27,11 @@ import static org.mockito.Mockito.when;
 
 /**
  * Purpose:
- * The rule of the Mac login profiles: a profile is queued only for a Mac that was claimed first.
+ * The rule of the Mac login profiles: a profile is queued only for a Mac claimed within the request interval.
  *
  * Bigger picture:
  * The claim keeps two runs from sending one Mac two tokens, so a profile without it is a fault of the server.
+ * The row stays after a profile was sent, so a renewal needs a new claim and an old claim time is refused.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -42,6 +44,7 @@ class DeviceLoginProfileValidatorUnitTest {
 
     private static final UUID ORGANIZATION_ID = UUID.randomUUID();
     private static final UUID DEVICE_ID = UUID.randomUUID();
+    private static final Instant NOW = Instant.parse("2026-12-25T10:00:00Z");
 
     @Mock
     private DeviceLoginProfileRepository deviceLoginProfileRepository;
@@ -61,16 +64,16 @@ class DeviceLoginProfileValidatorUnitTest {
     class EnsureMacClaimed {
 
         @Test
-        @DisplayName("The row of a claimed Mac is returned")
-        void claimedMac_returnsItsRow() {
-            // Arrange: the Mac of the organization was claimed, so it has a row.
+        @DisplayName("The row of a Mac claimed within the request interval is returned")
+        void freshlyClaimedMac_returnsItsRow() {
+            // Arrange: the Mac of the organization was claimed ten minutes ago.
             DeviceLoginProfile claimRow = DeviceLoginProfile.builder().organizationId(ORGANIZATION_ID)
-                    .deviceId(DEVICE_ID).build();
+                    .deviceId(DEVICE_ID).requestedAt(NOW.minusSeconds(600)).build();
             when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(DEVICE_ID, ORGANIZATION_ID))
                     .thenReturn(Optional.of(claimRow));
 
             // Act: the claim is checked.
-            DeviceLoginProfile checkedRow = validator.ensureMacClaimed(ORGANIZATION_ID, DEVICE_ID);
+            DeviceLoginProfile checkedRow = validator.ensureMacClaimed(ORGANIZATION_ID, DEVICE_ID, NOW);
 
             // Assert: the claim row comes back.
             assertThat(checkedRow).isSameAs(claimRow);
@@ -84,7 +87,55 @@ class DeviceLoginProfileValidatorUnitTest {
                     .thenReturn(Optional.empty());
 
             // Act and Assert: the check refuses as a fault of the server, with the claim code.
-            assertThatThrownBy(() -> validator.ensureMacClaimed(ORGANIZATION_ID, DEVICE_ID))
+            assertThatThrownBy(() -> validator.ensureMacClaimed(ORGANIZATION_ID, DEVICE_ID, NOW))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.INT_DEVICE_LOGIN_PROFILE_NOT_CLAIMED.getCode());
+        }
+
+        @Test
+        @DisplayName("A Mac whose claim is older than the request interval is refused with DEV_INT_002")
+        void oldClaim_isRefused() {
+            // Arrange: the row holds the claim of an earlier profile, made a day ago.
+            DeviceLoginProfile claimRow = DeviceLoginProfile.builder().organizationId(ORGANIZATION_ID)
+                    .deviceId(DEVICE_ID).requestedAt(NOW.minusSeconds(86_400)).build();
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(DEVICE_ID, ORGANIZATION_ID))
+                    .thenReturn(Optional.of(claimRow));
+
+            // Act and Assert: the old claim does not count, so a renewal must claim the Mac again.
+            assertThatThrownBy(() -> validator.ensureMacClaimed(ORGANIZATION_ID, DEVICE_ID, NOW))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.INT_DEVICE_LOGIN_PROFILE_NOT_CLAIMED.getCode());
+        }
+
+        @Test
+        @DisplayName("A claim exactly as old as the request interval is refused, the same edge the claim uses")
+        void claimAtTheIntervalEdge_isRefused() {
+            // Arrange: the Mac was claimed exactly thirty minutes ago.
+            DeviceLoginProfile claimRow = DeviceLoginProfile.builder().organizationId(ORGANIZATION_ID)
+                    .deviceId(DEVICE_ID).requestedAt(NOW.minusSeconds(1_800)).build();
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(DEVICE_ID, ORGANIZATION_ID))
+                    .thenReturn(Optional.of(claimRow));
+
+            // Act and Assert: another run may claim the Mac from this moment, so this run may not queue.
+            assertThatThrownBy(() -> validator.ensureMacClaimed(ORGANIZATION_ID, DEVICE_ID, NOW))
+                    .isInstanceOf(InternalServerErrorException.class)
+                    .hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainDeviceError.INT_DEVICE_LOGIN_PROFILE_NOT_CLAIMED.getCode());
+        }
+
+        @Test
+        @DisplayName("A row without a claim time is refused with DEV_INT_002")
+        void rowWithoutClaimTime_isRefused() {
+            // Arrange: the Mac has a row, but no claim time on it.
+            DeviceLoginProfile claimRow = DeviceLoginProfile.builder().organizationId(ORGANIZATION_ID)
+                    .deviceId(DEVICE_ID).build();
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(DEVICE_ID, ORGANIZATION_ID))
+                    .thenReturn(Optional.of(claimRow));
+
+            // Act and Assert: a row alone is not a claim.
+            assertThatThrownBy(() -> validator.ensureMacClaimed(ORGANIZATION_ID, DEVICE_ID, NOW))
                     .isInstanceOf(InternalServerErrorException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainDeviceError.INT_DEVICE_LOGIN_PROFILE_NOT_CLAIMED.getCode());

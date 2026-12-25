@@ -211,7 +211,7 @@ class DeviceLoginProfileServiceImplUnitTest {
         /** The Mac was claimed, signing returns the profile as it is, and the queue answers with this command. */
         private ArgumentCaptor<String> aClaimedMacWhoseCommandIsQueuedAs(DeviceLoginProfile claimRow,
                 DeviceCommand queuedCommand) {
-            when(deviceLoginProfileValidator.ensureMacClaimed(organizationId, deviceId)).thenReturn(claimRow);
+            when(deviceLoginProfileValidator.ensureMacClaimed(organizationId, deviceId, NOW)).thenReturn(claimRow);
             when(appleConnectionQueryService.signProfile(eq(organizationId), any()))
                     .thenAnswer(call -> call.getArgument(1));
             ArgumentCaptor<String> commandPlist = ArgumentCaptor.forClass(String.class);
@@ -273,7 +273,7 @@ class DeviceLoginProfileServiceImplUnitTest {
         @DisplayName("A Mac that was not claimed is refused before its profile is signed or queued")
         void unclaimedMac_isRefusedBeforeSigning() {
             // Arrange: the claim check refuses the Mac.
-            when(deviceLoginProfileValidator.ensureMacClaimed(organizationId, deviceId)).thenThrow(
+            when(deviceLoginProfileValidator.ensureMacClaimed(organizationId, deviceId, NOW)).thenThrow(
                     new InternalServerErrorException(ExceptionDomainDeviceError.INT_DEVICE_LOGIN_PROFILE_NOT_CLAIMED));
 
             // Act and Assert: the refusal reaches the caller, and nothing is signed, queued or stored.

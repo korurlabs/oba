@@ -86,8 +86,8 @@ public enum ExceptionDomainDeviceError implements ExceptionDomainError {
     // never sent a manifest other than the stored one.
     INT_DEVICE_PACKAGE_MANIFEST_UNREADABLE("DEV_INT_001",
             "The stored manifest of the device package could not be read.", ExceptionCategory.INT),
-    // A login profile is queued only for a Mac claimed first, so only a fault in the delivery ends here; the
-    // Mac then gets no profile, and the token issued for it expires unused.
+    // A login profile is queued only for a Mac claimed within the request interval, so only a fault in the
+    // delivery ends here; the Mac then gets no profile, and the token issued for it expires unused.
     INT_DEVICE_LOGIN_PROFILE_NOT_CLAIMED("DEV_INT_002",
             "The device was not claimed before its login profile was queued.", ExceptionCategory.INT);
 

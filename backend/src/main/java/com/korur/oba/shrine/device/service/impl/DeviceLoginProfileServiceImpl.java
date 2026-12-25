@@ -95,9 +95,9 @@ public class DeviceLoginProfileServiceImpl implements DeviceLoginProfileService 
         // Record which Mac gets a profile; the token is never logged.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DeviceLoginProfileServiceLogConstant.PROFILE_QUEUEING,
                 target.getDeviceId());
-        // Only a claimed Mac gets a profile, so no other run sends it a second token.
+        // Only a Mac claimed within the request interval gets a profile, so no other run sends it a second token.
         DeviceLoginProfile loginProfile = deviceLoginProfileValidator.ensureMacClaimed(target.getOrganizationId(),
-                target.getDeviceId());
+                target.getDeviceId(), Instant.now(clock));
         // The profile of this one Mac, built from the stored settings and the token issued for it.
         String profile = deviceLoginProfileHelper.buildLoginProfile(target.getDeviceId(), target.getIssuer(),
                 target.getTeamId(), registrationToken.token());

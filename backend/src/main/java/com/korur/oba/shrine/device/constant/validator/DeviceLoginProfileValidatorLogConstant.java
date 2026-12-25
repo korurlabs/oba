@@ -18,5 +18,8 @@ public final class DeviceLoginProfileValidatorLogConstant {
         throw new UnsupportedOperationException("Constant class should not be instantiated");
     }
 
-    public static final String MAC_NOT_CLAIMED = "Login profile refused, the Mac was not claimed: deviceId={}";
+    public static final String MAC_NOT_CLAIMED =
+            "Login profile refused, the Mac has no claim within the request interval: deviceId={}";
+    public static final String STEP_STARTING = "Starting a login profile check: step={}, deviceId={}";
+    public static final String STEP_FINISHED = "Finished a login profile check: step={}, deviceId={}";
 }
