@@ -110,7 +110,10 @@
         "sendUnclear": "Bu postanın gönderildiğini doğrulayamadık. Tekrar denemeden önce Gönderilenler klasörüne bakın.",
         "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
         "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}",
-        "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}"
+        "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}",
+        "filesTooLarge": "Bu postanın dosyaları toplam 25 MB'ı aşıyor. Bir dosyayı kaldırıp tekrar deneyin.",
+        "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin.",
+        "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin."
       }
     },
     "response": {
@@ -171,12 +174,13 @@
     "files": {
       "label": "Ekli dosyalar",
       "attach": "Dosya ekle",
-      "limit": "Her biri 12 MB, en çok 20 dosya",
+      "limit": "Her biri 12 MB, en çok 20 dosya, toplam 25 MB",
       "remove": "{name} dosyasını kaldır",
       "uploading": "{name} yükleniyor",
       "attachAgain": "Sayfa yeniden yüklendi. Şu dosyaları tekrar ekleyin: {files}",
       "tooLarge": "{name} eklenmedi. Bir dosya en çok 12 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
+      "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
       "quotaUsed": "{name} eklenmedi. Posta sunucusunun şimdilik izin verdiği kadar dosya yüklediniz. Daha sonra tekrar deneyin.",
       "failed": "{name} eklenmedi. {reason}",
       "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin.",
@@ -218,6 +222,8 @@
   "problems": {
     "retry": "Tekrar dene",
     "signIn": "Tekrar giriş yap",
+    "signInAnyway": "Yine de oturum aç",
+    "unsentNotKept": "Bu sekme, gönderilmemiş metninizi yeni bir oturum açma boyunca saklayamıyor. Önce metni kopyalayın.",
     "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",
