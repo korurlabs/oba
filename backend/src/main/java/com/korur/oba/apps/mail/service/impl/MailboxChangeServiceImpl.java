@@ -1,0 +1,171 @@
+package com.korur.oba.apps.mail.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Map;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.constant.service.MailboxChangeServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
+import com.korur.oba.apps.mail.dto.internal.MailUndo;
+import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.helper.MailChangeHelper;
+import com.korur.oba.apps.mail.helper.MailLocator;
+import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
+import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxMapper;
+import com.korur.oba.apps.mail.service.MailboxChangeService;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+/**
+ * Changes mail on the mail server.
+ *
+ * It runs outside any transaction on purpose: Oba's database holds nothing of it, and a transaction would hold a
+ * database connection for as long as the mail server takes.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+@Service
+@RequiredArgsConstructor
+public class MailboxChangeServiceImpl implements MailboxChangeService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxChangeServiceImpl.class);
+
+    private final MailboxAccessHelper mailboxAccessHelper;
+    private final MailLocator mailLocator;
+    private final MailChangeHelper mailChangeHelper;
+    private final MailUndoTokenHelper mailUndoTokenHelper;
+    private final StalwartSubmissionClient stalwartSubmissionClient;
+    private final MailboxValidator mailboxValidator;
+    private final MailboxMapper mailboxMapper;
+    private final LoggingService loggingService;
+
+    @Override
+    public MailboxChangeResponse moveMail(String mailId, MailboxFolder folder) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVING, mailId,
+                folder);
+        // Drafts and Sent take no mail
+        mailboxValidator.ensureMoveTarget(folder);
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Move it, and remember where it was
+        MailRestore restore = mailChangeHelper.move(mailboxes, mail, folder.getRole());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
+                folder);
+        // What puts it back goes along with the answer
+        return toResponse(restore);
+    }
+
+    @Override
+    public MailboxChangeResponse deleteMail(String mailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVING, mailId,
+                MailboxConstant.ROLE_TRASH);
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Only the trash can be undone; the server never brings back a mail it destroyed
+        MailRestore restore = mailChangeHelper.move(mailboxes, mail, MailboxConstant.ROLE_TRASH);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
+                MailboxConstant.ROLE_TRASH);
+        // What puts it back goes along with the answer
+        return toResponse(restore);
+    }
+
+    @Override
+    public MailboxChangeResponse markRead(String mailId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKING_READ, mailId);
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // Mark it, and remember whether it was read before
+        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_SEEN, true));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKED_READ, mailId);
+        // What puts it back goes along with the answer
+        return toResponse(restore);
+    }
+
+    @Override
+    public void undoChange(String undoToken) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDOING);
+        // What the change was
+        MailUndo undo = mailUndoTokenHelper.read(undoToken);
+        // Undoing needs the same mailboxes open as the change did
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // A refused undo must leave a sending as it was, so this comes before the cancel
+        ensureRestorable(mailboxes, undo);
+        // A mail that was sent is called back first; once it has left there is nothing to undo
+        cancelSending(mailboxes, undo);
+        // Each mail goes back to where it was
+        restoreMails(mailboxes, undo);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
+                undo.restores().size());
+    }
+
+    private MailboxChangeResponse toResponse(MailRestore restore) {
+        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, List.of(restore))));
+    }
+
+    private void ensureRestorable(OpenMailboxes mailboxes, MailUndo undo) {
+        // Without a sending nothing happens before the mails go back, and that checks each of them itself
+        if (undo.submissionId() == null) {
+            return;
+        }
+        // One that cannot go back keeps the whole undo from starting
+        for (MailRestore restore : undo.restores()) {
+            mailChangeHelper.ensureRestorable(mailboxes, restore);
+        }
+    }
+
+    private void cancelSending(OpenMailboxes mailboxes, MailUndo undo) {
+        // Most changes sent nothing
+        if (undo.submissionId() == null) {
+            return;
+        }
+        boolean isInTime = stalwartSubmissionClient.cancelSending(mailboxes.accessToken(), mailboxes.ownAccountId(),
+                undo.submissionId());
+        mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
+    }
+
+    private void restoreMails(OpenMailboxes mailboxes, MailUndo undo) {
+        // A change may have touched more than one mail
+        for (MailRestore restore : undo.restores()) {
+            try {
+                mailChangeHelper.restore(mailboxes, restore);
+            } catch (NotFoundException exception) {
+                // Nothing was called back, so being too late is all there is to say
+                if (undo.submissionId() == null) {
+                    throw exception;
+                }
+                // Somebody moved the mail after the check, and the user must not believe that it went out
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.MAIL_NOT_RESTORED,
+                        undo.submissionId(), restore.mailId());
+                throw new ConflictException(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED);
+            }
+        }
+    }
+}

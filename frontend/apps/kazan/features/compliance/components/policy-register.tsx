@@ -136,16 +136,18 @@ export function PolicyRegister() {
           resetSignal={searchResetSignal}
           className="w-full sm:w-64"
         />
-        <RegisterFilterPanel
-          fields={filterFields}
-          onClearAll={() => void setFilters({ owner: null })}
-        />
-        {canManage && (
-          <Button className="ml-auto shrink-0 gap-1.5" onClick={handleAdd}>
-            <Plus className="size-4" aria-hidden />
-            {t("add")}
-          </Button>
-        )}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <RegisterFilterPanel
+            fields={filterFields}
+            onClearAll={() => void setFilters({ owner: null })}
+          />
+          {canManage && (
+            <Button className="shrink-0 gap-1.5" onClick={handleAdd}>
+              <Plus className="size-4" aria-hidden />
+              {t("add")}
+            </Button>
+          )}
+        </div>
       </div>
 
       {!canManage && (

@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.access.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +39,7 @@ import com.korur.oba.shrine.access.entity.OrganizationGroup;
 import com.korur.oba.shrine.access.entity.OrganizationGroupMember;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.OrganizationGroupType;
+import com.korur.oba.shrine.access.event.OrganizationGroupMembersChangedEvent;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.helper.AccessHelper;
 import com.korur.oba.shrine.access.mapper.OrganizationGroupMapper;
@@ -64,7 +66,14 @@ import com.korur.oba.shrine.organization.validator.OrganizationValidator;
  * parallel duplicate that passes it. The check uses the trimmed name that the mapper stores, so a name that
  * differs from another only in surrounding spaces is refused too. Removing a group or a member row can
  * take the group's apps from a user, so those writes hand the affected users to
- * {@link AppAccessRevocationService}.
+ * {@link AppAccessRevocationService}. Every write that changes the member rows publishes
+ * {@link OrganizationGroupMembersChangedEvent} with the users who joined or left, for other apps that a group
+ * reaches to apply after the commit.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
@@ -86,6 +95,7 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
     private final AccessHelper accessHelper;
     private final AuditLogMapper auditLogMapper;
     private final AuditService auditService;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final LoggingService loggingService;
 
     @Override
@@ -161,6 +171,8 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
                 apps.stream().map(App::name).toList());
 
         organizationGroupMemberRepository.deleteAll(memberRows);
+        // Every member left with the group, which other apps apply after the commit.
+        publishMembersLeft(organizationId, groupId, accessHelper.userIdsOf(memberRows));
         appGrantRepository.deleteAll(grants);
         organizationGroupRepository.delete(group);
 
@@ -205,6 +217,9 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
 
         if (!newRows.isEmpty()) {
             organizationGroupMemberRepository.saveAll(newRows);
+            // Other apps the group reaches let the new members in after the commit.
+            applicationEventPublisher.publishEvent(new OrganizationGroupMembersChangedEvent(organizationId, groupId,
+                    accessHelper.userIdsOf(newRows), Set.of()));
 
             auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
                     OrganizationGroupServiceLogConstant.AUDIT_ACTION_GROUP_MEMBERS_ADDED,
@@ -233,6 +248,8 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
                 organizationId, accessHelper.appsOf(appGrantRepository.findByGroup_Id(groupId)), Set.of(userId));
 
         organizationGroupMemberRepository.delete(memberRow);
+        // The user left the group, which other apps apply after the commit.
+        publishMembersLeft(organizationId, groupId, Set.of(userId));
 
         appAccessRevocationService.publishLostAppAccess(organizationId, holdersBefore);
 
@@ -274,6 +291,30 @@ public class OrganizationGroupServiceImpl implements OrganizationGroupService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, OrganizationGroupServiceLogConstant.EVERYONE_GROUP_CREATED,
                 organization.getId(), group.getId(), grants.size());
+    }
+
+    /**
+     * Tells other apps which users left the group, when any did, so the
+     * resources the group reached in them follow the change after the commit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private void publishMembersLeft(UUID organizationId, UUID groupId, Set<UUID> removedUserIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHING, groupId, removedUserIds.size());
+        // Nobody left the group, so no other app has anything to follow.
+        if (removedUserIds.isEmpty()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                    OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHED, groupId, 0);
+            return;
+        }
+        applicationEventPublisher.publishEvent(new OrganizationGroupMembersChangedEvent(organizationId, groupId,
+                Set.of(), removedUserIds));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.GROUP_MEMBERS_LEFT_PUBLISHED, groupId, removedUserIds.size());
     }
 
     /**

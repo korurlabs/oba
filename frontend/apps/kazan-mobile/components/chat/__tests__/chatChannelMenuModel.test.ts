@@ -211,22 +211,24 @@ describe("chatChannelUpdateRequest", () => {
       memberIds: [ALICE],
       spaceId: null,
       spaceGroupId: null,
-      clearSpaceGroup: false,
       topic: null,
+      version: 3,
     });
   });
 
   it("moves a general channel and keeps its topic, which the full update would clear", () => {
     const grouped = chatChannel({ spaceId: "s1", spaceGroupId: "g1", topic: "Releases" });
     const request = chatChannelUpdateRequest(grouped, draft({ spaceId: "s2", spaceGroupId: "g2" }));
-    expect(request).toMatchObject({ spaceId: "s2", spaceGroupId: "g2", clearSpaceGroup: false });
+    expect(request).toMatchObject({ spaceId: "s2", spaceGroupId: "g2", version: 3 });
     expect(request.topic).toBe("Releases");
   });
 
-  it("clears the group only when a grouped channel leaves it", () => {
+  it("sends no group when a grouped channel leaves it", () => {
     const grouped = chatChannel({ spaceId: "s1", spaceGroupId: "g1" });
-    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" })).clearSpaceGroup).toBe(true);
-    expect(chatChannelUpdateRequest(publicChannel, draft()).clearSpaceGroup).toBe(false);
+    expect(chatChannelUpdateRequest(grouped, draft({ spaceId: "s1" }))).toMatchObject({
+      spaceId: "s1",
+      spaceGroupId: null,
+    });
   });
 
   it("sends no place for a channel with a purpose", () => {
@@ -234,7 +236,7 @@ describe("chatChannelUpdateRequest", () => {
       publicChannel,
       draft({ purpose: ChatChannelPurpose.DAILY_UPDATES, spaceId: "s1", spaceGroupId: "g1" })
     );
-    expect(request).toMatchObject({ spaceId: null, spaceGroupId: null, clearSpaceGroup: false });
+    expect(request).toMatchObject({ spaceId: null, spaceGroupId: null });
   });
 
   it("sends an empty member list when a public channel becomes private with nobody picked", () => {

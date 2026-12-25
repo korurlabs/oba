@@ -42,9 +42,9 @@ export default function EditChannelSheet() {
   const channel: ChatChannelResponse | undefined = channelsQuery.data?.find(
     (known) => known.id === channelId
   );
-  const [initial, setInitial] = React.useState<ChatChannelDraft | null>(() =>
-    channel ? chatChannelUpdateDraft(channel) : null
-  );
+  // The channel as the reader saw it: a save is based on its version.
+  const [opened, setOpened] = React.useState<ChatChannelResponse | null>(channel ?? null);
+  const initial: ChatChannelDraft | null = opened ? chatChannelUpdateDraft(opened) : null;
   const [draft, setDraft] = React.useState<ChatChannelDraft | null>(initial);
   // A refusal the sheet explains, shown under the purpose list.
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -56,11 +56,10 @@ export default function EditChannelSheet() {
 
   // The channel list may still be loading when the sheet opens.
   React.useEffect(() => {
-    if (initial || !channel) return;
-    const start: ChatChannelDraft = chatChannelUpdateDraft(channel);
-    setInitial(start);
-    setDraft(start);
-  }, [channel, initial]);
+    if (opened || !channel) return;
+    setOpened(channel);
+    setDraft(chatChannelUpdateDraft(channel));
+  }, [channel, opened]);
 
   const onChange = React.useCallback((next: ChatChannelDraft): void => {
     setDraft(next);
@@ -71,11 +70,11 @@ export default function EditChannelSheet() {
   const valid: boolean = !!channel && !!draft && chatChannelUpdateValid(channel, draft);
 
   const submit = (): void => {
-    if (!channel || !draft || !valid || !online()) return;
+    if (!opened || !draft || !valid || !online()) return;
     setFormError(null);
     setFieldErrors({});
     updateChannel(
-      { channelId: channel.id, data: chatChannelUpdateRequest(channel, draft) },
+      { channelId: opened.id, data: chatChannelUpdateRequest(opened, draft) },
       {
         onSuccess: () => {
           toast.success(t("chatChannelSaved"));

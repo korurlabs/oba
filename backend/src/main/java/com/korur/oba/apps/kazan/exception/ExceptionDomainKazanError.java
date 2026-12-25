@@ -23,6 +23,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_EDIT_OTHERS_SHARE("KAZ_SEC_009", "Only the author can edit or delete this pull request share.", ExceptionCategory.SEC),
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
     SEC_CHAT_NOT_GROUP_OWNER("KAZ_SEC_014", "Only the owner of this group can do this.", ExceptionCategory.SEC),
+    // A member may leave a space, but only owners and admins decide who else reads it.
+    SEC_CHAT_SPACE_MEMBER_REMOVE_REFUSED("KAZ_SEC_016", "You can only remove yourself from this space.", ExceptionCategory.SEC),
     // ISO/IEC 27001 6.1.3 f: the risk owner, accountable for the risk, approves its treatment plan and accepts its residual risk; errorValues riskId names the risk.
     SEC_COMPLIANCE_RISK_NOT_OWNER("KAZ_SEC_015", "Only the owner of this risk can approve it.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
@@ -219,6 +221,18 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_TICKET_NOT_EXPIRATION("KAZ_VAL_119", "Only an Expiration ticket has expiry reminders.", ExceptionCategory.VAL),
     // A general channel is read through its space, so it goes only into a live space of its own organization; a purpose channel is read by every member and goes into none.
     VAL_CHAT_CHANNEL_SPACE_MISMATCH("KAZ_VAL_125", "Only a General channel goes into a space, the space must be a chat space of this organization, and a channel does not change between General and another purpose.", ExceptionCategory.VAL),
+    // A channel is listed under a section of the space it is read through, so a section of another space would show it to the wrong readers.
+    VAL_CHAT_CHANNEL_GROUP_SPACE_MISMATCH("KAZ_VAL_126", "The section is not in the channel's space; a channel goes only into a section of its own space, and a channel without a space into none.", ExceptionCategory.VAL),
+    // An update with a version states the whole channel, so a General channel that leaves out its space would be placed by guesswork.
+    VAL_CHAT_CHANNEL_SPACE_REQUIRED("KAZ_VAL_127", "A General channel updated with a version must name its space.", ExceptionCategory.VAL),
+    // A space list an admin cannot scan at a glance stops helping anyone find a channel.
+    VAL_CHAT_SPACE_LIMIT_REACHED("KAZ_VAL_121", "Space limit reached: an organization has at most 50 chat spaces.", ExceptionCategory.VAL),
+    // Only someone who belongs to the organization and may open Chat can be named on one of its spaces.
+    VAL_CHAT_SPACE_MEMBER_INVALID("KAZ_VAL_122", "A space member must be an active member of this organization.", ExceptionCategory.VAL),
+    // Readers of a space are listed through its groups, so an admin must still be able to see them all at once.
+    VAL_CHAT_SPACE_ORGANIZATION_GROUP_LIMIT_REACHED("KAZ_VAL_123", "Group limit reached: a space carries at most 50 organization groups.", ExceptionCategory.VAL),
+    // A channel column with more sections than anyone scans stops helping people find a channel.
+    VAL_CHAT_SPACE_GROUP_LIMIT_REACHED("KAZ_VAL_124", "Section limit reached: a space has at most 50 sections.", ExceptionCategory.VAL),
 
     VAL_DRILL_CLOSE_REQUIRES_OUTCOME("KAZ_VAL_120", "A drill can only be set to Done once its outcome is recorded.", ExceptionCategory.VAL),
 
@@ -273,6 +287,13 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // A playbook ID that matches no live playbook of the organization.
     NOT_PLAYBOOK_FOUND("KAZ_NOT_033", "Playbook not found.", ExceptionCategory.NOT),
+
+    // A space ID that matches no live space of the organization, or a space the caller does not read.
+    NOT_CHAT_SPACE_FOUND("KAZ_NOT_034", "Space not found.", ExceptionCategory.NOT),
+    // Only a group assigned to the space can be taken off it.
+    NOT_CHAT_SPACE_ORGANIZATION_GROUP_FOUND("KAZ_NOT_035", "Organization group not assigned to this space.", ExceptionCategory.NOT),
+    // A section ID that matches no live section of the organization's spaces.
+    NOT_CHAT_SPACE_GROUP_FOUND("KAZ_NOT_036", "Space section not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -336,6 +357,16 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_TICKET_VERSION_OUTDATED("KAZ_STA_043", "The ticket was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // Device posture evidence records what Kazan saw when it checked a Mac; an edit could make it certify a check that never happened.
     STA_COMPLIANCE_EVIDENCE_RECORDED_BY_KAZAN("KAZ_STA_044", "Operate recorded this evidence from a device check, so it cannot be edited.", ExceptionCategory.STA),
+    // Deleting a space would hide its channels from everyone but owners and admins.
+    STA_CHAT_SPACE_NOT_EMPTY("KAZ_STA_045", "Space not empty: move or delete its channels first.", ExceptionCategory.STA),
+    // An order built from an old list would drop or misplace what another admin added or removed meanwhile.
+    STA_CHAT_SPACE_LAYOUT_STALE("KAZ_STA_048", "The order changed meanwhile; reload it and arrange it again.", ExceptionCategory.STA),
+    // A space update or a layout or order save names the versions it read; another one means an admin changed an item since.
+    STA_CHAT_SPACE_VERSION_OUTDATED("KAZ_STA_049", "This item was changed meanwhile. Reload and try again.", ExceptionCategory.STA),
+    // An update of a channel names the version it read; another stored version means another admin changed it since.
+    STA_CHAT_CHANNEL_VERSION_OUTDATED("KAZ_STA_050", "The channel was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A rename of a space section names the version it read; another stored version means another admin renamed it since.
+    STA_CHAT_SPACE_GROUP_VERSION_OUTDATED("KAZ_STA_051", "The section was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
