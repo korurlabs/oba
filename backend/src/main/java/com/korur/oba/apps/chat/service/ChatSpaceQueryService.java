@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.entity.ChatSpace;
 
 /**
  * Purpose:
@@ -80,4 +81,36 @@ public interface ChatSpaceQueryService {
      * @return the space IDs, in the organization's order
      */
     List<UUID> findSpaceIdsByOrganizationGroup(UUID organizationId, UUID groupId);
+
+    /**
+     * Finds a live space of an organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId the request's organization
+     * @param spaceId        ID of the space
+     * @return the space
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_FOUND when the
+     *         space is deleted, unknown or of another organization
+     */
+    ChatSpace getEntityById(UUID organizationId, UUID spaceId);
+
+    /**
+     * Finds a live space of an organization that a user reads or sees as an
+     * owner or admin; any other space is reported like a missing one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId the request's organization
+     * @param userId         the reader
+     * @param spaceId        ID of the space
+     * @return the space
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_CHAT_SPACE_FOUND when the
+     *         space is missing or not read by the user
+     */
+    ChatSpace verifySpaceAccess(UUID organizationId, UUID userId, UUID spaceId);
 }

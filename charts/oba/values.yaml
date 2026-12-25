@@ -1,9 +1,12 @@
 # Default values for the oba chart.
 #
-# Every component (api and the seven web apps) has the same block of keys. The
+# Every component (api and the eight web apps) has the same block of keys. The
 # defaults run each component with one replica, no Ingress and no secret: set
 # the environment each one needs (charts/oba/README.md lists the keys) through
 # `env` or through `envFrom` with a Secret or ConfigMap you create.
+#
+# The livekit and euroOffice blocks at the end are third-party servers that Oba
+# uses. Both are on by default; `enabled: false` turns one off.
 
 # Overrides the chart name in object names. Object names are
 # "<fullname>-<component>", and the Service is "<fullname>-<component>-service".
@@ -809,3 +812,335 @@ account:
   pdb:
     enabled: false
     maxUnavailable: 1
+
+# Off by default: the app shows sample messages, not a mailbox. Turn it on only to
+# look at it, never where people expect their mail.
+mail:
+  enabled: false
+  replicas: 1
+  image:
+    repository: ghcr.io/korurlabs/oba-mail
+    # Defaults to the chart's appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # The image's command, written out so that a pod-mutating webhook that wraps
+  # the command sees it.
+  command: ["node", ".next/standalone/apps/mail/server.js"]
+  args: []
+  containerPort: 8080
+  env:
+    # Next.js binds to HOSTNAME, which Kubernetes sets to the pod name.
+    - name: HOSTNAME
+      value: "0.0.0.0"
+  envFrom: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 512Mi
+  startupProbe:
+    tcpSocket:
+      port: http
+    failureThreshold: 96
+    periodSeconds: 10
+    timeoutSeconds: 5
+  livenessProbe: {}
+  readinessProbe:
+    tcpSocket:
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  # Every image runs as user and group 10001 (the USER of both Dockerfiles), with
+  # no capability, no privilege escalation and the runtime's default seccomp
+  # profile, which meets the restricted Pod Security Standard.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    allowPrivilegeEscalation: false
+    privileged: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+  # The root filesystem is read-only, so /tmp and the Next.js cache (the image
+  # optimizer writes there) are per-pod emptyDirs.
+  volumes:
+    - name: tmp-volume
+      emptyDir: {}
+    - name: next-cache
+      emptyDir: {}
+  volumeMounts:
+    - name: tmp-volume
+      mountPath: /tmp
+    - name: next-cache
+      mountPath: /app/.next/standalone/apps/mail/.next/cache
+  podLabels: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  serviceAccount:
+    create: true
+    annotations: {}
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  ingress:
+    enabled: false
+    className: ""
+    # For ingress-nginx, which otherwise refuses an attachment above 1 MB. The
+    # API checks the size.
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "0"
+      nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    hosts: []
+    tls: []
+  pdb:
+    enabled: false
+    maxUnavailable: 1
+
+# LiveKit, the media server of the voice and video calls. It renders only while
+# the API does, and the chart points the API at it. A third-party image
+# (Apache-2.0).
+livekit:
+  enabled: true
+  image:
+    repository: docker.io/livekit/livekit-server
+    # Pinned by tag and digest; set both when you change the version.
+    tag: v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    pullPolicy: IfNotPresent
+  # Address browsers open calls at, such as wss://calls.example.com. Empty uses
+  # the first host of api.ingress, which then also carries /rtc. Without either,
+  # calls stay off.
+  publicUrl: ""
+  # A Secret with the keys LIVEKIT_API_KEY and LIVEKIT_API_SECRET (at least 32
+  # bytes). Empty lets the chart create one with random values, once.
+  existingSecret: ""
+  # Audio and video, which go from the browser straight to these ports.
+  media:
+    # The public IPv4 address browsers reach the media Service at. LiveKit tells
+    # it to every browser, because the pod sees only its cluster address.
+    nodeIp: ""
+    # Ask a public STUN server for that address instead. Right only where the
+    # pod's outbound address is also the one the media Service is reached at,
+    # such as a single node; LiveKit does not start while no STUN server answers.
+    useExternalIp: false
+    udpPort: 7882
+    tcpPort: 7881
+    service:
+      # LoadBalancer, NodePort (set both ports above to free node ports, such as
+      # 30882 and 30881) or ClusterIP, which only the cluster reaches.
+      type: LoadBalancer
+      externalTrafficPolicy: Local
+      # For example those of your cloud that attach a static address.
+      annotations: {}
+  # No CPU limit: a call takes what is idle.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+      ephemeral-storage: 64Mi
+    limits:
+      memory: 2Gi
+      ephemeral-storage: 1Gi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+  podLabels: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Euro Office, the editor that opens Word and Excel documents in the browser. It
+# renders only while the API does, and the chart points the API at it. A
+# third-party image (AGPL-3.0). Its processes start as root, so a namespace that
+# enforces the restricted Pod Security Standard refuses the pod.
+euroOffice:
+  enabled: true
+  image:
+    repository: ghcr.io/euro-office/documentserver
+    # Pinned by tag and digest; set both when you change the version.
+    tag: v9.3.9@sha256:3ec9b42a7cae7eddea198a458a0ad1bb3aaf660a878b00ebe610030a580ae152
+    pullPolicy: IfNotPresent
+  # Address browsers load the editor from, such as
+  # https://drive.example.com/office. Empty uses /office on the first host of
+  # drive.ingress, which then also carries that path. Without either, documents
+  # do not open in the editor.
+  publicUrl: ""
+  # A Secret with the key JWT_SECRET (at least 32 bytes). Empty lets the chart
+  # create one with a random value, once.
+  existingSecret: ""
+  # The editor's database, generated secrets and converter files. The documents
+  # themselves are in Oba's storage.
+  persistence:
+    size: 10Gi
+    # Empty uses the cluster's default class.
+    storageClass: ""
+    # A claim you manage. The chart then creates none.
+    existingClaim: ""
+  # It idles near 1 GB. Raise the limit if the pod runs out of memory with many
+  # documents open. Every start writes about 380 MB of fonts and themes to the
+  # root filesystem and the logs grow there too: the ephemeral-storage limit
+  # evicts the pod before they fill the node's disk. No CPU limit: a conversion
+  # takes what is idle.
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+      ephemeral-storage: 1Gi
+    limits:
+      memory: 3Gi
+      ephemeral-storage: 4Gi
+  podLabels: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Stalwart, the mail server behind the Mail app. It renders only while `mail` and
+# `api` do, and the chart points the API at it. A third-party image (AGPL-3.0).
+stalwart:
+  enabled: true
+  image:
+    repository: docker.io/stalwartlabs/stalwart
+    # Pinned by tag and digest; set both when you change the version.
+    tag: v1.3.2@sha256:387e8b7a1ff8b51356c67b7f9df2e4832d6f9015ed17237324a5d0207619028a
+    pullPolicy: IfNotPresent
+  # Public name of the server, such as mx.example.com, which the MX records name.
+  hostname: ""
+  # Domains it receives mail for, such as [example.com].
+  domains: []
+  # Who may open a mailbox: a person with a token of this issuer for the audience.
+  oidc:
+    # Exactly as the issuer writes it in its tokens.
+    issuer: ""
+    audience: stalwart
+    # The claim with the mailbox address. People must not be able to choose it.
+    usernameClaim: email
+  # Lets Oba create a mailbox when somebody joins an organization and block it when
+  # they leave. Only a mailbox that Oba opened then lets anybody in. Without it, a
+  # mailbox appears at the first sign-in.
+  accounts:
+    # organizationId:emailDomain, with :mailDomain behind it when mailboxes are on
+    # another domain than the sign-in addresses.
+    domains: []
+  # Mail that scores this much or more goes to Junk. Higher lets more through.
+  spamScore: 5
+  # A kubernetes.io/tls Secret for the hostname. Empty offers a self-signed one.
+  tls:
+    existingSecret: ""
+  # How mail to other domains leaves. direct: to their servers, which needs port 25
+  # open to the outside. relay: through the server below. none: not at all; sending
+  # to another domain is refused at once, and mail between your domains works.
+  outgoing: direct
+  relay:
+    host: ""
+    # 587 with STARTTLS, or 465 with TLS from the start.
+    port: 587
+    username: ""
+    # A Secret with the key password. Empty sends without signing in.
+    existingSecret: ""
+  smtp:
+    service:
+      # LoadBalancer, NodePort or ClusterIP, which only the cluster reaches.
+      type: LoadBalancer
+      externalTrafficPolicy: Local
+      # For example those of your cloud that attach a static address.
+      annotations: {}
+  # The volume with all mail, unless PostgreSQL below is set. Helm never deletes it.
+  persistence:
+    size: 20Gi
+    # Empty uses the cluster's default class.
+    storageClass: ""
+    # A claim you manage. The chart then creates none.
+    existingClaim: ""
+  # The one store that may start empty: volume, the name of existingClaim, or
+  # host/database of PostgreSQL. Stalwart does not start on any other empty store.
+  newStore: volume
+  # A database instead of the volume. Set it before the first mail: none moves over.
+  postgresql:
+    host: ""
+    port: 5432
+    database: stalwart
+    username: stalwart
+    tls: true
+    # A Secret with the key password.
+    existingSecret: ""
+  # Object storage for message contents. Set it before the first mail too.
+  blobStore:
+    # Empty, azure or s3.
+    type: ""
+    # A Secret with the key accountKey (azure), or accessKeyId and secretKey (s3).
+    # Empty with azure signs in with workload identity, which needs the
+    # annotation and the pod label below.
+    existingSecret: ""
+    azure:
+      storageAccount: ""
+      container: ""
+    s3:
+      url: ""
+      region: ""
+      bucket: ""
+  # Stalwart sizes its database cache from the memory limit.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 512Mi
+      ephemeral-storage: 100Mi
+    limits:
+      memory: 1Gi
+      ephemeral-storage: 1Gi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 2000
+    runAsGroup: 2000
+    fsGroup: 2000
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+    # For port 25, by which Stalwart tells mail from other servers.
+    sysctls:
+      - name: net.ipv4.ip_unprivileged_port_start
+        value: "25"
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+      # The binary carries this file capability and does not start without it.
+      add: [NET_BIND_SERVICE]
+  # For example azure.workload.identity/client-id.
+  serviceAccount:
+    annotations: {}
+  # For example azure.workload.identity/use: "true".
+  podLabels: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

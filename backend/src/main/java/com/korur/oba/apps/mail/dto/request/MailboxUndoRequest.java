@@ -18,7 +18,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Mail undo request")
 public record MailboxUndoRequest(
 
-        @Schema(description = "The token the change answered with", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "The token the change answered with", example = "eyJyZXN0b3JlcyI6W119",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank @Size(max = 8000) String undoToken
 ) {
 }

@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -143,13 +145,12 @@ class MailboxQueryServiceImplUnitTest {
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
-        @Test
+        @ParameterizedTest(name = "[{index}]")
+        @ValueSource(strings = {"", "m1", "own.", "own.a/b", "own.a b", "acc-foreign.m1", "own.\u0000"})
         @DisplayName("An id that is no id never reaches the mail server")
-        void malformedIds_areNotFound() {
-            // Act and Assert: each is refused before a request.
-            for (String id : List.of("", "m1", "own.", "own.a/b", "own.a b", "acc-foreign.m1", "own.\u0000")) {
-                assertThatThrownBy(() -> service.getMail(id, false)).isInstanceOf(NotFoundException.class);
-            }
+        void malformedId_isNotFound(String id) {
+            // Act and Assert: refused before a request.
+            assertThatThrownBy(() -> service.getMail(id, false)).isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
@@ -224,7 +225,8 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\"}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
+            List<MailboxMessageSummaryResponse> mails =
+                    service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
@@ -241,7 +243,8 @@ class MailboxQueryServiceImplUnitTest {
                     + "\"ayla@example.test\"}],\"to\":[{\"name\":null,\"email\":\"selin@out.test\"}]}]}");
 
             // Act: list what was sent.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.SENT, null, null, 50).items().getFirst();
+            MailboxMessageSummaryResponse mail =
+                    service.listMail(bench.query(MailboxView.SENT, null, 50)).items().getFirst();
 
             // Assert: the recipient, never unread, and an empty subject instead of none.
             assertThat(mail.contact()).isEqualTo(new MailboxContactResponse("selin@out.test", "selin@out.test"));
@@ -260,7 +263,8 @@ class MailboxQueryServiceImplUnitTest {
                     + "{\"id\":\"m3\",\"keywords\":{\"oba-declined\":true}}]}");
 
             // Act: list the inbox.
-            List<MailboxMessageSummaryResponse> mails = service.listMail(MailboxView.INBOX, null, null, 50).items();
+            List<MailboxMessageSummaryResponse> mails =
+                    service.listMail(bench.query(MailboxView.INBOX, null, 50)).items();
 
             // Assert: each answer.
             assertThat(mails).extracting(MailboxMessageSummaryResponse::answer)
@@ -275,7 +279,8 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"}]}");
 
             // Act: open info.
-            MailboxMessageSummaryResponse mail = service.listMail(MailboxView.INFO, null, null, 50).items().getFirst();
+            MailboxMessageSummaryResponse mail =
+                    service.listMail(bench.query(MailboxView.INFO, null, 50)).items().getFirst();
 
             // Assert: its id leads back to info.
             assertThat(mail.id()).isEqualTo("info.m1");
@@ -291,7 +296,7 @@ class MailboxQueryServiceImplUnitTest {
             bench.signIn(MailTestBench.BERK);
 
             // Act and Assert: refused before any mail is asked for.
-            assertThatThrownBy(() -> service.listMail(MailboxView.INFO, null, null, 50))
+            assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INFO, null, 50)))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
@@ -304,9 +309,9 @@ class MailboxQueryServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\"},{\"id\":\"m3\"}]}");
 
             // Act: read both pages.
-            MailboxMessagePageResponse first = service.listMail(MailboxView.INBOX, null, null, 2);
-            MailboxMessagePageResponse second = service.listMail(MailboxView.INBOX, null,
-                    first.items().getLast().id(), 2);
+            MailboxMessagePageResponse first = service.listMail(bench.query(MailboxView.INBOX, null, 2));
+            MailboxMessagePageResponse second = service.listMail(bench.query(MailboxView.INBOX, null,
+                    first.items().getLast().id(), 2));
 
             // Assert: no mail twice and none left out.
             assertThat(first.items()).extracting(MailboxMessageSummaryResponse::id).containsExactly("own.m3", "own.m2");
@@ -320,7 +325,7 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("A mail of another mailbox does not start a page")
         void mailOfAnotherMailbox_isNoPageStart() {
             // Act and Assert: refused before any mail is asked for.
-            assertThatThrownBy(() -> service.listMail(MailboxView.INBOX, null, "info.m1", 50))
+            assertThatThrownBy(() -> service.listMail(bench.query(MailboxView.INBOX, null, "info.m1", 50)))
                     .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/query")).isEmpty();
         }
@@ -329,7 +334,7 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("A folder the mailbox does not have yet is empty")
         void missingFolder_isEmpty() {
             // Act and Assert: nothing was ever archived.
-            assertThat(service.listMail(MailboxView.ARCHIVE, null, null, 50).items()).isEmpty();
+            assertThat(service.listMail(bench.query(MailboxView.ARCHIVE, null, 50)).items()).isEmpty();
         }
     }
 

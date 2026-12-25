@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.device.dto.request.DeviceLoginSettingsUpdateRequest;
 import com.korur.oba.shrine.device.dto.response.DeviceLoginSettingsResponse;
 import com.korur.oba.shrine.device.entity.DeviceLoginSettings;
 
@@ -18,12 +19,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Purpose:
- * How an organization's Mac login settings reach the admin API and the audit log.
+ * How an organization's Mac login settings move between the admin API, the stored row and the audit log.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-25
  */
 @DisplayName("Mac login settings mapping")
 class DeviceLoginSettingsMapperUnitTest {
@@ -32,6 +33,9 @@ class DeviceLoginSettingsMapperUnitTest {
     // Not a real team: a placeholder of the right form.
     private static final String TEAM_ID = "TEAMID0000";
     private static final long VERSION = 3L;
+    private static final String NEW_ISSUER = "https://new.example.com/realms/staff";
+    // Not a real team: a placeholder of the right form.
+    private static final String NEW_TEAM_ID = "TEAMID0001";
 
     private final DeviceLoginSettingsMapper mapper = new DeviceLoginSettingsMapper();
 
@@ -43,6 +47,55 @@ class DeviceLoginSettingsMapperUnitTest {
                 .teamId(TEAM_ID)
                 .version(VERSION)
                 .build();
+    }
+
+    @Nested
+    @DisplayName("Mapping a first save to a new row")
+    class ToEntity {
+
+        @Test
+        @DisplayName("The new row holds the organization, the issuer and the team id, at version 1 and without id")
+        void firstSave_buildsNewRow() {
+            // Arrange: the organization and the settings the owner saved with version 0.
+            UUID organizationId = UUID.randomUUID();
+            DeviceLoginSettingsUpdateRequest request = new DeviceLoginSettingsUpdateRequest(ISSUER, TEAM_ID, 0L);
+
+            // Act: the request is mapped.
+            DeviceLoginSettings settings = mapper.toEntity(organizationId, request);
+
+            // Assert: every field comes from the request or the organization; the sent version is not copied.
+            assertThat(settings.getId()).isNull();
+            assertThat(settings.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(settings.getIssuer()).isEqualTo(ISSUER);
+            assertThat(settings.getTeamId()).isEqualTo(TEAM_ID);
+            assertThat(settings.getVersion()).isEqualTo(1L);
+        }
+    }
+
+    @Nested
+    @DisplayName("Mapping a later save onto the stored row")
+    class UpdateEntity {
+
+        @Test
+        @DisplayName("The stored row takes the issuer and the team id and keeps its id, organization and version")
+        void laterSave_overwritesValues() {
+            // Arrange: a stored row and new settings sent with its version.
+            DeviceLoginSettings stored = aStoredSettingsRow();
+            UUID id = stored.getId();
+            UUID organizationId = stored.getOrganizationId();
+            DeviceLoginSettingsUpdateRequest request =
+                    new DeviceLoginSettingsUpdateRequest(NEW_ISSUER, NEW_TEAM_ID, VERSION);
+
+            // Act: the request is mapped onto the row.
+            mapper.updateEntity(stored, request);
+
+            // Assert: both values are the new ones; the version is left to Hibernate.
+            assertThat(stored.getId()).isEqualTo(id);
+            assertThat(stored.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(stored.getIssuer()).isEqualTo(NEW_ISSUER);
+            assertThat(stored.getTeamId()).isEqualTo(NEW_TEAM_ID);
+            assertThat(stored.getVersion()).isEqualTo(VERSION);
+        }
     }
 
     @Nested

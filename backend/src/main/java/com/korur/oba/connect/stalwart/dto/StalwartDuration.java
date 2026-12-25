@@ -4,6 +4,7 @@ package com.korur.oba.connect.stalwart.dto;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Period;
+import java.util.Objects;
 
 /**
  * How long an event takes. The days are kept apart from the hours, because the day the clock changes has no 24 hours.
@@ -25,17 +26,32 @@ public record StalwartDuration(Period days, Duration time) {
      * @throws DateTimeException when it is no duration
      */
     public static StalwartDuration parse(String text) {
-        if (text == null || text.isEmpty()) {
-            return new StalwartDuration(Period.ZERO, Duration.ZERO);
+        // An event without one takes no time
+        String duration = Objects.requireNonNullElse(text, "");
+        // The date part and the time part are counted differently
+        return new StalwartDuration(parseDays(duration), parseTime(duration));
+    }
+
+    private static Period parseDays(String duration) {
+        String days = duration;
+        int timeStart = duration.indexOf('T');
+        // The days stand before the time
+        if (timeStart >= 0) {
+            days = duration.substring(0, timeStart);
         }
-        int timeStart = text.indexOf('T');
+        // Only a time, or nothing at all
+        if (days.isEmpty() || (timeStart >= 0 && days.equals("P"))) {
+            return Period.ZERO;
+        }
+        return Period.parse(days);
+    }
+
+    private static Duration parseTime(String duration) {
+        int timeStart = duration.indexOf('T');
+        // Whole days have no time
         if (timeStart < 0) {
-            return new StalwartDuration(Period.parse(text), Duration.ZERO);
+            return Duration.ZERO;
         }
-        Duration time = Duration.parse("P" + text.substring(timeStart));
-        if (timeStart == 1) {
-            return new StalwartDuration(Period.ZERO, time);
-        }
-        return new StalwartDuration(Period.parse(text.substring(0, timeStart)), time);
+        return Duration.parse("P" + duration.substring(timeStart));
     }
 }

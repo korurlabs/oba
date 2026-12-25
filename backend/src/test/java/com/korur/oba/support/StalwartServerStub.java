@@ -43,6 +43,7 @@ public final class StalwartServerStub implements AutoCloseable {
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
     private int failureStatus;
+    private String uploadAnswer = "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\",\"size\":3}";
 
     public StalwartServerStub() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -85,10 +86,11 @@ public final class StalwartServerStub implements AutoCloseable {
 
     /** Answers a method with these arguments, one after another; the last one stays. Without any it is left out. */
     public void answerMethod(String method, String... answers) {
+        refusalsByMethod.remove(method);
         answersByMethod.put(method, new ArrayList<>(List.of(answers)));
     }
 
-    /** Refuses a method with this JMAP error from now on. */
+    /** Refuses a method with this JMAP error until it gets an answer. */
     public void refuseMethod(String method, String error) {
         refusalsByMethod.put(method, error);
     }
@@ -96,6 +98,11 @@ public final class StalwartServerStub implements AutoCloseable {
     /** Does something every time the method is called, before it is answered. */
     public void onCall(String method, Runnable action) {
         actionsByMethod.put(method, action);
+    }
+
+    /** Answers every upload with this from now on. */
+    public void answerUpload(String answer) {
+        uploadAnswer = answer;
     }
 
     /** Keeps a file a token of the account can download. */
@@ -157,8 +164,7 @@ public final class StalwartServerStub implements AutoCloseable {
             return;
         }
         if (path.startsWith("/jmap/upload/")) {
-            write(exchange, 200, "application/json", "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\","
-                    + "\"size\":" + body.length + "}");
+            write(exchange, 200, "application/json", uploadAnswer);
             return;
         }
         write(exchange, 200, "application/json", callMethods(token, JSON.readTree(body)));

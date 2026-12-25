@@ -13,6 +13,7 @@ import java.util.Base64;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -44,7 +45,13 @@ public class MailUndoTokenHelper {
      * @return the token
      */
     public String write(MailUndo undo) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(objectMapper.writeValueAsBytes(undo));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.UNDO_WRITING,
+                undo.restores().size());
+        // In letters that every address takes
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(objectMapper.writeValueAsBytes(undo));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.UNDO_WRITTEN,
+                undo.restores().size());
+        return token;
     }
 
     /**
@@ -55,12 +62,27 @@ public class MailUndoTokenHelper {
      * @throws NotFoundException NOT_CHANGE_FOUND when it is not a token of Oba
      */
     public MailUndo read(String undoToken) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.UNDO_READING);
         try {
-            return objectMapper.readValue(Base64.getUrlDecoder().decode(undoToken), MailUndo.class);
+            // Only reading it shows whether it is a token of Oba, so there is no check before
+            MailUndo undo = parse(undoToken);
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.UNDO_READ,
+                    undo.restores().size());
+            return undo;
         } catch (IllegalArgumentException | JacksonException exception) {
+            // The class only: the message of a parse failure quotes the token
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.UNDO_TOKEN_UNREADABLE,
                     exception.getClass().getSimpleName());
             throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
         }
+    }
+
+    private MailUndo parse(String undoToken) {
+        MailUndo undo = objectMapper.readValue(Base64.getUrlDecoder().decode(undoToken), MailUndo.class);
+        // The JSON word null is readable too, and undoes nothing
+        if (undo == null) {
+            throw new IllegalArgumentException("A token has to hold an undo");
+        }
+        return undo;
     }
 }

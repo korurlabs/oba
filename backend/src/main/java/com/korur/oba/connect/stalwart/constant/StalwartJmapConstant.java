@@ -132,6 +132,7 @@ public final class StalwartJmapConstant {
 
     // The ids Oba gives its calls and the objects it creates, by which it finds the answers.
     public static final String CALL_CHANGE = "change";
+    public static final String CALL_CALENDARS = "calendars";
     public static final String CALL_EVENT = "event";
     public static final String CALL_EVENTS = "events";
     public static final String CALL_FOLDER = "folder";

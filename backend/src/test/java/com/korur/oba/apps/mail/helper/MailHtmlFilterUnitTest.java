@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
@@ -25,6 +26,27 @@ class MailHtmlFilterUnitTest {
     @Nested
     @DisplayName("Filtering it")
     class Filter {
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("Words that a browser does not show stay unseen, also after other text")
+        @ValueSource(strings = {
+                "<html><head><title>unseen</title></head><body></body></html>",
+                "<template><p>unseen</p></template>",
+                "<iframe><p>unseen</p></iframe>",
+                "<noframes>unseen</noframes>",
+                "<noembed>unseen</noembed>",
+                "<datalist><option>unseen</option></datalist>",
+                "<video>unseen</video>",
+                "<svg><title>unseen</title><style>unseen</style></svg>",
+                "<p hidden>unseen</p>",
+                "<div style=\"color:red; DISPLAY : none\">unseen</div>"})
+        void unseenWords_areLeftOut(String html) {
+            // Act: filter it below a note, where the head of a page is no head any more.
+            String filtered = filter.filter("<div>Note</div>" + html + "<p>Hello</p>", false).html();
+
+            // Assert: only what a browser shows.
+            assertThat(filtered).contains("Note", "Hello").doesNotContain("unseen");
+        }
 
         @ParameterizedTest
         @DisplayName("Nothing that runs, loads, asks or covers the page gets through")
@@ -112,6 +134,60 @@ class MailHtmlFilterUnitTest {
             // Act and Assert: both ways of reading it end.
             assertThat(filter.filter(html, false).html()).contains("x");
             assertThat(filter.toText(html)).isEqualTo("x");
+        }
+    }
+
+    @Nested
+    @DisplayName("Counting its tags")
+    class IsTooComplex {
+
+        @ParameterizedTest(name = "{0} tags: {1}")
+        @CsvSource({"0,false", "20000,false", "20001,true"})
+        @DisplayName("HTML with more tags than a person writes is too much")
+        void tags_areCounted(int tags, boolean isTooComplex) {
+            // Act and Assert: the limit itself still passes.
+            assertThat(filter.isTooComplex("<b>".repeat(tags))).isEqualTo(isTooComplex);
+        }
+    }
+
+    @Nested
+    @DisplayName("Writing plain text as HTML")
+    class ToHtml {
+
+        @Test
+        @DisplayName("Its lines stay, and what looks like a tag is shown as it was written")
+        void plainText_keepsItsLinesAndCharacters() {
+            // Act and Assert: a line break, and no tag of the sender's.
+            assertThat(filter.toHtml("Hi <b>\n1 & 2")).isEqualTo("<div>Hi &lt;b&gt;<br>1 &amp; 2</div>");
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading it as text")
+    class ToText {
+
+        @Test
+        @DisplayName("Each paragraph gets a line, and scripts are no text")
+        void paragraphs_getALineEach() {
+            // Act and Assert: two paragraphs, a line break and a script.
+            assertThat(filter.toText("<p>Hello</p><script>evil()</script><p>Bye<br>Selin</p>"))
+                    .isEqualTo("Hello\nBye\nSelin");
+        }
+
+        @ParameterizedTest(name = "{1}")
+        @CsvSource(delimiter = '|', textBlock = """
+                '<p>Thank you for\n  your order</p>'                    | 'Thank you for your order'
+                '<p>Thank</p>\n\n<p>you</p>'                            | 'Thank\nyou'
+                'Thank <b> you</b>'                                     | 'Thank you'
+                'Thank<div>you</div>'                                   | 'Thank\nyou'
+                '<pre>Thank  you\nAyla</pre>'                           | 'Thank  you\nAyla'
+                '<table><tr><td>Total</td><td>100</td></tr></table>'    | 'Total 100'
+                '<table><tr><th>A</th>\n<th>B</th></tr>\n<tr><td>1</td><td><p>2</p></td></tr></table>' | 'A B\n1\n2'
+                """)
+        @DisplayName("White space, paragraphs and cells are read as a browser shows them")
+        void sourceLayout_isReadAsShown(String html, String text) {
+            // Act and Assert: the lines of the source are not those of the reader.
+            assertThat(filter.toText(html)).isEqualTo(text);
         }
     }
 }

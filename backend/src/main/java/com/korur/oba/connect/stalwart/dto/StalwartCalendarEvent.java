@@ -52,6 +52,7 @@ public record StalwartCalendarEvent(
 ) {
 
     public StalwartCalendarEvent {
+        // The server leaves out what is empty
         if (locations == null) {
             locations = Map.of();
         }
@@ -78,8 +79,16 @@ public record StalwartCalendarEvent(
      * @return the day, which is the first one for an event of one day
      */
     public LocalDate lastDay() {
+        // The date on the clock of the event's own time zone
         LocalDate firstDay = start.toLocalDate();
+        // The end itself is no part of the event
         LocalDate lastDay = firstDay.plus(StalwartDuration.parse(duration).days()).minusDays(1);
+        // An event without a duration takes one day
+        return selectLater(firstDay, lastDay);
+    }
+
+    private LocalDate selectLater(LocalDate firstDay, LocalDate lastDay) {
+        // Nothing ends before it starts
         if (lastDay.isBefore(firstDay)) {
             return firstDay;
         }

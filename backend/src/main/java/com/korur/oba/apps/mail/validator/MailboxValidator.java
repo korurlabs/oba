@@ -2,6 +2,7 @@ package com.korur.oba.apps.mail.validator;
 
 // 1. Framework-level
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
@@ -9,25 +10,37 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
-import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
+import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
+import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -57,6 +70,7 @@ public class MailboxValidator {
      * @throws ServiceUnavailableException UPS_MAIL_UNAVAILABLE while no server is set
      */
     public void ensureConfigured(StalwartProperties properties) {
+        // Mail is off in every installation that sets no server
         if (!properties.isConfigured()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_CONFIGURED);
             throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
@@ -68,13 +82,33 @@ public class MailboxValidator {
      * a user without it, and Oba has no other way into a mailbox.
      *
      * @param authentication how the request was authenticated, or null
+     * @return the user's own access token
      * @throws ForbiddenException SEC_SIGN_IN_REQUIRED for anything but the user's own sign-in
      */
-    public void ensureSignedInUser(Authentication authentication) {
-        if (!(authentication instanceof JwtAuthenticationToken)) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
-            throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+    public Jwt ensureSignedInUser(Authentication authentication) {
+        // Only a sign-in brings a token the mail server knows
+        if (authentication instanceof JwtAuthenticationToken signIn) {
+            return signIn.getToken();
         }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SIGN_IN_REQUIRED);
+        throw new ForbiddenException(ExceptionDomainMailError.SEC_SIGN_IN_REQUIRED);
+    }
+
+    /**
+     * Ensures the access check of the request let a member through. Every mail endpoint asks for one, so a request
+     * without is a mistake in Oba, and it never opens a mailbox.
+     *
+     * @param member what the access check left with the request, or null
+     * @return the user in the active organization
+     * @throws ForbiddenException SEC_NO_MAILBOX without a member
+     */
+    public OrganizationMember ensureMember(Object member) {
+        // Without the member nobody knows whose mailbox it should be
+        if (member instanceof OrganizationMember organizationMember) {
+            return organizationMember;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MEMBER_UNKNOWN);
+        throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
     }
 
     /**
@@ -84,7 +118,7 @@ public class MailboxValidator {
      * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
      */
     public void ensureFileSize(long size) {
-        // The mail server says how large a file is before it is fetched
+        // The size is known before the file itself is passed on, in either direction
         if (size > MailboxConstant.FILE_MAX_BYTES) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
                     MailboxConstant.FILE_MAX_BYTES);
@@ -99,10 +133,29 @@ public class MailboxValidator {
      * @throws ValidationException VAL_FOLDER_NOT_ALLOWED for Drafts and Sent
      */
     public void ensureMoveTarget(MailboxFolder folder) {
+        // A received mail in Sent would look like one the user wrote
         if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
             throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
         }
+    }
+
+    /**
+     * Ensures the user may send from a mailbox.
+     *
+     * @param sender  the mail server's entry for its address, or empty when the user may not send from it
+     * @param mailbox the mailbox
+     * @return the sender
+     * @throws ValidationException VAL_SENDER_NOT_ALLOWED when there is no entry
+     */
+    public StalwartIdentity ensureSender(Optional<StalwartIdentity> sender, MailboxKey mailbox) {
+        // The mail server lists only the addresses this user may send from
+        if (sender.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDER_NOT_ALLOWED,
+                    mailbox);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED);
+        }
+        return sender.get();
     }
 
     /**
@@ -113,10 +166,12 @@ public class MailboxValidator {
      */
     public void ensureRecipients(List<StalwartEmailAddress> recipients) {
         boolean isValid = !recipients.isEmpty();
+        // One wrong address is enough, because the mail goes to all or to none
         for (StalwartEmailAddress recipient : recipients) {
             isValid = isValid && recipient.email() != null
                     && MailboxConstant.ADDRESS.matcher(recipient.email()).matches();
         }
+        // A draft may be incomplete, a mail that is sent may not
         if (!isValid) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_INVALID);
             throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_INVALID);
@@ -130,9 +185,68 @@ public class MailboxValidator {
      * @throws ValidationException VAL_SEND_ID_MISSING when there is none
      */
     public void ensureSendId(UUID sendId) {
+        // Without it a second request would send the mail again
         if (sendId == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SEND_ID_MISSING);
             throw new ValidationException(ExceptionDomainMailError.VAL_SEND_ID_MISSING);
+        }
+    }
+
+    /**
+     * Ensures no other request is handing over the same mail right now.
+     *
+     * @param isOnly    whether this request is the only one
+     * @param messageId the id the mail carries
+     * @throws BadGatewayException UPS_SENDING_UNCLEAR when another one is, because that one may still fail
+     */
+    public void ensureOnlyRequest(boolean isOnly, String messageId) {
+        // Saying that it was sent would be a guess, so the web app asks again
+        if (!isOnly) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_IN_HAND, messageId);
+            throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
+        }
+    }
+
+    /**
+     * Ensures the mail server took a mail to send.
+     *
+     * @param sent       what the server answered
+     * @param recipients the recipients of the mail
+     * @throws ValidationException VAL_RECIPIENT_OUTSIDE with the addresses when they are outside the organization,
+     *                             VAL_MAIL_NOT_SENT for any other reason
+     */
+    public void ensureTaken(StalwartSentEmail sent, List<StalwartEmailAddress> recipients) {
+        // Almost always there is nothing to refuse
+        if (sent.refusal() == null) {
+            return;
+        }
+        Matcher outside = MailboxConstant.OUTSIDE_REFUSAL.matcher(sent.refusal());
+        // The server names the domain, and the user needs the addresses
+        if (outside.find()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_OUTSIDE,
+                    outside.group(1));
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_OUTSIDE,
+                    Map.of(MailboxConstant.ERROR_RECIPIENTS, selectAddresses(recipients, outside.group(1))));
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_SENT, sent.emailId());
+        throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
+    }
+
+    /**
+     * Ensures a mail was not stopped because of addresses that cannot receive it.
+     *
+     * @param isStopped whether nobody gets it
+     * @param refused   the addresses the server turned down
+     * @param emailId   the mail
+     * @throws ValidationException VAL_RECIPIENT_REFUSED with those addresses when it was stopped
+     */
+    public void ensureReceived(boolean isStopped, List<String> refused, String emailId) {
+        // The user corrects the addresses and sends it again
+        if (isStopped) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_REFUSED,
+                    refused.size(), emailId);
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED,
+                    Map.of(MailboxConstant.ERROR_RECIPIENTS, refused));
         }
     }
 
@@ -143,6 +257,7 @@ public class MailboxValidator {
      * @throws NotFoundException NOT_MAIL_FOUND for any other mail
      */
     public void ensureOwnDraft(FoundMail mail) {
+        // Continuing replaces the mail, which must never happen to a received or a sent one
         if (mail.folder() != MailboxFolder.DRAFTS || mail.location().mailbox() != MailboxKey.OWN) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.DRAFT_NOT_FOUND, mail);
             throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
@@ -165,23 +280,136 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures an id led to a mail. Every way it can fail gives the same answer, so nobody learns whether an id
+     * belongs to somebody else's mail.
+     *
+     * @param found  what the id led to, or empty
+     * @param mailId the id the web app sent
+     * @param <T>    a part of finding the mail: its place, the mail itself or its folder
+     * @return what was found
+     * @throws NotFoundException NOT_MAIL_FOUND when it led to nothing
+     */
+    public <T> T ensureMail(Optional<T> found, String mailId) {
+        // A mail of nobody, of somebody else and a deleted one look the same
+        if (found.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND, mailId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
+        }
+        return found.get();
+    }
+
+    /**
+     * Ensures a mail has the file that was asked for.
+     *
+     * @param found the file, or empty
+     * @param mail  the mail
+     * @return the file
+     * @throws NotFoundException NOT_ATTACHMENT_FOUND when the mail has no such file
+     */
+    public StalwartEmailPart ensureAttachment(Optional<StalwartEmailPart> found, FoundMail mail) {
+        // Also for a file of another mail of the same user
+        if (found.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_NOT_FOUND, mail);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_ATTACHMENT_FOUND);
+        }
+        return found.get();
+    }
+
+    /**
+     * Ensures the mail server still had the mail that was changed.
+     *
+     * @param isFound  whether it had the mail
+     * @param location the mail
+     * @throws NotFoundException NOT_MAIL_FOUND when it is gone
+     */
+    public void ensureChanged(boolean isFound, MailLocation location) {
+        // Another mail program can destroy a mail between reading and changing it
+        if (!isFound) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND,
+                    location.toMailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a mail was called back before it left.
+     *
+     * @param isInTime     whether the mail server canceled the sending
+     * @param submissionId the sending
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is on its way
+     */
+    public void ensureCanceled(boolean isInTime, String submissionId) {
+        // Putting the mail back would tell the user it was not sent
+        if (!isInTime) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
+                    submissionId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a mail is still where a change put it, so undoing that change does not undo a later one.
+     *
+     * @param email   the mail as it is now, or empty
+     * @param restore what the change did
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
+     */
+    public void ensureStillThere(Optional<StalwartEmail> email, MailRestore restore) {
+        // A change that moved nothing can be undone wherever the mail is now. One that is back already is fine too: the
+        // undo may be sent again when it got stuck halfway
+        boolean isMovedOn = email.isPresent() && restore.movedTo() != null
+                && !email.get().mailboxIds().containsKey(restore.movedTo())
+                && !email.get().mailboxIds().keySet().equals(Set.copyOf(restore.folderIds()));
+        // Both are too late to undo, and the web app says the same for them
+        if (email.isEmpty() || isMovedOn) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
+                    restore.mailId());
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a page goes on after a mail of the mailbox it shows. That of another one says nothing about where.
+     *
+     * @param view   what is shown
+     * @param before the mail the page goes on after, or null for the newest mails
+     * @throws NotFoundException NOT_PAGE_START_FOUND for a mail of another mailbox
+     */
+    public void ensurePageStart(MailboxView view, String before) {
+        // A mail's id begins with the mailbox it is in
+        if (before != null && !before.startsWith(view.getMailbox().getValue() + MailLocation.SEPARATOR)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PAGE_START_ELSEWHERE,
+                    before, view);
+            throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+        }
+    }
+
+    /**
      * Ensures a sign-in names the mailbox of the member it belongs to, letter by letter. The mail server believes
      * whatever address it finds in the token and even creates a mailbox for it, so this comes before the first call.
      *
-     * @param mailbox the mailbox in the token, or null
-     * @param member  the user in the active organization
-     * @param domain  the mail domains of that organization, or empty when it has none
+     * @param mailbox    the mailbox in the token, or null
+     * @param ownMailbox the mailbox that belongs to the member, or empty when they have none
      * @throws ForbiddenException SEC_NO_MAILBOX for a missing mailbox, or that of somebody else
      */
-    public void ensureOwnMailbox(String mailbox, OrganizationMember member, Optional<MailAccountDomain> domain) {
-        Optional<String> expected = Optional.empty();
-        if (domain.isPresent()) {
-            expected = domain.get().findMailbox(member.getUser().getEmail());
-        }
-        if (expected.isEmpty() || !expected.get().equals(mailbox)) {
+    public void ensureOwnMailbox(String mailbox, Optional<String> ownMailbox) {
+        // A member without a mailbox opens none, whatever their token says
+        if (ownMailbox.isEmpty() || !ownMailbox.get().equals(mailbox)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OWN,
-                    member.getUser().getId(), member.getOrganization().getId(), domain.isPresent(), mailbox != null);
+                    ownMailbox.isPresent(), mailbox != null);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
         }
+    }
+
+    private List<String> selectAddresses(List<StalwartEmailAddress> recipients, String domain) {
+        List<String> addresses = new ArrayList<>();
+        // A mail can go to more than one address of the same domain
+        for (StalwartEmailAddress recipient : recipients) {
+            // Capitals make no difference in a domain
+            if (recipient.email().toLowerCase(Locale.ROOT).endsWith("@" + domain.toLowerCase(Locale.ROOT))) {
+                addresses.add(recipient.email());
+            }
+        }
+        return addresses;
     }
 }

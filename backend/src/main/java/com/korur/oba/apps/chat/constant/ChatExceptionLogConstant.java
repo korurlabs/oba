@@ -351,4 +351,8 @@ public final class ChatExceptionLogConstant {
      * channels.
      */
     public static final String CHAT_VOICE_ROOMS_LIST_FAILED = "Chat voice reconciliation could not list the LiveKit rooms";
+
+    // ── Spaces ───────────────────────────────────────────────────────────────
+    public static final String CHAT_SPACE_NOT_FOUND = "Chat space not found: spaceId={}, organizationId={}";
+    public static final String CHAT_SPACE_NOT_READ = "Chat space not read by user: spaceId={}, userId={}";
 }

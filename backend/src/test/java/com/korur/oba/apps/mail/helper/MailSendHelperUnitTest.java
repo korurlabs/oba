@@ -162,19 +162,37 @@ class MailSendHelperUnitTest {
         }
 
         @Test
-        @DisplayName("A server that fails leaves it open whether the mail was sent, one that is away does not")
-        void failure_saysWhetherItIsClear() {
+        @DisplayName("A server that fails leaves it open whether the mail was sent")
+        void failure_isUnclear() {
             // Arrange: the server fails with the request in its hands.
             bench.stalwart.failWith(500);
 
-            // Act and Assert: unclear.
+            // Act and Assert: the user is not told that it was not sent.
             assertThatThrownBy(() -> send("berk@example.test")).isInstanceOf(BadGatewayException.class)
                     .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
 
-            // Act and Assert: nobody there means not sent.
+        @Test
+        @DisplayName("Of a server that is away it is clear that it did not send the mail")
+        void unreachableServer_isClear() {
+            // Arrange: nobody there.
             bench.stalwart.close();
+
+            // Act and Assert: mail is not available.
             assertThatThrownBy(() -> send("berk@example.test")).isInstanceOf(BadGatewayException.class)
                     .hasMessage(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE.getMessage());
+        }
+
+        @Test
+        @DisplayName("A failed request does not keep the next one from sending")
+        void nextRequest_isSent() {
+            // Arrange: the server fails once.
+            bench.stalwart.refuseMethod("Email/query", "serverFail");
+            assertThatThrownBy(() -> send("berk@example.test")).isInstanceOf(BadGatewayException.class);
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+
+            // Act and Assert: the same mail goes out now.
+            assertThat(send("berk@example.test").emailId()).isEqualTo("m9");
         }
 
         @Test
@@ -183,7 +201,8 @@ class MailSendHelperUnitTest {
             // Arrange: the server only delivers within the organization.
             bench.stalwart.answerMethod("EmailSubmission/set", """
                     {"notCreated":{"sending":{"type":"forbiddenToSend","description":"Server rejected DATA: 550 5.7.1 \
-                    Not sent: this server only delivers mail to its own domains, and out.test is not one of them."}}}""");
+                    Not sent: this server only delivers mail to its own domains, and out.test \
+                    is not one of them."}}}""");
 
             // Act: write to someone inside and someone outside.
             ApplicationException refusal = catchThrowableOfType(ValidationException.class,

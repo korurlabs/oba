@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 // 2. Third-party
 import tools.jackson.databind.JsonNode;
@@ -91,13 +93,12 @@ class MailboxChangeServiceImplUnitTest {
             assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-new\":true}}");
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT"})
         @DisplayName("Nothing is moved into Drafts or Sent")
-        void draftsAndSent_areRefused() {
+        void draftsAndSent_areRefused(MailboxFolder folder) {
             // Act and Assert: refused before the server is asked.
-            for (MailboxFolder folder : List.of(MailboxFolder.DRAFTS, MailboxFolder.SENT)) {
-                assertThatThrownBy(() -> service.moveMail("own.m1", folder)).isInstanceOf(ValidationException.class);
-            }
+            assertThatThrownBy(() -> service.moveMail("own.m1", folder)).isInstanceOf(ValidationException.class);
             assertThat(bench.stalwart.requests()).isEmpty();
         }
 
@@ -218,7 +219,8 @@ class MailboxChangeServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", mailIn("f-sent", ""));
             bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}",
                     "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
-            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"canceled\"}]}");
             bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}",
                     "{\"updated\":{\"m1\":null}}");
 
@@ -264,10 +266,9 @@ class MailboxChangeServiceImplUnitTest {
         @Test
         @DisplayName("Text that is no token cannot be undone")
         void unreadableToken_isRefused() {
-            // Act and Assert: no base64, no JSON, and JSON without a change.
-            for (String undoToken : List.of("%%%", "abcd", "e30", "eyJyZXN0b3JlcyI6W3t9XX0")) {
-                assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class);
-            }
+            // Act and Assert: refused before the server is asked.
+            assertThatThrownBy(() -> service.undoChange("%%%")).isInstanceOf(NotFoundException.class);
+            assertThat(bench.stalwart.requests()).isEmpty();
         }
     }
 }

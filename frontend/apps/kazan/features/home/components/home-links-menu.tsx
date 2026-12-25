@@ -1,8 +1,10 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { AlertCircle, ExternalLink, Link2, Siren, Ticket } from "lucide-react";
+import { AlertCircle, BookOpen, ExternalLink, Link2, Siren, Ticket } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { CHAT_PATH } from "@oba/shared/constants/apps";
+import { useMenuApps } from "@oba/shared/hooks/use-menu-apps";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import {
@@ -15,8 +17,10 @@ import {
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { KORUR_APPS } from "@/constants/korur-apps";
 import { useHomeSummary } from "../hooks/use-home-summary";
+
+/** The company's own pages on how it works; not an Oba app, so the app menu does not hold it. */
+const BETIKS_URL = "https://betiks.korur.com";
 
 const ITEM_CLASS = "cursor-pointer gap-2";
 
@@ -53,11 +57,14 @@ interface KazanLink {
 /**
  * Every link the home page offers, behind one icon in the header, so the page
  * body is left for the sprint and the work. The Kazan group carries the open
- * incident and open sprint ticket counts; the Korur apps other than Kazan
- * open in a new tab so the user keeps their place here.
+ * incident and open sprint ticket counts. Below it are the other apps of the
+ * app menu; they open in a new tab so the user keeps their place here, except
+ * the chat, which is a page of Kazan.
  */
 export function HomeLinksMenu() {
   const t = useTranslations("home");
+  const tApps = useTranslations("apps");
+  const otherApps = useMenuApps("kazan").filter((app) => app.id !== "kazan");
   const { data, isPending, isError } = useHomeSummary();
   const summary = isError ? undefined : data?.data;
 
@@ -103,27 +110,31 @@ export function HomeLinksMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t("links.apps")}</DropdownMenuLabel>
-          {KORUR_APPS.map((app) => {
-            const Icon = app.icon;
-            const name = t(`apps.${app.id}.name`);
-            return (
-              <DropdownMenuItem key={app.id} asChild className={ITEM_CLASS}>
-                {app.external ? (
-                  <a href={app.href} target="_blank" rel="noopener noreferrer">
-                    <Icon aria-hidden className="text-muted-foreground size-4" />
-                    <span>{name}</span>
-                    <ExternalLink aria-hidden className="text-muted-foreground ml-auto size-3.5" />
-                    <span className="sr-only">{t("opensInNewTab")}</span>
-                  </a>
-                ) : (
-                  <Link href={app.href}>
-                    <Icon aria-hidden className="text-muted-foreground size-4" />
-                    <span>{name}</span>
-                  </Link>
-                )}
-              </DropdownMenuItem>
-            );
-          })}
+          {otherApps.map(({ id, url, mark: Mark }) => (
+            <DropdownMenuItem key={id} asChild className={ITEM_CLASS}>
+              {id === "chat" ? (
+                <Link href={CHAT_PATH}>
+                  <Mark className="size-4" />
+                  <span>{tApps(`${id}.name`)}</span>
+                </Link>
+              ) : (
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  <Mark className="size-4" />
+                  <span>{tApps(`${id}.name`)}</span>
+                  <ExternalLink aria-hidden className="text-muted-foreground ml-auto size-3.5" />
+                  <span className="sr-only">{t("opensInNewTab")}</span>
+                </a>
+              )}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem asChild className={ITEM_CLASS}>
+            <a href={BETIKS_URL} target="_blank" rel="noopener noreferrer">
+              <BookOpen aria-hidden className="text-muted-foreground size-4" />
+              <span>{t("apps.betiks.name")}</span>
+              <ExternalLink aria-hidden className="text-muted-foreground ml-auto size-3.5" />
+              <span className="sr-only">{t("opensInNewTab")}</span>
+            </a>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
