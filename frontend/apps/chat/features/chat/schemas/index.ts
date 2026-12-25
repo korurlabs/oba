@@ -376,8 +376,8 @@ export const chatChannelCreateRequestSchema = z.object({
  * there; null `spaceGroupId` takes it out of its group, and null `topic`
  * clears it. `version` is the one the reader saw: with an outdated one the
  * server changes nothing (409 `KAZ_STA_050`), and without one it would keep
- * the stored place and topic, so it is always sent. `DAILY_UPDATES` moves the
- * purpose here, and the previous holder becomes `GENERAL`.
+ * the stored place and topic, so it is always sent. A GENERAL channel names
+ * its space (422 `KAZ_VAL_127`) and stays GENERAL (422 `KAZ_VAL_125`).
  */
 export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema
   .omit({ type: true })
@@ -736,11 +736,7 @@ export const chatReadReceiptsResponseSchema = z.object({
   readers: z.array(chatReadReceiptResponseSchema),
 });
 
-/**
- * A channel the reader sees in the list. OWNER and ADMIN see every private
- * channel, with `member` false until they add themselves; only then do they
- * read its content.
- */
+/** A channel the reader sees in the list; OWNER and ADMIN see the channels of every space. */
 export const chatChannelResponseSchema = z.object({
   id: z.string(),
   /** Sent back with a change, which the server refuses once the channel has a newer one. */
@@ -751,9 +747,9 @@ export const chatChannelResponseSchema = z.object({
   type: ChatChannelTypeSchema,
   purpose: ChatChannelPurposeSchema,
   visibility: ChatChannelVisibilitySchema,
-  /** True when the reader is on a private channel's list; true for every reader of a public channel. */
+  /** True when the reader is on the channel's space, by name or through a group; always true without a space. */
   member: z.boolean(),
-  /** The member list's size for a private channel; the organization's active members for a public one. */
+  /** The readers of its space; the organization's active members without one. */
   memberCount: z.number(),
   /** Null for a channel with a purpose other than GENERAL, which belongs to no space. */
   spaceId: z.string().nullable(),
