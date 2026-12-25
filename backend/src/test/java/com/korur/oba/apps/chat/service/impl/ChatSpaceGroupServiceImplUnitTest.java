@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -32,6 +33,7 @@ import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
 import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
 import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
@@ -56,6 +58,8 @@ class ChatSpaceGroupServiceImplUnitTest {
     private ChatChannelRepository chatChannelRepository;
     @Mock
     private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private ChatSpaceAccessHelper chatSpaceAccessHelper;
     @Mock
     private ChatSpaceMapper chatSpaceMapper;
     @Mock
@@ -119,7 +123,7 @@ class ChatSpaceGroupServiceImplUnitTest {
             when(chatSpaceMapper.toGroupEntity(organizationId, space.getId(), admin.getId(), 4, request))
                     .thenReturn(newGroup);
             when(chatSpaceGroupRepository.save(newGroup)).thenReturn(newGroup);
-            when(chatSpaceQueryService.readsEverySpace(organizationId, admin.getId())).thenReturn(true);
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId)).thenReturn(Set.of(admin.getId()));
             when(chatSpaceMapper.toResponse(admin.getId(), true, space)).thenReturn(response);
 
             // Act: the admin adds a group.

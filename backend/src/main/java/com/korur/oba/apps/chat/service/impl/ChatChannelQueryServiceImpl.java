@@ -29,6 +29,7 @@ import com.korur.oba.apps.chat.entity.ChatChannel;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.mapper.ChatChannelMapper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
@@ -44,7 +45,6 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
-import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
@@ -71,15 +71,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatChannelQueryServiceImpl.class);
-    // The roles that read every space of the organization.
-    private static final Set<OrganizationMemberRole> SPACE_WIDE_ROLES = Set.of(OrganizationMemberRole.OWNER,
-            OrganizationMemberRole.ADMIN);
 
     private final ChatChannelRepository chatChannelRepository;
     private final ChatChannelMemberRepository chatChannelMemberRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatChannelMapper chatChannelMapper;
     private final ChatSpaceQueryService chatSpaceQueryService;
+    private final ChatSpaceAccessHelper chatSpaceAccessHelper;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final AppAccessQueryService appAccessQueryService;
     private final LoggingService loggingService;
@@ -90,8 +88,7 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTING,
                 user.getId(), organizationId);
         // Owners and admins read every space.
-        boolean ownerOrAdmin = organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
-                SPACE_WIDE_ROLES).contains(user.getId());
+        boolean ownerOrAdmin = chatSpaceAccessHelper.findOwnersAndAdmins(organizationId).contains(user.getId());
         // The spaces the reader reads by name or through an organization group.
         Set<UUID> readSpaceIds = chatSpaceQueryService.findSpaceIdsByUser(organizationId, user.getId());
         // Only the channels of the apps the reader may open are listed, in the spaces' shared layout.
@@ -379,8 +376,8 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         // Any other channel through no space, an owner or admin role, or a reading of its space.
         if (found.isPresent() && found.get().getVisibility() != ChatChannelVisibility.DIRECT) {
             UUID spaceId = found.get().getSpaceId();
-            reachesPlace = spaceId == null || organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
-                    SPACE_WIDE_ROLES).contains(userId) || chatSpaceQueryService.isMember(spaceId, userId);
+            reachesPlace = spaceId == null
+                    || chatSpaceAccessHelper.isAllowedToReadSpace(organizationId, spaceId, userId);
         }
         Optional<ChatChannel> readable = Optional.empty();
         // A channel whose place the user reaches is read when the user may open its app as well.
@@ -411,7 +408,7 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
         // A space channel: the space's readers plus the owners and admins.
         if (channel.getSpaceId() != null) {
             readers.addAll(chatSpaceQueryService.findMemberIds(channel.getSpaceId()));
-            readers.addAll(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId, SPACE_WIDE_ROLES));
+            readers.addAll(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId));
         } else {
             // Any other channel: every active member of the organization.
             for (OrganizationMemberSummaryProjection member

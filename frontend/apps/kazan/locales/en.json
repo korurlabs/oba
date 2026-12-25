@@ -221,7 +221,8 @@
     },
     "comments": {
       "empty": "No comments yet.",
-      "loadError": "The comments could not be loaded."
+      "loadError": "The comments could not be loaded.",
+      "jump": "{count, plural, one {Go to # comment} other {Go to # comments}}"
     },
     "delete": "Delete",
     "dangerZone": "Danger Zone",
@@ -3524,8 +3525,11 @@
         "purposeDailyUpdates": "Daily updates",
         "purposePullRequests": "Pull requests",
         "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
+        "autoPostPrivateChange": "This purpose needs a public channel. Make the channel public.",
         "dailyUpdatesTaken": "{name} receives the daily updates.",
         "pullRequestsTaken": "{name} is the pull requests channel.",
+        "dailyUpdatesTakenDelete": "Delete that channel first to choose Daily updates here.",
+        "pullRequestsTakenDelete": "Delete that channel first to choose Pull requests here.",
         "saving": "Saving…",
         "save": "Save",
         "create": "Create"

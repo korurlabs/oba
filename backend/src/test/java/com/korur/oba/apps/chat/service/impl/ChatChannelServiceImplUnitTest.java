@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -41,6 +43,7 @@ import com.korur.oba.apps.chat.dto.request.ChatChannelCreateRequest;
 import com.korur.oba.apps.chat.dto.request.ChatChannelUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.chat.entity.ChatChannel;
+import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
@@ -107,6 +110,9 @@ class ChatChannelServiceImplUnitTest {
         lenient().when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(5L);
         // The organization's first live space, which a GENERAL channel without a named space goes into.
         lenient().when(chatSpaceService.findOrCreateDefaultSpace(organizationId)).thenReturn(defaultSpaceId);
+        // Locking the first space finds it live.
+        lenient().when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(defaultSpaceId, organizationId))
+                .thenReturn(Optional.of(ChatSpace.builder().build()));
     }
 
     // A live public channel named "release" of the organization, found by its ID.
@@ -520,7 +526,8 @@ class ChatChannelServiceImplUnitTest {
         void generalWithSpaceOfOrganization_goesIntoThatSpace() {
             // Arrange: the request names a live space of the organization.
             UUID spaceId = UUID.randomUUID();
-            when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
+            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId))
+                    .thenReturn(Optional.of(ChatSpace.builder().build()));
 
             // Act: the admin creates the channel.
             service.createChannel(admin, organizationId, aCreateRequestInSpace(ChatChannelPurpose.GENERAL, spaceId));
@@ -531,11 +538,45 @@ class ChatChannelServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("The space row is locked before the channel is stored, so a space delete waits for it")
+        void spaceChannel_locksTheSpaceBeforeTheChannelIsSaved() {
+            // Arrange: the request names a live space of the organization.
+            UUID spaceId = UUID.randomUUID();
+            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId))
+                    .thenReturn(Optional.of(ChatSpace.builder().build()));
+
+            // Act: the admin creates the channel.
+            service.createChannel(admin, organizationId, aCreateRequestInSpace(ChatChannelPurpose.GENERAL, spaceId));
+
+            // Assert: the space lock comes first, then the channel is stored.
+            InOrder order = inOrder(chatSpaceRepository, chatChannelRepository);
+            order.verify(chatSpaceRepository).findByIdAndOrganizationIdForUpdate(spaceId, organizationId);
+            order.verify(chatChannelRepository).saveAndFlush(any(ChatChannel.class));
+        }
+
+        @Test
+        @DisplayName("A General channel is refused when the organization's first space is deleted before it is locked")
+        void defaultSpaceDeletedMeanwhile_isRefusedWithSpaceMismatch() {
+            // Arrange: the first space is gone by the time its row is locked.
+            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(defaultSpaceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act and Assert: the create is refused with VAL_CHAT_CHANNEL_SPACE_MISMATCH and nothing is stored.
+            assertThatThrownBy(() -> service.createChannel(admin, organizationId,
+                    aCreateRequestInSpace(ChatChannelPurpose.GENERAL, null)))
+                    .isInstanceOf(ValidationException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH.getCode());
+            verify(chatChannelRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
         @DisplayName("A space that is deleted, unknown or of another organization is refused and nothing is saved")
         void spaceNotOfOrganization_isRefusedWithSpaceMismatch() {
             // Arrange: the named space is not a live space of the organization.
             UUID spaceId = UUID.randomUUID();
-            when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(false);
+            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId))
+                    .thenReturn(Optional.empty());
 
             // Act and Assert: the create is refused with VAL_CHAT_CHANNEL_SPACE_MISMATCH and nothing is stored.
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
@@ -551,7 +592,8 @@ class ChatChannelServiceImplUnitTest {
         void purposeChannelWithSpace_isRefusedWithSpaceMismatch() {
             // Arrange: a daily updates channel names a live space of the organization.
             UUID spaceId = UUID.randomUUID();
-            when(chatSpaceRepository.existsByIdAndOrganizationId(spaceId, organizationId)).thenReturn(true);
+            when(chatSpaceRepository.findByIdAndOrganizationIdForUpdate(spaceId, organizationId))
+                    .thenReturn(Optional.of(ChatSpace.builder().build()));
 
             // Act and Assert: the create is refused with VAL_CHAT_CHANNEL_SPACE_MISMATCH and nothing is stored.
             assertThatThrownBy(() -> service.createChannel(admin, organizationId,
