@@ -66,7 +66,7 @@ public class MailboxWriteController {
     @Operation(summary = "Save a draft",
             description = "Replaces the draft it continues and answers with a new id, to continue with")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "201", description = "Saved as a new draft"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such draft (MAIL_NOT_001)"),
@@ -82,7 +82,7 @@ public class MailboxWriteController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRAFT_REQUEST);
         MailboxDraftResponse response = mailboxWriteService.saveDraft(request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRAFT_COMPLETED);
-        return ResponseUtil.ok(MailboxControllerConstant.DRAFT_SAVED, response);
+        return ResponseUtil.created(MailboxControllerConstant.DRAFT_SAVED, response);
     }
 
     /**

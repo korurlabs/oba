@@ -38,6 +38,7 @@ import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
@@ -157,9 +158,12 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
         // Where the undo puts it
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
+        // A reply to a mail of the user's side goes to its recipient again
+        boolean isOwnMail = MailDirectionUtil.isOutgoing(mailboxes, mail.location().mailbox(), mail.folder(),
+                mail.email());
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
-                mail.email(), mail.isSent(), sender, draftsId), sender, sentId);
+                mail.email(), isOwnMail, sender, draftsId), sender, sentId);
         // The undo throws the reply away
         List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(buildOwnMailId(mailboxes, sent.emailId()),
                 List.of(trashId), sentId, Map.of())));
@@ -214,7 +218,14 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
             return List.of();
         }
         try {
-            return List.of(mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_ANSWERED, true)));
+            MailRestore restore = mailChangeHelper.mark(mailboxes, mail,
+                    Map.of(MailboxConstant.KEYWORD_ANSWERED, true));
+            // The mark is there already because of this reply, so the undo must not put it back
+            if (sent.isByEarlierRequest()) {
+                restore = new MailRestore(restore.mailId(), List.of(), null,
+                        Map.of(MailboxConstant.KEYWORD_ANSWERED, false));
+            }
+            return List.of(restore);
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: the reply is sent, and an error here would make the user send it a second time.
             // The user sees that the mail still counts as unanswered.

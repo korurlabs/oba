@@ -66,7 +66,7 @@ class MailboxWriteControllerContractTest {
         void draft_answersItsNewId() throws Exception {
             // Act and Assert: the id to continue with.
             mockMvc.perform(send("/mail/drafts", MAIL.formatted("")))
-                    .andExpect(status().isOk())
+                    .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.draftId").value("own.m9"))
                     .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
         }

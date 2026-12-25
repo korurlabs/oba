@@ -89,7 +89,8 @@ class MailboxMapperUnitTest {
         @DisplayName("It holds the outcome, the token that calls the mail back and who did not get it")
         void sentMail_isMapped() {
             // Arrange: a mail one of its recipients did not get.
-            SentMail sent = new SentMail("m9", "s1", MailSendOutcome.SENT, List.of("nobody@example.test"));
+            SentMail sent = new SentMail("m9", "s1", false, MailSendOutcome.SENT,
+                    List.of("nobody@example.test"));
 
             // Act and Assert: every field.
             assertThat(mapper.toSentResponse(sent, "token"))
