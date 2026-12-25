@@ -491,7 +491,24 @@
     },
     "legalEntityAll": "Alle",
     "previewHtmlOnly": "Deze handtekening heeft geen PDF. Download de HTML en open die in een browser om haar te bekijken.",
-    "downloadHtml": "De HTML downloaden"
+    "downloadHtml": "De HTML downloaden",
+    "use": "Gebruiken",
+    "useNamed": "{name} gebruiken",
+    "useTemplate": "Sjabloon gebruiken",
+    "editAction": "Bewerken",
+    "previewAction": "Voorbeeld",
+    "details": "Sjabloongegevens",
+    "closeDetails": "Sluiten",
+    "changed": {
+      "today": "vandaag bijgewerkt",
+      "yesterday": "gisteren bijgewerkt",
+      "on": "bijgewerkt op {date}"
+    },
+    "categories": {
+      "label": "Types",
+      "all": "Alle"
+    },
+    "needsFilesTag": "{type}, bestanden nodig"
   },
   "filterPopover": {
     "trigger": "Filteren",

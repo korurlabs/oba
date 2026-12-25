@@ -491,7 +491,24 @@
     },
     "legalEntityAll": "Tümü",
     "previewHtmlOnly": "Bu imzanın PDF'i yok. Görmek için HTML'ini indirip bir tarayıcıda açın.",
-    "downloadHtml": "HTML'i indir"
+    "downloadHtml": "HTML'i indir",
+    "use": "Kullan",
+    "useNamed": "{name} kullan",
+    "useTemplate": "Şablonu kullan",
+    "editAction": "Düzenle",
+    "previewAction": "Önizleme",
+    "details": "Şablon ayrıntıları",
+    "closeDetails": "Kapat",
+    "changed": {
+      "today": "bugün güncellendi",
+      "yesterday": "dün güncellendi",
+      "on": "{date} güncellendi"
+    },
+    "categories": {
+      "label": "Türler",
+      "all": "Tümü"
+    },
+    "needsFilesTag": "{type}, dosya gerekli"
   },
   "filterPopover": {
     "trigger": "Filtrele",

@@ -491,7 +491,24 @@
     },
     "legalEntityAll": "All",
     "previewHtmlOnly": "This signature has no PDF. Download its HTML and open it in a browser to view it.",
-    "downloadHtml": "Download the HTML"
+    "downloadHtml": "Download the HTML",
+    "use": "Use",
+    "useNamed": "Use {name}",
+    "useTemplate": "Use template",
+    "editAction": "Edit",
+    "previewAction": "Preview",
+    "details": "Template details",
+    "closeDetails": "Close",
+    "changed": {
+      "today": "updated today",
+      "yesterday": "updated yesterday",
+      "on": "updated {date}"
+    },
+    "categories": {
+      "label": "Types",
+      "all": "All"
+    },
+    "needsFilesTag": "{type}, needs files"
   },
   "filterPopover": {
     "trigger": "Filter",

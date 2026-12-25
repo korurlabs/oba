@@ -94,6 +94,7 @@
   --person-5: #e2c27a;
   --header: #ffffff;
   --warning-text: #7d5000;
+  --warning-light: #fcefd0;
   --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.35), transparent);
 
   --background: #ffffff;
@@ -144,6 +145,7 @@
   --file-sheet-tint: rgb(56 195 176 / 0.15);
   --header: #071019;
   --warning-text: #f0b429;
+  --warning-light: rgb(240 180 41 / 0.13);
   --hairline: linear-gradient(90deg, transparent, rgb(74 163 255 / 0.28), transparent);
 
   --background: #0f1e2d;
