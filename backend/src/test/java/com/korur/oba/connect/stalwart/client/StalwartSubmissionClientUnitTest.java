@@ -6,8 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.http.MediaType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.client.RestClient;
 
 // 2. Third-party
@@ -49,7 +49,6 @@ class StalwartSubmissionClientUnitTest {
 
     private StalwartServerStub stalwart;
     private StalwartSubmissionClient client;
-    private StalwartFileClient fileClient;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -60,7 +59,6 @@ class StalwartSubmissionClientUnitTest {
         StalwartConfig config = new StalwartConfig(new LoggingService());
         client = config.stalwartSubmissionClient(config.stalwartJmapClient(RestClient.builder(), properties),
                 JsonMapper.builder().build());
-        fileClient = config.stalwartFileClient(RestClient.builder(), properties);
     }
 
     @AfterEach
@@ -142,17 +140,35 @@ class StalwartSubmissionClientUnitTest {
     class SendWithoutAnswer {
 
         @Test
-        @DisplayName("A server that failed may have sent the mail, one that was never reached has not")
-        void failure_tellsWhetherItMayBeSent() {
+        @DisplayName("A server that failed may have sent the mail")
+        void failedServer_leavesTheOutcomeOpen() {
             // Arrange: the server fails after it got the request.
             stalwart.failWith(500);
 
             // Act and Assert: nobody knows.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(StalwartOutcomeUnknownException.class);
+        }
 
-            // Act and Assert: with nobody listening, the mail cannot be sent.
+        @Test
+        @DisplayName("A server that answers without the sending may have sent the mail")
+        void missingAnswer_leavesTheOutcomeOpen() {
+            // Arrange: the mail was created, and nothing is said about its sending.
+            stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "serverPartialFail");
+
+            // Act and Assert: nobody knows.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("A server that was never reached has not sent the mail")
+        void unreachableServer_sentNothing() {
+            // Arrange: nobody is listening.
             stalwart.close();
+
+            // Act and Assert: a plain failure, after which the user can try again.
             assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, "f-sent", 20))
                     .isInstanceOf(BadGatewayException.class)
                     .isNotInstanceOf(StalwartOutcomeUnknownException.class);
@@ -215,31 +231,27 @@ class StalwartSubmissionClientUnitTest {
     class CancelSending {
 
         @Test
-        @DisplayName("Only a cancel the server confirms counts")
-        void cancel_countsWhenConfirmed() {
-            // Arrange: in time once, too late after that.
-            stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s9\":null}}",
-                    "{\"notUpdated\":{\"s9\":{\"type\":\"cannotUnsend\"}}}", "{}");
-            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\"final\"}]}",
-                    "{\"list\":[]}");
+        @DisplayName("A cancel the server confirms counts, and nothing more is asked")
+        void confirmedCancel_counts() {
+            // Arrange: in time.
+            stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s9\":null}}");
 
-            // Act and Assert: yes, no, and no for an answer that says nothing.
+            // Act and Assert: called back.
             assertThat(client.cancelSending("token", "acc", "s9")).isTrue();
-            assertThat(client.cancelSending("token", "acc", "s9")).isFalse();
-            assertThat(client.cancelSending("token", "acc", "s9")).isFalse();
+            assertThat(stalwart.callsOf("EmailSubmission/get")).isEmpty();
         }
 
-        @Test
-        @DisplayName("A sending that is canceled already counts as canceled")
-        void secondCancel_isConfirmedByTheStatus() {
-            // Arrange: the server refuses it, once for a canceled sending and once for one that has left.
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"canceled,true", "final,false", ",false"})
+        @DisplayName("A refused cancel counts only when the sending was canceled before")
+        void refusedCancel_isDecidedByTheStatus(String status, boolean isCanceled) {
+            // Arrange: the server refuses it, and says what became of the sending, or knows it no longer.
             stalwart.answerMethod("EmailSubmission/set", "{\"notUpdated\":{\"s9\":{\"type\":\"cannotUnsend\"}}}");
-            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\"canceled\"}]}",
-                    "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\"final\"}]}");
+            stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s9\",\"undoStatus\":\""
+                    + status + "\"}]}");
 
-            // Act and Assert: called back, and too late.
-            assertThat(client.cancelSending("token", "acc", "s9")).isTrue();
-            assertThat(client.cancelSending("token", "acc", "s9")).isFalse();
+            // Act and Assert: the user is not told that a mail is back that went out.
+            assertThat(client.cancelSending("token", "acc", "s9")).isEqualTo(isCanceled);
         }
     }
 
@@ -260,44 +272,28 @@ class StalwartSubmissionClientUnitTest {
     }
 
     @Nested
-    @DisplayName("Uploading a file")
-    class UploadFile {
+    @DisplayName("Creating a mail without sending it")
+    class CreateEmail {
 
         @Test
-        @DisplayName("The file goes to the user's own mailbox with their own token")
-        void file_isUploaded() {
-            // Act: upload three bytes.
-            String blobId = fileClient.uploadFile("token", "acc", MediaType.APPLICATION_PDF,
-                    new ByteArrayResource(new byte[]{1, 2, 3}));
+        @DisplayName("It is known by the id the server gave it, and is not sent")
+        void newMail_answersItsId() {
+            // Arrange: the server creates it.
+            stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
 
-            // Assert: the id, and what went over the wire.
-            assertThat(blobId).isEqualTo("blob-new");
-            StalwartServerStub.ReceivedRequest request = stalwart.requests().getLast();
-            assertThat(request.path()).isEqualTo("/jmap/upload/acc/");
-            assertThat(request.authorization()).isEqualTo("Bearer token");
-            assertThat(request.body()).containsExactly(1, 2, 3);
+            // Act and Assert: its id, and no sending.
+            assertThat(client.createEmail("token", "acc", MAIL)).isEqualTo("m9");
+            assertThat(stalwart.callsOf("EmailSubmission/set")).isEmpty();
         }
 
         @Test
-        @DisplayName("A user who uploaded too much is told to wait")
-        void tooManyUploads_areToldApart() {
-            // Arrange: the server's own limit.
-            stalwart.failWith(429);
-
-            // Act and Assert: not a failure of the server.
-            assertThatThrownBy(() -> fileClient.uploadFile("token", "acc", MediaType.APPLICATION_PDF,
-                    new ByteArrayResource(new byte[1]))).isInstanceOf(TooManyRequestsException.class);
-        }
-
-        @Test
-        @DisplayName("A server that is down is a failure")
-        void serverDown_fails() {
-            // Arrange: it answers 503.
-            stalwart.failWith(503);
+        @DisplayName("A mail the server refuses is a failure")
+        void refusedMail_throwsBadGateway() {
+            // Arrange: the mailbox is full.
+            stalwart.answerMethod("Email/set", "{\"notCreated\":{\"mail\":{\"type\":\"overQuota\"}}}");
 
             // Act and Assert: the mail server's failure.
-            assertThatThrownBy(() -> fileClient.uploadFile("token", "acc", MediaType.APPLICATION_PDF,
-                    new ByteArrayResource(new byte[1]))).isInstanceOf(BadGatewayException.class);
+            assertThatThrownBy(() -> client.createEmail("token", "acc", MAIL)).isInstanceOf(BadGatewayException.class);
         }
     }
 }

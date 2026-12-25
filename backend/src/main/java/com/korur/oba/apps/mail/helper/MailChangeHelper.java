@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,13 +15,13 @@ import java.util.Set;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
-import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
-import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailWriteClient;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
@@ -49,6 +48,7 @@ public class MailChangeHelper {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailChangeHelper.class);
     private static final String PATCH_KEYWORD = "keywords/";
 
+    private final MailboxValidator mailboxValidator;
     private final StalwartMailClient stalwartMailClient;
     private final StalwartMailWriteClient stalwartMailWriteClient;
     private final MailLocator mailLocator;
@@ -64,10 +64,12 @@ public class MailChangeHelper {
      * @throws NotFoundException NOT_MAIL_FOUND when the mail is gone
      */
     public MailRestore move(OpenMailboxes mailboxes, FoundMail mail, String role) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, mail);
         // The folder to put it in
         String folderId = findOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
         // It leaves every folder it was in
         update(mailboxes, mail.location(), Map.of(FIELD_MAILBOX_IDS, Map.of(folderId, true)));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, mail);
         return new MailRestore(mail.location().toMailId(), List.copyOf(mail.email().mailboxIds().keySet()), folderId,
                 Map.of());
     }
@@ -82,12 +84,12 @@ public class MailChangeHelper {
      * @throws NotFoundException NOT_MAIL_FOUND when the mail is gone
      */
     public MailRestore mark(OpenMailboxes mailboxes, FoundMail mail, Map<String, Boolean> keywords) {
-        // What each mark was
-        Map<String, Boolean> earlier = new HashMap<>();
-        for (String keyword : keywords.keySet()) {
-            earlier.put(keyword, mail.email().keywords().containsKey(keyword));
-        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, mail);
+        // What each mark was, before it changes
+        Map<String, Boolean> earlier = selectMarks(mail.email(), keywords.keySet());
+        // Only the marks change, the mail stays in its folder
         update(mailboxes, mail.location(), toPatch(List.of(), keywords));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, mail);
         return new MailRestore(mail.location().toMailId(), List.of(), null, earlier);
     }
 
@@ -101,13 +103,11 @@ public class MailChangeHelper {
      * @return the folder's id
      */
     public String findOrCreateFolder(OpenMailboxes mailboxes, String accountId, MailFolders folders, String role) {
-        // Most folders are there from the start
-        Optional<StalwartMailbox> folder = folders.find(role);
-        if (folder.isPresent()) {
-            return folder.get().id();
-        }
-        return stalwartMailWriteClient.createFolder(mailboxes.accessToken(), accountId, role,
-                MailboxConstant.NEW_FOLDER_NAMES.getOrDefault(role, role));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.FOLDER_FINDING, role, accountId);
+        // Most folders are there from the start, the others come with the first mail put in them
+        String folderId = selectOrCreateFolder(mailboxes, accountId, folders, role);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.FOLDER_FOUND, role, accountId);
+        return folderId;
     }
 
     /**
@@ -119,8 +119,12 @@ public class MailChangeHelper {
      * @throws NotFoundException NOT_MAIL_FOUND when the mail is gone
      */
     public void discard(OpenMailboxes mailboxes, MailLocation location, MailFolders folders) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, location);
+        // The mail server empties the trash by itself after a while
         String trashId = findOrCreateFolder(mailboxes, location.accountId(), folders, MailboxConstant.ROLE_TRASH);
+        // It leaves every folder it was in
         update(mailboxes, location, Map.of(FIELD_MAILBOX_IDS, Map.of(trashId, true)));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, location);
     }
 
     /**
@@ -131,22 +135,52 @@ public class MailChangeHelper {
      * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
      */
     public void restore(OpenMailboxes mailboxes, MailRestore restore) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_RESTORING,
+                restore.mailId());
         // The mail, also when the change deleted it
         MailLocation location = mailLocator.locate(mailboxes, restore.mailId());
+        // What it is now, which may differ from what the change left
+        Optional<StalwartEmail> email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
+                location.emailId());
         // A mail that somebody moved on since stays where it is
-        ensureStillThere(mailboxes, location, restore);
+        mailboxValidator.ensureStillThere(email, restore);
+        // Its folders and marks come back in one change
         update(mailboxes, location, toPatch(restore.folderIds(), restore.keywords()));
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_RESTORED,
+                restore.mailId());
+    }
+
+    private Map<String, Boolean> selectMarks(StalwartEmail email, Set<String> keywords) {
+        Map<String, Boolean> marks = new HashMap<>();
+        // A mark the mail does not have is remembered too, so putting it back takes the mark away
+        for (String keyword : keywords) {
+            marks.put(keyword, email.keywords().containsKey(keyword));
+        }
+        return marks;
+    }
+
+    private String selectOrCreateFolder(OpenMailboxes mailboxes, String accountId, MailFolders folders, String role) {
+        Optional<StalwartMailbox> folder = folders.find(role);
+        // A second folder with the same role would hide the mails of the first
+        if (folder.isPresent()) {
+            return folder.get().id();
+        }
+        return stalwartMailWriteClient.createFolder(mailboxes.accessToken(), accountId, role,
+                MailboxConstant.NEW_FOLDER_NAMES.getOrDefault(role, role));
     }
 
     private Map<String, Object> toPatch(List<String> folderIds, Map<String, Boolean> keywords) {
         Map<String, Object> patch = new HashMap<>();
         Map<String, Boolean> folders = new HashMap<>();
+        // JMAP takes the folders as a set, written as an object of true values
         for (String folderId : folderIds) {
             folders.put(folderId, true);
         }
+        // An empty set would leave the mail in no folder, so without one the folders are not named at all
         if (!folders.isEmpty()) {
             patch.put(FIELD_MAILBOX_IDS, folders);
         }
+        // Each mark by itself, so the ones that are not named stay as they are
         for (Map.Entry<String, Boolean> keyword : keywords.entrySet()) {
             // JMAP takes a mark away with null
             if (Boolean.TRUE.equals(keyword.getValue())) {
@@ -161,24 +195,7 @@ public class MailChangeHelper {
     private void update(OpenMailboxes mailboxes, MailLocation location, Map<String, Object> patch) {
         boolean isFound = stalwartMailWriteClient.updateEmail(mailboxes.accessToken(), location.accountId(),
                 location.emailId(), patch);
-        if (!isFound) {
-            loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.MAIL_NOT_FOUND,
-                    location.toMailId());
-            throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
-        }
-    }
-
-    private void ensureStillThere(OpenMailboxes mailboxes, MailLocation location, MailRestore restore) {
-        Optional<StalwartEmail> email = stalwartMailClient.findEmail(mailboxes.accessToken(), location.accountId(),
-                location.emailId());
-        // One that is back already is fine: the undo may be sent again when it got stuck halfway
-        boolean isMovedOn = email.isPresent() && restore.movedTo() != null
-                && !email.get().mailboxIds().containsKey(restore.movedTo())
-                && !email.get().mailboxIds().keySet().equals(Set.copyOf(restore.folderIds()));
-        if (email.isEmpty() || isMovedOn) {
-            loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
-                    location.toMailId());
-            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
-        }
+        // Another program may have destroyed it meanwhile, which must not look like a success
+        mailboxValidator.ensureChanged(isFound, location);
     }
 }

@@ -28,12 +28,7 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder, or empty while the mailbox has none
      */
     public Optional<StalwartMailbox> find(String role) {
-        for (StalwartMailbox folder : folders) {
-            if (role.equals(folder.role())) {
-                return Optional.of(folder);
-            }
-        }
-        return Optional.empty();
+        return selectByRole(role);
     }
 
     /**
@@ -43,14 +38,43 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder; the archive for a mail in a folder the user made elsewhere, and empty for a deleted mail
      */
     public Optional<MailboxFolder> findFolderOf(StalwartEmail email) {
-        for (MailboxFolder folder : MailboxFolder.values()) {
-            Optional<StalwartMailbox> mailbox = find(folder.getRole());
-            if (mailbox.isPresent() && email.mailboxIds().containsKey(mailbox.get().id())) {
+        return selectShownFolder(email);
+    }
+
+    /**
+     * Tells whether a mail is in the folder with a role.
+     *
+     * @param role  the JMAP role
+     * @param email the mail
+     * @return whether the mailbox has that folder and the mail is in it
+     */
+    public boolean isIn(String role, StalwartEmail email) {
+        // The mailbox may not have such a folder yet
+        Optional<StalwartMailbox> folder = selectByRole(role);
+        return folder.isPresent() && email.mailboxIds().containsKey(folder.get().id());
+    }
+
+    private Optional<StalwartMailbox> selectByRole(String role) {
+        // The mail server names a folder by its role, whatever language its name is in
+        for (StalwartMailbox folder : folders) {
+            // The first one with the role is the one the server uses itself
+            if (role.equals(folder.role())) {
                 return Optional.of(folder);
             }
         }
-        Optional<StalwartMailbox> trash = find(MailboxConstant.ROLE_TRASH);
-        if (trash.isPresent() && email.mailboxIds().containsKey(trash.get().id())) {
+        return Optional.empty();
+    }
+
+    private Optional<MailboxFolder> selectShownFolder(StalwartEmail email) {
+        // The folders the Mail app has, in the order of its menu
+        for (MailboxFolder folder : MailboxFolder.values()) {
+            // A mail can be in several folders, and is shown in the first of them
+            if (isIn(folder.getRole(), email)) {
+                return Optional.of(folder);
+            }
+        }
+        // The bin is not shown, so to the user the mail is gone
+        if (isIn(MailboxConstant.ROLE_TRASH, email)) {
             return Optional.empty();
         }
         return Optional.of(MailboxFolder.ARCHIVE);

@@ -20,7 +20,7 @@ public final class MailboxConstant {
     }
 
     public static final int PAGE_MAX_SIZE = 100;
-    public static final String PAGE_DEFAULT_SIZE = "50";
+    public static final int PAGE_DEFAULT_SIZE = 50;
     // The id of a mail as the web app knows it: its mailbox and the mail server's id.
     public static final String MAIL_ID_PATTERN = "[a-z]{1,10}\\.[A-Za-z0-9_-]{1,255}";
     public static final int SEARCH_MAX_LENGTH = 200;
@@ -57,14 +57,6 @@ public final class MailboxConstant {
     // One bare address: no name, no list and no comment, which mail headers allow and a recipient here is not.
     public static final Pattern ADDRESS = Pattern.compile(
             "[^\\s\\p{Cntrl}@<>\"(),:;\\[\\]\\\\]{1,64}@[\\p{L}\\p{N}-]+(\\.[\\p{L}\\p{N}-]+)+");
-
-    // What the mail server says when it only delivers within the organization, with the domain it was asked for.
-    public static final Pattern OUTSIDE_REFUSAL = Pattern.compile("own domains, and (\\S{1,255}) is not one of them");
-    // The key the refused addresses have in an error, for the web app to name them.
-    public static final String ERROR_RECIPIENTS = "recipients";
-
-    // How long the mail server keeps a sent mail back, so that it can still be undone. The recipient waits as long.
-    public static final int SEND_HOLD_SECONDS = 20;
 
     // The JMAP marks every mail program knows.
     public static final String KEYWORD_SEEN = "$seen";

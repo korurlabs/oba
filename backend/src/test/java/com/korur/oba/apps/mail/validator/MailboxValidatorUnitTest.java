@@ -6,6 +6,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -22,7 +26,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("The checks before a mail is sent")
+@DisplayName("The checks of the Mail app")
 class MailboxValidatorUnitTest {
 
     private MailTestBench bench;
@@ -49,18 +53,23 @@ class MailboxValidatorUnitTest {
                     List.of(new StalwartEmailAddress("Berk", "berk@example.test")))).doesNotThrowAnyException();
         }
 
-        @Test
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "berk", "berk@example.test, can@other.test", "Berk <berk@example.test>",
+                "berk@example.test\r\nBcc: can@other.test"})
         @DisplayName("Anything else is refused, so nothing can add a recipient or a header")
-        void noAddress_isRefused() {
-            // Arrange: none, nothing, a list, a name, and a line break with a second header.
-            for (String address : new String[] {null, "", "berk", "berk@example.test, can@other.test",
-                    "Berk <berk@example.test>", "berk@example.test\r\nBcc: can@other.test"}) {
+        void noAddress_isRefused(String address) {
+            // Arrange: a mail to it.
+            List<StalwartEmailAddress> recipients = List.of(new StalwartEmailAddress(null, address));
 
-                // Act and Assert: refused.
-                assertThatThrownBy(() -> bench.validator.ensureRecipients(
-                        List.of(new StalwartEmailAddress(null, address)))).isInstanceOf(ValidationException.class);
-            }
+            // Act and Assert: it is not sent.
+            assertThatThrownBy(() -> bench.validator.ensureRecipients(recipients))
+                    .isInstanceOf(ValidationException.class);
+        }
 
+        @Test
+        @DisplayName("A mail to nobody is refused")
+        void nobody_isRefused() {
             // Act and Assert: no recipient at all.
             assertThatThrownBy(() -> bench.validator.ensureRecipients(List.of()))
                     .isInstanceOf(ValidationException.class);
@@ -72,10 +81,16 @@ class MailboxValidatorUnitTest {
     class EnsureSendId {
 
         @Test
+        @DisplayName("A mail with an id is fine")
+        void id_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureSendId(UUID.randomUUID())).doesNotThrowAnyException();
+        }
+
+        @Test
         @DisplayName("Without one a mail could be sent twice, so it is refused")
         void missingId_isRefused() {
-            // Act and Assert: with an id, and without.
-            assertThatCode(() -> bench.validator.ensureSendId(UUID.randomUUID())).doesNotThrowAnyException();
+            // Act and Assert: it is not sent.
             assertThatThrownBy(() -> bench.validator.ensureSendId(null)).isInstanceOf(ValidationException.class);
         }
     }
@@ -91,18 +106,24 @@ class MailboxValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("Only a draft of the user's own is one; it is replaced, so another mail would be lost")
-        void otherMail_isRefused() {
-            // Arrange: a draft, a received mail, and a draft of a shared mailbox.
+        @DisplayName("A draft of the user's own is one")
+        void ownDraft_passes() {
+            // Arrange: a draft of Ayla's.
             FoundMail draft = find("own.m1", "f-drafts");
-            FoundMail received = find("own.m1", "f-inbox");
-            FoundMail sharedDraft = find("info.m1", "f-drafts");
 
-            // Act and Assert: the first only.
+            // Act and Assert: nothing is thrown.
             assertThatCode(() -> bench.validator.ensureOwnDraft(draft)).doesNotThrowAnyException();
-            assertThatThrownBy(() -> bench.validator.ensureOwnDraft(received)).isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> bench.validator.ensureOwnDraft(sharedDraft))
-                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @ParameterizedTest(name = "{0} in {1}")
+        @CsvSource({"own.m1,f-inbox", "info.m1,f-drafts"})
+        @DisplayName("A received mail and a draft of a shared mailbox are none; a draft is replaced, so they would be lost")
+        void otherMail_isRefused(String mailId, String folderId) {
+            // Arrange: another mail.
+            FoundMail mail = find(mailId, folderId);
+
+            // Act and Assert: it is not touched.
+            assertThatThrownBy(() -> bench.validator.ensureOwnDraft(mail)).isInstanceOf(NotFoundException.class);
         }
     }
 }
