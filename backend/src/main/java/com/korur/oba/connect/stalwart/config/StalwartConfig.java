@@ -63,18 +63,25 @@ public class StalwartConfig {
     @Bean
     public StalwartJmapClient stalwartJmapClient(RestClient.Builder restClientBuilder, StalwartProperties properties) {
         // Say at startup whether mail works, so a missing address shows before the first refusal
+        logWhetherConfigured(properties);
+        // A server that hangs may not hold a request for long, and a redirect may not carry the token elsewhere
+        HttpClientSettings settings = HttpClientSettings.defaults()
+                .withConnectTimeout(StalwartConstant.CONNECT_TIMEOUT)
+                .withReadTimeout(StalwartConstant.READ_TIMEOUT)
+                .withRedirects(HttpRedirects.DONT_FOLLOW);
+        // Its own REST client, so these settings touch no other integration
+        RestClient restClient = restClientBuilder
+                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
+                .build();
+        return new StalwartJmapClient(restClient, properties, loggingService);
+    }
+
+    private void logWhetherConfigured(StalwartProperties properties) {
+        // Without an address every mail request is refused, which is right for an installation without mail
         if (properties.isConfigured()) {
             loggingService.info(LOG_PREFIX, LogLayer.CONFIG, INTEGRATION_ENABLED);
         } else {
             loggingService.info(LOG_PREFIX, LogLayer.CONFIG, INTEGRATION_DISABLED);
         }
-        HttpClientSettings settings = HttpClientSettings.defaults()
-                .withConnectTimeout(StalwartConstant.CONNECT_TIMEOUT)
-                .withReadTimeout(StalwartConstant.READ_TIMEOUT)
-                .withRedirects(HttpRedirects.DONT_FOLLOW);
-        RestClient restClient = restClientBuilder
-                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
-                .build();
-        return new StalwartJmapClient(restClient, properties, loggingService);
     }
 }
