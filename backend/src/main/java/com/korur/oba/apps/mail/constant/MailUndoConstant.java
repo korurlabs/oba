@@ -16,6 +16,7 @@ public final class MailUndoConstant {
     }
 
     public static final String STATE_MISSING = "A mail can only be put back when the mail and its state are known";
+    public static final String STATE_WRONG = "The ids and marks of a mail to put back have the form of real ones";
     public static final String RESTORES_WRONG = "An undo puts back one mail or a few";
     public static final String UNDO_MISSING = "A token has to hold an undo";
 }
