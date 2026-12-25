@@ -239,7 +239,7 @@ class ChatSpaceReadRuleIT extends AbstractTenantIT {
 
         // Act: the admin renames the channel.
         mockMvc.perform(in(tenant, put("/chat/channels/" + channelId), jwtOf(admin),
-                        "{\"name\":\"Board notes\",\"purpose\":\"GENERAL\",\"version\":0}"))
+                        "{\"name\":\"Board notes\",\"purpose\":\"GENERAL\"}"))
                 .andExpect(status().isOk());
 
         // Assert: the admin's queue gets the change; the member and the organization topic never do.

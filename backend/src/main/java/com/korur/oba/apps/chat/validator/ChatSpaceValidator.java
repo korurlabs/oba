@@ -19,6 +19,7 @@ import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
+import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -377,6 +378,28 @@ public class ChatSpaceValidator {
         if (!group.getSpaceId().equals(spaceId)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_GROUP_MISMATCH, group.getId(), spaceId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+        }
+    }
+
+    /**
+     * Ensures a full channel update of a GENERAL channel names its space. Such
+     * a channel always lives in a space, and the update states the whole
+     * channel, so a missing space is refused instead of guessed.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param purpose the purpose the update asks for
+     * @param spaceId the space the update names, or null
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a GENERAL channel without a space
+     */
+    public void ensureGeneralChannelSpaceNamed(ChatChannelPurpose purpose, UUID spaceId) {
+        // A GENERAL channel without a named space is refused; a purpose channel names none.
+        if (purpose == ChatChannelPurpose.GENERAL && spaceId == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_MISSING,
+                    purpose);
             throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
         }
     }
