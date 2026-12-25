@@ -9,6 +9,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+// 2. Third-party
+import org.jsoup.Jsoup;
+
 // 3. Java SDK
 import java.util.Locale;
 
@@ -27,6 +30,18 @@ class MailHtmlFilterUnitTest {
     @Nested
     @DisplayName("Filtering it")
     class Filter {
+
+        @ParameterizedTest(name = "wanted={0}")
+        @CsvSource({"false,true,''", "true,false,https://t.test/a.png"})
+        @DisplayName("A picture whose address has no protocol is one on another server too")
+        void pictureWithoutProtocol_isRemote(boolean isWanted, boolean hasBlockedImages, String address) {
+            // Act: a browser would take the protocol of the page.
+            FilteredHtml filtered = filter.filter("<img src=\" //t.test/a.png\">", isWanted);
+
+            // Assert: the reader is told, and gets it when they ask.
+            assertThat(filtered.hasBlockedImages()).isEqualTo(hasBlockedImages);
+            assertThat(Jsoup.parse(filtered.html()).select("img").attr("src")).isEqualTo(address);
+        }
 
         @ParameterizedTest(name = "{0}")
         @DisplayName("Words that a browser does not show stay unseen, also after other text")
