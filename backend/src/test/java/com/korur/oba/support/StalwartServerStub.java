@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -38,6 +39,8 @@ public final class StalwartServerStub implements AutoCloseable {
     private final Map<String, List<String>> accountsByToken = new HashMap<>();
     private final Map<String, List<String>> answersByMethod = new HashMap<>();
     private final Map<String, String> refusalsByMethod = new HashMap<>();
+    private final Map<String, Runnable> actionsByMethod = new HashMap<>();
+    private final Map<String, String> statesByType = new HashMap<>();
     private final Map<String, StoredBlob> blobs = new HashMap<>();
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
@@ -93,6 +96,16 @@ public final class StalwartServerStub implements AutoCloseable {
     /** Refuses a method with this JMAP error until it gets an answer. */
     public void refuseMethod(String method, String error) {
         refusalsByMethod.put(method, error);
+    }
+
+    /** Changes the state of a type, such as Email, as a change by somebody else does. */
+    public void changeState(String type, String state) {
+        statesByType.put(type, state);
+    }
+
+    /** Does something every time the method is called, before it is answered. */
+    public void onCall(String method, Runnable action) {
+        actionsByMethod.put(method, action);
     }
 
     /** Answers every upload with this from now on. */
@@ -176,12 +189,26 @@ public final class StalwartServerStub implements AutoCloseable {
 
     private String callMethods(String token, JsonNode request) {
         List<Object> responses = new ArrayList<>();
+        boolean isOutdated = false;
         for (JsonNode call : request.path("methodCalls")) {
             calls.add(call);
             String method = call.path(0).asString("");
             String callId = call.path(2).asString("");
+            if (actionsByMethod.containsKey(method)) {
+                actionsByMethod.get(method).run();
+            }
             String accountId = call.path(1).path("accountId").asString("");
             List<String> answers = answersByMethod.get(method);
+            String state = statesByType.getOrDefault(method.split("/")[0], "state-1");
+            if (isOutdated) {
+                responses.add(List.of("error", Map.of("type", "invalidResultReference"), callId));
+                continue;
+            }
+            if (!state.equals(call.path(1).path("ifInState").asString(state))) {
+                isOutdated = true;
+                responses.add(List.of("error", Map.of("type", "stateMismatch"), callId));
+                continue;
+            }
             if (!accountId.isEmpty() && !accountsByToken.get(token).contains(accountId)) {
                 responses.add(List.of("error", Map.of("type", "forbidden"), callId));
             } else if (refusalsByMethod.containsKey(method)) {
@@ -193,7 +220,11 @@ public final class StalwartServerStub implements AutoCloseable {
                 if (answers.size() > 1) {
                     answers.removeFirst();
                 }
-                responses.add(List.of(method, JSON.readTree(next), callId));
+                JsonNode answer = JSON.readTree(next);
+                if (method.endsWith("/get") && !answer.has("state")) {
+                    ((ObjectNode) answer).put("state", state);
+                }
+                responses.add(List.of(method, answer, callId));
             }
         }
         return JSON.writeValueAsString(Map.of("methodResponses", responses, "sessionState", "s"));

@@ -26,6 +26,8 @@ import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
  * An assignment row is a link without soft delete, so unassigning deletes it.
  * A link counts only while its group is live and of the space's organization,
  * so a deleted group stops reaching a space without its links being removed.
+ * Only the lookup of the spaces a member change touches still follows a
+ * deleted group, so its last change still reaches those spaces.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -36,9 +38,10 @@ import com.korur.oba.apps.chat.entity.ChatSpaceOrganizationGroup;
 public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<ChatSpaceOrganizationGroup, UUID> {
 
     /**
-     * Finds the live spaces of an organization that a live group of the same
-     * organization is assigned to, for the spaces whose readers change when
-     * the group's members change.
+     * Finds the live spaces of an organization that a group of the same
+     * organization is assigned to, for the spaces whose readers changed when
+     * the group's members changed. A deleted group counts too: its change is
+     * applied after the deletion committed, and its links stay.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -57,7 +60,6 @@ public interface ChatSpaceOrganizationGroupRepository extends JpaRepository<Chat
             JOIN shrine.organization_groups g
               ON g.id = sog.group_id
              AND g.organization_id = s.organization_id
-             AND g.deleted = false
             WHERE s.organization_id = :organizationId
               AND sog.group_id = :groupId
             ORDER BY s.position, s.id

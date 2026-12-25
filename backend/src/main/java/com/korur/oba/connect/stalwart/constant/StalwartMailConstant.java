@@ -29,7 +29,8 @@ public final class StalwartMailConstant {
     public static final List<String> TEXT_PROPERTIES = List.of("id", "bodyValues");
 
     // What a mail is recognised by, and how many are looked through for it: more than anyone sends within a retry.
-    public static final List<String> IDENTITY_PROPERTIES = List.of("id", "messageId", "mailboxIds");
+    public static final List<String> IDENTITY_PROPERTIES = List.of("id", "messageId", "mailboxIds",
+            "receivedAt");
     public static final int RECENT_LIMIT = 50;
 
     public static final List<String> PART_PROPERTIES = List.of("partId", "blobId", "size", "name", "type");
