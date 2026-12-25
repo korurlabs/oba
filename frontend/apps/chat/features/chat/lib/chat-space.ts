@@ -96,14 +96,14 @@ export function chatSpaceSections(
   return [{ group: null, channels: ungrouped }, ...groups];
 }
 
-/** The text channel a pick of the space opens: the first one the reader reads, in the shared order. */
+/** The text channel a pick of the space opens: the first one in the shared order. */
 export function firstChatSpaceChannel(
   space: ChatSpaceResponse,
   channels: readonly ChatChannelResponse[],
 ): ChatChannelResponse | undefined {
   return chatSpaceSections(space, channels)
     .flatMap((section) => section.channels)
-    .find((channel) => channel.member && channel.type === ChatChannelType.TEXT);
+    .find((channel) => channel.type === ChatChannelType.TEXT);
 }
 
 /**

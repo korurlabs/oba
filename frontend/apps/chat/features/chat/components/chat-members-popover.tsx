@@ -11,7 +11,6 @@ import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
 import { ChatUserCard } from "./chat-user-card";
 import { useChatMembers } from "../hooks/use-chat-messages";
 import {
-  ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatMemberResponse,
 } from "../schemas";
@@ -27,8 +26,7 @@ function memberUser(member: ChatMemberResponse) {
 /**
  * The "Members" control of the channel header: who reads the open channel,
  * online first, each with a green dot while one of their sockets is
- * connected. A public channel is read by the organization's active members; a
- * private one by its member list. The server sorts the same way, but PRESENCE
+ * connected. A channel is read by the readers of its space. The server sorts the same way, but PRESENCE
  * signals patch `online` in place, so the groups are rebuilt here on every
  * change.
  */
@@ -54,16 +52,13 @@ export function ChatMembersPopover({ channel }: { channel: ChatChannelResponse }
         className="flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-2 p-3"
       >
         <h2 className="text-foreground text-sm font-semibold">{t("title")}</h2>
-        <MemberList
-          enabled={open}
-          channelId={channel.visibility === ChatChannelVisibility.PRIVATE ? channel.id : null}
-        />
+        <MemberList enabled={open} channelId={channel.id} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function MemberList({ enabled, channelId }: { enabled: boolean; channelId: string | null }) {
+function MemberList({ enabled, channelId }: { enabled: boolean; channelId: string }) {
   const t = useTranslations("chat.members");
   const {
     data: listed,
@@ -73,16 +68,16 @@ function MemberList({ enabled, channelId }: { enabled: boolean; channelId: strin
     isFetching,
     refetch,
   } = useChatMembers({ enabled, channelId });
-  // PRESENCE signals patch the organization's list; a private channel's list takes `online` from it.
-  const { data: organizationMembers } = useChatMembers({ enabled: enabled && channelId !== null });
+  // PRESENCE signals patch the organization's list; the channel's list takes `online` from it.
+  const { data: organizationMembers } = useChatMembers({ enabled });
   const members = useMemo(() => {
-    if (channelId === null || !listed || !organizationMembers) return listed;
+    if (!listed || !organizationMembers) return listed;
     const online = new Map(organizationMembers.map((member) => [member.userId, member.online]));
     return listed.map((member) => ({
       ...member,
       online: online.get(member.userId) ?? member.online,
     }));
-  }, [channelId, listed, organizationMembers]);
+  }, [listed, organizationMembers]);
 
   const groups = useMemo(() => {
     const byName = (a: ChatMemberResponse, b: ChatMemberResponse) =>

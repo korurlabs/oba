@@ -134,16 +134,17 @@ describe("chatSystemText", () => {
 });
 
 describe("chatForwardTargets", () => {
-  it("lists the reader's conversations, then the text channels the reader is in", () => {
+  it("lists the reader's conversations, then every text channel, also of a space an admin is not on", () => {
     const channels = [
       { id: "general", name: "general", type: "TEXT", member: true },
-      { id: "secret", name: "secret", type: "TEXT", member: false },
+      { id: "oversight", name: "oversight", type: "TEXT", member: false },
       { id: "lounge", name: "lounge", type: "VOICE", member: true },
     ] as ChatChannelResponse[];
     const targets = chatForwardTargets(channels, [conversation({ kind: "GROUP", id: "g" })], () => "Crew");
     expect(targets).toEqual([
       { id: "g", title: "Crew", kind: "group" },
       { id: "general", title: "general", kind: "channel" },
+      { id: "oversight", title: "oversight", kind: "channel" },
     ]);
   });
 });

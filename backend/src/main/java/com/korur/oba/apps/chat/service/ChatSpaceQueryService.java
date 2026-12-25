@@ -72,8 +72,8 @@ public interface ChatSpaceQueryService {
     List<UUID> findMemberIds(UUID spaceId);
 
     /**
-     * Finds the live spaces of an organization that a live organization
-     * group of the same organization is assigned to.
+     * Finds the live spaces of an organization that an organization group
+     * of the same organization is assigned to, deleted group included.
      *
      * @docType STANDARD
      * @author Merthan Tukus
