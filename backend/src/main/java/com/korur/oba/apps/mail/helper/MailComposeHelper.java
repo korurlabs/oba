@@ -91,7 +91,7 @@ public class MailComposeHelper {
                                       String draftsFolderId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_COMPOSING,
                 request.attachments().size());
-        // What every mail has
+        // What every mail has, and what makes it this one
         StalwartNewEmail mail = start(sender, draftsFolderId, request.text(), request.attachments())
                 .messageId(buildMessageId(sendId, sender))
                 .to(selectRecipients(request.to()))
@@ -116,8 +116,7 @@ public class MailComposeHelper {
                                        StalwartIdentity sender, String draftsFolderId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_COMPOSING,
                 request.attachments().size());
-        // Other mail programs find the conversation by these ids
-        // The answered mail comes last, after the ones before it
+        // Other mail programs find the conversation by the ids of the mails before it
         List<String> references = new ArrayList<>(answered.references());
         // The answered mail comes last, after the ones before it
         references.addAll(answered.messageId());
@@ -170,7 +169,6 @@ public class MailComposeHelper {
 
     private StalwartNewEmail.StalwartNewEmailBuilder start(StalwartIdentity sender, String draftsFolderId, String text,
                                                            List<MailboxFileRequest> files) {
-        // The mail server has the files already, so the mail only names them
         List<Map<String, String>> attachments = new ArrayList<>();
         // The mail server has the files already, so the mail only names them
         for (MailboxFileRequest file : files) {

@@ -15,8 +15,8 @@ import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-12-24
- * @updated 2026-12-24
+ * @since 2026-12-25
+ * @updated 2026-12-25
  * @param folders every folder of the mailbox
  */
 public record MailFolders(List<StalwartMailbox> folders) {
@@ -28,6 +28,7 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder, or empty while the mailbox has none
      */
     public Optional<StalwartMailbox> find(String role) {
+        // By its role, which stays the same whatever language the name of the folder is in
         return selectByRole(role);
     }
 
@@ -38,6 +39,7 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * @return the folder; the archive for a mail in a folder the user made elsewhere, and empty for a deleted mail
      */
     public Optional<MailboxFolder> findFolderOf(StalwartEmail email) {
+        // The first of the menu that has it
         return selectShownFolder(email);
     }
 
@@ -55,7 +57,7 @@ public record MailFolders(List<StalwartMailbox> folders) {
     }
 
     private Optional<StalwartMailbox> selectByRole(String role) {
-        // The mail server names a folder by its role, whatever language its name is in
+        // In the order of the mail server
         for (StalwartMailbox folder : folders) {
             // The first one with the role is the one the server uses itself
             if (role.equals(folder.role())) {

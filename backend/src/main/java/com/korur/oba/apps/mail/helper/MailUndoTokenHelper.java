@@ -65,7 +65,7 @@ public class MailUndoTokenHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.UNDO_READING);
         try {
             // Only reading it shows whether it is a token of Oba, so there is no check before
-            MailUndo undo = objectMapper.readValue(Base64.getUrlDecoder().decode(undoToken), MailUndo.class);
+            MailUndo undo = parse(undoToken);
             loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.UNDO_READ,
                     undo.restores().size());
             return undo;
@@ -75,5 +75,14 @@ public class MailUndoTokenHelper {
                     exception.getClass().getSimpleName());
             throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
         }
+    }
+
+    private MailUndo parse(String undoToken) {
+        MailUndo undo = objectMapper.readValue(Base64.getUrlDecoder().decode(undoToken), MailUndo.class);
+        // The JSON word null is readable too, and undoes nothing
+        if (undo == null) {
+            throw new IllegalArgumentException("A token has to hold an undo");
+        }
+        return undo;
     }
 }
