@@ -570,16 +570,18 @@ class MailboxWriteServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A mail that cannot be marked as answered does not make a sent reply look unsent")
+        @DisplayName("A mail that cannot be marked as answered does not make a sent reply look unsent, and is logged")
         void unmarkedMail_isStillAnswered() {
-            // Arrange: the mail is gone by the time it is to be marked.
+            // Arrange: the mail server does not mark the mail.
             bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox",
                     ",\"from\":[{\"email\":\"can@shop.test\"}]"));
-            bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
+            bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"forbidden\"}}}");
 
             // Act and Assert: the answer is that of a sent reply.
             assertThat(service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()))
                     .undoToken()).isNotEmpty();
+            verify(bench.loggingService).error(any(), any(), eq(MailboxExceptionLogConstant.FOLLOW_UP_FAILED),
+                    any(Object[].class));
         }
     }
 
