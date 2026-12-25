@@ -957,7 +957,7 @@ export function ChatMessageList({
                   className="flex scroll-mt-3 items-center gap-2 px-[18px] pt-2 pb-0.5"
                 >
                   <span className="h-px flex-1 bg-linear-to-r from-transparent to-chat-alert" />
-                  <span className="rounded-[2px] border border-chat-alert px-1.5 py-px font-mono text-[9px] tracking-[0.16em] [--chat-alert-text:#ff6b6b] text-(--chat-alert-text) uppercase">
+                  <span className="rounded-[2px] border border-chat-alert px-1.5 py-px font-mono text-[9px] tracking-[0.16em] text-chat-alert-text uppercase">
                     {t("list.new")}
                   </span>
                 </div>
