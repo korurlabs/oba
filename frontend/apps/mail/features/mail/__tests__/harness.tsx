@@ -39,6 +39,7 @@ const CONFIG = {
     (typeof APPS)[number],
     string
   >,
+  vaultUrl: origin("vault"),
 };
 
 /** A message the user saw, with the action it offered. */
