@@ -73,7 +73,6 @@
   --color-chat-chip: var(--chat-chip);
   --color-chat-chip-border: var(--chat-chip-border);
   --color-chat-mention-chip: var(--chat-mention-chip);
-  --color-chat-spine: var(--chat-spine);
 
   --color-chat-blue: var(--chat-blue);
   --color-chat-ink: var(--chat-ink);
@@ -125,7 +124,6 @@
   --chat-chip: rgb(74 163 255 / 0.08);
   --chat-chip-border: rgb(22 98 181 / 0.3);
   --chat-mention-chip: rgb(74 163 255 / 0.16);
-  --chat-spine: rgb(74 163 255 / 0.4);
   --chat-alert-text: #c62828;
 
   /* The same in both themes: the accent, the text on it, and the states. */
@@ -200,7 +198,6 @@
   --chat-hover: rgb(142 168 192 / 0.06);
   --chat-chip-border: rgb(74 163 255 / 0.35);
   --chat-mention-chip: rgb(74 163 255 / 0.18);
-  --chat-spine: rgb(74 163 255 / 0.28);
   --chat-alert-text: #ff6b6b;
 
   --chat-name-blue: #8ec8ff;
