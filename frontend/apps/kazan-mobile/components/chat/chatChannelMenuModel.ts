@@ -263,16 +263,16 @@ export function chatChannelUpdateChanged(
 }
 
 /** What an update needs of the channel beyond the draft. */
-type ChatChannelPlace = Pick<ChatChannelResponse, "visibility" | "spaceGroupId" | "topic">;
+type ChatChannelPlace = Pick<ChatChannelResponse, "visibility" | "topic" | "version">;
 
 /**
  * The update a change sends: the trimmed name, the visibility and the
  * purpose, and the picked members only when the channel becomes private.
  * Any other update with members is refused by the server, even an empty list
- * is left out then. A general channel also sends its space and group, with
- * `clearSpaceGroup` when it leaves its group, because a null group keeps the
- * current one. The topic, which only the web edits, goes back unchanged: the
- * update is a full one, and a missing topic would clear it.
+ * is left out then. A general channel also sends its space and group. The
+ * topic, which only the web edits, goes back unchanged: the update is a full
+ * one, and a missing topic would clear it. `channel` is the channel as the
+ * sheet opened with it, so its version covers the values the reader saw.
  */
 export function chatChannelUpdateRequest(
   channel: ChatChannelPlace,
@@ -286,8 +286,8 @@ export function chatChannelUpdateRequest(
     memberIds: chatChannelMakesPrivate(channel, draft) ? [...draft.memberIds] : undefined,
     spaceId: general ? draft.spaceId : null,
     spaceGroupId: general ? draft.spaceGroupId : null,
-    clearSpaceGroup: general && draft.spaceGroupId === null && !!channel.spaceGroupId,
     topic: channel.topic ?? null,
+    version: channel.version,
   };
 }
 

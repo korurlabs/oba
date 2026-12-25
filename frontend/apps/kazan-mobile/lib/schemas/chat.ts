@@ -264,14 +264,14 @@ export const chatChannelUpdateRequestSchema = z.object({
   visibility: ChatChannelVisibilitySchema,
   purpose: ChatChannelPurposeSchema,
   memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS).optional(),
-  /** Another space moves a general channel there; null keeps the space. */
-  spaceId: z.string().nullish(),
-  /** A group of the (new) space; null keeps the group unless `clearSpaceGroup` is true. */
-  spaceGroupId: z.string().nullish(),
-  /** True takes the channel out of its group; wins over `spaceGroupId`. */
-  clearSpaceGroup: z.boolean().optional(),
-  /** The update is a full one: a missing topic clears it. */
-  topic: z.string().nullish(),
+  /** A general channel names its space, and another one moves it there; null for a purpose channel. */
+  spaceId: z.string().nullable(),
+  /** A group of that space; null lists the channel above the groups. */
+  spaceGroupId: z.string().nullable(),
+  /** The update is a full one: null clears the topic. */
+  topic: z.string().nullable(),
+  /** The version the reader saw. Without one the server would keep the stored topic and place. */
+  version: z.number(),
 });
 
 /** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
@@ -493,6 +493,8 @@ export const chatChannelResponseSchema = z.object({
   member: z.boolean(),
   memberCount: z.number(),
   createdAt: z.string(),
+  /** Sent back with an update, so it does not overwrite a change made meanwhile. */
+  version: z.number(),
 });
 
 /** A group of channels inside a space. */

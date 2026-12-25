@@ -98,6 +98,7 @@ const UPDATED_PRIVATE_BODY = {
     member: true,
     memberCount: 1,
     createdAt: "2026-11-11T15:56:12.848171Z",
+    version: 4,
   },
   pagination: null,
   error: null,
@@ -173,6 +174,10 @@ describe("channel management requests", () => {
       visibility: "PRIVATE",
       purpose: "GENERAL",
       memberIds: undefined,
+      spaceId: "s1",
+      spaceGroupId: null,
+      topic: null,
+      version: 3,
     });
 
     expect(channel.visibility).toBe("PRIVATE");
@@ -184,6 +189,10 @@ describe("channel management requests", () => {
       name: "zz-u1-throwaway-1794412572-renamed",
       visibility: "PRIVATE",
       purpose: "GENERAL",
+      spaceId: "s1",
+      spaceGroupId: null,
+      topic: null,
+      version: 3,
     });
   });
 
@@ -195,6 +204,10 @@ describe("channel management requests", () => {
       visibility: "PRIVATE",
       purpose: "GENERAL",
       memberIds: ["da554751-f027-495c-8019-aa3898742ec3"],
+      spaceId: "s1",
+      spaceGroupId: null,
+      topic: null,
+      version: 3,
     }).catch((caught: unknown) => caught);
 
     expect(isApiError(error, "KAZ_VAL_051")).toBe(true);
