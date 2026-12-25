@@ -31,6 +31,8 @@ export const CHAT_COLLAPSED_SPACE_GROUPS_KEY = "chatCollapsedSpaceGroups";
 export interface ChatSpaceChoice {
   spaceId: string;
   atPath: string;
+  /** The reader has been on `atPath` since the pick; false while its navigation is still under way. */
+  arrived?: boolean;
 }
 
 /** One block of the channel column: the ungrouped channels (`group` null) or one space group. */
@@ -42,12 +44,23 @@ export interface ChatSpaceSection {
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
 /**
+ * What is left of a pick on `pathname`: marked once the reader is on its path,
+ * and null once they left it, so it does not come back when they return.
+ * Before the navigation of the pick arrives, it stays as it is.
+ */
+export function settleChatSpaceChoice(choice: ChatSpaceChoice | null, pathname: string): ChatSpaceChoice | null {
+  if (!choice) return null;
+  if (choice.atPath === pathname) return choice.arrived ? choice : { ...choice, arrived: true };
+  return choice.arrived ? null : choice;
+}
+
+/**
  * The space the channel column shows. A pick on the rail holds while the path
- * is the one it was made for, so it gives way as soon as the reader opens
- * another page, and it holds on a direct conversation's page too: a space
- * without a channel to open is picked there without leaving the page. Else a
- * direct conversation's page shows the private space, and a channel's page
- * the channel's space; else the first space the reader reads.
+ * is the one it was made for and its space still exists. It holds on a direct
+ * conversation's page too: a space without a channel to open is picked there
+ * without leaving the page. Else a direct conversation's page shows the private
+ * space, and a channel's page the channel's space; else the first space the
+ * reader reads.
  */
 export function activeChatSpaceId(
   pathname: string,
@@ -55,10 +68,13 @@ export function activeChatSpaceId(
   spaces: readonly ChatSpaceResponse[],
   choice: ChatSpaceChoice | null,
 ): string {
-  if (choice && choice.atPath === pathname) return choice.spaceId;
+  const exists = (id: string) => spaces.some((space) => space.id === id);
+  if (choice?.atPath === pathname && (choice.spaceId === CHAT_PRIVATE_SPACE || exists(choice.spaceId))) {
+    return choice.spaceId;
+  }
   if (pathname.startsWith(`${CHAT_DIRECT_PATH}/`)) return CHAT_PRIVATE_SPACE;
   const routeSpaceId = chatRouteChannel(pathname, channels)?.spaceId;
-  if (routeSpaceId && spaces.some((space) => space.id === routeSpaceId)) return routeSpaceId;
+  if (routeSpaceId && exists(routeSpaceId)) return routeSpaceId;
   return (spaces.find((space) => space.member) ?? spaces[0])?.id ?? CHAT_PRIVATE_SPACE;
 }
 
