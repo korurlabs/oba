@@ -258,6 +258,29 @@ class OrganizationGroupQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("findLiveGroupIds: which of the given groups are live groups of the organization")
+    class FindLiveGroupIds {
+
+        @Test
+        @DisplayName("The ids of the groups the repository finds come back")
+        void groupsFound_returnTheirIds() {
+            // Arrange: of two requested ids the repository finds one live group of the organization.
+            Organization organization = organization();
+            OrganizationGroup custom = group(organization, "Dev", OrganizationGroupType.CUSTOM);
+            List<UUID> requested = List.of(custom.getId(), UUID.randomUUID());
+            when(organizationGroupRepository.findByOrganization_IdAndIdIn(organization.getId(), requested))
+                    .thenReturn(List.of(custom));
+
+            // Act
+            List<UUID> liveGroupIds = organizationGroupQueryServiceImpl.findLiveGroupIds(organization.getId(),
+                    requested);
+
+            // Assert: only the id of the group found.
+            assertEquals(List.of(custom.getId()), liveGroupIds);
+        }
+    }
+
+    @Nested
     class GetGroupEntity {
 
         @Test
