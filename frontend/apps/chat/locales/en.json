@@ -274,7 +274,6 @@
     "search": {
       "button": "Search",
       "title": "Search messages",
-      "placeholder": "Search messages…",
       "author": "Author",
       "anyAuthor": "Any author",
       "selectedAuthor": "Selected author",

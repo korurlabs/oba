@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -59,7 +60,7 @@ import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list
 import { ChatPaneHeader, ChatPanelButton, chatToolButtonClass } from "./chat-pane-header";
 import { ChatPinsPanel } from "./chat-pins-panel";
 import { ChatReactions } from "./chat-reactions";
-import { ChatSearchField, ChatSearchPanel } from "./chat-search-panel";
+import { ChatSearchField, ChatSearchPanel, focusChatSearchResults } from "./chat-search-panel";
 import { ChatShortcutsDialog } from "./chat-shortcuts-dialog";
 import { ChatSidePanel } from "./chat-side-panel";
 import { ChatThreadColumn, ChatThreadPanel } from "./chat-thread-panel";
@@ -318,8 +319,9 @@ function ChatChannel({ orgId }: { orgId: string }) {
   // ── The panel at the right ──
 
   const isMobile = useIsMobile();
+  const threadOpen = !!thread || !!threadDraft;
   const sidePanel = useChatSidePanel({
-    threadOpen: !!thread || !!threadDraft,
+    threadOpen,
     onCloseThread: closeThread,
     // A search in the URL (a reload, a shared link) opens with its results shown.
     initial: q ? "search" : null,
@@ -330,11 +332,17 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const openSearch = useCallback(() => {
     if (isMobile) openPanel("search");
     else searchFieldRef.current?.focus();
-    if (q) openPanel("search");
-  }, [isMobile, openPanel, q]);
+    // An open thread stays: the results take its place once the reader types, clicks the field or presses Enter.
+    if (q && !threadOpen) openPanel("search");
+  }, [isMobile, openPanel, q, threadOpen]);
   const showTypedSearch = (hasText: boolean) => {
     if (hasText) openPanel("search");
     else if (sidePanel.panel === "search") closePanel();
+  };
+  const goToSearchResults = (settled: boolean) => {
+    // Shown at once, so there is a panel to move the focus to.
+    if (sidePanel.panel !== "search") flushSync(() => openPanel("search"));
+    focusChatSearchResults(settled);
   };
   // On a phone the panel lies over the messages, so it goes to show the one that was picked.
   const jumpFromPanel = (message: ChatMessageResponse) => {
@@ -426,6 +434,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
                   <ChatSearchField
                     inputRef={searchFieldRef}
                     onTyped={showTypedSearch}
+                    onToResults={goToSearchResults}
                     showKeys
                     className="ml-1 w-[168px] max-[767px]:hidden"
                   />
@@ -541,9 +550,11 @@ function ChatChannel({ orgId }: { orgId: string }) {
                 title={tPanels(PANEL_TITLES[sidePanel.panel])}
                 narrow={sidePanel.panel === "members"}
                 onClose={closePanel}
+                // The results belong to the field; its button in the header shows on a phone only.
+                returnFocusRef={sidePanel.panel === "search" && !isMobile ? searchFieldRef : undefined}
               >
                 {sidePanel.panel === "threads" && (
-                  <ChatThreadsPanel activeThreadId={thread} onOpen={openThreadFromPanel} />
+                  <ChatThreadsPanel onOpen={openThreadFromPanel} />
                 )}
                 {sidePanel.panel === "pins" && <ChatPinsPanel onJump={jumpFromPanel} />}
                 {sidePanel.panel === "members" && <ChatMembersPanel channelId={channel.id} />}

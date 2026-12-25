@@ -274,7 +274,6 @@
     "search": {
       "button": "Ara",
       "title": "Mesajlarda ara",
-      "placeholder": "Mesajlarda ara…",
       "author": "Yazar",
       "anyAuthor": "Tüm yazarlar",
       "selectedAuthor": "Seçili yazar",
