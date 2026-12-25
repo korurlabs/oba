@@ -127,6 +127,10 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_UPDATED = "Chat space renamed: space {}";
     public static final String CHAT_SPACE_DELETING = "Chat space delete requested: space {}";
     public static final String CHAT_SPACE_DELETED = "Chat space deleted: space {}, readers told: {}";
+    public static final String CHAT_SPACE_MEMBERS_ADDING = "Chat space members add requested: space {}, users: {}";
+    public static final String CHAT_SPACE_MEMBERS_ADDED = "Chat space members added: space {}, newly named: {}";
+    public static final String CHAT_SPACE_MEMBER_REMOVING = "Chat space member removal requested: space {}, user {}";
+    public static final String CHAT_SPACE_MEMBER_REMOVED = "Chat space member removed: space {}, user {}, rows: {}";
     public static final String CHAT_SPACE_POSITION_SELECTING = "Chat space position selecting: live spaces {}";
     public static final String CHAT_SPACE_POSITION_SELECTED = "Chat space position selected: {}";
     public static final String CHAT_SPACE_PEOPLE_BUILDING = "Chat space people to name building: requested {}";
@@ -151,10 +155,26 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_FOUND = "Chat space found: organization {}, space {}";
     public static final String CHAT_SPACE_ACCESS_VERIFYING = "Chat space access check: organization {}, user {}, space {}";
     public static final String CHAT_SPACE_ACCESS_VERIFIED = "Chat space access granted: organization {}, user {}, space {}";
+    public static final String CHAT_SPACE_ORGANIZATION_GROUPS_ADDING = "Chat space organization groups assign requested: space {}, groups: {}";
+    public static final String CHAT_SPACE_ORGANIZATION_GROUPS_ADDED = "Chat space organization groups assigned: space {}, assigned: {}, readers gained: {}";
+    public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVING = "Chat space organization group unassign requested: space {}, group {}";
+    public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVED = "Chat space organization group unassigned: space {}, group {}, readers lost: {}";
+    public static final String CHAT_SPACE_READER_CHANGES_SELECTING = "Chat space reader changes selecting: readers {}, other readers {}";
+    public static final String CHAT_SPACE_READER_CHANGES_SELECTED = "Chat space reader changes selected: {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: purpose {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTING = "Chat channel position requested: organization {}, space {}";
     public static final String CHAT_CHANNEL_POSITION_SELECTED = "Chat channel position selected: organization {}, space {}, position {}";
     public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: purpose {}, space {}";
+    public static final String CHAT_SPACE_GROUP_CREATING = "Chat space group create requested: space {}";
+    public static final String CHAT_SPACE_GROUP_CREATED = "Chat space group created: group {}, space {}, position {}";
+    public static final String CHAT_SPACE_GROUP_UPDATING = "Chat space group rename requested: group {}";
+    public static final String CHAT_SPACE_GROUP_UPDATED = "Chat space group renamed: group {}";
+    public static final String CHAT_SPACE_GROUP_DELETING = "Chat space group delete requested: group {}";
+    public static final String CHAT_SPACE_GROUP_DELETED = "Chat space group deleted: group {}, space {}, channels moved out of it: {}";
+    public static final String CHAT_SPACE_GROUP_FINDING = "Chat space group requested: group {}";
+    public static final String CHAT_SPACE_GROUP_FOUND = "Chat space group found: group {}, space {}";
+    public static final String CHAT_SPACE_GROUP_CHANNELS_BUILDING = "Chat space group channels placing: channels {}, after position {}";
+    public static final String CHAT_SPACE_GROUP_CHANNELS_BUILT = "Chat space group channels placed: channels {}";
 
     // ── Direct messages ──────────────────────────────────────────────────────
     public static final String CHAT_DIRECT_OPENED = "Chat direct message opened: channelId={}, organizationId={}, created={}";
