@@ -8,7 +8,7 @@ package com.korur.oba.shrine.device.constant.service;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-22
- * @updated 2026-12-22
+ * @updated 2026-12-24
  */
 public final class DevicePackageServiceLogConstant {
 
@@ -32,6 +32,12 @@ public final class DevicePackageServiceLogConstant {
     public static final String APP_NOT_REQUIRED = "Stopped requiring an app: packageId={}, identifier={}";
     public static final String REQUIRED_LISTING = "Listing the required apps";
     public static final String REQUIRED_LISTED = "Listed the required apps: count={}";
+    public static final String MISSING_LISTING = "Listing the required apps enrolled Macs miss: limit={}";
+    public static final String MISSING_LISTED = "Listed the required apps enrolled Macs miss: count={}";
+    public static final String MISSING_INSTALLING =
+            "Queueing a required app if the Mac misses it: deviceId={}, packageId={}";
+    public static final String MISSING_INSTALLED =
+            "Finished queueing a required app if the Mac misses it: deviceId={}, packageId={}, queued={}";
     public static final String STEP_STARTING = "Starting a device package step: step={}";
     public static final String STEP_FINISHED = "Finished a device package step: step={}";
 }
