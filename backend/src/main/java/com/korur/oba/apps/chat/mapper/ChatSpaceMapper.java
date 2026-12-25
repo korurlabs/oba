@@ -210,13 +210,13 @@ public class ChatSpaceMapper {
         // The users named on each space; shown to owners and admins only, like the group names.
         Map<UUID, List<UUID>> namedMembers = findNamedMembers(ownerOrAdmin, listedSpaces);
         // Every user named on any listed space, each once, so their names are looked up in one batch.
-        Set<UUID> namedUserIds = selectNamedUserIds(namedMembers);
+        Set<UUID> peopleNamedOnAnySpace = selectPeopleNamedOnAnySpace(namedMembers);
         // The organization's active members, read only when someone is named; the spaces are all of one organization.
-        Map<UUID, OrganizationMemberSummaryProjection> activeMembers = findActiveMembers(spaces, namedUserIds);
+        Map<UUID, OrganizationMemberSummaryProjection> activeMembers = findActiveMembers(spaces, peopleNamedOnAnySpace);
         // The accounts of the named users who are no active members, deleted ones included so they keep their names.
-        Map<UUID, User> accounts = findAccountsOfTheOthers(spaces, namedUserIds, activeMembers);
+        Map<UUID, User> accounts = findAccountsOfTheOthers(spaces, peopleNamedOnAnySpace, activeMembers);
         // Every named user with the name an admin sees before taking them off.
-        Map<UUID, ChatUserResponse> namedUsers = buildNamedUsers(namedUserIds, activeMembers, accounts);
+        Map<UUID, ChatUserResponse> namedUsers = buildNamedUsers(peopleNamedOnAnySpace, activeMembers, accounts);
         // The named users of each space, in the order of its named list.
         Map<UUID, Map<UUID, ChatUserResponse>> usersOfEachSpace = buildUsersOfEachSpace(namedMembers, namedUsers);
         // One response per space.
@@ -446,17 +446,17 @@ public class ChatSpaceMapper {
      * @since 2026-12-25
      * @updated 2026-12-25
      */
-    private Set<UUID> selectNamedUserIds(Map<UUID, List<UUID>> namedMembers) {
+    private Set<UUID> selectPeopleNamedOnAnySpace(Map<UUID, List<UUID>> namedMembers) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_NAMED_USERS_FINDING,
                 namedMembers.size());
-        Set<UUID> namedUserIds = new LinkedHashSet<>();
+        Set<UUID> peopleNamedOnAnySpace = new LinkedHashSet<>();
         // The users named on each space join the set, a user named twice counting once.
         for (List<UUID> namedOnTheSpace : namedMembers.values()) {
-            namedUserIds.addAll(namedOnTheSpace);
+            peopleNamedOnAnySpace.addAll(namedOnTheSpace);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_NAMED_USERS_FOUND,
-                namedUserIds.size());
-        return namedUserIds;
+                peopleNamedOnAnySpace.size());
+        return peopleNamedOnAnySpace;
     }
 
     /**
@@ -469,12 +469,12 @@ public class ChatSpaceMapper {
      * @updated 2026-12-25
      */
     private Map<UUID, OrganizationMemberSummaryProjection> findActiveMembers(List<ChatSpace> spaces,
-                                                                             Set<UUID> namedUserIds) {
+                                                                             Set<UUID> peopleNamedOnAnySpace) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_ACTIVE_MEMBERS_FINDING,
-                namedUserIds.size());
+                peopleNamedOnAnySpace.size());
         Map<UUID, OrganizationMemberSummaryProjection> activeMembers = new HashMap<>();
         // Nobody named, or a reader who sees no names, needs no lookup.
-        if (namedUserIds.isEmpty()) {
+        if (peopleNamedOnAnySpace.isEmpty()) {
             loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                     ChatServiceLogConstant.CHAT_SPACE_ACTIVE_MEMBERS_FOUND, 0);
             return activeMembers;
@@ -500,13 +500,13 @@ public class ChatSpaceMapper {
      * @since 2026-12-25
      * @updated 2026-12-25
      */
-    private Map<UUID, User> findAccountsOfTheOthers(List<ChatSpace> spaces, Set<UUID> namedUserIds,
+    private Map<UUID, User> findAccountsOfTheOthers(List<ChatSpace> spaces, Set<UUID> peopleNamedOnAnySpace,
                                                     Map<UUID, OrganizationMemberSummaryProjection> activeMembers) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_OTHER_ACCOUNTS_FINDING,
-                namedUserIds.size(), activeMembers.size());
+                peopleNamedOnAnySpace.size(), activeMembers.size());
         List<UUID> others = new ArrayList<>();
         // Only a named user who is no active member needs their account.
-        for (UUID userId : namedUserIds) {
+        for (UUID userId : peopleNamedOnAnySpace) {
             // A user without a member summary is looked up by account.
             if (!activeMembers.containsKey(userId)) {
                 others.add(userId);
@@ -539,14 +539,14 @@ public class ChatSpaceMapper {
      * @since 2026-12-25
      * @updated 2026-12-25
      */
-    private Map<UUID, ChatUserResponse> buildNamedUsers(Set<UUID> namedUserIds,
+    private Map<UUID, ChatUserResponse> buildNamedUsers(Set<UUID> peopleNamedOnAnySpace,
                                                         Map<UUID, OrganizationMemberSummaryProjection> activeMembers,
                                                         Map<UUID, User> accounts) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, ChatServiceLogConstant.CHAT_SPACE_NAMED_USERS_BUILDING,
-                namedUserIds.size());
+                peopleNamedOnAnySpace.size());
         Map<UUID, ChatUserResponse> namedUsers = new HashMap<>();
         // Each named user gets the name the best source has for them.
-        for (UUID userId : namedUserIds) {
+        for (UUID userId : peopleNamedOnAnySpace) {
             OrganizationMemberSummaryProjection activeMember = activeMembers.get(userId);
             User account = accounts.get(userId);
             if (activeMember != null) {

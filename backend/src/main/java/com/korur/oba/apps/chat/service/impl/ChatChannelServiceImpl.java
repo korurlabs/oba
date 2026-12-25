@@ -568,6 +568,11 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     /**
      * Picks the slug a channel with the given name gets in its organization:
      * the name's base slug, or the first free numeric suffix after it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-25
      */
     private String nextFreeSlug(UUID organizationId, String name) {
         String base = SlugUtil.slugify(name, ChatConstant.CHANNEL_SLUG_FALLBACK);
