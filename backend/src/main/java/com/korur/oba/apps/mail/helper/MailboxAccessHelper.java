@@ -120,7 +120,7 @@ public class MailboxAccessHelper {
             for (MailboxKey key : MailboxKey.values()) {
                 boolean isShared = key != MailboxKey.OWN && !account.isPersonal();
                 // A shared mailbox is a group, so a person whose name is info does not count
-                if (isShared && account.name().equalsIgnoreCase(key.getValue() + "@" + ownDomain)) {
+                if (isShared && account.name().equalsIgnoreCase(key.buildSharedAddress(ownDomain))) {
                     mailboxes.put(key, account);
                 }
             }

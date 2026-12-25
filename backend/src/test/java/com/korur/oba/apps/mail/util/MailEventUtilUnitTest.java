@@ -96,6 +96,33 @@ class MailEventUtilUnitTest {
     }
 
     @Nested
+    @DisplayName("Whether it takes place for the user")
+    class IsAttended {
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"accepted,true", "needs-action,true", "declined,false"})
+        @DisplayName("It does until the user declines it")
+        void answer_decides(String answer, boolean isAttended) {
+            // Act and Assert: by the user's own answer.
+            assertThat(MailEventUtil.isAttended(event(answer, ""), AYLA)).isEqualTo(isAttended);
+        }
+
+        @Test
+        @DisplayName("One that was called off does not")
+        void cancelledEvent_isNotAttended() {
+            // Act and Assert: although Ayla accepted it.
+            assertThat(MailEventUtil.isAttended(event("accepted", ",\"status\":\"cancelled\""), AYLA)).isFalse();
+        }
+
+        @Test
+        @DisplayName("One marked as free does")
+        void freeEvent_isAttended() {
+            // Act and Assert: such as a birthday, which takes no time.
+            assertThat(MailEventUtil.isAttended(event("accepted", ",\"freeBusyStatus\":\"free\""), AYLA)).isTrue();
+        }
+    }
+
+    @Nested
     @DisplayName("Whether it takes the user's time")
     class IsBusy {
 

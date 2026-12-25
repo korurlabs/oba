@@ -108,8 +108,8 @@ public class StalwartCalendarClient {
      * @param accessToken the signed-in user's own access token
      * @param accountId   the mailbox
      * @param blobId      the calendar file of the mail
-     * @return the event, or empty when the file holds none
-     * @throws BadGatewayException when its times make no sense
+     * @return the event, or empty when the file holds none, or one whose times make no sense
+     * @throws BadGatewayException when the mail server cannot be reached or its answer cannot be read
      */
     public Optional<StalwartCalendarEvent> readInvitation(String accessToken, String accountId, String blobId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATION_READING, blobId, accountId);
@@ -326,10 +326,11 @@ public class StalwartCalendarClient {
             event.put(FIELD_UTC_START, start.toInstant().toString());
             event.put(FIELD_UTC_END, start.plus(duration.days()).plus(duration.time()).toInstant().toString());
         } catch (DateTimeException | ArithmeticException exception) {
-            // The class only, and no cause: the message quotes the invitation
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, INVITATION_UNREADABLE, blobId,
+            // rule-10-no-op -- reason: a stranger can write any time, so such a file is no invitation and no failure.
+            // The class only: the message quotes the invitation.
+            loggingService.info(LOG_PREFIX, LogLayer.CLIENT, INVITATION_UNREADABLE, blobId,
                     exception.getClass().getSimpleName());
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+            return Optional.empty();
         }
         return Optional.of(answerReader.read(event, StalwartCalendarEvent.class));
     }
