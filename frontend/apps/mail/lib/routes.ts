@@ -23,6 +23,11 @@ export function newMailPath(pathname: string): string {
   return `${mailViewPath(mailViewOf(pathname) ?? MailFolder.inbox)}?compose=new`;
 }
 
+/** The inbox with what was searched for on a page without a list. */
+export function mailSearchPath(search: string): string {
+  return `${mailViewPath(MailFolder.inbox)}?search=${encodeURIComponent(search)}`;
+}
+
 /** The sign-in route, back to `callbackUrl` afterwards. Never locale-prefixed. */
 export function loginPath(callbackUrl?: string): string {
   return withCallbackUrl("/api/auth/login", callbackUrl);

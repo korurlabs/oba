@@ -42,6 +42,7 @@
   },
   "mail": {
     "search": "Search mail",
+    "searchHint": "Search by name, subject or text",
     "clearSearch": "Clear search",
     "filter": {
       "label": "Filter",

@@ -42,6 +42,7 @@
   },
   "mail": {
     "search": "Postalarda ara",
+    "searchHint": "Ad, konu veya metne göre ara",
     "clearSearch": "Aramayı temizle",
     "filter": {
       "label": "Filtre",

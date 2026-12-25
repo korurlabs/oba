@@ -12,8 +12,15 @@ import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
-import { SkyAppShell, type SkyLinkProps } from "@oba/ui/sky/app-shell";
+import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
+import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@oba/ui/sky/sidebar";
+import {
+  SidebarResizeHandle,
+  SidebarWidthProvider,
+  useSidebarWidthContext,
+} from "@oba/ui/sky/sidebar-width";
 import { MailMenu } from "@/features/mail/components/mail-menu";
+import { MailSearch } from "@/features/mail/components/mail-search";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 import { OrganizationGate } from "./organization-gate";
@@ -29,11 +36,14 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
   return <Link ref={ref} href={href} {...props} />;
 });
 
+/** The menu with the space on both sides of it, until the user drags it wider. */
+const MENU_WIDTH = 248;
+
 /**
- * Page frame of every signed-in Mail page: the shared sky shell with Mail's
- * folders in the menu, and the organization selector, the app switcher and
- * the account menu in the top bar. A page fills the space beside the menu,
- * because the list and the mail scroll on their own.
+ * Page frame of every signed-in Mail page. The top bar and the folders lie
+ * flat on the page ground, without a line or a panel of their own, so only
+ * the white panels with the mail stand out. The search is in the top bar,
+ * level with the list it searches.
  * `organizationId` is the default organization of the session the server
  * rendered with; see `useOrganizationId`.
  */
@@ -52,35 +62,87 @@ export function MailAppShell({
 
   return (
     <OrganizationIdProvider organizationId={organizationId}>
-      <SkyAppShell
-        logo={<AppLogo appId="mail" />}
-        homeLabel={tApps("mail.name")}
-        menuWidthKey="mail-sidebar-width"
-        actions={
-          <>
-            <OrganizationSelector app={GrantedApp.MAIL} />
-            <AppSwitcher currentAppId="mail" />
-            <ProfileDropdown
-              // Read on render, because the account origin arrives with the run-time config.
-              profileHref={ACCOUNT_LINKS.profile}
-              darkMode={darkMode}
-              extraMenuContent={
-                <LanguageSwitcherSubMenu
-                  supportedLocales={SUPPORTED_LOCALES}
-                  label={t("language")}
-                />
-              }
-            />
-          </>
-        }
-        menu={<MailMenu pathname={pathname} link={LocaleLink} />}
-        pathname={pathname}
-        linkComponent={LocaleLink}
-        fill
-      >
-        <AccountSessionSync />
-        <OrganizationGate>{children}</OrganizationGate>
-      </SkyAppShell>
+      <SidebarWidthProvider storageKey="mail-sidebar-width" defaultWidth={MENU_WIDTH}>
+        <MailFrame
+          pathname={pathname}
+          homeLabel={tApps("mail.name")}
+          actions={
+            <>
+              <OrganizationSelector app={GrantedApp.MAIL} />
+              <AppSwitcher currentAppId="mail" />
+              <ProfileDropdown
+                // Read on render, because the account origin arrives with the run-time config.
+                profileHref={ACCOUNT_LINKS.profile}
+                darkMode={darkMode}
+                className="[&_[data-slot=avatar-fallback]]:bg-[#7fb2e0] [&_[data-slot=avatar-fallback]]:text-[#0d1c2a]"
+                extraMenuContent={
+                  <LanguageSwitcherSubMenu
+                    supportedLocales={SUPPORTED_LOCALES}
+                    label={t("language")}
+                  />
+                }
+              />
+            </>
+          }
+        >
+          <AccountSessionSync />
+          <OrganizationGate>{children}</OrganizationGate>
+        </MailFrame>
+      </SidebarWidthProvider>
     </OrganizationIdProvider>
+  );
+}
+
+/**
+ * The top bar over the menu and the page, which fills the space beside the
+ * menu, because the list and the mail scroll on their own. In a narrow window
+ * the menu is a sheet, opened from the top bar, and the search has a line of
+ * its own. The bar's start is as wide as the menu, whatever width the user
+ * gave it, so the search stays level with the list.
+ */
+function MailFrame({
+  pathname,
+  homeLabel,
+  actions,
+  children,
+}: {
+  pathname: string;
+  homeLabel: string;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  const { providerStyle, providerClassName } = useSidebarWidthContext();
+  return (
+    <SidebarProvider style={providerStyle} className={providerClassName}>
+      <div className="flex h-svh w-full flex-col overflow-hidden">
+        <header className="relative z-20 flex shrink-0 flex-wrap items-center gap-x-2 px-3 md:h-16 md:flex-nowrap md:px-5">
+          <SidebarTrigger className="md:hidden" />
+          <div className="flex h-14 shrink-0 items-center md:w-[calc(var(--sidebar-width)-1.75rem)]">
+            <LocaleLink href="/" aria-label={homeLabel}>
+              <AppLogo appId="mail" />
+            </LocaleLink>
+          </div>
+          <MailSearch
+            pathname={pathname}
+            className="order-last mb-3 w-full sm:w-full md:order-none md:mb-0 md:w-[480px] md:min-w-40"
+          />
+          <div className="ml-auto flex min-w-0 items-center gap-2 md:shrink-0">{actions}</div>
+        </header>
+        <div className="flex min-h-0 flex-1">
+          {/* Starts a little above the page, so the first button has room for its focus ring. */}
+          <Sidebar
+            variant="floating"
+            collapsible="icon"
+            style={{ top: "3.75rem", bottom: 0, height: "auto" }}
+          >
+            <SidebarContent className="gap-6 px-4 pt-1 pb-4 group-data-[collapsible=icon]:px-2">
+              <MailMenu pathname={pathname} link={LocaleLink} />
+            </SidebarContent>
+            <SidebarResizeHandle />
+          </Sidebar>
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">{children}</main>
+        </div>
+      </div>
+    </SidebarProvider>
   );
 }

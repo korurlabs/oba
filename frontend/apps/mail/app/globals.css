@@ -91,6 +91,11 @@
 }
 
 @layer base {
+  /* The frame is as high as the window and scrolls inside, so no room is kept for a bar. */
+  html {
+    scrollbar-gutter: auto;
+  }
+
   body,
   .dark body {
     background: var(--background);
@@ -100,11 +105,13 @@
   h1,
   h2 {
     font-family: var(--font-alexandria), system-ui, sans-serif;
-    font-weight: 600;
   }
 
+  h1,
+  h2,
   h3 {
     font-weight: 600;
+    letter-spacing: normal;
   }
 }
 
@@ -130,8 +137,14 @@
   --sky-azure-deep: #8ec8ff;
 }
 
+/* Full size and no inset: the menu keeps its own distance to the window and the page. */
+:root [data-slot="sidebar"]:not([data-mobile]) {
+  --sky-sidebar-scale: 1;
+  --sky-sidebar-inset: 0px;
+}
+
 :root [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
-  border-color: transparent;
+  border: 0;
   background: none;
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -149,7 +162,7 @@
 
 :root [data-slot="sidebar"] [data-slot="sidebar-group-label"] {
   font-family: inherit;
-  font-size: var(--text-sm);
+  font-size: 12.5px;
   letter-spacing: normal;
   text-transform: none;
 }
@@ -173,6 +186,7 @@
 :root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
   background: var(--selected);
   color: var(--foreground);
+  font-weight: 500;
 }
 
 :root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {

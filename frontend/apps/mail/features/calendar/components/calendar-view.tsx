@@ -46,7 +46,7 @@ export function CalendarView({ today }: { today: string }) {
   const showWeek = (next: string | null) => void setParams({ week: next, event: null });
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3 p-3 pl-0 max-lg:flex-col max-lg:overflow-auto max-md:pl-3">
+    <div className="flex min-h-0 flex-1 gap-3 pr-4 pb-4 max-lg:flex-col max-lg:overflow-auto max-md:px-3 max-md:pb-3">
       <section
         aria-labelledby="calendar-title"
         className="bg-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] max-lg:flex-none"

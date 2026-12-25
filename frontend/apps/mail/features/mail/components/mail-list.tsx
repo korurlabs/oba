@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
-import { SearchInput } from "@oba/ui/sky/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
 import { useSecondsUntil } from "@/hooks/use-seconds-until";
 import { busyUntil } from "@/lib/api/busy";
@@ -40,7 +39,7 @@ export function isIncoming(view: MailView): boolean {
 }
 
 /**
- * The mail of one folder with its search. Where mail arrives, the mail that
+ * The mail of one folder, or what the search found in it. Where mail arrives, the mail that
  * waits for an answer comes first and the list can be narrowed to unread
  * mail.
  */
@@ -111,13 +110,6 @@ export function MailList({
           </ToggleGroup>
         )}
       </div>
-      <SearchInput
-        value={search}
-        onSearchChange={(next) => setParams({ search: next ?? null, mail: null })}
-        label={t("search")}
-        clearLabel={t("clearSearch")}
-        className="mx-3 mb-2 w-auto shrink-0 sm:w-auto"
-      />
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
         {error && mails && <MailRefreshError error={error} onRetry={onRetry} />}
         {error && !mails ? (

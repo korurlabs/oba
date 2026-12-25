@@ -42,6 +42,7 @@
   },
   "mail": {
     "search": "Zoek in mail",
+    "searchHint": "Zoek op naam, onderwerp of tekst",
     "clearSearch": "Zoekopdracht wissen",
     "filter": {
       "label": "Filter",
