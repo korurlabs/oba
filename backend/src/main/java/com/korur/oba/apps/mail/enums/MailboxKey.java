@@ -29,4 +29,16 @@ public enum MailboxKey {
     public String getValue() {
         return value;
     }
+
+    /**
+     * Builds the address of a shared mailbox. It has this form in every organization, so a mail that came from there
+     * is known by it, also when the user is not in the mailbox any more.
+     *
+     * @param domain the domain of the user's own address
+     * @return the address
+     */
+    public String buildSharedAddress(String domain) {
+        // The part before the @ is what the web app calls it
+        return value + "@" + domain;
+    }
 }
