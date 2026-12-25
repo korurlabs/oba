@@ -12,7 +12,8 @@ afterEach(() => {
 });
 
 const named = () => requests.map(({ headers }) => headers[PAGE_USER_HEADER]);
-const send = (headers = {}) => api.get("/mail/calendar/events", { headers });
+const WEEK = { from: "2026-12-21T00:00:00Z", to: "2026-12-28T00:00:00Z", timeZone: "UTC" };
+const send = (headers = {}) => api.get("/mail/calendar/events", { headers, params: WEEK });
 
 test("a request names the user of the page, and one sent again keeps the user it was made for", async () => {
   await send();
