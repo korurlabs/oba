@@ -204,6 +204,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
     onSignal,
   });
   const canWrite = useChatCanWrite();
+  const isMobile = useIsMobile();
   const [replyTo, setReplyTo] = useState<ChatMessageResponse | null>(null);
   const [editing, setEditing] = useState<ChatMessageResponse | null>(null);
   // A thread being started on a message; it has no ID, so it is not in the URL.
@@ -293,7 +294,19 @@ function ChatChannel({ orgId }: { orgId: string }) {
     [openThread, setParams, thread],
   );
 
-  const jumpInChannel = useCallback((messageId: string) => void setParams({ jump: messageId }), [setParams]);
+  const jumpInChannel = useCallback(
+    (messageId: string) => {
+      if (!isMobile) {
+        void setParams({ jump: messageId });
+        return;
+      }
+      // On a phone the thread lies over the channel, so it goes to show the message.
+      setThreadDraft(null);
+      setThreadJump(null);
+      void setParams({ jump: messageId, thread: null }, { history: "replace" });
+    },
+    [isMobile, setParams],
+  );
 
   /** Shows a found or pinned message: a thread message in its thread's panel, any other in the channel. */
   const jumpToMessage = useCallback(
@@ -318,7 +331,6 @@ function ChatChannel({ orgId }: { orgId: string }) {
 
   // ── The panel at the right ──
 
-  const isMobile = useIsMobile();
   const threadOpen = !!thread || !!threadDraft;
   const sidePanel = useChatSidePanel({
     threadOpen,
