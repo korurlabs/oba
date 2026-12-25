@@ -45,6 +45,10 @@ class DeviceLoginProfileValidatorUnitTest {
     private static final UUID ORGANIZATION_ID = UUID.randomUUID();
     private static final UUID DEVICE_ID = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-12-25T10:00:00Z");
+    // Claim times around the thirty-minute request interval.
+    private static final Instant CLAIMED_TEN_MINUTES_AGO = Instant.parse("2026-12-25T09:50:00Z");
+    private static final Instant CLAIMED_THIRTY_MINUTES_AGO = Instant.parse("2026-12-25T09:30:00Z");
+    private static final Instant CLAIMED_A_DAY_AGO = Instant.parse("2026-12-24T10:00:00Z");
 
     @Mock
     private DeviceLoginProfileRepository deviceLoginProfileRepository;
@@ -68,7 +72,7 @@ class DeviceLoginProfileValidatorUnitTest {
         void freshlyClaimedMac_returnsItsRow() {
             // Arrange: the Mac of the organization was claimed ten minutes ago.
             DeviceLoginProfile claimRow = DeviceLoginProfile.builder().organizationId(ORGANIZATION_ID)
-                    .deviceId(DEVICE_ID).requestedAt(NOW.minusSeconds(600)).build();
+                    .deviceId(DEVICE_ID).requestedAt(CLAIMED_TEN_MINUTES_AGO).build();
             when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(DEVICE_ID, ORGANIZATION_ID))
                     .thenReturn(Optional.of(claimRow));
 
@@ -98,7 +102,7 @@ class DeviceLoginProfileValidatorUnitTest {
         void oldClaim_isRefused() {
             // Arrange: the row holds the claim of an earlier profile, made a day ago.
             DeviceLoginProfile claimRow = DeviceLoginProfile.builder().organizationId(ORGANIZATION_ID)
-                    .deviceId(DEVICE_ID).requestedAt(NOW.minusSeconds(86_400)).build();
+                    .deviceId(DEVICE_ID).requestedAt(CLAIMED_A_DAY_AGO).build();
             when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(DEVICE_ID, ORGANIZATION_ID))
                     .thenReturn(Optional.of(claimRow));
 
@@ -114,7 +118,7 @@ class DeviceLoginProfileValidatorUnitTest {
         void claimAtTheIntervalEdge_isRefused() {
             // Arrange: the Mac was claimed exactly thirty minutes ago.
             DeviceLoginProfile claimRow = DeviceLoginProfile.builder().organizationId(ORGANIZATION_ID)
-                    .deviceId(DEVICE_ID).requestedAt(NOW.minusSeconds(1_800)).build();
+                    .deviceId(DEVICE_ID).requestedAt(CLAIMED_THIRTY_MINUTES_AGO).build();
             when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(DEVICE_ID, ORGANIZATION_ID))
                     .thenReturn(Optional.of(claimRow));
 

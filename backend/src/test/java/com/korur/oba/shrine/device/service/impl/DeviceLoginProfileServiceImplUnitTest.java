@@ -79,6 +79,14 @@ class DeviceLoginProfileServiceImplUnitTest {
     private static final String TOKEN = "test-registration-token";
     private static final String ISSUER = "https://auth.example.com/realms/staff";
     private static final String TEAM_ID = "TEAMID0000";
+    // Spelled out, so a changed identifier in production code fails these tests.
+    private static final String LOGIN_APP_IDENTIFIER = "com.korur.login";
+    private static final String PROFILE_IDENTIFIER = "com.korur.ulak.login";
+    private static final String KEY_REQUEST_TYPE = "RequestType";
+    private static final String KEY_PAYLOAD = "Payload";
+    private static final String REQUEST_TYPE_INSTALL_PROFILE = "InstallProfile";
+    private static final Instant EARLIER_CLAIM_AT = Instant.parse("2026-12-20T09:00:00Z");
+    private static final Instant EARLIER_TOKEN_EXPIRES_AT = Instant.parse("2026-12-21T09:00:00Z");
 
     @Mock
     private DeviceLoginProfileRepository deviceLoginProfileRepository;
@@ -119,13 +127,13 @@ class DeviceLoginProfileServiceImplUnitTest {
     class ClaimMac {
 
         @Test
-        @DisplayName("A Mac that needs its first profile gets a row holding the time of the claim")
-        void macWithoutRow_startsARowWithTheClaimTime() {
+        @DisplayName("A Mac that still needs a profile comes back as the rule read it under the lock")
+        void macInNeed_comesBackAsReadUnderTheLock() {
             // Arrange
             // Under the lock, the rule says the Mac needs a profile, half an hour and a day back from now.
             DeviceLoginProfileTargetProjection target = aMacInNeed();
-            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId, "com.korur.login",
-                    REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.of(target));
+            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId,
+                    LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.of(target));
             // The Mac was never claimed.
             when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId))
                     .thenReturn(Optional.empty());
@@ -133,10 +141,25 @@ class DeviceLoginProfileServiceImplUnitTest {
             // Act: the Mac is claimed.
             Optional<DeviceLoginProfileTargetProjection> claimedMac = service.claimMac(organizationId, deviceId);
 
-            // Assert
-            // The Mac comes back as read under the lock.
+            // Assert: the Mac comes back as read under the lock.
             assertThat(claimedMac).containsSame(target);
-            // A new row of this Mac of this organization holds the time of the claim and nothing sent yet.
+        }
+
+        @Test
+        @DisplayName("A Mac that needs its first profile gets a row holding the time of the claim")
+        void macWithoutRow_startsARowWithTheClaimTime() {
+            // Arrange
+            // Under the lock, the rule says the Mac needs a profile.
+            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId,
+                    LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.of(aMacInNeed()));
+            // The Mac was never claimed.
+            when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the Mac is claimed.
+            service.claimMac(organizationId, deviceId);
+
+            // Assert: a new row of this Mac of this organization holds the time of the claim and nothing sent yet.
             ArgumentCaptor<DeviceLoginProfile> savedRow = ArgumentCaptor.forClass(DeviceLoginProfile.class);
             verify(deviceLoginProfileRepository).save(savedRow.capture());
             assertThat(savedRow.getValue().getOrganizationId()).isEqualTo(organizationId);
@@ -150,13 +173,13 @@ class DeviceLoginProfileServiceImplUnitTest {
         void macWithRow_keepsItsRowWithANewClaimTime() {
             // Arrange
             // The rule says the Mac needs a profile.
-            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId, "com.korur.login",
-                    REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.of(aMacInNeed()));
+            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId,
+                    LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.of(aMacInNeed()));
             // The Mac has a row from an earlier profile.
             UUID earlierCommandId = UUID.randomUUID();
             DeviceLoginProfile storedRow = DeviceLoginProfile.builder().organizationId(organizationId)
-                    .deviceId(deviceId).requestedAt(Instant.parse("2026-12-20T09:00:00Z")).issuer(ISSUER)
-                    .teamId(TEAM_ID).tokenExpiresAt(Instant.parse("2026-12-21T09:00:00Z"))
+                    .deviceId(deviceId).requestedAt(EARLIER_CLAIM_AT).issuer(ISSUER)
+                    .teamId(TEAM_ID).tokenExpiresAt(EARLIER_TOKEN_EXPIRES_AT)
                     .lastCommandId(earlierCommandId).build();
             when(deviceLoginProfileRepository.findByDeviceIdAndOrganizationId(deviceId, organizationId))
                     .thenReturn(Optional.of(storedRow));
@@ -174,8 +197,8 @@ class DeviceLoginProfileServiceImplUnitTest {
         @DisplayName("A Mac that needs nothing any more, or that another run claimed, is left alone")
         void macThatNeedsNothing_isLeftAlone() {
             // Arrange: under the lock the rule finds nothing for the Mac.
-            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId, "com.korur.login",
-                    REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.empty());
+            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId,
+                    LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.empty());
 
             // Act: the Mac is claimed.
             Optional<DeviceLoginProfileTargetProjection> claimedMac = service.claimMac(organizationId, deviceId);
@@ -190,8 +213,8 @@ class DeviceLoginProfileServiceImplUnitTest {
         @DisplayName("The device is locked before the rule is asked, so two runs never claim one Mac")
         void claim_locksTheDeviceBeforeAskingTheRule() {
             // Arrange: the rule finds nothing; only the order of the calls matters here.
-            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId, "com.korur.login",
-                    REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.empty());
+            when(deviceLoginProfileRepository.findMacMissingLoginProfile(organizationId, deviceId,
+                    LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE)).thenReturn(Optional.empty());
 
             // Act: the Mac is claimed.
             service.claimMac(organizationId, deviceId);
@@ -200,7 +223,7 @@ class DeviceLoginProfileServiceImplUnitTest {
             InOrder callOrder = inOrder(deviceValidator, deviceLoginProfileRepository);
             callOrder.verify(deviceValidator).ensureDeviceExistsForUpdate(organizationId, deviceId);
             callOrder.verify(deviceLoginProfileRepository).findMacMissingLoginProfile(organizationId, deviceId,
-                    "com.korur.login", REQUESTED_AFTER, RETRY_BEFORE);
+                    LOGIN_APP_IDENTIFIER, REQUESTED_AFTER, RETRY_BEFORE);
         }
     }
 
@@ -216,7 +239,7 @@ class DeviceLoginProfileServiceImplUnitTest {
                     .thenAnswer(call -> call.getArgument(1));
             ArgumentCaptor<String> commandPlist = ArgumentCaptor.forClass(String.class);
             when(deviceCommandService.enqueueProfileCommand(eq(organizationId), eq(deviceId),
-                    eq(DeviceCommandRequestType.INSTALL_PROFILE), commandPlist.capture(), eq("com.korur.ulak.login"),
+                    eq(DeviceCommandRequestType.INSTALL_PROFILE), commandPlist.capture(), eq(PROFILE_IDENTIFIER),
                     eq(true))).thenReturn(queuedCommand);
             return commandPlist;
         }
@@ -227,24 +250,36 @@ class DeviceLoginProfileServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The Mac is sent an InstallProfile command whose signed profile carries its token and issuer")
-        void claimedMac_getsAnInstallCommandWithItsProfile() throws Exception {
+        @DisplayName("The command the queue accepted is returned to the caller")
+        void claimedMac_returnsTheQueuedCommand() {
             // Arrange: a claimed Mac whose command the queue accepts.
             DeviceCommand queuedCommand = DeviceCommand.builder().id(UUID.randomUUID()).build();
-            ArgumentCaptor<String> commandPlist = aClaimedMacWhoseCommandIsQueuedAs(aClaimRow(), queuedCommand);
+            aClaimedMacWhoseCommandIsQueuedAs(aClaimRow(), queuedCommand);
 
             // Act: the profile is queued with the token the login server issued.
             DeviceCommand sentCommand = service.queueLoginProfile(aMacInNeed(),
                     new MacRegistrationToken(TOKEN, TOKEN_EXPIRES_AT));
 
-            // Assert
-            // The queued command comes back.
+            // Assert: the queued command comes back.
             assertThat(sentCommand).isSameAs(queuedCommand);
-            // The command installs a profile, and the profile carries the token and the stored issuer.
+        }
+
+        @Test
+        @DisplayName("The Mac is sent an InstallProfile command whose signed profile carries its token and issuer")
+        void claimedMac_getsAnInstallCommandWithItsProfile() throws Exception {
+            // Arrange: a claimed Mac whose command the queue accepts.
+            ArgumentCaptor<String> commandPlist = aClaimedMacWhoseCommandIsQueuedAs(aClaimRow(),
+                    DeviceCommand.builder().id(UUID.randomUUID()).build());
+
+            // Act: the profile is queued with the token the login server issued.
+            service.queueLoginProfile(aMacInNeed(), new MacRegistrationToken(TOKEN, TOKEN_EXPIRES_AT));
+
+            // Assert: the command installs a profile, and the profile carries the token and the stored settings.
             NSDictionary installCommand = (NSDictionary) PropertyListParser.parse(
                     commandPlist.getValue().getBytes(StandardCharsets.UTF_8));
-            assertThat(installCommand.objectForKey("RequestType").toJavaObject()).isEqualTo("InstallProfile");
-            String profile = new String(((NSData) installCommand.objectForKey("Payload")).bytes(),
+            assertThat(installCommand.objectForKey(KEY_REQUEST_TYPE).toJavaObject())
+                    .isEqualTo(REQUEST_TYPE_INSTALL_PROFILE);
+            String profile = new String(((NSData) installCommand.objectForKey(KEY_PAYLOAD)).bytes(),
                     StandardCharsets.UTF_8);
             assertThat(profile).contains(TOKEN, ISSUER, TEAM_ID);
         }
