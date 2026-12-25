@@ -13,26 +13,27 @@ import {
   type OutreachRequest,
 } from "../schemas";
 
-/** The most leads one search of the lead picker shows. */
-export const LEAD_PICKER_SIZE = 20;
+/** The most relations one search of the relation picker shows. */
+export const RELATION_PICKER_SIZE = 20;
 
 /**
- * The relation query of the lead picker's search: the first leads whose
- * name matches, as only a lead is reached out to. Lost and parked leads are
- * left out, since nobody works them any more.
+ * The relation query of the relation picker's search: the first relations of
+ * the chosen type whose name matches. Lost and parked leads are left out,
+ * since nobody works them any more; a customer or a supplier has no such
+ * stage, so nothing is hidden for those.
  */
-export function leadPickerQuery(search: string): RelationQueryRequest {
+export function relationPickerQuery(type: RelationType, search: string): RelationQueryRequest {
   const trimmed = search.trim().slice(0, RELATION_LIMITS.searchMax);
   return {
-    type: [RelationType.LEAD],
-    hideInactiveLeads: true,
+    type: [type],
+    ...(type === RelationType.LEAD ? { hideInactiveLeads: true } : {}),
     ...(trimmed ? { search: trimmed } : {}),
     page: 1,
-    amount: LEAD_PICKER_SIZE,
+    amount: RELATION_PICKER_SIZE,
   };
 }
 
-/** Every step of reaching out to a lead, in order; a WHATSAPP or CALL skips the mail steps. */
+/** Every step of reaching out to a relation, in order; a WHATSAPP or CALL skips the mail steps. */
 export const REACH_OUT_STEPS = [
   "channel",
   "contact",

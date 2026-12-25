@@ -4,24 +4,41 @@ package com.korur.oba.apps.chat.service.impl;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
+import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
+import com.korur.oba.apps.chat.mapper.ChatSpaceMapper;
+import com.korur.oba.apps.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.chat.repository.ChatSpaceMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatSpaceOrganizationGroupRepository;
+import com.korur.oba.apps.chat.repository.ChatSpaceRepository;
+import com.korur.oba.apps.chat.validator.ChatSpaceValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class ChatSpaceQueryServiceImplUnitTest {
@@ -31,14 +48,30 @@ class ChatSpaceQueryServiceImplUnitTest {
     @Mock
     private ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     @Mock
+    private ChatSpaceRepository chatSpaceRepository;
+    @Mock
+    private ChatSpaceMapper chatSpaceMapper;
+    @Mock
+    private ChatSpaceValidator chatSpaceValidator;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
     private LoggingService loggingService;
 
-    @InjectMocks
     private ChatSpaceQueryServiceImpl service;
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID spaceId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        // The real access rule over the mocks, so each test proves the rule the service decides with.
+        service = new ChatSpaceQueryServiceImpl(chatSpaceRepository, chatSpaceMemberRepository,
+                chatSpaceOrganizationGroupRepository, chatSpaceMapper, chatSpaceValidator,
+                new ChatSpaceAccessHelper(organizationMemberQueryService, chatSpaceMemberRepository, loggingService),
+                loggingService);
+    }
 
     @Nested
     @DisplayName("isMember: checking whether a user reads a space")
@@ -78,8 +111,7 @@ class ChatSpaceQueryServiceImplUnitTest {
         @Test
         @DisplayName("The spaces keep the organization's order")
         void readSpaces_keepTheirOrder() {
-            // Arrange
-            // The user reads two spaces, which the organization orders first and second.
+            // Arrange: the user reads two spaces, which the organization orders first and second.
             UUID second = UUID.randomUUID();
             when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, userId))
                     .thenReturn(List.of(spaceId, second));
@@ -129,5 +161,153 @@ class ChatSpaceQueryServiceImplUnitTest {
             // Assert: that one space comes back.
             assertThat(spacesOfTheGroup).containsExactly(spaceId);
         }
+    }
+
+    @Nested
+    @DisplayName("listSpaces: listing the spaces a user sees in the rail")
+    class ListSpaces {
+
+        private final User user = ChatMocks.user("Ada", "Lovelace");
+        private final ChatSpace readSpace = space();
+        private final ChatSpace otherSpace = space();
+        private final ChatSpaceResponse response = ChatSpaceResponse.builder().name("Board").build();
+
+        @Test
+        @DisplayName("A member sees only the spaces they read, in the organization's order")
+        void member_seesTheSpacesTheyRead() {
+            // Arrange: a plain member who reads one of the two spaces of the organization.
+            givenOwnersAndAdmins(Set.of());
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, user.getId()))
+                    .thenReturn(List.of(readSpace.getId()));
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
+                    .thenReturn(List.of(otherSpace, readSpace));
+            when(chatSpaceMapper.toListResponses(user.getId(), false, List.of(readSpace)))
+                    .thenReturn(List.of(response));
+
+            // Act: the member lists the spaces.
+            List<ChatSpaceResponse> spaces = service.listSpaces(user, organizationId);
+
+            // Assert: only the space the member reads is listed.
+            assertThat(spaces).containsExactly(response);
+        }
+
+        @Test
+        @DisplayName("An owner or admin sees every space of the organization")
+        void admin_seesEverySpace() {
+            // Arrange: an admin who reads neither of the two spaces of the organization.
+            givenOwnersAndAdmins(Set.of(user.getId()));
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, user.getId())).thenReturn(List.of());
+            when(chatSpaceRepository.findByOrganizationIdOrderByPositionAscIdAsc(organizationId))
+                    .thenReturn(List.of(otherSpace, readSpace));
+            when(chatSpaceMapper.toListResponses(user.getId(), true, List.of(otherSpace, readSpace)))
+                    .thenReturn(List.of(response, response));
+
+            // Act: the admin lists the spaces.
+            List<ChatSpaceResponse> spaces = service.listSpaces(user, organizationId);
+
+            // Assert: both spaces are listed, in the organization's order.
+            assertThat(spaces).hasSize(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("getEntityById: loading a live space of the organization")
+    class GetEntityById {
+
+        @Test
+        @DisplayName("A live space of the organization is returned")
+        void liveSpace_isReturned() {
+            // Arrange: the space is a live space of the organization.
+            ChatSpace space = space();
+            when(chatSpaceRepository.findByIdAndOrganizationId(space.getId(), organizationId))
+                    .thenReturn(Optional.of(space));
+
+            // Act: chat loads the space.
+            ChatSpace found = service.getEntityById(organizationId, space.getId());
+
+            // Assert: that space comes back.
+            assertThat(found).isSameAs(space);
+        }
+
+        @Test
+        @DisplayName("A missing, deleted or foreign space is not found")
+        void missingSpace_isNotFound() {
+            // Arrange: no live space of the organization has that ID.
+            when(chatSpaceRepository.findByIdAndOrganizationId(spaceId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert: loading the space fails as not found.
+            assertThatThrownBy(() -> service.getEntityById(organizationId, spaceId))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("verifySpaceAccess: loading a space the user sees")
+    class VerifySpaceAccess {
+
+        @Test
+        @DisplayName("A reader of the space gets it")
+        void reader_getsTheSpace() {
+            // Arrange: a plain member who reads the live space.
+            ChatSpace space = space();
+            when(chatSpaceRepository.findByIdAndOrganizationId(space.getId(), organizationId))
+                    .thenReturn(Optional.of(space));
+            givenOwnersAndAdmins(Set.of());
+            when(chatSpaceMemberRepository.existsReader(space.getId(), userId)).thenReturn(true);
+
+            // Act: chat checks the member's access to the space.
+            ChatSpace found = service.verifySpaceAccess(organizationId, userId, space.getId());
+
+            // Assert: the space comes back and the check is told the member sees it.
+            assertThat(found).isSameAs(space);
+            verify(chatSpaceValidator).ensureSpaceSeen(space.getId(), userId, true);
+        }
+
+        @Test
+        @DisplayName("An owner or admin who does not read the space gets it")
+        void adminOutsideTheSpace_getsTheSpace() {
+            // Arrange: an admin who does not read the live space.
+            ChatSpace space = space();
+            when(chatSpaceRepository.findByIdAndOrganizationId(space.getId(), organizationId))
+                    .thenReturn(Optional.of(space));
+            givenOwnersAndAdmins(Set.of(userId));
+
+            // Act: chat checks the admin's access to the space.
+            ChatSpace found = service.verifySpaceAccess(organizationId, userId, space.getId());
+
+            // Assert: the space comes back, the check is told the admin sees it, and reading is not asked.
+            assertThat(found).isSameAs(space);
+            verify(chatSpaceValidator).ensureSpaceSeen(space.getId(), userId, true);
+            verify(chatSpaceMemberRepository, never()).existsReader(space.getId(), userId);
+        }
+
+        @Test
+        @DisplayName("A member who does not read the space is refused as if it did not exist")
+        void nonReader_isNotFound() {
+            // Arrange: a plain member who does not read the live space.
+            ChatSpace space = space();
+            when(chatSpaceRepository.findByIdAndOrganizationId(space.getId(), organizationId))
+                    .thenReturn(Optional.of(space));
+            givenOwnersAndAdmins(Set.of());
+            when(chatSpaceMemberRepository.existsReader(space.getId(), userId)).thenReturn(false);
+            doThrow(new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_SPACE_FOUND))
+                    .when(chatSpaceValidator).ensureSpaceSeen(space.getId(), userId, false);
+
+            // Act and Assert: the access check fails as not found.
+            assertThatThrownBy(() -> service.verifySpaceAccess(organizationId, userId, space.getId()))
+                    .isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    private void givenOwnersAndAdmins(Set<UUID> ownersAndAdmins) {
+        when(organizationMemberQueryService.findActiveUserIdsByRoles(organizationId,
+                Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN))).thenReturn(ownersAndAdmins);
+    }
+
+    private ChatSpace space() {
+        ChatSpace space = ChatSpace.builder().name("Board").organizationId(organizationId).build();
+        space.setId(UUID.randomUUID());
+        return space;
     }
 }

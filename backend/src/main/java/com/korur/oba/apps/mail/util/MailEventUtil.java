@@ -1,0 +1,84 @@
+package com.korur.oba.apps.mail.util;
+
+// 3. Java SDK
+import java.util.Map;
+import java.util.Optional;
+
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
+
+/**
+ * Tells what an event of a calendar means for the user.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailEventUtil {
+
+    private MailEventUtil() {
+        throw new UnsupportedOperationException("Utility class should not be instantiated");
+    }
+
+    /**
+     * Finds the user among those who were invited to an event, which its organizer was not.
+     *
+     * @param event   the event
+     * @param address the user's own address
+     * @return the event's own id of them and what it says about them, or empty when they were not invited
+     */
+    public static Optional<Map.Entry<String, StalwartParticipant>> findParticipant(StalwartCalendarEvent event,
+                                                                                   String address) {
+        // Everybody the event names, its organizer included
+        for (Map.Entry<String, StalwartParticipant> participant : event.participants().entrySet()) {
+            boolean isOrganizer = Boolean.TRUE.equals(participant.getValue().roles()
+                    .get(MailboxConstant.EVENT_ORGANIZER));
+            // Capitals make no difference in an address
+            if (!isOrganizer && participant.getValue().address().equalsIgnoreCase(address)) {
+                return Optional.of(participant);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Tells whether an event read from a mail asks the user to come.
+     *
+     * @param event   the event
+     * @param address the user's own address
+     * @return whether they can answer it
+     */
+    public static boolean isInvitationTo(StalwartCalendarEvent event, String address) {
+        // The answer of a participant to the organizer comes as a calendar file too
+        boolean isRequest = MailboxConstant.EVENT_REQUEST.equalsIgnoreCase(event.method());
+        // Every calendar finds the event by this id, so without it there is nothing to answer
+        boolean isKnown = event.uid() != null && !event.uid().isBlank();
+        return isRequest && isKnown && isHeld(event) && findParticipant(event, address).isPresent();
+    }
+
+    /**
+     * Tells whether an event of the user's calendar takes their time.
+     *
+     * @param event   the event
+     * @param address the user's own address
+     * @return whether it does
+     */
+    public static boolean isBusy(StalwartCalendarEvent event, String address) {
+        Optional<Map.Entry<String, StalwartParticipant>> user = findParticipant(event, address);
+        // The user said that they do not come
+        if (user.isPresent()
+                && MailboxConstant.EVENT_DECLINED.equals(user.get().getValue().participationStatus())) {
+            return false;
+        }
+        return isHeld(event) && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
+    }
+
+    private static boolean isHeld(StalwartCalendarEvent event) {
+        // An event without a time is only a note, and one that was called off stays in the calendar
+        return event.utcStart() != null && event.utcEnd() != null
+                && !MailboxConstant.EVENT_CANCELLED.equals(event.status());
+    }
+}

@@ -14,4 +14,12 @@ import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
  * @param event  the event it invites to; its title and people never go into a log
  */
 public record MailInvitation(String blobId, StalwartCalendarEvent event) {
+
+    /**
+     * Names the invitation by its file, so what the event is about cannot reach a log.
+     */
+    @Override
+    public String toString() {
+        return blobId;
+    }
 }

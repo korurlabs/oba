@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 // 3. Java SDK
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Someone who takes part in an event.
@@ -28,6 +29,7 @@ public record StalwartParticipant(String name, String calendarAddress, String pa
     private static final String BY_MAIL = "imip";
 
     public StalwartParticipant {
+        // The server leaves out what is empty
         if (sendTo == null) {
             sendTo = Map.of();
         }
@@ -42,10 +44,14 @@ public record StalwartParticipant(String name, String calendarAddress, String pa
      * @return the address without the scheme before it; empty when none is known
      */
     public String address() {
-        String address = calendarAddress;
-        if (address == null) {
-            address = sendTo.getOrDefault(BY_MAIL, "");
-        }
+        // The newer field wins; older programs only fill the other one
+        String address = Objects.requireNonNullElse(calendarAddress, sendTo.getOrDefault(BY_MAIL, ""));
+        // Oba compares plain addresses
+        return removeScheme(address);
+    }
+
+    private String removeScheme(String address) {
+        // Some programs write it in capitals
         if (address.toLowerCase(Locale.ROOT).startsWith(MAIL_SCHEME)) {
             return address.substring(MAIL_SCHEME.length());
         }

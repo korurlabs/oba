@@ -7,6 +7,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import lombok.Getter;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,11 +17,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailAccountConstant;
 import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 
 /**
  * The mail domains of the organizations that use Mail, bound from oba.mail.accounts. Empty by default: nobody then
- * has a mailbox.
+ * has a mailbox. The setting is checked here, because it is read before there is a validator.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -29,8 +32,6 @@ import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 @Getter
 @ConfigurationProperties(prefix = "oba.mail.accounts")
 public class MailAccountProperties {
-
-    private static final String SEPARATOR = ":";
 
     // The domains of each organization.
     private Map<UUID, MailAccountDomain> domains = new LinkedHashMap<>();
@@ -42,17 +43,13 @@ public class MailAccountProperties {
      *                mailboxes are at another one than their addresses in Oba; with colons between them
      */
     public void setDomains(List<String> entries) {
-        Map<UUID, MailAccountDomain> read = new LinkedHashMap<>();
-        for (String entry : entries) {
-            String[] parts = entry.trim().toLowerCase(Locale.ROOT).split(SEPARATOR, -1);
-            if (parts.length < 2 || parts.length > 3 || parts[1].isBlank() || parts[parts.length - 1].isBlank()) {
-                throw new IllegalArgumentException("oba.mail.accounts.domains takes organizationId:domain, or "
-                        + "organizationId:emailDomain:mailDomain, not " + entry);
-            }
-            MailAccountDomain domain = new MailAccountDomain(parts[1], parts[parts.length - 1]);
-            ensureOneSource(read, domain);
-            read.put(UUID.fromString(parts[0]), domain);
-        }
+        // Take every entry apart; one that is not complete is refused
+        List<String[]> parts = splitEntries(entries);
+        // Put the domains with their organization, which can be named once only
+        Map<UUID, MailAccountDomain> read = readDomains(parts);
+        // Nobody may get the mailbox of somebody else with the same name before the @
+        ensureOneSource(read);
+        // Only now do the domains count
         domains = read;
     }
 
@@ -66,12 +63,50 @@ public class MailAccountProperties {
         return Optional.ofNullable(domains.get(organizationId));
     }
 
-    // Two people with the same name before the @ would otherwise share one mailbox.
-    private void ensureOneSource(Map<UUID, MailAccountDomain> read, MailAccountDomain domain) {
-        for (MailAccountDomain other : read.values()) {
-            if (other.mailDomain().equals(domain.mailDomain()) && !other.equals(domain)) {
-                throw new IllegalArgumentException("oba.mail.accounts.domains gives the mailboxes of "
-                        + domain.mailDomain() + " to two email domains");
+    private List<String[]> splitEntries(List<String> entries) {
+        List<String[]> parts = new ArrayList<>();
+        // Case makes no difference in an id or a domain
+        for (String entry : entries) {
+            String[] entryParts = entry.toLowerCase(Locale.ROOT).split(MailAccountConstant.SEPARATOR, -1);
+            // A space after a colon is easily typed and means nothing
+            for (int index = 0; index < entryParts.length; index++) {
+                entryParts[index] = entryParts[index].trim();
+            }
+            boolean isComplete = entryParts.length == 2 || entryParts.length == 3;
+            // A missing or wrong domain would leave the organization without mail and nobody would know why
+            if (!isComplete || !MailAccountConstant.DOMAIN.matcher(entryParts[1]).matches()
+                    || !MailAccountConstant.DOMAIN.matcher(entryParts[entryParts.length - 1]).matches()) {
+                throw new IllegalArgumentException(MailAccountConstant.ENTRY_INVALID.formatted(entry));
+            }
+            parts.add(entryParts);
+        }
+        return parts;
+    }
+
+    private Map<UUID, MailAccountDomain> readDomains(List<String[]> parts) {
+        Map<UUID, MailAccountDomain> read = new LinkedHashMap<>();
+        // The last part is the domain of the mailboxes, which is that of the addresses when there is no third
+        for (String[] entryParts : parts) {
+            UUID organizationId = UUID.fromString(entryParts[0]);
+            // A second entry would replace the first, and its members would lose their mailboxes
+            if (read.containsKey(organizationId)) {
+                throw new IllegalArgumentException(
+                        MailAccountConstant.ORGANIZATION_REPEATED.formatted(organizationId));
+            }
+            read.put(organizationId, new MailAccountDomain(entryParts[1], entryParts[entryParts.length - 1]));
+        }
+        return read;
+    }
+
+    private void ensureOneSource(Map<UUID, MailAccountDomain> read) {
+        Map<String, String> emailDomains = new HashMap<>();
+        // Two organizations may share their mailboxes when their addresses are the same too
+        for (MailAccountDomain domain : read.values()) {
+            String other = emailDomains.put(domain.mailDomain(), domain.emailDomain());
+            // From two email domains, two people with the same name before the @ would share one mailbox
+            if (other != null && !other.equals(domain.emailDomain())) {
+                throw new IllegalArgumentException(
+                        MailAccountConstant.MAIL_DOMAIN_SHARED.formatted(domain.mailDomain()));
             }
         }
     }
