@@ -161,8 +161,8 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_ORGANIZATION_GROUP_REMOVED = "Chat space organization group unassigned: space {}, group {}, readers lost: {}";
     public static final String CHAT_SPACE_READER_CHANGES_SELECTING = "Chat space reader changes selecting: readers {}, other readers {}";
     public static final String CHAT_SPACE_READER_CHANGES_SELECTED = "Chat space reader changes selected: {}";
-    public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: organization {}, purpose {}, space {}";
-    public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: organization {}, purpose {}, space {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTING = "Chat channel space requested: purpose {}, space {}";
+    public static final String CHAT_CHANNEL_SPACE_SELECTED = "Chat channel space selected: purpose {}, space {}";
     public static final String CHAT_SPACES_ORDERING = "Chat spaces order requested: spaces: {}";
     public static final String CHAT_SPACES_ORDERED = "Chat spaces ordered: spaces: {}";
     public static final String CHAT_SPACE_LAYOUT_UPDATING = "Chat space layout requested: space {}, ungrouped channels: {}, groups: {}";
