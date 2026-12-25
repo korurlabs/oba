@@ -50,7 +50,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/mail")
-@Tag(name = "Mail | Mail Writing", description = "APIs that save, send and answer mail")
+@Tag(name = "Mail | Mailbox Management", description = "APIs that save, send and answer mail")
 public class MailboxWriteController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxWriteController.class);
