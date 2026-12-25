@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`, LiveKit, the media server of the voice and video calls, and Euro Office, the document editor. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, and Euro Office one Deployment with one Service and a volume.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, and Euro Office, the document editor. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, and Euro Office one Deployment with one Service and a volume.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
@@ -18,11 +18,11 @@ Every object is named `<fullname>-<component>`, and each Service `<fullname>-<co
 
 ## Values
 
-Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`:
+Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Render the component. |
+| `enabled` | `true`, for `mail` `false` | Render the component. `mail` still shows sample messages instead of a mailbox, so it is off. |
 | `replicas` | `1` | Pod count. |
 | `image.repository` | `ghcr.io/korurlabs/oba-<component>` | Image. |
 | `image.tag` | the chart's `appVersion` | Image tag. |
@@ -203,7 +203,7 @@ The first release with LiveKit and Euro Office starts both in existing installs 
 - LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
 - Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
 
-From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `livekit` and `euroOffice`.
+From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `mail`, `livekit` and `euroOffice`.
 
 Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
 
