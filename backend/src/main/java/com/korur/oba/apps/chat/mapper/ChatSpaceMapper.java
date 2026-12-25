@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
@@ -53,6 +54,42 @@ public class ChatSpaceMapper {
     private final ChatSpaceGroupRepository chatSpaceGroupRepository;
     private final ChatSpaceOrganizationGroupRepository chatSpaceOrganizationGroupRepository;
     private final LoggingService loggingService;
+
+    /**
+     * Maps a create request to a new space of an organization. The service
+     * sets its position and its creator.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-25
+     * @param organizationId the organization of the space
+     * @param request        the create request
+     * @return the new space
+     */
+    public ChatSpace toEntity(UUID organizationId, ChatSpaceCreateRequest request) {
+        return ChatSpace.builder()
+                // Names are stored trimmed, so names that differ only in surrounding spaces read the same.
+                .name(request.name().trim())
+                .organizationId(organizationId)
+                .build();
+    }
+
+    /**
+     * Maps one space for a reader, as a write answers it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param readerId     the reader
+     * @param ownerOrAdmin true when the reader owns or administers the organization
+     * @param space        the space
+     * @return the response
+     */
+    public ChatSpaceResponse toResponse(UUID readerId, boolean ownerOrAdmin, ChatSpace space) {
+        return toListResponses(readerId, ownerOrAdmin, List.of(space)).getFirst();
+    }
 
     /**
      * Maps the spaces of one organization for a reader, in the given order.
