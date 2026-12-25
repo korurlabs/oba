@@ -322,8 +322,8 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void applyOrganizationGroupMembersChange(OrganizationGroupMembersChangedEvent event) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
-                ChatServiceLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLYING, event.organizationId(),
-                event.groupId(), event.addedUserIds().size(), event.removedUserIds().size());
+                ChatServiceLogConstant.CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLYING, event.groupId(),
+                event.addedUserIds().size(), event.removedUserIds().size());
 
         // The live spaces the group is assigned to, also once it is deleted.
         List<UUID> spaceIds = chatSpaceQueryService.findSpaceIdsByOrganizationGroup(event.organizationId(),

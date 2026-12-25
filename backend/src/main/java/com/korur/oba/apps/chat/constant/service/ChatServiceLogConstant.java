@@ -157,7 +157,7 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_SPACE_ACCESS_VERIFIED = "Chat space access granted: organization {}, user {}, space {}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUPS_ADDING = "Chat space organization groups assign requested: space {}, groups: {}";
     public static final String CHAT_SPACE_ORGANIZATION_GROUPS_ADDED = "Chat space organization groups assigned: space {}, assigned: {}, readers gained: {}";
-    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLYING = "Chat spaces of organization group updating for changed members: organization {}, group {}, joined: {}, left: {}";
+    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLYING = "Chat spaces of organization group updating for changed members: group {}, joined: {}, left: {}";
     public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_APPLIED = "Chat spaces of organization group updated for changed members: group {}, spaces: {}, spaces told: {}";
     public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGES_PUBLISHING = "Chat space group member changes publishing: group {}, spaces {}";
     public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGES_PUBLISHED = "Chat space group member changes published: group {}, spaces told {}";

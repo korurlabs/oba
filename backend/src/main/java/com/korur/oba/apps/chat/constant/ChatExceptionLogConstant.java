@@ -343,6 +343,11 @@ public final class ChatExceptionLogConstant {
 
     /**
      * Log message for when Chat could not apply a committed change of an organization group's members.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
      */
     public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_FAILED =
             "Applying the member change of organization group {} to chat spaces failed: added={}, removed={}";

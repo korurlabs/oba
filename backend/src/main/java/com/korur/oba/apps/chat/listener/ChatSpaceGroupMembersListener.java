@@ -8,6 +8,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
+// 3. Java SDK
+
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.chat.constant.listener.ChatListenerLogConstant;

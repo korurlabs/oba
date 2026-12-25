@@ -69,6 +69,11 @@ import com.korur.oba.shrine.organization.validator.OrganizationValidator;
  * {@link AppAccessRevocationService}. Every write that changes the member rows publishes
  * {@link OrganizationGroupMembersChangedEvent} with the users who joined or left, for other apps that a group
  * reaches to apply after the commit.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-18
+ * @updated 2026-12-24
  */
 @Service
 @RequiredArgsConstructor
