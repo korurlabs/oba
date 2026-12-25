@@ -25,8 +25,8 @@ export function isDriveClosed(organizationId: string | null, me: UserMe | undefi
  * Renders the page only when Drive can serve it. Every document, folder and
  * template belongs to an organization, and the API refuses every Drive call
  * without one or in an organization that does not grant Drive, so the gate
- * says why instead of a page of error states. It sits inside the content
- * area, so the top bar stays and the user can switch organization.
+ * says why instead of a page of error states. It sits below the top bar, so
+ * the user can switch organization.
  */
 export function AppAccessGate({ children }: { children: React.ReactNode }) {
   const t = useTranslations("organizationGate");
@@ -72,7 +72,7 @@ function GateScreen({
   action: string;
 }) {
   return (
-    <div className="flex min-h-full items-center justify-center p-4 py-16">
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 py-16">
       <div className="w-full max-w-md space-y-6 text-center">
         <div className="flex justify-center">
           <div className="bg-primary/10 rounded-full p-4">{icon}</div>
