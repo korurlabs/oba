@@ -21,11 +21,10 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, GripVertical, Hash, Pencil, Volume2 } from "lucide-react";
+import { ChevronDown, GripVertical, Hash, Pencil, Plus, Volume2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Badge } from "@oba/ui/sky/badge";
 import { HoverPrefetchLink } from "@/components/layout/hover-prefetch-link";
-import { VoiceParticipantList } from "@/features/voice/components/voice-participant-list";
+import { VoiceLiveMark, VoiceParticipantList } from "@/features/voice/components/voice-participant-list";
 import { useVoiceSession } from "@/features/voice/components/voice-session-provider";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useUpdateChatSpaceLayout } from "../hooks/use-chat-space-mutations";
@@ -48,6 +47,15 @@ import {
   type ChatSpaceGroup,
   type ChatSpaceResponse,
 } from "../schemas";
+import { ChatCornerBrackets } from "./chat-corner-brackets";
+import { ChatCountBadge } from "./chat-count-badge";
+
+/** A small button of a group's heading, with a pointer target larger than its icon. */
+const HEADING_TOOL =
+  "text-chat-label hover:text-chat-foreground relative shrink-0 cursor-pointer place-items-center before:absolute before:-inset-1.5";
+/** Shown while the heading or the row is under the pointer or holds the focus, and always on a touch screen. */
+const HEADING_ON_DEMAND =
+  "hidden group-hover/heading:grid group-focus-within/heading:grid pointer-coarse:grid";
 
 /** A click on a handle opens nothing; a drag starts after this many pixels. */
 const DRAG_ACTIVATION_DISTANCE_PX = 6;
@@ -56,9 +64,9 @@ const DRAG_ACTIVATION_DISTANCE_PX = 6;
  * A space's channels in the shared order the admins set: the ungrouped ones
  * on top, then each space group, which the reader opens and closes (the
  * choice follows them to every device). A closed group still shows its open
- * channel. A voice channel lists who is in its call under it and joins the
- * call on a click. OWNER and ADMIN rename or delete a group from its heading,
- * and drag channels and groups by their handles (or move them with the
+ * channel. A voice channel is marked live and lists who is in its call under
+ * it, and joins the call on a click. OWNER and ADMIN create a channel in a
+ * group, rename or delete the group from its heading, and drag channels and groups by their handles (or move them with the
  * keyboard) to change the layout for everyone; the move shows at once and
  * the whole layout is saved in one call.
  */
@@ -67,19 +75,21 @@ export function ChatSpaceGroups({
   channels: savedChannels,
   onNavigate,
   onEditGroup,
+  onCreateChannel,
 }: {
   space: ChatSpaceResponse;
   channels: readonly ChatChannelResponse[];
   onNavigate: () => void;
   /** OWNER and ADMIN only: renames or deletes a group. Given, the layout can be dragged too. */
   onEditGroup?: (group: ChatSpaceGroup) => void;
+  /** OWNER and ADMIN only: creates a channel in a group. */
+  onCreateChannel?: (group: ChatSpaceGroup) => void;
 }) {
   const t = useTranslations("chat.spaces");
   const { collapsed, toggle } = useChatCollapsedSpaceGroups();
   const { data: unread } = useChatUnread();
   const unreadById = chatChannelUnreadById(unread);
   const activeId = useChatOpenChannelId();
-  const { channel: voiceChannel } = useVoiceSession();
   const saveLayout = useUpdateChatSpaceLayout();
   const editable = !!onEditGroup;
   // The next move starts from the saved layout with its new versions, so it waits for the save.
@@ -99,7 +109,7 @@ export function ChatSpaceGroups({
   );
 
   if (sections.every((section) => section.channels.length === 0 && !section.group)) {
-    return <p className="text-muted-foreground px-2 py-2 text-xs">{t("empty")}</p>;
+    return <p className="text-chat-muted px-2 py-2 text-xs">{t("empty")}</p>;
   }
 
   // Null when the drop changes nothing, which a screen reader then hears too.
@@ -133,7 +143,7 @@ export function ChatSpaceGroups({
     onDragCancel: ({ active }) => t("layout.cancelled", { name: nameOf(active.id) }),
   };
 
-  const rows = (list: ChatChannelResponse[]) => (
+  const rows = (list: ChatChannelResponse[], showPeople = true) => (
     <SortableContext
       items={list.map((channel) => channel.id)}
       strategy={verticalListSortingStrategy}
@@ -142,10 +152,11 @@ export function ChatSpaceGroups({
         <ChannelRow
           key={channel.id}
           channel={channel}
-          active={channel.id === activeId || channel.id === voiceChannel?.id}
+          active={channel.id === activeId}
           unread={unreadById.get(channel.id)}
           editable={editable}
           canDrag={canDrag}
+          showPeople={showPeople}
           onNavigate={onNavigate}
         />
       ))}
@@ -168,7 +179,7 @@ export function ChatSpaceGroups({
       <div
         aria-label={t("channelsLabel", { name: space.name })}
         role="group"
-        className="flex flex-col gap-3 py-2"
+        className="flex flex-col"
       >
         {(top.length > 0 || editable) && <TopList editable={editable} canDrag={canDrag}>{rows(top)}</TopList>}
         <SortableContext
@@ -177,6 +188,9 @@ export function ChatSpaceGroups({
         >
           {groups.map(({ group, list }) => {
             const open = !collapsed.has(group.id);
+            const unreadInside = list.some(
+              (channel) => channel.id !== activeId && (unreadById.get(channel.id)?.unread ?? 0) > 0
+            );
             const shown = open ? list : list.filter((channel) => channel.id === activeId);
             return (
               <GroupSection
@@ -190,27 +204,47 @@ export function ChatSpaceGroups({
                       type="button"
                       aria-expanded={open}
                       onClick={() => void toggle(group.id)}
-                      className="text-muted-foreground hover:text-foreground flex min-w-0 flex-1 items-center gap-1 px-1 py-0.5 text-[11px] font-semibold tracking-wide uppercase"
+                      className={cn(
+                        "hover:text-chat-foreground flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 p-0.5 font-mono text-[9.5px] leading-3 tracking-[0.16em] uppercase",
+                        !open && unreadInside ? "text-chat-strong" : "text-chat-label"
+                      )}
                     >
-                      <ChevronRight
-                        className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")}
+                      <ChevronDown
+                        strokeWidth={2.5}
+                        className={cn(
+                          "size-[11px] shrink-0 transition-transform duration-150",
+                          !open && "-rotate-90"
+                        )}
                       />
                       <span className="truncate">{group.name}</span>
+                      <span aria-hidden className="bg-chat-border h-px min-w-2 flex-1" />
                     </button>
                     {onEditGroup && (
                       <button
                         type="button"
                         aria-label={t("changeGroup", { name: group.name })}
+                        title={t("changeGroup", { name: group.name })}
                         onClick={() => onEditGroup(group)}
-                        className="text-muted-foreground hover:text-foreground flex size-5 shrink-0 items-center justify-center opacity-0 group-hover/heading:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                        className={cn(HEADING_TOOL, HEADING_ON_DEMAND)}
                       >
-                        <Pencil className="size-3" />
+                        <Pencil className="size-[11px]" />
+                      </button>
+                    )}
+                    {onCreateChannel && (
+                      <button
+                        type="button"
+                        aria-label={t("newChannelIn", { name: group.name })}
+                        title={t("newChannelIn", { name: group.name })}
+                        onClick={() => onCreateChannel(group)}
+                        className={cn(HEADING_TOOL, "grid")}
+                      >
+                        <Plus className="size-[13px]" />
                       </button>
                     )}
                   </>
                 }
               >
-                <ul className="mt-0.5 flex flex-col gap-px">{rows(shown)}</ul>
+                <ul className="flex flex-col">{rows(shown, open)}</ul>
               </GroupSection>
             );
           })}
@@ -235,9 +269,10 @@ function TopList({
     <ul
       ref={setNodeRef}
       className={cn(
-        "flex flex-col gap-px",
-        editable && "min-h-2 rounded-md",
-        isOver && "bg-sidebar-accent/50"
+        "flex flex-col",
+        // The empty list on top stays a target to drop a channel on, without pushing the groups down.
+        editable && "min-h-2 rounded-[2px] empty:-mb-2",
+        isOver && "bg-chat-active"
       )}
     >
       {children}
@@ -279,16 +314,17 @@ function GroupSection({
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "rounded-md",
+        "rounded-[2px]",
         isDragging && "relative z-10 opacity-70",
-        isOver && "bg-sidebar-accent/50"
+        isOver && "bg-chat-active"
       )}
     >
-      <div className="group/heading flex items-center">
+      <div className="group/heading flex items-center gap-1.5 px-0.5 pt-3.5 pb-[5px]">
         {editable && (
           <DragHandle
             ref={setActivatorNodeRef}
             label={t("layout.move", { name: group.name })}
+            className={cn(HEADING_ON_DEMAND, "-mr-1.5")}
             {...attributes}
             {...listeners}
           />
@@ -309,7 +345,7 @@ const DragHandle = forwardRef<HTMLButtonElement, ComponentProps<"button"> & { la
         aria-label={label}
         title={label}
         className={cn(
-          "text-muted-foreground hover:text-foreground flex size-5 shrink-0 cursor-grab touch-none items-center justify-center opacity-0 group-hover/heading:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 aria-disabled:cursor-default",
+          "text-chat-label hover:text-chat-foreground shrink-0 cursor-grab touch-none place-items-center aria-disabled:cursor-default",
           className
         )}
         {...props}
@@ -326,6 +362,7 @@ function ChannelRow({
   unread,
   editable,
   canDrag,
+  showPeople,
   onNavigate,
 }: {
   channel: ChatChannelResponse;
@@ -335,6 +372,8 @@ function ChannelRow({
   editable: boolean;
   /** False while a move is being saved; the handle stays in place. */
   canDrag: boolean;
+  /** Whether a voice channel lists the people in its call; a closed group shows the channel alone. */
+  showPeople: boolean;
   onNavigate: () => void;
 }) {
   const t = useTranslations("chat.channels");
@@ -358,65 +397,63 @@ function ChannelRow({
   const count = unread?.unread ?? 0;
   const mentions = unread?.mentionCount ?? 0;
   const shown = count >= CHAT_UNREAD_CAP ? `${CHAT_UNREAD_CAP - 1}+` : String(count);
+  // The open channel is being read, so it is marked as open and not as unread.
+  const marked = count > 0 && !active;
   let countLabel: string | undefined;
   if (mentions > 0) countLabel = t("unreadMentions", { count: shown, mentions });
   else if (count > 0) countLabel = t("unread", { count: shown });
-
-  const rowClass = cn(
-    "flex h-8 items-center gap-2 rounded-md px-2 text-sm",
-    active ? "bg-sidebar-accent text-foreground font-medium" : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground",
-    count > 0 && !active && "text-foreground font-semibold",
-  );
-  const content = (
-    <>
-      <Icon className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">
-        {channel.name}
-        {countLabel && <span className="sr-only">, {countLabel}</span>}
-      </span>
-      {count > 0 && (
-        <Badge
-          aria-hidden
-          variant={mentions > 0 ? "destructive" : "secondary"}
-          className="h-4 min-w-4 shrink-0 justify-center px-1 py-0 font-mono text-[10px] tabular-nums"
-        >
-          {shown}
-        </Badge>
-      )}
-    </>
-  );
 
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn("group/row relative", isDragging && "z-10 opacity-70")}
+      className={cn("relative", isDragging && "z-10 opacity-70")}
     >
-      <div className="flex items-center">
-        {editable && (
-          <DragHandle
-            ref={setActivatorNodeRef}
-            label={tSpaces("layout.move", { name: channel.name })}
-            {...attributes}
-            {...listeners}
-          />
+      <div className="group/row relative">
+        {marked && (
+          <span aria-hidden className="bg-chat-strong absolute top-3 -left-2 h-2 w-[3px] rounded-r-[2px]" />
         )}
         <HoverPrefetchLink
           href={chatChannelPath(channel)}
           aria-current={active ? "page" : undefined}
           title={voice ? t("joinVoice", { name: channel.name }) : undefined}
-          className={cn(rowClass, "min-w-0 flex-1")}
+          className={cn(
+            "relative flex h-8 items-center gap-2 rounded-[2px] px-2 text-[13.5px]",
+            active || marked
+              ? "text-chat-strong font-semibold"
+              : "text-chat-muted hover:text-chat-foreground",
+            active ? "bg-chat-active" : "hover:bg-chat-hover",
+            // Room for the handle, so it never covers a count.
+            editable && "group-focus-within/row:pr-7 group-hover/row:pr-7 pointer-coarse:pr-7"
+          )}
           onClick={() => {
             if (voice) join(channel);
             onNavigate();
           }}
         >
-          {content}
+          {active && <ChatCornerBrackets />}
+          <Icon
+            strokeWidth={1.7}
+            className={cn("size-[15px] shrink-0", active ? "text-chat-blue" : "text-chat-label")}
+          />
+          <span title={channel.name} className="min-w-0 flex-1 truncate">
+            {channel.name}
+            {countLabel && <span className="sr-only">, {countLabel}</span>}
+          </span>
+          {voice && <VoiceLiveMark channelId={channel.id} />}
+          {marked && mentions > 0 && <ChatCountBadge count={mentions} />}
         </HoverPrefetchLink>
+        {editable && (
+          <DragHandle
+            ref={setActivatorNodeRef}
+            label={tSpaces("layout.move", { name: channel.name })}
+            className="absolute inset-y-0 right-1 hidden w-5 group-focus-within/row:grid group-hover/row:grid pointer-coarse:grid"
+            {...attributes}
+            {...listeners}
+          />
+        )}
       </div>
-      {voice && (
-        <VoiceParticipantList channelId={channel.id} channelName={channel.name} className="pl-6" />
-      )}
+      {voice && showPeople && <VoiceParticipantList channelId={channel.id} channelName={channel.name} />}
     </li>
   );
 }

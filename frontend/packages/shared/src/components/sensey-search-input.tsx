@@ -36,6 +36,12 @@ interface SenseySearchInputProps {
    * so focus and the caret are preserved.
    */
   resetSignal?: number;
+  /** Called with the text on every change, before the debounce. */
+  onTextChange?: (text: string) => void;
+  /** More attributes for the input element, such as its label, its keys and its look. */
+  inputProps?: Omit<React.ComponentProps<"input">, "ref" | "value" | "onChange" | "placeholder">;
+  /** Stands at the right while the field is empty, such as the keys that reach it. */
+  emptyHint?: React.ReactNode;
 }
 
 function SenseySearchInputComponent({
@@ -46,6 +52,9 @@ function SenseySearchInputComponent({
   className,
   inputRef,
   resetSignal,
+  onTextChange,
+  inputProps,
+  emptyHint,
 }: SenseySearchInputProps) {
   const t = useTranslations();
   const [searchValue, setSearchValue] = useState<string>(value ?? "");
@@ -82,13 +91,15 @@ function SenseySearchInputComponent({
   const handleClear = useCallback(() => {
     setSearchValue("");
     onSearchChange?.(undefined);
-  }, [onSearchChange]);
+    onTextChange?.("");
+  }, [onSearchChange, onTextChange]);
 
   const handleChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       setSearchValue(event.target.value);
+      onTextChange?.(event.target.value);
     },
-    [],
+    [onTextChange],
   );
 
   return (
@@ -97,10 +108,11 @@ function SenseySearchInputComponent({
       <Input
         ref={inputRef}
         aria-label="Search input"
+        {...inputProps}
         placeholder={placeholder ?? t("search")}
         value={searchValue}
         onChange={handleChange}
-        className={cn(sizeClasses[size], "w-full pl-8 pr-8")}
+        className={cn(sizeClasses[size], "w-full pl-8 pr-8", inputProps?.className)}
       />
       {searchValue.length > 0 && loading ? (
         <Loader2 className="absolute right-2.5 h-4 w-4 animate-spin text-muted-foreground" />
@@ -112,6 +124,7 @@ function SenseySearchInputComponent({
           />
         )
       )}
+      {!searchValue && emptyHint}
     </div>
   );
 }

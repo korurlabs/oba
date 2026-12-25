@@ -4,6 +4,7 @@ import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { DocumentTemplatesView } from "@/features/document-templates/components/document-templates-view";
 import {
   loadDocumentTemplateFilterParams,
+  toDocumentTemplateCountQuery,
   toDocumentTemplateQuery,
 } from "@/features/document-templates/lib/document-template-filters";
 import { prefetchDocumentTemplates } from "@/features/document-templates/lib/prefetch";
@@ -13,9 +14,9 @@ import { prefetchLegalEntities } from "@/features/documents/lib/prefetch";
  * Document Template List Page
  *
  * Thin async server component. It parses the URL with the parsers the view
- * uses and server-prefetches the templates and the legal entities of the
- * filter under the keys the client hooks build, so the table renders with
- * data in the first HTML payload. The dashboard layout gates auth.
+ * uses and server-prefetches the templates, those its type tabs count, and the
+ * legal entities of the filter under the keys the client hooks build, so the
+ * gallery renders with data in the first HTML payload. The dashboard layout gates auth.
  */
 export default async function TemplatesPage({
   searchParams,
@@ -31,6 +32,7 @@ export default async function TemplatesPage({
   if (organizationId) {
     await Promise.all([
       prefetchDocumentTemplates(queryClient, organizationId, toDocumentTemplateQuery(filters)),
+      prefetchDocumentTemplates(queryClient, organizationId, toDocumentTemplateCountQuery(filters)),
       prefetchLegalEntities(queryClient, organizationId),
     ]);
   }

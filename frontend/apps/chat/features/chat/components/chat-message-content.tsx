@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@oba/ui/lib/utils";
 import type { ChatMessageLink } from "../lib/chat-message-link";
@@ -20,6 +20,8 @@ interface ChatMessageContentProps {
   meId: string | undefined;
   mentionsMe: boolean;
   className?: string;
+  /** Shown after the last word, on its line where the text ends in one. */
+  trailing?: ReactNode;
 }
 
 /** The rendered text of a message; nothing for an attachment-only message. */
@@ -31,6 +33,7 @@ export function ChatMessageContent({
   meId,
   mentionsMe,
   className,
+  trailing,
 }: ChatMessageContentProps) {
   const t = useTranslations("chat.message");
   const unknownMember = t("unknownMember");
@@ -46,13 +49,14 @@ export function ChatMessageContent({
         mentionsMe,
         labels: { unknownMember, unknownTicket },
         renderMessageLink,
+        trailing,
       }),
-    [content, users, ticketRefs, linkedTickets, meId, mentionsMe, unknownMember, unknownTicket],
+    [content, users, ticketRefs, linkedTickets, meId, mentionsMe, unknownMember, unknownTicket, trailing],
   );
 
   if (content.trim().length === 0) return null;
 
   return (
-    <div className={cn("text-foreground min-w-0 space-y-1 text-sm leading-relaxed", className)}>{rendered}</div>
+    <div className={cn("min-w-0 space-y-1 text-sm leading-[1.55] text-chat-text", className)}>{rendered}</div>
   );
 }
