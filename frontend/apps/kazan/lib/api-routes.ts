@@ -28,6 +28,9 @@ export const API_ROUTES = {
       `/kazan/boards/${boardId}/tickets/${ticketId}/comments`,
     expirationReminders: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/expiration-reminders`,
+    /** Agent work belongs to Kaya, so its path does too. */
+    startAgent: (boardId: string, ticketId: string) =>
+      `/kaya/runs/boards/${boardId}/tickets/${ticketId}/start`,
   },
   sprints: {
     list: (boardId: string) => `/kazan/boards/${boardId}/sprints`,
