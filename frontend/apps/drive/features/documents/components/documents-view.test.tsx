@@ -242,6 +242,7 @@ const IMPORTED_FILE: DocumentListItem = {
   fileSize: 48213,
   sourceModifiedAt: "2025-03-02T14:10:00Z",
   sourceModifiedBy: "Jan de Vries",
+  updatedBy: { id: "user-2", displayName: "Jan de Vries" },
 };
 
 const FOLDERS = [folder("f-sales", "Sales", null, 3), folder("f-offers", "Offers", "f-sales")];
@@ -331,6 +332,16 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[1]).toContain("47.1 KB");
     // A file without a relation says so, rather than leaving the cell blank.
     expect(rowTexts(screen)[1]).toContain(tr.notLinked);
+  });
+
+  test("a file shows who changed it last as initials and a first name, with the full name on hover", async () => {
+    documents = { data: { data: [IMPORTED_FILE] }, isError: false, error: null };
+    const screen = await render();
+
+    expect(rowTexts(screen)[0]).toContain("JD");
+    expect(rowTexts(screen)[0]).toContain("Jan");
+    expect(rowTexts(screen)[0]).not.toContain("Jan de Vries");
+    expect(screen.byAttribute("title", "Jan de Vries")).toHaveLength(1);
   });
 
   test("the files are grouped by when they last changed", async () => {

@@ -121,14 +121,19 @@ beforeEach(() => {
   };
 });
 
-function render(): Promise<Screen> {
-  return renderLive(
+/** A new element each time, so that a render again reads the changed mocks. */
+function panel() {
+  return (
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <SidebarProvider>
         <LibraryPanel />
       </SidebarProvider>
     </NextIntlClientProvider>
   );
+}
+
+function render(): Promise<Screen> {
+  return renderLive(panel());
 }
 
 /** The links of the panel marked as the page in view. */
@@ -176,6 +181,26 @@ describe("LibraryPanel", () => {
     await arrow()?.click();
     expect(arrow()?.attribute("aria-expanded")).toBe("true");
     expect(screen.text()).toContain("Contracts");
+    await arrow()?.click();
+    expect(screen.text()).not.toContain("Contracts");
+  });
+
+  test("opening a folder shows it inside one that was folded by hand, which can be folded again", async () => {
+    const screen = await render();
+    const arrow = () =>
+      screen.byAttribute("aria-label", tr.showSubfolders.replace("{name}", "Sales"))[0];
+    await arrow()?.click();
+    await arrow()?.click();
+
+    filters = { ...filters, folder: "f-sales" };
+    await screen.rerender(panel());
+    await arrow()?.click();
+    expect(screen.text()).not.toContain("Contracts");
+
+    filters = { ...filters, folder: "f-contracts" };
+    await screen.rerender(panel());
+    expect(currentLinks(screen)).toEqual(["/documents?folder=f-contracts"]);
+
     await arrow()?.click();
     expect(screen.text()).not.toContain("Contracts");
   });
