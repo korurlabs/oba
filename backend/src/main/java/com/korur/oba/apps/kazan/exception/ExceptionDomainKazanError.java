@@ -274,6 +274,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A playbook ID that matches no live playbook of the organization.
     NOT_PLAYBOOK_FOUND("KAZ_NOT_033", "Playbook not found.", ExceptionCategory.NOT),
 
+    // A space ID that matches no live space of the organization, or a space the caller does not read.
+    NOT_CHAT_SPACE_FOUND("KAZ_NOT_034", "Space not found.", ExceptionCategory.NOT),
+
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
     STA_SPRINT_ALREADY_ACTIVE("KAZ_STA_002", "Sprint is already active.", ExceptionCategory.STA),

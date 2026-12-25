@@ -55,8 +55,27 @@ test("a user who has onboarded in the account app goes on to the page they asked
 
 test("a user who still has to onboard goes to the account app", async () => {
   session = { user: {}, userStatus: "PENDING_ONBOARDING" };
-  expect(await target("?callbackUrl=%2Finbox")).toBe(accountOnboardingUrl("/inbox", appUrl("mail")));
+  expect(await target("?callbackUrl=%2Finbox")).toBe(
+    accountOnboardingUrl("/api/auth/onboarding?callbackUrl=%2Finbox", appUrl("mail"))
+  );
 });
+
+test.each(["/sent", "/tr/inbox?q=a%26b&mail=1", `${appUrl("mail")}/sent`])(
+  "after the onboarding, account returns the user through this route to %s",
+  async (page) => {
+    session = { user: {}, userStatus: "PENDING_ONBOARDING" };
+    const account = new URL(await target(`?callbackUrl=${encodeURIComponent(page)}`));
+
+    // Account follows only an address that passes this check.
+    const back = new URL(actualAuth.sanitizeCallbackUrl(account.searchParams.get("callbackUrl"))!);
+    expect(back.origin + back.pathname).toBe(`${appUrl("mail")}/api/auth/onboarding`);
+
+    session = { user: {}, userStatus: "ACTIVE" };
+    expect(await target(back.search)).toBe(page);
+    // Read from the API on both legs, so the page opens with the finished onboarding.
+    expect(updates).toEqual([{}, {}]);
+  }
+);
 
 test("without a usable session the user signs in", async () => {
   session = null;
