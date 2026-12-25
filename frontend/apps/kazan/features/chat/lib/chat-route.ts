@@ -12,11 +12,11 @@
  * "use client" module the functions would become client-reference proxies
  * and could not be called on the server.
  */
-import { PULL_REQUEST_STATUSES_PARAM } from "@/features/pull-requests/lib/pull-request-channel-filter";
-import { UPDATE_FILTER_KEYS } from "@/features/updates/lib/update-day";
 import { ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
 
-/** The chat: redirects to a named channel. */
+/** Kazan's start page, where a reader without the channel of a page lands. */
+export const HOME_PATH = "/home";
+/** The GENERAL channels, served by the Chat app; Kazan answers only a link by channel ID here. */
 export const CHATS_PATH = "/chats";
 /** The daily updates channel. */
 export const DAILY_UPDATES_PATH = "/daily-updates";
@@ -29,22 +29,6 @@ export const PULL_REQUESTS_PATH = "/pull-requests";
  * it; `/chats` turns it into the channel's URL.
  */
 export const LEGACY_CHANNEL_ID_PARAM = "channelId";
-
-/**
- * The query parameters that point into one channel's content: an open
- * thread, a message to jump to, a message of the thread, the day and person
- * filters of the daily updates channel, and the status filter of the pull
- * requests channel (which shares `person`). A redirect to another channel
- * than the one they belong to drops them, as the chat view does when it
- * falls back to another channel.
- */
-export const CHAT_CHANNEL_CONTENT_PARAMS = [
-  "thread",
-  "jump",
-  "threadMessage",
-  ...UPDATE_FILTER_KEYS,
-  PULL_REQUEST_STATUSES_PARAM,
-] as const;
 
 /** The URL of a channel: its fixed path for the daily updates and pull requests channels, else its slug. */
 export function chatChannelPath(channel: Pick<ChatChannelResponse, "slug" | "purpose">): string {
@@ -80,4 +64,28 @@ export function chatRouteChannel(
   const slug = pathname.slice(prefix.length);
   if (!slug || slug.includes("/")) return undefined;
   return channels.find((channel) => channel.slug === slug);
+}
+
+/**
+ * `path` with a query string, less the `drop` parameters: the request's
+ * query on the server, the URL's search parameters in the browser. Used by
+ * the redirects and URL replacements of the chat, so they keep a search, a
+ * jump target or an open thread. Only the query is copied, and the path is
+ * one of the fixed chat paths or a resolved channel's, so a request cannot
+ * choose the target.
+ */
+export function chatRouteHref(
+  path: string,
+  query: URLSearchParams | Record<string, string | string[] | undefined>,
+  drop: readonly string[] = [],
+): string {
+  const search = new URLSearchParams();
+  const entries: [string, string | string[] | undefined][] =
+    query instanceof URLSearchParams ? Array.from(query.entries()) : Object.entries(query);
+  for (const [name, value] of entries) {
+    if (value === undefined || drop.includes(name)) continue;
+    for (const item of Array.isArray(value) ? value : [value]) search.append(name, item);
+  }
+  const queryString = search.toString();
+  return queryString ? `${path}?${queryString}` : path;
 }

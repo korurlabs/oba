@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertCircle, GitPullRequest, Keyboard, Loader2, Lock, Plus, X } from "lucide-react";
+import { AlertCircle, GitPullRequest, Keyboard, Loader2, Lock, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
-import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { Link, usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { PullRequestChannelFilterPanel } from "@/features/pull-requests/components/pull-request-channel-filter-panel";
@@ -28,7 +29,7 @@ import { useChatRealtime } from "../hooks/use-chat-realtime";
 import { useChatShortcuts } from "../hooks/use-chat-shortcuts";
 import { useChatUnreadMarker } from "../hooks/use-mark-read";
 import { useTypingUsers } from "../hooks/use-typing-users";
-import { chatRouteChannel, DAILY_UPDATES_PATH } from "../lib/chat-route";
+import { chatRouteChannel, DAILY_UPDATES_PATH, HOME_PATH } from "../lib/chat-route";
 import {
   ChatChannelPurpose,
   ChatChannelType,
@@ -156,41 +157,44 @@ function ChatHeader({
 /**
  * Which channel the view shows: the one its path names (`/daily-updates`,
  * `/pull-requests`). When the organization holds no channel of that purpose,
- * or the reader cannot read it, the view shows that no channel is open. A
- * channel that answers 404 `KAZ_NOT_015` was lost (the reader was removed,
- * or it became private or was deleted): the list is refetched, and a notice
- * names it.
+ * or the reader cannot read it (an admin not on a private channel), the
+ * reader goes to Kazan's home page, as on the server. A channel that answers
+ * 404 `KAZ_NOT_015` was lost (the reader was removed, or it became private or
+ * was deleted): the list is refetched, and a message that stays over the home
+ * page names it.
  */
 function useOpenChannel(orgId: string) {
+  const t = useTranslations("chat.channels");
   const queryClient = useQueryClient();
+  const router = useRouter();
   const pathname = usePathname();
   const channelsQuery = useChatChannels();
-  const channels = channelsQuery.data ?? NO_CHANNELS;
+  const { data: channels = NO_CHANNELS, isSuccess } = channelsQuery;
   const [lostIds, setLostIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [lostName, setLostName] = useState<string | null>(null);
 
   const current = chatRouteChannel(pathname, channels);
   const readable =
     !!current && current.member && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
+  const leave = isSuccess && !readable;
+
+  useEffect(() => {
+    if (leave) router.replace(HOME_PATH);
+  }, [leave, router]);
 
   const onChannelLost = useCallback(
     (channelId: string) => {
       setLostIds((ids) => new Set(ids).add(channelId));
-      setLostName(channels.find((channel) => channel.id === channelId)?.name ?? null);
+      const lost = channels.find((channel) => channel.id === channelId);
+      if (lost) toast.info(t("lost.notice", { name: lost.name }), { id: `chat-channel-lost-${channelId}` });
       void queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) });
     },
-    [channels, orgId, queryClient],
+    [channels, orgId, queryClient, t],
   );
-  const dismissLost = useCallback(() => setLostName(null), []);
 
   return {
     channelsQuery,
     channel: readable ? current : undefined,
-    /** The channels loaded and the path's channel cannot be read. */
-    noChannel: channelsQuery.isSuccess && !readable,
-    lostName,
     onChannelLost,
-    dismissLost,
   };
 }
 
@@ -201,7 +205,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const tList = useTranslations("chat.list");
   const tSearch = useTranslations("chat.search");
   const [{ thread, jump, q, threadMessage }, setParams] = useChatParams();
-  const { channelsQuery, channel, noChannel, lostName, onChannelLost, dismissLost } = useOpenChannel(orgId);
+  const { channelsQuery, channel, onChannelLost } = useOpenChannel(orgId);
   const channelId = channel?.id;
   const updatesChannel = channel?.purpose === ChatChannelPurpose.DAILY_UPDATES;
   const pullRequestsChannel = channel?.purpose === ChatChannelPurpose.PULL_REQUESTS;
@@ -437,18 +441,6 @@ function ChatChannel({ orgId }: { orgId: string }) {
           }
         />
         <ChatConnectionBanner />
-        {lostName && (
-          <div
-            role="status"
-            className="border-border bg-muted/50 flex items-center gap-2 border-b px-4 py-2 text-sm lg:px-6"
-          >
-            <Lock className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
-            <span className="text-foreground min-w-0 flex-1">{tChannels("lost.notice", { name: lostName })}</span>
-            <Button variant="ghost" size="icon-sm" aria-label={tChannels("lost.dismiss")} onClick={dismissLost}>
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
         {channelsQuery.isError ? (
           <div role="alert" className="flex flex-1 flex-col items-center justify-center p-6 text-center">
             <AlertCircle className="text-destructive h-8 w-8" />
@@ -465,10 +457,6 @@ function ChatChannel({ orgId }: { orgId: string }) {
               {tChannels("retry")}
             </Button>
           </div>
-        ) : noChannel ? (
-          <div className="p-4">
-            <EmptyState title={tChannels("none.title")} description={tChannels("none.description")} />
-          </div>
         ) : (
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
@@ -481,7 +469,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
                 {/*
                   Keyed by channel: another channel opens at its own read position and scroll state.
                   Shown only for a channel the reader can read, so a link to any other channel fetches
-                  nothing before the URL is replaced with a readable one.
+                  nothing before the reader is taken to the home page.
                 */}
                 {channel ? (
                   <ChatReadReceiptsProvider channelId={channel.id} threadId={null}>
