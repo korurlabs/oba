@@ -81,6 +81,14 @@ class MailUndoTokenHelperUnitTest {
                 Arguments.of("an empty place among the mails", tokenOf("{\"restores\":[null]}")),
                 Arguments.of("an empty place among the folders", tokenOf(
                         "{\"restores\":[{\"mailId\":\"own.m1\",\"folderIds\":[null],\"keywords\":{}}]}")),
+                Arguments.of("free text as the mail", tokenOf(
+                        "{\"restores\":[{\"mailId\":\"any text\",\"folderIds\":[],\"keywords\":{}}]}")),
+                Arguments.of("free text as a folder", tokenOf(
+                        "{\"restores\":[{\"mailId\":\"own.m1\",\"folderIds\":[\"a/b\"],\"keywords\":{}}]}")),
+                Arguments.of("free text as the folder it went to", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\","
+                        + "\"folderIds\":[],\"movedTo\":\"a/b\",\"keywords\":{}}]}")),
+                Arguments.of("free text as a mark", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\","
+                        + "\"folderIds\":[],\"keywords\":{\"a/b\":true}}]}")),
                 Arguments.of("a mail without its state", tokenOf("{\"restores\":[{\"mailId\":\"own.m1\"}]}")),
                 Arguments.of("more mails than a change touches", tokenOf("{\"restores\":["
                         + String.join(",", Collections.nCopies(5, RESTORE)) + "]}")));
