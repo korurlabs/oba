@@ -162,12 +162,49 @@ describe("a change the busy server did not make", () => {
     failRequests("patch ", busy());
     await undo(screen);
     expect(texts().at(-1)).toContain("Your mailbox is busy");
+    // The wait can be longer than a message stays by itself.
+    expect(toasts.at(-1)?.duration).toBe(Infinity);
     allowRequests();
     const before = requests.length;
     await undo(screen);
     expect(requests.length).toBeGreaterThan(before);
     expect(findMail("atlas-sla")?.folder).toBe("inbox");
   });
+});
+
+describe("marking a mail read on a busy server", () => {
+  const READ = "post /mail/messages/access-review/read";
+  const open = async () => {
+    expect(findMail("access-review")?.isUnread).toBe(true);
+    return renderMail(<MailView view="inbox" />, "?mail=access-review");
+  };
+
+  test.each(["STW_API_003", "MAIL_API_001"])(
+    "is asked once more after %s, and once only",
+    async (code) => {
+      failRequests(READ, busy(code));
+      const screen = await open();
+      allowRequests();
+      await waitOut(screen);
+      await waitOut(screen);
+      expect(sent(READ)).toHaveLength(2);
+      expect(findMail("access-review")?.isUnread).toBe(false);
+      expect(texts()).toEqual([]);
+    }
+  );
+
+  test.each(["STW_API_003", "MAIL_API_001"])(
+    "is given up after a second %s, with a word",
+    async (code) => {
+      failRequests(READ, busy(code));
+      const screen = await open();
+      await waitOut(screen);
+      await waitOut(screen);
+      await waitOut(screen);
+      expect(sent(READ)).toHaveLength(2);
+      expect(texts()).toEqual([expect.stringContaining("Your mailbox is busy")]);
+    }
+  );
 });
 
 describe("reading from a busy server", () => {

@@ -65,9 +65,14 @@ function previewOf(text: string): string {
 const toAttachments = (files: { id: string; name: string; contentType: string }[]): Attachment[] =>
   files.map((file) => ({ ...file, size: 1000 }));
 
+/** Like the server, a draft names its files as parts of its own message, not by the uploaded ids. */
+const asParts = (draftId: string, files: { id: string; name: string; contentType: string }[]) =>
+  toAttachments(files.map((file, index) => ({ ...file, id: `${draftId}-part-${index + 1}` })));
+
 function toDraft({ from, to, subject, text, attachments }: WrittenMail): Mail {
+  const id = newMailId();
   return {
-    id: newMailId(),
+    id,
     folder: MailFolder.drafts,
     mailbox: null,
     from,
@@ -85,7 +90,7 @@ function toDraft({ from, to, subject, text, attachments }: WrittenMail): Mail {
     hasBlockedImages: false,
     isAutomatic: false,
     summary: null,
-    attachments: toAttachments(attachments),
+    attachments: asParts(id, attachments),
     preparedReply: null,
     invitation: null,
     block: null,
@@ -162,7 +167,7 @@ function answerReply(mail: Mail, reply: SentReply) {
 
 function answerUpload(form: FormData) {
   const file = form.get("file");
-  if (!(file instanceof File)) return new Refusal(400, "GEN_VAL_001");
+  if (!(file instanceof File)) return new Refusal(422, "MAIL_VAL_006");
   return { id: `upload-${file.name}`, name: file.name, contentType: file.type, size: file.size };
 }
 

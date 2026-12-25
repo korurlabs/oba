@@ -106,7 +106,12 @@ const CONFIG = {
 };
 
 /** A message the user saw, with the action it offered. */
-type Toast = { id?: string; text: string; action?: { label: string; onClick: () => void } };
+type Toast = {
+  id?: string;
+  text: string;
+  action?: { label: string; onClick: () => void };
+  duration?: number;
+};
 export const toasts: Toast[] = [];
 
 const actualSonner = { ...sonner };
@@ -117,7 +122,7 @@ const dismiss = (id?: string) => {
 };
 const record = (text: string, options?: Omit<Toast, "text">) => {
   if (options?.id) dismiss(options.id);
-  toasts.push({ id: options?.id, text, action: options?.action });
+  toasts.push({ id: options?.id, text, action: options?.action, duration: options?.duration });
 };
 mock.module("sonner", () => ({
   ...actualSonner,
