@@ -11,9 +11,12 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * Published when a space was created. Consumers act after
- * the commit and tell the space's readers, the users in affectedUserIds and
- * the online owners and admins, who see every space.
+ * Published when a space was created, renamed or deleted, or when users were
+ * named on it or taken off its list. Consumers act after the commit and tell
+ * the space's readers, the users in affectedUserIds and the online owners and
+ * admins, who see every space. MEMBERS_REMOVED can end a user's right to read
+ * the space's channels, so the realtime layer checks that user's open
+ * subscriptions again.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -22,7 +25,8 @@ import java.util.UUID;
  * @param type            what happened to the space
  * @param organizationId  organization of the space
  * @param spaceId         the space
- * @param affectedUserIds the users the change named on the space
+ * @param affectedUserIds the users the change named on the space or took off it; for DELETED the readers
+ *                        it had, since a deleted space has none
  */
 public record ChatSpaceChangedEvent(Type type,
                                     UUID organizationId,
@@ -38,6 +42,10 @@ public record ChatSpaceChangedEvent(Type type,
      * @updated 2026-12-24
      */
     public enum Type {
-        CREATED
+        CREATED,
+        UPDATED,
+        DELETED,
+        MEMBERS_ADDED,
+        MEMBERS_REMOVED
     }
 }
