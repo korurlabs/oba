@@ -63,6 +63,10 @@ jobs:
         with:
           persist-credentials: false
 
+      # Here, because this job checks the chart on every pull request.
+      - name: Test the scripts of the chart
+        run: node --test charts/tests/*.test.js
+
       # Installs the pinned Trivy binary from the cache or with bounded
       # retries; the trivy-action steps skip their own install, which cloned
       # github.com/aquasecurity/trivy and fetched the release without a retry.
