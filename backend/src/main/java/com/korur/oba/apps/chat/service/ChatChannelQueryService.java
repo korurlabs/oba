@@ -43,7 +43,7 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface ChatChannelQueryService {
 
     /**
-     * Lists the non-direct channels the reader may read, in creation order,
+     * Lists the non-direct channels the reader may read, in the layout order,
      * among those of the apps the reader may open: every channel without a
      * space, and the channels of the spaces the reader reads; owners and
      * admins read every space, with member false where they are no reader.
@@ -56,7 +56,7 @@ public interface ChatChannelQueryService {
      * @updated 2026-12-24
      * @param user           the reader; any ACTIVE member of an ACTIVE organization
      * @param organizationId the request's organization
-     * @return the channels, oldest first
+     * @return the channels without a space first, then by space, ungrouped before groups, then by position
      */
     List<ChatChannelResponse> listChannels(User user, UUID organizationId);
 
