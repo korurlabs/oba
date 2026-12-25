@@ -27,6 +27,7 @@ import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
+import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -67,6 +68,11 @@ class MailboxWriteServiceImplUnitTest {
 
     private static String mailIn(String id, String folderId, String fields) {
         return "{\"list\":[{\"id\":\"" + id + "\",\"mailboxIds\":{\"" + folderId + "\":true}" + fields + "}]}";
+    }
+
+    private void refuseAddress(String address) {
+        bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
+                + "\"deliveryStatus\":{\"" + address + "\":{\"delivered\":\"no\"}}}]}");
     }
 
     private JsonNode createdMail() {
@@ -238,6 +244,22 @@ class MailboxWriteServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A mail to an address that cannot get it is not sent, and its draft stays")
+        void refusedAddress_keepsTheDraft() {
+            // Arrange: it continues a draft, and the address has no mailbox.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-drafts", ""));
+            refuseAddress("bark@example.test");
+
+            // Act: send it.
+            MailboxSentResponse answer = service.sendMail(mailTo(MailboxKey.OWN, "bark@example.test", "own.m1"));
+
+            // Assert: nothing to undo, the address is named, and only the copy went to the trash.
+            assertThat(answer).isEqualTo(new MailboxSentResponse(null, MailSendOutcome.RECIPIENT_REFUSED,
+                    List.of("bark@example.test")));
+            assertThat(bench.stalwart.callsOf("Email/set")).noneMatch(call -> call.path("update").has("m1"));
+        }
+
+        @Test
         @DisplayName("A second request with the same id answers for the mail that was sent, although its draft is gone")
         void sameSendId_isNotSentTwice() {
             // Arrange: a mail that continues a draft.
@@ -353,6 +375,23 @@ class MailboxWriteServiceImplUnitTest {
             assertThatThrownBy(() -> service.replyToMail("info.m1", new MailboxReplyRequest(UUID.randomUUID(), "Hi",
                     List.of()))).isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail whose reply reached nobody does not count as answered")
+        void refusedReply_leavesTheMailUnanswered() {
+            // Arrange: the sender's address has no mailbox.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox",
+                    ",\"from\":[{\"email\":\"bark@example.test\"}]"));
+            refuseAddress("bark@example.test");
+
+            // Act: reply to it.
+            MailboxSentResponse answer = service.replyToMail("own.m1",
+                    new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
+
+            // Assert: not sent, and the mail is as it was.
+            assertThat(answer.outcome()).isEqualTo(MailSendOutcome.RECIPIENT_REFUSED);
+            assertThat(bench.stalwart.callsOf("Email/set")).noneMatch(call -> call.path("update").has("m1"));
         }
 
         @Test
