@@ -101,7 +101,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // One mail more than the page holds tells whether there are older ones
         List<StalwartEmail> emails = listFolder(mailboxes.accessToken(), account, folder, request);
         // The rows the web app shows
-        MailboxMessagePageResponse page = mailboxMessageMapper.toPageResponse(view, account, emails,
+        MailboxMessagePageResponse page = mailboxMessageMapper.toPageResponse(view, mailboxes, emails,
                 request.getLimit());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
                 page.items().size());

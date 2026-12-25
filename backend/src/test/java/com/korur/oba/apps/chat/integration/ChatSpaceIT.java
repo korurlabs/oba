@@ -38,6 +38,8 @@ import com.korur.oba.support.RequestStatements;
  * a member never sees those names, and the member list of a space answers 404 to a member who does not
  * read it and to anyone for an unknown space, while an admin outside a space sees its readers. A list of
  * five spaces runs as many statements as a list of two.
+ * Proves the named members: an admin gets the users named on a space and not those only a group reaches,
+ * and a member gets none.
  * Proves the writes: an admin creates a space that a named member then lists, renames it, and deletes it
  * only once it holds no channel, after which the member no longer lists it; a member may not create one.
  * A rename based on an outdated version answers 409, and two renames in a row each based on the version
@@ -150,7 +152,25 @@ class ChatSpaceIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[*].id").value(not(hasItem(boardSpaceId.toString()))))
                 .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].member").value(contains(true)))
                 .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(1)))
-                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*]").isEmpty());
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].organizationGroups[*]").isEmpty())
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberIds[*]").isEmpty());
+    }
+
+    @Test
+    @DisplayName("An admin gets the users named on a space, without a reader that only a group reaches")
+    void admin_getsOnlyTheNamedMembers() throws Exception {
+        // Arrange: the admin reads the team space through a custom group only
+        UUID groupId = insertCustomGroup(organizationId, "Directors", tenant.admin().getUser().getId());
+        jdbcTemplate.update("INSERT INTO kazan.chat_space_organization_groups (space_id, group_id) VALUES (?, ?)",
+                teamSpaceId, groupId);
+
+        // Act and Assert: the team space counts both readers but names only the member, and the board space nobody
+        mockMvc.perform(in(tenant, get("/chat/spaces"), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberCount").value(contains(2)))
+                .andExpect(jsonPath("$.data[?(@.id == '" + teamSpaceId + "')].memberIds[*]")
+                        .value(contains(tenant.member().getUser().getId().toString())))
+                .andExpect(jsonPath("$.data[?(@.id == '" + boardSpaceId + "')].memberIds[*]").isEmpty());
     }
 
     @Test
@@ -182,7 +202,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     // The admin creates a space naming one member, and gets its id back.
     private String createSpaceAsAdmin(String name, UUID memberId) throws Exception {
         MvcResult result = mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"" + name + "\",\"memberIds\":[\"" + memberId + "\"]}"))
+                        "{\"name\":\"" + name + "\",\"memberIds\":[\"" + memberId + "\"],\"groupIds\":[]}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return read(result, "$.data.id");
@@ -207,7 +227,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     void member_mayNotCreateASpace() throws Exception {
         // Act and Assert: the member's create is refused by role.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.member().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[],\"groupIds\":[]}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
     }
@@ -270,7 +290,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
         // Act and Assert: the create is refused with the limit code.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"One more\",\"memberIds\":[]}"))
+                        "{\"name\":\"One more\",\"memberIds\":[],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_121"));
     }
@@ -283,7 +303,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
         // Act and Assert: the create is refused with the space member code.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[\"" + strangerId + "\"]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[\"" + strangerId + "\"],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_122"));
     }
@@ -296,7 +316,7 @@ class ChatSpaceIT extends AbstractTenantIT {
 
         // Act and Assert: the create is refused with the app access code.
         mockMvc.perform(in(bare, post("/chat/spaces"), jwtOf(bare.owner().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[\"" + bare.member().getUser().getId() + "\"]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[\"" + bare.member().getUser().getId() + "\"],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("APP_VAL_002"));
     }
@@ -306,7 +326,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     void blankName_isRefused() throws Exception {
         // Act and Assert: the create is refused by the request validation.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"  \",\"memberIds\":[]}"))
+                        "{\"name\":\"  \",\"memberIds\":[],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }
@@ -316,7 +336,7 @@ class ChatSpaceIT extends AbstractTenantIT {
     void nullMemberId_isRefused() throws Exception {
         // Act and Assert: the create is refused before any membership lookup.
         mockMvc.perform(in(tenant, post("/chat/spaces"), jwtOf(tenant.admin().getUser()),
-                        "{\"name\":\"Mine\",\"memberIds\":[null]}"))
+                        "{\"name\":\"Mine\",\"memberIds\":[null],\"groupIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }

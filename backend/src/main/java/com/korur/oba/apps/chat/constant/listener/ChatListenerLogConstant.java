@@ -64,6 +64,10 @@ public final class ChatListenerLogConstant {
             "Selecting the users the change of chat space {} may have cut off: type={}";
     public static final String CHAT_SPACE_ACCESS_LOSERS_SELECTED =
             "Selected the users the change of chat space {} may have cut off: users={}";
+    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_RECEIVED =
+            "Applying the member change of organization group {} to chat spaces: joined={}, left={}";
+    public static final String CHAT_SPACE_GROUP_MEMBERS_CHANGE_HANDLED =
+            "Applied the member change of organization group {} to chat spaces";
     public static final String CHAT_SPACE_ACCESS_REVALIDATING =
             "Checking again the subscriptions the change of chat space {} may end: type={}";
     public static final String CHAT_SPACE_ACCESS_REVALIDATED =
