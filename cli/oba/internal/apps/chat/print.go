@@ -1,5 +1,5 @@
-// Package chat reads Korur Chat: the exact lookup of a space or channel, and the tables and
-// messages as printed.
+// Package chat reads and sends the messages of Korur Chat: the exact lookup of a space, channel or
+// member, the thread of a message, and the tables and messages as printed.
 package chat
 
 import (
@@ -82,6 +82,14 @@ func PrintMessages(out io.Writer, page client.ChatMessagePage) {
 		if len(m.Attachments) > 0 {
 			_, _ = fmt.Fprintf(out, "  [%d files]\n", len(m.Attachments))
 		}
+		if m.Thread != nil {
+			// A deleted message can no longer be looked up, so its thread is named by its own id.
+			ref := m.ID
+			if m.Author == nil {
+				ref = m.Thread.ThreadID
+			}
+			_, _ = fmt.Fprintf(out, "  [thread: %d messages; oba chat read <channel> --thread %s]\n", m.Thread.MessageCount, ref)
+		}
 	}
 }
 
@@ -158,7 +166,11 @@ func withNames(content string, m client.ChatMessage) string {
 		}
 		target := content[at[2]:at[3]]
 		if target != "everyone" && target != "here" {
-			target = personName(m.Users[strings.ToLower(target)])
+			user := m.Users[strings.ToLower(target)]
+			target = "unknown member"
+			if user.Member {
+				target = personName(user)
+			}
 		}
 		b.WriteString("@" + target)
 	}

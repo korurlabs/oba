@@ -8,15 +8,25 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
+import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxQueryService;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
+import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -40,9 +50,38 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxQueryServiceImpl.class);
 
     private final MailboxAccessHelper mailboxAccessHelper;
+    private final MailboxValidator mailboxValidator;
     private final MailboxMapper mailboxMapper;
+    private final MailboxMessageMapper mailboxMessageMapper;
     private final StalwartMailClient stalwartMailClient;
     private final LoggingService loggingService;
+
+    @Override
+    public MailboxMessagePageResponse listMail(MailboxMessageQueryRequest request) {
+        // What is shown, which is a mailbox and one of its folders
+        MailboxView view = request.getView();
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTING, view);
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // A shared mailbox is shown to its members only
+        mailboxValidator.ensureOpen(mailboxes, view.getMailbox());
+        // A page goes on after a mail of the same mailbox
+        mailboxValidator.ensurePageStart(view, request.getBefore());
+        // The mail server's name for that mailbox
+        StalwartAccount account = mailboxes.accounts().get(view.getMailbox());
+        // The folders of that mailbox
+        MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(), account.id()));
+        // The one the view shows
+        Optional<StalwartMailbox> folder = folders.find(view.getFolder().getRole());
+        // One mail more than the page holds tells whether there are older ones
+        List<StalwartEmail> emails = listFolder(mailboxes.accessToken(), account, folder, request);
+        // The rows the web app shows
+        MailboxMessagePageResponse page = mailboxMessageMapper.toPageResponse(view, account, emails,
+                request.getLimit());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
+                page.items().size());
+        return page;
+    }
 
     @Override
     public MailboxCountsResponse countMail() {
@@ -56,5 +95,20 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         MailboxCountsResponse counts = mailboxMapper.toCountsResponse(folders);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.COUNTS_READ, folders.size());
         return counts;
+    }
+
+    private List<StalwartEmail> listFolder(String accessToken, StalwartAccount account,
+                                           Optional<StalwartMailbox> folder, MailboxMessageQueryRequest request) {
+        // A mailbox gets some folders only once something is put in them, so one that is missing is empty
+        if (folder.isEmpty()) {
+            return List.of();
+        }
+        String olderThanId = null;
+        // The web app names a mail with its mailbox, the mail server without
+        if (request.getBefore() != null) {
+            olderThanId = MailLocation.readEmailId(request.getBefore());
+        }
+        return stalwartMailClient.listEmails(accessToken, account.id(), folder.get().id(), request.getSearch(),
+                olderThanId, Math.addExact(request.getLimit(), 1));
     }
 }
