@@ -50,8 +50,16 @@ mock.module("@oba/ui/sky/dropdown-menu", () => ({
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
   DropdownMenuContent: ({ children }: { children: ReactNode }) => <ul>{children}</ul>,
   DropdownMenuSeparator: () => null,
-  DropdownMenuItem: ({ children, onSelect }: { children: ReactNode; onSelect?: () => void }) => (
-    <li data-item="" onClick={() => onSelect?.()}>
+  DropdownMenuItem: ({
+    children,
+    disabled,
+    onSelect,
+  }: {
+    children: ReactNode;
+    disabled?: boolean;
+    onSelect?: () => void;
+  }) => (
+    <li data-item="" aria-disabled={disabled ?? false} onClick={() => onSelect?.()}>
       {children}
     </li>
   ),
@@ -113,14 +121,19 @@ beforeEach(() => {
   };
 });
 
-function render(): Promise<Screen> {
-  return renderLive(
+/** A new element each time, so that a render again reads the changed mocks. */
+function panel() {
+  return (
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <SidebarProvider>
         <LibraryPanel />
       </SidebarProvider>
     </NextIntlClientProvider>
   );
+}
+
+function render(): Promise<Screen> {
+  return renderLive(panel());
 }
 
 /** The links of the panel marked as the page in view. */
@@ -172,6 +185,26 @@ describe("LibraryPanel", () => {
     expect(screen.text()).not.toContain("Contracts");
   });
 
+  test("opening a folder shows it inside one that was folded by hand, which can be folded again", async () => {
+    const screen = await render();
+    const arrow = () =>
+      screen.byAttribute("aria-label", tr.showSubfolders.replace("{name}", "Sales"))[0];
+    await arrow()?.click();
+    await arrow()?.click();
+
+    filters = { ...filters, folder: "f-sales" };
+    await screen.rerender(panel());
+    await arrow()?.click();
+    expect(screen.text()).not.toContain("Contracts");
+
+    filters = { ...filters, folder: "f-contracts" };
+    await screen.rerender(panel());
+    expect(currentLinks(screen)).toEqual(["/documents?folder=f-contracts"]);
+
+    await arrow()?.click();
+    expect(screen.text()).not.toContain("Contracts");
+  });
+
   test("says when the folders could not be loaded", async () => {
     folders = { isError: true };
     expect((await render()).text()).toContain(tr.foldersError);
@@ -195,5 +228,17 @@ describe("LibraryPanel", () => {
 
     expect(screen.byAttribute("data-item", "")).toHaveLength(2);
     expect(screen.text()).not.toContain(en.documents.new);
+  });
+
+  test("New puts nothing into a folder that no longer exists", async () => {
+    const disabled = async () =>
+      (await render()).byAttribute("aria-disabled", "true").map((item) => item.text);
+
+    actions = { ...actions, folderId: "f-sales" };
+    expect(await disabled()).toEqual([]);
+    await cleanup();
+
+    actions = { ...actions, folderId: "f-gone" };
+    expect(await disabled()).toHaveLength(3);
   });
 });
