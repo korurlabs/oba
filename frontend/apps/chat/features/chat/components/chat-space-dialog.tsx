@@ -244,7 +244,7 @@ function SpaceFormFields({
         {assigned.length === 0 ? (
           <p className="text-muted-foreground text-xs">{t("groupsEmpty")}</p>
         ) : (
-          <ul className="divide-border flex max-h-48 flex-col divide-y divide-dashed overflow-y-auto">
+          <ul className="divide-border flex max-h-40 flex-col divide-y divide-dashed overflow-y-auto">
             {assigned.map((group) => (
               <li key={group.id} className="flex h-9 shrink-0 items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">{group.name}</span>
