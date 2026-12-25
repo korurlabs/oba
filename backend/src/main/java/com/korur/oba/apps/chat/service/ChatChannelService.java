@@ -65,6 +65,10 @@ public interface ChatChannelService {
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_SPACE_VERSION_OUTDATED}
      * (KAZ_STA_049).
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      * @param user           an owner or admin
      * @param organizationId the request's organization
      * @param channelId      the channel

@@ -424,11 +424,13 @@ public class ChatSpaceServiceImpl implements ChatSpaceService {
         chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(groups), groupOrder);
         // It names every live channel of the space exactly once, on top or in a group.
         chatSpaceValidator.ensureLayoutCurrent(selectArrangedItems(channels), selectChannelsInTheLayout(request));
-        // Each group and channel is named with its stored version, so no newer change of one is overwritten.
+        // Each group is named with its stored version, so no newer change of one is overwritten.
         ensureGroupVersionsCurrent(groups, request);
+        // So is each channel.
         ensureChannelVersionsCurrent(channels, request);
-        // Groups and channels take the places the layout gives them; the flush raises the versions the answer carries.
+        // Groups take the places the layout gives them; the flush raises the versions the answer carries.
         chatSpaceGroupRepository.saveAllAndFlush(buildGroupsInOrder(groups, groupOrder));
+        // Channels take theirs, on top or in a group, and the flush raises their versions too.
         chatChannelRepository.saveAllAndFlush(buildChannelsInTheLayout(channels, request));
         // The space's readers reload its groups and channels.
         applicationEventPublisher.publishEvent(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.LAYOUT_CHANGED,
