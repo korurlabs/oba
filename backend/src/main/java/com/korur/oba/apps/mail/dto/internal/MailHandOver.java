@@ -13,8 +13,8 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
  * @author Merthan Tukus
  * @since 2026-12-25
  * @updated 2026-12-25
- * @param sent      what became of it
- * @param unsentIds the copies earlier requests left in Drafts, which are in the way once it is sent
+ * @param sent         what became of it
+ * @param unsentCopies the copies earlier requests left in Drafts, which are in the way once it was handed over
  */
-public record MailHandOver(StalwartSentEmail sent, List<String> unsentIds) {
+public record MailHandOver(StalwartSentEmail sent, List<String> unsentCopies) {
 }

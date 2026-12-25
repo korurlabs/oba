@@ -20,6 +20,7 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.internal.SentMail;
+import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -27,13 +28,11 @@ import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
-import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 @DisplayName("Sending a mail once, to all or to none")
 class MailSendHelperUnitTest {
@@ -88,6 +87,11 @@ class MailSendHelperUnitTest {
                 + undoStatus + "\",\"deliveryStatus\":{" + deliveryStatus + "}}]}");
     }
 
+    private void refuseSending(String reason) {
+        bench.stalwart.answerMethod("EmailSubmission/set", "{\"notCreated\":{\"sending\":{\"type\":"
+                + "\"forbiddenToSend\",\"description\":\"" + reason + "\"}}}");
+    }
+
     @Nested
     @DisplayName("Sending it")
     class Send {
@@ -99,7 +103,7 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
 
             // Act and Assert: the same mail, still to be undone, and nothing new was sent.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", List.of()));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 
@@ -110,7 +114,7 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "");
 
             // Act and Assert: sent, and too late to be undone.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", null, List.of()));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", null, MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -132,7 +136,7 @@ class MailSendHelperUnitTest {
                     "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
 
             // Act and Assert: a new mail, and the first one is in the trash.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", List.of()));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of()));
             assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m5").toString())
                     .isEqualTo(TRASH);
         }
@@ -246,7 +250,7 @@ class MailSendHelperUnitTest {
             });
 
             // Act and Assert: the first one's mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", List.of()));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -329,7 +333,7 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
 
             // Act and Assert: the same mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", List.of()));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -341,43 +345,52 @@ class MailSendHelperUnitTest {
                     "{\"notUpdated\":{\"m9\":{\"type\":\"forbidden\"}}}");
 
             // Act and Assert: the user learns about the address.
-            assertThatThrownBy(() -> send("nobody@example.test")).isInstanceOf(ValidationException.class)
-                    .hasMessage(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED.getMessage());
+            assertThat(send("nobody@example.test").outcome()).isEqualTo(MailSendOutcome.RECIPIENT_REFUSED);
         }
 
-        @Test
-        @DisplayName("An address outside the organization is named, and no copy is left behind")
-        void outsideAddress_isNamed() {
+        @ParameterizedTest
+        @ValueSource(strings = {"out.test", "Out.Test"})
+        @DisplayName("Only the address outside the organization is named, and no copy is left behind")
+        void outsideAddress_isNamed(String domain) {
             // Arrange: the server only delivers within the organization.
-            bench.stalwart.answerMethod("EmailSubmission/set", """
-                    {"notCreated":{"sending":{"type":"forbiddenToSend","description":"Server rejected DATA: 550 5.7.1 \
-                    Not sent: this server only delivers mail to its own domains, and out.test \
-                    is not one of them."}}}""");
+            refuseSending("550 5.7.1 Not sent: this server only delivers mail to its own domains, and " + domain
+                    + " is not one of them.");
 
             // Act: write to someone inside and someone outside.
-            ApplicationException refusal = catchThrowableOfType(ValidationException.class,
-                    () -> send("berk@example.test", "Selin@Out.test"));
+            SentMail sent = send("berk@example.test", "Selin@Out.test");
 
-            // Assert: which one, and the copy is in the trash.
-            assertThat(refusal).hasMessage(ExceptionDomainMailError.VAL_RECIPIENT_OUTSIDE.getMessage());
-            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("recipients", List.of("Selin@Out.test")));
+            // Assert: not sent to anybody, and the copy is in the trash.
+            assertThat(sent).isEqualTo(
+                    new SentMail("m9", null, MailSendOutcome.RECIPIENT_OUTSIDE, List.of("Selin@Out.test")));
             assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
                     .isEqualTo(TRASH);
         }
 
         @Test
-        @DisplayName("A mailbox that does not exist is an error, although the server calls the mail sent")
+        @DisplayName("A mail the server refuses for another reason is an error, and no copy is left behind")
+        void otherRefusal_isNotSent() {
+            // Arrange: a refusal that names no domain.
+            refuseSending("Too many mails today.");
+
+            // Act and Assert: not sent, and the copy is in the trash.
+            assertThatThrownBy(() -> send("berk@example.test")).isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_MAIL_NOT_SENT.getMessage());
+            assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
+                    .isEqualTo(TRASH);
+        }
+
+        @Test
+        @DisplayName("A mail to a mailbox that does not exist is not sent, although the server says that it is")
         void unknownMailbox_isRefused() {
             // Arrange: the server created a sending that goes nowhere.
             refusedAddresses("final", "\"nobody@example.test\":{\"delivered\":\"no\"}");
 
             // Act: write to it.
-            ApplicationException refusal = catchThrowableOfType(ValidationException.class,
-                    () -> send("nobody@example.test"));
+            SentMail sent = send("nobody@example.test");
 
             // Assert: named, and the copy does not stay in Sent.
-            assertThat(refusal).hasMessage(ExceptionDomainMailError.VAL_RECIPIENT_REFUSED.getMessage());
-            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("recipients", List.of("nobody@example.test")));
+            assertThat(sent).isEqualTo(
+                    new SentMail("m9", null, MailSendOutcome.RECIPIENT_REFUSED, List.of("nobody@example.test")));
             assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
                     .isEqualTo(TRASH);
         }
@@ -389,9 +402,8 @@ class MailSendHelperUnitTest {
             refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\"},"
                     + "\"berk@example.test\":{\"delivered\":\"queued\"}");
 
-            // Act and Assert: refused, and called back for Berk.
-            assertThatThrownBy(() -> send("berk@example.test", "nobody@example.test"))
-                    .isInstanceOf(ValidationException.class);
+            // Act and Assert: not sent, and called back for Berk.
+            assertThat(send("berk@example.test", "nobody@example.test").isSent()).isFalse();
             assertThat(bench.stalwart.callsOf("EmailSubmission/set").getLast().path("update").path("s1").toString())
                     .isEqualTo("{\"undoStatus\":\"canceled\"}");
         }
@@ -406,7 +418,7 @@ class MailSendHelperUnitTest {
 
             // Act and Assert: sent, but not to everybody.
             assertThat(send("berk@example.test", "nobody@example.test"))
-                    .isEqualTo(new SentMail("m9", "s1", List.of("nobody@example.test")));
+                    .isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of("nobody@example.test")));
         }
 
         @Test
@@ -416,7 +428,7 @@ class MailSendHelperUnitTest {
             bench.stalwart.refuseMethod("EmailSubmission/query", "serverFail");
 
             // Act and Assert: the answer is that of a sent mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", List.of()));
+            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of()));
         }
     }
 }
