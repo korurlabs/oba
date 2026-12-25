@@ -33,7 +33,7 @@ const NO_TYPING: readonly string[] = [];
  */
 export function useTypingUsers(followedChannelId?: string) {
   const routeChannelId = useChatOpenChannelId();
-  // The direct message panel names its open conversation, which no route does.
+  // A direct conversation names itself: its page is not a channel's.
   const openChannelId = followedChannelId ?? routeChannelId;
   const [entries, setEntries] = useState<Record<string, TypingEntry>>({});
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());

@@ -20,24 +20,25 @@ import type { DocumentFolder } from "../schemas";
 type Crumb = { id: string; label: string; href: string; folderId: string | null };
 
 /**
- * The way from the library root ("Documents") down to a folder, read from
+ * The way from the library root ("My files") down to a folder, read from
  * the flat folder list. Every crumb but the last links to its folder. With
  * `current`, the trail ends in that item instead (a document shown inside the
  * folder), so the folder itself links too. A folder the list does not hold
- * leaves the root alone, as a link back to the library. With `droppable`,
- * inside the library's drag and drop, a dragged folder or document dropped
- * on a linked step moves there.
+ * leaves the root alone, as a link back to the library. With `aboveTitle`,
+ * inside the library's drag and drop, the trail stands above the folder's own
+ * name and so leaves it out, and a dragged folder or document dropped on a
+ * linked step moves there.
  */
 export function FolderBreadcrumb({
   folders,
   folderId,
   current,
-  droppable = false,
+  aboveTitle = false,
 }: {
   folders: readonly DocumentFolder[];
   folderId: string | null;
   current?: string;
-  droppable?: boolean;
+  aboveTitle?: boolean;
 }) {
   const t = useTranslations("documents");
 
@@ -56,14 +57,15 @@ export function FolderBreadcrumb({
   let page: string | null = null;
   if (current !== undefined) page = current;
   else if (folderId === null || folder) page = links.pop()?.label ?? null;
+  if (aboveTitle) page = null;
 
   return (
     <Breadcrumb aria-label={t("folders.breadcrumb")}>
-      <BreadcrumbList>
+      <BreadcrumbList className={cn(aboveTitle && "[&_a]:text-link gap-1 text-[12.5px] sm:gap-1")}>
         {links.map((crumb, index) => (
           <Fragment key={crumb.id}>
             <BreadcrumbItem>
-              {droppable ? (
+              {aboveTitle ? (
                 <DropCrumb folderId={crumb.folderId} folders={folders}>
                   <BreadcrumbLink asChild>
                     <Link href={crumb.href}>{crumb.label}</Link>
