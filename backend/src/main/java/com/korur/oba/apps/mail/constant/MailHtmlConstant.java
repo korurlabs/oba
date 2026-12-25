@@ -42,6 +42,7 @@ public final class MailHtmlConstant {
     // them, so the memory a mail takes grows much faster than its size.
     public static final int TAGS_MAX = 20_000;
 
+    public static final String HTML_OF_TEXT = "<div>%s</div>";
     public static final String HTML_LINE_BREAK = "<br>";
     public static final String TAG_LINE_BREAK = "br";
     public static final String TAG_PREFORMATTED = "pre";

@@ -99,7 +99,8 @@ public class MailHtmlFilter {
         // A bracket in it is a character and not the beginning of a tag
         String escaped = Entities.escape(text);
         // A browser shows a line end of the source as a space
-        String html = "<div>" + escaped.replace("\n", MailHtmlConstant.HTML_LINE_BREAK) + "</div>";
+        String html = MailHtmlConstant.HTML_OF_TEXT.formatted(
+                escaped.replace("\n", MailHtmlConstant.HTML_LINE_BREAK));
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, HTML_WRITTEN, html.length());
         return html;
     }
