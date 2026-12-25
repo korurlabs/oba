@@ -105,7 +105,7 @@ class ChatChannelControllerUnitTest {
         void create_returns201WithTheCreatedChannel() {
             // Arrange: the service creates the requested public channel.
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null, null, null);
+                    ChatChannelPurpose.GENERAL, null, null, null, null);
             when(chatChannelService.createChannel(user, organizationId, request)).thenReturn(channelResponse);
 
             // Act: the admin creates the channel.
@@ -127,7 +127,7 @@ class ChatChannelControllerUnitTest {
         void update_returns200WithTheUpdatedChannel() {
             // Arrange: the service applies the requested change.
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("release", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null, 0L);
+                    ChatChannelPurpose.GENERAL, null, null, null, 0L);
             when(chatChannelService.updateChannel(user, organizationId, channelId, request)).thenReturn(channelResponse);
 
             // Act: the admin changes the channel.
