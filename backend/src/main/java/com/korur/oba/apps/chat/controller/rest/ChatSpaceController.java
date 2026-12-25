@@ -58,7 +58,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@Tag(name = "Chat Spaces", description = "Organization chat space APIs")
+@Tag(name = "Chat | Space Management", description = "Organization chat space APIs")
 public class ChatSpaceController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ChatSpaceController.class);

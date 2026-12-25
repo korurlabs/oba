@@ -1441,7 +1441,7 @@ class ChatRealtimeListenerUnitTest {
                     ChatSpaceChangedEvent.Type.MEMBERS_REMOVED, organizationId, spaceId, List.of(removedId))))
                     .doesNotThrowAnyException();
             verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
-                    eq(ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED), eq(failure), eq(organizationId),
+                    eq(ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED), eq(failure),
                     eq(spaceId), eq(List.of(removedId)));
         }
     }

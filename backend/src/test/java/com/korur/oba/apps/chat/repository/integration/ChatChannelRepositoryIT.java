@@ -9,10 +9,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 // 2. Third-party
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -167,5 +169,80 @@ class ChatChannelRepositoryIT extends ObaIntegrationTest {
 
         assertThrows(org.springframework.dao.DuplicateKeyException.class,
                 () -> insertChannel(organizationId, "Release again", "release", false));
+    }
+
+    @Nested
+    @DisplayName("findLastGroupPosition: the end of a space group's channel list")
+    class FindLastGroupPosition {
+
+        @Test
+        @DisplayName("The highest position among the group's live channels comes back")
+        void liveChannels_giveTheirHighestPosition() {
+            // Arrange: a group of the default space holds live channels at positions 2 and 5.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+            UUID groupId = insertSpaceGroup(organizationId, spaceId);
+            insertGroupedChannel(organizationId, spaceId, groupId, "design", 2, false);
+            insertGroupedChannel(organizationId, spaceId, groupId, "mockups", 5, false);
+
+            // Act: find the last position of the group.
+            int lastPosition = chatChannelRepository.findLastGroupPosition(groupId);
+
+            // Assert: 5.
+            assertEquals(5, lastPosition);
+        }
+
+        @Test
+        @DisplayName("A deleted channel and a channel of another group do not move the end")
+        void deletedAndForeignChannels_areSkipped() {
+            // Arrange
+            // The group holds a live channel at position 1 and a deleted one at position 8.
+            UUID organizationId = insertOrganization();
+            UUID spaceId = ChatSpaceSeeds.defaultSpace(jdbc, organizationId);
+            UUID groupId = insertSpaceGroup(organizationId, spaceId);
+            insertGroupedChannel(organizationId, spaceId, groupId, "design", 1, false);
+            insertGroupedChannel(organizationId, spaceId, groupId, "old-design", 8, true);
+            // Another group of the space holds a live channel at position 6.
+            insertGroupedChannel(organizationId, spaceId, insertSpaceGroup(organizationId, spaceId), "sales", 6,
+                    false);
+
+            // Act: find the last position of the group.
+            int lastPosition = chatChannelRepository.findLastGroupPosition(groupId);
+
+            // Assert: only the live channel of this group counts.
+            assertEquals(1, lastPosition);
+        }
+
+        @Test
+        @DisplayName("A group without live channels gives 0")
+        void groupWithoutChannels_givesZero() {
+            // Arrange: a group of the default space without channels.
+            UUID organizationId = insertOrganization();
+            UUID groupId = insertSpaceGroup(organizationId, ChatSpaceSeeds.defaultSpace(jdbc, organizationId));
+
+            // Act: find the last position of the group.
+            int lastPosition = chatChannelRepository.findLastGroupPosition(groupId);
+
+            // Assert: 0.
+            assertEquals(0, lastPosition);
+        }
+    }
+
+    private UUID insertSpaceGroup(UUID organizationId, UUID spaceId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.chat_space_groups (id, name, position, space_id, organization_id)
+                VALUES (?, ?, 1, ?, ?)
+                """, id, "group " + id, spaceId, organizationId);
+        return id;
+    }
+
+    private void insertGroupedChannel(UUID organizationId, UUID spaceId, UUID groupId, String slug, int position,
+                                      boolean deleted) {
+        jdbc.update("""
+                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id, deleted,
+                                                 space_id, space_group_id, position)
+                VALUES (?, ?, ?, 'TEXT', 'GENERAL', 'PUBLIC', ?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), slug, slug, organizationId, deleted, spaceId, groupId, position);
     }
 }
