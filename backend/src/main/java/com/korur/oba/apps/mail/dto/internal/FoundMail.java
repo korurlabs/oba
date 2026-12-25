@@ -20,13 +20,6 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 public record FoundMail(MailLocation location, MailboxFolder folder, MailFolders folders, StalwartEmail email) {
 
     /**
-     * Tells whether the user's side sent the mail, so an answer goes to its recipient again.
-     */
-    public boolean isSent() {
-        return folder == MailboxFolder.SENT;
-    }
-
-    /**
      * Tells whether the mail is in Blocked, or was when it was deleted.
      *
      * @return whether its HTML and its files are kept from the user

@@ -103,7 +103,8 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
 
             // Act and Assert: the same mail, still to be undone, and nothing new was sent.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", "s5", true, MailSendOutcome.SENT, List.of()));
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 
@@ -114,7 +115,8 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "");
 
             // Act and Assert: sent, and too late to be undone.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", null, MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", null, true, MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -136,7 +138,8 @@ class MailSendHelperUnitTest {
                     "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
 
             // Act and Assert: a new mail, and the first one is in the trash.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m9", "s1", false, MailSendOutcome.SENT, List.of()));
             assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m5").toString())
                     .isEqualTo(TRASH);
         }
@@ -250,7 +253,8 @@ class MailSendHelperUnitTest {
             });
 
             // Act and Assert: the first one's mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", "s5", true, MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -333,7 +337,8 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
 
             // Act and Assert: the same mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", "s5", true, MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -361,7 +366,7 @@ class MailSendHelperUnitTest {
 
             // Assert: not sent to anybody, and the copy is in the trash.
             assertThat(sent).isEqualTo(
-                    new SentMail("m9", null, MailSendOutcome.RECIPIENT_OUTSIDE, List.of("Selin@Out.test")));
+                    new SentMail("m9", null, false, MailSendOutcome.RECIPIENT_OUTSIDE, List.of("Selin@Out.test")));
             assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
                     .isEqualTo(TRASH);
         }
@@ -390,7 +395,7 @@ class MailSendHelperUnitTest {
 
             // Assert: named, and the copy does not stay in Sent.
             assertThat(sent).isEqualTo(
-                    new SentMail("m9", null, MailSendOutcome.RECIPIENT_REFUSED, List.of("nobody@example.test")));
+                    new SentMail("m9", null, false, MailSendOutcome.RECIPIENT_REFUSED, List.of("nobody@example.test")));
             assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
                     .isEqualTo(TRASH);
         }
@@ -418,7 +423,7 @@ class MailSendHelperUnitTest {
 
             // Act and Assert: sent, but not to everybody.
             assertThat(send("berk@example.test", "nobody@example.test"))
-                    .isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of("nobody@example.test")));
+                    .isEqualTo(new SentMail("m9", "s1", false, MailSendOutcome.SENT, List.of("nobody@example.test")));
         }
 
         @Test
@@ -428,7 +433,8 @@ class MailSendHelperUnitTest {
             bench.stalwart.refuseMethod("EmailSubmission/query", "serverFail");
 
             // Act and Assert: the answer is that of a sent mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m9", "s1", false, MailSendOutcome.SENT, List.of()));
         }
     }
 }

@@ -41,6 +41,7 @@ import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxWriteService;
+import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
@@ -165,9 +166,12 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String sentId = findFolder(mailboxes, folders, MailboxFolder.SENT.getRole());
         // Where the undo puts it
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
+        // A reply to a mail of the user's side goes to its recipient again
+        boolean isOwnMail = MailDirectionUtil.isOutgoing(mailboxes, mail.location().mailbox(), mail.folder(),
+                mail.email());
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
-                mail.email(), mail.isSent(), sender, draftsId), sender, sentId);
+                mail.email(), isOwnMail, sender, draftsId), sender, sentId);
         // The undo throws the reply away
         List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(buildOwnMailId(mailboxes, sent.emailId()),
                 List.of(trashId), sentId, Map.of())));
@@ -183,17 +187,17 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
 
     @Override
     public MailboxAttachmentResponse uploadFile(MultipartFile file) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADING,
-                file.getSize());
-        // A file over the limit is refused before the mail server is asked
-        mailboxValidator.ensureFileSize(file.getSize());
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADING);
+        // A missing file or one over the limit is refused before the mail server is asked
+        mailboxValidator.ensureUploadableFile(file);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The type is only passed on to the recipient; Oba never acts on it
         String contentType = MailFileNameUtil.cleanType(file.getContentType());
         // The mail server keeps it until a mail names it, or removes it after a while
         String fileId = passOn(mailboxes, contentType, file);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.FILE_UPLOADED, fileId,
+                file.getSize());
         // What the web app adds to the mail
         return mailboxMapper.toAttachmentResponse(fileId, file.getOriginalFilename(), contentType, file.getSize());
     }
@@ -254,7 +258,14 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
             return List.of();
         }
         try {
-            return List.of(mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_ANSWERED, true)));
+            MailRestore restore = mailChangeHelper.mark(mailboxes, mail,
+                    Map.of(MailboxConstant.KEYWORD_ANSWERED, true));
+            // The mark is there already because of this reply, so the undo must not put it back
+            if (sent.isByEarlierRequest()) {
+                restore = new MailRestore(restore.mailId(), List.of(), null,
+                        Map.of(MailboxConstant.KEYWORD_ANSWERED, false));
+            }
+            return List.of(restore);
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: the reply is sent, and an error here would make the user send it a second time.
             // The user sees that the mail still counts as unanswered.

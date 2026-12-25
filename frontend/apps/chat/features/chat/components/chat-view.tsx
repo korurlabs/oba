@@ -26,8 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@oba/ui/sky/dropdown-menu";
 import { EmptyState } from "@oba/ui/sky/page-states";
-import { firstReadableChatChannel, useChatChannelOrder } from "../hooks/use-chat-channel-order";
-import { ChatReadableChannelProvider } from "../hooks/use-chat-channels";
+import { ChatReadableChannelProvider, useChatChannels } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
 import { CHAT_KEYS } from "../hooks/query-keys";
 import { useChatParams } from "../hooks/use-chat-params";
@@ -41,19 +40,11 @@ import {
   chatRouteChannel,
   chatRouteHref,
   CHATS_PATH,
+  firstReadableChatChannel,
   LEGACY_CHANNEL_ID_PARAM,
 } from "../lib/chat-route";
-import {
-  ChatChannelType,
-  ChatChannelVisibility,
-  type ChatChannelResponse,
-  type ChatMessageResponse,
-} from "../schemas";
-import {
-  ChatChannelDeleteDialog,
-  ChatChannelDialog,
-  useCanManageChatChannels,
-} from "./chat-channel-dialog";
+import { ChatChannelType, type ChatChannelResponse, type ChatMessageResponse } from "../schemas";
+import { ChatChannelDeleteDialog, ChatChannelDialog, useCanManageChatChannels } from "./chat-channel-dialog";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
 import { ChatConnectionBanner } from "./chat-connection-banner";
 import { ChatMembersPopover } from "./chat-members-popover";
@@ -69,6 +60,7 @@ import { ChatThreadColumn, ChatThreadPanel } from "./chat-thread-panel";
 import { ChatThreadSummary } from "./chat-thread-summary";
 
 const NO_TYPING: readonly string[] = [];
+const NO_CHANNELS: ChatChannelResponse[] = [];
 
 /**
  * The chat of the reader's organization: the open channel's messages, read like a chat.
@@ -113,19 +105,10 @@ function ChatHeader({
   search?: ReactNode;
 }) {
   const t = useTranslations("chat.channel");
-  const tChannels = useTranslations("chat.channels");
 
   return (
     <header className="border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 lg:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        {/* The header names only the channel. A private channel keeps its lock,
-            the one mark that changes who can read what is written here. */}
-        {channel?.visibility === ChatChannelVisibility.PRIVATE && (
-          <>
-            <Lock className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
-            <span className="sr-only">{tChannels("private")}</span>
-          </>
-        )}
+      <div className="flex min-w-0 grow basis-full items-center gap-2 md:basis-0">
         {/* The name stays the page heading for screen readers when a search field takes its place. */}
         <h1 className={search ? "sr-only" : "flex min-w-0 text-sm font-semibold"}>
           <span className="truncate">{channel?.name ?? t("title")}</span>
@@ -148,23 +131,20 @@ function ChatHeader({
  * The URL is replaced, query kept, when it is not that channel's own path:
  * on `/chats` with an old `channelId` link, or after an admin renamed the
  * open channel (its slug follows the name). When the path names no channel,
- * names one the reader does not see, or one they cannot read (an admin not
- * on a private channel), the URL is replaced with the first readable channel
- * in the reader's order, and what pointed into the other channel (thread,
- * jump target) is dropped; with no readable channel at all it becomes `/chats`. A channel
- * that answers 404 `KAZ_NOT_015` was lost (the reader was removed, or it
- * became private or was deleted): it is skipped, the list is refetched, and
- * a notice names it.
+ * or one the reader does not see, the URL is replaced with the first text
+ * channel in the shared order, and what pointed into the other channel
+ * (thread, jump target) is dropped; with no text channel at all it becomes
+ * `/chats`. A channel that answers 404 `KAZ_NOT_015` was lost (the reader
+ * left its space, or it moved to another space or was deleted): it is
+ * skipped, the list is refetched, and a notice names it.
  */
 function useOpenChannel(orgId: string) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const channelsQuery = useChatChannelOrder();
-  const { channels, isSuccess, orderKnown } = channelsQuery;
-  // The first channel is picked in the reader's saved order, so both must be in.
-  const ready = isSuccess && orderKnown;
+  const channelsQuery = useChatChannels();
+  const { data: channels = NO_CHANNELS, isSuccess: ready } = channelsQuery;
   const [lostIds, setLostIds] = useState<ReadonlySet<string>>(() => new Set());
   const [lostName, setLostName] = useState<string | null>(null);
   // Channels the reader deletes here: their 404 is expected and names no loss.
@@ -179,8 +159,7 @@ function useOpenChannel(orgId: string) {
   if (routeChannel && routeChannel.id !== followedId) setFollowedId(routeChannel.id);
   const current = routeChannel ?? channels.find((channel) => channel.id === followedId);
   // A voice channel holds no messages, so its path is replaced like an unreadable one.
-  const readable =
-    !!current && current.member && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
+  const readable = !!current && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
   const fallback =
     ready && !readable ? firstReadableChatChannel(channels, lostIds) : undefined;
 
