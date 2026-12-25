@@ -12,6 +12,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+// 2. Third-party
+
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
@@ -19,7 +21,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
+import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -28,7 +32,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 /**
  * Purpose:
  * Pins the check that hides a chat space from users who do not see it, and
- * the checks on a new space's members and on the organization's space limit.
+ * the checks on a new space's members, on the organization's space limit and
+ * on deleting a space that still holds a channel, and the version check
+ * that keeps a rename from overwriting a newer one.
  *
  * Bigger picture:
  * A space the user neither reads nor sees as an owner or admin must answer
@@ -134,6 +140,51 @@ class ChatSpaceValidatorUnitTest {
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode")
                     .isEqualTo(ExceptionDomainKazanError.VAL_CHAT_SPACE_LIMIT_REACHED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceEmpty: a space with channels is not deleted")
+    class EnsureSpaceEmpty {
+
+        @Test
+        @DisplayName("A space without channels passes")
+        void emptySpace_passes() {
+            // Act and Assert: a space without a live channel passes.
+            assertThatCode(() -> validator.ensureSpaceEmpty(spaceId, false)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A space that holds a channel is a conflict")
+        void spaceWithChannels_isConflict() {
+            // Act and Assert: a space with a live channel is refused with the not-empty code.
+            assertThatThrownBy(() -> validator.ensureSpaceEmpty(spaceId, true))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_NOT_EMPTY.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("ensureSpaceVersionCurrent: an update based on an outdated version is refused")
+    class EnsureSpaceVersionCurrent {
+
+        private final ChatSpace space = ChatSpace.builder().name("Board").version(3L).build();
+
+        @Test
+        @DisplayName("An update based on the stored version passes")
+        void storedVersion_passes() {
+            // Act and Assert: the version the space has now passes.
+            assertThatCode(() -> validator.ensureSpaceVersionCurrent(space, 3L)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An update based on an older version is a conflict")
+        void outdatedVersion_isConflict() {
+            // Act and Assert: a version older than the stored one is refused with the outdated-version code.
+            assertThatThrownBy(() -> validator.ensureSpaceVersionCurrent(space, 2L))
+                    .isInstanceOf(ConflictException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.STA_CHAT_SPACE_VERSION_OUTDATED.getCode());
         }
     }
 }

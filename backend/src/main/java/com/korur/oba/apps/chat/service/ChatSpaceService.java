@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.request.ChatSpaceCreateRequest;
+import com.korur.oba.apps.chat.dto.request.ChatSpaceUpdateRequest;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -59,4 +60,34 @@ public interface ChatSpaceService {
      */
     ChatSpaceResponse createSpace(User user, UUID organizationId, ChatSpaceCreateRequest request);
 
+    /**
+     * Renames a space, based on the version the client read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the caller, an owner or admin
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @param request        the new name and the version read
+     * @return the renamed space with its new version
+     * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
+     * @throws ConflictException STA_CHAT_SPACE_VERSION_OUTDATED when the space was changed since the version read
+     */
+    ChatSpaceResponse updateSpace(User user, UUID organizationId, UUID spaceId, ChatSpaceUpdateRequest request);
+
+    /**
+     * Deletes an empty space; its readers lose it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param spaceId        ID of the space
+     * @throws NotFoundException NOT_CHAT_SPACE_FOUND for a missing space or one of another organization
+     * @throws ConflictException STA_CHAT_SPACE_NOT_EMPTY while the space holds a live channel
+     */
+    void deleteSpace(UUID organizationId, UUID spaceId);
 }

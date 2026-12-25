@@ -1276,8 +1276,8 @@ class ChatRealtimeListenerUnitTest {
                     .thenReturn(Set.of(adminId, offlineAdminId));
             when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(adminId, offlineId));
 
-            // Act: the space is created.
-            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED, organizationId,
+            // Act: the space is deleted.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.DELETED, organizationId,
                     spaceId, List.of(formerReaderId)));
 
             // Assert: the reader, the former reader and the online admin are told on their own queue, nobody else.
@@ -1323,8 +1323,8 @@ class ChatRealtimeListenerUnitTest {
             // Arrange: the reader lookup fails.
             when(chatSpaceQueryService.findMemberIds(spaceId)).thenThrow(new IllegalStateException("database down"));
 
-            // Act: the space is created.
-            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED, organizationId,
+            // Act: the space is renamed.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED, organizationId,
                     spaceId, List.of()));
 
             // Assert: nothing is published.
