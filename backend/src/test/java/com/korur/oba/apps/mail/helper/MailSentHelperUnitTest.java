@@ -6,21 +6,29 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("What became of a mail that was handed over")
 class MailSentHelperUnitTest {
@@ -55,6 +63,66 @@ class MailSentHelperUnitTest {
             assertThat(bench.stalwart.callsOf("Email/query").getFirst().toString()).contains("f-drafts")
                     .contains("f-sent");
         }
+
+        private Optional<StalwartSentEmail> find(String folderId, Instant receivedAt, String submissions) {
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m5\"]}");
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m5\","
+                    + "\"messageId\":[\"send-1@example.test\"],"
+                    + "\"receivedAt\":\"" + receivedAt + "\",\"mailboxIds\":{\"" + folderId + "\":true}}]}");
+            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[" + submissions + "]}");
+            return bench.sentHelper.findEarlier(mailboxes, new MailFolders(bench.mailClient.listMailboxes(
+                    MailTestBench.AYLA, MailTestBench.AYLA_ACCOUNT)), EMAIL, "f-sent");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"f-sent", "f-drafts"})
+        @DisplayName("A mail with a sending is the one that was sent, wherever it is")
+        void mailOnItsWay_isFound(String folderId) {
+            // Act and Assert: with its sending, so it can still be called back.
+            assertThat(find(folderId, Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"pending\"}"))
+                    .contains(new StalwartSentEmail("m5", "s5", null));
+        }
+
+        @Test
+        @DisplayName("A mail in Sent whose sending the server forgot was sent")
+        void forgottenSending_isFound() {
+            // Act and Assert: too late to call it back.
+            assertThat(find("f-sent", Instant.now(), "")).contains(new StalwartSentEmail("m5", null, null));
+        }
+
+        @Test
+        @DisplayName("A new copy in Drafts without a sending may still be sent by another request")
+        void newCopy_isUnclear() {
+            // Act and Assert: nobody knows yet.
+            assertThatThrownBy(() -> find("f-drafts", Instant.now(), "")).isInstanceOf(BadGatewayException.class)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
+
+        @Test
+        @DisplayName("An old copy in Drafts without a sending never left")
+        void oldCopy_wasNotSent() {
+            // Act and Assert: it can be sent now.
+            assertThat(find("f-drafts", Instant.now().minus(Duration.ofHours(1)), "")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail in Drafts that was called back can be sent again at once")
+        void canceledCopy_wasNotSent() {
+            // Act and Assert: its sending is known, so nothing is open.
+            assertThat(find("f-drafts", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail in Sent that was called back leaves it")
+        void canceledMailInSent_isDiscarded() {
+            // Arrange: the server lets it be moved.
+            bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m5\":null}}");
+
+            // Act and Assert: not sent, and in the trash.
+            assertThat(find("f-sent", Instant.now(), "{\"id\":\"s5\",\"undoStatus\":\"canceled\"}")).isEmpty();
+            assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m5").toString())
+                    .isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
     }
 
     @Nested
@@ -72,6 +140,16 @@ class MailSentHelperUnitTest {
             // Act and Assert: the other one.
             assertThat(bench.sentHelper.findRefused(mailboxes, "m9")).containsExactly("nobody@example.test");
         }
+
+        @Test
+        @DisplayName("When they cannot be read the mail counts as sent")
+        void unreadSending_refusesNobody() {
+            // Arrange: the server fails after it took the mail.
+            bench.stalwart.refuseMethod("EmailSubmission/query", "serverFail");
+
+            // Act and Assert: no address is named.
+            assertThat(bench.sentHelper.findRefused(mailboxes, "m9")).isEmpty();
+        }
     }
 
     @Nested
@@ -85,6 +163,51 @@ class MailSentHelperUnitTest {
             assertThat(bench.sentHelper.stop(mailboxes, EMAIL, new StalwartSentEmail("m9", "s1", null), List.of()))
                     .isFalse();
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        private boolean stop(String... refused) {
+            return bench.sentHelper.stop(mailboxes, EMAIL, new StalwartSentEmail("m9", "s1", null), List.of(refused));
+        }
+
+        @Test
+        @DisplayName("A mail that waits is called back for the others")
+        void waitingMail_isStopped() {
+            // Arrange: the server still has it.
+            bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}");
+
+            // Act and Assert: nobody gets it.
+            assertThat(stop("nobody@example.test")).isTrue();
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A mail that every address refused needs no calling back")
+        void allRefused_isStopped() {
+            // Act and Assert: nobody got it anyway.
+            assertThat(stop("berk@example.test", "nobody@example.test")).isTrue();
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail that has left is not stopped")
+        void leftMail_isNotStopped() {
+            // Arrange: too late.
+            bench.stalwart.answerMethod("EmailSubmission/set",
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
+
+            // Act and Assert: Berk has it.
+            assertThat(stop("nobody@example.test")).isFalse();
+        }
+
+        @Test
+        @DisplayName("Without an answer nobody knows whether it was stopped")
+        void unansweredCancel_isUnclear() {
+            // Arrange: the server fails.
+            bench.stalwart.failWith(500);
+
+            // Act and Assert: unclear.
+            assertThatThrownBy(() -> stop("nobody@example.test")).isInstanceOf(BadGatewayException.class)
+                    .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
         }
 
         @Test

@@ -13,15 +13,15 @@ import type { GrantedApp } from "../features/users/schema";
 import { getRuntimeConfig, type RuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
-export type ObaAppId = "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "mail" | "ulak" | "account";
+export type ObaAppId =
+  "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
 
 /**
  * An app of the app menu; also its key under `apps` in the shared locales.
- * Chat and Vault are not Oba web apps of their own: Chat is a page of Kazan
- * and Vault is another product, so neither has an origin, a session or a
- * place in the lists that drive them.
+ * Vault is another product, not an Oba web app, so it has no session and no
+ * place in the lists that drive those.
  */
-export type MenuAppId = Exclude<ObaAppId, "account"> | "chat" | "vault";
+export type MenuAppId = Exclude<ObaAppId, "account"> | "vault";
 
 export interface MenuApp {
   id: MenuAppId;
@@ -89,7 +89,8 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 /**
  * The Oba web apps an organization works in, in catalogue order. Account is
  * not one of them, because it holds the user's own pages, and Mail is not,
- * because no organization can grant it yet.
+ * because no organization can grant it yet. Chat is not, although
+ * organizations grant it: no deployment serves the Chat app yet.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -163,4 +164,5 @@ export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kalkan: "KALKAN",
   otak: "OTAK",
   drive: "DRIVE",
+  chat: "CHAT",
 };

@@ -26,6 +26,7 @@ import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailWriteClient;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartNewFolder;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -94,7 +95,8 @@ public class MailChangeHelper {
     }
 
     /**
-     * Finds the folder with a role, and creates it when the mailbox has none yet.
+     * Finds the folder with a role, and creates it when the mailbox has none yet. A folder that already has the name
+     * is given the role instead.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param accountId the mailbox
@@ -132,7 +134,8 @@ public class MailChangeHelper {
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param restore   what it was
-     * @throws NotFoundException NOT_CHANGE_FOUND when the mail is gone or was moved again since
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail or its earlier folder is gone, or when the mail was
+     *                           moved again since
      */
     public void restore(OpenMailboxes mailboxes, MailRestore restore) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_RESTORING,
@@ -145,7 +148,10 @@ public class MailChangeHelper {
         // A mail that somebody moved on since stays where it is
         mailboxValidator.ensureStillThere(email, restore);
         // Its folders and marks come back in one change
-        update(mailboxes, location, toPatch(restore.folderIds(), restore.keywords()));
+        boolean isRestored = stalwartMailWriteClient.updateEmail(mailboxes.accessToken(), location.accountId(),
+                location.emailId(), toPatch(restore.folderIds(), restore.keywords()));
+        // Its earlier folder may have been deleted since
+        mailboxValidator.ensureRestored(isRestored, restore);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_RESTORED,
                 restore.mailId());
     }
@@ -165,8 +171,24 @@ public class MailChangeHelper {
         if (folder.isPresent()) {
             return folder.get().id();
         }
-        return stalwartMailWriteClient.createFolder(mailboxes.accessToken(), accountId, role,
+        StalwartNewFolder newFolder = stalwartMailWriteClient.createFolder(mailboxes.accessToken(), accountId, role,
                 MailboxConstant.NEW_FOLDER_NAMES.getOrDefault(role, role));
+        // The usual answer: the server made it
+        if (newFolder.folderId() != null) {
+            return newFolder.folderId();
+        }
+        // Two mails archived at the same moment both ask for the folder, and the slower request finds it here
+        MailFolders foldersNow = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(), accountId));
+        Optional<StalwartMailbox> folderNow = foldersNow.find(role);
+        // It has the role, so the other request made it
+        if (folderNow.isPresent()) {
+            return folderNow.get().id();
+        }
+        // Otherwise the user has a folder of that name, which is what the role is for
+        StalwartMailbox sameName = mailboxValidator.ensureFolder(
+                foldersNow.findWithoutRole(newFolder.sameNameId()), role);
+        stalwartMailWriteClient.assignRole(mailboxes.accessToken(), accountId, sameName.id(), role);
+        return sameName.id();
     }
 
     private Map<String, Object> toPatch(List<String> folderIds, Map<String, Boolean> keywords) {

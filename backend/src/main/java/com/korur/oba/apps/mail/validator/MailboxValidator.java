@@ -35,6 +35,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -208,6 +209,22 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures no earlier request may still be sending a mail.
+     *
+     * @param isSettled whether it is known what became of the earlier request, or there was none
+     * @param messageId the id both requests carry
+     * @throws BadGatewayException UPS_SENDING_UNCLEAR when the mail server may still be working on it
+     */
+    public void ensureSettled(boolean isSettled, String messageId) {
+        // Sending it now could send it twice
+        if (!isSettled) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_UNSETTLED,
+                    messageId);
+            throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
+        }
+    }
+
+    /**
      * Ensures the mail server took a mail to send.
      *
      * @param sent       what the server answered
@@ -217,7 +234,7 @@ public class MailboxValidator {
      */
     public void ensureTaken(StalwartSentEmail sent, List<StalwartEmailAddress> recipients) {
         // Almost always there is nothing to refuse
-        if (sent.refusal() == null) {
+        if (!sent.isRefused()) {
             return;
         }
         Matcher outside = MailboxConstant.OUTSIDE_REFUSAL.matcher(sent.refusal());
@@ -343,6 +360,39 @@ public class MailboxValidator {
         if (!isInTime) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
                     submissionId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+    }
+
+    /**
+     * Ensures there is a folder that can take the role the server refused a new folder for.
+     *
+     * @param folder the folder of the same name, when it has no role
+     * @param role   the JMAP role
+     * @return the folder
+     * @throws BadGatewayException when the server neither creates the folder nor has one
+     */
+    public StalwartMailbox ensureFolder(Optional<StalwartMailbox> folder, String role) {
+        // A mail has no place to go, and must not be told to be there
+        if (folder.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_MISSING, role);
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
+        return folder.get();
+    }
+
+    /**
+     * Ensures a change was undone.
+     *
+     * @param isRestored whether the server had the mail and the folders it was in
+     * @param restore    what the change did
+     * @throws NotFoundException NOT_CHANGE_FOUND when the mail or its earlier folder is gone
+     */
+    public void ensureRestored(boolean isRestored, MailRestore restore) {
+        // A folder that was deleted since cannot take its mail back
+        if (!isRestored) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_FOUND,
+                    restore.mailId());
             throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
         }
     }

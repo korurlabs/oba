@@ -33,6 +33,11 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_COMPOSED = "Put a mail together: files={}, recipients={}";
     public static final String MAIL_SENDING = "Sending a mail once: messageId={}";
     public static final String MAIL_SENT = "Sent a mail once: messageId={}, mail={}";
+    public static final String SENDING_TAKEN = "Took mail {} in hand: alone={}";
+    public static final String SENDING_RELEASED = "Let go of mail {}";
+    public static final String SENDING_MARKED = "Mail {} may still be on its way to the mail server";
+    public static final String SENDING_SETTLED = "It is known what became of mail {}";
+    public static final String SENDING_CHECKED = "Checked whether mail {} may still be on its way: settled={}";
     public static final String EARLIER_FINDING = "Looking for an earlier mail with messageId={}";
     public static final String EARLIER_FOUND = "Looked for an earlier mail with messageId={}: sent={}";
     public static final String REFUSED_FINDING = "Reading which addresses of mail {} were refused";

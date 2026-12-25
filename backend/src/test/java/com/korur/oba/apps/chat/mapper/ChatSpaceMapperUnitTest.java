@@ -10,8 +10,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+// 2. Third-party
 
 // 3. Java SDK
 import java.time.Instant;
@@ -20,6 +26,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.dto.projection.ChatSpaceOrganizationGroupProjection;
+import com.korur.oba.apps.chat.dto.projection.ChatSpaceReaderCountProjection;
 import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
 import com.korur.oba.apps.chat.entity.ChatSpaceGroup;
@@ -56,6 +63,17 @@ class ChatSpaceMapperUnitTest {
             implements ChatSpaceOrganizationGroupProjection {
     }
 
+    /**
+     * A row of the reader count query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-24
+     * @updated 2026-12-24
+     */
+    private record ReaderCountRow(UUID getSpaceId, Long getReaderCount) implements ChatSpaceReaderCountProjection {
+    }
+
     @Nested
     @DisplayName("toListResponses: mapping the spaces of an organization for one reader")
     class ToListResponses {
@@ -71,8 +89,8 @@ class ChatSpaceMapperUnitTest {
             UUID organizationGroupId = UUID.randomUUID();
             when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId))
                     .thenReturn(List.of(space.getId()));
-            when(chatSpaceMemberRepository.findReaderIds(space.getId()))
-                    .thenReturn(List.of(readerId, UUID.randomUUID()));
+            when(chatSpaceMemberRepository.countReadersBySpaces(List.of(space.getId())))
+                    .thenReturn(List.of(new ReaderCountRow(space.getId(), 2L)));
             when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
                     .thenReturn(List.of(group));
             when(chatSpaceOrganizationGroupRepository.findOrganizationGroupsBySpaceIds(List.of(space.getId())))
@@ -102,7 +120,7 @@ class ChatSpaceMapperUnitTest {
             // Arrange: a space without groups that the reader does not read.
             ChatSpace space = space("Engineering", 0);
             when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId)).thenReturn(List.of());
-            when(chatSpaceMemberRepository.findReaderIds(space.getId())).thenReturn(List.of());
+            when(chatSpaceMemberRepository.countReadersBySpaces(List.of(space.getId()))).thenReturn(List.of());
             when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(List.of(space.getId())))
                     .thenReturn(List.of());
 
@@ -114,6 +132,27 @@ class ChatSpaceMapperUnitTest {
             assertThat(responses.getFirst().groups()).isEmpty();
             assertThat(responses.getFirst().member()).isFalse();
             verifyNoInteractions(chatSpaceOrganizationGroupRepository);
+        }
+
+        @Test
+        @DisplayName("The readers of every space are counted in one lookup, a space without readers counting zero")
+        void readersOfEverySpace_areCountedInOneLookup() {
+            // Arrange: two spaces, only the first with readers.
+            ChatSpace engineering = space("Engineering", 0);
+            ChatSpace sales = space("Sales", 1);
+            List<UUID> listedSpaces = List.of(engineering.getId(), sales.getId());
+            when(chatSpaceMemberRepository.findSpaceIdsByReader(organizationId, readerId)).thenReturn(List.of());
+            when(chatSpaceMemberRepository.countReadersBySpaces(listedSpaces))
+                    .thenReturn(List.of(new ReaderCountRow(engineering.getId(), 3L)));
+            when(chatSpaceGroupRepository.findBySpaceIdInOrderByPositionAscIdAsc(listedSpaces)).thenReturn(List.of());
+
+            // Act: map both spaces for a reader who is not an owner or admin.
+            List<ChatSpaceResponse> responses = mapper.toListResponses(readerId, false, List.of(engineering, sales));
+
+            // Assert: one count lookup for both spaces, none per space, and zero for the space without readers.
+            assertThat(responses).extracting(ChatSpaceResponse::memberCount).containsExactly(3, 0);
+            verify(chatSpaceMemberRepository, times(1)).countReadersBySpaces(listedSpaces);
+            verify(chatSpaceMemberRepository, never()).findReaderIds(any());
         }
 
         @Test
