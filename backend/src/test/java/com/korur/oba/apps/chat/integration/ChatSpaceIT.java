@@ -47,8 +47,8 @@ import com.korur.oba.support.RequestStatements;
  * a space the caller does not see answers 404.
  * Proves the organization groups: assigning a group answers the space with it, a group member lists a
  * space once an admin assigns the group and no longer lists it once the group is taken off, a group not
- * assigned answers 404, a group of another organization or a deleted one is not assigned, a space past 50
- * groups is refused, and a member may not assign a group.
+ * assigned answers 404, a group of another organization, a deleted one or a null group ID is not
+ * assigned, a space past 50 groups is refused, and a member may not assign a group.
  *
  * Bigger picture:
  * The space rail of the Chat client is built from this list, so a space must never reach a user who
@@ -619,6 +619,17 @@ class ChatSpaceIT extends AbstractTenantIT {
                         jwtOf(tenant.admin().getUser()), "{\"groupIds\":[\"" + deletedGroupId + "\"]}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("APP_NOT_001"));
+        assertThat(countGroupsOnTheBoardSpace()).isZero();
+    }
+
+    @Test
+    @DisplayName("A null entry among the group IDs is refused by the request validation")
+    void nullGroupId_isRefused() throws Exception {
+        // Act and Assert: the assignment is refused before any group lookup.
+        mockMvc.perform(in(tenant, put("/chat/spaces/" + boardSpaceId + "/organization-groups"),
+                        jwtOf(tenant.admin().getUser()), "{\"groupIds\":[null]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         assertThat(countGroupsOnTheBoardSpace()).isZero();
     }
 

@@ -334,8 +334,8 @@ public class ChatSpaceController {
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Space not found (KAZ_NOT_034), or a group that is missing, "
                     + "deleted or of another organization (APP_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "Missing groupIds or more than 200 (GEN_VAL_001), or more "
-                    + "than 50 groups on the space (KAZ_VAL_123)"),
+            @ApiResponse(responseCode = "422", description = "Missing groupIds, a null group ID or more than 200 "
+                    + "(GEN_VAL_001), or more than 50 groups on the space (KAZ_VAL_123)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatSpaceResponse>> addOrganizationGroups(
