@@ -138,6 +138,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNEL_UPDATING,
                 channelId, request.purpose());
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
+        // An update based on an older version would overwrite another admin's newer change.
+        chatValidator.ensureChannelVersionCurrent(channel, request.version());
         chatValidator.ensureNotDirect(request.visibility(), channelId);
         chatValidator.ensureVoiceChannelGeneral(channelId, channel.getType(), request.purpose());
         chatValidator.ensurePurposeChangeKeepsSpace(channelId, channel.getPurpose(), request.purpose());
@@ -147,8 +149,9 @@ public class ChatChannelServiceImpl implements ChatChannelService {
             ensurePurposeFree(organizationId, channelId, request.purpose());
         }
 
+        // Before the mapper: a slug lookup on a changed channel would flush it early, outside saveChannel's conflicts.
+        syncSlugWithName(channel, request.name());
         chatChannelMapper.updateEntity(channel, request);
-        syncSlugWithName(channel);
         channel = saveChannel(channel, organizationId);
 
         // The visibility never changes, so every update reaches the clients as a plain change.
@@ -315,16 +318,16 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     }
 
     /**
-     * Brings a channel's slug in line with its name after a rename. A name
+     * Brings a channel's slug in line with the name it is renamed to. A name
      * whose base slug is still the base of the current slug keeps the slug;
      * any other name gets the next free slug of the organization.
      */
-    private void syncSlugWithName(ChatChannel channel) {
-        String base = SlugUtil.slugify(channel.getName(), ChatConstant.CHANNEL_SLUG_FALLBACK);
+    private void syncSlugWithName(ChatChannel channel, String name) {
+        String base = SlugUtil.slugify(name, ChatConstant.CHANNEL_SLUG_FALLBACK);
         if (SlugUtil.sameBase(channel.getSlug(), base)) {
             return;
         }
-        channel.setSlug(nextFreeSlug(channel.getOrganizationId(), channel.getName(), channel.getId()));
+        channel.setSlug(nextFreeSlug(channel.getOrganizationId(), name, channel.getId()));
     }
 
     /**
