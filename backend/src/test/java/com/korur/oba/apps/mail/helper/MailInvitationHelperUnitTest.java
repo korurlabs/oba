@@ -342,7 +342,7 @@ class MailInvitationHelperUnitTest {
         }
 
         @ParameterizedTest(name = "event={0}, status={1}")
-        @CsvSource({"uid-e1,delegated", "uid-e1,", ",accepted"})
+        @CsvSource({"uid-e1,delegated", "uid-e1,", ",accepted", "'uid\n-e1',accepted"})
         @DisplayName("A changed token gives no answer")
         void changedAnswer_isRefused(String uid, String status) {
             // Act and Assert: refused before the calendar is asked.
