@@ -5,8 +5,8 @@ description: >-
   companies: one Spring Boot API and the Kazan,
   Kaya, Kalkan, Otak, Drive, Ulak, Account and Mail web apps. The chart runs each
   component as its own Deployment and Service, with an optional Ingress, and
-  LiveKit for voice and video calls and Euro Office for document editing, which
-  can each be turned off.
+  LiveKit for voice and video calls, Euro Office for document editing and
+  Stalwart as the mail server, which can each be turned off.
 type: application
 # The release workflow sets version and appVersion from the tag (vX.Y.Z gives
 # X.Y.Z) and rewrites the image tags in artifacthub.io/images to match.
@@ -60,3 +60,5 @@ annotations:
       image: docker.io/livekit/livekit-server:v1.14.1
     - name: euro-office
       image: ghcr.io/euro-office/documentserver:v9.3.9
+    - name: stalwart
+      image: docker.io/stalwartlabs/stalwart:v1.3.2
