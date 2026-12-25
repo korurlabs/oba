@@ -9,6 +9,7 @@ const original = readFileSync(join(__dirname, "../../oba/files/stalwart-setup.sh
 const realCurl = spawnSync("sh", ["-c", "command -v curl"], { encoding: "utf8" }).stdout.trim();
 // Not the port of the script, which something else on this computer may use.
 const port = 20000 + (process.pid % 20000);
+const account = "account=/var/run/secrets/kubernetes.io/serviceaccount";
 
 const stubs = {
   stalwart: `exec "${process.execPath}" "${join(__dirname, "stalwart.js")}"`,
@@ -30,8 +31,9 @@ function setup(plan, state = {}, secret = "") {
     mkdirSync(bin);
     for (const [name, body] of Object.entries(stubs)) writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     assert.equal(original.split("port=8081").length, 2);
-    writeFileSync(join(root, "setup.sh"), original.replace("port=8081", `port=${port}`));
-    const files = { plan: `${plan.join("\n")}\n`, state: JSON.stringify(state), secret, clock: "1000", calls: "" };
+    assert.equal(original.split(account).length, 2);
+    writeFileSync(join(root, "setup.sh"), original.replace("port=8081", `port=${port}`).replace(account, `account="${root}"`));
+    const files = { plan: `${plan.join("\n")}\n`, state: JSON.stringify(state), secret, clock: "1000", calls: "", namespace: "oba", token: "token", "ca.crt": "" };
     for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content);
     const { status, stdout, stderr } = spawnSync("sh", [join(root, "setup.sh")], {
       encoding: "utf8",
