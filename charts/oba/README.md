@@ -1,6 +1,6 @@
 # Oba Helm chart
 
-Runs Oba on Kubernetes: the Spring Boot API (`api`), the seven Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`, LiveKit, the media server of the voice and video calls, and Euro Office, the document editor. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, and Euro Office one Deployment with one Service and a volume.
+Runs Oba on Kubernetes: the Spring Boot API (`api`), the eight Next.js web apps `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`, LiveKit, the media server of the voice and video calls, Euro Office, the document editor, and Stalwart, the mail server. The API and each web app are one Deployment, one Service, one ServiceAccount and, when you enable them, one Ingress and one PodDisruptionBudget. LiveKit is one Deployment with two Services, Euro Office one Deployment with one Service and a volume, and Stalwart one Deployment with two Services, a ServiceAccount and a volume.
 
 The chart creates no database or identity provider, and no Secret but the keys of the [bundled servers](#secrets-of-the-bundled-servers). You bring PostgreSQL, an OpenID Connect issuer (Oba is developed against Keycloak) and the environment of each component.
 
@@ -18,11 +18,11 @@ Every object is named `<fullname>-<component>`, and each Service `<fullname>-<co
 
 ## Values
 
-Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak` and `account`:
+Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak`, `drive`, `ulak`, `account` and `mail`:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Render the component. |
+| `enabled` | `true`, for `mail` `false` | Render the component. `mail` still shows sample messages instead of a mailbox, so it is off. |
 | `replicas` | `1` | Pod count. |
 | `image.repository` | `ghcr.io/korurlabs/oba-<component>` | Image. |
 | `image.tag` | the chart's `appVersion` | Image tag. |
@@ -104,13 +104,66 @@ The pod starts as root, because the image runs its own PostgreSQL, Redis, Rabbit
 
 To use a Euro Office server of your own, set `euroOffice.enabled: false` and give `api` the keys `EURO_OFFICE_PUBLIC_URL`, `EURO_OFFICE_INTERNAL_URL`, `EURO_OFFICE_BACKEND_URL` (where that server reaches the API) and `EURO_OFFICE_JWT_SECRET`.
 
+## Mail (Stalwart)
+
+The chart runs one [Stalwart](https://stalw.art) mail server (AGPL-3.0, `docker.io/stalwartlabs/stalwart`) and gives the API its internal address. It is on by default and renders only while `mail` and `api` do, so today it is off together with `mail`. The chart configures it: there is no setup wizard, and the management pages stay closed. Four things only you can provide:
+
+1. **Names.** `stalwart.hostname`, such as `mx.example.com`, and `stalwart.domains`, such as `[example.com]`.
+2. **Sign-in.** `stalwart.oidc.issuer`, the issuer of the tokens the API forwards. A token opens the mailbox of its `email` claim when it names the audience `stalwart` and carries the scopes `urn:ietf:params:oauth:scope:mail`, `:contacts` and `:calendars`; add both to the client of the Mail app. Make sure that nobody can change their email address in the identity provider without proving that it is theirs. There are no mailbox passwords and no app passwords.
+3. **DNS and port 25.** Point the hostname at the Service `<fullname>-stalwart-smtp` and the MX record of each domain at the hostname. Publish SPF (`v=spf1 mx -all`, or what your relay asks for), DMARC (`v=DMARC1; p=reject`) and DKIM records. Without `p=reject`, forged mail from your own domain is accepted. Stalwart makes the DKIM keys when it first runs: restart the Deployment once, and `kubectl logs deployment/<fullname>-stalwart -c setup` prints the records. Give the outgoing address a reverse DNS name equal to the hostname. Your firewall must let port 25 in. It must also let it out while `stalwart.outgoing` is `direct`; many clouds block that, and mail then waits for three days before its sender hears of it. Use `relay` or `none` there.
+4. **A certificate** for the hostname, in a Secret of type `kubernetes.io/tls` named in `stalwart.tls.existingSecret`, for example from cert-manager. Without one, Stalwart offers a self-signed certificate: most servers still encrypt and deliver, but one that checks (MTA-STS or DANE) does not. Stalwart reads the files at start, so restart it after a renewal.
+
+The install succeeds without them, and the notes Helm prints say what is missing.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `stalwart.enabled` | `true` | Render the server and point the API at it, while `mail` is on. |
+| `stalwart.hostname`, `stalwart.domains` | empty | Public name, and the domains it receives mail for. The first domain is the default. |
+| `stalwart.oidc.issuer`, `audience`, `usernameClaim` | empty, `stalwart`, `email` | Who signs people in. |
+| `stalwart.accounts.domains` | empty | Organizations whose members get a mailbox from Oba, see below. |
+| `stalwart.tls.existingSecret` | empty | Certificate for port 25. |
+| `stalwart.spamScore` | `5` | Mail that scores this much or more goes to Junk. |
+| `stalwart.outgoing` | `direct` | How mail to other domains leaves: `direct` to their servers, through the `relay` below, or `none`. |
+| `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587`, empty, empty | Server that takes all outgoing mail with `outgoing: relay`, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. |
+| `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
+| `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default, empty | Volume with all mail. |
+| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty, `5432`, `stalwart`, `stalwart`, `true`, empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
+| `stalwart.newStore` | `volume` | The one data store that may start empty: `volume`, the name of your `existingClaim`, or `host/database` of PostgreSQL. |
+| `stalwart.blobStore.type`, `existingSecret`, `azure.*`, `s3.*` | empty | `azure` or `s3` for message contents. The container or bucket must exist. The Secret holds `accessKeyId` and `secretKey` for S3, or `accountKey` for Azure, where workload identity works without one. |
+| `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |
+| `stalwart.resources` | 512 MiB requested, 1 GiB at most | Stalwart sizes its caches from the limit. |
+| `stalwart.image`, `podSecurityContext`, `securityContext`, `podLabels`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | see `values.yaml` | As for the components. |
+
+- **Ports.** The server listens on 25 and 8080 only: no IMAP, POP3, ManageSieve or submission. Port 8080 has a `ClusterIP` Service for the API, answers only `/jmap` and the probes, and refuses passwords. Never give it an Ingress.
+- **Mailboxes from Oba.** A mailbox appears at the first sign-in. For one that is there when somebody joins an organization, and is blocked when they leave, set `stalwart.accounts.domains` to entries of `organizationId:emailDomain`. Only a mailbox that Oba opened then lets anybody in: at a sign-in with any other address, Stalwart still makes an account, but a shut one. The chart also makes the account `oba-accounts` in the first domain, with a key for the API. `setup` writes the key to the Secret `<fullname>-stalwart-accounts`, the only one its ServiceAccount may read and change. Restart the API once after the first start. Never give the address to a person.
+- **Opening a mailbox.** Whatever creates or opens an account must grant it `authenticate`, `emailReceive` and `emailSend` in the `enabledPermissions` of its `permissions`, of the type `Merge`. An account without `authenticate` is shut, but keeps the mail that arrives, and shows it once it is open.
+- **Mail to a blocked mailbox is lost.** Stalwart accepts mail for every account that exists and looks at its rights only afterwards. It has no setting to refuse this while the sender still waits. If an account is blocked with `emailReceive` in its `disabledPermissions`, the sender gets a notice later, and none at all with `outgoing: none`. To keep that mail, block only `authenticate` and `emailSend`.
+- **When there are mailboxes already.** Mailboxes from a first sign-in close when you set `stalwart.accounts.domains`, until Oba opens them. Do it at a quiet hour, in this order: set the value and upgrade, restart the API once so that it reads the key, let Oba open the mailbox of every member, and check that one of them can sign in. Mail that arrives in between is kept.
+- **Small letters.** Stalwart compares the part before the @ exactly at a sign-in, so `Ann@example.com` is not the mailbox `ann@example.com`. Incoming mail reaches `ann` either way. Let the identity provider send small letters: with `stalwart.accounts.domains` another spelling is refused, and without it it opens a second, empty mailbox.
+- **What a person may do.** Mail, contacts and calendars. Nobody can make a password, an app password or an API key for their own mailbox.
+- **The key for mailboxes.** It may look up, create and change accounts. It cannot delete them, open their mailboxes, change its own account or give more rights than it has. Stalwart cannot limit it to blocking: whoever holds the key can also rename a mailbox, add an address to it or put it into a shared mailbox. Together with a mailbox of their own, they could so receive another person's new mail. Guard the key like an administrator's, and look for accounts whose name, addresses or groups Oba did not set.
+- **A new key.** Delete the Secret, upgrade, and restart Stalwart, then the API. Every earlier key of the account ends. `setup` also makes a new key when the one in the Secret no longer works, for example after you restore a backup; its log then asks for a restart of the API. Without `stalwart.accounts.domains`, `setup` removes the account and its keys.
+- **Mailboxes on another domain than the sign-in.** To try the server on `test.example.com` while people sign in as `name@example.com`, give the token a claim with the mailbox address, name it in `stalwart.oidc.usernameClaim` and use `organizationId:example.com:test.example.com`. Only administrators may set that claim's value: whoever can change it opens the mailbox it names. A token without the claim opens the mailbox of its `email`, and Stalwart has no setting against that. So nobody may change their own `email` in the identity provider either.
+- **The Mail app.** Its server calls the API inside the cluster, so the chart sets its `API_BASE_URL`, and `AUTH_URL` to `https://` and the first host of `mail.ingress`. A value in `mail.env` wins, one in `mail.envFrom` does not. `mail.ingress.annotations` lets attachments through ingress-nginx unbuffered; another controller has its own setting for that.
+- **No open relay.** Only a signed-in sender may write to other domains (`MtaStageRcpt.allowRelaying`), and port 25 offers no sign-in.
+- **No outgoing mail.** With `outgoing: none`, mail between your own domains works. A mail with any other recipient is refused as a whole when the person sends it, with the reason. An invitation from the calendar to another domain comes back to its sender as undeliverable, and an automatic answer is dropped.
+- **Settings.** Stalwart keeps its settings with the mail. An init container writes the chart's values there at every start, so they win over a change made by hand. A domain you remove from the values stays in the server. An empty `oidc.issuer` turns sign-in off.
+- **Back up the volume**, or the database and the object storage together. Helm keeps the volume on uninstall and when you turn the server off. Changing `postgresql` or `blobStore` later does not move the mail there is.
+- **Another store.** So that a changed value never looks like lost mail, Stalwart does not start on an empty data store that `stalwart.newStore` does not name, or on another blob store than the one with the messages. The log of `setup` says why. To begin with a new blob store anyway, name it there as `storageAccount/container`, `bucket` or `data-store`. The chart cannot tell a lost volume from a first install: set `newStore: none` once mail runs.
+- **Azure without a key.** Give an identity the role Storage Blob Data Contributor on the container and a federated credential for the ServiceAccount `<fullname>-stalwart`. Then set the annotation `azure.workload.identity/client-id` in `stalwart.serviceAccount.annotations` and the label `azure.workload.identity/use: "true"` in `stalwart.podLabels`, and leave `stalwart.blobStore.existingSecret` empty.
+- **Restarts.** There is one pod. A release of Oba does not restart it; a change of its own values does, and mail then waits at the sending servers. At start, `setup` waits up to five minutes for the issuer, says so in its log, then fails and starts again. While the issuer is down, a restarted pod receives no mail.
+- **Limits.** A message is at most 35 MiB, received or sent, which is 25 MiB of attachments. One person can upload 300 MiB an hour for messages they are writing, one file at a time. With 1 GiB of memory, 4 uploads of 12 MiB by all people together and 1 message with such attachments being sent are safe, and the API must keep to that: 40 uploads at once stop the server. Messages in transit share 256 MiB, and port 25 takes 256 connections at once, 5 new ones per second from one address, and 25 messages per hour from one domain to one person. Beyond these Stalwart refuses for the moment, and the sending server tries again. It cannot limit how many connections one address keeps open.
+- **Forged mail.** Stalwart refuses mail that fails DMARC when the domain in `From` asks for `p=reject`. Forwarded mail passes while its DKIM signature is intact. A mailing list that changes mail from such a domain and keeps its `From` is refused, as at other large providers. A service that sends in your name needs your SPF or DKIM record.
+- Port 25 inside the pod needs the sysctl `net.ipv4.ip_unprivileged_port_start`, which Kubernetes counts as safe. The pod meets the restricted Pod Security Standard.
+- **Spam.** At start and every day Stalwart downloads its spam rules and network lists from GitHub. It works without them, but filters less. Mail that passes SPF, DKIM and DMARC starts near 0 and reaches the Inbox. Mail that fails them, or whose server has no reverse DNS name, gains points. If good mail ends in Junk, read the points per rule in its `X-Spam-Result` header, and raise `stalwart.spamScore` or ask the sender to fix their records.
+
 ## Secrets of the bundled servers
 
-Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
+Without an `existingSecret`, the chart creates the Secrets `<fullname>-livekit-keys` and `<fullname>-euro-office-jwt` with random values, and `<fullname>-stalwart-accounts` empty, for Stalwart to fill. A Job, `<fullname>-create-secrets`, does this in the cluster before each install and upgrade, with the image of `kazan` and a ServiceAccount that may only create Secrets. It leaves a Secret that exists alone, so the values stay the same on every upgrade, also under Argo CD, which runs the Job before each sync. Values made while the chart renders would change there on every render.
 
 - `helm uninstall` keeps the Secrets. Delete them yourself.
 - To rotate, delete the Secret, upgrade (or sync), then restart the API and the server.
-- Where the deployer may not create a Role, or a network policy keeps the Job from the Kubernetes API, create the Secret yourself and set `existingSecret`. The Job then does not render.
+- Where the deployer may not create a Role, or a network policy keeps the Job from the Kubernetes API, create the Secrets yourself and set each `existingSecret`. Leave `stalwart.accounts.domains` empty there, because only Stalwart can make that key. The Job then does not render.
 
 ## Environment
 
@@ -203,7 +256,9 @@ The first release with LiveKit and Euro Office starts both in existing installs 
 - LiveKit: one pod (256 MiB of memory requested, 2 GiB at most) and a `LoadBalancer` Service, which many clouds bill.
 - Euro Office: one pod that uses about 1 GB of memory (1 GiB requested, 3 GiB at most) and a 10 GiB volume.
 
-From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `livekit` and `euroOffice`.
+From a release without these two servers, upgrade with `--reset-then-reuse-values` or with your values file: `helm upgrade --reuse-values` fails, because the old values have no `mail`, `livekit`, `euroOffice` and `stalwart`.
+
+The release that adds `mail` and Stalwart starts neither: `mail.enabled` is `false`, and Stalwart follows it.
 
 Set `livekit.enabled: false` and `euroOffice.enabled: false` before the upgrade to keep an install as it was. Do so too if `api` already reads the `LIVEKIT_*` or `EURO_OFFICE_*` keys of another server through `envFrom`: the chart's values win over those. A key set in `api.env` wins over the chart's.
 
@@ -226,4 +281,4 @@ The rename also changes the chart. Take these steps before the upgrade:
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba
 
-LiveKit (Apache-2.0) and Euro Office (AGPL-3.0) are separate programs. The chart names their images and does not contain them.
+LiveKit (Apache-2.0), Euro Office (AGPL-3.0) and Stalwart (AGPL-3.0) are separate programs. The chart names their images and does not contain them.

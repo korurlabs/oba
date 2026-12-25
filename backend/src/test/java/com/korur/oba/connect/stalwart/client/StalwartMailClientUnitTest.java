@@ -136,7 +136,7 @@ class StalwartMailClientUnitTest {
         }
 
         @Test
-        @DisplayName("The next page is counted from the last mail seen, and a mail that is gone is told apart")
+        @DisplayName("The next page is counted from the last mail seen")
         void nextPage_goesOnAfterTheLastMail() {
             // Arrange: nothing older.
             stalwart.answerMethod("Email/query", "{\"ids\":[]}");
@@ -149,9 +149,15 @@ class StalwartMailClientUnitTest {
             JsonNode query = stalwart.callsOf("Email/query").getFirst();
             assertThat(query.path("anchor").asString()).isEqualTo("m1");
             assertThat(query.path("anchorOffset").asInt()).isEqualTo(1);
+        }
 
-            // Act and Assert: the mail was moved elsewhere meanwhile.
+        @Test
+        @DisplayName("A list that no longer has the mail to go on after is told apart from a missing mailbox")
+        void lastMailGone_throwsNotFound() {
+            // Arrange: the mail was moved elsewhere meanwhile.
             stalwart.refuseMethod("Email/query", "anchorNotFound");
+
+            // Act and Assert: the caller can start again with the newest mails.
             assertThatThrownBy(() -> client.listEmails(TOKEN, ACCOUNT, "f1", null, "m1", 50))
                     .isInstanceOf(NotFoundException.class)
                     .hasMessage(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND.getMessage());
@@ -161,6 +167,17 @@ class StalwartMailClientUnitTest {
     @Nested
     @DisplayName("Reading one mail")
     class FindEmail {
+
+        @Test
+        @DisplayName("A part without a size is refused, or a mail of any length would pass the limit")
+        void partWithoutSize_throwsBadGateway() {
+            // Arrange: the server leaves the size out.
+            stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"textBody\":[{\"partId\":\"1\","
+                    + "\"blobId\":\"b1\",\"type\":\"text/plain\"}]}]}");
+
+            // Act and Assert: a failure of the mail server, not a part of 0 bytes.
+            assertThatThrownBy(() -> client.findEmail(TOKEN, ACCOUNT, "m1")).isInstanceOf(BadGatewayException.class);
+        }
 
         @Test
         @DisplayName("The mail comes with the parts of its text and their sizes, and never with the text")
