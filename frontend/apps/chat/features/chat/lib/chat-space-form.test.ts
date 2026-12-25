@@ -10,6 +10,7 @@ import {
   CHAT_NO_SPACE_GROUP,
   chatChannelRequest,
   chatSpaceGroupChanges,
+  chatSpaceHasChannels,
 } from "./chat-space-form";
 
 const channel = {
@@ -26,6 +27,13 @@ const ids = (count: number) => Array.from({ length: count }, (_, index) => `id-$
 describe("chatSpaceGroupChanges", () => {
   test("assigns the new groups and unassigns the dropped ones", () => {
     expect(chatSpaceGroupChanges(["a", "b"], ["b", "c"])).toEqual({ add: ["c"], remove: ["a"] });
+  });
+});
+
+describe("chatSpaceHasChannels", () => {
+  test("is true only while a channel is in the space", () => {
+    expect(chatSpaceHasChannels("s-1", [channel])).toBe(true);
+    expect(chatSpaceHasChannels("s-2", [channel])).toBe(false);
   });
 });
 

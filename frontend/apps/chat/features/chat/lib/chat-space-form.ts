@@ -28,6 +28,11 @@ export function chatSpaceGroupChanges(
   };
 }
 
+/** True while a live channel is in the space: the server refuses to delete it then (409). */
+export function chatSpaceHasChannels(spaceId: string, channels: readonly ChatChannelResponse[]): boolean {
+  return channels.some((channel) => channel.spaceId === spaceId);
+}
+
 /** The fields the channel dialog sends; no group and an empty topic are sent as null. */
 export function chatChannelRequest(
   values: ChatChannelForm,

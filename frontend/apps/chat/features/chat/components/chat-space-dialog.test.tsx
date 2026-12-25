@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
-import type { ChatMemberResponse, ChatSpaceForm, ChatSpaceResponse } from "../schemas";
+import type { ChatChannelResponse, ChatMemberResponse, ChatSpaceForm, ChatSpaceResponse } from "../schemas";
 
 // The dialog shell and the selects need a browser, so they render in place as
 // plain parts, and the API module records its calls. The form, its schema,
@@ -14,7 +14,9 @@ import type { ChatMemberResponse, ChatSpaceForm, ChatSpaceResponse } from "../sc
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualSelect = { ...(await import("@/components/ui/select")) };
 const actualFields = { ...(await import("@oba/shared/features/form/components")) };
+const actualAlert = { ...(await import("@/components/ui/alert-dialog")) };
 const actualApi = { ...(await import("../api")) };
+const actualChannels = { ...(await import("../hooks/use-chat-channels")) };
 const actualMessages = { ...(await import("../hooks/use-chat-messages")) };
 const actualSonner = { ...(await import("sonner")) };
 
@@ -41,6 +43,8 @@ const space: ChatSpaceResponse = {
 
 let calls: unknown[][];
 let toasts: string[];
+let channels: ChatChannelResponse[];
+let deleteError: Error | null;
 /** The space as the server has it; a rename on another version is refused. */
 let stored: ChatSpaceResponse;
 const record =
@@ -92,8 +96,29 @@ mock.module("@oba/shared/features/form/components", () => ({
     ));
   },
 }));
+mock.module("@/components/ui/alert-dialog", () => ({
+  ...actualAlert,
+  AlertDialog: ({ open, children }: { open: boolean; children: ReactNode }) =>
+    open ? <div role="alertdialog">{children}</div> : null,
+  AlertDialogContent: passthrough,
+  AlertDialogHeader: passthrough,
+  AlertDialogFooter: passthrough,
+  AlertDialogTitle: passthrough,
+  AlertDialogDescription: passthrough,
+  AlertDialogCancel: passthrough,
+  AlertDialogAction: ({ children, onClick, disabled }: ComponentProps<"button">) => (
+    <button type="button" data-confirm="" onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  ),
+}));
+mock.module("../hooks/use-chat-channels", () => ({ ...actualChannels, useChatChannels: () => ({ data: channels }) }));
 mock.module("../api", () => ({
   ...actualApi,
+  deleteChatSpace: async (spaceId: string) => {
+    calls.push(["delete", spaceId]);
+    if (deleteError) throw deleteError;
+  },
   listChatMembers: record("readers", [reader]),
   listChatOrganizationGroups: async () => ({
     data: [
@@ -126,6 +151,8 @@ afterAll(() => {
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("@/components/ui/select", () => actualSelect);
   mock.module("@oba/shared/features/form/components", () => actualFields);
+  mock.module("@/components/ui/alert-dialog", () => actualAlert);
+  mock.module("../hooks/use-chat-channels", () => actualChannels);
   mock.module("../api", () => actualApi);
   mock.module("../hooks/use-chat-messages", () => actualMessages);
   mock.module("sonner", () => actualSonner);
@@ -133,6 +160,8 @@ afterAll(() => {
 beforeEach(() => {
   calls = [];
   toasts = [];
+  channels = [];
+  deleteError = null;
   stored = space;
 });
 afterEach(cleanup);
@@ -205,5 +234,37 @@ describe("ChatSpaceDialog", () => {
       ["addGroups", "s-1", { groupIds: ["og-2"] }],
       ["removeGroup", "s-1", "og-1"],
     ]);
+  });
+
+  test("asks before it deletes the space, then closes without reading its people again", async () => {
+    const screen = await render();
+    await screen.byText("Delete space")?.click();
+    expect(screen.text()).toContain("Delete Korur?");
+    expect(writes()).toEqual([]);
+
+    const read = calls.length;
+    await screen.byAttribute("data-confirm", "")[0]?.click();
+    await screen.settle();
+    expect(calls.slice(read)).toEqual([["delete", "s-1"]]);
+    expect(toasts).toEqual(["Korur was deleted."]);
+    expect(screen.text()).toContain("settings closed");
+  });
+
+  test("keeps the question open when the server refuses the delete", async () => {
+    deleteError = new Error("refused");
+    const screen = await render();
+    await screen.byText("Delete space")?.click();
+    await screen.byAttribute("data-confirm", "")[0]?.click();
+    await screen.settle();
+    expect(toasts).toEqual(["refused"]);
+    expect(screen.byAttribute("role", "alertdialog")).toHaveLength(1);
+    expect(screen.text()).toContain("settings open");
+  });
+
+  test("a space that still holds a channel cannot be deleted", async () => {
+    channels = [{ id: "c-1", spaceId: "s-1" } as ChatChannelResponse];
+    const screen = await render();
+    expect(screen.byText("Delete space")?.disabled).toBe(true);
+    expect(screen.text()).toContain(en.chat.spaces.dialog.deleteBlocked);
   });
 });
