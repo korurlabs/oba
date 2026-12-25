@@ -30,7 +30,6 @@ import {
   type ChatMessageResponse,
   type ChatMessageSignal,
   type ChatSignal,
-  type ChatSpaceSignal,
   type ChatThreadResponse,
   type ChatUnreadResponse,
 } from "../schemas";
@@ -126,14 +125,14 @@ async function applyChannelListChanged(
 /**
  * A space changed: its name, groups, readers or layout, or the order of the
  * spaces. The reader may have gained or lost the space and its channels, so
- * the spaces, the channel list, the counts and the space's readers reload.
+ * the spaces, the channel list, the counts and the member lists of the space and its channels reload.
  */
-async function applySpaceChanged(queryClient: QueryClient, orgId: string, signal: ChatSpaceSignal): Promise<void> {
+async function applySpaceChanged(queryClient: QueryClient, orgId: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.spaces(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
-    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.spaceMembers(orgId, signal.spaceId) }),
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.membersAll(orgId) }),
   ]);
 }
 
@@ -187,7 +186,7 @@ export function useChatChannelListRealtime(): void {
     if (parsed.data.type === "CHANNEL_CHANGED") {
       runSignalTask(applyChannelListChanged(queryClient, orgId, parsed.data));
     } else if (parsed.data.type === "SPACE_CHANGED") {
-      runSignalTask(applySpaceChanged(queryClient, orgId, parsed.data));
+      runSignalTask(applySpaceChanged(queryClient, orgId));
     } else if (parsed.data.type === "UNREAD_CHANGED") {
       queryClient.setQueryData<ChatUnreadResponse>(CHAT_KEYS.unread(orgId), parsed.data.unread);
       // A new message may lead the inbox now; it refetches only while it is shown.
