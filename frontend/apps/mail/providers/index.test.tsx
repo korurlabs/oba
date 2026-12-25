@@ -21,7 +21,9 @@ test("every inline script carries the page's nonce, or the policy would stop the
       <p>Page</p>
     </Providers>
   );
-  const scripts = html.match(/<script[^>]*>/g) ?? [];
+  const scripts = html.split("<script").slice(1);
   expect(scripts.length).toBeGreaterThan(0);
-  for (const script of scripts) expect(script).toContain('nonce="abc"');
+  for (const script of scripts) {
+    expect(script.slice(0, script.indexOf(">"))).toContain(' nonce="abc"');
+  }
 });
