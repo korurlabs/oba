@@ -39,8 +39,7 @@ public interface ChatMemberQueryService {
      *                       the last name, the full name and the email; blank lists everyone
      * @param channelId      optional channel whose readers are listed; null lists the organization
      * @param spaceId        optional space whose readers are listed when no channel is named; a space the
-     *                       reader neither reads nor administers as owner or admin lists nobody, so its
-     *                       readers are not revealed
+     *                       reader neither reads nor sees as owner or admin answers 404 NOT_CHAT_SPACE_FOUND
      * @param authorsOnly    true to list only the distinct authors of live messages in the channel;
      *                       ignored without a channel
      * @param includeAgents  true to list the active agents among the members as well, for the mention list,
