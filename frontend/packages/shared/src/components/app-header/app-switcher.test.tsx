@@ -105,27 +105,17 @@ describe("AppSwitcher", () => {
     }
   });
 
-  test("lists the nine apps in menu order", () => {
+  test("lists the eight apps in menu order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
     const names = [...html.matchAll(/([a-z]+)\.name/g)].map((match) => match[1]);
 
-    expect(names).toEqual([
-      "ulak",
-      "kazan",
-      "kaya",
-      "kalkan",
-      "otak",
-      "chat",
-      "mail",
-      "drive",
-      "vault",
-    ]);
+    expect(names).toEqual(["ulak", "kazan", "kaya", "kalkan", "otak", "chat", "drive", "vault"]);
   });
 
-  test("opens the chat page of Kazan and the configured Vault", () => {
+  test("opens the Chat app and the configured Vault", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="ulak" />);
 
-    expect(html).toContain('href="https://kazan.example.test/chats"');
+    expect(html).toContain('href="https://chat.example.test"');
     expect(html).toContain('href="https://vault.example.test"');
   });
 
@@ -144,7 +134,7 @@ describe("AppSwitcher", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const links = [...html.matchAll(/<a href="[^"]*" class="([^"]*)"/g)].map((m) => m[1] ?? "");
 
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(7);
     for (const link of links) {
       expect(link).toContain("focus-visible:outline-2");
       // The sky theme sets the outline style of every focused element to none.
@@ -353,22 +343,24 @@ describe("AppSwitcher app access", () => {
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });
 
-  test("lists chat only when one active organization grants both Kazan and Chat", () => {
+  test("lists chat only when an active organization grants it", () => {
     const chat = (organizations: Membership[]): boolean => {
       meResult = withOrganizations(organizations);
       return renderSwitcher(<AppSwitcher currentAppId="account" />).includes("chat.name");
     };
 
-    expect(chat([member(["KAZAN", "CHAT"])])).toBe(true);
+    expect(chat([member(["CHAT"])])).toBe(true);
     expect(chat([member(["KAZAN"])])).toBe(false);
-    expect(chat([member(["CHAT"])])).toBe(false);
-    expect(chat([member(["KAZAN"]), { ...member(["CHAT"]), id: "p" }])).toBe(false);
-    expect(chat([member(["KAZAN", "CHAT"], "DISABLED")])).toBe(false);
+    expect(chat([member(["CHAT"], "DISABLED")])).toBe(false);
   });
 
-  test("lists mail for a user with an active organization and vault for everyone", () => {
+  test("lists vault for everyone and mail for nobody, not even with its grant", () => {
     meResult = withOrganizations([member(["MAIL"])]);
-    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).toContain("mail.name");
+    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
+
+    // While the user is unknown the menu leaves most apps listed.
+    meResult = {};
+    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
 
     meResult = withOrganizations([]);
     const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
