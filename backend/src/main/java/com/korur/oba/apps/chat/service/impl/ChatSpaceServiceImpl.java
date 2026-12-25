@@ -65,10 +65,10 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
  * create into the space takes too, so no channel is left in a deleted
  * space. Every write other than the default space publishes a space change
  * after commit, which tells the space's readers, the users it concerns and
- * the online owners and admins. Every write that changes who reads a space
- * takes the space-row lock first, for the reasons given on the repository's
- * lock. A group write names the users whose reading it changed, so a user
- * who still reads the space by name or through another group keeps it.
+ * the online owners and admins.
+ * Every write that changes who reads a space takes the space-row lock
+ * first, as the repository's lock explains. A group write names only the
+ * users whose reading it changed, not one who still reads it another way.
  *
  * @docType STANDARD
  * @author Merthan Tukus
