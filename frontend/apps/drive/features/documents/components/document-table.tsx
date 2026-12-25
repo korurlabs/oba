@@ -20,17 +20,19 @@ const WIDEST = "hidden @3xl:table-cell";
 const CELL = "px-1.5 py-1.5 first:pl-3.5";
 const MONO = "text-muted-foreground font-mono text-[11.5px] tabular-nums";
 
-/** The files of the open folder, in groups by when they last changed. */
-export function DocumentTable({
-  documents,
-  isFetching,
-  onOpen,
-}: {
+export interface DocumentListProps {
   documents: readonly DocumentListItem[];
   /** The rows are of the page before while the next one loads. */
   isFetching: boolean;
+  /** The file whose details show. */
+  selectedId: string | null;
+  onSelect: (document: DocumentListItem) => void;
+  /** A double click, as a file library opens a file. */
   onOpen: (document: DocumentListItem) => void;
-}) {
+}
+
+/** The files of the open folder, in groups by when they last changed. */
+export function DocumentTable({ documents, isFetching, ...list }: DocumentListProps) {
   const t = useTranslations("documents");
   const { dayKey } = useDateFormat();
   const periodLabel = usePeriodLabel();
@@ -80,7 +82,7 @@ export function DocumentTable({
                 </th>
               </tr>
               {group.items.map((document) => (
-                <DocumentRow key={document.id} document={document} onOpen={onOpen} />
+                <DocumentRow key={document.id} document={document} {...list} />
               ))}
             </Fragment>
           ))}
@@ -92,37 +94,45 @@ export function DocumentTable({
 
 function DocumentRow({
   document,
+  selectedId,
+  onSelect,
   onOpen,
-}: {
-  document: DocumentListItem;
-  onOpen: (document: DocumentListItem) => void;
-}) {
+}: { document: DocumentListItem } & Omit<DocumentListProps, "documents" | "isFetching">) {
   const t = useTranslations("documents");
   const locale = useLocale();
   const { formatDateTime } = useDateFormat();
   const modifiedText = useModifiedText();
+  const selected = document.id === selectedId;
   const { props, isDragging } = useLibraryDrag({ kind: "document", document }, []);
 
   return (
     <tr
       {...props}
       // For the mouse; the keyboard has the button on the name.
-      onClick={() => onOpen(document)}
+      onClick={() => onSelect(document)}
+      onDoubleClick={() => onOpen(document)}
       className={cn(
-        "hover:bg-band border-separator relative h-[38px] cursor-pointer border-t border-dashed",
+        "border-separator relative h-[38px] cursor-pointer border-t border-dashed",
+        selected ? "bg-selected" : "hover:bg-band",
         isDragging && "opacity-50"
       )}
     >
       <td className={CELL}>
+        {/* In a cell, as marks on the row itself would add an empty column to the table. */}
+        {selected && <span className="corner-marks pointer-events-none absolute inset-0" />}
         <div className="flex items-center gap-2.5">
           <FileTypeTile document={document} />
           <button
             type="button"
+            aria-pressed={selected}
             onClick={(event) => {
               event.stopPropagation();
-              onOpen(document);
+              onSelect(document);
             }}
-            className="min-w-0 cursor-pointer text-left leading-snug font-medium wrap-anywhere"
+            className={cn(
+              "min-w-0 cursor-pointer text-left leading-snug wrap-anywhere",
+              selected ? "font-semibold" : "font-medium"
+            )}
           >
             {document.title}
           </button>

@@ -239,7 +239,10 @@
       "fileSize": "Boyut",
       "sourceModifiedAt": "Kaynak kitaplıkta son değişiklik",
       "sourceModifiedBy": "Değiştiren",
-      "downloadFile": "İndir"
+      "downloadFile": "İndir",
+      "open": "Aç",
+      "location": "Konum",
+      "allDetails": "Tüm ayrıntılar"
     },
     "folders": {
       "breadcrumb": "Klasör yolu",
@@ -324,7 +327,16 @@
     },
     "notLinked": "Bağlı değil",
     "commands": "Komutlar",
-    "newFromTemplate": "Şablondan yeni"
+    "newFromTemplate": "Şablondan yeni",
+    "showAsGrid": "Izgara olarak göster",
+    "showAsList": "Liste olarak göster",
+    "kinds": {
+      "document": "Belge",
+      "word": "Word belgesi",
+      "excel": "Excel çalışma kitabı",
+      "powerpoint": "PowerPoint sunusu",
+      "file": "Dosya"
+    }
   },
   "documentTemplates": {
     "title": "Şablonlar",

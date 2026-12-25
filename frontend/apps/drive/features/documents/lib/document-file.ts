@@ -48,7 +48,7 @@ const ICON_BY_EXTENSION: Partial<Record<string, LucideIcon>> = {
 };
 
 /** The extension of a file name, lower case; empty without one. */
-function fileExtension(fileName: string): string {
+export function fileExtension(fileName: string): string {
   const dot = fileName.lastIndexOf(".");
   return dot <= 0 ? "" : fileName.slice(dot + 1).toLowerCase();
 }

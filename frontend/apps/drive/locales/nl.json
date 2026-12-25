@@ -239,7 +239,10 @@
       "fileSize": "Grootte",
       "sourceModifiedAt": "Laatst gewijzigd in de bronbibliotheek",
       "sourceModifiedBy": "Gewijzigd door",
-      "downloadFile": "Downloaden"
+      "downloadFile": "Downloaden",
+      "open": "Openen",
+      "location": "Locatie",
+      "allDetails": "Alle details"
     },
     "folders": {
       "breadcrumb": "Mappad",
@@ -324,7 +327,16 @@
     },
     "notLinked": "Niet gekoppeld",
     "commands": "Opdrachten",
-    "newFromTemplate": "Nieuw van sjabloon"
+    "newFromTemplate": "Nieuw van sjabloon",
+    "showAsGrid": "Als raster tonen",
+    "showAsList": "Als lijst tonen",
+    "kinds": {
+      "document": "Document",
+      "word": "Word-document",
+      "excel": "Excel-werkmap",
+      "powerpoint": "PowerPoint-presentatie",
+      "file": "Bestand"
+    }
   },
   "documentTemplates": {
     "title": "Sjablonen",

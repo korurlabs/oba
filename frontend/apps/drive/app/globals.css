@@ -41,6 +41,10 @@
   --color-tint: var(--tint);
   --color-neutral-tint: var(--neutral-tint);
   --color-thumb: var(--thumb);
+  --color-sheet: var(--sheet);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-mark: var(--line-mark);
   --color-file-text: var(--file-text);
   --color-file-text-tint: var(--file-text-tint);
   --color-file-pdf: var(--file-pdf);
@@ -62,6 +66,11 @@
   --tint: #e1effd;
   --neutral-tint: #e4ecf4;
   --thumb: #e6eff8;
+  --thumb-shadow: 0 8px 20px rgb(47 79 106 / 0.1);
+  --sheet: #ffffff;
+  --line: #d8e4ef;
+  --line-strong: #9fb8cf;
+  --line-mark: rgb(74 163 255 / 0.4);
   --file-text: #1662b5;
   --file-text-tint: #e1effd;
   --file-pdf: #b0401f;
@@ -104,6 +113,11 @@
   --tint: rgb(74 163 255 / 0.14);
   --neutral-tint: rgb(142 168 192 / 0.14);
   --thumb: #0b1825;
+  --thumb-shadow: 0 10px 24px rgb(0 0 0 / 0.35);
+  --sheet: #16293c;
+  --line: #294259;
+  --line-strong: #4d6c88;
+  --line-mark: rgb(74 163 255 / 0.35);
   --file-text: #8ec8ff;
   --file-text-tint: rgb(74 163 255 / 0.16);
   --file-pdf: #f7a08a;

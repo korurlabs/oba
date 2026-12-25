@@ -60,6 +60,12 @@ const actualFolderDelete = {
 };
 const actualMenu = { ...(await import("@oba/ui/sky/dropdown-menu")) };
 
+const actualTemplates = {
+  ...(await import("@oba/shared/features/document-templates/hooks/use-document-templates")),
+};
+
+const actualOtakLinks = { ...(await import("@/lib/otak-links")) };
+
 const query = (state: Query) => ({
   ...state,
   isFetching: false,
@@ -84,6 +90,14 @@ mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
     downloaded.push(documentId);
     return Promise.resolve();
   },
+}));
+mock.module("@oba/shared/features/document-templates/hooks/use-document-templates", () => ({
+  ...actualTemplates,
+  useDocumentTemplate: () => ({ data: { data: { name: "Offer template" } }, isError: false }),
+}));
+mock.module("@/lib/otak-links", () => ({
+  ...actualOtakLinks,
+  otakRelationUrl: (relationId: string) => `https://otak.example/relations/${relationId}`,
 }));
 mock.module("@/features/document-folders/hooks/use-document-folders", () => ({
   ...actualFolders,
@@ -158,6 +172,11 @@ mock.module("@oba/ui/sky/dropdown-menu", () => ({
 }));
 
 afterAll(() => {
+  mock.module("@/lib/otak-links", () => actualOtakLinks);
+  mock.module(
+    "@oba/shared/features/document-templates/hooks/use-document-templates",
+    () => actualTemplates
+  );
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/shared/features/documents/hooks/use-documents", () => actualDocuments);
   mock.module("@/features/document-folders/hooks/use-document-folders", () => actualFolders);
@@ -350,12 +369,25 @@ describe("DocumentsView", () => {
     expect(screen.byAttribute("title", tr.modified.unknownEditor)).toHaveLength(1);
   });
 
-  test("a click on a document written in the app opens its page", async () => {
+  test("a click on a file shows its details beside the list, until they are closed", async () => {
+    documents = { data: { data: [{ ...OFFER, templateId: "t-1" }] }, isError: false, error: null };
     const screen = await render();
+    const details = () => screen.byTag("aside")[0];
+    expect(details()).toBeUndefined();
 
-    await fileRows(screen)[0]?.click();
+    await screen.byText("Offer 2026")?.click();
 
-    expect(pushed).toEqual(["/documents/d-1"]);
+    const name = screen.byTag("button").find((button) => button.text === "Offer 2026");
+    expect(String(name?.attribute("aria-pressed"))).toBe("true");
+    for (const text of ["Acme BV", "Korur", "Offer template", tr.title])
+      expect(details()?.text).toContain(text);
+    // A document written in the app opens on its page and has no file to download.
+    expect(screen.byText(tr.detail.open)?.attribute("href")).toBe("/documents/d-1");
+    expect(screen.byAttribute("href", "/documents/d-1")).toHaveLength(1);
+
+    await screen.byAttribute("aria-label", tr.upload.close)[0]?.click();
+    expect(details()).toBeUndefined();
+    expect(pushed).toEqual([]);
   });
 
   test("an open folder shows its name as title, the way back and its own subfolders", async () => {
@@ -422,7 +454,7 @@ describe("DocumentsView", () => {
     expect(rowTexts(screen)[0]).not.toContain(tr.folders.actions.rename);
   });
 
-  test("a stored Word or Excel file opens in the editor on a click", async () => {
+  test("the details of a stored Word or Excel file open it in the editor", async () => {
     documents = { data: { data: [OFFER, IMPORTED_FILE] }, isError: false, error: null };
     const screen = await render();
 
@@ -434,11 +466,12 @@ describe("DocumentsView", () => {
 
     await fileRows(screen)[1]?.click();
 
-    expect(pushed).toEqual(["/documents/d-2/edit"]);
+    expect(screen.byText(tr.detail.open)?.attribute("href")).toBe("/documents/d-2/edit");
+    expect(screen.text()).toContain("Excel workbook, 47.1 KB");
     expect(downloaded).toEqual([]);
   });
 
-  test("a stored file the editor does not open downloads on a click", async () => {
+  test("the details of any other stored file offer its download alone", async () => {
     const pdf: DocumentListItem = {
       ...IMPORTED_FILE,
       title: "Contract.pdf",
@@ -449,10 +482,23 @@ describe("DocumentsView", () => {
     const screen = await render();
 
     await fileRows(screen)[1]?.click();
-    await screen.byText("Contract.pdf")?.click();
+    expect(screen.byText(tr.detail.open)).toBeNull();
+    const downloads = screen.byTag("button").filter((item) => item.text === tr.detail.downloadFile);
+    await downloads[0]?.click();
 
-    expect(downloaded).toEqual(["d-2", "d-2"]);
-    expect(pushed).toEqual([]);
+    expect(downloaded).toEqual(["d-2"]);
+  });
+
+  test("the files show as a grid with the same groups, and back as a list", async () => {
+    const screen = await render();
+
+    await screen.byText(tr.showAsGrid)?.click();
+    expect(screen.byTag("table")).toHaveLength(0);
+    expect(screen.byTag("h2").map((heading) => heading.text)).toEqual(["Earlier in December"]);
+    expect(screen.byText("Offer 2026")).not.toBeNull();
+
+    await screen.byText(tr.showAsList)?.click();
+    expect(screen.byTag("table")).toHaveLength(1);
   });
 
   test("a folder the list does not hold shows the not-found state with a link to the root", async () => {

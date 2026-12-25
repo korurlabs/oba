@@ -239,7 +239,10 @@
       "fileSize": "Size",
       "sourceModifiedAt": "Last changed in the source library",
       "sourceModifiedBy": "Changed by",
-      "downloadFile": "Download"
+      "downloadFile": "Download",
+      "open": "Open",
+      "location": "Location",
+      "allDetails": "All details"
     },
     "folders": {
       "breadcrumb": "Folder path",
@@ -324,7 +327,16 @@
     },
     "notLinked": "Not linked",
     "commands": "Commands",
-    "newFromTemplate": "New from template"
+    "newFromTemplate": "New from template",
+    "showAsGrid": "Show as grid",
+    "showAsList": "Show as list",
+    "kinds": {
+      "document": "Document",
+      "word": "Word document",
+      "excel": "Excel workbook",
+      "powerpoint": "PowerPoint presentation",
+      "file": "File"
+    }
   },
   "documentTemplates": {
     "title": "Templates",

@@ -2,10 +2,11 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { FilePlus, FolderPlus, Upload } from "lucide-react";
+import { FilePlus, FolderPlus, LayoutGrid, List, Upload } from "lucide-react";
 import { SearchInput } from "@oba/ui/sky/search-input";
 import { useSearchClearLabel } from "@/components/list-labels";
 import { cn } from "@/lib/utils";
+import type { LibraryLayout } from "../hooks/use-library-layout";
 import { useLibraryActions } from "./library-actions";
 
 /** A command of the bar below the title: an icon in the link colour and its name, without a box. */
@@ -83,6 +84,26 @@ export function LibraryHeader({
         <div className="ml-auto flex items-center">{view}</div>
       </div>
     </div>
+  );
+}
+
+/** Switches the files between a list and a grid; its name says what a press shows. */
+export function LayoutToggle({
+  layout,
+  onChange,
+}: {
+  layout: LibraryLayout;
+  onChange: (layout: LibraryLayout) => void;
+}) {
+  const t = useTranslations("documents");
+  const isGrid = layout === "grid";
+  return (
+    <Command
+      icon={isGrid ? <List aria-hidden="true" /> : <LayoutGrid aria-hidden="true" />}
+      onClick={() => onChange(isGrid ? "list" : "grid")}
+    >
+      {t(isGrid ? "showAsList" : "showAsGrid")}
+    </Command>
   );
 }
 
