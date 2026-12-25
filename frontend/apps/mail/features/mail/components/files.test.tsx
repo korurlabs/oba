@@ -88,10 +88,10 @@ describe("files of a new mail", () => {
     expect(screen.byAttribute("aria-label", "Remove a.txt")).toHaveLength(1);
   });
 
-  test("larger than 12 MB are refused before anything is sent, the others go up", async () => {
+  test("larger than 25 MB are refused before anything is sent, the others go up", async () => {
     const screen = await compose();
-    await attach(screen, file("film.mov", 12 * 1024 * 1024 + 1), file("a.txt", 12 * 1024 * 1024));
-    expect(texts()).toEqual(["film.mov was not attached. A file can be at most 12 MB."]);
+    await attach(screen, file("film.mov", 25 * 1024 * 1024 + 1), file("a.txt", 25 * 1024 * 1024));
+    expect(texts()).toEqual(["film.mov was not attached. A file can be at most 25 MB."]);
     expect(uploads()).toBe(1);
   });
 
@@ -126,9 +126,9 @@ describe("files of a new mail", () => {
 
   test.each([
     [new Refusal(429, "STW_API_001"), "You have uploaded 300 MB in an hour"],
-    [new Refusal(413), "A file can be at most 12 MB."],
-    [new Refusal(413, "MAIL_VAL_001"), "A file can be at most 12 MB."],
-    [new Refusal(413, "GEN_API_008"), "A file can be at most 12 MB."],
+    [new Refusal(413), "A file can be at most 25 MB."],
+    [new Refusal(413, "MAIL_VAL_001"), "A file can be at most 25 MB."],
+    [new Refusal(413, "GEN_API_008"), "A file can be at most 25 MB."],
     ["offline", "There is no connection"],
   ] as const)("say why they were not attached after %o", async (failure, reason) => {
     const screen = await compose();
