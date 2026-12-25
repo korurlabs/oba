@@ -39,10 +39,6 @@ export const CHAT_TYPING_INTERVAL_MS = 3000;
 export const CHAT_TYPING_TIMEOUT_MS = 8000;
 /** Consecutive messages of one author within this window share one header. */
 export const CHAT_GROUP_WINDOW_MS = 7 * 60 * 1000;
-export const CHAT_CHANNEL_NAME_MIN = 1;
-export const CHAT_CHANNEL_NAME_MAX = 80;
-/** The most member IDs one channel request accepts. */
-export const CHAT_CHANNEL_MAX_MEMBER_IDS = 200;
 
 // ── Error codes the client reacts to ────────────────────────────────
 
@@ -102,42 +98,7 @@ export const CHAT_ERROR_CODES = {
    * is refused until it is reopened.
    */
   threadClosed: "KAZ_STA_014",
-  /** A voice token asked for a channel that is not a voice channel (422). */
-  voiceChannelNotVoice: "KAZ_VAL_114",
-  /** Voice calls are not set up on the server (503). */
-  voiceUnavailable: "KAZ_UPS_003",
 } as const;
-
-/**
- * The refusals of a channel write that the channel dialogs explain in the
- * reader's language next to the form; the channel mutations do not toast
- * them again. `ORG_SEC_003` is the organization-level refusal of a reader who
- * is no longer OWNER or ADMIN. `chat-channel-dialog.tsx` maps each of these
- * codes to its text, keyed by `ChatChannelDialogErrorCode`, so a code added
- * here without a text does not compile.
- */
-const CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST = [
-  CHAT_ERROR_CODES.channelMembersNotExpected,
-  CHAT_ERROR_CODES.channelNotPrivate,
-  CHAT_ERROR_CODES.channelPurposePrivate,
-  CHAT_ERROR_CODES.channelPurposeTaken,
-  CHAT_ERROR_CODES.mentionNotMember,
-  CHAT_ERROR_CODES.channelNotFound,
-  CHAT_ERROR_CODES.channelMemberRemoveRefused,
-  CHAT_ERROR_CODES.memberWithoutChatAccess,
-  "ORG_SEC_003",
-] as const;
-
-export type ChatChannelDialogErrorCode = (typeof CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST)[number];
-
-export const CHAT_CHANNEL_DIALOG_ERROR_CODES: ReadonlySet<string> = new Set<string>(
-  CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST,
-);
-
-/** True when the code is one of `CHAT_CHANNEL_DIALOG_ERROR_CODES`. */
-export function isChatChannelDialogErrorCode(code: string): code is ChatChannelDialogErrorCode {
-  return CHAT_CHANNEL_DIALOG_ERROR_CODES.has(code);
-}
 
 // ── Tokens ──────────────────────────────────────────────────────────
 // `parseChatTokens` reads tokens with the grammar in
@@ -363,32 +324,6 @@ export const chatMembersParamsSchema = z.object({
   channelId: z.string().optional(),
   authorsOnly: z.boolean().optional(),
   includeAgents: z.boolean().optional(),
-});
-
-/**
- * OWNER and ADMIN only. A private channel's members are the creator plus
- * `memberIds`, each an active member. `type` left out means `TEXT`; a
- * `VOICE` channel takes only the GENERAL purpose (422 `KAZ_VAL_112`).
- */
-export const chatChannelCreateRequestSchema = z.object({
-  name: z.string().trim().min(CHAT_CHANNEL_NAME_MIN).max(CHAT_CHANNEL_NAME_MAX),
-  type: ChatChannelTypeSchema.optional(),
-  visibility: ChatChannelVisibilitySchema,
-  purpose: ChatChannelPurposeSchema,
-  memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS).optional(),
-});
-
-/**
- * A full update; the type cannot change. `memberIds` is accepted only when
- * the update makes a public channel private (422 `KAZ_VAL_051` otherwise);
- * a channel made public loses its member list. `DAILY_UPDATES` moves the
- * purpose here, and the previous holder becomes `GENERAL`.
- */
-export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema.omit({ type: true });
-
-/** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
-export const chatChannelMembersRequestSchema = z.object({
-  userIds: z.array(z.string()).min(1).max(CHAT_CHANNEL_MAX_MEMBER_IDS),
 });
 
 /** Body of the typing frame; `threadId` null is the channel itself. */
@@ -874,9 +809,6 @@ export type ChatSearchParams = z.infer<typeof chatSearchParamsSchema>;
 export type ChatPinsParams = z.infer<typeof chatPinsParamsSchema>;
 export type ChatThreadListParams = z.infer<typeof chatThreadListParamsSchema>;
 export type ChatMembersParams = z.infer<typeof chatMembersParamsSchema>;
-export type ChatChannelCreateRequest = z.infer<typeof chatChannelCreateRequestSchema>;
-export type ChatChannelUpdateRequest = z.infer<typeof chatChannelUpdateRequestSchema>;
-export type ChatChannelMembersRequest = z.infer<typeof chatChannelMembersRequestSchema>;
 export type ChatThreadCreateRequest = z.infer<typeof chatThreadCreateRequestSchema>;
 export type ChatThreadUpdateRequest = z.infer<typeof chatThreadUpdateRequestSchema>;
 export type ChatThreadStatusUpdateRequest = z.infer<typeof chatThreadStatusUpdateRequestSchema>;

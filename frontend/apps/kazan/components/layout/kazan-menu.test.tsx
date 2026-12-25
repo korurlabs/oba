@@ -433,7 +433,7 @@ describe("KazanMenu", () => {
   test("has no Chats row and no voice call bar; chat lives in the Chat app", () => {
     const html = markup();
     expect(html).not.toContain('href="/chats"');
-    expect(html).not.toContain(`<span>${sidebar.chats}</span>`);
+    expect(html).not.toContain("<span>Chats</span>");
     expect(html).not.toContain("voice");
   });
 
