@@ -11,7 +11,10 @@ export type ChangeErrorKey =
   | "recipientOutside"
   | "recipientRefused"
   | "notSent"
-  | "sendUnclear";
+  | "sendUnclear"
+  | "filesTooLarge"
+  | "fileGone"
+  | "mailboxFull";
 
 /** The API's own word for a send of which nobody knows whether it happened. */
 const SEND_UNCLEAR = "MAIL_UPS_002";
@@ -22,6 +25,10 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
   [SEND_UNCLEAR]: "sendUnclear",
+  // Trying again cannot help with these, so the user is told what does.
+  STW_VAL_001: "filesTooLarge",
+  STW_VAL_002: "fileGone",
+  STW_VAL_003: "mailboxFull",
 };
 
 /** Refusals of a failing mail server that are given before anything is sent. */

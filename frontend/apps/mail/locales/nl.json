@@ -107,7 +107,10 @@
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",
         "sendUnclear": "We konden niet bevestigen dat deze mail is verzonden. Kijk in Verzonden voordat je het opnieuw probeert.",
         "recipientOutside": "Deze mail is niet verzonden. Mail naar adressen buiten Korur kan nog niet worden verstuurd: {addresses}",
-        "recipientRefused": "Deze mail is naar niemand verzonden. Deze adressen kunnen geen mail ontvangen: {addresses}"
+        "recipientRefused": "Deze mail is naar niemand verzonden. Deze adressen kunnen geen mail ontvangen: {addresses}",
+        "filesTooLarge": "De bestanden van deze mail zijn samen groter dan 25 MB. Verwijder een bestand en probeer het opnieuw.",
+        "fileGone": "Een bestand van deze mail is niet meer opgeslagen. Verwijder het en voeg het opnieuw toe.",
+        "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail."
       }
     },
     "response": {

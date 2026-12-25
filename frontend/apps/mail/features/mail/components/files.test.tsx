@@ -106,6 +106,17 @@ describe("files of a new mail", () => {
     expect(uploads()).toBe(4);
   });
 
+  test("that the mail server no longer holds make a send say what helps, and keep the text", async () => {
+    const screen = await compose();
+    await attach(screen, file("a.txt"));
+    failRequests("post /mail/messages", new Refusal(422, "STW_VAL_002"));
+    await submit(screen);
+    expect(texts()).toEqual([
+      "A file of this mail is no longer stored. Remove it and attach it again.",
+    ]);
+    expect(screen.byAttribute("name", "to")[0]?.value).toBe("mert@korur.example");
+  });
+
   test("stop at twenty", async () => {
     const screen = await compose();
     await attach(screen, ...Array.from({ length: 22 }, (_, index) => file(`${index}.txt`)));
