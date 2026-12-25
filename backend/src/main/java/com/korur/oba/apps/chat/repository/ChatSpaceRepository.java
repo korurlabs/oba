@@ -68,7 +68,12 @@ public interface ChatSpaceRepository extends SoftDeleteRepository<ChatSpace, UUI
      * channel into the space, so the two run one after the other: the delete
      * sees the new channel, or the create finds the space gone. A group
      * assign takes it before it counts the space's groups, so two assigns at
-     * the limit never both pass.
+     * the limit never both pass. Every write that changes who reads the space
+     * takes it first: adding members, removing a member, assigning groups and
+     * taking a group off. A removal compares the readers before and after it,
+     * so it must see an earlier removal; without the lock two removals at
+     * once each still count the user through the other path, and neither
+     * tells the user who lost the space.
      *
      * @docType STANDARD
      * @author Merthan Tukus

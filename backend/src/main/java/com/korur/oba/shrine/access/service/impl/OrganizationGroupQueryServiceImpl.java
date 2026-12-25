@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -149,6 +151,25 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 OrganizationGroupServiceLogConstant.EVERYONE_GROUP_FOUND, organizationId, everyoneGroupId);
         return Optional.ofNullable(everyoneGroupId);
+    }
+
+    @Override
+    public List<UUID> findLiveGroupIds(UUID organizationId, Collection<UUID> groupIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUPS_FINDING, groupIds.size());
+
+        // The live groups of the organization among the given ids; the others are not found.
+        List<OrganizationGroup> liveGroups = organizationGroupRepository.findByOrganization_IdAndIdIn(
+                organizationId, groupIds);
+        List<UUID> liveGroupIds = new ArrayList<>();
+        // Every group found is a live group of the organization.
+        for (OrganizationGroup group : liveGroups) {
+            liveGroupIds.add(group.getId());
+        }
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUPS_FOUND, liveGroupIds.size());
+        return liveGroupIds;
     }
 
     /**
