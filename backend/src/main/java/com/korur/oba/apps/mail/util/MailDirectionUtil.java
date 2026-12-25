@@ -126,10 +126,11 @@ public final class MailDirectionUtil {
                 return false;
             }
         }
-        // The shared mailboxes the user is in
-        for (StalwartAccount account : mailboxes.accounts().values()) {
+        String domain = address.substring(address.indexOf('@') + 1);
+        // Every shared mailbox of the organization: the user may have left the one they sent it from
+        for (MailboxKey shared : MailboxKey.values()) {
             // The user sent it from there
-            if (account.name().equalsIgnoreCase(sender)) {
+            if (shared != MailboxKey.OWN && shared.buildSharedAddress(domain).equalsIgnoreCase(sender)) {
                 return true;
             }
         }

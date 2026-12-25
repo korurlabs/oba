@@ -27,18 +27,27 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 @DisplayName("Sending a mail once, to all or to none")
 class MailSendHelperUnitTest {
 
     private static final StalwartIdentity AYLA = new StalwartIdentity("i-own", "Ayla", "ayla@example.test");
     private static final String MESSAGE_ID = "send-1@example.test";
+    private static final List<Map<String, String>> ONE_FILE = List.of(Map.of("blobId", "b1"));
     private static final String TRASH = "{\"mailboxIds\":{\"f-trash\":true}}";
 
     private MailTestBench bench;
@@ -85,6 +94,11 @@ class MailSendHelperUnitTest {
     private void refusedAddresses(String undoStatus, String deliveryStatus) {
         bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\""
                 + undoStatus + "\",\"deliveryStatus\":{" + deliveryStatus + "}}]}");
+    }
+
+    private static TooManyRequestsException noTurn() {
+        return new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
+                MailboxConstant.TRANSFER_RETRY_AFTER);
     }
 
     private void refuseSending(String reason) {
@@ -313,6 +327,61 @@ class MailSendHelperUnitTest {
 
             // Act and Assert: sent.
             assertThat(send("berk@example.test").emailId()).isEqualTo("m9");
+        }
+
+        @Test
+        @DisplayName("A mail with a file waits for its turn, and gives it back")
+        void mailWithFile_givesItsTurnBack() {
+            // Arrange: its turn.
+            MailTransferLimiter.Turn turn = mock(MailTransferLimiter.Turn.class);
+            doReturn(turn).when(bench.transferLimiter).enterMail(eq(MailTestBench.AYLA_ACCOUNT),
+                    argThat(StalwartNewEmail::hasFiles));
+
+            // Act: send it.
+            sendWith(ONE_FILE, "berk@example.test");
+
+            // Assert: the next one can go.
+            verify(turn).close();
+        }
+
+        @Test
+        @DisplayName("A mail with a file that is not sent gives its turn back too")
+        void failedMailWithFile_givesItsTurnBack() {
+            // Arrange: its turn, and a mail server that sends nothing from this address.
+            MailTransferLimiter.Turn turn = mock(MailTransferLimiter.Turn.class);
+            doReturn(turn).when(bench.transferLimiter).enterMail(any(), any());
+            refuseSending("not yours");
+
+            // Act and Assert: it failed, and the next one can go.
+            assertThatThrownBy(() -> sendWith(ONE_FILE, "berk@example.test"))
+                    .isInstanceOf(ValidationException.class);
+            verify(turn).close();
+        }
+
+        @Test
+        @DisplayName("A mail with a file and no turn is refused before it reaches the mail server")
+        void mailWithoutATurn_isRefused() {
+            // Arrange: no turn came free in time.
+            doThrow(noTurn()).when(bench.transferLimiter).enterMail(any(), any());
+
+            // Act and Assert: told to try again, and nothing is saved or sent.
+            assertThatThrownBy(() -> sendWith(ONE_FILE, "berk@example.test"))
+                    .isExactlyInstanceOf(TooManyRequestsException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail that got no turn can be sent again with the same id")
+        void mailWithoutATurn_canBeSentAgain() {
+            // Arrange: the first request got no turn.
+            doThrow(noTurn()).doCallRealMethod().when(bench.transferLimiter).enterMail(any(), any());
+            assertThatThrownBy(() -> sendWith(ONE_FILE, "berk@example.test"))
+                    .isInstanceOf(TooManyRequestsException.class);
+
+            // Act and Assert: the second one goes, and is not taken for one that is still on its way.
+            assertThat(sendWith(ONE_FILE, "berk@example.test").emailId()).isEqualTo("m9");
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
         }
 
         @Test
