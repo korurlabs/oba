@@ -23,12 +23,14 @@ import java.util.UUID;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
+import com.korur.oba.apps.mail.helper.MailComposeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
 import com.korur.oba.apps.mail.helper.MailSendRegister;
 import com.korur.oba.apps.mail.helper.MailSentHelper;
+import com.korur.oba.apps.mail.helper.MailTransferLimiter;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
@@ -36,6 +38,7 @@ import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
+import com.korur.oba.apps.mail.service.impl.MailboxWriteServiceImpl;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
@@ -49,6 +52,8 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.support.StalwartServerStub;
+
+import static org.mockito.Mockito.spy;
 
 /**
  * The Mail app's own classes around the real JMAP client and a stub mail server, for tests that follow a request
@@ -83,7 +88,8 @@ public final class MailTestBench implements AutoCloseable {
     /** Oba's clock, which stands still. */
     public final Clock clock = Clock.fixed(Instant.parse("2026-12-24T10:00:00Z"), ZoneOffset.UTC);
     public final StalwartServerStub stalwart;
-    public final LoggingService loggingService = new LoggingService();
+    /** Logs as usual, and a test can ask what was logged. */
+    public final LoggingService loggingService = spy(new LoggingService());
     public final StalwartProperties properties = new StalwartProperties();
     public final StalwartJmapClient jmapClient;
     public final StalwartMailClient mailClient;
@@ -95,8 +101,11 @@ public final class MailTestBench implements AutoCloseable {
     public final MailChangeHelper changeHelper;
     public final MailboxChangeServiceImpl changeService;
     public final StalwartSubmissionClient submissionClient;
+    public final MailboxWriteServiceImpl writeService;
     public final MailSentHelper sentHelper;
     public final MailSendHelper sendHelper;
+    /** Gives turns as usual, and a test can make it refuse one. */
+    public final MailTransferLimiter transferLimiter;
     public final MailboxQueryServiceImpl queryService;
 
     public MailTestBench() throws IOException {
@@ -128,8 +137,13 @@ public final class MailTestBench implements AutoCloseable {
         changeService = new MailboxChangeServiceImpl(accessHelper, mailLocator, changeHelper, undoTokenHelper,
                 submissionClient, validator, new MailboxMapper(), loggingService);
         sentHelper = new MailSentHelper(changeHelper, validator, submissionClient, loggingService, clock);
-        sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, validator,
-                submissionClient, loggingService);
+        transferLimiter = spy(new MailTransferLimiter(validator, loggingService));
+        sendHelper = new MailSendHelper(new MailSendRegister(loggingService, clock), sentHelper, transferLimiter,
+                validator, submissionClient, loggingService);
+        writeService = new MailboxWriteServiceImpl(accessHelper, mailLocator, changeHelper,
+                new MailComposeHelper(submissionClient, validator, loggingService), sendHelper, transferLimiter,
+                undoTokenHelper, validator, new MailboxMapper(), mailClient, submissionClient, fileClient,
+                loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
     }

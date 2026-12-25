@@ -50,6 +50,7 @@
       "today": "Today",
       "yesterday": "Yesterday",
       "newMessagesDivider": "New messages",
+      "new": "New",
       "unreadBar": "{count, plural, one {# new message} other {# new messages}}",
       "unreadBarCapped": "{count}+ new messages",
       "unreadSince": "since {time}",
@@ -110,9 +111,15 @@
       "retry": "Retry"
     },
     "composer": {
+      "mention": "Mention someone",
+      "hints": {
+        "newLine": "New line",
+        "send": "Send"
+      },
       "placeholder": "Write a message",
       "placeholderChannel": "Message #{name}",
       "guest": "Guests can read the channel but cannot write in it.",
+      "guestDirect": "Guests can read this conversation but cannot write in it.",
       "empty": "Write a message or attach a file.",
       "tooLong": "A message can have at most {max} characters.",
       "tooManyMentions": "A message can mention at most {max} members.",
@@ -173,8 +180,8 @@
       "toggleOther": "{emoji} {count}. Add your reaction"
     },
     "typing": {
-      "one": "{name} is typing…",
-      "two": "{first} and {second} are typing…",
+      "one": "<b>{name}</b> is typing…",
+      "two": "<b>{first}</b> and <b>{second}</b> are typing…",
       "several": "Several people are typing…",
       "someone": "Someone"
     },
@@ -233,6 +240,7 @@
         "save": "Save"
       },
       "summary": {
+        "last": "last {time}",
         "replies": "{count, plural, =0 {No replies yet} one {# reply} other {# replies}}",
         "open": "Open the thread {title}"
       },
@@ -250,6 +258,7 @@
         "emptyActive": "No active threads",
         "emptyClosed": "No closed threads",
         "emptyArchived": "No archived threads",
+        "shown": "{count, plural, one {# thread shown} other {# threads shown}}",
         "unread": "{count, plural, one {# unread message} other {# unread messages}}",
         "notifications": "{count, plural, one {# notification} other {# notifications}}",
         "notificationsCapped": "more than {count} notifications",
@@ -267,7 +276,6 @@
     "search": {
       "button": "Search",
       "title": "Search messages",
-      "placeholder": "Search messages…",
       "author": "Author",
       "anyAuthor": "Any author",
       "selectedAuthor": "Selected author",
@@ -278,6 +286,7 @@
       "retry": "Try again",
       "empty": "No messages found.",
       "results": "Search results",
+      "resultCount": "{count, plural, one {# message shown} other {# messages shown}}",
       "loadMore": "Load more",
       "loadMoreError": "More results could not be loaded."
     },
@@ -289,6 +298,7 @@
       "retry": "Try again",
       "emptyTitle": "No pinned messages",
       "emptyDescription": "Pin an important message to find it here later.",
+      "shown": "{count, plural, one {# pinned message shown} other {# pinned messages shown}}",
       "loadMore": "Load more",
       "loadMoreError": "More pinned messages could not be loaded."
     },
@@ -299,8 +309,8 @@
       "loadError": "Members could not be loaded.",
       "retry": "Try again",
       "empty": "No members",
-      "online": "Online ({count})",
-      "offline": "Offline ({count})",
+      "online": "Online · {count}",
+      "offline": "Offline · {count}",
       "statusOnline": "online",
       "statusOffline": "offline"
     },
@@ -480,9 +490,6 @@
       "meOwner": "You are now the owner"
     },
     "direct": {
-      "bubble": "Messages",
-      "bubbleUnread": "{count, plural, one {Messages, # unread} other {Messages, # unread}}",
-      "bubbleHint": "Messages. Drag to move; Alt and the arrow keys move it too.",
       "panelLabel": "Direct messages",
       "title": "Messages",
       "back": "Back",
@@ -549,8 +556,6 @@
       "start": "Start of the conversation",
       "noChatAccess": "Everyone you message must have Chat access. An owner or admin can grant it in the Admin app.",
       "composerPlaceholderGroup": "Message {name}",
-      "pin": "Pin to the top bar",
-      "unpin": "Unpin from the top bar",
       "sectionConversations": "Conversations",
       "sectionPeople": "People",
       "sectionMessages": "Messages",
@@ -586,6 +591,10 @@
     },
     "spaces": {
       "railLabel": "Spaces",
+      "columnLabel": "Channels",
+      "onlineMembers": "{online} online · {members}",
+      "unread": "{count} unread",
+      "directHeading": "Direct",
       "private": "Direct messages",
       "notMember": "not a member",
       "members": "{count, plural, one {# member} other {# members}}",
@@ -599,7 +608,7 @@
       "retry": "Try again",
       "collapseSaveError": "Your closed groups could not be saved.",
       "create": "New space",
-      "newChannel": "New channel",
+      "newChannelIn": "New channel in {name}",
       "changeGroup": "Change group {name}",
       "dialog": {
         "createTitle": "New space",
@@ -667,6 +676,9 @@
     "reconnecting": "Reconnecting…",
     "mute": "Mute",
     "deafen": "Deafen",
+    "onlyInCall": "{action}: only during a voice call",
+    "live": "Live",
+    "muted": "Muted",
     "leave": "Leave call",
     "startAudio": "Turn on sound",
     "join": "Join call",

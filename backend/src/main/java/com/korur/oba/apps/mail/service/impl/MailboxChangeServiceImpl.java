@@ -20,7 +20,6 @@ import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
-import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
@@ -29,7 +28,6 @@ import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
-import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -120,8 +118,10 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         ensureRestorable(mailboxes, undo);
         // A mail that was sent is called back first; once it has left there is nothing to undo
         cancelSending(mailboxes, undo);
-        // Each mail goes back to where it was
-        restoreMails(mailboxes, undo);
+        // Each mail goes back to where it was, also when another one cannot
+        boolean isAllRestored = restoreMails(mailboxes, undo);
+        // The user learns that a mail stayed behind, and whether it was sent
+        mailboxValidator.ensureAllRestored(isAllRestored, undo.submissionId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
                 undo.restores().size());
     }
@@ -151,21 +151,20 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
     }
 
-    private void restoreMails(OpenMailboxes mailboxes, MailUndo undo) {
-        // A change may have touched more than one mail
+    private boolean restoreMails(OpenMailboxes mailboxes, MailUndo undo) {
+        boolean isAllRestored = true;
+        // A change may have touched more than one mail. A failure of the server ends it at once: the next mail would
+        // meet the same one, and the same undo can be sent again
         for (MailRestore restore : undo.restores()) {
             try {
                 mailChangeHelper.restore(mailboxes, restore);
             } catch (NotFoundException exception) {
-                // Nothing was called back, so being too late is all there is to say
-                if (undo.submissionId() == null) {
-                    throw exception;
-                }
-                // Somebody moved the mail after the check, and the user must not believe that it went out
+                // Somebody moved or deleted this one meanwhile, which is no reason to leave the others where they are
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.MAIL_NOT_RESTORED,
-                        undo.submissionId(), restore.mailId());
-                throw new ConflictException(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED);
+                        restore.mailId(), undo.submissionId());
+                isAllRestored = false;
             }
         }
+        return isAllRestored;
     }
 }
