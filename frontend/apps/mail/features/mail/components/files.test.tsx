@@ -126,7 +126,12 @@ describe("files of a new mail", () => {
 
   test.each([
     [new Refusal(429, "STW_API_001"), "You have uploaded as much as the mail server allows"],
-    [new Refusal(413), "A file can be at most 25 MB."],
+    [new Refusal(413), "The mail server takes at most 25 MB."],
+    [
+      new Refusal(413, "GEN_API_008").withValues({ limitBytes: 26 * 1024 * 1024 }),
+      "The mail server takes at most 26 MB.",
+    ],
+    [new Refusal(422, "MAIL_VAL_006"), "The file could not be read. Pick it again."],
     ["offline", "There is no connection"],
   ] as const)("say why they were not attached after %o", async (failure, reason) => {
     const screen = await compose();
