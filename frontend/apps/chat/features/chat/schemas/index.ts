@@ -46,6 +46,8 @@ export const CHAT_CHANNEL_TOPIC_MAX = 250;
 export const CHAT_SPACE_NAME_MAX = 80;
 /** The most organization group IDs one space request accepts. */
 export const CHAT_SPACE_MAX_GROUP_IDS = 200;
+/** The organization groups one space can have. */
+export const CHAT_SPACE_MAX_GROUPS = 50;
 
 // ── Error codes the client reacts to ────────────────────────────────
 
@@ -72,6 +74,14 @@ export const CHAT_ERROR_CODES = {
    * organization holds it (409); `errorValues.purpose` names the purpose.
    */
   channelPurposeTaken: "KAZ_STA_016",
+  /** A space layout that misses a channel or group of the space, or names one that left it (409). */
+  spaceLayoutIncomplete: "KAZ_STA_048",
+  /** The space was renamed or moved since the version the request names (409). */
+  spaceOutdated: "KAZ_STA_049",
+  /** The channel was changed since the version the request names (409). */
+  channelOutdated: "KAZ_STA_050",
+  /** The space group was renamed or moved since the version the request names (409). */
+  spaceGroupOutdated: "KAZ_STA_051",
   /** Channel absent, deleted, of another organization, or private without the reader on its list (404). */
   channelNotFound: "KAZ_NOT_015",
   /** A reply targets another conversation (422). */
@@ -358,16 +368,23 @@ export const chatChannelCreateRequestSchema = z.object({
   purpose: ChatChannelPurposeSchema,
   /** A GENERAL channel's space; null puts it into the organization's first space. */
   spaceId: z.string().nullable().optional(),
-  /** Null lists it at the top of its space; on an update null keeps the group. */
+  /** Null lists it at the top of its space. */
   spaceGroupId: z.string().nullable().optional(),
   topic: z.string().trim().min(1).max(CHAT_CHANNEL_TOPIC_MAX).nullable().optional(),
 });
 
 /**
- * A full update; the type cannot change. `DAILY_UPDATES` moves the purpose
- * here, and the previous holder becomes `GENERAL`.
+ * A full update; the type cannot change. Another `spaceId` moves the channel
+ * there; null `spaceGroupId` takes it out of its group, and null `topic`
+ * clears it. `version` is the one the reader saw: with an outdated one the
+ * server changes nothing (409 `KAZ_STA_050`), and without one it would keep
+ * the stored place and topic, so it is always sent. A GENERAL channel names
+ * its space (422 `KAZ_VAL_127`) and stays GENERAL (422 `KAZ_VAL_125`).
  */
-export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema.omit({ type: true });
+export const chatChannelUpdateRequestSchema = chatChannelCreateRequestSchema
+  .omit({ type: true })
+  .required({ spaceId: true, spaceGroupId: true, topic: true })
+  .extend({ version: z.number() });
 
 const chatSpaceNameSchema = z.string().trim().min(1).max(CHAT_SPACE_NAME_MAX);
 
@@ -375,24 +392,63 @@ const chatSpaceNameSchema = z.string().trim().min(1).max(CHAT_SPACE_NAME_MAX);
 export const chatSpaceCreateRequestSchema = z.object({
   name: chatSpaceNameSchema,
   memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS),
-  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS).optional(),
+  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUP_IDS),
 });
 
-/** Renames a space or a space group. */
+/** Names a new space group. */
 export const chatSpaceNameRequestSchema = z.object({ name: chatSpaceNameSchema });
+
+/** Renames a space or a space group. `version` is the one the reader saw, so a name that someone else gave meanwhile is not overwritten. */
+export const chatSpaceUpdateRequestSchema = chatSpaceNameRequestSchema.extend({ version: z.number() });
 
 /** Assigns organization groups to a space; assigned ones stay. */
 export const chatSpaceOrganizationGroupsRequestSchema = z.object({
   groupIds: z.array(z.string()).min(1).max(CHAT_SPACE_MAX_GROUP_IDS),
 });
 
-/** Every live ungrouped channel, group and grouped channel of a space once, in order. */
-export const chatSpaceLayoutRequestSchema = z.object({
-  channelIds: z.array(z.string()),
-  groups: z.array(z.object({ spaceGroupId: z.string(), channelIds: z.array(z.string()) })),
+/** The channel dialog. An empty topic means none. */
+export const chatChannelFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(CHAT_CHANNEL_NAME_MIN, "chat.channels.dialog.nameRequired")
+    .max(CHAT_CHANNEL_NAME_MAX, "chat.channels.dialog.nameTooLong"),
+  type: ChatChannelTypeSchema,
+  spaceId: z.string().min(1, "chat.channels.dialog.spaceRequired"),
+  spaceGroupId: z.string().min(1),
+  topic: z.string().trim().max(CHAT_CHANNEL_TOPIC_MAX, "chat.channels.dialog.topicTooLong"),
 });
 
-/** Adds users to a private channel's member list (422 `KAZ_VAL_052` for a public channel). */
+const chatSpaceFormNameSchema = z
+  .string()
+  .trim()
+  .min(1, "chat.spaces.dialog.nameRequired")
+  .max(CHAT_SPACE_NAME_MAX, "chat.spaces.dialog.nameTooLong");
+
+/**
+ * The space dialog: the people to add and every organization group the
+ * space should have once saved (the assigned ones included).
+ */
+export const chatSpaceFormSchema = z.object({
+  name: chatSpaceFormNameSchema,
+  memberIds: z.array(z.string()).max(CHAT_CHANNEL_MAX_MEMBER_IDS, "chat.spaces.dialog.tooManyMembers"),
+  groupIds: z.array(z.string()).max(CHAT_SPACE_MAX_GROUPS, "chat.spaces.dialog.tooManyGroups"),
+});
+
+/** The space group dialog. */
+export const chatSpaceGroupFormSchema = z.object({ name: chatSpaceFormNameSchema });
+
+const chatSpaceLayoutChannelSchema = z.object({ channelId: z.string(), version: z.number() });
+
+/** Every live ungrouped channel, group and grouped channel of a space once, in order, each with the version the reader saw. */
+export const chatSpaceLayoutRequestSchema = z.object({
+  channels: z.array(chatSpaceLayoutChannelSchema),
+  groups: z.array(
+    z.object({ spaceGroupId: z.string(), version: z.number(), channels: z.array(chatSpaceLayoutChannelSchema) }),
+  ),
+});
+
+/** Adds users to a space or a group chat. */
 export const chatChannelMembersRequestSchema = z.object({
   userIds: z.array(z.string()).min(1).max(CHAT_CHANNEL_MAX_MEMBER_IDS),
 });
@@ -686,22 +742,20 @@ export const chatReadReceiptsResponseSchema = z.object({
   readers: z.array(chatReadReceiptResponseSchema),
 });
 
-/**
- * A channel the reader sees in the list. OWNER and ADMIN see every private
- * channel, with `member` false until they add themselves; only then do they
- * read its content.
- */
+/** A channel the reader sees in the list; OWNER and ADMIN see the channels of every space. */
 export const chatChannelResponseSchema = z.object({
   id: z.string(),
+  /** Sent back with a change, which the server refuses once the channel has a newer one. */
+  version: z.number(),
   name: z.string(),
   /** URL segment of the channel, unique among the organization's live channels. */
   slug: z.string(),
   type: ChatChannelTypeSchema,
   purpose: ChatChannelPurposeSchema,
   visibility: ChatChannelVisibilitySchema,
-  /** True when the reader is on a private channel's list; true for every reader of a public channel. */
+  /** True when the reader is on the channel's space, by name or through a group; always true without a space. */
   member: z.boolean(),
-  /** The member list's size for a private channel; the organization's active members for a public one. */
+  /** The readers of its space; the organization's active members without one. */
   memberCount: z.number(),
   /** Null for a channel with a purpose other than GENERAL, which belongs to no space. */
   spaceId: z.string().nullable(),
@@ -720,13 +774,21 @@ export const chatChannelResponseSchema = z.object({
  */
 export const chatSpaceResponseSchema = z.object({
   id: z.string(),
+  /** Sent back with a rename, which the server refuses once the space has a newer one. */
+  version: z.number(),
   name: z.string(),
   position: z.number(),
   member: z.boolean(),
   memberCount: z.number(),
-  groups: z.array(z.object({ id: z.string(), name: z.string(), position: z.number() })),
+  groups: z.array(z.object({ id: z.string(), version: z.number(), name: z.string(), position: z.number() })),
   organizationGroups: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
   createdAt: z.string(),
+});
+
+/** A saved layout: the space with its groups, and every channel's new version. */
+export const chatSpaceLayoutResponseSchema = z.object({
+  space: chatSpaceResponseSchema,
+  channels: z.array(z.object({ id: z.string(), version: z.number() })),
 });
 
 /**
@@ -824,9 +886,9 @@ export const chatPresenceSignalSchema = z.object({
 });
 
 /**
- * A channel was created, changed or deleted, or its member list changed. A
- * public channel's signal goes to the organization topic, a private
- * channel's to the own queue of the readers it concerns.
+ * A channel was created, changed, moved or deleted. A channel without a
+ * space signals on the organization topic, a space channel on the own queue
+ * of its space's readers.
  */
 export const chatChannelSignalSchema = z.object({
   type: z.literal("CHANNEL_CHANGED"),
@@ -871,11 +933,22 @@ export const chatReadReceiptSignalSchema = z.object({
   lastReadAt: z.string(),
 });
 
+/**
+ * A space, its groups, its readers or its layout changed, or the order of
+ * the spaces. It reaches the space's readers, the users it concerns and the
+ * online OWNER and ADMIN, on their own queues.
+ */
+export const chatSpaceSignalSchema = z.object({
+  type: z.literal("SPACE_CHANGED"),
+  spaceId: z.string(),
+});
+
 /** A frame of the reader's own queue. */
 export const chatUserSignalSchema = z.discriminatedUnion("type", [
   chatUnreadSignalSchema,
   chatThreadMembershipSignalSchema,
   chatChannelSignalSchema,
+  chatSpaceSignalSchema,
   chatVoiceStateSignalSchema,
 ]);
 
@@ -918,8 +991,13 @@ export type ChatSpaceResponse = z.infer<typeof chatSpaceResponseSchema>;
 export type ChatSpaceGroup = ChatSpaceResponse["groups"][number];
 export type ChatSpaceCreateRequest = z.infer<typeof chatSpaceCreateRequestSchema>;
 export type ChatSpaceNameRequest = z.infer<typeof chatSpaceNameRequestSchema>;
+export type ChatSpaceUpdateRequest = z.infer<typeof chatSpaceUpdateRequestSchema>;
 export type ChatSpaceOrganizationGroupsRequest = z.infer<typeof chatSpaceOrganizationGroupsRequestSchema>;
+export type ChatChannelForm = z.infer<typeof chatChannelFormSchema>;
+export type ChatSpaceForm = z.infer<typeof chatSpaceFormSchema>;
+export type ChatSpaceGroupForm = z.infer<typeof chatSpaceGroupFormSchema>;
 export type ChatSpaceLayoutRequest = z.infer<typeof chatSpaceLayoutRequestSchema>;
+export type ChatSpaceLayoutResponse = z.infer<typeof chatSpaceLayoutResponseSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
 export type ChatDirectConversationResponse = z.infer<typeof chatDirectConversationResponseSchema>;

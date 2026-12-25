@@ -38,11 +38,13 @@ function toastError(error: Error): void {
 /**
  * The failure of a create or a change. A refused purpose means the cached
  * list missed another holder (it was set by someone else since), so the list
- * is refetched and the dialog then names that channel.
+ * is refetched and the dialog then names that channel. An outdated version
+ * means the cached channel is old, so a dialog opened again shows the new one.
  */
 function onChannelWriteError(queryClient: QueryClient, orgId: string | undefined, error: Error): void {
   toastError(error);
-  if (orgId && isApiError(error) && error.code === CHAT_ERROR_CODES.channelPurposeTaken) {
+  const listOutdated: unknown[] = [CHAT_ERROR_CODES.channelPurposeTaken, CHAT_ERROR_CODES.channelOutdated];
+  if (orgId && isApiError(error) && listOutdated.includes(error.code)) {
     void queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) });
   }
 }
@@ -85,7 +87,7 @@ function chatServedChannels(channels: ChatChannelResponse[]): ChatChannelRespons
 }
 
 /**
- * The channels the reader sees, in creation order: the
+ * The channels the reader sees, by space, then group, then position: the
  * channels of the reader's spaces, and for OWNER and ADMIN every other channel
  * too (`member` false while they do not read its space). Only GENERAL channels
  * are returned: the daily updates and pull requests channels are Kazan's and
@@ -160,7 +162,8 @@ export interface ChatChannelUpdateVariables {
 }
 
 /**
- * Renames a channel and sets its purpose; the list, the counts and the
+ * Changes a channel's name, topic, space and group. A move to another
+ * space changes who reads the channel, so the list, the counts and the
  * channel's member lists are refetched.
  */
 export function useUpdateChatChannel() {

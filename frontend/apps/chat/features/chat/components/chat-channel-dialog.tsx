@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, type MouseEvent } from "react";
 import { useTranslations } from "next-intl";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
@@ -36,17 +36,20 @@ import {
   useUpdateChatChannel,
 } from "../hooks/use-chat-channels";
 import { useChatOrganizationId } from "../hooks/use-chat-messages";
+import { useChatSpaces } from "../hooks/use-chat-spaces";
+import { CHAT_NO_SPACE_GROUP, chatChannelRequest } from "../lib/chat-space-form";
 import {
   CHAT_CHANNEL_NAME_MAX,
+  CHAT_CHANNEL_TOPIC_MAX,
   CHAT_ERROR_CODES,
-  ChatChannelPurpose,
   ChatChannelType,
-  chatChannelCreateRequestSchema,
+  chatChannelFormSchema,
   isChatChannelDialogErrorCode,
-  type ChatChannelCreateRequest,
   type ChatChannelDialogErrorCode,
+  type ChatChannelForm,
   type ChatChannelResponse,
   type ChatMemberResponse,
+  type ChatSpaceResponse,
 } from "../schemas";
 
 /**
@@ -61,7 +64,7 @@ const CHANNEL_ERROR_KEYS: Record<ChatChannelDialogErrorCode, string> = {
   ORG_SEC_003: "notAllowed",
 };
 
-/** True for an OWNER or ADMIN of the chat's organization, who create, change and delete channels. */
+/** True for an OWNER or ADMIN of the chat's organization, who manage spaces, space groups and channels. */
 export function useCanManageChatChannels(): boolean {
   const orgId = useChatOrganizationId();
   const { data: meResponse } = useGetMe();
@@ -100,24 +103,30 @@ interface ChatChannelDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The channel to change; undefined creates a channel. */
   channel?: ChatChannelResponse;
+  /** The space and group a new channel starts in. */
+  spaceId?: string;
+  spaceGroupId?: string | null;
   /** Called with the new channel after a create, to open it. */
   onCreated?: (channel: ChatChannelResponse) => void;
 }
 
 /**
- * Creates a channel or changes one (OWNER and ADMIN): its name, and on create
- * its type, which never changes after. Every channel is public: its readers
- * are its space's. Every channel Chat creates or changes has the GENERAL
- * purpose: the daily updates and pull requests channels are Kazan's.
+ * Creates a channel or changes one (OWNER and ADMIN): its name, space, group
+ * and topic, and on create its type, which never changes after. Every
+ * channel is public: its readers are its space's. Chat creates GENERAL
+ * channels only; the daily updates and pull requests channels are Kazan's.
  */
 export function ChatChannelDialog({
   open,
   onOpenChange,
   channel,
+  spaceId,
+  spaceGroupId,
   onCreated,
 }: ChatChannelDialogProps) {
   const t = useTranslations("chat.channels");
   const tCommon = useTranslations("common");
+  const { data: spaces = [] } = useChatSpaces();
   const createChannel = useCreateChatChannel();
   const updateChannel = useUpdateChatChannel();
   const mutation = channel ? updateChannel : createChannel;
@@ -125,18 +134,25 @@ export function ChatChannelDialog({
   const { reset: resetCreate } = createChannel;
   const { reset: resetUpdate } = updateChannel;
 
-  // A dialog opened again starts without the refusal of its last attempt.
+  // The channel the admin works from: a refetch must not renew it, or a save would undo another admin's change.
+  const seen = useRef<ChatChannelResponse | undefined>(channel);
+
+  // A dialog opened again starts from the channel as it is now, without the refusal of its last attempt.
   useEffect(() => {
     if (!open) return;
+    seen.current = channel;
     resetCreate();
     resetUpdate();
-  }, [open, resetCreate, resetUpdate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the same snapshot as the default values
+  }, [channel?.id, open, resetCreate, resetUpdate]);
 
-  const defaultValues = useMemo<ChatChannelCreateRequest>(
+  const defaultValues = useMemo<ChatChannelForm>(
     () => ({
       name: channel?.name ?? "",
       type: channel?.type ?? ChatChannelType.TEXT,
-      purpose: ChatChannelPurpose.GENERAL,
+      spaceId: channel?.spaceId ?? spaceId ?? spaces[0]?.id ?? "",
+      spaceGroupId: (channel ? channel.spaceGroupId : spaceGroupId) ?? CHAT_NO_SPACE_GROUP,
+      topic: channel?.topic ?? "",
     }),
     // Taken when the dialog opens: a refetch of the channel while it is open must not wipe the admin's edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reason: the snapshot is keyed by the channel and the opening, not by its fields
@@ -147,11 +163,11 @@ export function ChatChannelDialog({
     if (!isPending) onOpenChange(false);
   };
 
-  const submit = (values: ChatChannelCreateRequest) => {
-    const request = { name: values.name.trim(), purpose: values.purpose };
+  const submit = (values: ChatChannelForm) => {
+    const request = chatChannelRequest(values, channel);
     if (channel) {
       updateChannel.mutate(
-        { channelId: channel.id, data: request },
+        { channelId: channel.id, data: { ...request, version: seen.current?.version ?? channel.version } },
         {
           onSuccess: () => {
             toast.success(t("updated"));
@@ -174,7 +190,7 @@ export function ChatChannelDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-[500px]">
         <ObaForm
-          schema={chatChannelCreateRequestSchema}
+          schema={chatChannelFormSchema}
           onSubmit={submit}
           defaultValues={defaultValues}
           className="space-y-0"
@@ -187,7 +203,8 @@ export function ChatChannelDialog({
           </DialogHeader>
 
           <ChannelFormFields
-            channel={channel}
+            isChange={!!channel}
+            spaces={spaces}
             isPending={isPending}
             error={mutation.error}
           />
@@ -214,16 +231,24 @@ function ChannelSubmitButton({ isPending, isChange }: { isPending: boolean; isCh
 }
 
 function ChannelFormFields({
-  channel,
+  isChange,
+  spaces,
   isPending,
   error,
 }: {
-  channel: ChatChannelResponse | undefined;
+  isChange: boolean;
+  spaces: readonly ChatSpaceResponse[];
   isPending: boolean;
   error: Error | null;
 }) {
   const t = useTranslations("chat.channels.dialog");
-  const { control } = useFormContext<ChatChannelCreateRequest>();
+  const { control, watch, setValue } = useFormContext<ChatChannelForm>();
+  const spaceId = watch("spaceId");
+  const groups = spaces.find((space) => space.id === spaceId)?.groups ?? [];
+  const groupOptions = [
+    { value: CHAT_NO_SPACE_GROUP, label: t("noGroup") },
+    ...groups.map((group) => ({ value: group.id, label: group.name })),
+  ];
 
   return (
     <FormGrid className="py-6 md:grid-cols-1">
@@ -236,7 +261,7 @@ function ChannelFormFields({
         required
         disabled={isPending}
       />
-      {!channel && (
+      {!isChange && (
         <SelectField
           name="type"
           label={t("type")}
@@ -249,6 +274,31 @@ function ChannelFormFields({
           ]}
         />
       )}
+      <SelectField
+        name="spaceId"
+        label={t("space")}
+        control={control}
+        required
+        disabled={isPending}
+        // A group belongs to one space, so another space starts without one.
+        onValueChange={() => setValue("spaceGroupId", CHAT_NO_SPACE_GROUP)}
+        options={spaces.map((space) => ({ value: space.id, label: space.name }))}
+      />
+      <SelectField
+        name="spaceGroupId"
+        label={t("group")}
+        control={control}
+        disabled={isPending || groups.length === 0}
+        options={groupOptions}
+      />
+      <TextField
+        name="topic"
+        label={t("topic")}
+        placeholder={t("topicPlaceholder")}
+        control={control}
+        maxLength={CHAT_CHANNEL_TOPIC_MAX}
+        disabled={isPending}
+      />
       <ChatChannelWriteError error={error} />
     </FormGrid>
   );

@@ -15,6 +15,7 @@ import {
 function space(id: string, overrides: Partial<ChatSpaceResponse> = {}): ChatSpaceResponse {
   return {
     id,
+    version: 0,
     name: id,
     position: 0,
     member: true,
@@ -29,6 +30,7 @@ function space(id: string, overrides: Partial<ChatSpaceResponse> = {}): ChatSpac
 function channel(id: string, overrides: Partial<ChatChannelResponse> = {}): ChatChannelResponse {
   return {
     id,
+    version: 0,
     name: id,
     slug: id,
     type: "TEXT",
@@ -106,8 +108,8 @@ describe("settleChatSpaceChoice", () => {
 describe("chatSpaceSections", () => {
   const owned = space("s1", {
     groups: [
-      { id: "g2", name: "Later", position: 1 },
-      { id: "g1", name: "First", position: 0 },
+      { id: "g2", version: 0, name: "Later", position: 1 },
+      { id: "g1", version: 0, name: "First", position: 0 },
     ],
   });
   const channels = [
@@ -126,9 +128,9 @@ describe("chatSpaceSections", () => {
     expect(sections[2]?.channels).toEqual([]);
   });
 
-  it("opens the first text channel the reader reads", () => {
+  it("opens the first text channel, also in a space an admin is not on", () => {
     const voiceFirst = [channel("v", { type: "VOICE" }), channel("x", { member: false, position: 1 }), channel("t", { position: 2 })];
-    expect(firstChatSpaceChannel(space("s1"), voiceFirst)?.id).toBe("t");
+    expect(firstChatSpaceChannel(space("s1"), voiceFirst)?.id).toBe("x");
     expect(firstChatSpaceChannel(space("s1"), [])).toBeUndefined();
   });
 });
