@@ -62,7 +62,7 @@ export const mailPageSchema = z.object({
 export type MailPage = z.infer<typeof mailPageSchema>;
 
 /** The Oba app a record named in a summary is kept in. */
-export const LinkedAppSchema = z.enum(["otak", "kazan", "aru"]);
+export const LinkedAppSchema = z.enum(["otak", "kazan", "drive"]);
 
 /** The lengths and language the prepared reply comes in. */
 export const ReplyVersionSchema = z.enum(["normal", "shorter", "turkish"]);
@@ -179,6 +179,13 @@ export type MailChange = {
   undoToken: string | null;
   /** The addresses of a send that did not get the mail, when the others already had it. */
   refusedRecipients?: string[];
+};
+
+/** The answer to a send. Unless the outcome is "sent", nobody got the mail. */
+export type SentAnswer = MailChange & {
+  outcome: "sent" | "recipientOutside" | "recipientRefused";
+  /** The addresses that did not get the mail. When it was sent, the others did. */
+  refusedRecipients: string[];
 };
 
 /** What a mail list is asked for. */

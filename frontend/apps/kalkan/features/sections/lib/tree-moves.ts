@@ -142,3 +142,13 @@ export function moveTargetOf(
     }
   }
 }
+
+/**
+ * The compliance mark fewer pages of a space carry, so its list can badge those
+ * pages alone: true unless more than half are compliance pages. A badge on
+ * nearly every row tells the reader nothing.
+ */
+export function rarerComplianceMark(pages: readonly PageListItem[], rootId: string): boolean {
+  const below = pages.filter((page) => page.id !== rootId && isInSubtree(pages, rootId, page.id));
+  return below.filter((page) => page.compliance).length * 2 <= below.length;
+}

@@ -32,7 +32,7 @@ const SelectTrigger = React.forwardRef<
       "border-input bg-background dark:bg-input/30 text-foreground flex w-full items-center justify-between rounded-md border text-sm whitespace-nowrap shadow-xs transition-colors duration-150",
       selectTriggerSizes[size],
       "data-placeholder:text-muted-foreground",
-      "hover:border-border dark:hover:bg-input/50",
+      "hover:border-primary/75 dark:hover:bg-input/50",
       "focus:border-primary outline-none",
       "data-[state=open]:border-primary data-[state=open]:outline-none",
       "disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50",

@@ -45,6 +45,7 @@ import { TicketFormFields } from "./ticket-form-fields";
 import type { TicketStatus } from "@/types/enums";
 import { useTicketForm } from "../hooks/use-ticket-form";
 import { IncidentCloseDialog } from "./incident-close-dialog";
+import { TicketCommentsJump } from "./ticket-comments-jump";
 import { MoveTicketBoardDialog } from "./move-ticket-board-dialog";
 import {
   useTicketNavigation,
@@ -268,6 +269,7 @@ function TicketFormContent({
     currentBoard,
     isRelatedBoardsLoading,
     availableUsers,
+    boardMembersState,
     activeParentId,
     hasPendingImages,
     pendingAttachments,
@@ -277,6 +279,7 @@ function TicketFormContent({
     isDeleting,
     isSubTicketReorderLocked,
     handleFormSubmit,
+    reloadAfterConflict,
     handleDeleteTicket,
     handleCreateSubTicket,
     handleDeleteSubTicket,
@@ -507,6 +510,8 @@ function TicketFormContent({
       renderBoardOption={renderBoardOption}
       renderBoardValue={renderBoardValue}
       availableUsers={availableUsers}
+      boardMembersState={boardMembersState}
+      onVersionConflict={reloadAfterConflict}
       availableParentTickets={availableParentTickets}
       subTickets={subTickets}
       subTicketActions={{
@@ -644,6 +649,11 @@ function TicketFormContent({
         {mode === "edit" ? (
           <div className="border-border bg-background flex min-h-16 shrink-0 items-center border-b px-4 py-3 pr-24 md:px-6 md:pr-24">
             {headerChips}
+            {ticket?.board && (
+              <div className="ml-2 flex">
+                <TicketCommentsJump boardId={ticket.board.id} ticketId={ticket.id} />
+              </div>
+            )}
             {headerCreator}
             <DialogTitle className="sr-only">{titleText}</DialogTitle>
           </div>

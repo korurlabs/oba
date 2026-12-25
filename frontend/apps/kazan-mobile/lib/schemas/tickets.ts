@@ -125,6 +125,9 @@ export const ticketDrillSchema = z.object({
   allowedFaults: z.string().nullable().optional(),
   abortConditions: z.string().nullable().optional(),
   rollback: z.string().nullable().optional(),
+  scenario: z.string().nullable().optional(),
+  successCriteria: z.string().nullable().optional(),
+  outcome: z.string().nullable().optional(),
 });
 
 export type TicketDrill = z.infer<typeof ticketDrillSchema>;

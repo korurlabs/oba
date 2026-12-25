@@ -87,18 +87,18 @@
       "parentDeleted": "De bovenliggende pagina staat in de prullenbak. Herstel die eerst.",
       "subjectNotActive": "Deze persoon is geen actief lid van de organisatie.",
       "guestAboveView": "Een gast kan alleen leestoegang krijgen.",
-      "moveInvalid": "De pagina kan niet naar haar eigen pagina's, dieper dan 10 niveaus of naar een andere sectie worden verplaatst.",
+      "moveInvalid": "De pagina kan niet naar haar eigen pagina's, dieper dan 10 niveaus of naar een andere ruimte worden verplaatst.",
       "duplicateLocale": "Een taal is meer dan eens opgegeven.",
-      "permissionOnChild": "Toegang wordt op de sectie ingesteld, niet op haar pagina's.",
-      "reservedSlug": "Dit adres is gereserveerd en kan geen sectie benoemen.",
-      "rootSlugFixed": "Het adres van een sectie kan niet worden gewijzigd, omdat het de plek van de sectie in het menu is.",
+      "permissionOnChild": "Toegang wordt op de ruimte ingesteld, niet op haar pagina's.",
+      "reservedSlug": "Dit adres is gereserveerd en kan geen ruimte benoemen.",
+      "rootSlugFixed": "Het adres van een ruimte kan niet worden gewijzigd, omdat het de plek van de ruimte in het menu is.",
       "notDeleted": "Deze pagina staat niet in de prullenbak.",
       "validation": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
     }
   },
   "recent": {
     "title": "Recente wijzigingen",
-    "subtitle": "De laatst gewijzigde pagina's, in elke sectie die je kunt zien.",
+    "subtitle": "De laatst gewijzigde pagina's, in elke ruimte die je kunt zien.",
     "loading": "De recente wijzigingen worden geladen",
     "loadError": "De recente wijzigingen konden niet worden geladen",
     "empty": "Nog geen wijzigingen",
@@ -107,7 +107,7 @@
     "unknownUser": "Onbekend",
     "columns": {
       "title": "Pagina",
-      "section": "Sectie",
+      "section": "Ruimte",
       "updatedAt": "Gewijzigd",
       "updatedBy": "Door"
     }
@@ -183,17 +183,18 @@
     "searchClear": "Zoekopdracht wissen",
     "empty": {
       "title": "Nog geen pagina's",
-      "editorDescription": "Voeg de eerste pagina van deze sectie toe.",
-      "readerDescription": "Pagina's die aan deze sectie worden toegevoegd, verschijnen hier."
+      "editorDescription": "Voeg de eerste pagina van deze ruimte toe.",
+      "readerDescription": "Pagina's die aan deze ruimte worden toegevoegd, verschijnen hier."
     },
     "filtered": {
       "title": "Geen pagina's gevonden",
-      "description": "Probeer een ander woord, of wis de zoekopdracht om de hele sectie te zien.",
+      "description": "Probeer een ander woord, of wis de zoekopdracht om de hele ruimte te zien.",
       "clear": "Zoekopdracht wissen"
     },
     "expand": "{title} uitklappen",
     "collapse": "{title} inklappen",
     "compliance": "Compliance",
+    "notCompliance": "Geen compliancepagina",
     "actions": "Acties voor {title}",
     "dragHandle": "Sleep {title} om de pagina te verplaatsen",
     "dropHint": "Zet een pagina boven- of onderaan een andere pagina neer om haar ervoor of erna te plaatsen, of in het midden om haar erin te zetten.",
@@ -219,11 +220,16 @@
     "body": "Inhoud van de pagina",
     "updated": "Bijgewerkt op {date} door {name}",
     "updatedUnknown": "Bijgewerkt op {date}",
-    "edit": "Bewerken",
     "newChild": "Nieuwe subpagina",
     "history": "Geschiedenis",
     "permissions": "Toegang",
     "moreActions": "Meer acties",
+    "settings": "Pagina-instellingen",
+    "addLanguage": "{language} versie toevoegen",
+    "leaveQuestion": "Deze pagina verlaten? Je niet-opgeslagen wijzigingen gaan verloren.",
+    "switchQuestion": "Je niet-opgeslagen wijzigingen weggooien en van taal wisselen?",
+    "titleLabel": "Paginatitel",
+    "bodyPlaceholder": "Schrijf hier",
     "delete": "Verwijderen",
     "notFound": {
       "title": "Pagina niet gevonden",
@@ -231,7 +237,7 @@
     },
     "noAccess": {
       "title": "Geen toegang tot deze pagina",
-      "description": "Je toegang dekt deze pagina niet. Vraag de beheerder van de sectie om toegang."
+      "description": "Je toegang dekt deze pagina niet. Vraag de beheerder van de ruimte om toegang."
     },
     "deleted": {
       "title": "Deze pagina ligt in de prullenbak",
@@ -276,7 +282,7 @@
     "parentSearch": "Pagina's zoeken",
     "slug": "Adres",
     "slugHint": "Deel van het pad van de pagina. Letters, cijfers, punten, streepjes en underscores.",
-    "slugRootHint": "Het adres van een sectie ligt vast, omdat het de plek van de sectie in het menu is.",
+    "slugRootHint": "Het adres van een ruimte ligt vast, omdat het de plek van de ruimte in het menu is.",
     "compliance": "Compliancepagina",
     "complianceHint": "Telt als compliance-record, zoals een beleid of een beheersmaatregel.",
     "unsavedChanges": "Niet-opgeslagen wijzigingen",
@@ -287,11 +293,11 @@
     "saving": "Bezig met opslaan...",
     "noParent": {
       "title": "Geen plek om een pagina toe te voegen",
-      "description": "Je kunt alleen pagina's toevoegen onder een sectie waar je bewerkrechten hebt. Vraag een sectiebeheerder om toegang."
+      "description": "Je kunt alleen pagina's toevoegen onder een ruimte waar je bewerkrechten hebt. Vraag een ruimtebeheerder om toegang."
     },
     "readOnly": {
       "title": "Je kunt deze pagina lezen maar niet bewerken",
-      "description": "Bewerken vraagt bewerkrechten op de sectie. Vraag een sectiebeheerder erom."
+      "description": "Bewerken vraagt bewerkrechten op de ruimte. Vraag een ruimtebeheerder erom."
     },
     "conflict": {
       "title": "Iemand anders heeft deze pagina gewijzigd",
@@ -325,19 +331,19 @@
   "permissions": {
     "meta": "Toegang",
     "title": "Toegang tot {title}",
-    "subtitle": "Wie deze sectie en elke pagina erin kan bekijken, bewerken of beheren.",
+    "subtitle": "Wie deze ruimte en elke pagina erin kan bekijken, bewerken of beheren.",
     "backToPage": "Terug naar de pagina",
     "retry": "Opnieuw proberen",
     "loading": "De toegangslijst wordt geladen",
     "loadError": "De toegangslijst kon niet worden geladen",
     "onChild": {
-      "title": "Toegang wordt op de sectie ingesteld",
-      "description": "Een pagina heeft de toegang van haar sectie. Wijzig die op de hoofdpagina van de sectie.",
-      "action": "Toegang van de sectie openen"
+      "title": "Toegang wordt op de ruimte ingesteld",
+      "description": "Een pagina heeft de toegang van haar ruimte. Wijzig die op de hoofdpagina van de ruimte.",
+      "action": "Toegang van de ruimte openen"
     },
     "noAccess": {
       "title": "Je kunt de toegang hier niet wijzigen",
-      "description": "Alleen wie beheerrechten op de sectie heeft, kan zien en wijzigen wie toegang heeft."
+      "description": "Alleen wie beheerrechten op de ruimte heeft, kan zien en wijzigen wie toegang heeft."
     },
     "levels": {
       "VIEW": "Bekijken",
@@ -357,7 +363,7 @@
     "list": {
       "title": "Wie heeft toegang",
       "emptyTitle": "Nog niemand heeft toegang",
-      "emptyDescription": "Voeg hierboven een lid toe om het deze sectie te laten bekijken, bewerken of beheren.",
+      "emptyDescription": "Voeg hierboven een lid toe om het deze ruimte te laten bekijken, bewerken of beheren.",
       "subject": "Lid",
       "level": "Toegang",
       "actions": "Acties",
@@ -366,9 +372,6 @@
       "remove": "{name} verwijderen"
     },
     "saveErrorTitle": "De toegang is niet opgeslagen",
-    "unsavedChanges": "Niet-opgeslagen wijzigingen",
-    "discard": "Wijzigingen verwerpen",
-    "save": "Toegang opslaan",
-    "saving": "Bezig met opslaan..."
+    "save": "Toegang opslaan"
   }
 }

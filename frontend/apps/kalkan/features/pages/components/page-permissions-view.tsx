@@ -32,6 +32,7 @@ import {
   toPermissionRequests,
   type PermissionDraft,
 } from "../schemas/permission-form";
+import { PageSaveBar } from "./page-save-bar";
 
 /**
  * The access screen of a section's root page: who may view, edit or manage
@@ -341,25 +342,20 @@ function GrantListEditor({
         </Alert>
       ) : null}
 
-      <div className="bg-card/95 sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl border px-4 py-3 shadow-md backdrop-blur">
-        <p className="text-warning-text mr-auto text-sm font-medium" role="status">
-          {dirty ? t("unsavedChanges") : null}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!dirty || replace.isPending}
-          onClick={() => {
+      {dirty ? (
+        <PageSaveBar
+          saveLabel={t("save")}
+          error={null}
+          canSave
+          isSaving={replace.isPending}
+          isReloading={false}
+          onSave={save}
+          onDiscard={() => {
             setDrafts(saved);
             setSaveError(null);
           }}
-        >
-          {t("discard")}
-        </Button>
-        <Button type="button" disabled={!dirty || replace.isPending} onClick={save}>
-          {replace.isPending ? t("saving") : t("save")}
-        </Button>
-      </div>
+        />
+      ) : null}
     </div>
   );
 }

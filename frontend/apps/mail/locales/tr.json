@@ -73,8 +73,8 @@
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
-    "saveToAru": "Drive'a kaydet",
-    "savedToAru": "Drive'a kaydedildi",
+    "saveToDrive": "Drive'a kaydet",
+    "savedToDrive": "Drive'a kaydedildi",
     "actions": {
       "label": "Bu postanın işlemleri",
       "back": "Listeye dön",
@@ -102,6 +102,7 @@
       "draftSaved": "Taslak kaydedildi",
       "errors": {
         "undoTooLate": "Bunu geri almak için artık çok geç.",
+        "notPutBack": "Bu posta gönderilmedi, ancak eski hâline getirilemedi. Bu arada taşınmış veya silinmiş.",
         "noDrive": "Drive'a erişiminiz yok. Yöneticinizden erişim isteyin.",
         "senderRefused": "Bu adresten posta gönderemezsiniz.",
         "recipientInvalid": "Bu tam bir posta adresi değil.",
@@ -162,7 +163,7 @@
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:",
-      "leftOut": "Paylaşılan posta kutusunda oldukları için eklenmedi: {files}"
+      "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}"
     },
     "showOlder": "Eski postaları göster",
     "olderError": "Eski postalar yüklenemedi.",
@@ -256,7 +257,7 @@
     },
     "signInRefused": {
       "title": "Mail girişinizi kabul etmiyor",
-      "hint": "Tekrar giriş yapın. İşe yaramazsa destek ile iletişime geçin."
+      "hint": "Tekrar giriş yapın. Bu tarayıcıdaki diğer Oba uygulamaları da sizden tekrar giriş yapmanızı ister. İşe yaramazsa destek ile iletişime geçin."
     }
   }
 }

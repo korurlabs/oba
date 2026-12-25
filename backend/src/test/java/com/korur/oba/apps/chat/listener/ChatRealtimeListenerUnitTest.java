@@ -28,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -54,6 +55,7 @@ import com.korur.oba.apps.chat.dto.signal.ChatPinSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatPresenceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReactionSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatReadReceiptSignal;
+import com.korur.oba.apps.chat.dto.signal.ChatSpaceSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadMembershipSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatThreadSignal;
 import com.korur.oba.apps.chat.dto.signal.ChatUnreadSignal;
@@ -65,23 +67,44 @@ import com.korur.oba.apps.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.chat.event.ChatNotificationsChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReactionChangedEvent;
 import com.korur.oba.apps.chat.event.ChatReadStateChangedEvent;
+import com.korur.oba.apps.chat.event.ChatSpaceChangedEvent;
 import com.korur.oba.apps.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.chat.event.ChatVoiceChangedEvent;
+import com.korur.oba.apps.chat.helper.ChatSpaceAccessHelper;
 import com.korur.oba.apps.chat.repository.ChatChannelMemberRepository;
 import com.korur.oba.apps.chat.repository.ChatChannelRepository;
 import com.korur.oba.apps.chat.repository.ChatThreadMemberRepository;
+import com.korur.oba.apps.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.chat.service.ChatSpaceQueryService;
 import com.korur.oba.apps.chat.service.ChatVoiceQueryService;
 import com.korur.oba.connect.realtime.dto.RealtimeSignal;
 import com.korur.oba.connect.realtime.event.RealtimePresenceChangedEvent;
 import com.korur.oba.connect.realtime.service.RealtimeSessionRegistry;
 import com.korur.oba.connect.realtime.service.RealtimeSignalBus;
 import com.korur.oba.connect.realtime.util.RealtimeDestinationUtil;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+/**
+ * Purpose:
+ * Proves which clients hear of a committed chat change: the organization topic for what every member reads,
+ * the user queues of a space's readers or a group chat's members otherwise, and that a channel change is
+ * told under its own logging context.
+ *
+ * Bigger picture:
+ * A signal sent to a user who cannot read the channel leaks that it exists, and a missed signal leaves a
+ * client showing stale channels, so each change reaches exactly its readers.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-22
+ * @updated 2026-12-24
+ */
 @ExtendWith(MockitoExtension.class)
 class ChatRealtimeListenerUnitTest {
 
@@ -100,7 +123,13 @@ class ChatRealtimeListenerUnitTest {
     @Mock
     private ChatChannelMemberRepository chatChannelMemberRepository;
     @Mock
+    private ChatChannelQueryService chatChannelQueryService;
+    @Mock
     private ChatVoiceQueryService chatVoiceQueryService;
+    @Mock
+    private ChatSpaceQueryService chatSpaceQueryService;
+    @Mock
+    private ChatSpaceAccessHelper chatSpaceAccessHelper;
 
     private ChatRealtimeListener listener;
 
@@ -121,10 +150,11 @@ class ChatRealtimeListenerUnitTest {
     void setUp() {
         listener = new ChatRealtimeListener(realtimeSignalBus, realtimeSessionRegistry, chatReadStateQueryService,
                 chatMessageQueryService, chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                chatVoiceQueryService, new LoggingService());
+                chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService, chatSpaceAccessHelper,
+                new LoggingService());
     }
 
-    private void channelIs(ChatChannelVisibility visibility) {
+    private ChatChannel channelIs(ChatChannelVisibility visibility) {
         ChatChannel channel = ChatChannel.builder()
                 .id(channelId)
                 .organizationId(organizationId)
@@ -133,6 +163,17 @@ class ChatRealtimeListenerUnitTest {
                 .build();
         when(chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId))
                 .thenReturn(Optional.of(channel));
+        return channel;
+    }
+
+    private ChatChannel spaceChannel() {
+        return ChatChannel.builder()
+                .id(channelId)
+                .organizationId(organizationId)
+                .spaceId(UUID.randomUUID())
+                .name("Design")
+                .visibility(ChatChannelVisibility.PUBLIC)
+                .build();
     }
 
     private ChatMessageChangedEvent messageEvent(ChatMessageChangedEvent.Type type, UUID inThread) {
@@ -275,7 +316,8 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    chatVoiceQueryService, loggingService);
+                    chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
+                    chatSpaceAccessHelper, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenThrow(new IllegalStateException("storage down"));
 
@@ -363,7 +405,8 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    chatVoiceQueryService, loggingService);
+                    chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
+                    chatSpaceAccessHelper, loggingService);
             when(chatMessageQueryService.findNeutralMessage(organizationId, messageId, "nonce-1"))
                     .thenReturn(Optional.empty());
             when(chatMessageQueryService.findMessageVersion(organizationId, messageId))
@@ -724,9 +767,8 @@ class ChatRealtimeListenerUnitTest {
             // Arrange
             // A group chat of the author, a reader and an offline member; an outsider is online too.
             UUID outsiderId = UUID.randomUUID();
-            channelIs(ChatChannelVisibility.DIRECT);
-            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId))
-                    .thenReturn(List.of(authorId, readerId, offlineId));
+            ChatChannel channel = channelIs(ChatChannelVisibility.DIRECT);
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(authorId, readerId, offlineId));
             when(realtimeSessionRegistry.onlineUserIds(organizationId))
                     .thenReturn(Set.of(authorId, readerId, outsiderId));
             // The reader has one unread message.
@@ -748,8 +790,8 @@ class ChatRealtimeListenerUnitTest {
             // Arrange
             // A group chat of the author and a reader; a former member still follows the thread and is online.
             UUID formerMemberId = UUID.randomUUID();
-            channelIs(ChatChannelVisibility.DIRECT);
-            when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(authorId, readerId));
+            ChatChannel channel = channelIs(ChatChannelVisibility.DIRECT);
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(authorId, readerId));
             when(chatThreadMemberRepository.findUserIdsByThreadId(threadId))
                     .thenReturn(List.of(authorId, readerId, formerMemberId));
             when(realtimeSessionRegistry.onlineUserIds(organizationId))
@@ -763,6 +805,28 @@ class ChatRealtimeListenerUnitTest {
 
             // Assert: only the reader's count is read, not the former member's.
             assertThat(unreadQueryUsers()).containsExactly(readerId);
+        }
+
+        @Test
+        @DisplayName("A new message in a space channel pushes unread counts only to the space's online readers")
+        void createdMessageInSpaceChannel_pushesUnreadOnlyToOnlineReadersOfTheSpace() {
+            // Arrange: an outsider is online but does not read the channel's space.
+            UUID outsiderId = UUID.randomUUID();
+            ChatChannel channel = spaceChannel();
+            when(chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId))
+                    .thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(authorId, readerId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId))
+                    .thenReturn(Set.of(authorId, readerId, outsiderId));
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, unread(1)));
+
+            // Act: the author posts a message in the space channel.
+            listener.onMessageChanged(messageEvent(ChatMessageChangedEvent.Type.CREATED, null));
+
+            // Assert: only the online reader who is not the author gets counts.
+            assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus, never()).publishToUser(eq(outsiderId), any(), any(), any());
         }
 
         @Test
@@ -813,17 +877,30 @@ class ChatRealtimeListenerUnitTest {
             when(chatChannelMemberRepository.findUserIdsByChannelId(channelId)).thenReturn(List.of(memberId));
         }
 
+        private void channelWithoutSpace() {
+            ChatChannel channel = ChatChannel.builder()
+                    .id(channelId)
+                    .organizationId(organizationId)
+                    .name("Updates")
+                    .visibility(ChatChannelVisibility.PUBLIC)
+                    .build();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
+        }
+
         @Test
         @DisplayName("A public channel's change goes to the organization topic only, without an audience lookup")
         void publicChannelUpdated_goesToTheOrganizationTopicOnly() {
-            // Act: a public channel is changed.
+            // Arrange: the changed channel has no space, so every member reads it.
+            channelWithoutSpace();
+
+            // Act: the channel's change is committed.
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
                     ChatChannelVisibility.PUBLIC, List.of()));
 
             // Assert: the organization topic hears it, no user queue does, and no audience is looked up.
             verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
             verify(realtimeSignalBus, never()).publishToUser(any(), any(), any(), any());
-            verifyNoInteractions(realtimeSessionRegistry, chatChannelMemberRepository);
+            verifyNoInteractions(realtimeSessionRegistry, chatChannelMemberRepository, chatChannelQueryService);
         }
 
         @Test
@@ -841,6 +918,7 @@ class ChatRealtimeListenerUnitTest {
             verify(realtimeSignalBus, times(1)).publishToUser(any(), any(), any(), any());
             verify(realtimeSignalBus, never()).publishToTopic(any(), any());
             verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
+            verifyNoInteractions(chatChannelQueryService);
         }
 
         @Test
@@ -896,13 +974,143 @@ class ChatRealtimeListenerUnitTest {
         @Test
         @DisplayName("A deleted public channel goes to the organization topic")
         void publicChannelDeleted_goesToTheOrganizationTopic() {
-            // Act: a public channel's deletion is committed.
+            // Arrange: the deleted channel had no space, so every member read it.
+            channelWithoutSpace();
+
+            // Act: the channel's deletion is committed.
             listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
                     ChatChannelVisibility.PUBLIC, List.of()));
 
             // Assert: the organization topic hears it; no subscription is checked here.
             verify(realtimeSignalBus).publishToTopic(chatTopic, signal);
             verifyNoInteractions(realtimeSessionRegistry);
+        }
+
+        @Test
+        @DisplayName("A space channel's change goes to the readers of its space only")
+        void spaceChannelUpdated_goesToTheReadersOfItsSpaceOnly() {
+            // Arrange: the changed channel is in a space with one reader.
+            ChatChannel channel = spaceChannel();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(memberId));
+
+            // Act: the channel's change is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert: the space's reader hears of it, the organization topic does not.
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+            verify(realtimeSignalBus, times(1)).publishToUser(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A moved channel reaches the new space's readers and the old space's")
+        void spaceChannelMoved_tellsBothSpaces() {
+            // Arrange: the channel now sits in the space memberId reads; removedId read the old space.
+            ChatChannel channel = spaceChannel();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(memberId));
+
+            // Act: the move is committed, naming the old space's reader.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.MOVED,
+                    ChatChannelVisibility.PUBLIC, List.of(removedId)));
+
+            // Assert: the new space's reader and the old space's reader hear of it, the organization topic does not.
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
+        @DisplayName("The change is told under a new request id and the organization, and the context is cleared after")
+        void change_runsUnderItsOwnLoggingContext() {
+            // Arrange: the channel lookup notes the logging context it runs under.
+            Map<String, String> contextWhileLookingUp = new LinkedHashMap<>();
+            ChatChannel channel = ChatChannel.builder().id(channelId).organizationId(organizationId).name("Updates")
+                    .visibility(ChatChannelVisibility.PUBLIC).build();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenAnswer((InvocationOnMock invocation) -> {
+                contextWhileLookingUp.put(LoggingConstant.KEY_REQUEST_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                contextWhileLookingUp.put(LoggingConstant.KEY_ORGANIZATION_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID));
+                return Optional.of(channel);
+            });
+
+            // Act: the channel's change is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert: the lookup had a well-formed request id and the channel's organization; nothing stays after.
+            String requestId = contextWhileLookingUp.get(LoggingConstant.KEY_REQUEST_ID);
+            assertThat(UUID.fromString(requestId)).hasToString(requestId);
+            assertThat(contextWhileLookingUp.get(LoggingConstant.KEY_ORGANIZATION_ID))
+                    .isEqualTo(organizationId.toString());
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID)).isNull();
+        }
+
+        @Test
+        @DisplayName("A deleted space channel still reaches the readers of its space")
+        void spaceChannelDeleted_stillReachesTheReadersOfItsSpace() {
+            // Arrange: the deleted channel is read with its deleted rows.
+            ChatChannel channel = spaceChannel();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(memberId));
+
+            // Act: the channel's deletion is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.DELETED,
+                    ChatChannelVisibility.PUBLIC, List.of()));
+
+            // Assert: the space's reader hears of it; nobody else and not the organization topic.
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToUser(eq(readerId), any(), any(), any());
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
+        @DisplayName("A space channel's change also reaches the users the change added or removed")
+        void spaceChannelChange_reachesTheAffectedUsersToo() {
+            // Arrange: the space has one reader; the change names another user.
+            ChatChannel channel = spaceChannel();
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.of(channel));
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(memberId));
+
+            // Act: the change with the affected user is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.PUBLIC, List.of(readerId)));
+
+            // Assert: both the reader and the affected user hear of it.
+            verify(realtimeSignalBus).publishToUser(memberId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
+        @DisplayName("A change of a channel that cannot be found tells nobody")
+        void unknownChannelChanged_tellsNobody() {
+            // Arrange: the channel is not found, not even among the deleted ones.
+            when(chatChannelRepository.findByIdWithDeleted(channelId)).thenReturn(Optional.empty());
+
+            // Act: the change is committed.
+            listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.PUBLIC, List.of(readerId)));
+
+            // Assert: neither the organization topic nor any user queue hears of it.
+            verifyNoInteractions(realtimeSignalBus, chatChannelQueryService);
+        }
+
+        @Test
+        @DisplayName("A failing channel lookup is logged and tells nobody")
+        void channelLookupFails_isLoggedAndTellsNobody() {
+            // Arrange: reading the changed channel fails.
+            when(chatChannelRepository.findByIdWithDeleted(channelId))
+                    .thenThrow(new IllegalStateException("no row"));
+
+            // Act and Assert: nothing reaches the organization topic when the channel's space is unknown.
+            assertThatCode(() -> listener.onChannelChanged(channelEvent(ChatChannelChangedEvent.Type.UPDATED,
+                    ChatChannelVisibility.PUBLIC, List.of()))).doesNotThrowAnyException();
+            verifyNoInteractions(realtimeSignalBus);
         }
 
         @Test
@@ -959,6 +1167,18 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("A moved channel checks the live subscriptions of the readers of the space it left")
+        void channelMoved_checksTheSubscriptionsOfTheEarlierReaders() {
+            // Act: the move is committed, naming a reader of the space the channel left.
+            listener.onChannelAccessChanged(channelEvent(ChatChannelChangedEvent.Type.MOVED,
+                    ChatChannelVisibility.PUBLIC, List.of(removedId)));
+
+            // Assert: only that reader's subscriptions to the channel are checked again, and no signal is sent.
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopic);
+            verifyNoInteractions(realtimeSignalBus);
+        }
+
+        @Test
         @DisplayName("A deleted channel ends the live subscriptions of every online user of the organization")
         void channelDeleted_checksTheSubscriptionsOfEveryOnlineUser() {
             // Arrange
@@ -993,7 +1213,8 @@ class ChatRealtimeListenerUnitTest {
             ChatRealtimeListener failingListener = new ChatRealtimeListener(realtimeSignalBus,
                     realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
                     chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
-                    chatVoiceQueryService, loggingService);
+                    chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
+                    chatSpaceAccessHelper, loggingService);
             // The subscription check fails.
             doThrow(new IllegalStateException("broker down")).when(realtimeSessionRegistry)
                     .revalidateSubscriptions(anyCollection(), anyString());
@@ -1065,6 +1286,26 @@ class ChatRealtimeListenerUnitTest {
         }
 
         @Test
+        @DisplayName("A space voice channel sends its participant list only to the readers of its space")
+        void spaceChannel_sendsTheListOnlyToTheReadersOfItsSpace() {
+            // Arrange: a voice channel of a space with one reader.
+            ChatChannel channel = spaceChannel();
+            when(chatChannelRepository.findById(channelId)).thenReturn(Optional.of(channel));
+            when(chatVoiceQueryService.listChannelParticipantIds(channelId))
+                    .thenReturn(List.of(participant(readerId)));
+            when(chatChannelQueryService.findReaderIds(channel)).thenReturn(Set.of(readerId));
+
+            // Act: the call's participant list changes.
+            listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false));
+
+            // Assert: the reader's queue gets the list, the organization topic gets nothing.
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatVoiceStateSignal(ChatConstant.SIGNAL_VOICE_STATE, channelId,
+                            List.of(new ChatVoiceStateSignal.Participant(readerId, joinedAt))));
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+        }
+
+        @Test
         void deletedChannel_sendsNothing() {
             // Arrange: the channel is gone.
             when(chatChannelRepository.findById(channelId)).thenReturn(Optional.empty());
@@ -1085,6 +1326,194 @@ class ChatRealtimeListenerUnitTest {
             assertThatCode(() -> listener.onVoiceChanged(new ChatVoiceChangedEvent(channelId, List.of(), false)))
                     .doesNotThrowAnyException();
             verifyNoInteractions(realtimeSignalBus);
+        }
+    }
+
+    @Nested
+    @DisplayName("onSpaceChanged: telling a space change to those who see the space")
+    class OnSpaceChanged {
+
+        private final UUID spaceId = UUID.randomUUID();
+        private final UUID adminId = UUID.randomUUID();
+        private final UUID offlineAdminId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("Readers, affected users and online owners and admins get SPACE_CHANGED on their own queue")
+        void change_reachesReadersAffectedAndOnlineAdmins() {
+            // Arrange
+            // The change concerns a former reader of the space.
+            UUID formerReaderId = UUID.randomUUID();
+            // The space has one reader; one admin is online and one is not.
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
+            when(chatSpaceAccessHelper.findOwnersAndAdmins(organizationId))
+                    .thenReturn(Set.of(adminId, offlineAdminId));
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(adminId, offlineId));
+
+            // Act: the space is deleted.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.DELETED, organizationId,
+                    spaceId, List.of(formerReaderId)));
+
+            // Assert: the reader, the former reader and the online admin are told on their own queue, nobody else.
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(formerReaderId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    signal);
+            verify(realtimeSignalBus).publishToUser(adminId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus, never()).publishToUser(eq(offlineAdminId), any(), any(), any());
+            verify(realtimeSignalBus, never()).publishToUser(eq(offlineId), any(), any(), any());
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
+            verify(realtimeSessionRegistry, never()).revalidateSubscriptions(anyCollection(), anyString());
+        }
+
+        @Test
+        @DisplayName("A user taken off a space is told of the change, though no longer a reader")
+        void memberRemoved_tellsTheRemovedUser() {
+            // Arrange: a user was taken off the space, as passed below.
+            UUID removedId = UUID.randomUUID();
+
+            // Act: the removal is signalled.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.MEMBERS_REMOVED,
+                    organizationId, spaceId, List.of(removedId)));
+
+            // Assert: the removed user reloads their spaces.
+            verify(realtimeSignalBus).publishToUser(removedId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId));
+        }
+
+        @Test
+        @DisplayName("The lookup runs under a new request id and the organization, and the context is cleared after")
+        void change_runsUnderItsOwnLoggingContext() {
+            // Arrange: the reader lookup notes the logging context it runs under.
+            Map<String, String> contextWhileLookingUp = new LinkedHashMap<>();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenAnswer((InvocationOnMock invocation) -> {
+                contextWhileLookingUp.put(LoggingConstant.KEY_REQUEST_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                contextWhileLookingUp.put(LoggingConstant.KEY_ORGANIZATION_ID,
+                        LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID));
+                return List.of(readerId);
+            });
+
+            // Act: the space is created.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.CREATED, organizationId,
+                    spaceId, List.of()));
+
+            // Assert: the lookup had a well-formed request id and the space's organization; nothing stays after.
+            String requestId = contextWhileLookingUp.get(LoggingConstant.KEY_REQUEST_ID);
+            assertThat(UUID.fromString(requestId)).hasToString(requestId);
+            assertThat(contextWhileLookingUp.get(LoggingConstant.KEY_ORGANIZATION_ID))
+                    .isEqualTo(organizationId.toString());
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID)).isNull();
+        }
+
+        @Test
+        @DisplayName("The users who gained or lost the space through a group's members are told")
+        void organizationGroupMembersChanged_tellsTheConcernedUsers() {
+            // Arrange: readerId reads the space; lostId left the group and no longer does.
+            UUID lostId = UUID.randomUUID();
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenReturn(List.of(readerId));
+
+            // Act: the change of the group's members reaches the listener.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(
+                    ChatSpaceChangedEvent.Type.ORGANIZATION_GROUP_MEMBERS_CHANGED, organizationId, spaceId,
+                    List.of(lostId)));
+
+            // Assert: both the reader and the user who lost the space get the change.
+            ChatSpaceSignal signal = new ChatSpaceSignal(ChatConstant.SIGNAL_SPACE_CHANGED, spaceId);
+            verify(realtimeSignalBus).publishToUser(lostId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE, signal);
+        }
+
+        @Test
+        @DisplayName("A failed reader lookup tells nobody")
+        void lookupFails_tellsNobody() {
+            // Arrange: the reader lookup fails.
+            when(chatSpaceQueryService.findMemberIds(spaceId)).thenThrow(new IllegalStateException("database down"));
+
+            // Act: the space is renamed.
+            listener.onSpaceChanged(new ChatSpaceChangedEvent(ChatSpaceChangedEvent.Type.UPDATED, organizationId,
+                    spaceId, List.of()));
+
+            // Assert: nothing is published.
+            verifyNoInteractions(realtimeSignalBus);
+        }
+    }
+
+    @Nested
+    @DisplayName("onSpaceAccessChanged: checking the live subscriptions after a space change")
+    class OnSpaceAccessChanged {
+
+        private final UUID spaceId = UUID.randomUUID();
+        private final UUID removedId = UUID.randomUUID();
+        private final String channelTopics = RealtimeDestinationUtil.organizationTopic(organizationId,
+                ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX);
+
+        @Test
+        @DisplayName("The access check runs only after the change is committed, on the committing thread")
+        void accessCheck_runsAfterTheCommitOnTheCommittingThread() throws NoSuchMethodException {
+            // Arrange: the handler of space access changes.
+            Method handler = ChatRealtimeListener.class.getMethod("onSpaceAccessChanged",
+                    ChatSpaceChangedEvent.class);
+
+            // Act: read how it listens.
+            TransactionalEventListener afterCommit = handler.getAnnotation(TransactionalEventListener.class);
+
+            // Assert: after the commit, and not on the realtime executor.
+            assertThat(afterCommit.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+            assertThat(handler.isAnnotationPresent(Async.class)).isFalse();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ChatSpaceChangedEvent.Type.class, names = {"MEMBERS_REMOVED",
+                "ORGANIZATION_GROUP_REMOVED", "ORGANIZATION_GROUP_MEMBERS_CHANGED"})
+        @DisplayName("Users who lost the space have their channel subscriptions checked again")
+        void removal_checksTheChannelSubscriptionsOfTheUsersWhoLostTheSpace(ChatSpaceChangedEvent.Type type) {
+            // Arrange: one user lost the space, by name or with a group, as passed below.
+
+            // Act: the removal reaches the handler.
+            listener.onSpaceAccessChanged(new ChatSpaceChangedEvent(type, organizationId, spaceId,
+                    List.of(removedId)));
+
+            // Assert: that user's subscriptions to the organization's channel topics are checked again.
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(removedId), channelTopics);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ChatSpaceChangedEvent.Type.class, names = {"CREATED", "UPDATED", "DELETED",
+                "MEMBERS_ADDED", "ORGANIZATION_GROUPS_ADDED"})
+        @DisplayName("A change that takes nobody off the space checks nobody's subscriptions")
+        void changeThatRemovesNobody_checksNobody(ChatSpaceChangedEvent.Type type) {
+            // Arrange: a change that names a user but takes nobody off, as passed below.
+
+            // Act: the change reaches the handler.
+            listener.onSpaceAccessChanged(new ChatSpaceChangedEvent(type, organizationId, spaceId,
+                    List.of(removedId)));
+
+            // Assert: the check runs for no user.
+            verify(realtimeSessionRegistry).revalidateSubscriptions(List.of(), channelTopics);
+        }
+
+        @Test
+        @DisplayName("A failing access check is logged and does not break the change that triggered it")
+        void failingAccessCheck_isLoggedAndSwallowed() {
+            // Arrange: the session registry fails, and the listener logs through a spied logging service.
+            IllegalStateException failure = new IllegalStateException();
+            when(realtimeSessionRegistry.revalidateSubscriptions(List.of(removedId), channelTopics))
+                    .thenThrow(failure);
+            LoggingService loggingService = spy(new LoggingService());
+            ChatRealtimeListener loggingListener = new ChatRealtimeListener(realtimeSignalBus,
+                    realtimeSessionRegistry, chatReadStateQueryService, chatMessageQueryService,
+                    chatThreadMemberRepository, chatChannelRepository, chatChannelMemberRepository,
+                    chatChannelQueryService, chatVoiceQueryService, chatSpaceQueryService,
+                    chatSpaceAccessHelper, loggingService);
+
+            // Act and Assert: the handler does not throw and logs the failure at error.
+            assertThatCode(() -> loggingListener.onSpaceAccessChanged(new ChatSpaceChangedEvent(
+                    ChatSpaceChangedEvent.Type.MEMBERS_REMOVED, organizationId, spaceId, List.of(removedId))))
+                    .doesNotThrowAnyException();
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.HANDLER),
+                    eq(ChatExceptionLogConstant.CHAT_SPACE_REVALIDATION_FAILED), eq(failure),
+                    eq(spaceId), eq(1));
         }
     }
 }

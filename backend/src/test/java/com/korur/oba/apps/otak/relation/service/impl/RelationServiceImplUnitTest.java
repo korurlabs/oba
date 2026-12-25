@@ -28,8 +28,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.document.enums.DocumentEntityType;
-import com.korur.oba.apps.aru.document.service.DocumentService;
+import com.korur.oba.apps.drive.document.enums.DocumentEntityType;
+import com.korur.oba.apps.drive.document.service.DocumentService;
 import com.korur.oba.apps.otak.campaign.service.CampaignQueryService;
 import com.korur.oba.apps.otak.event.service.EventQueryService;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;

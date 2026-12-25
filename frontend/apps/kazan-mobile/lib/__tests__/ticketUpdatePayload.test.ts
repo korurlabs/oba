@@ -49,6 +49,9 @@ const DETAIL: TicketDetail = {
     allowedFaults: null,
     abortConditions: null,
     rollback: null,
+    scenario: "Server deleted",
+    successCriteria: "All rows are back",
+    outcome: "FAILED",
   },
   version: 7,
 };
@@ -84,6 +87,9 @@ const UNCHANGED: TicketUpdateRequest = {
     allowedFaults: null,
     abortConditions: null,
     rollback: null,
+    scenario: "Server deleted",
+    successCriteria: "All rows are back",
+    outcome: "FAILED",
   },
   version: 7,
 };

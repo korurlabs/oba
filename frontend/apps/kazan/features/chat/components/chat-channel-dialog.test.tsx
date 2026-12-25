@@ -19,6 +19,7 @@ let created: ChatChannelCreateRequest[];
 let updated: { channelId: string; data: ChatChannelUpdateRequest }[];
 let members: ChatMemberResponse[];
 let authors: ChatMemberResponse[];
+let channels: ChatChannelResponse[];
 
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualSelect = { ...(await import("@/components/ui/select")) };
@@ -60,7 +61,7 @@ mock.module("@/components/ui/select", () => ({
 }));
 mock.module("../hooks/use-chat-channels", () => ({
   ...actualChannels,
-  useChatChannels: () => ({ data: [] }),
+  useChatChannels: () => ({ data: channels }),
   useUpdateChatChannel: () => ({
     ...idleMutation(),
     mutate: (request: { channelId: string; data: ChatChannelUpdateRequest }) => updated.push(request),
@@ -131,6 +132,7 @@ beforeEach(() => {
   updated = [];
   members = [];
   authors = [];
+  channels = [];
 });
 
 describe("ChatChannelDialog create", () => {
@@ -212,6 +214,65 @@ describe("ChatChannelDialog making a channel private", () => {
 
     expect(screen.text()).toContain(`Kaz Doe (${en.kazan.memberAccess.noChatAccess})`);
     expect(screen.text()).not.toContain(`Chatty Doe (`);
+  });
+});
+
+describe("ChatChannelDialog purpose choices", () => {
+  const dailyUpdates: ChatChannelResponse = { ...publicChannel, id: "c-daily", name: "updates", purpose: "DAILY_UPDATES" };
+  const pullRequests: ChatChannelResponse = { ...publicChannel, id: "c-prs", name: "prs", purpose: "PULL_REQUESTS" };
+
+  async function openChangeDialog(channel: ChatChannelResponse): Promise<Screen> {
+    const screen = await renderLive(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <ChatChannelDialog open onOpenChange={() => undefined} channel={channel} />
+      </NextIntlClientProvider>
+    );
+    await screen.settle();
+    return screen;
+  }
+
+  test("a new channel offers every purpose and names the holder to delete", async () => {
+    channels = [dailyUpdates];
+    const screen = await openCreateDialog();
+
+    expect(screen.byText(t.purposeGeneral)).not.toBeNull();
+    expect(screen.byText(t.purposePullRequests)).not.toBeNull();
+    expect(screen.text()).toContain(t.dailyUpdatesTaken.replace("{name}", "updates"));
+    expect(screen.text()).toContain(t.dailyUpdatesTakenDelete);
+  });
+
+  test("a GENERAL channel offers only GENERAL and no advice to delete the holder", async () => {
+    channels = [publicChannel, dailyUpdates, pullRequests];
+    const screen = await openChangeDialog(publicChannel);
+
+    expect(screen.byText(t.purposeGeneral)).not.toBeNull();
+    expect(screen.byText(t.purposeDailyUpdates)).toBeNull();
+    expect(screen.byText(t.purposePullRequests)).toBeNull();
+    expect(screen.text()).not.toContain(t.dailyUpdatesTakenDelete);
+    expect(screen.text()).not.toContain(t.pullRequestsTakenDelete);
+  });
+
+  test("a purpose channel offers only the purposes and names the holder of the other one", async () => {
+    channels = [dailyUpdates, pullRequests];
+    const screen = await openChangeDialog(dailyUpdates);
+
+    expect(screen.byText(t.purposeGeneral)).toBeNull();
+    expect(screen.byText(t.purposeDailyUpdates)).not.toBeNull();
+    expect(screen.text()).toContain(t.pullRequestsTaken.replace("{name}", "prs"));
+    expect(screen.text()).toContain(t.pullRequestsTakenDelete);
+    expect(screen.text()).not.toContain(t.dailyUpdatesTakenDelete);
+    expect(screen.text()).not.toContain(t.dailyUpdatesTaken.replace("{name}", "updates"));
+  });
+
+  test("a purpose channel set to private advises only making it public, not choosing General", async () => {
+    channels = [dailyUpdates];
+    const screen = await openChangeDialog(dailyUpdates);
+    await screen.byText(t.visibilityPrivate)?.click();
+    await screen.settle();
+
+    expect(screen.text()).toContain(t.autoPostPrivateChange);
+    expect(screen.text()).not.toContain(t.autoPostPrivate);
+    expect(screen.text()).not.toContain(t.purposeGeneral);
   });
 });
 

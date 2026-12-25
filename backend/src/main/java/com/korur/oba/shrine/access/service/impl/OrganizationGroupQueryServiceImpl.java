@@ -8,12 +8,15 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -25,6 +28,7 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.constant.AccessConstant;
 import com.korur.oba.shrine.access.constant.exception.AccessExceptionLogConstant;
+import com.korur.oba.shrine.access.constant.service.OrganizationGroupServiceLogConstant;
 import com.korur.oba.shrine.access.dto.response.OrganizationGroupMemberResponse;
 import com.korur.oba.shrine.access.dto.response.OrganizationGroupResponse;
 import com.korur.oba.shrine.access.entity.AppGrant;
@@ -132,6 +136,81 @@ public class OrganizationGroupQueryServiceImpl implements OrganizationGroupQuery
                                     OrganizationConstant.FIELD_ORGANIZATION_ID, organizationId,
                                     AccessConstant.FIELD_GROUP_ID, groupId));
                 });
+    }
+
+    @Override
+    public Optional<UUID> findEveryoneGroupId(UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.EVERYONE_GROUP_FINDING, organizationId);
+
+        // An organization has at most one live Everyone group.
+        Optional<OrganizationGroup> everyone = organizationGroupRepository.findFirstByOrganization_IdAndType(
+                organizationId, OrganizationGroupType.EVERYONE);
+        UUID everyoneGroupId = selectEveryoneGroup(organizationId, everyone);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.EVERYONE_GROUP_FOUND, organizationId, everyoneGroupId);
+        return Optional.ofNullable(everyoneGroupId);
+    }
+
+    @Override
+    public List<UUID> findLiveGroupIds(UUID organizationId, Collection<UUID> groupIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUPS_FINDING, groupIds.size());
+
+        // The live groups of the organization among the given ids; the others are not found.
+        List<OrganizationGroup> liveGroups = organizationGroupRepository.findByOrganization_IdAndIdIn(
+                organizationId, groupIds);
+        // The callers compare identifiers, so the found groups are reduced to theirs.
+        List<UUID> liveGroupIds = buildGroupIdentifiers(liveGroups);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUPS_FOUND, liveGroupIds.size());
+        return liveGroupIds;
+    }
+
+    /**
+     * Builds the identifiers of the groups the lookup found, in the order it returned them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param groups the live groups of the organization the lookup found
+     * @return the identifiers of those groups
+     */
+    private List<UUID> buildGroupIdentifiers(List<OrganizationGroup> groups) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUP_IDENTIFIERS_BUILDING, groups.size());
+        List<UUID> groupIdentifiers = new ArrayList<>();
+        // Every group found is a live group of the organization.
+        for (OrganizationGroup group : groups) {
+            groupIdentifiers.add(group.getId());
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.LIVE_GROUP_IDENTIFIERS_BUILT, groupIdentifiers.size());
+        return groupIdentifiers;
+    }
+
+    /**
+     * Answers which Everyone group the organization has: the ID of the live
+     * group the lookup found, or null when the organization has none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
+     * @param organizationId ID of the organization
+     * @param everyone       the Everyone group the lookup found, empty when there is none
+     * @return the ID of the Everyone group, or null when the organization has none
+     */
+    private UUID selectEveryoneGroup(UUID organizationId, Optional<OrganizationGroup> everyone) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationGroupServiceLogConstant.EVERYONE_GROUP_SELECTING, organizationId, everyone.isPresent());
+        if (everyone.isEmpty()) {
+            return null;
+        }
+        return everyone.get().getId();
     }
 
     @Override

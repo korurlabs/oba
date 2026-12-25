@@ -4,16 +4,16 @@ stack: oba
 port-block: 26
 requires: ">=0.1.0"
 notes: |
-  Kazan ${kazan.url}   Ulak ${ulak.url}   Account ${account.url}   Otak ${otak.url}   Kalkan ${kalkan.url}   Kaya ${kaya.url}   Aru ${aru.url}   Mail ${mail.url}   API ${backend.url}
+  Kazan ${kazan.url}   Ulak ${ulak.url}   Account ${account.url}   Otak ${otak.url}   Kalkan ${kalkan.url}   Kaya ${kaya.url}   Drive ${drive.url}   Chat ${chat.url}   Mail ${mail.url}   API ${backend.url}
   Keycloak admin console ${keycloak.url}/admin (bootstrap credentials: backend/docker-compose.yaml).
-  backend, kazan, ulak, account, otak, kalkan, kaya, aru and mail are Kagi-bound: each one's kagi.yaml carries a
+  backend, kazan, ulak, account, otak, kalkan, kaya, drive, chat and mail are Kagi-bound: each one's kagi.yaml carries a
   local: provider: devstack block owning exactly that unit's env and unset keys,
   so the unit launches through kagi run and devstack's provider layers the values
   written here over the ones Kagi serves. That is how the backend receives
   ENCRYPTION_SECRET, which application.properties:35 binds with no default, and
-  how kazan, ulak, account, otak, kalkan, kaya, aru and mail receive AUTH_SECRET,
+  how kazan, ulak, account, otak, kalkan, kaya, drive, chat and mail receive AUTH_SECRET,
   AUTH_KEYCLOAK_ID and AUTH_KEYCLOAK_SECRET. The AUTH_SECRET of ulak, account,
-  otak, kalkan and aru must equal Kazan's, because all six apps read the one shared
+  otak, kalkan, drive and chat must equal Kazan's, because all seven apps read the one shared
   session cookie. Kaya has a session cookie of its own, so its AUTH_SECRET may differ. Mail
   has one too, and a Keycloak client of its own, oba-mail, because its token opens a mailbox;
   its AUTH_SECRET should differ. A Keycloak database from before that client needs it added once.
@@ -41,7 +41,7 @@ infra:
       realms: [sensey]
       heap: small
       clients:
-        sensey/oba: [kazan, ulak, account, otak, kalkan, kaya, aru]
+        sensey/oba: [kazan, ulak, account, otak, kalkan, kaya, drive, chat]
         sensey/oba-mail: [mail]
     azurite:
       type: azurite
@@ -111,7 +111,8 @@ apps:
       OTAK_URL: "${otak.url}"
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
-      ARU_URL: "${aru.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${chat.url}"
       MAIL_URL: "${mail.url}"
 
   ulak:
@@ -135,7 +136,8 @@ apps:
       OTAK_URL: "${otak.url}"
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
-      ARU_URL: "${aru.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${chat.url}"
       MAIL_URL: "${mail.url}"
 
   account:
@@ -159,7 +161,8 @@ apps:
       OTAK_URL: "${otak.url}"
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
-      ARU_URL: "${aru.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${chat.url}"
       MAIL_URL: "${mail.url}"
 
   otak:
@@ -183,7 +186,8 @@ apps:
       OTAK_URL: "${self.url}"
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
-      ARU_URL: "${aru.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${chat.url}"
       MAIL_URL: "${mail.url}"
 
   kalkan:
@@ -207,7 +211,8 @@ apps:
       OTAK_URL: "${otak.url}"
       KALKAN_URL: "${self.url}"
       KAYA_URL: "${kaya.url}"
-      ARU_URL: "${aru.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${chat.url}"
       MAIL_URL: "${mail.url}"
 
   kaya:
@@ -231,14 +236,15 @@ apps:
       OTAK_URL: "${otak.url}"
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${self.url}"
-      ARU_URL: "${aru.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${chat.url}"
       MAIL_URL: "${mail.url}"
 
-  aru:
+  drive:
     type: next
-    path: frontend/apps/aru
+    path: frontend/apps/drive
     offset: 7
-    # frontend/apps/aru/kagi.yaml owns every key below; Kagi adds AUTH_SECRET,
+    # frontend/apps/drive/kagi.yaml owns every key below; Kagi adds AUTH_SECRET,
     # AUTH_KEYCLOAK_ID and AUTH_KEYCLOAK_SECRET, which no manifest may set.
     kagi: true
     depends-on: [frontend-install, keycloak]
@@ -255,7 +261,33 @@ apps:
       OTAK_URL: "${otak.url}"
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
-      ARU_URL: "${self.url}"
+      DRIVE_URL: "${self.url}"
+      CHAT_URL: "${chat.url}"
+      MAIL_URL: "${mail.url}"
+
+  chat:
+    type: next
+    path: frontend/apps/chat
+    offset: 9
+    # frontend/apps/chat/kagi.yaml owns every key below; Kagi adds AUTH_SECRET,
+    # AUTH_KEYCLOAK_ID and AUTH_KEYCLOAK_SECRET, which no manifest may set.
+    kagi: true
+    depends-on: [frontend-install, keycloak]
+    env:
+      PORT: "${self.port}"
+      AUTH_URL: "${self.url}"
+      AUTH_KEYCLOAK_ISSUER: "${keycloak.url}/realms/sensey"
+      # Public URLs, read by the server on each request (runtime config).
+      BASE_URL: "${self.url}"
+      API_BASE_URL: "${backend.url}"
+      KAZAN_URL: "${kazan.url}"
+      ULAK_URL: "${ulak.url}"
+      ACCOUNT_URL: "${account.url}"
+      OTAK_URL: "${otak.url}"
+      KALKAN_URL: "${kalkan.url}"
+      KAYA_URL: "${kaya.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${self.url}"
       MAIL_URL: "${mail.url}"
 
   mail:
@@ -279,7 +311,8 @@ apps:
       OTAK_URL: "${otak.url}"
       KALKAN_URL: "${kalkan.url}"
       KAYA_URL: "${kaya.url}"
-      ARU_URL: "${aru.url}"
+      DRIVE_URL: "${drive.url}"
+      CHAT_URL: "${chat.url}"
       MAIL_URL: "${self.url}"
 
 tasks:

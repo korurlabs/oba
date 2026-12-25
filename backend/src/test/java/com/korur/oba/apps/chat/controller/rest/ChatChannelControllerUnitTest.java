@@ -56,7 +56,7 @@ class ChatChannelControllerUnitTest {
     private final User user = ChatMocks.user("Ada", "Lovelace");
     private final ChatChannelResponse channelResponse = new ChatChannelResponse(channelId, "release",
             "release", ChatChannelType.TEXT, ChatChannelPurpose.GENERAL, ChatChannelVisibility.PUBLIC, null, null, 0,
-            null, true, 3, Instant.parse("2026-10-20T08:15:00Z"));
+            null, true, 3, Instant.parse("2026-10-20T08:15:00Z"), 0L);
 
     @BeforeEach
     void setUp() {
@@ -105,7 +105,7 @@ class ChatChannelControllerUnitTest {
         void create_returns201WithTheCreatedChannel() {
             // Arrange: the service creates the requested public channel.
             ChatChannelCreateRequest request = new ChatChannelCreateRequest("release", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL, null);
+                    ChatChannelPurpose.GENERAL, null, null, null, null);
             when(chatChannelService.createChannel(user, organizationId, request)).thenReturn(channelResponse);
 
             // Act: the admin creates the channel.
@@ -127,7 +127,7 @@ class ChatChannelControllerUnitTest {
         void update_returns200WithTheUpdatedChannel() {
             // Arrange: the service applies the requested change.
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("release", ChatChannelVisibility.PUBLIC,
-                    ChatChannelPurpose.GENERAL);
+                    ChatChannelPurpose.GENERAL, null, null, null, 0L);
             when(chatChannelService.updateChannel(user, organizationId, channelId, request)).thenReturn(channelResponse);
 
             // Act: the admin changes the channel.

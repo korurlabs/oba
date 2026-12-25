@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { OPS_GRID_HIGHLIGHT, OPS_GRID_SURFACE } from "@oba/ui/components/ops-grid";
 import { Input } from "@oba/ui/sky/field";
-import { pageEditHref } from "@/lib/routes";
+import { pageHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { useCreatePage } from "../hooks/use-pages";
 import { contentLocaleOf } from "../lib/page-tree";
@@ -78,7 +78,7 @@ export function NewChildPageField<Parent extends string | null>({
       onSuccess: (response) => {
         onCreated(parentId);
         if (response.data) {
-          router.push(pageEditHref(response.data.id));
+          router.push(pageHref(response.data.id));
         }
       },
     });

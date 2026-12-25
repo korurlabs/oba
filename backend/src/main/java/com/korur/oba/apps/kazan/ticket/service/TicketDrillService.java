@@ -57,9 +57,10 @@ public interface TicketDrillService {
      * The new ticket is a TODO ticket of type DRILL in the backlog of the same board, with the next key of the
      * board. It copies the title, the description verbatim, the priority, the control, the drill type, the
      * runbook of a procedure test, the five experiment fields of a chaos experiment (never the fault and target
-     * an agent picked, so each drill of the series picks again), the interval, the assignees and the reviewers of
-     * the previous ticket, names it as the previous drill ticket and is due on the given moment. Its creator is
-     * the previous ticket's creator. Assignees and reviewers who are no longer active members with Kazan access
+     * an agent picked, so each drill of the series picks again), the scenario and the success criteria, the
+     * interval, the assignees and the reviewers of the previous ticket, but not its outcome. The new ticket
+     * names it as the previous drill ticket and is due on the given moment. Its creator is the previous ticket's
+     * creator. Assignees and reviewers who are no longer active members with Kazan access
      * are left out, so the DONE that opens the ticket never fails on stale data. No
      * {@link com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent} is published: an agent among the
      * assignees starts no run until a person presses Start in Kaya. The database allows one live next ticket per

@@ -68,6 +68,7 @@ import com.korur.oba.shrine.device.service.DeviceDeclarationStatusService;
 import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceRetireService;
+import com.korur.oba.shrine.device.service.DeviceWarpProfileService;
 import com.korur.oba.shrine.device.enums.DeviceCommandStatus;
 import com.korur.oba.shrine.device.enums.DeviceConnectStatus;
 import com.korur.oba.shrine.device.enums.DeviceDeactivationReason;
@@ -136,6 +137,8 @@ class DeviceCheckInServiceImplUnitTest {
     @Mock
     private DeviceBaselineDeliveryService deviceBaselineDeliveryService;
     @Mock
+    private DeviceWarpProfileService deviceWarpProfileService;
+    @Mock
     private LoggingService loggingService;
     @Mock
     private X509Certificate deviceCaCertificate;
@@ -150,7 +153,7 @@ class DeviceCheckInServiceImplUnitTest {
                 new DeviceCheckInValidator(loggingService), appleConnectionQueryService, auditService, auditLogMapper,
                 aesEncryptionService, appleMdmPlistHelper, deviceInventoryService, deviceDeclarationQueryService,
                 deviceDeclarationStatusService, deviceProfileService, deviceRetireService,
-                deviceFileVaultKeyService, deviceBaselineDeliveryService, loggingService);
+                deviceFileVaultKeyService, deviceBaselineDeliveryService, deviceWarpProfileService, loggingService);
         device = Device.builder().organizationId(ORGANIZATION_ID).serialNumber(SERIAL).build();
         device.setId(DEVICE_ID);
         when(deviceRepository.findByIdAndOrganizationIdForUpdate(DEVICE_ID, ORGANIZATION_ID))
@@ -921,6 +924,25 @@ class DeviceCheckInServiceImplUnitTest {
 
             // Assert: the baseline delivery queues what the listed profiles lack on this enrollment.
             verify(deviceBaselineDeliveryService).deliverMissingProfiles(ORGANIZATION_ID, DEVICE_ID, active.getId(),
+                    listedProfiles);
+        }
+
+        @Test
+        @DisplayName("An acknowledged ProfileList hands the listed profiles to the WARP profile delivery")
+        void acknowledgedProfileList_deliversWarpProfile() {
+            // Arrange: a ProfileList was sent to the Mac, and its answer lists one profile.
+            DeviceEnrollment active = enrollment(DeviceEnrollmentStatus.ACTIVE, null);
+            DeviceCommand sent = command(active, DeviceCommandStatus.SENT, Instant.now());
+            sent.setRequestType(DeviceCommandRequestType.PROFILE_LIST);
+            nextCommandIs(active, null);
+            List<String> listedProfiles = List.of("com.example.firewall");
+            when(appleMdmPlistHelper.readProfileList("<plist>result</plist>")).thenReturn(listedProfiles);
+
+            // Act: the Mac acknowledges the ProfileList.
+            service.connect(principal(active), report(DeviceConnectStatus.ACKNOWLEDGED, sent));
+
+            // Assert: the WARP delivery decides on this enrollment whether the Mac needs the profile.
+            verify(deviceWarpProfileService).deliverWarpProfile(ORGANIZATION_ID, DEVICE_ID, active.getId(),
                     listedProfiles);
         }
 

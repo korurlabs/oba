@@ -73,8 +73,8 @@
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
-    "saveToAru": "Bewaren in Drive",
-    "savedToAru": "Bewaard in Drive",
+    "saveToDrive": "Bewaren in Drive",
+    "savedToDrive": "Bewaard in Drive",
     "actions": {
       "label": "Acties voor deze mail",
       "back": "Terug naar de lijst",
@@ -102,6 +102,7 @@
       "draftSaved": "Concept bewaard",
       "errors": {
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
+        "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
         "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
         "senderRefused": "Je kunt niet vanaf dit adres versturen.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
@@ -162,7 +163,7 @@
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
-      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde mailbox staan: {files}"
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}"
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
@@ -256,7 +257,7 @@
     },
     "signInRefused": {
       "title": "Mail accepteert je aanmelding niet",
-      "hint": "Log opnieuw in. Neem contact op met support als dat niet helpt."
+      "hint": "Log opnieuw in. De andere Oba-apps in deze browser vragen je daarna ook om opnieuw in te loggen. Neem contact op met support als dat niet helpt."
     }
   }
 }

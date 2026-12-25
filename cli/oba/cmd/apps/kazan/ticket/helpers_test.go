@@ -64,7 +64,8 @@ const ticketDoc = `{"openapi":"3.1.0","components":{"schemas":{
     "type":{"type":"string","enum":["PROCEDURE_TEST","RESPONSE_EXERCISE","CHAOS_EXPERIMENT"]},
     "runbookId":{"type":"string","format":"uuid"},"playbookId":{"type":"string","format":"uuid"},
     "intervalMonths":{"type":"integer"},"hypothesis":{"type":"string"},"scope":{"type":"string"},
-    "allowedFaults":{"type":"string"},"abortConditions":{"type":"string"},"rollback":{"type":"string"}}}}}}`
+    "allowedFaults":{"type":"string"},"abortConditions":{"type":"string"},"rollback":{"type":"string"},
+    "scenario":{"type":"string"},"successCriteria":{"type":"string"},"outcome":{"type":"string"}}}}}}`
 
 // newTicket is the JSON object of a create of a BUG with every required key, and extra, which
 // starts with a comma, appended.

@@ -236,6 +236,27 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
     }
 
     /**
+     * A drill's scenario and success criteria reach the agent below the description; a drill without them reads
+     * as its description alone.
+     */
+    @Test
+    void findLive_drillWithScenario_readsItBelowTheDescription() {
+        // Arrange: a drill without the two texts.
+        UUID drill = drillTicket(board, organization);
+        String before = agentTicketReader.findLive(organization, drill).orElseThrow().description();
+
+        // Act: a person writes them.
+        jdbc.update("UPDATE kazan.tickets SET drill_scenario = 'Server deleted', "
+                + "drill_success_criteria = 'All rows are back' WHERE id = ?", drill);
+        String after = agentTicketReader.findLive(organization, drill).orElseThrow().description();
+
+        // Assert
+        assertThat(before).isEqualTo("Drill");
+        assertThat(after).isEqualTo("Drill\n\n## Scenario\n\nServer deleted\n\n"
+                + "## Success criteria\n\nAll rows are back");
+    }
+
+    /**
      * An incident worked by a playbook reads as worked without a pull request, in the single and the batch read.
      */
     @Test

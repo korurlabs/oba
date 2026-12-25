@@ -2,8 +2,7 @@
 export class Refusal {
   constructor(
     readonly status: number,
-    readonly code?: string,
-    readonly errorValues: Record<string, unknown> = {}
+    readonly code?: string
   ) {}
 }
 

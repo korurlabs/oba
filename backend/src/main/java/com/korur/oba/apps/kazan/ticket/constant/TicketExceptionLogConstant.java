@@ -66,6 +66,12 @@ public final class TicketExceptionLogConstant {
                     + "agentUserId={}";
 
     /**
+     * Log message for a drill that is not set to DONE because its outcome is not recorded.
+     */
+    public static final String TICKET_NOT_DONE_DRILL_OUTCOME_MISSING =
+            "Drill not moved to DONE, its outcome is not recorded: ticketId={}";
+
+    /**
      * Log message for drill details sent with a type other than DRILL.
      */
     public static final String TICKET_DRILL_NOT_ALLOWED =

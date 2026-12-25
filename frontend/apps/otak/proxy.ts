@@ -2,7 +2,7 @@ import type { NextFetchEvent, NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { proxy } from "@oba/shared/proxy";
 import { ACCOUNT_LINKS, appUrl } from "@oba/shared/constants/apps";
-import { movedToAruUrl } from "@/lib/aru-redirect";
+import { movedToDriveUrl } from "@/lib/drive-redirect";
 
 // `/` is public so its page can turn a session error from this proxy into a
 // sign-in or onboarding redirect that keeps the callbackUrl.
@@ -18,14 +18,14 @@ const otakProxy = proxy({
 });
 
 /**
- * Documents and templates moved to Aru. Their old addresses answer with a
- * permanent redirect before the session check, because Aru signs the user in
+ * Documents and templates moved to Drive. Their old addresses answer with a
+ * permanent redirect before the session check, because Drive signs the user in
  * itself. The redirect lives here and not in next.config, whose redirects are
- * fixed at build time: Aru's origin is read from the run-time configuration.
+ * fixed at build time: Drive's origin is read from the run-time configuration.
  */
 export default function otakAppProxy(request: NextRequest, event: NextFetchEvent) {
-  const aruUrl = movedToAruUrl(request.nextUrl, appUrl("aru"));
-  if (aruUrl) return NextResponse.redirect(aruUrl, 308);
+  const driveUrl = movedToDriveUrl(request.nextUrl, appUrl("drive"));
+  if (driveUrl) return NextResponse.redirect(driveUrl, 308);
   return otakProxy(request, event);
 }
 

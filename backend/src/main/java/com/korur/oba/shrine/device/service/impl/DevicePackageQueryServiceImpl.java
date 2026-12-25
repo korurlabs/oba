@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -16,16 +17,20 @@ import java.util.UUID;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.device.constant.DevicePackageConstant;
 import com.korur.oba.shrine.device.constant.service.DevicePackageServiceLogConstant;
+import com.korur.oba.shrine.device.dto.projection.DevicePackageTargetProjection;
 import com.korur.oba.shrine.device.dto.response.DevicePackageResponse;
 import com.korur.oba.shrine.device.entity.DevicePackage;
 import com.korur.oba.shrine.device.mapper.DevicePackageMapper;
+import com.korur.oba.shrine.device.repository.DevicePackageInstallRepository;
 import com.korur.oba.shrine.device.repository.DevicePackageRepository;
 import com.korur.oba.shrine.device.service.DevicePackageQueryService;
 
 /**
  * Purpose:
- * Reads the apps an organization requires on its Macs; see {@link DevicePackageQueryService}.
+ * Reads the apps an organization requires on its Macs and the Macs that still miss one; see
+ * {@link DevicePackageQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -40,6 +45,7 @@ public class DevicePackageQueryServiceImpl implements DevicePackageQueryService 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DevicePackageQueryServiceImpl.class);
 
     private final DevicePackageRepository devicePackageRepository;
+    private final DevicePackageInstallRepository devicePackageInstallRepository;
     private final DevicePackageMapper devicePackageMapper;
     private final LoggingService loggingService;
 
@@ -56,6 +62,20 @@ public class DevicePackageQueryServiceImpl implements DevicePackageQueryService 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.REQUIRED_LISTED,
                 requiredApps.size());
         return requiredApps;
+    }
+
+    @Override
+    public List<DevicePackageTargetProjection> listMacsMissingRequiredApps(Instant retryBefore, int limit) {
+        // Record the read of the rollout.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_LISTING, limit);
+        // One batch query over every organization; an install answered before the cutoff is looked at again.
+        List<DevicePackageTargetProjection> missingInstalls = devicePackageInstallRepository
+                .findMacsMissingRequiredApps(retryBefore, DevicePackageConstant.INSTALL_LANDING_GRACE.toSeconds(),
+                        limit);
+        // Record how many installs are missing.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DevicePackageServiceLogConstant.MISSING_LISTED,
+                missingInstalls.size());
+        return missingInstalls;
     }
 
     /**

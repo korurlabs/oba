@@ -6,6 +6,7 @@ import type { Screen } from "@oba/shared/testing/live-render";
 import { mailRows, press, renderMail, restore } from "../__tests__/harness";
 import { failRequests } from "../__tests__/fake-api";
 import type { MailView as View } from "../schemas";
+import { mailQuery } from "./mail-queries";
 import { prefetchMailMenu, prefetchMails } from "./prefetch";
 
 const { MailMenu } = await import("../components/mail-menu");
@@ -72,6 +73,17 @@ describe("the prefetched mail", () => {
     expect(state.queries.map((query) => query.state.status)).toEqual(
       Array.from({ length: 5 }, () => "success")
     );
+  });
+
+  test("leaves an invitation to the browser, which knows the user's time zone", async () => {
+    const filter = { view: "inbox", search: undefined } as const;
+    const isSent = async (mailId: string) => {
+      const queryClient = makeQueryClient();
+      await prefetchMails(queryClient, OWNER, filter, mailId);
+      return queryClient.getQueryData(mailQuery(OWNER, mailId).queryKey) !== undefined;
+    };
+    expect(await isSent("release-notes")).toBe(true);
+    expect(await isSent("access-review")).toBe(false);
   });
 
   test("fails without breaking the page, and logs no request", async () => {

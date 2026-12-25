@@ -23,7 +23,8 @@ type Crumb = { id: string; label: string; href: string };
  * The way from the page's space down to the page, read from the shared page
  * tree. A root page is named by its title and linked as its space, so the
  * trail starts where the sidebar does; any other page links to its own view. Until
- * the tree has loaded the trail holds the page alone.
+ * the tree has loaded the trail holds the page alone. A phone leaves the page
+ * itself out, as its title stands right below the trail.
  */
 export function PageBreadcrumbs({
   page,
@@ -54,17 +55,19 @@ export function PageBreadcrumbs({
   return (
     <Breadcrumb aria-label={t("breadcrumb")}>
       <BreadcrumbList>
-        {crumbs.map((crumb) => (
+        {crumbs.map((crumb, index) => (
           <Fragment key={crumb.id + crumb.href}>
             <BreadcrumbItem>
               <BreadcrumbLink asChild>
                 <Link href={crumb.href}>{crumb.label}</Link>
               </BreadcrumbLink>
             </BreadcrumbItem>
-            <BreadcrumbSeparator />
+            <BreadcrumbSeparator
+              className={index === crumbs.length - 1 ? "max-md:hidden" : undefined}
+            />
           </Fragment>
         ))}
-        <BreadcrumbItem>
+        <BreadcrumbItem className="max-md:hidden">
           <BreadcrumbPage>{title}</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>

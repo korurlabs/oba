@@ -24,7 +24,7 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import { changeErrorKey, isMailGone, isSendUnclear, refusedAddresses } from "../lib/change-error";
+import { changeErrorKey, isMailGone, isNotPutBack, MailNotSentError } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
@@ -95,19 +95,18 @@ const UNTIL_CLOSED = { duration: Infinity };
 
 /**
  * A failed send says whether the mail can still have gone out, and keeps saying
- * it until a later try succeeds or fails in another way.
+ * it until a later try succeeds or the server tells that nobody got it.
  */
-function useSendError(messageId: string) {
+function useSendError(messageId: string, textKey: string) {
+  const sendIds = useSendIds();
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
   return (error: Error) => {
-    const key = isSendUnclear(error) ? "sendUnclear" : changeErrorKey(error);
+    const key = sendIds.mayBeSent(textKey, error) ? "sendUnclear" : changeErrorKey(error);
     if (!key) return onError(error);
     console.error("[mail] send failed:", error);
-    toast.error(t(key, { addresses: refusedAddresses(error).join(", ") }), {
-      id: messageId,
-      ...UNTIL_CLOSED,
-    });
+    const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
+    toast.error(t(key, { addresses }), { id: messageId, ...UNTIL_CLOSED });
   };
 }
 
@@ -146,7 +145,14 @@ export function useUndoableChange<Request>(
       afterUndo?.(request);
       return reload();
     },
-    onError: showError,
+    onError: (error, { request }) => {
+      if (!isNotPutBack(error)) return showError(error);
+      console.error("[mail] undo stopped the mail, but could not put it back:", error);
+      toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
+      // Nobody got the reply, so its text must not be lost with it.
+      afterUndo?.(request);
+      return reload();
+    },
   });
   const mutation = useMutation({
     mutationFn: change,
@@ -229,7 +235,7 @@ export function useReplyToMail(mailId: string) {
   const [, change, forget] = useUnsentReply(mailId);
   return useUndoableChange(
     (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>
-      replyToMail({ mailId, ...reply, sendId: sendIds.of(textKey, reply) }),
+      replyToMail({ mailId, ...reply, sendId: sendIds.startTry(textKey, reply) }),
     () => t("replySent"),
     {
       refresh: () => {
@@ -239,7 +245,7 @@ export function useReplyToMail(mailId: string) {
         return reload();
       },
       afterUndo: change,
-      onError: useSendError(REPLY_FAILED),
+      onError: useSendError(REPLY_FAILED, textKey),
       textKey,
     }
   );
@@ -258,7 +264,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
       // Saving a draft on the way does not make it another mail.
-      sendMail({ ...mail, draftId, sendId: sendIds.of(textKey, mail) }),
+      sendMail({ ...mail, draftId, sendId: sendIds.startTry(textKey, mail) }),
     () => t("mailSent"),
     {
       refresh: ({ draftId }) => {
@@ -267,7 +273,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
         onSent();
         drop(draftId);
       },
-      onError: useSendError(SEND_FAILED),
+      onError: useSendError(SEND_FAILED, textKey),
       textKey,
     }
   );
@@ -312,10 +318,10 @@ export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
 }
 
-/** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
 /** The API refuses a user without the app; here that app is Drive, since the mail itself is open. */
 const NO_ACCESS = "APP_SEC_001";
 
+/** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
 export function useSaveToDrive(mailId: string, fileId: string) {
   const t = useTranslations("mail.changes");
   const queryClient = useQueryClient();

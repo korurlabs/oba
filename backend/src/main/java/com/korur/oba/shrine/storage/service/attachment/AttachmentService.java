@@ -69,7 +69,7 @@ public interface AttachmentService {
      * stored under a blob of their own, so the snapshot stays as it is when the document's
      * files are replaced or the document is deleted.
      *
-     * Called by {@link com.korur.oba.apps.aru.document.service.impl.DocumentServiceImpl#attachTo}.
+     * Called by {@link com.korur.oba.apps.drive.document.service.impl.DocumentServiceImpl#attachTo}.
      *
      * @param user the authenticated user
      * @param organizationId the organization of the request, which the parent must belong to

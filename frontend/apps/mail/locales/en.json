@@ -73,8 +73,8 @@
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
-    "saveToAru": "Save to Drive",
-    "savedToAru": "Saved in Drive",
+    "saveToDrive": "Save to Drive",
+    "savedToDrive": "Saved in Drive",
     "actions": {
       "label": "Actions for this mail",
       "back": "Back to the list",
@@ -102,6 +102,7 @@
       "draftSaved": "Draft saved",
       "errors": {
         "undoTooLate": "It is too late to undo this.",
+        "notPutBack": "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime.",
         "noDrive": "You have no access to Drive. Ask your administrator for it.",
         "senderRefused": "You cannot send from this address.",
         "recipientInvalid": "This is not a full mail address.",
@@ -256,7 +257,7 @@
     },
     "signInRefused": {
       "title": "Mail does not accept your sign-in",
-      "hint": "Sign in again. If that does not help, contact support."
+      "hint": "Sign in again. The other Oba apps in this browser then ask you to sign in again too. If that does not help, contact support."
     }
   }
 }

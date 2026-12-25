@@ -617,6 +617,55 @@ public class ChatValidator {
     }
 
     /**
+     * Ensures a space a channel request names can hold the channel: only a
+     * {@link ChatChannelPurpose#GENERAL} channel goes into a space, because
+     * purpose channels are read by every member, and the space must be live
+     * and of the channel's organization. A request that names no space
+     * passes. The database check chat_channels_space_ck holds the first rule.
+     *
+     * @param organizationId     the organization of the channel
+     * @param purpose            the purpose the request asks for
+     * @param spaceId            the space the request names; null when it names none
+     * @param spaceOfOrganization true when the named space is live and of the organization
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a space the channel cannot go into
+     */
+    public void ensureChannelSpace(UUID organizationId, ChatChannelPurpose purpose, UUID spaceId,
+                                   boolean spaceOfOrganization) {
+        if (spaceId == null) {
+            return;
+        }
+        if (purpose != ChatChannelPurpose.GENERAL || !spaceOfOrganization) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_SPACE_MISMATCH, purpose, spaceId, organizationId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+        }
+    }
+
+    /**
+     * Ensures an update keeps a channel on its side of the space line: a
+     * {@link ChatChannelPurpose#GENERAL} channel is read through its space and
+     * a purpose channel by every member, so a change between the two would
+     * silently widen or narrow who reads the channel. A change between two
+     * purposes other than GENERAL passes.
+     *
+     * @param channelId        the channel
+     * @param currentPurpose   the purpose the channel has
+     * @param requestedPurpose the purpose the request asks for
+     * @throws ValidationException VAL_CHAT_CHANNEL_SPACE_MISMATCH for a change into or out of GENERAL
+     */
+    public void ensurePurposeChangeKeepsSpace(UUID channelId, ChatChannelPurpose currentPurpose,
+                                              ChatChannelPurpose requestedPurpose) {
+        boolean generalBefore = currentPurpose == ChatChannelPurpose.GENERAL;
+        boolean generalAfter = requestedPurpose == ChatChannelPurpose.GENERAL;
+        if (generalBefore != generalAfter) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_CHANNEL_PURPOSE_SPACE_MISMATCH, currentPurpose, requestedPurpose,
+                    channelId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_CHANNEL_SPACE_MISMATCH);
+        }
+    }
+
+    /**
      * Ensures a channel is a text channel before a message, thread, reaction,
      * pin or typing signal goes into it: a voice channel is a place to talk
      * and holds no messages.
@@ -670,8 +719,8 @@ public class ChatValidator {
      * Ensures a channel asking for a purpose other than
      * {@link ChatChannelPurpose#GENERAL} does not take it from another
      * channel: only one live channel of an organization holds such a
-     * purpose, and an admin gives it up explicitly by setting that channel to
-     * GENERAL first, so posts and readers never move to a channel by
+     * purpose, and an admin gives it up explicitly by deleting that channel
+     * first, so posts and readers never move to a channel by
      * surprise. The channel that already holds the purpose may keep it.
      *
      * @param organizationId the request's organization, for the log
@@ -867,5 +916,36 @@ public class ChatValidator {
             count++;
         }
         return count;
+    }
+
+    /**
+     * Purpose:
+     * Ensures an update of a channel is based on its stored version.
+     *
+     * Bigger picture:
+     * Two admins who change the same channel from the same copy would otherwise overwrite each other's
+     * name, purpose or topic silently; the second one is refused and reloads. A concurrent update that
+     * passes this check at the same moment fails at the flush on Hibernate's optimistic lock, which also
+     * answers 409. The refusal is a client conflict, not refused access, so it is logged at info.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-25
+     * @updated 2026-12-25
+     * @param channel the stored channel
+     * @param version the version the client read, null from an installed mobile app that does not send it yet
+     * @throws ConflictException STA_CHAT_CHANNEL_VERSION_OUTDATED when another update was stored since
+     */
+    public void ensureChannelVersionCurrent(ChatChannel channel, Long version) {
+        // No version: an installed mobile app that predates the check, whose update runs as before.
+        if (version == null) {
+            return;
+        }
+        // A version other than the stored one means another admin changed the channel since the client read it.
+        if (version.longValue() != channel.getVersion()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, ChatExceptionLogConstant.CHAT_CHANNEL_VERSION_OUTDATED,
+                    channel.getId(), version, channel.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_CHAT_CHANNEL_VERSION_OUTDATED);
+        }
     }
 }

@@ -5,29 +5,23 @@ package com.korur.oba.shrine.identity.dto.request;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.shrine.identity.dto.request.embedded.UserProfileEmbeddedUpdateRequest;
 
 /**
  * Update of the caller's own account. It has no roles field, so an account holder
  * cannot grant themself a platform role; roles change only through the
- * administrator update. An unknown roles value in the JSON body is ignored.
+ * administrator update. It has no email field either: the email address comes from
+ * the sign-in only. An email or roles value in the JSON body is ignored, so a client
+ * that sends the whole account back can still save.
  */
 @Schema(description = "Own user update request")
 public record UserSelfUpdateRequest(
-
-        @Schema(description = "Email address", nullable = true, example = "jane.doe@example.com")
-        @Email(message = CommonConstant.NOT_VALID_EMAIL_MESSAGE)
-        @Size(max = 254, message = CommonConstant.SIZE_MESSAGE_254)
-        String email,
 
         @Schema(description = "User profile", nullable = true)
         @Valid

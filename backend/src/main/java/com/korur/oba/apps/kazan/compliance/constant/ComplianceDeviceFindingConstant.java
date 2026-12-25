@@ -64,11 +64,13 @@ public final class ComplianceDeviceFindingConstant {
     public static final String REQUIREMENT_MACOS_VULNERABILITIES = "macOS must be updated past every security "
             + "release of its major version that fixes a published CVE, so the Mac carries no vulnerability Apple "
             + "already fixed.";
+    public static final String REQUIREMENT_APP_VULNERABILITIES = "Every app the CVE feed covers, such as the "
+            + "browsers and developer tools, must be updated past every version a published CVE affects.";
 
     // ── Missed CVEs ─────────────────────────────────────────────────────────
     // The ticket lists at most this many CVEs and gives the count of the rest, so a Mac years behind stays readable.
     public static final int MISSING_CVES_LISTED_MAX = 25;
-    public static final String LABEL_MISSING_CVES = "Fixed CVEs this Mac still carries (";
+    public static final String LABEL_MISSING_CVES = "Known CVEs this Mac still carries (";
     public static final String MISSING_CVES_COUNT_END = "): ";
     public static final String MISSING_CVES_SEPARATOR = ", ";
     public static final String MISSING_CVES_MORE_START = " and ";

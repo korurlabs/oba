@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.access.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -217,6 +218,65 @@ class OrganizationGroupQueryServiceImplUnitTest {
 
             assertNull(result.get(0).role());
             assertEquals("g@x.io", result.get(0).fullName());
+        }
+    }
+
+    @Nested
+    @DisplayName("findEveryoneGroupId: finding the group of every member")
+    class FindEveryoneGroupId {
+
+        @Test
+        @DisplayName("An organization with a live Everyone group returns its id")
+        void everyoneGroupFound_returnsItsId() {
+            // Arrange
+            Organization organization = organization();
+            OrganizationGroup everyone = group(organization, "Everyone", OrganizationGroupType.EVERYONE);
+            when(organizationGroupRepository.findFirstByOrganization_IdAndType(organization.getId(),
+                    OrganizationGroupType.EVERYONE)).thenReturn(Optional.of(everyone));
+
+            // Act
+            Optional<UUID> groupId = organizationGroupQueryServiceImpl.findEveryoneGroupId(organization.getId());
+
+            // Assert
+            assertEquals(Optional.of(everyone.getId()), groupId);
+        }
+
+        @Test
+        @DisplayName("An organization without a live Everyone group returns nothing")
+        void noEveryoneGroup_returnsEmpty() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            when(organizationGroupRepository.findFirstByOrganization_IdAndType(organizationId,
+                    OrganizationGroupType.EVERYONE)).thenReturn(Optional.empty());
+
+            // Act
+            Optional<UUID> groupId = organizationGroupQueryServiceImpl.findEveryoneGroupId(organizationId);
+
+            // Assert
+            assertEquals(Optional.empty(), groupId);
+        }
+    }
+
+    @Nested
+    @DisplayName("findLiveGroupIds: which of the given groups are live groups of the organization")
+    class FindLiveGroupIds {
+
+        @Test
+        @DisplayName("The ids of the groups the repository finds come back")
+        void groupsFound_returnTheirIds() {
+            // Arrange: of two requested ids the repository finds one live group of the organization.
+            Organization organization = organization();
+            OrganizationGroup custom = group(organization, "Dev", OrganizationGroupType.CUSTOM);
+            List<UUID> requested = List.of(custom.getId(), UUID.randomUUID());
+            when(organizationGroupRepository.findByOrganization_IdAndIdIn(organization.getId(), requested))
+                    .thenReturn(List.of(custom));
+
+            // Act
+            List<UUID> liveGroupIds = organizationGroupQueryServiceImpl.findLiveGroupIds(organization.getId(),
+                    requested);
+
+            // Assert: only the id of the group found.
+            assertEquals(List.of(custom.getId()), liveGroupIds);
         }
     }
 

@@ -87,18 +87,18 @@
       "parentDeleted": "The parent page is in the trash. Restore it first.",
       "subjectNotActive": "This person is not an active member of the organization.",
       "guestAboveView": "A guest can only be given view access.",
-      "moveInvalid": "The page cannot move into its own pages, deeper than 10 levels, or to another section.",
+      "moveInvalid": "The page cannot move into its own pages, deeper than 10 levels, or to another space.",
       "duplicateLocale": "A language is given more than once.",
-      "permissionOnChild": "Access is set on the section, not on its pages.",
-      "reservedSlug": "This address is reserved and cannot name a section.",
-      "rootSlugFixed": "The address of a section cannot be changed, because it is the section's place in the menu.",
+      "permissionOnChild": "Access is set on the space, not on its pages.",
+      "reservedSlug": "This address is reserved and cannot name a space.",
+      "rootSlugFixed": "The address of a space cannot be changed, because it is the space's place in the menu.",
       "notDeleted": "This page is not in the trash.",
       "validation": "Some fields are not valid. Check them and try again."
     }
   },
   "recent": {
     "title": "Recent changes",
-    "subtitle": "The pages changed most recently, in every section you can see.",
+    "subtitle": "The pages changed most recently, in every space you can see.",
     "loading": "Loading the recent changes",
     "loadError": "The recent changes could not be loaded",
     "empty": "No changes yet",
@@ -107,7 +107,7 @@
     "unknownUser": "Unknown",
     "columns": {
       "title": "Page",
-      "section": "Section",
+      "section": "Space",
       "updatedAt": "Changed",
       "updatedBy": "By"
     }
@@ -183,17 +183,18 @@
     "searchClear": "Clear search",
     "empty": {
       "title": "No pages yet",
-      "editorDescription": "Add the first page of this section.",
-      "readerDescription": "Pages added to this section appear here."
+      "editorDescription": "Add the first page of this space.",
+      "readerDescription": "Pages added to this space appear here."
     },
     "filtered": {
       "title": "No pages match your search",
-      "description": "Try another word, or clear the search to see the whole section.",
+      "description": "Try another word, or clear the search to see the whole space.",
       "clear": "Clear search"
     },
     "expand": "Expand {title}",
     "collapse": "Collapse {title}",
     "compliance": "Compliance",
+    "notCompliance": "Not a compliance page",
     "actions": "Actions for {title}",
     "dragHandle": "Drag {title} to move it",
     "dropHint": "Drop a page near the top or bottom of another page to place it before or after that one, or on its middle to put it inside.",
@@ -219,11 +220,16 @@
     "body": "Page content",
     "updated": "Updated {date} by {name}",
     "updatedUnknown": "Updated {date}",
-    "edit": "Edit",
     "newChild": "New subpage",
     "history": "History",
     "permissions": "Access",
     "moreActions": "More actions",
+    "settings": "Page settings",
+    "addLanguage": "Add {language} version",
+    "leaveQuestion": "Leave this page? Your unsaved changes will be lost.",
+    "switchQuestion": "Drop your unsaved changes and switch the language?",
+    "titleLabel": "Page title",
+    "bodyPlaceholder": "Write here",
     "delete": "Delete",
     "notFound": {
       "title": "Page not found",
@@ -231,7 +237,7 @@
     },
     "noAccess": {
       "title": "No access to this page",
-      "description": "Your access does not cover this page. Ask the manager of its section for access."
+      "description": "Your access does not cover this page. Ask the manager of its space for access."
     },
     "deleted": {
       "title": "This page is in the trash",
@@ -276,7 +282,7 @@
     "parentSearch": "Search pages",
     "slug": "Address",
     "slugHint": "Part of the page's path. Letters, digits, dots, hyphens and underscores.",
-    "slugRootHint": "The address of a section is fixed, because it is the section's place in the menu.",
+    "slugRootHint": "The address of a space is fixed, because it is the space's place in the menu.",
     "compliance": "Compliance page",
     "complianceHint": "Counts as a compliance record, such as a policy or a control.",
     "unsavedChanges": "Unsaved changes",
@@ -287,11 +293,11 @@
     "saving": "Saving...",
     "noParent": {
       "title": "No place to add a page",
-      "description": "You can add pages only under a section where you have edit access. Ask a section manager for access."
+      "description": "You can add pages only under a space where you have edit access. Ask a space manager for access."
     },
     "readOnly": {
       "title": "You can read this page but not edit it",
-      "description": "Editing needs edit access to the section. Ask a section manager for it."
+      "description": "Editing needs edit access to the space. Ask a space manager for it."
     },
     "conflict": {
       "title": "Someone else changed this page",
@@ -325,19 +331,19 @@
   "permissions": {
     "meta": "Access",
     "title": "Access to {title}",
-    "subtitle": "Who can view, edit or manage this section and every page in it.",
+    "subtitle": "Who can view, edit or manage this space and every page in it.",
     "backToPage": "Back to the page",
     "retry": "Try again",
     "loading": "Loading the access list",
     "loadError": "The access list could not be loaded",
     "onChild": {
-      "title": "Access is set on the section",
-      "description": "A page has the access of its section. Change it on the section's root page.",
-      "action": "Open the section's access"
+      "title": "Access is set on the space",
+      "description": "A page has the access of its space. Change it on the space's root page.",
+      "action": "Open the space's access"
     },
     "noAccess": {
       "title": "You cannot change access here",
-      "description": "Only people with manage access to the section can see and change who has access."
+      "description": "Only people with manage access to the space can see and change who has access."
     },
     "levels": {
       "VIEW": "View",
@@ -357,7 +363,7 @@
     "list": {
       "title": "Who has access",
       "emptyTitle": "Nobody has access yet",
-      "emptyDescription": "Add a member above to let them view, edit or manage this section.",
+      "emptyDescription": "Add a member above to let them view, edit or manage this space.",
       "subject": "Member",
       "level": "Access",
       "actions": "Actions",
@@ -366,9 +372,6 @@
       "remove": "Remove {name}"
     },
     "saveErrorTitle": "The access was not saved",
-    "unsavedChanges": "Unsaved changes",
-    "discard": "Discard changes",
-    "save": "Save access",
-    "saving": "Saving..."
+    "save": "Save access"
   }
 }

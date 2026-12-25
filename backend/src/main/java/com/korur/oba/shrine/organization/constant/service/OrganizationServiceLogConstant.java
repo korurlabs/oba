@@ -29,6 +29,12 @@ public final class OrganizationServiceLogConstant {
     public static final String ORG_SOFT_DELETED =
             "Organization soft-deleted";
 
+    // Logged before and after the organization row is locked for a limit check.
+    public static final String ORG_LOCKING =
+            "Locking the organization row";
+    public static final String ORG_LOCKED =
+            "Locked the organization row";
+
     // Audit constants
     public static final String AUDIT_ENTITY_TYPE = "Organization";
     public static final String AUDIT_ACTION_ORG_DISABLED = "ORG_DISABLED";

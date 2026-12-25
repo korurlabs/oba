@@ -1,6 +1,7 @@
 import { mock } from "bun:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
+import * as nextAuth from "next-auth/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import {
   createContext,
@@ -10,19 +11,28 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import * as sonner from "sonner";
+import * as organizationId from "@oba/shared/features/organizations/hooks/use-organization-id";
+import * as auth from "@oba/shared/libs/auth";
+import * as clientSession from "@oba/shared/libs/auth/client-session";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
+import { MailView } from "../components/mail-view";
+import { useMailParams } from "../hooks/use-mail-params";
+import { PageUserProvider } from "../hooks/use-mail-owner";
+import { UnsentProvider } from "../hooks/use-unsent";
 import type { MailView as View } from "../schemas";
 import { extraEvents } from "@/features/calendar/__tests__/sample-events";
 import { resetMails } from "./mail-store";
 import { connectFakeApi, resetFakeApi } from "./fake-api";
 
-const actualOrganization = {
-  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
-};
+// This file must not await anything at its top level: `bun test --isolate` then
+// starts the tests of a file that imports it before it is ready. A stand-in
+// also replaces a module that is loaded already, so all imports can be static.
+const actualOrganization = { ...organizationId };
 const OrganizationContext = createContext("org-1");
 mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
   ...actualOrganization,
@@ -33,7 +43,7 @@ const SESSION = { user: { defaultOrganizationId: "org-1" } };
 /** Who the browser's session belongs to; null when it is lost. */
 let signedInUser: string | null = "u-1";
 const sessionReaders = new Set<() => void>();
-const actualNextAuth = { ...(await import("next-auth/react")) };
+const actualNextAuth = { ...nextAuth };
 mock.module("next-auth/react", () => ({
   ...actualNextAuth,
   getSession: async () => null,
@@ -63,17 +73,27 @@ export async function signInAs(screen: Screen, userId: string | null): Promise<v
   await screen.settle();
 }
 
-const actualSession = { ...(await import("@oba/shared/libs/auth/client-session")) };
+const actualSession = { ...clientSession };
 mock.module("@oba/shared/libs/auth/client-session", () => ({
   ...actualSession,
   getClientSession: async () => SESSION,
 }));
 // A request without a page, as the server's prefetch, reads the session here.
-const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
+const actualAuth = { ...auth };
 mock.module("@oba/shared/libs/auth", () => ({ ...actualAuth, auth: async () => SESSION }));
 connectFakeApi();
 
-const APPS = ["kazan", "kaya", "kalkan", "otak", "aru", "mail", "ulak", "account"] as const;
+const APPS = [
+  "kazan",
+  "kaya",
+  "kalkan",
+  "otak",
+  "drive",
+  "chat",
+  "mail",
+  "ulak",
+  "account",
+] as const;
 const origin = (app: string) => `https://${app}.example.test`;
 const CONFIG = {
   apiBaseUrl: origin("api"),
@@ -82,13 +102,14 @@ const CONFIG = {
     (typeof APPS)[number],
     string
   >,
+  vaultUrl: origin("vault"),
 };
 
 /** A message the user saw, with the action it offered. */
 type Toast = { id?: string; text: string; action?: { label: string; onClick: () => void } };
 export const toasts: Toast[] = [];
 
-const actualSonner = { ...(await import("sonner")) };
+const actualSonner = { ...sonner };
 const dismiss = (id?: string) => {
   if (id === undefined) toasts.length = 0;
   const index = toasts.findIndex((toast) => toast.id === id);
@@ -103,11 +124,6 @@ mock.module("sonner", () => ({
   toast: { success: record, error: record, info: record, dismiss },
 }));
 
-const { PageUserProvider } = await import("../hooks/use-mail-owner");
-const { UnsentProvider } = await import("../hooks/use-unsent");
-const { MailView } = await import("../components/mail-view");
-const { useMailParams } = await import("../hooks/use-mail-params");
-
 /** What the browser tab keeps over a new load of the page. */
 const tabStorage = new Map<string, string>();
 Object.assign(globalThis, {
@@ -119,21 +135,9 @@ Object.assign(globalThis, {
 });
 export const tabHolds = (text: string) => [...tabStorage.values()].join().includes(text);
 
-const leaveListeners = new Set<() => void>();
-/** The test's document sends no events, so the page's wish to know of its end is caught here. */
-function CatchPageHide({ children }: { children: ReactNode }) {
-  Object.assign(window, {
-    addEventListener: (type: string, listener: () => void) =>
-      void (type === "pagehide" && leaveListeners.add(listener)),
-    removeEventListener: (_: string, listener: () => void) => void leaveListeners.delete(listener),
-  });
-  return children;
-}
-
 /** The browser leaves the page, as it does for a sign-in; the test then renders it again. */
 export async function leavePage(): Promise<void> {
-  for (const listener of leaveListeners) listener();
-  leaveListeners.clear();
+  window.dispatchEvent(new Event("pagehide"));
   await cleanup();
 }
 
@@ -177,7 +181,6 @@ export function TwoOrganizations({ children }: { children: ReactNode }) {
 /** Takes back what a test left behind; every test file runs it after each test. */
 export async function restore(): Promise<void> {
   await cleanup();
-  leaveListeners.clear();
   tabStorage.clear();
   toasts.length = 0;
   signedInUser = "u-1";
@@ -205,11 +208,9 @@ export async function renderMail(
       >
         <NuqsTestingAdapter searchParams={searchParams} hasMemory>
           <QueryClientProvider client={client}>
-            <CatchPageHide>
-              <PageUserProvider renderedFor={signedInUser}>
-                <UnsentProvider>{element}</UnsentProvider>
-              </PageUserProvider>
-            </CatchPageHide>
+            <PageUserProvider renderedFor={signedInUser}>
+              <UnsentProvider>{element}</UnsentProvider>
+            </PageUserProvider>
           </QueryClientProvider>
         </NuqsTestingAdapter>
       </NextIntlClientProvider>

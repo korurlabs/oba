@@ -72,6 +72,7 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -244,6 +245,9 @@ class TicketMapperUnitTest {
             assertThat(drill.getAllowedFaults()).isEqualTo("Faults");
             assertThat(drill.getAbortConditions()).isEqualTo("Abort");
             assertThat(drill.getRollback()).isEqualTo("Rollback");
+            assertThat(drill.getScenario()).isEqualTo("Scenario");
+            assertThat(drill.getSuccessCriteria()).isEqualTo("Success criteria");
+            assertThat(drill.getOutcome()).isEqualTo(TicketDrillOutcome.PASSED);
             assertThat(drill.getPreviousTicketId()).isNull();
         }
     }
@@ -274,6 +278,9 @@ class TicketMapperUnitTest {
             assertThat(drill.getAllowedFaults()).isEqualTo("Faults");
             assertThat(drill.getAbortConditions()).isEqualTo("Abort");
             assertThat(drill.getRollback()).isEqualTo("Rollback");
+            assertThat(drill.getScenario()).isEqualTo("Scenario");
+            assertThat(drill.getSuccessCriteria()).isEqualTo("Success criteria");
+            assertThat(drill.getOutcome()).isEqualTo(TicketDrillOutcome.PASSED);
             assertThat(drill.getPreviousTicketId()).isEqualTo(previousTicketId);
         }
     }
@@ -486,6 +493,8 @@ class TicketMapperUnitTest {
             Ticket ticket = minimalTicket();
             ticket.setDrill(TicketDrill.builder().type(TicketDrillType.CHAOS_EXPERIMENT).hypothesis("Holds")
                     .scope("Staging").allowedFaults("Kill a pod").abortConditions("Errors").rollback("Restart")
+                    .scenario("Server deleted").successCriteria("All rows are back")
+                    .outcome(TicketDrillOutcome.FAILED)
                     .build());
             when(ticketComplianceLinkReader.readLinks(organizationId, readerId, List.of(ticket))).thenReturn(NO_LINKS);
 
@@ -498,6 +507,9 @@ class TicketMapperUnitTest {
             assertThat(drill.allowedFaults()).isEqualTo("Kill a pod");
             assertThat(drill.abortConditions()).isEqualTo("Errors");
             assertThat(drill.rollback()).isEqualTo("Restart");
+            assertThat(drill.scenario()).isEqualTo("Server deleted");
+            assertThat(drill.successCriteria()).isEqualTo("All rows are back");
+            assertThat(drill.outcome()).isEqualTo(TicketDrillOutcome.FAILED);
             assertThat(drill.runbookKey()).isNull();
             verifyNoInteractions(runbookQueryService, playbookQueryService);
         }
@@ -1020,6 +1032,7 @@ class TicketMapperUnitTest {
 
     private static TicketDrillRequest fullDrillRequest() {
         return new TicketDrillRequest(TicketDrillType.CHAOS_EXPERIMENT, UUID.randomUUID(), UUID.randomUUID(), 6,
-                "Hypothesis", "Scope", "Faults", "Abort", "Rollback");
+                "Hypothesis", "Scope", "Faults", "Abort", "Rollback",
+                "Scenario", "Success criteria", TicketDrillOutcome.PASSED);
     }
 }

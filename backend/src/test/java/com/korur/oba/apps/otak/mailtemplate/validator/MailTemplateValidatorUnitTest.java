@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mailtemplate.entity.MailTemplate;
 import com.korur.oba.apps.otak.mailtemplate.repository.MailTemplateRepository;

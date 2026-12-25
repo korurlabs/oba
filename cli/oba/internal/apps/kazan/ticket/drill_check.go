@@ -25,6 +25,10 @@ const (
 // DrillTypes are the kinds of exercise a DRILL ticket runs, in the API's declaration order.
 var DrillTypes = []string{drillProcedureTest, drillResponseExercise, drillChaos}
 
+// DrillOutcomes are how a drill can end against its success criteria, in the API's declaration
+// order.
+var DrillOutcomes = []string{"PASSED", "PARTIALLY_PASSED", "FAILED"}
+
 // typeDrill is the ticket type that carries a drill.
 const typeDrill = "DRILL"
 
@@ -150,6 +154,11 @@ func checkCreateDrill(typ string, drill *client.TicketDrillRequest, runbook, pla
 	}
 	if m := drill.IntervalMonths; m != nil && (*m < 1 || *m > maxDrillIntervalMonths) {
 		return fmt.Errorf("drill.intervalMonths must be 1 to %d, or null for a one-off drill, got %d", maxDrillIntervalMonths, *m)
+	}
+	if drill.Outcome != nil {
+		if err := keyValue("drill.outcome", *drill.Outcome, DrillOutcomes); err != nil {
+			return err
+		}
 	}
 	if runbook != nil && !userinput.IsID(strings.TrimSpace(*runbook)) {
 		if _, err := client.ParseRunbookKey(*runbook); err != nil {

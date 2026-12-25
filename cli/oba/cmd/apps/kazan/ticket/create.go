@@ -26,6 +26,8 @@ spelling (TASK is now FEATURE). dueDate is an RFC 3339 instant, such as 2027-01-
 A DRILL ticket needs "drill" with its "type". A PROCEDURE_TEST needs its runbook and a
 RESPONSE_EXERCISE its playbook; a CHAOS_EXPERIMENT follows no runbook and needs hypothesis, scope,
 allowedFaults, abortConditions and rollback, none blank, and may name the playbook under test.
+Every drill type also takes scenario (what it rehearses), successCriteria (when it passed) and
+outcome (PASSED, PARTIALLY_PASSED or FAILED), without which a drill cannot be DONE.
 intervalMonths (1 to 36) makes the drill recurring, null one-off. "drill" and --runbook on any
 other type, and --playbook on a type but INCIDENT and DRILL, are refused. An EXPIRATION ticket
 needs "expiration" with its "type" (CERTIFICATE, DOMAIN, CREDENTIAL, SUBSCRIPTION, LICENSE,

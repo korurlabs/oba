@@ -9,6 +9,7 @@ import {
   chatChannelMakesPublic,
   chatChannelMembersOverLimit,
   chatChannelPrivateWithPurpose,
+  chatChannelPurposeChoices,
   type ChatChannelDraft,
 } from "@/components/chat/chatChannelMenuModel";
 import { chatMemberPickBlocked, chatMemberPickSubtitle } from "@/components/chat/chatMembersModel";
@@ -42,12 +43,6 @@ const VISIBILITIES: readonly ChatChannelVisibility[] = [
   ChatChannelVisibility.PRIVATE,
 ];
 
-const PURPOSES: readonly ChatChannelPurpose[] = [
-  ChatChannelPurpose.GENERAL,
-  ChatChannelPurpose.DAILY_UPDATES,
-  ChatChannelPurpose.PULL_REQUESTS,
-];
-
 const PURPOSE_LABELS: Record<ChatChannelPurpose, TranslationKey> = {
   GENERAL: "chatNewChannelPurposeGeneral",
   DAILY_UPDATES: "chatNewChannelPurposeDailyUpdates",
@@ -77,8 +72,9 @@ export interface ChatChannelFormProps {
  * The fields of a channel (owners and admins): a name, public or private,
  * the members of a channel that becomes private, and its purpose. Daily
  * updates and pull requests each go to one public channel, so a purpose
- * another channel holds is offered disabled, and a private channel offers
- * only General.
+ * another channel holds is offered disabled, and on a private channel only
+ * General stays open. A change offers only the purposes the server accepts
+ * for the channel.
  */
 export function ChatChannelForm({
   draft,
@@ -109,7 +105,7 @@ export function ChatChannelForm({
     picksMembers && chatChannelMembersOverLimit(draft.memberIds)
       ? t("chatChannelMembersTooMany", { max: CHAT_CHANNEL_MAX_MEMBER_IDS })
       : fieldErrors.memberIds;
-  // Only a change keeps a purpose on a private channel; Save waits until it is General.
+  // Only a change keeps a purpose on a private channel, and a change cannot make it General; Save waits until the channel is public again.
   const purposeWarning: boolean = !!channel && chatChannelPrivateWithPurpose(draft);
 
   React.useEffect(() => {
@@ -258,7 +254,7 @@ export function ChatChannelForm({
       </View>
       {picksMembers ? membersBody : null}
       <ListSection header={t("chatNewChannelPurpose")} footer={t("chatNewChannelPurposeInfo")}>
-        {PURPOSES.map((purpose) => {
+        {chatChannelPurposeChoices(channel).map((purpose) => {
           const holder: ChatChannelResponse | undefined = holderOf(purpose);
           const disabled: boolean =
             purpose !== ChatChannelPurpose.GENERAL && (isPrivate || !!holder);

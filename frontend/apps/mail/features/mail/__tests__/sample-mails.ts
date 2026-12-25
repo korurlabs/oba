@@ -116,7 +116,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     text: "Hi Ayla,\n\nI changed two lines in the release notes since yesterday: the upgrade step and the contact address.\n\nIf you agree, I publish them this afternoon.\n\nElif",
     summary: {
       text: "Elif changed two lines in the release notes and wants to publish them this afternoon.",
-      links: [{ label: "Release notes in Drive", app: "aru" }],
+      links: [{ label: "Release notes in Drive", app: "drive" }],
     },
     preparedReply: {
       texts: {

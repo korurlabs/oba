@@ -284,13 +284,14 @@ describe("PageTreeNode row", () => {
     expect(className).toContain("[&>span:last-child]:[overflow-wrap:break-word]");
   });
 
-  test("keeps room for the plus only where it always shows, below md", async () => {
+  test("keeps no room for the plus, and shows none on a phone", async () => {
     const screen = await show({ pages: [ROOT, CHILD, GRANDCHILD], open: ["root", "child"] });
     const link = (id: string) =>
       (screen.byAttribute("href", `/pages/${id}`)[0]?.attribute("className") ?? "").split(" ");
-    expect(link("child")).toEqual(expect.arrayContaining(["pr-13", "md:pr-7"]));
-    expect(link("grand")).toEqual(expect.arrayContaining(["pr-7", "md:pr-2"]));
-    expect(plus(screen, "Review")?.attribute("className")).toContain("md:pointer-events-none");
+    expect(link("child")).toContain("pr-7");
+    expect(link("grand")).toContain("pr-2");
+    const plusClasses = (plus(screen, "Review")?.attribute("className") ?? "").split(" ");
+    expect(plusClasses).toEqual(expect.arrayContaining(["max-md:hidden", "pointer-events-none"]));
   });
 
   describe("drag and drop", () => {

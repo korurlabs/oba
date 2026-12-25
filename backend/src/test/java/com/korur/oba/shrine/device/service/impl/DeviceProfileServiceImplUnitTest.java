@@ -331,7 +331,7 @@ class DeviceProfileServiceImplUnitTest {
                     profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.empty());
 
             // Act: the profile is removed from the Mac.
-            service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId());
+            service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId(), true);
 
             // Assert: the plist names the profile, and a new row waits for the removal.
             ArgumentCaptor<String> plist = ArgumentCaptor.forClass(String.class);
@@ -350,21 +350,22 @@ class DeviceProfileServiceImplUnitTest {
         @Test
         @DisplayName("Removing an installed profile marks the row pending and keeps the version it aimed at")
         void installedProfile_marksRemovalPendingAndKeepsTheVersions() {
-            // Arrange: the Mac runs version 1, which its row aimed at.
+            // Arrange: the Mac runs version 1, which its row aimed at; the caller runs in the Mac's check-in.
             DeviceProfile profile = aStoredProfile(1, PAYLOAD);
             DeviceCommand queued = aCommand(DeviceCommandRequestType.REMOVE_PROFILE, DeviceCommandStatus.QUEUED);
             DeviceProfileInstall install = anInstall(DeviceProfileInstallStatus.INSTALLED, 1, 1, UUID.randomUUID());
             when(deviceValidator.ensureProfileExists(ORGANIZATION_ID, profile.getId())).thenReturn(profile);
             when(deviceCommandService.enqueueProfileCommand(eq(ORGANIZATION_ID), eq(DEVICE_ID),
-                    eq(DeviceCommandRequestType.REMOVE_PROFILE), anyString(), eq(IDENTIFIER), eq(true)))
+                    eq(DeviceCommandRequestType.REMOVE_PROFILE), anyString(), eq(IDENTIFIER), eq(false)))
                     .thenReturn(queued);
             when(deviceProfileInstallRepository.findByDeviceIdAndProfileIdAndOrganizationId(DEVICE_ID,
                     profile.getId(), ORGANIZATION_ID)).thenReturn(Optional.of(install));
 
             // Act: the profile is removed from the Mac.
-            service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId());
+            service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profile.getId(), false);
 
-            // Assert: the row waits for the removal and still names version 1 as target and installed.
+            // Assert: the command asks for no push, and the row waits for the removal and still names version 1 as
+            // target and installed.
             assertThat(install.getStatus()).isEqualTo(DeviceProfileInstallStatus.REMOVE_PENDING);
             assertThat(install.getTargetVersion()).isEqualTo(1);
             assertThat(install.getInstalledVersion()).isEqualTo(1);
@@ -381,7 +382,7 @@ class DeviceProfileServiceImplUnitTest {
                     .thenThrow(new NotFoundException(ExceptionDomainDeviceError.NOT_DEVICE_PROFILE_FOUND));
 
             // Act and Assert: the refusal reaches the caller and no command waits for the Mac.
-            assertThatThrownBy(() -> service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profileId))
+            assertThatThrownBy(() -> service.removeProfile(ORGANIZATION_ID, DEVICE_ID, profileId, true))
                     .isInstanceOf(NotFoundException.class);
             verify(deviceCommandService, never()).enqueueProfileCommand(any(), any(), any(), any(), any(), anyBoolean());
         }

@@ -57,6 +57,7 @@ import com.korur.oba.shrine.device.service.DeviceFileVaultKeyService;
 import com.korur.oba.shrine.device.service.DeviceInventoryService;
 import com.korur.oba.shrine.device.service.DeviceProfileService;
 import com.korur.oba.shrine.device.service.DeviceRetireService;
+import com.korur.oba.shrine.device.service.DeviceWarpProfileService;
 import com.korur.oba.shrine.device.validator.DeviceCheckInValidator;
 
 /**
@@ -116,6 +117,7 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
     private final DeviceRetireService deviceRetireService;
     private final DeviceFileVaultKeyService deviceFileVaultKeyService;
     private final DeviceBaselineDeliveryService deviceBaselineDeliveryService;
+    private final DeviceWarpProfileService deviceWarpProfileService;
     private final LoggingService loggingService;
 
     @Override
@@ -620,7 +622,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
      * Stores the answer of an acknowledged DeviceInformation, SecurityInfo, InstalledApplicationList or
      * ProfileList command as the device's inventory; any other report has no inventory to store. A profile list
      * that lacks a baseline profile queues its install, so a Mac enrolled before the profiles were delivered on
-     * enrollment, or one that lost a profile, gets it back.
+     * enrollment, or one that lost a profile, gets it back. The same answer queues the Cloudflare WARP profile
+     * when the Mac lacks it or runs an older version, and its removal once the organization has no connection.
      */
     private void recordInventoryAnswer(Optional<DeviceCommand> reportedCommand, DeviceConnectMessage message,
             Device device, DeviceEnrollment enrollment) {
@@ -642,6 +645,8 @@ public class DeviceCheckInServiceImpl implements DeviceCheckInService {
             List<String> profileIdentifiers = appleMdmPlistHelper.readProfileList(message.resultPlist());
             deviceInventoryService.recordProfileList(device.getOrganizationId(), device.getId(), profileIdentifiers);
             deviceBaselineDeliveryService.deliverMissingProfiles(device.getOrganizationId(), device.getId(),
+                    enrollment.getId(), profileIdentifiers);
+            deviceWarpProfileService.deliverWarpProfile(device.getOrganizationId(), device.getId(),
                     enrollment.getId(), profileIdentifiers);
         }
     }

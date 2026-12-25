@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mailtemplate.constant.MailTemplateConstant;
 import com.korur.oba.apps.otak.mailtemplate.constant.MailTemplateExceptionLogConstant;

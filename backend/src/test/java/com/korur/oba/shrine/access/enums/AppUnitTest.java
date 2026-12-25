@@ -21,8 +21,9 @@ class AppUnitTest {
         assertEquals(Optional.of(App.KAYA), App.fromAppPackage("Kaya"));
         assertEquals(Optional.of(App.KALKAN), App.fromAppPackage("kalkan"));
         assertEquals(Optional.of(App.OTAK), App.fromAppPackage("otak"));
-        assertEquals(Optional.of(App.ARU), App.fromAppPackage("aru"));
+        assertEquals(Optional.of(App.DRIVE), App.fromAppPackage("drive"));
         assertEquals(Optional.of(App.CHAT), App.fromAppPackage("chat"));
+        assertEquals(Optional.of(App.MAIL), App.fromAppPackage("mail"));
     }
 
     @Test
@@ -38,7 +39,8 @@ class AppUnitTest {
         assertEquals(OrganizationMemberRole.MEMBER, App.KAYA.getMinimumRole());
         assertEquals(OrganizationMemberRole.GUEST, App.KALKAN.getMinimumRole());
         assertEquals(OrganizationMemberRole.MEMBER, App.OTAK.getMinimumRole());
-        assertEquals(OrganizationMemberRole.MEMBER, App.ARU.getMinimumRole());
+        assertEquals(OrganizationMemberRole.MEMBER, App.DRIVE.getMinimumRole());
         assertEquals(OrganizationMemberRole.GUEST, App.CHAT.getMinimumRole());
+        assertEquals(OrganizationMemberRole.MEMBER, App.MAIL.getMinimumRole());
     }
 }

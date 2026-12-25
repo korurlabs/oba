@@ -68,6 +68,12 @@ describe("mail api", () => {
     });
   });
 
+  test("asks for a mail in the time zone of the browser", async () => {
+    await getMail("access-review");
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    expect(requests.at(-1)?.params).toEqual({ timeZone });
+  });
+
   test("refuses a mail that does not exist", async () => {
     const error = await getMail("gone").catch((refusal: unknown) => refusal);
     expect(isApiError(error, MAIL_NOT_FOUND)).toBe(true);

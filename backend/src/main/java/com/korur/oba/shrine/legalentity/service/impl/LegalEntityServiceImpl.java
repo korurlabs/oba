@@ -13,8 +13,8 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.shrine.legalentity.constant.service.LegalEntityServiceLogConstant.*;
 
-import com.korur.oba.apps.aru.document.service.DocumentQueryService;
-import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
+import com.korur.oba.apps.drive.document.service.DocumentQueryService;
+import com.korur.oba.apps.drive.template.service.DocumentTemplateQueryService;
 import com.korur.oba.apps.otak.campaign.service.CampaignContentQueryService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;

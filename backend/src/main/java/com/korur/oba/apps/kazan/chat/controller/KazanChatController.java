@@ -697,8 +697,9 @@ public class KazanChatController {
             @RequestParam(defaultValue = "false") boolean includeAgents) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_REQUEST);
 
+        // Kazan's channels have no space, so its member list never narrows to one.
         List<ChatMemberResponse> response = chatMemberQueryService.listMembers(user, organizationId, search,
-                channelId, authorsOnly, includeAgents);
+                channelId, null, authorsOnly, includeAgents);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_COMPLETED);
 

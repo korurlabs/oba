@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -63,8 +64,10 @@ import com.korur.oba.apps.kazan.label.entity.Label;
 import com.korur.oba.apps.kazan.label.validator.LabelValidator;
 import com.korur.oba.apps.kazan.milestone.entity.Milestone;
 import com.korur.oba.apps.kazan.milestone.validator.MilestoneValidator;
+import com.korur.oba.apps.kazan.playbook.service.PlaybookQueryService;
 import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.project.validator.ProjectValidator;
+import com.korur.oba.apps.kazan.runbook.service.RunbookQueryService;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.service.SprintService;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
@@ -83,6 +86,7 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
+import com.korur.oba.apps.kazan.ticket.enums.TicketDrillOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketDrillType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketExpirationType;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
@@ -755,7 +759,8 @@ class TicketServiceImplUnitTest {
         void drillTicket_setsDrillAndKeepsDescription() {
             // Arrange: a DRILL create of a procedure test.
             TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST,
-                    UUID.randomUUID(), null, 6, null, null, null, null, null);
+                    UUID.randomUUID(), null, 6, null, null, null, null, null,
+                    null, null, null);
             TicketCreateRequest request = new TicketCreateRequest(
                     "Restore drill", "Quarterly.", TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.TODO,
                     null, null, null, null, null,
@@ -778,6 +783,68 @@ class TicketServiceImplUnitTest {
             verify(ticketDrillValidator).ensureRunbookUsable(organizationId, drillRequest);
             assertThat(mapped.getDrill()).isSameAs(drill);
             assertThat(mapped.getDescription()).isEqualTo("Quarterly.");
+        }
+
+        /**
+         * The close rule reads the drill data, so it runs after they are set on the new ticket.
+         */
+        @Test
+        @DisplayName("A DRILL created as DONE with an outcome is saved")
+        void drillCreatedDoneWithOutcome_saves() {
+            // Arrange
+            TicketCreateRequest request = givenDrillCreatedDone(TicketDrillOutcome.PASSED);
+
+            // Act
+            ticketServiceImpl.createTicket(user, organizationId, boardId, request);
+
+            // Assert
+            ArgumentCaptor<Ticket> saved = ArgumentCaptor.forClass(Ticket.class);
+            verify(ticketRepository).save(saved.capture());
+            assertThat(saved.getValue().getStatus()).isEqualTo(TicketStatus.DONE);
+        }
+
+        @Test
+        @DisplayName("A DRILL created as DONE without an outcome is refused and not saved")
+        void drillCreatedDoneWithoutOutcome_throwsAndSavesNothing() {
+            // Arrange
+            TicketCreateRequest request = givenDrillCreatedDone(null);
+
+            // Act and Assert
+            assertThatThrownBy(() -> ticketServiceImpl.createTicket(user, organizationId, boardId, request))
+                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.VAL_DRILL_CLOSE_REQUIRES_OUTCOME.getCode()));
+            verify(ticketRepository, never()).save(any(Ticket.class));
+        }
+
+        /**
+         * A create of a DONE drill with the given outcome, checked by the real close rule. It is planned in a
+         * sprint, since a ticket created in a backlog starts as TODO whatever status it asks for.
+         */
+        private TicketCreateRequest givenDrillCreatedDone(TicketDrillOutcome outcome) {
+            UUID sprintId = UUID.randomUUID();
+            TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST,
+                    UUID.randomUUID(), null, null, null, null, null, null, null,
+                    null, null, outcome);
+            TicketCreateRequest request = new TicketCreateRequest(
+                    "Restore drill", null, TicketType.DRILL, TicketPriority.MEDIUM, TicketStatus.DONE,
+                    null, null, null, null, null,
+                    sprintId, null, null, null, null,
+                    null, null, null,
+                    null, null, null, drillRequest, null);
+            when(sprintValidator.ensureSprintExistsInOrganization(organizationId, sprintId))
+                    .thenReturn(Sprint.builder().build());
+            when(ticketMapper.toEntity(request)).thenReturn(Ticket.builder().title("Restore drill")
+                    .type(TicketType.DRILL).priority(TicketPriority.MEDIUM).status(TicketStatus.DONE).build());
+            when(ticketMapper.toDrill(drillRequest)).thenReturn(TicketDrill.builder()
+                    .type(TicketDrillType.PROCEDURE_TEST).runbookId(drillRequest.runbookId()).outcome(outcome)
+                    .build());
+            TicketDrillValidator closeRule = new TicketDrillValidator(mock(RunbookQueryService.class),
+                    mock(PlaybookQueryService.class), mock(LoggingService.class));
+            doAnswer(invocation -> {
+                closeRule.ensureDrillCanBeClosed(invocation.getArgument(0), invocation.getArgument(1));
+                return null;
+            }).when(ticketDrillValidator).ensureDrillCanBeClosed(any(Ticket.class), any());
+            return request;
         }
 
         @Test
@@ -864,7 +931,8 @@ class TicketServiceImplUnitTest {
             Ticket ticket = storedDrillTicket();
             TicketDrill stored = ticket.getDrill();
             TicketDrillRequest drillRequest = new TicketDrillRequest(TicketDrillType.PROCEDURE_TEST,
-                    UUID.randomUUID(), null, 12, null, null, null, null, null);
+                    UUID.randomUUID(), null, 12, null, null, null, null, null,
+                    null, null, null);
             TicketUpdateRequest request = TicketUpdateRequestBuilder.resending(ticket).description("Edited.")
                     .drill(drillRequest).build();
             doAnswer(invocation -> {

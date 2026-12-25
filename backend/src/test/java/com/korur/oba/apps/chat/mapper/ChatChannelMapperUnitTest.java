@@ -25,10 +25,10 @@ class ChatChannelMapperUnitTest {
 
     private final ChatChannelMapper mapper = new ChatChannelMapperImpl();
 
-    // A create request for a general text channel named "  release  ".
+    // A create request for a general text channel named "  release  " with the topic "  Release talk  ".
     private static ChatChannelCreateRequest aCreateRequest() {
         return new ChatChannelCreateRequest("  release  ", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL,
-                null);
+                null, null, null, "  Release talk  ");
     }
 
     // A stored public general channel of an organization, placed in a space with a topic.
@@ -61,6 +61,19 @@ class ChatChannelMapperUnitTest {
             // Assert: the channel is named "release" and has the General purpose.
             assertThat(channel.getName()).isEqualTo("release");
             assertThat(channel.getPurpose()).isEqualTo(ChatChannelPurpose.GENERAL);
+        }
+
+        @Test
+        @DisplayName("The topic is copied without its surrounding spaces")
+        void createRequest_copiesTheTrimmedTopic() {
+            // Arrange: a request with the topic "  Release talk  ".
+            ChatChannelCreateRequest request = aCreateRequest();
+
+            // Act: the request is mapped.
+            ChatChannel channel = mapper.toEntity(request);
+
+            // Assert: the channel has the topic "Release talk".
+            assertThat(channel.getTopic()).isEqualTo("Release talk");
         }
 
         @Test
@@ -102,7 +115,7 @@ class ChatChannelMapperUnitTest {
             // Arrange: a stored general channel; the update names it " Updates " with the daily updates purpose.
             ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
-                    ChatChannelPurpose.DAILY_UPDATES);
+                    ChatChannelPurpose.DAILY_UPDATES, null, null, null, 0L);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
@@ -118,7 +131,7 @@ class ChatChannelMapperUnitTest {
             // Arrange: a stored public channel; the update names no visibility.
             ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
-                    ChatChannelPurpose.GENERAL);
+                    ChatChannelPurpose.GENERAL, null, null, "Everything", 0L);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
@@ -130,13 +143,13 @@ class ChatChannelMapperUnitTest {
         @Test
         @DisplayName("The type, the organization, the creator and the place in a space stay as they were")
         void fullUpdate_keepsTheFieldsManagedElsewhere() {
-            // Arrange: a stored channel of an organization and a creator, placed in a space with a topic.
+            // Arrange: a stored channel of an organization and a creator, placed in a space.
             UUID organizationId = UUID.randomUUID();
             UUID creatorId = UUID.randomUUID();
             UUID spaceId = UUID.randomUUID();
             ChatChannel channel = aStoredChannel(organizationId, creatorId, spaceId);
             ChatChannelUpdateRequest request = new ChatChannelUpdateRequest(" Updates ", null,
-                    ChatChannelPurpose.DAILY_UPDATES);
+                    ChatChannelPurpose.DAILY_UPDATES, null, null, null, 0L);
 
             // Act: the update is applied.
             mapper.updateEntity(channel, request);
@@ -147,7 +160,37 @@ class ChatChannelMapperUnitTest {
             assertThat(channel.getCreatedBy()).isEqualTo(creatorId);
             assertThat(channel.getSpaceId()).isEqualTo(spaceId);
             assertThat(channel.getPosition()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("The topic is left to the channel service, which keeps it on an update without a version")
+        void update_leavesTheTopic() {
+            // Arrange: a stored channel with the topic "Everything"; the update names no topic.
+            ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+            ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
+                    ChatChannelPurpose.GENERAL, null, null, null, null);
+
+            // Act: the update is applied.
+            mapper.updateEntity(channel, request);
+
+            // Assert: the channel still has the topic "Everything".
             assertThat(channel.getTopic()).isEqualTo("Everything");
+        }
+
+        @Test
+        @DisplayName("The version the client read is not copied onto the channel; Hibernate raises it on save")
+        void fullUpdate_keepsTheStoredVersion() {
+            // Arrange: a stored channel at version 3; the update names version 1.
+            ChatChannel channel = aStoredChannel(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+            channel.setVersion(3L);
+            ChatChannelUpdateRequest request = new ChatChannelUpdateRequest("General", null,
+                    ChatChannelPurpose.GENERAL, null, null, null, 1L);
+
+            // Act: the update is applied.
+            mapper.updateEntity(channel, request);
+
+            // Assert: the channel keeps version 3.
+            assertThat(channel.getVersion()).isEqualTo(3L);
         }
     }
 
@@ -165,6 +208,7 @@ class ChatChannelMapperUnitTest {
                 .spaceGroupId(spaceGroupId)
                 .position(4)
                 .topic("Release planning")
+                .version(6L)
                 .build();
         channel.setId(UUID.randomUUID());
         channel.setCreatedAt(Instant.parse("2026-10-20T08:15:00Z"));
@@ -175,6 +219,6 @@ class ChatChannelMapperUnitTest {
         // Assert
         assertThat(response).isEqualTo(new ChatChannelResponse(channel.getId(), "Release", "release", ChatChannelType.TEXT,
                 ChatChannelPurpose.GENERAL, ChatChannelVisibility.PUBLIC, spaceId, spaceGroupId, 4, "Release planning", false, 5,
-                channel.getCreatedAt()));
+                channel.getCreatedAt(), 6L));
     }
 }

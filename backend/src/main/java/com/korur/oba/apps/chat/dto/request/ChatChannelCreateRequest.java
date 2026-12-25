@@ -9,12 +9,14 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.chat.constant.ChatConstant;
 import com.korur.oba.apps.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.chat.enums.ChatChannelType;
 import com.korur.oba.apps.chat.enums.ChatChannelVisibility;
+import com.korur.oba.dojo.annotation.NullOrNotBlank;
 
 /**
  * Purpose:
@@ -54,6 +56,23 @@ public record ChatChannelCreateRequest(
         @Schema(description = "TEXT for written messages; VOICE for a channel people talk in, which needs the GENERAL "
                 + "purpose and holds no messages. Fixed at creation; null creates a TEXT channel",
                 nullable = true, example = "TEXT")
-        ChatChannelType type
+        ChatChannelType type,
+
+        // Null puts a general channel into the organization's first space, so a client that predates spaces keeps working.
+        @Schema(description = "Optional; the live chat space of this organization a GENERAL channel goes into. Null "
+                + "puts a GENERAL channel into the organization's first space. A channel with another purpose "
+                + "takes no space",
+                nullable = true, example = "3f6c2a1e-8b4d-4c9a-9e2f-1a7b5c3d9e01")
+        UUID spaceId,
+
+        @Schema(description = "Optional; a group of the channel's space, listed last there. Null lists it last at the "
+                + "top of its space", nullable = true, example = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b")
+        UUID spaceGroupId,
+
+        @Schema(description = "Optional line under the channel name, stored trimmed; null sets none",
+                nullable = true, example = "Release planning and status")
+        @NullOrNotBlank
+        @Size(max = ChatConstant.MAX_CHANNEL_TOPIC_LENGTH, message = "Topic must be at most 250 characters")
+        String topic
 ) {
 }

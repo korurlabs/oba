@@ -58,14 +58,19 @@ public record ChatChannelResponse(
                 example = "Release planning and announcements")
         String topic,
 
-        @Schema(description = "Always true: every listed channel is public, so the reader reads it; kept for "
-                + "clients that read it", example = "true")
+        @Schema(description = "True when the reader reads the channel's space, by name or through an organization "
+                + "group; always for a channel without a space; false for an owner or admin who only sees it listed",
+                example = "true")
         boolean member,
 
-        @Schema(description = "ACTIVE members of the organization, who all read a public channel", example = "12")
+        @Schema(description = "Readers of the channel's space; ACTIVE members of the organization without a space",
+                example = "12")
         int memberCount,
 
-        @Schema(description = "Creation time (UTC), the order of the channel list", example = "2026-10-20T08:15:00Z")
-        Instant createdAt
+        @Schema(description = "Creation time (UTC)", example = "2026-10-20T08:15:00Z")
+        Instant createdAt,
+
+        @Schema(description = "Version of the channel; an update sends it back", example = "3")
+        long version
 ) {
 }

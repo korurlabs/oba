@@ -11,10 +11,10 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.aru.core.enums.DocumentLanguage;
-import com.korur.oba.apps.aru.core.enums.DocumentType;
-import com.korur.oba.apps.aru.template.entity.DocumentTemplate;
-import com.korur.oba.apps.aru.template.service.DocumentTemplateQueryService;
+import com.korur.oba.apps.drive.core.enums.DocumentLanguage;
+import com.korur.oba.apps.drive.core.enums.DocumentType;
+import com.korur.oba.apps.drive.template.entity.DocumentTemplate;
+import com.korur.oba.apps.drive.template.service.DocumentTemplateQueryService;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.mail.constant.MailConstant;
 import com.korur.oba.apps.otak.mail.constant.MailExceptionLogConstant;
@@ -132,7 +132,7 @@ public class MailValidator {
      * @param organizationId      the organization the caller acts in
      * @param signatureTemplateId the signature template, or null for none
      * @param language            the language of the mail
-     * @throws NotFoundException {@link com.korur.oba.apps.aru.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     * @throws NotFoundException {@link com.korur.oba.apps.drive.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) if the organization has no template with the id
      * @throws ValidationException {@link ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE} (OTK_VAL_018)
      *         if the template is not a SIGNATURE template with its HTML, or

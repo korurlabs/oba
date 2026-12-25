@@ -1,9 +1,11 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { useState } from "react";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 
 let accountOrganization: string | null;
 let sessionOrganization: string | null;
 let updates: unknown[];
+let reads: number;
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
@@ -21,7 +23,15 @@ mock.module("next-auth/react", () => ({
 }));
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
   ...actualGetMe,
-  useGetMe: () => ({ data: { data: { defaultOrganizationId: accountOrganization } }, refetch: async () => undefined }),
+  useGetMe: () => {
+    const [organization, setOrganization] = useState(accountOrganization);
+    // Like the query: what a refetch finds renders the hook again.
+    const refetch = async () => {
+      reads += 1;
+      setOrganization(accountOrganization);
+    };
+    return { data: { data: { defaultOrganizationId: organization } }, refetch };
+  },
 }));
 afterAll(() => {
   mock.module("next-auth/react", () => actualReact);
@@ -37,6 +47,7 @@ function Probe() {
 
 beforeEach(() => {
   updates = [];
+  reads = 0;
 });
 afterEach(cleanup);
 
@@ -53,4 +64,20 @@ test("the same organization on both sides refreshes nothing", async () => {
   sessionOrganization = "org-1";
   await renderLive(<Probe />);
   expect(updates).toEqual([]);
+});
+
+test("a switch made in another app is noticed when the window gets the focus", async () => {
+  accountOrganization = "org-1";
+  sessionOrganization = "org-1";
+  const screen = await renderLive(<Probe />);
+  accountOrganization = "org-2";
+  expect([reads, updates]).toEqual([0, []]);
+
+  await screen.act(() => void window.dispatchEvent(new Event("focus")));
+  expect(reads).toBe(1);
+  expect(updates).toEqual([{}]);
+
+  await screen.unmount();
+  window.dispatchEvent(new Event("focus"));
+  expect(reads).toBe(1);
 });

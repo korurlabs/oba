@@ -36,7 +36,7 @@ public interface ChatChannelService {
      * {@link com.korur.oba.apps.chat.enums.ChatChannelPurpose#GENERAL} that another channel
      * already holds is refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_PURPOSE_TAKEN};
-     * that channel must be set to GENERAL first. The channel gets a URL slug
+     * that channel must be deleted first. The channel gets a URL slug
      * derived from its name and free among the organization's live channels;
      * when a concurrent write takes that slug first, the create is refused with
      * 409 {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_SLUG_TAKEN}
@@ -55,18 +55,25 @@ public interface ChatChannelService {
      * {@link com.korur.oba.apps.chat.enums.ChatChannelPurpose#GENERAL} that another channel
      * already holds is refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_PURPOSE_TAKEN};
-     * that channel must be set to GENERAL first. A rename moves the channel to a slug derived
+     * that channel must be deleted first. A rename moves the channel to a slug derived
      * from the new name unless the current slug already has the new name's
      * base; when a concurrent write takes the new slug first, the update is
      * refused with 409
      * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_SLUG_TAKEN}
-     * (KAZ_STA_017) and a retry succeeds.
+     * (KAZ_STA_017) and a retry succeeds. An update based on a version other
+     * than the stored one is refused with 409
+     * {@link com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError#STA_CHAT_CHANNEL_VERSION_OUTDATED}
+     * (KAZ_STA_050). An update without a version, from an installed mobile app, runs unchecked and keeps topic and place.
      *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-25
      * @param user           an owner or admin
      * @param organizationId the request's organization
      * @param channelId      the channel
-     * @param request        name and purpose; visibility null or PUBLIC
-     * @return the channel after the change
+     * @param request        name, purpose, topic, place and the version read; visibility null or PUBLIC
+     * @return the channel after the change, with its new version
      */
     ChatChannelResponse updateChannel(User user, UUID organizationId, UUID channelId,
                                       ChatChannelUpdateRequest request);
