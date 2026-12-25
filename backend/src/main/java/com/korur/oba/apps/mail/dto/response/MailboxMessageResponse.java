@@ -46,7 +46,8 @@ public record MailboxMessageResponse(
         boolean isAutomatic,
 
         @Schema(description = "The files of the mail",
-                example = "[{\"id\":\"Gaaaaab\",\"name\":\"offer.pdf\",\"size\":48213}]", requiredMode = Schema.RequiredMode.REQUIRED)
+                example = "[{\"id\":\"Gaaaaab\",\"name\":\"offer.pdf\",\"size\":48213}]",
+                requiredMode = Schema.RequiredMode.REQUIRED)
         List<MailboxAttachmentResponse> attachments
 ) {
 }

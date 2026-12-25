@@ -44,7 +44,7 @@ class MailFileListUtilUnitTest {
 
     @Nested
     @DisplayName("Listing them")
-    class List {
+    class ListFiles {
 
         @Test
         @DisplayName("A photo in both bodies comes once, after the attachments, and the text is no file")
