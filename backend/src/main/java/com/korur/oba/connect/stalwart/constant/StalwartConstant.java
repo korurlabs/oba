@@ -26,6 +26,8 @@ public final class StalwartConstant {
     public static final String SESSION_PATH = "/jmap/session";
     public static final String API_PATH = "/jmap/";
 
+    public static final String DOWNLOAD_PATH = "/jmap/download/";
+
     public static final String CAPABILITY_CORE = "urn:ietf:params:jmap:core";
     public static final String CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
 
