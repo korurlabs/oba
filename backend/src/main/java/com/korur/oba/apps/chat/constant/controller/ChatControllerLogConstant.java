@@ -129,4 +129,6 @@ public final class ChatControllerLogConstant {
     // ── Spaces ───────────────────────────────────────────────────────────────
     public static final String CHAT_SPACES_LIST_REQUEST = "Received request to list chat spaces";
     public static final String CHAT_SPACES_LIST_COMPLETED = "List chat spaces request completed";
+    public static final String CHAT_SPACE_CREATE_REQUEST = "Received request to create a chat space";
+    public static final String CHAT_SPACE_CREATE_COMPLETED = "Create chat space request completed";
 }
