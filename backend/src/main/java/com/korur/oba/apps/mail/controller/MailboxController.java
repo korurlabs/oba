@@ -80,8 +80,8 @@ public class MailboxController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Unknown view"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller is not in that mailbox (STW_NOT_001), or the "
                     + "list no longer has the mail in before (STW_NOT_002)"),
             @ApiResponse(responseCode = "422", description = "A search over 200 characters, a before that is no mail "
@@ -96,9 +96,9 @@ public class MailboxController {
             @RequestParam(required = false) @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN) String before,
             @RequestParam(defaultValue = MailboxConstant.PAGE_DEFAULT_SIZE) @Min(1)
             @Max(MailboxConstant.PAGE_MAX_SIZE) int limit) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "list");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.LIST_REQUEST);
         MailboxMessagePageResponse response = mailboxQueryService.listMail(view, search, before, limit);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "list");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.LIST_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAILS_RETRIEVED, response);
     }
 
@@ -111,8 +111,8 @@ public class MailboxController {
             + "Pictures on other servers are left out unless showRemoteImages is true. The mail stays unread")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -121,9 +121,9 @@ public class MailboxController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable String mailId,
             @RequestParam(defaultValue = "false") boolean showRemoteImages) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "get");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.GET_REQUEST);
         MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "get");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.GET_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_RETRIEVED, response);
     }
 
@@ -136,7 +136,7 @@ public class MailboxController {
     @Operation(summary = "Download a file of a mail", description = "The file as a download, at most 25 MB")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The file"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "No such mail (MAIL_NOT_001) or file (MAIL_NOT_003)"),
             @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)")
@@ -145,9 +145,9 @@ public class MailboxController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable String mailId,
             @PathVariable String attachmentId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "file");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_REQUEST);
         MailFile file = mailboxQueryService.openAttachment(mailId, attachmentId);
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "file");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.FILE_COMPLETED);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .contentLength(file.size())
@@ -167,17 +167,17 @@ public class MailboxController {
             + "and blocked, in the caller's own mailbox")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "Not signed in, or refused by the mail server"),
-            @ApiResponse(responseCode = "403", description = "No access, or no mailbox (MAIL_SEC_001, MAIL_SEC_002)"),
+            @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
+            @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxCountsResponse>> countMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_RECEIVED, "count");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.COUNT_REQUEST);
         MailboxCountsResponse response = mailboxQueryService.countMail();
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.REQUEST_COMPLETED, "count");
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.COUNT_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.COUNTS_RETRIEVED, response);
     }
 }

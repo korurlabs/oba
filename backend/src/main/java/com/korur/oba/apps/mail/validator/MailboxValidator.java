@@ -94,6 +94,7 @@ public class MailboxValidator {
      * @throws NotFoundException NOT_MAILBOX_FOUND when it is not among them
      */
     public void ensureOpen(OpenMailboxes mailboxes, MailboxKey mailbox) {
+        // A mailbox the user is not in is not there for them
         if (!mailboxes.accounts().containsKey(mailbox)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OPEN, mailbox);
             throw new NotFoundException(ExceptionDomainStalwartError.NOT_MAILBOX_FOUND);

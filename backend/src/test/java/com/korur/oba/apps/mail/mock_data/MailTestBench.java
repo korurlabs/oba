@@ -87,7 +87,7 @@ public final class MailTestBench implements AutoCloseable {
         fileClient = config.stalwartFileClient(RestClient.builder(), properties);
         mailLocator = new MailLocator(mailClient, loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
-                new MailContentReader(new MailHtmlFilter()), validator, new MailboxMessageMapper(), mailClient,
+                new MailContentReader(new MailHtmlFilter(loggingService), loggingService), validator, new MailboxMessageMapper(), mailClient,
                 fileClient, loggingService);
         accountProperties.setDomains(List.of(ORGANIZATION + ":example.test"));
         signIn(AYLA);
