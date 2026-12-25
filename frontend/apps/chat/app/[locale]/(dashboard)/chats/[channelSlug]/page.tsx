@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: Pick<ChannelPageProps, "param
 /**
  * A channel by its slug, among the GENERAL channels of the session's
  * default organization. A slug the reader does not see or cannot read
- * (unknown, renamed, deleted, private, or one of Kazan's daily updates and
+ * (unknown, renamed, deleted, of a space they left, or one of Kazan's daily updates and
  * pull requests channels) redirects to `/chats`, which opens their default
  * channel; what pointed into the lost channel is dropped. A voice channel
  * holds no messages, so its page is the stage of its call.
@@ -41,10 +41,10 @@ export default async function ChannelPage({ params, searchParams }: ChannelPageP
   if (!channels) return <ChatRoutePage />;
 
   const channel = channels.find((candidate) => candidate.slug === channelSlug);
-  if (channel?.member && channel.type === ChatChannelType.VOICE) {
+  if (channel?.type === ChatChannelType.VOICE) {
     return <ChatVoiceRoutePage channelId={channel.id} />;
   }
-  if (!channel?.member || channel.type !== ChatChannelType.TEXT) {
+  if (channel?.type !== ChatChannelType.TEXT) {
     return redirect({
       href: chatRouteHref(CHATS_PATH, query, [LEGACY_CHANNEL_ID_PARAM, ...CHAT_CHANNEL_CONTENT_PARAMS]),
       locale,

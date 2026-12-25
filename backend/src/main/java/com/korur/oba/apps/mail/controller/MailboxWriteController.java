@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -70,7 +70,7 @@ public class MailboxWriteController {
     @Operation(summary = "Save a draft",
             description = "Replaces the draft it continues and answers with a new id, to continue with")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "201", description = "Saved as a new draft"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such draft (MAIL_NOT_001)"),
@@ -86,7 +86,7 @@ public class MailboxWriteController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRAFT_REQUEST);
         MailboxDraftResponse response = mailboxWriteService.saveDraft(request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.DRAFT_COMPLETED);
-        return ResponseUtil.ok(MailboxControllerConstant.DRAFT_SAVED, response);
+        return ResponseUtil.created(MailboxControllerConstant.DRAFT_SAVED, response);
     }
 
     /**
@@ -157,13 +157,13 @@ public class MailboxWriteController {
     @PostMapping(value = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Upload a file",
-            description = "At most 25 MB. The answer is sent along with the mail it is attached to")
+            description = "At most 25 MiB. The answer is sent along with the mail it is attached to")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "201", description = "Uploaded, to be attached to a mail"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
-            @ApiResponse(responseCode = "413", description = "Over the limit of every upload (GEN_API_008)"),
-            @ApiResponse(responseCode = "422", description = "The file is over 25 MB (MAIL_VAL_001)"),
+            @ApiResponse(responseCode = "413", description = "The file is over 25 MiB (GEN_API_008)"),
+            @ApiResponse(responseCode = "422", description = "The request has no file (GEN_VAL_001)"),
             @ApiResponse(responseCode = "429", description = "The caller uploaded too much for now (STW_API_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
@@ -171,10 +171,10 @@ public class MailboxWriteController {
     public ResponseEntity<CustomResponse<MailboxAttachmentResponse>> uploadFile(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The file, with its name and type", example = "offer.pdf")
-            @RequestParam("file") MultipartFile file) {
+            @RequestPart(value = MailboxConstant.PART_FILE, required = false) MultipartFile file) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.UPLOAD_REQUEST);
         MailboxAttachmentResponse response = mailboxWriteService.uploadFile(file);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.UPLOAD_COMPLETED);
-        return ResponseUtil.ok(MailboxControllerConstant.FILE_UPLOADED, response);
+        return ResponseUtil.created(MailboxControllerConstant.FILE_UPLOADED, response);
     }
 }
