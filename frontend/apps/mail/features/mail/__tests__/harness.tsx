@@ -1,6 +1,7 @@
 import { mock } from "bun:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
+import * as nextAuth from "next-auth/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import {
   createContext,
@@ -10,19 +11,27 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import * as sonner from "sonner";
+import * as organizationId from "@oba/shared/features/organizations/hooks/use-organization-id";
+import * as clientSession from "@oba/shared/libs/auth/client-session";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
+import { MailView } from "../components/mail-view";
+import { useMailParams } from "../hooks/use-mail-params";
+import { PageUserProvider } from "../hooks/use-mail-owner";
+import { UnsentProvider } from "../hooks/use-unsent";
 import type { MailView as View } from "../schemas";
 import { extraEvents } from "@/features/calendar/__tests__/sample-events";
 import { resetMails } from "../sample/mail-store";
 import { connectFakeApi, resetFakeApi } from "./fake-api";
 
-const actualOrganization = {
-  ...(await import("@oba/shared/features/organizations/hooks/use-organization-id")),
-};
+// This file must not await anything at its top level: `bun test --isolate` then
+// starts the tests of a file that imports it before it is ready. A stand-in
+// also replaces a module that is loaded already, so all imports can be static.
+const actualOrganization = { ...organizationId };
 const OrganizationContext = createContext("org-1");
 mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () => ({
   ...actualOrganization,
@@ -32,7 +41,7 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
 /** Who the browser's session belongs to; null when it is lost. */
 let signedInUser: string | null = "u-1";
 const sessionReaders = new Set<() => void>();
-const actualNextAuth = { ...(await import("next-auth/react")) };
+const actualNextAuth = { ...nextAuth };
 mock.module("next-auth/react", () => ({
   ...actualNextAuth,
   getSession: async () => null,
@@ -57,7 +66,7 @@ export async function signInAs(screen: Screen, userId: string | null): Promise<v
   await screen.settle();
 }
 
-const actualSession = { ...(await import("@oba/shared/libs/auth/client-session")) };
+const actualSession = { ...clientSession };
 mock.module("@oba/shared/libs/auth/client-session", () => ({
   ...actualSession,
   getClientSession: async () => ({ user: { defaultOrganizationId: "org-1" } }),
@@ -79,7 +88,7 @@ const CONFIG = {
 type Toast = { id?: string; text: string; action?: { label: string; onClick: () => void } };
 export const toasts: Toast[] = [];
 
-const actualSonner = { ...(await import("sonner")) };
+const actualSonner = { ...sonner };
 const dismiss = (id?: string) => {
   if (id === undefined) toasts.length = 0;
   const index = toasts.findIndex((toast) => toast.id === id);
@@ -93,11 +102,6 @@ mock.module("sonner", () => ({
   ...actualSonner,
   toast: { success: record, error: record, info: record, dismiss },
 }));
-
-const { PageUserProvider } = await import("../hooks/use-mail-owner");
-const { UnsentProvider } = await import("../hooks/use-unsent");
-const { MailView } = await import("../components/mail-view");
-const { useMailParams } = await import("../hooks/use-mail-params");
 
 /** Two pages of the app, of which one is open; "Go to" opens the other as a new page. */
 export function TwoPages({ views }: { views: readonly [View, View] }) {

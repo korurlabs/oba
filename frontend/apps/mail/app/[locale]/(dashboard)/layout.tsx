@@ -49,7 +49,8 @@ export default async function DashboardLayout({
     return redirectToAuthApp(locale, "login");
   }
 
-  // Pending users onboard in the account app, which returns them to the gateway.
+  // Pending users onboard in the account app. A layout does not know the page's
+  // address, so they come back to the inbox; the gateway keeps the address.
   if (session.userStatus === "PENDING_ONBOARDING") {
     return nextRedirect(onboardingPath());
   }

@@ -473,7 +473,13 @@ public class ChatController {
      * Lists the organization's active members for the mention list and the
      * member popover. Only the mention list asks for the agents as well, so
      * a person can call on an agent in its thread; every other list shows
-     * people only.
+     * people only. A named space the caller neither reads nor sees as an
+     * owner or admin is refused as not found.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-18
+     * @updated 2026-12-24
      */
     @GetMapping("/members")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -483,12 +489,15 @@ public class ChatController {
                     + "member who may not open the channel's app (Kazan for a purpose channel and without channelId, "
                     + "Chat for any other channel) and cannot be mentioned there (KAZ_VAL_044). chatAccess false marks a "
                     + "member without the Chat app, whatever channelId is, who cannot join a channel or a direct "
-                    + "conversation. Agents are listed only with includeAgents")
+                    + "conversation. Agents are listed only with includeAgents. A space channel lists the readers of "
+                    + "its space; spaceId without channelId lists the space's readers, and answers 404 (KAZ_NOT_034) "
+                    + "when the caller neither reads the space nor is an owner or admin")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
-            @ApiResponse(responseCode = "404", description = "Not a member, or named channel not readable (KAZ_NOT_015)"),
+            @ApiResponse(responseCode = "404", description = "Not a member, named channel not readable "
+                    + "(KAZ_NOT_015), or named space not found or not read (KAZ_NOT_034)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ChatMemberResponse>>> listMembers(
@@ -496,8 +505,12 @@ public class ChatController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "Text matched against the first name, last name, full name and email")
             @RequestParam(required = false) String search,
-            @Parameter(description = "Channel whose readers are listed; none lists the organization")
+            @Parameter(description = "Channel whose readers are listed; none lists the organization, or the "
+                    + "space when spaceId is given")
             @RequestParam(required = false) UUID channelId,
+            @Parameter(description = "Space whose readers are listed when no channelId is given; a space the caller "
+                    + "neither reads nor sees as owner or admin answers 404 (KAZ_NOT_034)")
+            @RequestParam(required = false) UUID spaceId,
             @Parameter(description = "True to list only the distinct authors of live messages in the channel")
             @RequestParam(defaultValue = "false") boolean authorsOnly,
             @Parameter(description = "True to list the organization's active agents as well, for the mention list")
@@ -505,7 +518,7 @@ public class ChatController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_REQUEST);
 
         List<ChatMemberResponse> response = chatMemberQueryService.listMembers(user, organizationId, search,
-                channelId, authorsOnly, includeAgents);
+                channelId, spaceId, authorsOnly, includeAgents);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MEMBERS_LIST_COMPLETED);
 

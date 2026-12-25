@@ -31,8 +31,8 @@ import { ReachOutButton } from "./reach-out-button";
 /**
  * The organization's reach-outs, newest first, with a search, channel,
  * status, sender and campaign filters and paging in the URL. Each row links
- * to its lead. An admin reaches out from here by picking a lead first, or
- * from the lead's own page.
+ * to its relation. An admin reaches out from here by picking a relation
+ * first, or from the relation's own page.
  */
 export function OutreachesView() {
   const t = useTranslations("outreaches");
@@ -46,7 +46,7 @@ export function OutreachesView() {
   const query = useMemo(() => toOutreachQuery(filters), [filters]);
   const outreaches = useOutreaches(query);
   const actions = useOutreachRowActions();
-  const columns = useOutreachColumns({ showLead: true, ...actions });
+  const columns = useOutreachColumns({ showRelation: true, ...actions });
 
   const rows = useMemo(
     (): OutreachListItem[] => outreaches.data?.data ?? [],
