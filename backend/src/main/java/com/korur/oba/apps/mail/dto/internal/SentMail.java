@@ -13,12 +13,14 @@ import com.korur.oba.apps.mail.enums.MailSendOutcome;
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-25
- * @param emailId           the server's id of the mail
- * @param submissionId      the id that can call it back, or null when nothing was sent or the server forgot it
- * @param outcome           whether it was sent, and otherwise what kept it from everybody
- * @param refusedRecipients the addresses that did not get it; when it was sent the others did
+ * @param emailId            the server's id of the mail
+ * @param submissionId       the id that can call it back, or null when nothing was sent or the server forgot it
+ * @param isByEarlierRequest whether an earlier request with the same id handed it over
+ * @param outcome            whether it was sent, and otherwise what kept it from everybody
+ * @param refusedRecipients  the addresses that did not get it; when it was sent the others did
  */
-public record SentMail(String emailId, String submissionId, MailSendOutcome outcome, List<String> refusedRecipients) {
+public record SentMail(String emailId, String submissionId, boolean isByEarlierRequest, MailSendOutcome outcome,
+                       List<String> refusedRecipients) {
 
     /**
      * Tells whether the mail went out.

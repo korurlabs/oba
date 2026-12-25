@@ -2,6 +2,7 @@ import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
+import type { OrganizationGroup } from "@oba/shared/features/organizations/schemas";
 import type {
   ChatChannelCreateRequest,
   ChatChannelMembersRequest,
@@ -10,9 +11,11 @@ import type {
   ChatChannelUpdateRequest,
   ChatSpaceCreateRequest,
   ChatSpaceLayoutRequest,
+  ChatSpaceLayoutResponse,
   ChatSpaceNameRequest,
   ChatSpaceOrganizationGroupsRequest,
   ChatSpaceResponse,
+  ChatSpaceUpdateRequest,
   ChatDirectConversationResponse,
   ChatGroupCreateRequest,
   ChatMemberResponse,
@@ -49,7 +52,7 @@ export function requireChatData<T>(response: ApiResponse<T>): T {
 
 // ── Channels ────────────────────────────────────────────────────────
 
-/** The channels the reader sees, in creation order. */
+/** The channels the reader sees, by space, then group, then position. */
 export async function listChatChannels() {
   const res = await api.get<ApiResponse<ChatChannelResponse[]>>(API_ROUTES.chat.channels);
   return res.data;
@@ -61,7 +64,7 @@ export async function createChatChannel(data: ChatChannelCreateRequest) {
   return res.data;
 }
 
-/** OWNER and ADMIN. */
+/** OWNER and ADMIN; 422 `KAZ_VAL_125` for a space that is gone or a purpose channel in one, `KAZ_VAL_126` for a group of another space. */
 export async function updateChatChannel(channelId: string, data: ChatChannelUpdateRequest) {
   const res = await api.put<ApiResponse<ChatChannelResponse>>(API_ROUTES.chat.channel(channelId), data);
   return res.data;
@@ -86,7 +89,8 @@ export async function createChatSpace(data: ChatSpaceCreateRequest) {
   return res.data;
 }
 
-export async function renameChatSpace(spaceId: string, data: ChatSpaceNameRequest) {
+/** The space with its new version; 409 `KAZ_STA_049` when `version` is outdated. */
+export async function renameChatSpace(spaceId: string, data: ChatSpaceUpdateRequest) {
   const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.space(spaceId), data);
   return res.data;
 }
@@ -115,9 +119,12 @@ export async function removeChatSpaceOrganizationGroup(spaceId: string, groupId:
   await api.delete(API_ROUTES.chat.spaceOrganizationGroup(spaceId, groupId));
 }
 
-/** 409 `KAZ_STA_048` when the layout is stale. */
+/**
+ * The space and the new versions of its channels. 409 `KAZ_STA_048` when the
+ * layout misses a channel or group, `KAZ_STA_049` when a version is outdated.
+ */
 export async function updateChatSpaceLayout(spaceId: string, data: ChatSpaceLayoutRequest) {
-  const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceLayout(spaceId), data);
+  const res = await api.put<ApiResponse<ChatSpaceLayoutResponse>>(API_ROUTES.chat.spaceLayout(spaceId), data);
   return res.data;
 }
 
@@ -127,7 +134,8 @@ export async function createChatSpaceGroup(spaceId: string, data: ChatSpaceNameR
   return res.data;
 }
 
-export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpaceNameRequest) {
+/** 409 `KAZ_STA_051` when `version` is outdated. */
+export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpaceUpdateRequest) {
   const res = await api.put<ApiResponse<ChatSpaceResponse>>(API_ROUTES.chat.spaceGroup(spaceGroupId), data);
   return res.data;
 }
@@ -135,6 +143,12 @@ export async function renameChatSpaceGroup(spaceGroupId: string, data: ChatSpace
 /** Its channels move to the top of the space. */
 export async function deleteChatSpaceGroup(spaceGroupId: string): Promise<void> {
   await api.delete(API_ROUTES.chat.spaceGroup(spaceGroupId));
+}
+
+/** The organization's groups (OWNER and ADMIN), which a space can be assigned to. */
+export async function listChatOrganizationGroups(organizationId: string) {
+  const res = await api.get<ApiResponse<OrganizationGroup[]>>(API_ROUTES.organizationGroups(organizationId));
+  return res.data;
 }
 
 // ── Messages ────────────────────────────────────────────────────────

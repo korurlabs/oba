@@ -32,6 +32,7 @@ import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -72,6 +73,15 @@ class MailboxWriteServiceImplUnitTest {
     private void refuseAddress(String address) {
         bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
                 + "\"deliveryStatus\":{\"" + address + "\":{\"delivered\":\"no\"}}}]}");
+    }
+
+    private void undoReply(String undoToken) {
+        // The reply is in Sent and the mail in the inbox, for the check before the cancel and again after it
+        bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}");
+        bench.stalwart.answerMethod("Email/get", mailIn("m9", "f-sent", ""), mailIn("m1", "f-inbox", ""),
+                mailIn("m9", "f-sent", ""), mailIn("m1", "f-inbox", ""));
+        bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m9\":null}}", "{\"updated\":{\"m1\":null}}");
+        bench.changeService.undoChange(undoToken);
     }
 
     private JsonNode createdMail() {
@@ -167,6 +177,20 @@ class MailboxWriteServiceImplUnitTest {
             JsonNode restored = bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9");
             assertThat(restored.path("mailboxIds").toString()).isEqualTo("{\"f-drafts\":true}");
             assertThat(restored.path("keywords/$draft").asBoolean()).isTrue();
+        }
+
+        @Test
+        @DisplayName("The draft it came from goes to the trash once it is sent")
+        void sentMail_discardsItsDraft() {
+            // Arrange: a draft that was saved before.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-drafts", ""));
+
+            // Act: send it.
+            service.sendMail(mailTo(MailboxKey.OWN, "berk@example.test", "own.m1"));
+
+            // Assert: the last change moves the draft.
+            assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").toString())
+                    .isEqualTo("{\"m1\":{\"mailboxIds\":{\"f-trash\":true}}}");
         }
 
         @Test
@@ -365,6 +389,65 @@ class MailboxWriteServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A reply to a sent mail that was archived goes to its recipient again too")
+        void archivedOwnMail_isFollowedUp() {
+            // Arrange: a mail she sent, in the archive by now.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-archive", ",\"from\":[{\"email\":"
+                    + "\"ayla@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
+
+            // Act: write after it.
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+
+            // Assert: not to herself.
+            assertThat(createdMail().path("to").path(0).path("email").asString()).isEqualTo("can@shop.test");
+        }
+
+        @Test
+        @DisplayName("The undo cancels the reply, throws it away and leaves the mail unanswered")
+        void reply_canBeUndone() {
+            // Arrange: a reply that was sent.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox",
+                    ",\"from\":[{\"email\":\"can@shop.test\"}]"));
+            String undoToken = service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks",
+                    List.of())).undoToken();
+
+            // Act: undo it.
+            undoReply(undoToken);
+
+            // Assert: canceled, in the trash and not in Drafts, and the mark is gone.
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set").getLast().toString()).contains("canceled");
+            List<JsonNode> changes = bench.stalwart.callsOf("Email/set");
+            assertThat(changes.get(changes.size() - 2).path("update").toString())
+                    .isEqualTo("{\"m9\":{\"mailboxIds\":{\"f-trash\":true}}}");
+            assertThat(changes.getLast().path("update").toString())
+                    .isEqualTo("{\"m1\":{\"keywords/$answered\":null}}");
+        }
+
+        @Test
+        @DisplayName("The undo of a reply that was requested twice leaves the mail unanswered too")
+        void repeatedReply_canBeUndone() {
+            // Arrange: the first request sent the reply and marked the mail, and its answer was lost.
+            MailboxReplyRequest request = new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of());
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m9\"]}");
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox",
+                            ",\"from\":[{\"email\":\"can@shop.test\"}],\"keywords\":{\"$answered\":true}"),
+                    "{\"list\":[]}", mailIn("m9", "f-sent", ",\"messageId\":[\"" + request.sendId()
+                            + "@example.test\"]"));
+            bench.stalwart.answerMethod("EmailSubmission/get",
+                    "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"pending\"}]}");
+            bench.stalwart.answerMethod("Email/set", "{\"updated\":{\"m1\":null}}");
+            String undoToken = service.replyToMail("own.m1", request).undoToken();
+
+            // Act: undo what the second request answered.
+            undoReply(undoToken);
+
+            // Assert: nothing was sent a second time, and the mark is gone.
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).noneMatch(call -> call.has("create"));
+            assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").toString())
+                    .isEqualTo("{\"m1\":{\"keywords/$answered\":null}}");
+        }
+
+        @Test
         @DisplayName("A mail in a mailbox the user is not in cannot be answered")
         void foreignMail_isNotAnswered() {
             // Arrange: Berk is not in info.
@@ -433,7 +516,7 @@ class MailboxWriteServiceImplUnitTest {
             when(file.getSize()).thenReturn(MailboxConstant.FILE_MAX_BYTES + 1);
 
             // Act and Assert: nothing goes out.
-            assertThatThrownBy(() -> service.uploadFile(file)).isInstanceOf(ValidationException.class);
+            assertThatThrownBy(() -> service.uploadFile(file)).isExactlyInstanceOf(ApplicationException.class);
             assertThat(bench.stalwart.requests()).isEmpty();
         }
     }

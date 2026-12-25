@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
@@ -68,7 +69,7 @@ class MailboxWriteControllerContractTest {
         void draft_answersItsNewId() throws Exception {
             // Act and Assert: the id to continue with.
             mockMvc.perform(send("/mail/drafts", MAIL.formatted("")))
-                    .andExpect(status().isOk())
+                    .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.draftId").value("own.m9"))
                     .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
         }
@@ -182,10 +183,39 @@ class MailboxWriteControllerContractTest {
             mockMvc.perform(multipart("/mail/attachments")
                             .file(new MockMultipartFile("file", "offer.pdf", "application/pdf", new byte[]{1, 2}))
                             .header(CommonConstant.HEADER_ORGANIZATION_ID, UUID.randomUUID()))
-                    .andExpect(status().isOk())
+                    .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.id").value("blob-new"))
                     .andExpect(jsonPath("$.data.contentType").value("application/pdf"))
                     .andExpect(jsonPath("$.data.size").value(2));
+        }
+
+        @Test
+        @DisplayName("A request without a file answers 422")
+        void missingFile_answers422() throws Exception {
+            // Act and Assert: the caller's mistake, not a failure of the server.
+            mockMvc.perform(multipart("/mail/attachments")
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, UUID.randomUUID()))
+                    .andExpect(status().is(422))
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        }
+
+        @Test
+        @DisplayName("A file over the limit answers 413 with the code of every upload")
+        void oversizedFile_answers413() throws Exception {
+            // Arrange: a file that says it is one byte too large.
+            MockMultipartFile file = new MockMultipartFile("file", "offer.pdf", "application/pdf", new byte[]{1}) {
+                @Override
+                public long getSize() {
+                    return MailboxConstant.FILE_MAX_BYTES + 1;
+                }
+            };
+
+            // Act and Assert: the code and the limit.
+            mockMvc.perform(multipart("/mail/attachments").file(file)
+                            .header(CommonConstant.HEADER_ORGANIZATION_ID, UUID.randomUUID()))
+                    .andExpect(status().is(413))
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_008"))
+                    .andExpect(jsonPath("$.error.errorValues.limitBytes").value(MailboxConstant.FILE_MAX_BYTES));
         }
     }
 }

@@ -98,9 +98,9 @@ public class MailSendHelper {
         // A copy from a try that failed would look like a mail that still has to be sent
         mailSentHelper.discardUnsent(mailboxes, folders, handOver.unsentCopies());
         // The user learns whether it went out and which addresses to correct
-        SentMail whatBecameOfTheMail = buildOutcome(sent, outside, refused, isStopped);
+        SentMail whatBecameOfTheMail = buildOutcome(handOver, outside, refused, isStopped);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_SENT, messageId,
-                sent.emailId(), whatBecameOfTheMail.outcome());
+                sent.emailId(), whatBecameOfTheMail.outcome(), handOver.isByEarlierRequest());
         return whatBecameOfTheMail;
     }
 
@@ -116,7 +116,7 @@ public class MailSendHelper {
                 // A mail is sent once, however often the request arrives
                 if (earlier.sent().isPresent()) {
                     mailSendRegister.settle(messageId);
-                    return new MailHandOver(earlier.sent().get(), earlier.unsentCopies());
+                    return new MailHandOver(earlier.sent().get(), true, earlier.unsentCopies());
                 }
                 // Finding nothing yet does not mean that the server will not send it
                 mailboxValidator.ensureSettled(mailSendRegister.isSettled(messageId), messageId);
@@ -126,7 +126,7 @@ public class MailSendHelper {
                     StalwartSentEmail sent = stalwartSubmissionClient.sendEmail(mailboxes.accessToken(),
                             mailboxes.ownAccountId(), email, sender, earlier.state(), sentId,
                             MailboxConstant.SEND_HOLD_SECONDS);
-                    return new MailHandOver(sent, earlier.unsentCopies());
+                    return new MailHandOver(sent, false, earlier.unsentCopies());
                 } catch (StalwartStateChangedException exception) {
                     // Nothing was sent, so the next look decides
                     isHandedOver = false;
@@ -173,21 +173,25 @@ public class MailSendHelper {
         return outside;
     }
 
-    private SentMail buildOutcome(StalwartSentEmail sent, List<String> outside, List<String> refused,
-                                boolean isStopped) {
+    private SentMail buildOutcome(MailHandOver handOver, List<String> outside, List<String> refused,
+                                  boolean isStopped) {
+        StalwartSentEmail sent = handOver.sent();
         // Without a sending there is nothing to call back
         if (!outside.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.RECIPIENT_OUTSIDE,
                     outside.size(), sent.emailId());
-            return new SentMail(sent.emailId(), null, MailSendOutcome.RECIPIENT_OUTSIDE, outside);
+            return new SentMail(sent.emailId(), null, handOver.isByEarlierRequest(),
+                    MailSendOutcome.RECIPIENT_OUTSIDE, outside);
         }
         // Its sending is canceled, or reached nobody
         if (isStopped) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.RECIPIENT_REFUSED,
                     refused.size(), sent.emailId());
-            return new SentMail(sent.emailId(), null, MailSendOutcome.RECIPIENT_REFUSED, refused);
+            return new SentMail(sent.emailId(), null, handOver.isByEarlierRequest(),
+                    MailSendOutcome.RECIPIENT_REFUSED, refused);
         }
-        return new SentMail(sent.emailId(), sent.submissionId(), MailSendOutcome.SENT, refused);
+        return new SentMail(sent.emailId(), sent.submissionId(), handOver.isByEarlierRequest(), MailSendOutcome.SENT,
+                refused);
     }
 
     private void discardCopy(boolean isUnsent, OpenMailboxes mailboxes, MailFolders folders, String emailId) {
