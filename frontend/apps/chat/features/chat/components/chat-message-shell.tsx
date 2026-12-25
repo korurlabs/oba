@@ -12,7 +12,8 @@ import { useTranslations } from "next-intl";
 import { Pin, Reply } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@oba/ui/sky/tooltip";
-import { UserAvatar, type UserAvatarUser } from "@/components/ui/user-avatar";
+import type { UserAvatarUser } from "@/components/ui/user-avatar";
+import { ChatUserAvatar } from "./chat-user-avatar";
 import { ChatUserCard } from "./chat-user-card";
 import type { UseDateFormat } from "@oba/shared/i18n/use-date-format";
 import { chatPersonTone } from "../lib/chat-person-tone";
@@ -130,9 +131,6 @@ export function ChatRowFrame({
 
 // ── Toolbar ─────────────────────────────────────────────────────────
 
-/** How far the toolbar stands out above its row. */
-const TOOLBAR_OVERHANG_PX = 14;
-
 /** The nearest ancestor that scrolls vertically: the message list or the thread panel. */
 function scrollParent(element: HTMLElement): HTMLElement | null {
   for (let node = element.parentElement; node; node = node.parentElement) {
@@ -143,21 +141,23 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Whether the toolbar has room above its message when the row is entered or
- * takes focus. On the first visible message it has not, and lies inside the
- * message's box instead of behind the edge of the scroll area.
+ * Where the toolbar goes when its row is entered or takes focus: below the
+ * message when there is too little space between it and the top of the scroll
+ * area, as on the first visible message; otherwise above.
  */
-function useToolbarSide(toolbarRef: RefObject<HTMLDivElement | null>): "top" | "inside" {
-  const [side, setSide] = useState<"top" | "inside">("top");
+function useToolbarSide(toolbarRef: RefObject<HTMLDivElement | null>): "top" | "bottom" {
+  const [side, setSide] = useState<"top" | "bottom">("top");
   useEffect(() => {
     const toolbar = toolbarRef.current;
     const row = toolbar?.closest<HTMLElement>(`[${CHAT_MESSAGE_ROW_ATTRIBUTE}]`);
     if (!toolbar || !row) return;
     const place = () => {
+      const box = toolbar.offsetParent;
+      if (!box) return;
       const area = scrollParent(row);
       const areaTop = area ? area.getBoundingClientRect().top : 0;
-      const room = row.getBoundingClientRect().top - areaTop;
-      setSide(room < TOOLBAR_OVERHANG_PX ? "inside" : "top");
+      const room = box.getBoundingClientRect().top - areaTop;
+      setSide(room < toolbar.offsetHeight ? "bottom" : "top");
     };
     row.addEventListener("pointerenter", place);
     row.addEventListener("focusin", place);
@@ -170,9 +170,11 @@ function useToolbarSide(toolbarRef: RefObject<HTMLDivElement | null>): "top" | "
 }
 
 /**
- * The hover toolbar of a message, at the top right of its row and half above
- * it, so it stays clear of the text it acts on. Without room above it lies
- * inside the row.
+ * The hover toolbar of a message, at the right of the message's box, which is
+ * `relative`: entirely above the box, its bottom edge on the box's top edge,
+ * so it never covers the message it acts on (it overlaps the previous one
+ * instead). Without room above it sits just below the box. Its 2px padding
+ * towards the box keeps the pointer inside the row on the way to it.
  *
  * It shows while the row is hovered or holds keyboard focus, and stays while
  * its picker or menu is open, so they keep their anchor. It stays mounted and
@@ -188,7 +190,8 @@ export function HoverToolbar({ row }: { row: ChatMessageRowController }) {
       data-side={placement}
       {...partProps}
       className={cn(
-        "absolute -top-[22px] right-0 z-10 flex data-[side=inside]:-top-1",
+        "absolute right-0 bottom-full z-10 flex pb-0.5",
+        "data-[side=bottom]:top-full data-[side=bottom]:bottom-auto data-[side=bottom]:pt-0.5 data-[side=bottom]:pb-0",
         "pointer-events-none invisible opacity-0 transition-[opacity,visibility] duration-100",
         "group-hover/row:pointer-events-auto group-hover/row:visible group-hover/row:opacity-100",
         "group-focus-within/row:pointer-events-auto group-focus-within/row:visible group-focus-within/row:opacity-100",
@@ -279,8 +282,8 @@ interface ChatMessageLayoutProps {
 }
 
 /**
- * One message, the same for every author, the reader included: the avatar in
- * a column of its own, and beside it the reply line, the name with the time,
+ * One message, the same for every author, the reader included: the avatar,
+ * with whether its author is online, in a column of its own, and beside it the reply line, the name with the time,
  * the content and the footer. A continuation leaves the avatar column empty
  * and keeps its time at the right edge, where its content never reaches. It
  * has no row of its own, so a screen outside a message list can show a
@@ -305,12 +308,7 @@ export function ChatMessageLayout({
         {!grouped && (
           <div {...partProps} className="mt-0.5 flex">
             <ChatUserCard userId={authorId} fallbackName={name} className="flex rounded-full hover:no-underline">
-              <UserAvatar
-                user={author}
-                size="md"
-                showName={false}
-                fallbackClassName={cn("text-[11px]", authorId && chatPersonTone(authorId).avatar)}
-              />
+              <ChatUserAvatar userId={authorId} user={author} size="md" showName={false} fallbackClassName="text-[11px]" />
             </ChatUserCard>
           </div>
         )}
