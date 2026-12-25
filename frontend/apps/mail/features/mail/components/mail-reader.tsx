@@ -232,7 +232,7 @@ function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
         size="sm"
         disabled={isSaved || save.isPending || save.mustWait}
         onClick={() => save.mutate()}
-        className="rounded-[9px]"
+        className="rounded-[9px] text-[13px] font-normal"
       >
         {isSaved ? t("savedToDrive") : t("saveToDrive")}
       </Button>

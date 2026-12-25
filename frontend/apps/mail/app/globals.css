@@ -28,6 +28,10 @@
   --color-link: var(--link);
   --color-summary: var(--summary);
   --color-selected: var(--selected);
+  --color-separator: var(--separator);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-danger-tint: var(--danger-tint);
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
 /*
@@ -61,6 +65,12 @@
   --link: #125aa6;
   --summary: #e8f3fe;
   --selected: #dcebfa;
+  /* Between fields and hours; the border colour is for rows and panels. */
+  --separator: #cfdeec;
+  /* Text beside the main one: subjects, actions, reasons. */
+  --soft-foreground: #274760;
+  /* Behind the initials of a sender that was found dangerous. */
+  --danger-tint: #e9a49c;
 }
 
 :root.dark {
@@ -88,6 +98,8 @@
   --link: #8ec8ff;
   --summary: #142d47;
   --selected: #1d3b59;
+  --separator: #294360;
+  --soft-foreground: #cddbe8;
 }
 
 @layer base {

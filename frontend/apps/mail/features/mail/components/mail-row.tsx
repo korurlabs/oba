@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { cn } from "@/lib/utils";
 import { contactLabel } from "../lib/contact";
-import type { MailSummary } from "../schemas";
+import { MailFolder, type MailSummary } from "../schemas";
 import { MailAvatar } from "./mail-avatar";
 
 export type MailRowProps = {
@@ -36,16 +36,16 @@ export function MailRow({ mail, isSelected, onSelect }: MailRowProps) {
       aria-current={isSelected ? "true" : undefined}
       onClick={() => onSelect(mail.id)}
       className={cn(
-        "flex w-full gap-3 rounded-xl px-3 py-[7px] text-left leading-[1.3]",
+        "flex w-full gap-3 rounded-[12px] px-3 py-[7px] text-left leading-[1.3]",
         isSelected ? "bg-selected" : "hover:bg-accent"
       )}
     >
-      <MailAvatar name={mail.contact.name} />
+      <MailAvatar name={mail.contact.name} isDangerous={mail.folder === MailFolder.blocked} />
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="flex items-center gap-2">
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-sm",
+              "min-w-0 flex-1 truncate text-[14px]",
               mail.isUnread || isSelected ? "font-semibold" : "font-medium"
             )}
           >
@@ -60,7 +60,12 @@ export function MailRow({ mail, isSelected, onSelect }: MailRowProps) {
             {time}
           </time>
         </span>
-        <span className={cn("truncate text-[13.5px]", mail.isUnread && "font-medium")}>
+        <span
+          className={cn(
+            "text-soft-foreground truncate text-[13.5px]",
+            mail.isUnread && "font-medium"
+          )}
+        >
           {mail.subject || t("noSubject")}
         </span>
         <span

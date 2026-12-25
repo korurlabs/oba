@@ -13,6 +13,7 @@ import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { MailLoadError, MailRefreshError } from "@/features/mail/components/mail-load-error";
+import { HEAD_BUTTON } from "@/lib/buttons";
 import { calendarParams } from "../hooks/calendar-params";
 import { useEvents } from "../hooks/use-events";
 import { daysOfEvent, daysOfWeek, isOnDay } from "../lib/week";
@@ -59,7 +60,7 @@ export function CalendarView({ today }: { today: string }) {
           <span className="text-muted-foreground mr-2 text-[13.5px]">
             {t("week", { number: isoWeekOfDateOnly(monday) ?? "" })}
           </span>
-          <Button variant="ghost" onClick={() => showWeek(null)}>
+          <Button variant="ghost" onClick={() => showWeek(null)} className={HEAD_BUTTON}>
             {t("today")}
           </Button>
           <Button

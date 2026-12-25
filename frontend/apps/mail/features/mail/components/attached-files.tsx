@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { Paperclip, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
+import { SIDE_BUTTON } from "@/lib/buttons";
 import { cn } from "@/lib/utils";
 import type { Upload } from "../hooks/use-uploads";
 import { MAX_MAIL_BYTES, type Attachment } from "../schemas";
@@ -39,7 +40,7 @@ export function AttachButton({
         disabled={disabled}
         title={t("limit")}
         onClick={() => input.current?.click()}
-        className="font-normal"
+        className={cn(SIDE_BUTTON, "text-soft-foreground px-3 has-[>svg]:px-3")}
       >
         <Paperclip aria-hidden className="text-muted-foreground" />
         {t("attach")}

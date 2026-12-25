@@ -5,6 +5,7 @@ import { Button } from "@oba/ui/sky/button";
 import { MailAvatar } from "@/features/mail/components/mail-avatar";
 import { useAnswerInvitation } from "@/features/mail/hooks/use-mail-changes";
 import { useEventWhen } from "@/hooks/use-event-when";
+import { MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
 import type { CalendarEvent } from "../schemas";
 
 /** The picked event, and the answer to it while its invitation is still open. */
@@ -35,7 +36,7 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
           <h3 className={label}>{t("people")}</h3>
           <ul>
             {event.people.map((name, index) => (
-              <li key={index} className="mt-2.5 flex items-center gap-3 text-sm">
+              <li key={index} className="mt-[11px] flex items-center gap-[11px] text-sm">
                 <MailAvatar name={name} className="size-[30px] rounded-[10px] text-[11px]" />
                 <span className="min-w-0 break-words">{name}</span>
               </li>
@@ -46,7 +47,7 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
       {event.notes && (
         <>
           <h3 className={label}>{t("notes")}</h3>
-          <p className="mt-2 text-sm leading-[1.6] break-words whitespace-pre-line">
+          <p className="text-soft-foreground mt-2 text-sm leading-[1.6] break-words whitespace-pre-line">
             {event.notes}
           </p>
         </>
@@ -61,6 +62,7 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
             size="lg"
             disabled={isPending || mustWait}
             onClick={() => mutate({ mailId, answer: "declined" })}
+            className={SIDE_BUTTON}
           >
             {t("decline")}
           </Button>
@@ -68,7 +70,7 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
             size="lg"
             disabled={isPending || mustWait}
             onClick={() => mutate({ mailId, answer: "accepted" })}
-            className="font-semibold"
+            className={MAIN_BUTTON}
           >
             {t("accept")}
           </Button>

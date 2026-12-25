@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { Textarea } from "@oba/ui/sky/field";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
+import { MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
+import { cn } from "@/lib/utils";
 import { useReplyToMail } from "../hooks/use-mail-changes";
 import { useUnsentReply } from "../hooks/use-unsent";
 import { useUploads } from "../hooks/use-uploads";
@@ -52,7 +54,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
       className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
     >
       <fieldset disabled={isPending} className="contents">
-        <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-4">
+        <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-[18px]">
           <p className="min-w-40 flex-1 text-[13.5px]">
             <span className="font-medium">{t("replyTo", { name: mail.contact.name })}</span>
             {isPrepared && <span className="text-muted-foreground">, {t("prepared")}</span>}
@@ -90,7 +92,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
           placeholder={t("placeholder")}
           maxLength={LONGEST.text}
           rows={prepared ? 4 : 2}
-          className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+          className="placeholder:text-muted-foreground block min-h-0 resize-none rounded-none border-0 bg-transparent px-[18px] pt-3 pb-0 text-[15.5px] leading-[1.55] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
         />
         <AttachedFiles
           files={attachments}
@@ -100,17 +102,28 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
           onRemove={(fileId) =>
             change((now) => ({ attachments: now.attachments.filter(({ id }) => id !== fileId) }))
           }
-          className="px-4"
+          className="px-[18px]"
         />
-        <LostFiles files={lostFiles} attached={attachments} uploads={uploads} className="px-4" />
+        <LostFiles
+          files={lostFiles}
+          attached={attachments}
+          uploads={uploads}
+          className="px-[18px]"
+        />
         <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-1.5">
           <div className="mr-auto">
             <AttachButton onPick={pick} disabled={isPending} />
           </div>
-          <Button type="button" variant="ghost" size="lg" onClick={clear}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            onClick={clear}
+            className={cn(SIDE_BUTTON, "text-soft-foreground px-3.5")}
+          >
             {t("clear")}
           </Button>
-          <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">
+          <Button type="submit" size="lg" disabled={!canSend} className={MAIN_BUTTON}>
             {t("send")}
           </Button>
         </div>

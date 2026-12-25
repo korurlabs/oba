@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import { Archive, ArrowLeft, Clock, Forward, Inbox, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
+import { HEAD_BUTTON } from "@/lib/buttons";
 import { useDeleteMail, useMoveMail } from "../hooks/use-mail-changes";
 import { MailFolder, type Mail } from "../schemas";
 
@@ -66,7 +67,7 @@ export function MailToolbar({
           variant="ghost"
           onClick={run}
           disabled={move.isPending || remove.isPending || (move.mustWait && run !== onForward)}
-          className="font-normal"
+          className={HEAD_BUTTON}
         >
           <Icon className="text-muted-foreground" />
           {label}

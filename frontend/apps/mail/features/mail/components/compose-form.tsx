@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
+import { HEAD_BUTTON, MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
 import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
 import { useSharedMailboxes } from "../hooks/use-mails";
@@ -23,7 +24,7 @@ import {
 import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
 
 const FIELD =
-  "placeholder:text-muted-foreground h-11 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
+  "placeholder:text-muted-foreground h-12 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
 
 /** A field has no border of its own, so the row it stands in shows that it has the focus. */
 const FOCUSED_ROW = "focus-within:border-ring focus-within:shadow-[inset_0_-1px_0_var(--ring)]";
@@ -134,6 +135,7 @@ export function ComposeForm({
         {draftId && (
           <Button
             variant="ghost"
+            className={HEAD_BUTTON}
             disabled={isBusy}
             onClick={() => {
               dropDraftUndo();
@@ -143,7 +145,7 @@ export function ComposeForm({
             {t("delete")}
           </Button>
         )}
-        <Button variant="ghost" onClick={close}>
+        <Button variant="ghost" onClick={close} className={HEAD_BUTTON}>
           {t("close")}
         </Button>
       </div>
@@ -162,7 +164,7 @@ export function ComposeForm({
           <div className="px-5 sm:px-7">
             <ComposeRow name="from" label={t("from")}>
               {(field) => (
-                <NativeSelect {...field} className={FIELD}>
+                <NativeSelect {...field} className={cn(FIELD, "-ml-1 flex-none")}>
                   {MailSenderSchema.options
                     .filter((sender) => senders.has(sender))
                     .map((sender) => (
@@ -240,10 +242,16 @@ export function ComposeForm({
         <div className="mr-auto">
           <AttachButton onPick={pick} disabled={isOnItsWay} />
         </div>
-        <Button variant="secondary" size="lg" disabled={isBusy} onClick={saveAndClose}>
+        <Button
+          variant="secondary"
+          size="lg"
+          disabled={isBusy}
+          onClick={saveAndClose}
+          className={SIDE_BUTTON}
+        >
           {t("save")}
         </Button>
-        <Button type="submit" form={formId} size="lg" disabled={isBusy} className="font-semibold">
+        <Button type="submit" form={formId} size="lg" disabled={isBusy} className={MAIN_BUTTON}>
           {t("send")}
         </Button>
       </div>
@@ -267,14 +275,14 @@ function ComposeRow({
     <FormField<ComposeValues, RowName>
       name={name}
       render={({ field }) => (
-        <FormItem className={cn("gap-0 border-b", FOCUSED_ROW)}>
+        <FormItem className={cn("border-separator gap-0 border-b border-dashed", FOCUSED_ROW)}>
           <div className="flex items-center">
-            <FormLabel className="text-muted-foreground w-20 shrink-0 text-sm font-normal">
+            <FormLabel className="text-muted-foreground w-[76px] shrink-0 text-sm font-normal">
               {label}
             </FormLabel>
             <FormControl>{children(field)}</FormControl>
           </div>
-          <FormMessage className="pb-2 pl-20" />
+          <FormMessage className="pb-2 pl-[76px]" />
         </FormItem>
       )}
     />

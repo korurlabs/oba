@@ -147,6 +147,7 @@
       "back": "Listeye dön",
       "notice": "Gelen kutunuza ulaşmadan engellendi",
       "reasons": "Neden engellendi",
+      "emptied": "Engellenen postalar 30 gün sonra silinir.",
       "release": "Güvenli, gelen kutusuna taşı",
       "delete": "Sil",
       "toBlocked": "Engellenenler klasörüne taşı"

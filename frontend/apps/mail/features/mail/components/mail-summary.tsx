@@ -14,7 +14,7 @@ export function MailSummary({ summary }: { summary: NonNullable<Mail["summary"]>
   return (
     <section
       aria-labelledby="mail-summary-title"
-      className="bg-summary mt-4 rounded-[14px] px-4 py-3"
+      className="bg-summary mt-4 rounded-[14px] px-[18px] pt-[13px] pb-3.5"
     >
       <h3
         id="mail-summary-title"

@@ -3,6 +3,7 @@
 import { ArrowLeft, ShieldX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
+import { MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
 import { cn } from "@/lib/utils";
 import { useDeleteMail, useMoveMail } from "../hooks/use-mail-changes";
 import { MailFolder, type Lookalike, type Mail } from "../schemas";
@@ -39,24 +40,25 @@ export function BlockedMail({ mail, onClose }: BlockedMailProps) {
         </p>
         {block ? <Evidence block={block} /> : <PlainMail mail={mail} />}
       </article>
-      <div className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[18px] px-3.5 py-3.5">
+      <div className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[18px] py-3.5 pr-3.5 pl-5">
+        <p className="text-muted-foreground min-w-48 flex-1 text-[13.5px]">{t("emptied")}</p>
         {mail.folder === MailFolder.trash ? (
           <Button
             size="lg"
             disabled={isBusy}
             onClick={() => move.mutate({ mailId, folder: "blocked" }, { onSuccess: onClose })}
-            className="font-semibold"
+            className={MAIN_BUTTON}
           >
             {t("toBlocked")}
           </Button>
         ) : (
           <>
             <Button
-              variant="outline"
+              variant="ghost"
               size="lg"
               disabled={isBusy}
               onClick={() => move.mutate({ mailId, folder: "inbox" }, { onSuccess: onClose })}
-              className="bg-card"
+              className={cn(SIDE_BUTTON, "bg-card")}
             >
               {t("release")}
             </Button>
@@ -64,7 +66,7 @@ export function BlockedMail({ mail, onClose }: BlockedMailProps) {
               size="lg"
               disabled={isBusy}
               onClick={() => remove.mutate(mailId, { onSuccess: onClose })}
-              className="font-semibold"
+              className={MAIN_BUTTON}
             >
               {t("delete")}
             </Button>
@@ -80,16 +82,21 @@ function Evidence({ block }: { block: NonNullable<Mail["block"]> }) {
   const t = useTranslations("mail.blocked");
   return (
     <>
-      <h2 className="mt-2.5 text-[23px] leading-[1.35]">{block.title}</h2>
-      <p className="mt-2 max-w-[620px] text-[15px] leading-[1.6]">{block.text}</p>
-      <dl className="bg-secondary mt-5 rounded-[18px] px-5 py-3">
+      <h2 className="mt-2.5 text-2xl leading-[1.35]">{block.title}</h2>
+      <p className="text-soft-foreground mt-2 max-w-[620px] text-[14.5px] leading-[1.6]">
+        {block.text}
+      </p>
+      <dl className="bg-secondary mt-[22px] rounded-[18px] px-[22px] py-4">
         <LookalikeRow lookalike={block.trusted} markClassName="bg-success-light text-success" />
         <LookalikeRow lookalike={block.received} markClassName="bg-error-light text-error" />
       </dl>
-      <h3 className="mt-6 text-[15px]">{t("reasons")}</h3>
+      <h3 className="mt-[26px] mb-1 text-[15px]">{t("reasons")}</h3>
       <ul>
         {block.reasons.map((reason) => (
-          <li key={reason} className="border-b py-3 text-sm leading-normal last:border-b-0">
+          <li
+            key={reason}
+            className="border-separator text-soft-foreground border-b border-dashed py-3 text-sm leading-normal"
+          >
             {reason}
           </li>
         ))}
@@ -103,7 +110,7 @@ function PlainMail({ mail: { subject, contact, text } }: { mail: Mail }) {
   const t = useTranslations("mail");
   return (
     <>
-      <h2 className="mt-2.5 text-[23px] leading-[1.35] break-words">{subject || t("noSubject")}</h2>
+      <h2 className="mt-2.5 text-2xl leading-[1.35] break-words">{subject || t("noSubject")}</h2>
       <p className="text-muted-foreground mt-2 text-[13.5px] break-all">
         {contact.name === contact.address ? contact.name : `${contact.name}, ${contact.address}`}
       </p>
@@ -127,7 +134,7 @@ function LookalikeRow({
   markClassName: string;
 }) {
   return (
-    <div className="flex min-h-12 flex-wrap items-center">
+    <div className="flex min-h-[50px] flex-wrap items-center">
       <dt className="text-muted-foreground w-40 shrink-0 text-[13.5px]">{label}</dt>
       <dd className="font-mono text-[22px] break-all sm:text-[26px]">
         <span className="sr-only">{`${start}${different}${end}`}</span>
