@@ -4,6 +4,8 @@ import { appUrl } from "@oba/shared/constants/apps";
 interface ChatTicketKeyLinkProps {
   /** The ticket's key; the link points at its full page in Kazan, `/ticket/<KEY>`. */
   ticketKey: string;
+  /** The ticket's title, on hover. */
+  title?: string;
   className?: string;
   children: ReactNode;
 }
@@ -14,12 +16,13 @@ interface ChatTicketKeyLinkProps {
  * the conversation. The Kazan origin comes with the run-time config, so it is
  * read while rendering.
  */
-export function ChatTicketKeyLink({ ticketKey, className, children }: ChatTicketKeyLinkProps) {
+export function ChatTicketKeyLink({ ticketKey, title, className, children }: ChatTicketKeyLinkProps) {
   return (
     <a
       href={`${appUrl("kazan")}/ticket/${encodeURIComponent(ticketKey)}`}
       target="_blank"
       rel="noopener noreferrer"
+      title={title}
       className={className}
     >
       {children}

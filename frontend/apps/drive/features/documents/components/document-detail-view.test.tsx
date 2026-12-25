@@ -211,7 +211,7 @@ function trail(screen: Screen): { links: [string, string | null][]; page: string
   expect(nav).toHaveLength(1);
   const links = screen
     .byTag("a")
-    .filter((link) => ["Documents", "Sales", "Offers"].includes(link.text))
+    .filter((link) => ["My files", "Sales", "Offers"].includes(link.text))
     .map((link): [string, string | null] => [link.text, link.attribute("href")]);
   return { links, page: screen.byAttribute("aria-current", "page")[0]?.text };
 }
@@ -222,7 +222,7 @@ describe("DocumentDetailView breadcrumb", () => {
 
     expect(trail(screen)).toEqual({
       links: [
-        ["Documents", "/documents"],
+        ["My files", "/documents"],
         ["Sales", "/documents?folder=f-sales"],
         ["Offers", "/documents?folder=f-offers"],
       ],
@@ -234,14 +234,14 @@ describe("DocumentDetailView breadcrumb", () => {
     stored = { ...stored, folderId: null };
     const screen = await render();
 
-    expect(trail(screen)).toEqual({ links: [["Documents", "/documents"]], page: "Offer 2026" });
+    expect(trail(screen)).toEqual({ links: [["My files", "/documents"]], page: "Offer 2026" });
   });
 
   test("while the folders load, the trail holds the library alone", async () => {
     folders = undefined;
     const screen = await render();
 
-    expect(trail(screen)).toEqual({ links: [["Documents", "/documents"]], page: "Offer 2026" });
+    expect(trail(screen)).toEqual({ links: [["My files", "/documents"]], page: "Offer 2026" });
   });
 });
 

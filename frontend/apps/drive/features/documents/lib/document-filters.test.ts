@@ -8,6 +8,7 @@ import {
 } from "./document-filters";
 
 const NO_FILTERS: DocumentFilterParams = {
+  view: null,
   folder: null,
   search: null,
   relation: null,
@@ -32,9 +33,15 @@ describe("toDocumentQuery", () => {
     expect(query).not.toHaveProperty("rootOnly");
   });
 
+  test("the recent view asks for the whole library, whatever folder the URL names", () => {
+    const query = toDocumentQuery({ ...NO_FILTERS, view: "recent", folder: "f-1" });
+    expect(query).toEqual({ page: 1, amount: DOCUMENTS_PAGE_SIZE });
+  });
+
   test("every filter maps to its query parameter", () => {
     expect(
       toDocumentQuery({
+        view: null,
         folder: "f-1",
         search: " offer ",
         relation: "rel-1",
