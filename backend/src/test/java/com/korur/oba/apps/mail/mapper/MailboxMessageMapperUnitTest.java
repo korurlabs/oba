@@ -248,8 +248,8 @@ class MailboxMessageMapperUnitTest {
             FoundMail draft = found(MailboxKey.OWN, MailboxFolder.DRAFTS, address);
 
             // Act and Assert: its mailbox.
-            assertThat(mapper.toMessageResponse(draft, MAILBOXES, new MailContent("", null, false, false), null).from())
-                    .isEqualTo(expected);
+            assertThat(mapper.toMessageResponse(draft, MAILBOXES, new MailContent("", null, false, false), null)
+                    .from()).isEqualTo(expected);
         }
 
         @Test
@@ -259,8 +259,8 @@ class MailboxMessageMapperUnitTest {
             FoundMail mail = found(MailboxKey.INFO, MailboxFolder.INBOX, "selin@out.test");
 
             // Act and Assert: not from the user's personal address.
-            assertThat(mapper.toMessageResponse(mail, MAILBOXES, new MailContent("", null, false, false), null).from())
-                    .isEqualTo(MailboxKey.INFO);
+            assertThat(mapper.toMessageResponse(mail, MAILBOXES, new MailContent("", null, false, false), null)
+                    .from()).isEqualTo(MailboxKey.INFO);
         }
 
         @ParameterizedTest(name = "{0}")
