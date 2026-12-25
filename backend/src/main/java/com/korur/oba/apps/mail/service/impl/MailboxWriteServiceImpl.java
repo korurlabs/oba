@@ -158,7 +158,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
-                mail.email(), mail.folder() == MailboxFolder.SENT, sender, draftsId), sender, sentId);
+                mail.email(), mail.isSent(), sender, draftsId), sender, sentId);
         // The undo throws the reply away
         List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(toOwnMailId(mailboxes, sent.emailId()),
                 List.of(trashId), sentId, Map.of())));

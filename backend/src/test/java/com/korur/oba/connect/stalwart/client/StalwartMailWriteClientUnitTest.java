@@ -6,11 +6,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.client.RestClient;
-
-// 2. Third-party
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -18,10 +16,14 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
-import com.korur.oba.support.StalwartServerStub;
+import com.korur.oba.connect.stalwart.dto.StalwartNewFolder;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.support.StalwartServerStub;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link StalwartMailWriteClient}.
@@ -80,6 +82,17 @@ class StalwartMailWriteClientUnitTest {
         }
 
         @Test
+        @DisplayName("A folder that is gone is told as well")
+        void goneFolder_isNotFound() {
+            // Arrange: the folder was deleted since.
+            stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"invalidProperties\","
+                    + "\"properties\":[\"mailboxIds\"]}}}");
+
+            // Act and Assert: not found.
+            assertThat(client.updateEmail(TOKEN, ACCOUNT, "m1", Map.of("mailboxIds", Map.of("f9", true)))).isFalse();
+        }
+
+        @Test
         @DisplayName("Any other refusal is a failure of the mail server")
         void refusedChange_throwsBadGateway() {
             // Arrange: the server does not take the change.
@@ -102,17 +115,62 @@ class StalwartMailWriteClientUnitTest {
             stalwart.answerMethod("Mailbox/set", "{\"created\":{\"folder\":{\"id\":\"f9\"}}}");
 
             // Act and Assert: its id.
-            assertThat(client.createFolder(TOKEN, ACCOUNT, "archive", "Archive")).isEqualTo("f9");
+            assertThat(client.createFolder(TOKEN, ACCOUNT, "archive", "Archive"))
+                    .isEqualTo(new StalwartNewFolder("f9", null));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', nullValues = "none", value = {
+                "a folder of that name | {\"type\":\"alreadyExists\",\"existingId\":\"f3\"} | f3",
+                "a folder with that role | {\"type\":\"invalidProperties\",\"properties\":[\"role\"]} | none"})
+        @DisplayName("What stands in the way of a new folder is told, and is no failure")
+        void takenFolder_isTold(String what, String refusal, String sameNameId) {
+            // Arrange: the server has such a folder.
+            stalwart.answerMethod("Mailbox/set", "{\"notCreated\":{\"folder\":" + refusal + "}}");
+
+            // Act and Assert: no new folder, and which one has the name.
+            assertThat(client.createFolder(TOKEN, ACCOUNT, "archive", "Archive"))
+                    .isEqualTo(new StalwartNewFolder(null, sameNameId));
         }
 
         @Test
-        @DisplayName("A folder the server refuses is a failure")
+        @DisplayName("A folder the server refuses for another reason is a failure")
         void refusedFolder_throwsBadGateway() {
             // Arrange: the server does not create it.
             stalwart.answerMethod("Mailbox/set", "{\"notCreated\":{\"folder\":{\"type\":\"overQuota\"}}}");
 
             // Act and Assert: no mail goes to a folder that is not there.
             assertThatThrownBy(() -> client.createFolder(TOKEN, ACCOUNT, "archive", "Archive"))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Giving a folder a role")
+    class AssignRole {
+
+        @Test
+        @DisplayName("Only the role of the folder changes")
+        void role_isSet() {
+            // Arrange: the server takes it.
+            stalwart.answerMethod("Mailbox/set", "{\"updated\":{\"f3\":null}}");
+
+            // Act: make it the archive.
+            client.assignRole(TOKEN, ACCOUNT, "f3", "archive");
+
+            // Assert: nothing else is sent.
+            assertThat(stalwart.callsOf("Mailbox/set").getFirst().path("update").toString())
+                    .isEqualTo("{\"f3\":{\"role\":\"archive\"}}");
+        }
+
+        @Test
+        @DisplayName("A role the server refuses is a failure")
+        void refusedRole_throwsBadGateway() {
+            // Arrange: the server does not take it.
+            stalwart.answerMethod("Mailbox/set", "{\"notUpdated\":{\"f3\":{\"type\":\"forbidden\"}}}");
+
+            // Act and Assert: never taken for a success.
+            assertThatThrownBy(() -> client.assignRole(TOKEN, ACCOUNT, "f3", "archive"))
                     .isInstanceOf(BadGatewayException.class);
         }
     }

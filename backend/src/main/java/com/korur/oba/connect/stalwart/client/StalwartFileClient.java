@@ -93,12 +93,14 @@ public class StalwartFileClient {
      * @param contentType the file's type
      * @param file        the content, sent on as it is read
      * @return the server's id of the file
+     * @throws UnauthorizedException    when the server does not accept the token
+     * @throws ForbiddenException       when the user may not upload to the mailbox
      * @throws TooManyRequestsException when the user has uploaded too much for now
      * @throws BadGatewayException      when the server does not take the file
      */
     public String uploadFile(String accessToken, String accountId, MediaType contentType, Resource file) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, FILE_UPLOADING, accountId);
-        // Send the file; a server that does not take it is a failure
+        // Send the file, and tell a refusal the user can do something about from a server that is away
         JsonNode answer = send(accessToken, accountId, contentType, file);
         // The id a mail names the file by
         String blobId = readBlobId(accountId, answer);
@@ -109,12 +111,22 @@ public class StalwartFileClient {
     private JsonNode send(String accessToken, String accountId, MediaType contentType, Resource file) {
         try {
             return restClient.post()
-                    .uri(properties.buildAddress(StalwartConstant.UPLOAD_PATH) + "{accountId}/", accountId)
+                    .uri(properties.buildAddress(StalwartConstant.UPLOAD_PATH), accountId)
                     .headers(headers -> headers.setBearerAuth(accessToken))
                     .contentType(contentType)
                     .body(file)
                     .retrieve()
                     .body(JsonNode.class);
+        } catch (HttpClientErrorException.Unauthorized exception) {
+            // A token that is not accepted is a 401, so the web app lets the user sign in again
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
+                    exception.getClass().getSimpleName());
+            throw new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
+        } catch (HttpClientErrorException.Forbidden exception) {
+            // A mailbox the user may not write to
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
+                    exception.getClass().getSimpleName());
+            throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
         } catch (HttpClientErrorException.TooManyRequests exception) {
             // The user can do something about this one, which is to wait
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_LIMIT_REACHED, accountId);

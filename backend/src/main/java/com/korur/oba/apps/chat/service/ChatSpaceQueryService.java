@@ -10,7 +10,9 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.chat.dto.response.ChatSpaceResponse;
 import com.korur.oba.apps.chat.entity.ChatSpace;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -81,6 +83,20 @@ public interface ChatSpaceQueryService {
      * @return the space IDs, in the organization's order
      */
     List<UUID> findSpaceIdsByOrganizationGroup(UUID organizationId, UUID groupId);
+
+    /**
+     * Lists the spaces a user sees in the space rail, in the organization's
+     * order: all for an owner or admin, the ones the user reads otherwise.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-22
+     * @updated 2026-12-24
+     * @param user           the reader
+     * @param organizationId the request's organization
+     * @return the spaces, organization group names only for an owner or admin
+     */
+    List<ChatSpaceResponse> listSpaces(User user, UUID organizationId);
 
     /**
      * Finds a live space of an organization.

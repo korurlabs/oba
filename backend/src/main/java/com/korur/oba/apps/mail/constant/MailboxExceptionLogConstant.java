@@ -20,6 +20,7 @@ public final class MailboxExceptionLogConstant {
     public static final String MAIL_NOT_FOUND = "The user has no mail {}";
     public static final String ATTACHMENT_NOT_FOUND = "Mail {} has no such file";
     public static final String UNDO_TOKEN_UNREADABLE = "An undo token could not be read: cause={}";
+    public static final String FOLDER_MISSING = "The mail server has no folder for the role {} and creates none";
     public static final String CHANGE_NOT_FOUND = "A change of mail {} can no longer be undone";
     public static final String FOLDER_NOT_ALLOWED = "Mail cannot be moved to {}";
     public static final String SENDER_NOT_ALLOWED = "The user may not send from {}";
@@ -29,6 +30,8 @@ public final class MailboxExceptionLogConstant {
     public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
     public static final String SENDING_IN_HAND = "Mail {} is being sent by another request";
+    public static final String SENDING_UNSETTLED = "An earlier request may still be sending mail {}";
+    public static final String COPY_NOT_DISCARDED = "The copy of the unsent mail {} stays where it is: cause={}";
     public static final String SENDING_UNREAD = "Mail {} was sent, but its sending could not be read: cause={}";
     public static final String SEND_ID_MISSING = "A mail to send came without an id of its own";
     public static final String DRAFT_NOT_FOUND = "The user has no draft {}";

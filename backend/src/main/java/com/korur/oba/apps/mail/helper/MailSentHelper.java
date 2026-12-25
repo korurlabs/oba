@@ -7,11 +7,13 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
@@ -19,6 +21,7 @@ import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
@@ -46,6 +49,7 @@ public class MailSentHelper {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailSentHelper.class);
 
     private final MailChangeHelper mailChangeHelper;
+    private final MailboxValidator mailboxValidator;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final LoggingService loggingService;
 
@@ -58,6 +62,7 @@ public class MailSentHelper {
      * @param sentId    the folder sent mail is in
      * @return the mail that was sent, or empty when none was
      * @throws StalwartOutcomeUnknownException when the server fails, so nobody knows
+     * @throws BadGatewayException UPS_SENDING_UNCLEAR when an earlier request may still be sending it
      */
     public Optional<StalwartSentEmail> findEarlier(OpenMailboxes mailboxes, MailFolders folders,
                                                    StalwartNewEmail email, String sentId) {
@@ -130,6 +135,11 @@ public class MailSentHelper {
         }
         // One in Drafts was undone or never left
         if (!earlier.get().mailboxIds().containsKey(sentId)) {
+            Instant receivedAt = earlier.get().receivedAt();
+            // The request that wrote it only just now may still be about to send it
+            boolean isBeingSent = submission.isEmpty() && receivedAt != null
+                    && receivedAt.isAfter(Instant.now().minus(MailboxConstant.SENDING_SETTLE_PERIOD));
+            mailboxValidator.ensureSettled(!isBeingSent, emailId);
             return Optional.empty();
         }
         // The server forgets a sending after a while, and what is in Sent by then was sent
