@@ -181,11 +181,11 @@
     "files": {
       "label": "Bijgevoegde bestanden",
       "attach": "Bestanden bijvoegen",
-      "limit": "Tot 20 bestanden van elk 12 MB en samen 25 MB. Je kunt 300 MB per uur uploaden.",
+      "limit": "Tot 20 bestanden, samen 25 MB. Je kunt 300 MB per uur uploaden.",
       "remove": "{name} verwijderen",
       "uploading": "{name} wordt geüpload",
       "attachAgain": "De pagina is opnieuw geladen. Voeg deze bestanden nog een keer toe: {files}",
-      "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 12 MB zijn.",
+      "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 25 MB zijn.",
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
       "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van één mail mogen samen maximaal 25 MB zijn.",
       "quotaUsed": "{name} is niet bijgevoegd. Je hebt in een uur 300 MB geüpload, en meer mag niet. Probeer het later opnieuw.",

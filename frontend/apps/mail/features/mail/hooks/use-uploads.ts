@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
-import { MAX_FILES, MAX_FILE_BYTES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
+import { MAX_FILES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
 
 /** The mail server took as much from the user as it allows for now. */
 const QUOTA_USED = "STW_API_001";
@@ -77,7 +77,7 @@ export function useUploads(
     if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
     for (const file of files.slice(0, Math.max(room, 0))) {
       const total = sizeOf(attached) + sizeOf(running.current.values()) + file.size;
-      if (file.size > MAX_FILE_BYTES) toast.error(t("tooLarge", { name: file.name }));
+      if (file.size > MAX_MAIL_BYTES) toast.error(t("tooLarge", { name: file.name }));
       else if (total > MAX_MAIL_BYTES) toast.error(t("tooLargeTogether", { name: file.name }));
       else void upload(file);
     }
