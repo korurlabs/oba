@@ -29,6 +29,7 @@ export function FolderTreeNav({
   onNavigate: () => void;
 }) {
   const t = useTranslations("sidebar");
+  const tErrors = useTranslations("errors");
   const folders = useDocumentFolders();
   // What the user folded or unfolded by hand; a folder not in here follows the open folder.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -37,9 +38,21 @@ export function FolderTreeNav({
 
   if (list === undefined || list.length === 0) {
     return (
-      <p className="text-muted-foreground px-2.5 py-1 text-xs" role="status">
-        {t(list ? "foldersEmpty" : folders.isError ? "foldersError" : "foldersLoading")}
-      </p>
+      <div className="text-muted-foreground px-2.5 py-1 text-xs">
+        <p role="status">
+          {t(list ? "foldersEmpty" : folders.isError ? "foldersError" : "foldersLoading")}
+        </p>
+        {list === undefined && folders.isError && (
+          <button
+            type="button"
+            disabled={folders.isFetching}
+            onClick={() => void folders.refetch()}
+            className="text-link mt-1 cursor-pointer hover:underline disabled:cursor-default disabled:opacity-50"
+          >
+            {tErrors("tryAgain")}
+          </button>
+        )}
+      </div>
     );
   }
 

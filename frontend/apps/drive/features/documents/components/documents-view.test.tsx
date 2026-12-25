@@ -401,6 +401,19 @@ describe("DocumentsView", () => {
     expect(headings).toEqual(["December 2026", "November 2026"]);
   });
 
+  test("a page past the last one leads back to the first instead of calling the library empty", async () => {
+    filters = { ...filters, folder: "f-sales", page: 99 };
+    documents.data = { data: [] };
+    const screen = await render();
+
+    expect(screen.text()).not.toContain(tr.folders.empty);
+    await screen.byText(tr.filters.clear)?.click();
+    // The folder stays open, as it is no filter.
+    const [update] = filterUpdates.at(-1) ?? [];
+    expect(update).toMatchObject({ page: 1 });
+    expect(update).not.toHaveProperty("folder");
+  });
+
   test("a double click opens a file, in the list and in the grid", async () => {
     const pdf = { ...IMPORTED_FILE, id: "d-3", title: "Scan.pdf", fileName: "Scan.pdf" };
     documents.data = { data: [OFFER, IMPORTED_FILE, pdf] };

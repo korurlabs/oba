@@ -13,7 +13,12 @@ import type { DocumentFilterParams } from "@/features/documents/lib/document-fil
 // that needs a browser, renders its items in place.
 let pathname: string;
 let filters: DocumentFilterParams;
-let folders: { data?: { data: DocumentFolder[] }; isError: boolean };
+let folders: {
+  data?: { data: DocumentFolder[] };
+  isError: boolean;
+  isFetching?: boolean;
+  refetch?: () => Promise<void>;
+};
 let actions: LibraryActions;
 const started: string[] = [];
 
@@ -222,6 +227,21 @@ describe("LibraryPanel", () => {
   test("says when the folders could not be loaded", async () => {
     folders = { isError: true };
     expect((await render()).text()).toContain(tr.foldersError);
+  });
+
+  test("folders that could not be loaded can be asked for again, once at a time", async () => {
+    let asked = 0;
+    const refetch = () => {
+      asked += 1;
+      return Promise.resolve();
+    };
+    folders = { isError: true, isFetching: false, refetch };
+    await (await render()).byText(en.errors.tryAgain)?.click();
+    expect(asked).toBe(1);
+    await cleanup();
+
+    folders = { isError: true, isFetching: true, refetch };
+    expect((await render()).byText(en.errors.tryAgain)?.disabled).toBe(true);
   });
 
   test("says when there are no folders yet", async () => {
