@@ -31,6 +31,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
 import static com.korur.oba.connect.stalwart.constant.client.StalwartCalendarClientLogConstant.*;
 
 /**
@@ -45,22 +46,15 @@ public class StalwartCalendarClient {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartCalendarClient.class);
 
-    private static final String ACCOUNT_ID = "accountId";
-    private static final String PROPERTIES = "properties";
-    private static final String UTC_START = "utcStart";
-    private static final String UTC_END = "utcEnd";
-    private static final String FOUND = "found";
-    private static final String EVENTS = "events";
-    private static final String NEW_EVENT = "event";
-    private static final List<String> EVENT_PROPERTIES = List.of("id", "uid", "title", "description", "method",
-            UTC_START, UTC_END, "start", "duration", "timeZone", "showWithoutTime", "status", "freeBusyStatus",
-            "locations", "virtualLocations", "participants");
+    private static final List<String> EVENT_PROPERTIES = List.of(FIELD_ID, FIELD_UID, FIELD_TITLE, FIELD_DESCRIPTION, FIELD_METHOD,
+            FIELD_UTC_START, FIELD_UTC_END, FIELD_START, FIELD_DURATION, FIELD_TIME_ZONE, FIELD_SHOW_WITHOUT_TIME, FIELD_STATUS, FIELD_FREE_BUSY_STATUS,
+            FIELD_LOCATIONS, FIELD_VIRTUAL_LOCATIONS, FIELD_PARTICIPANTS);
     // What the server itself sets on an event, which a new one must not bring.
-    private static final List<String> SERVER_SET_PROPERTIES = List.of("id", "baseEventId", "isDraft", "isOrigin",
-            UTC_START, UTC_END, "calendarIds", "method", "created", "updated");
+    private static final List<String> SERVER_SET_PROPERTIES = List.of(FIELD_ID, FIELD_BASE_EVENT_ID, FIELD_IS_DRAFT, FIELD_IS_ORIGIN,
+            FIELD_UTC_START, FIELD_UTC_END, FIELD_CALENDAR_IDS, FIELD_METHOD, FIELD_CREATED, FIELD_UPDATED);
 
     private final StalwartJmapClient jmapClient;
-    private final ObjectMapper objectMapper;
+    private final StalwartAnswerReader answerReader;
     private final LoggingService loggingService;
 
     /**
@@ -73,7 +67,7 @@ public class StalwartCalendarClient {
     public StalwartCalendarClient(StalwartJmapClient jmapClient, ObjectMapper objectMapper,
                                   LoggingService loggingService) {
         this.jmapClient = jmapClient;
-        this.objectMapper = objectMapper;
+        this.answerReader = new StalwartAnswerReader(objectMapper, loggingService);
         this.loggingService = loggingService;
     }
 
@@ -91,10 +85,10 @@ public class StalwartCalendarClient {
                                                   int limit) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, EVENTS_LISTING, accountId, from, until);
         // The filter takes local times, which are in UTC when no time zone is named
-        StalwartMethodCall find = new StalwartMethodCall("CalendarEvent/query", Map.of(ACCOUNT_ID, accountId,
-                "filter", Map.of("after", toLocal(from), "before", toLocal(until)),
-                "sort", List.of(Map.of("property", "start", "isAscending", true)),
-                "expandRecurrences", true, "limit", limit), FOUND);
+        StalwartMethodCall find = new StalwartMethodCall(METHOD_CALENDAR_EVENT_QUERY, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_FILTER, Map.of(FIELD_AFTER, toLocal(from), FIELD_BEFORE, toLocal(until)),
+                FIELD_SORT, List.of(Map.of(FIELD_PROPERTY, FIELD_START, FIELD_IS_ASCENDING, true)),
+                FIELD_EXPAND_RECURRENCES, true, FIELD_LIMIT, limit), CALL_FOUND);
         List<StalwartCalendarEvent> events = findAndRead(accessToken, accountId, find);
         // The server reads them in an order of its own
         events.sort(Comparator.comparing(StalwartCalendarEvent::utcStart,
@@ -131,7 +125,7 @@ public class StalwartCalendarClient {
     public Optional<StalwartCalendarEvent> findEvent(String accessToken, String accountId, String uid) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, EVENT_FINDING, accountId);
         List<StalwartCalendarEvent> events = findAndRead(accessToken, accountId, new StalwartMethodCall(
-                "CalendarEvent/query", Map.of(ACCOUNT_ID, accountId, "filter", Map.of("uid", uid)), FOUND));
+                METHOD_CALENDAR_EVENT_QUERY, Map.of(FIELD_ACCOUNT_ID, accountId, FIELD_FILTER, Map.of(FIELD_UID, uid)), CALL_FOUND));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, EVENT_FOUND, accountId, !events.isEmpty());
         if (events.isEmpty()) {
             return Optional.empty();
@@ -152,11 +146,11 @@ public class StalwartCalendarClient {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, EVENT_ADDING, blobId, accountId);
         // The whole event as the server reads it, not only the fields Oba knows
         ObjectNode event = toNewEvent(parse(accessToken, accountId, blobId, null));
-        event.putObject("calendarIds").put(findDefaultCalendarId(accessToken, accountId), true);
-        JsonNode answer = call(accessToken, "CalendarEvent/set", Map.of(ACCOUNT_ID, accountId,
-                "sendSchedulingMessages", false, "create", Map.of(NEW_EVENT, event)));
-        String eventId = answer.path("created").path(NEW_EVENT).path("id").asString("");
-        ensureAccepted(accountId, !eventId.isEmpty(), answer.path("notCreated").path(NEW_EVENT));
+        event.putObject(FIELD_CALENDAR_IDS).put(findDefaultCalendarId(accessToken, accountId), true);
+        JsonNode answer = call(accessToken, METHOD_CALENDAR_EVENT_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_SEND_SCHEDULING_MESSAGES, false, FIELD_CREATE, Map.of(CALL_EVENT, event)));
+        String eventId = answer.path(FIELD_CREATED).path(CALL_EVENT).path(FIELD_ID).asString("");
+        ensureAccepted(accountId, !eventId.isEmpty(), answer.path(FIELD_NOT_CREATED).path(CALL_EVENT));
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, EVENT_ADDED, eventId, accountId);
         return eventId;
     }
@@ -175,12 +169,12 @@ public class StalwartCalendarClient {
     public boolean answerEvent(String accessToken, String accountId, String eventId, String participantId,
                                String status) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ANSWERING, eventId, status);
-        JsonNode answer = call(accessToken, "CalendarEvent/set", Map.of(ACCOUNT_ID, accountId,
-                "sendSchedulingMessages", true, "update", Map.of(eventId,
-                        Map.of("participants/" + escape(participantId) + "/participationStatus", status))));
-        boolean isFound = answer.path("updated").has(eventId);
-        JsonNode refusal = answer.path("notUpdated").path(eventId);
-        ensureAccepted(accountId, isFound || "notFound".equals(refusal.path("type").asString("")), refusal);
+        JsonNode answer = call(accessToken, METHOD_CALENDAR_EVENT_SET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_SEND_SCHEDULING_MESSAGES, true, FIELD_UPDATE, Map.of(eventId,
+                        Map.of(FIELD_PREFIX_PARTICIPANTS + escape(participantId) + FIELD_SUFFIX_PARTICIPATION_STATUS, status))));
+        boolean isFound = answer.path(FIELD_UPDATED).has(eventId);
+        JsonNode refusal = answer.path(FIELD_NOT_UPDATED).path(eventId);
+        ensureAccepted(accountId, isFound || VALUE_NOT_FOUND.equals(refusal.path(FIELD_TYPE).asString("")), refusal);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ANSWERED, eventId, isFound);
         return isFound;
     }
@@ -197,27 +191,27 @@ public class StalwartCalendarClient {
 
     private JsonNode call(String accessToken, String method, Map<String, Object> arguments) {
         return jmapClient.call(accessToken, StalwartConstant.USING_CALENDARS,
-                List.of(new StalwartMethodCall(method, arguments, EVENTS))).find(EVENTS);
+                List.of(new StalwartMethodCall(method, arguments, CALL_EVENTS))).find(CALL_EVENTS);
     }
 
     private List<StalwartCalendarEvent> findAndRead(String accessToken, String accountId, StalwartMethodCall find) {
-        StalwartMethodCall read = new StalwartMethodCall("CalendarEvent/get", Map.of(ACCOUNT_ID, accountId,
-                "#ids", Map.of("resultOf", FOUND, "name", "CalendarEvent/query", "path", "/ids"),
-                PROPERTIES, EVENT_PROPERTIES), EVENTS);
+        StalwartMethodCall read = new StalwartMethodCall(METHOD_CALENDAR_EVENT_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_FOUND, FIELD_NAME, METHOD_CALENDAR_EVENT_QUERY, FIELD_PATH, VALUE_PATH_IDS),
+                FIELD_PROPERTIES, EVENT_PROPERTIES), CALL_EVENTS);
         List<StalwartCalendarEvent> events = new ArrayList<>();
         for (JsonNode event : jmapClient.call(accessToken, StalwartConstant.USING_CALENDARS, List.of(find, read))
-                .find(EVENTS).path("list")) {
-            events.add(objectMapper.treeToValue(event, StalwartCalendarEvent.class));
+                .find(CALL_EVENTS).path(FIELD_LIST)) {
+            events.add(answerReader.read(event, StalwartCalendarEvent.class));
         }
         return events;
     }
 
     private JsonNode parse(String accessToken, String accountId, String blobId, List<String> properties) {
-        Map<String, Object> arguments = Map.of(ACCOUNT_ID, accountId, "blobIds", List.of(blobId));
+        Map<String, Object> arguments = Map.of(FIELD_ACCOUNT_ID, accountId, FIELD_BLOB_IDS, List.of(blobId));
         if (properties != null) {
-            arguments = Map.of(ACCOUNT_ID, accountId, "blobIds", List.of(blobId), PROPERTIES, properties);
+            arguments = Map.of(FIELD_ACCOUNT_ID, accountId, FIELD_BLOB_IDS, List.of(blobId), FIELD_PROPERTIES, properties);
         }
-        JsonNode parsed = call(accessToken, "CalendarEvent/parse", arguments).path("parsed").path(blobId);
+        JsonNode parsed = call(accessToken, METHOD_CALENDAR_EVENT_PARSE, arguments).path(FIELD_PARSED).path(blobId);
         // A file can hold several events; an invitation's first one is the meeting itself
         if (parsed.isArray()) {
             return parsed.path(0);
@@ -231,7 +225,7 @@ public class StalwartCalendarClient {
         }
         try {
             setInstants(event);
-            return Optional.of(objectMapper.treeToValue(event, StalwartCalendarEvent.class));
+            return Optional.of(answerReader.read(event, StalwartCalendarEvent.class));
         } catch (DateTimeException | JacksonException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, INVITATION_UNREADABLE, blobId,
                     exception.getClass().getSimpleName());
@@ -241,15 +235,15 @@ public class StalwartCalendarClient {
 
     // The server gives the instants of an event in a calendar, but not of one in a file.
     private void setInstants(ObjectNode event) {
-        String zone = event.path("timeZone").asString("");
+        String zone = event.path(FIELD_TIME_ZONE).asString("");
         if (zone.isEmpty()) {
             // Without a time zone, the server's own calendar counts in UTC as well
             zone = ZoneOffset.UTC.getId();
         }
-        ZonedDateTime start = LocalDateTime.parse(event.path("start").asString("")).atZone(ZoneId.of(zone));
-        StalwartDuration duration = StalwartDuration.parse(event.path("duration").asString(""));
-        event.put(UTC_START, start.toInstant().toString());
-        event.put(UTC_END, start.plus(duration.days()).plus(duration.time()).toInstant().toString());
+        ZonedDateTime start = LocalDateTime.parse(event.path(FIELD_START).asString("")).atZone(ZoneId.of(zone));
+        StalwartDuration duration = StalwartDuration.parse(event.path(FIELD_DURATION).asString(""));
+        event.put(FIELD_UTC_START, start.toInstant().toString());
+        event.put(FIELD_UTC_END, start.plus(duration.days()).plus(duration.time()).toInstant().toString());
     }
 
     private ObjectNode toNewEvent(JsonNode parsed) {
@@ -261,20 +255,20 @@ public class StalwartCalendarClient {
     }
 
     private String findDefaultCalendarId(String accessToken, String accountId) {
-        JsonNode calendars = call(accessToken, "Calendar/get", Map.of(ACCOUNT_ID, accountId,
-                PROPERTIES, List.of("id", "isDefault"))).path("list");
+        JsonNode calendars = call(accessToken, METHOD_CALENDAR_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_PROPERTIES, List.of(FIELD_ID, FIELD_IS_DEFAULT))).path(FIELD_LIST);
         for (JsonNode calendar : calendars) {
-            if (calendar.path("isDefault").asBoolean(false)) {
-                return calendar.path("id").asString("");
+            if (calendar.path(FIELD_IS_DEFAULT).asBoolean(false)) {
+                return calendar.path(FIELD_ID).asString("");
             }
         }
-        return calendars.path(0).path("id").asString("");
+        return calendars.path(0).path(FIELD_ID).asString("");
     }
 
     private void ensureAccepted(String accountId, boolean isAccepted, JsonNode refusal) {
         if (!isAccepted) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHANGE_REFUSED, accountId,
-                    refusal.path("type").asString(""));
+                    refusal.path(FIELD_TYPE).asString(""));
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
     }

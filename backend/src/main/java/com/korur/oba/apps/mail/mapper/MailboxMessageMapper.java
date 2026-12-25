@@ -23,8 +23,8 @@ import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
-import com.korur.oba.apps.mail.helper.MailFileListHelper;
-import com.korur.oba.apps.mail.helper.MailFileNameHelper;
+import com.korur.oba.apps.mail.util.MailFileListUtil;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -52,6 +52,7 @@ public class MailboxMessageMapper {
      */
     public MailboxMessageSummaryResponse toSummaryResponse(MailboxKey key, StalwartAccount account,
                                                            MailboxFolder folder, StalwartEmail email) {
+        // Whose mail it is decides who is shown beside it
         boolean isOutgoing = isOutgoing(account, folder, email);
         return MailboxMessageSummaryResponse.builder()
                 .id(new MailLocation(key, account.id(), email.id()).toMailId())
@@ -92,11 +93,15 @@ public class MailboxMessageMapper {
     private boolean isAutomatic(StalwartEmail email) {
         boolean isSubmittedBySystem = email.autoSubmitted() != null
                 && !MailboxConstant.WRITTEN_BY_A_PERSON.equalsIgnoreCase(email.autoSubmitted().trim());
+        // A header is the sender's own word that no person wrote this
         if (isSubmittedBySystem || email.listId() != null) {
             return true;
         }
+        // Many systems set no header, so the address is looked at too
         for (StalwartEmailAddress sender : email.from()) {
+            // The names such addresses usually begin with
             for (String automaticSender : MailboxConstant.AUTOMATIC_SENDERS) {
+                // Capitals make no difference in an address
                 if (sender.email() != null && sender.email().toLowerCase(Locale.ROOT).startsWith(automaticSender)) {
                     return true;
                 }
@@ -107,12 +112,13 @@ public class MailboxMessageMapper {
 
     private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
-        for (StalwartEmailPart file : MailFileListHelper.list(email)) {
+        // Each file under a name that is safe to save it with
+        for (StalwartEmailPart file : MailFileListUtil.list(email)) {
             String contentType = MailboxConstant.TYPE_UNKNOWN;
             if (file.type() != null && MailboxConstant.CONTENT_TYPE.matcher(file.type()).matches()) {
                 contentType = file.type();
             }
-            attachments.add(new MailboxAttachmentResponse(file.blobId(), MailFileNameHelper.clean(file.name()),
+            attachments.add(new MailboxAttachmentResponse(file.blobId(), MailFileNameUtil.clean(file.name()),
                     contentType, file.size()));
         }
         return attachments;
@@ -130,6 +136,7 @@ public class MailboxMessageMapper {
     }
 
     private boolean isOutgoing(StalwartAccount account, MailboxFolder folder, StalwartEmail email) {
+        // Drafts and Sent hold only what the user's side wrote
         if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
             return true;
         }
@@ -138,6 +145,7 @@ public class MailboxMessageMapper {
     }
 
     private MailboxKey selectSharedMailbox(MailboxKey key) {
+        // The user's own mailbox needs no name beside its mails
         if (key == MailboxKey.OWN) {
             return null;
         }
@@ -146,14 +154,17 @@ public class MailboxMessageMapper {
 
     private MailboxContactResponse selectContact(StalwartEmail email, boolean isOutgoing) {
         List<StalwartEmailAddress> otherSide = email.from();
+        // A mail that was sent is shown with whom it went to
         if (isOutgoing) {
             otherSide = email.to();
         }
+        // A draft may have no recipient yet, and a mail need not name its sender
         if (otherSide.isEmpty()) {
             return new MailboxContactResponse("", "");
         }
         StalwartEmailAddress contact = otherSide.getFirst();
         String address = Objects.requireNonNullElse(contact.email(), "");
+        // Without a name the address is all there is to show
         if (contact.name() == null || contact.name().isBlank()) {
             return new MailboxContactResponse(address, address);
         }
@@ -161,12 +172,15 @@ public class MailboxMessageMapper {
     }
 
     private MailboxAnswer selectAnswer(StalwartEmail email) {
+        // An invitation is answered with a mark on its mail
         if (email.keywords().containsKey(MailboxConstant.KEYWORD_ACCEPTED)) {
             return MailboxAnswer.ACCEPTED;
         }
+        // A refused invitation has a mark of its own
         if (email.keywords().containsKey(MailboxConstant.KEYWORD_DECLINED)) {
             return MailboxAnswer.DECLINED;
         }
+        // The mail server marks a mail that was replied to by itself
         if (email.keywords().containsKey(MailboxConstant.KEYWORD_ANSWERED)) {
             return MailboxAnswer.REPLIED;
         }

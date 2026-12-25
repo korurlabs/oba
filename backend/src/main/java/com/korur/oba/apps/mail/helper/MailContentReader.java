@@ -75,11 +75,13 @@ public class MailContentReader {
         }
         // The parts the sender wrote as plain text, or as HTML where there is no plain text
         JoinedText plainText = joinText(texts, email.textBody(), MailboxConstant.TYPE_TEXT);
+        // A mail without plain text names its HTML in the place of the text
         JoinedText htmlOfText = joinText(texts, email.textBody(), MailboxConstant.TYPE_HTML);
         // The parts the sender wrote as HTML
         JoinedText html = joinText(texts, email.htmlBody(), MailboxConstant.TYPE_HTML);
         // The text to show: both kinds, when a mail mixes them
         String text = (plainText.value().trim() + "\n\n" + mailHtmlFilter.toText(htmlOfText.value())).trim();
+        // The reader is told when anything is missing, whichever part it was in
         boolean isCut = plainText.isCut() || htmlOfText.isCut() || html.isCut();
         if (text.isEmpty() && isCut) {
             text = readBeginning(email);

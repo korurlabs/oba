@@ -22,6 +22,7 @@ import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -31,6 +32,8 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static com.korur.oba.connect.stalwart.constant.StalwartJmapConstant.*;
 
 /**
  * Puts a mail together from what the user wrote.
@@ -116,6 +119,7 @@ public class MailComposeHelper {
         List<StalwartEmailAddress> recipients = selectReplyRecipients(answered, isOwnMail);
         // Other mail programs find the conversation by these ids
         List<String> references = new ArrayList<>(answered.references());
+        // The answered mail comes last, after the ones before it
         references.addAll(answered.messageId());
         return start(sender, draftsFolderId, request.text(), request.attachments())
                 .messageId(buildMessageId(request.sendId(), sender))
@@ -136,16 +140,17 @@ public class MailComposeHelper {
     private StalwartNewEmail.StalwartNewEmailBuilder start(StalwartIdentity sender, String draftsFolderId, String text,
                                                            List<MailboxFileRequest> files) {
         List<Map<String, String>> attachments = new ArrayList<>();
+        // The mail server has the files already, so the mail only names them
         for (MailboxFileRequest file : files) {
-            attachments.add(Map.of("blobId", file.id(), "type", file.contentType(),
-                    "name", MailFileNameHelper.clean(file.name()), "disposition", "attachment"));
+            attachments.add(Map.of(FIELD_BLOB_ID, file.id(), FIELD_TYPE, file.contentType(),
+                    FIELD_NAME, MailFileNameUtil.clean(file.name()), FIELD_DISPOSITION, VALUE_ATTACHMENT));
         }
         return StalwartNewEmail.builder()
                 .mailboxIds(Map.of(draftsFolderId, true))
                 .keywords(Map.of(MailboxConstant.KEYWORD_DRAFT, true, MailboxConstant.KEYWORD_SEEN, true))
                 .from(List.of(new StalwartEmailAddress(sender.name(), sender.email())))
-                .textBody(List.of(Map.of("partId", TEXT_PART, "type", MailboxConstant.TYPE_TEXT)))
-                .bodyValues(Map.of(TEXT_PART, Map.of("value", text)))
+                .textBody(List.of(Map.of(FIELD_PART_ID, TEXT_PART, FIELD_TYPE, MailboxConstant.TYPE_TEXT)))
+                .bodyValues(Map.of(TEXT_PART, Map.of(FIELD_VALUE, text)))
                 .attachments(attachments);
     }
 
