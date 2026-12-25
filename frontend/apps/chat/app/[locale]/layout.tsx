@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Alexandria } from "next/font/google";
+import { Alexandria, JetBrains_Mono } from "next/font/google";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import { APP_TITLE, PAGE_TITLE_TEMPLATE } from "@/lib/page-title";
@@ -13,6 +13,14 @@ const alexandria = Alexandria({
   subsets: ["latin", "latin-ext"],
   weight: ["300", "400", "500", "600", "700", "800"],
   variable: "--font-alexandria",
+  display: "swap",
+});
+
+/** Labels, times, counts and code. */
+const jetBrainsMono = JetBrains_Mono({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500"],
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -43,7 +51,7 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body className={`${alexandria.variable} font-sans antialiased`}>
+      <body className={`${alexandria.variable} ${jetBrainsMono.variable} font-sans antialiased`}>
         <Providers locale={locale} runtimeConfig={runtimeConfig}>
           {children}
         </Providers>
