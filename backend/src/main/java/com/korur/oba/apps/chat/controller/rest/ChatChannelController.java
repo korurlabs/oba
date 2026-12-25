@@ -81,12 +81,12 @@ public class ChatChannelController {
     private final LoggingService loggingService;
 
     /**
-     * Lists the channels the caller may see, in creation order.
+     * Lists the channels the caller may see, in the spaces' shared layout order.
      */
     @GetMapping(CHAT_CHANNELS_PATH)
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List chat channels",
-            description = "The public channels of the apps the caller may open, oldest first; direct messages "
+            description = "The public channels of the apps the caller may open: those without a space first, then by space, ungrouped before the groups in their order, then by position; direct messages "
                     + "and group chats are listed by /chat/direct")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -175,8 +175,7 @@ public class ChatChannelController {
     }
 
     /**
-     * Applies a full update of name, purpose and topic; a request without a
-     * topic clears it.
+     * Applies a full update of name, purpose and topic; a request without a topic clears it.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -203,13 +202,13 @@ public class ChatChannelController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "MEMBER or GUEST role, membership or organization disabled (ORG_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "Channel or space group not found (KAZ_NOT_015, KAZ_NOT_036)"),
-            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose or version, or "
-                    + "blank or too long topic (GEN_VAL_001), visibility DIRECT (KAZ_VAL_065), a voice channel with a "
-                    + "purpose other than GENERAL (KAZ_VAL_112), a change between GENERAL and another purpose, a named "
+            @ApiResponse(responseCode = "422", description = "Blank or too long name, missing purpose, or blank or too "
+                    + "long topic (GEN_VAL_001), visibility DIRECT (KAZ_VAL_065), a voice channel with a purpose "
+                    + "other than GENERAL (KAZ_VAL_112), a change between GENERAL and another purpose, a named "
                     + "space that is not a live space of the organization, or a group of another space (KAZ_VAL_125)"),
             @ApiResponse(responseCode = "409", description = "Another live channel holds the requested purpose (KAZ_STA_016), "
                     + "a concurrent write took the channel's new slug; retrying succeeds (KAZ_STA_017), or the channel "
-                    + "was changed since the version read (KAZ_STA_049)"),
+                    + "was changed since the version read (KAZ_STA_050)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatChannelResponse>> updateChannel(
