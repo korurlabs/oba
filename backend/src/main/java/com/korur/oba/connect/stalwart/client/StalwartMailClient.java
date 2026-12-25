@@ -69,6 +69,7 @@ public class StalwartMailClient {
         // Ask for every folder, with what Oba reads of it
         StalwartMethodCall listFolders = new StalwartMethodCall(METHOD_MAILBOX_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_PROPERTIES, StalwartMailConstant.MAILBOX_PROPERTIES), CALL_FOLDERS);
+        // One request with the user's own token
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
                 List.of(listFolders));
         // The answer as Oba reads it
@@ -97,8 +98,10 @@ public class StalwartMailClient {
                 FIELD_LIMIT, limit), CALL_NEWEST);
         // Read them in the same request, by the ids just found
         StalwartMethodCall readFound = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
-                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY, FIELD_PATH, VALUE_PATH_IDS),
+                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY,
+                        FIELD_PATH, VALUE_PATH_IDS),
                 FIELD_PROPERTIES, StalwartMailConstant.SUMMARY_PROPERTIES), CALL_MAILS);
+        // Both in one request, so nothing can change between the two
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
                 List.of(findNewest, readFound));
         // The server returns the mails in any order, so they are put in the order they were found
@@ -118,10 +121,12 @@ public class StalwartMailClient {
      */
     public Optional<StalwartEmail> findEmail(String accessToken, String accountId, String emailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAIL_READING, emailId, accountId);
+        // Ask for the mail with the names and sizes of its parts, but not for their text
         StalwartMethodCall readMail = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_IDS, List.of(emailId),
                 FIELD_PROPERTIES, StalwartMailConstant.DETAIL_PROPERTIES,
                 FIELD_BODY_PROPERTIES, StalwartMailConstant.PART_PROPERTIES), CALL_MAIL);
+        // One request with the user's own token
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
                 List.of(readMail));
         // A mail that is not there leaves the list empty
@@ -143,12 +148,14 @@ public class StalwartMailClient {
     public Map<String, StalwartEmailText> readTexts(String accessToken, String accountId, String emailId,
                                                     int maxPartBytes) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, TEXTS_READING, emailId, accountId);
+        // Ask for the text of every part, each cut at the size the caller can hold
         StalwartMethodCall readTexts = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_IDS, List.of(emailId),
                 FIELD_PROPERTIES, StalwartMailConstant.TEXT_PROPERTIES,
                 FIELD_FETCH_TEXT_BODY_VALUES, true,
                 FIELD_FETCH_HTML_BODY_VALUES, true,
                 FIELD_MAX_BODY_VALUE_BYTES, maxPartBytes), CALL_TEXTS);
+        // One request with the user's own token
         StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
                 List.of(readTexts));
         // Each part by the id the mail names it with
@@ -159,6 +166,7 @@ public class StalwartMailClient {
 
     private Map<String, StalwartEmailText> selectTexts(JsonNode answer) {
         Map<String, StalwartEmailText> texts = new HashMap<>();
+        // Each part of the text goes under the id the mail names it with
         for (Map.Entry<String, JsonNode> text : answer.path(FIELD_LIST).path(0).path(FIELD_BODY_VALUES).properties()) {
             texts.put(text.getKey(), answerReader.read(text.getValue(), StalwartEmailText.class));
         }
@@ -167,6 +175,7 @@ public class StalwartMailClient {
 
     private List<StalwartMailbox> selectMailboxes(JsonNode answer) {
         List<StalwartMailbox> folders = new ArrayList<>();
+        // Every folder, also one the user made, which has no role
         for (JsonNode folder : answer.path(FIELD_LIST)) {
             folders.add(answerReader.read(folder, StalwartMailbox.class));
         }
@@ -175,21 +184,26 @@ public class StalwartMailClient {
 
     private Map<String, Object> buildFilter(String mailboxId, String search) {
         Map<String, Object> inFolder = Map.of(FIELD_IN_MAILBOX, mailboxId);
+        // Without a search every mail of the folder is listed
         if (search == null || search.isBlank()) {
             return inFolder;
         }
-        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS, List.of(inFolder, Map.of(FIELD_TEXT, search.trim())));
+        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS,
+                List.of(inFolder, Map.of(FIELD_TEXT, search.trim())));
     }
 
     private List<StalwartEmail> selectEmails(JsonNode foundIds, JsonNode answer) {
         Map<String, StalwartEmail> emailsById = new HashMap<>();
+        // Remember each mail by its id, to find it again below
         for (JsonNode email : answer.path(FIELD_LIST)) {
             StalwartEmail read = answerReader.read(email, StalwartEmail.class);
             emailsById.put(read.id(), read);
         }
         List<StalwartEmail> emails = new ArrayList<>();
+        // Go through the mails in the order they were found, newest first
         for (JsonNode foundId : foundIds) {
             StalwartEmail email = emailsById.get(foundId.asString(""));
+            // A mail deleted between the two methods was found but not read, so it is left out of the list
             if (email != null) {
                 emails.add(email);
             }
@@ -199,6 +213,7 @@ public class StalwartMailClient {
 
     private Optional<StalwartEmail> findFirstEmail(JsonNode answer) {
         JsonNode email = answer.path(FIELD_LIST).path(0);
+        // The server leaves out a mail that the mailbox does not have
         if (email.isMissingNode()) {
             return Optional.empty();
         }
