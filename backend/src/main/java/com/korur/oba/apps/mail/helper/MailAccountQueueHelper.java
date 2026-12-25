@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +45,7 @@ public class MailAccountQueueHelper {
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final OutboxEventService outboxEventService;
     private final LoggingService loggingService;
+    private final Clock clock;
 
     /**
      * Queues accounts, in the transaction of the caller, so that a change that fails leaves none behind.
@@ -54,9 +56,9 @@ public class MailAccountQueueHelper {
     public void queue(UUID userId, UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.QUEUEING, userId, organizationId);
         // Only these have mailboxes
-        List<UUID> organizationIds = selectOrganizations(organizationId);
+        List<UUID> organizations = selectOrganizations(organizationId);
         // Whose account in which organization
-        List<MailAccountSyncPayload> accounts = selectAccounts(userId, organizationIds);
+        List<MailAccountSyncPayload> accounts = selectAccounts(userId, organizations);
         // Each by itself, so that one that fails does not hold up the others
         createEvents(accounts);
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.QUEUED, accounts.size(), userId,
@@ -64,18 +66,18 @@ public class MailAccountQueueHelper {
     }
 
     private List<UUID> selectOrganizations(UUID organizationId) {
-        List<UUID> organizationIds = new ArrayList<>();
+        List<UUID> organizations = new ArrayList<>();
         for (UUID managedId : mailAccountProperties.getDomains().keySet()) {
             if (organizationId == null || organizationId.equals(managedId)) {
-                organizationIds.add(managedId);
+                organizations.add(managedId);
             }
         }
-        return organizationIds;
+        return organizations;
     }
 
-    private List<MailAccountSyncPayload> selectAccounts(UUID userId, List<UUID> organizationIds) {
+    private List<MailAccountSyncPayload> selectAccounts(UUID userId, List<UUID> organizations) {
         List<MailAccountSyncPayload> accounts = new ArrayList<>();
-        for (UUID organizationId : organizationIds) {
+        for (UUID organizationId : organizations) {
             // One who is not a member there is passed over when the event is handled
             if (userId != null) {
                 accounts.add(new MailAccountSyncPayload(organizationId, userId));
@@ -83,7 +85,7 @@ public class MailAccountQueueHelper {
             }
             // The whole organization changed
             for (OrganizationMemberSummaryProjection member : organizationMemberQueryService
-                    .listActiveMemberSummaries(organizationId, Instant.now())) {
+                    .listActiveMemberSummaries(organizationId, Instant.now(clock))) {
                 accounts.add(new MailAccountSyncPayload(organizationId, member.getUserId()));
             }
         }
