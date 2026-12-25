@@ -22,10 +22,8 @@ public final class MailboxWriteMessageConstant {
     public static final String SUBJECT_WRONG = "A subject is one line of at most 900 characters";
     public static final String TEXT_REQUIRED = "Write a text first";
     public static final String TEXT_TOO_LONG = "A text has at most 200000 characters";
-    public static final String DRAFT_ID_WRONG = "This is no id of a mail";
     public static final String FILES_REQUIRED = "A list of files is required, which may be empty";
     public static final String FILES_TOO_MANY = "A mail has at most 20 files";
-    public static final String FILE_ID_WRONG = "This is no id of a file";
     public static final String FILE_NAME_WRONG = "A file has a name of at most 200 characters";
     public static final String CONTENT_TYPE_WRONG = "This is no type of a file";
 }
