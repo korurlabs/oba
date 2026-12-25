@@ -1,6 +1,7 @@
 package com.korur.oba.apps.mail.controller;
 
 // 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -17,13 +18,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
-import org.springdoc.core.annotations.ParameterObject;
 
 // 3. Java SDK
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.controller.MailboxControllerConstant;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
@@ -102,13 +104,15 @@ public class MailboxController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "422", description = "The id has not the form of a mail's id (GEN_VAL_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
     public ResponseEntity<CustomResponse<MailboxMessageResponse>> getMail(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "The mail, as a list named it", example = "own.eaaaaab")
-            @PathVariable String mailId,
+            @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
+                    message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
             @Parameter(description = "Whether to show pictures from other servers, which tells the sender it was read")
             @RequestParam(defaultValue = "false") boolean showRemoteImages) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.GET_REQUEST);

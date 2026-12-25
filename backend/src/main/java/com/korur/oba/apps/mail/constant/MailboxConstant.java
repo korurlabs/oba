@@ -22,6 +22,7 @@ public final class MailboxConstant {
     public static final int PAGE_DEFAULT_SIZE = 50;
     // The id of a mail as the web app knows it: its mailbox and the mail server's id.
     public static final String MAIL_ID_PATTERN = "[a-z]{1,10}\\.[A-Za-z0-9_-]{1,255}";
+    public static final String MAIL_ID_REFUSED = "This is no id of a mail";
     public static final int SEARCH_MAX_LENGTH = 200;
 
     // The server cuts each part of a mail's text here, and Oba the whole: enough for any letter, too little to
