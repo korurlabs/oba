@@ -28,6 +28,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.connect.stalwart.util.StalwartLimitUtil;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
@@ -45,9 +46,11 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartJmapClientL
  * Speaks JMAP with the Stalwart mail server: reads the session of a token and calls methods with it.
  *
  * The token is the signed-in user's own, given with every call and kept nowhere, so Stalwart decides what each
- * user may open and Oba cannot open more than that. No call here has a credential of Oba's own.
+ * user may open and Oba cannot open more than that. The one exception is {@link StalwartManagementClient}, which
+ * sends Oba's management key to manage accounts, and never for mail.
  * An answer may hold mail, and an exception of the HTTP client quotes the answer, so a failure is logged with its
- * status or class only. Calls are not retried: a repeated send would be a second mail.
+ * status or class only. A call is sent again only when the server turned it away unread, because too many of the user's
+ * others were running: then it did nothing, so no mail goes out twice. After any other failure it may have done so.
  * The checks of an answer stay in the clients, because only they know the protocol.
  *
  * @docType STANDARD
@@ -100,7 +103,7 @@ public class StalwartJmapClient {
     /**
      * Calls methods in one request, in order.
      *
-     * @param accessToken  the signed-in user's own access token
+     * @param accessToken  the signed-in user's own access token, or Oba's key to manage accounts
      * @param capabilities the capabilities the methods belong to
      * @param calls        the methods
      * @return the answer to each call
@@ -144,8 +147,13 @@ public class StalwartJmapClient {
                 }
             }
         }
-        // The last time a refusal goes to the caller, with when to come back
-        return request.get();
+        try {
+            return request.get();
+        } catch (TooManyRequestsException refusal) {
+            // The last refusal goes to the caller, with when to come back
+            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TURN_GIVEN_UP, path, StalwartConstant.REQUEST_ATTEMPTS);
+            throw refusal;
+        }
     }
 
     private JsonNode send(String path, String accessToken, Map<String, Object> request) {
@@ -189,7 +197,8 @@ public class StalwartJmapClient {
             }
             // Too many requests of the same person at once
             if (status == HttpStatus.BAD_REQUEST.value()
-                    && exception.getResponseBodyAsString().contains(StalwartConstant.LIMIT_ERROR)) {
+                    && StalwartLimitUtil.isLimitReached(exception.getResponseBodyAsString(),
+                    StalwartConstant.LIMIT_REQUESTS)) {
                 throw new TooManyRequestsException(ExceptionDomainStalwartError.API_TOO_MANY_REQUESTS,
                         StalwartConstant.REQUEST_RETRY_AFTER);
             }

@@ -56,7 +56,7 @@ public class MailAccountServiceImpl implements MailAccountService {
 
     @Override
     public void syncAccount(UUID organizationId, UUID userId) {
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNC_REQUESTED, userId,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNC_REQUESTED, userId,
                 organizationId);
         // Only an organization with a mail domain has mailboxes
         Optional<MailAccountDomain> domain = mailAccountProperties.findDomain(organizationId);
@@ -66,7 +66,7 @@ public class MailAccountServiceImpl implements MailAccountService {
         Optional<MailAccountOwner> owner = selectOwner(domain, users);
         // The mail server is asked only about somebody who has a mailbox or could have one
         syncOwner(owner, organizationId, userId);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNC_COMPLETED, userId,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNC_COMPLETED, userId,
                 organizationId);
     }
 

@@ -15,6 +15,9 @@ import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.connect.stalwart.util.StalwartAccountUtil;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -176,14 +179,22 @@ public class StalwartManagementClient {
         StalwartMethodCall read = new StalwartMethodCall(getMethod, Map.of(FIELD_IDS_FOUND_BY,
                 Map.of(FIELD_RESULT_OF, CALL_FOUND, FIELD_NAME, queryMethod, FIELD_PATH, VALUE_PATH_IDS)),
                 CALL_ANSWER);
-        return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT, List.of(find, read))
-                .find(CALL_ANSWER).path(FIELD_LIST);
+        return send(List.of(find, read)).path(FIELD_LIST);
     }
 
     private JsonNode call(String method, Map<String, Object> arguments) {
-        // Always with Oba's own key, never with one of a user
-        return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT,
-                List.of(new StalwartMethodCall(method, arguments, CALL_ANSWER))).find(CALL_ANSWER);
+        return send(List.of(new StalwartMethodCall(method, arguments, CALL_ANSWER)));
+    }
+
+    private JsonNode send(List<StalwartMethodCall> calls) {
+        try {
+            // Always with Oba's own key, never with one of a user
+            return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT, calls).find(CALL_ANSWER);
+        } catch (UnauthorizedException | ForbiddenException | NotFoundException exception) {
+            // These speak to a user about their sign-in; here Oba's own key is wrong or may do too little
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, KEY_REFUSED, exception.getClass().getSimpleName());
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        }
     }
 
     private void ensureConfigured() {
