@@ -89,7 +89,7 @@ export const CHAT_MESSAGE_ROW_ATTRIBUTE = "data-chat-message";
 
 /**
  * The attribute on the parts of a message the reader reads or uses: the
- * header, the bubble, the reply quote, the files, the footer and the toolbar.
+ * header, the text, the reply quote, the files, the footer and the toolbar.
  * The rest of the row is margin, where a double-click replies; on a part a
  * double-click keeps selecting a word.
  */
@@ -685,7 +685,7 @@ function useActionLabel(message: ChatMessageResponse): (id: ChatMessageActionId)
   return useCallback((id: ChatMessageActionId) => t(actionLabelKey(id, message)), [t, message]);
 }
 
-const toolbarButtonClass = "text-muted-foreground hover:text-foreground size-7";
+const toolbarButtonClass = "h-[26px] w-7 rounded-[2px] text-chat-muted hover:bg-chat-active hover:text-chat-foreground [&_svg]:size-[15px] [&_svg]:stroke-[1.7]";
 
 /**
  * The hover toolbar of a message: Add reaction, Reply and Create or Open
@@ -706,7 +706,7 @@ export function ChatMessageToolbar({ row }: { row: ChatMessageRowController }) {
       <div
         role="toolbar"
         aria-label={t("toolbar")}
-        className="bg-background border-border flex items-center gap-0.5 rounded-md border p-0.5 shadow-md"
+        className="flex items-center rounded-[3px] border border-chat-border bg-chat-menu p-0.5 shadow-chat-menu"
       >
         {actions.includes("react") && (
           <Tooltip>

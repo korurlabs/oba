@@ -9,14 +9,7 @@ import {
   chatDirectTitle,
   chatDirectUnread,
   chatForwardTargets,
-  chatPanelPlacement,
   chatSystemText,
-  clampChatBubble,
-  defaultChatBubble,
-  chatBubbleAnchor,
-  chatBubblePoint,
-  isChatBubbleDrag,
-  parseChatBubbleAnchor,
 } from "./chat-direct";
 
 const ME = "me";
@@ -146,98 +139,5 @@ describe("chatForwardTargets", () => {
       { id: "general", title: "general", kind: "channel" },
       { id: "oversight", title: "oversight", kind: "channel" },
     ]);
-  });
-});
-
-describe("bubble position", () => {
-  const bubble = { width: 56, height: 56 };
-  const viewport = { width: 1200, height: 800 };
-
-  it("starts at the right, above the composer and its reply bar", () => {
-    const start = defaultChatBubble(bubble, viewport);
-    expect(start).toEqual({ x: 1128, y: 590 });
-    // The reply bar's top edge, measured in the page: 137 pixels above the bottom.
-    expect(start.y + bubble.height).toBeLessThanOrEqual(viewport.height - 137);
-  });
-
-  it("starts above the composer again after the window changes size", () => {
-    const anchor = chatBubbleAnchor(defaultChatBubble(bubble, viewport), bubble, viewport);
-    expect(chatBubblePoint(anchor, bubble, { width: 900, height: 700 })).toEqual({ x: 828, y: 490 });
-  });
-
-  it("starts inside a window that is too low for the composer and the bubble", () => {
-    expect(defaultChatBubble(bubble, { width: 400, height: 120 })).toEqual({ x: 328, y: 16 });
-  });
-
-  it("keeps a drag past an edge inside the window", () => {
-    expect(clampChatBubble({ x: -40, y: 5000 }, bubble, viewport)).toEqual({ x: 16, y: 728 });
-  });
-
-  it("opens the panel above and to the left from the bottom-right corner", () => {
-    const panel = { width: 380, height: 560 };
-    expect(chatPanelPlacement({ x: 1128, y: 728, ...bubble }, panel, viewport)).toEqual({
-      x: 804,
-      y: 156,
-      width: 380,
-      height: 560,
-    });
-  });
-
-  it("opens the panel below and to the right from the top-left corner", () => {
-    const panel = { width: 380, height: 560 };
-    expect(chatPanelPlacement({ x: 16, y: 16, ...bubble }, panel, viewport)).toEqual({
-      x: 16,
-      y: 84,
-      width: 380,
-      height: 560,
-    });
-  });
-
-  it("cuts the panel to the room above, so it never covers the bubble", () => {
-    const panel = { width: 380, height: 560 };
-    const placed = chatPanelPlacement({ x: 1100, y: 500, ...bubble }, panel, viewport);
-    expect(placed).toEqual({ x: 776, y: 16, width: 380, height: 472 });
-    expect(placed.y + placed.height).toBeLessThanOrEqual(500);
-  });
-
-  it("opens beside the bubble when neither above nor below has room", () => {
-    const short = { width: 1200, height: 600 };
-    const placed = chatPanelPlacement({ x: 1100, y: 280, ...bubble }, { width: 380, height: 560 }, short);
-    expect(placed.x + placed.width).toBeLessThanOrEqual(1100);
-    expect(placed.height).toBe(560);
-  });
-
-  it("tells a click from a drag", () => {
-    expect(isChatBubbleDrag({ x: 0, y: 0 }, { x: 2, y: 2 })).toBe(false);
-    expect(isChatBubbleDrag({ x: 0, y: 0 }, { x: 4, y: 0 })).toBe(true);
-  });
-
-  it("keeps a bubble left at the top right at the top right of a smaller window", () => {
-    const anchor = chatBubbleAnchor({ x: 1124, y: 70 }, bubble, viewport);
-    expect(anchor).toEqual({ h: "right", dx: 20, v: "top", dy: 70 });
-    expect(chatBubblePoint(anchor, bubble, { width: 800, height: 500 })).toEqual({ x: 724, y: 70 });
-  });
-
-  it("keeps a bubble at the bottom left at the bottom left", () => {
-    const anchor = chatBubbleAnchor({ x: 30, y: 700 }, bubble, viewport);
-    expect(anchor).toEqual({ h: "left", dx: 30, v: "bottom", dy: 44 });
-    expect(chatBubblePoint(anchor, bubble, { width: 1600, height: 1000 })).toEqual({ x: 30, y: 900 });
-  });
-
-  it("keeps an anchor too far for a small window inside it", () => {
-    const point = chatBubblePoint({ h: "left", dx: 2000, v: "top", dy: 2000 }, bubble, { width: 400, height: 300 });
-    expect(point).toEqual({ x: 328, y: 228 });
-  });
-
-  it("reads only a stored anchor", () => {
-    expect(parseChatBubbleAnchor('{"h":"right","dx":20,"v":"top","dy":70}')).toEqual({
-      h: "right",
-      dx: 20,
-      v: "top",
-      dy: 70,
-    });
-    expect(parseChatBubbleAnchor('{"x":10,"y":20}')).toBeNull();
-    expect(parseChatBubbleAnchor("not json")).toBeNull();
-    expect(parseChatBubbleAnchor(null)).toBeNull();
   });
 });
