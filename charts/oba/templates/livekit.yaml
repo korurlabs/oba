@@ -1,0 +1,176 @@
+{{- if include "oba.livekit.enabled" . }}
+{{- $ctx := dict "root" $ "name" "livekit" }}
+{{- $name := include "oba.componentName" $ctx }}
+{{- $secret := include "oba.livekit.secretName" . }}
+{{- with .Values.livekit }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+spec:
+  # One replica: without Redis a second server would hold its own rooms, and
+  # two people in one channel could land on different servers. Recreate for the
+  # same reason: a rolling update would run two servers side by side.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oba.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "oba.selectorLabels" $ctx | nindent 8 }}
+        app.kubernetes.io/name: {{ include "oba.name" $ }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        app.kubernetes.io/component: livekit
+        {{- with .podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      # The media server never calls the Kubernetes API.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # On SIGTERM LiveKit takes no new rooms and exits once the open ones are
+      # empty, so a rollout waits up to ten minutes for running calls.
+      terminationGracePeriodSeconds: 600
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: livekit
+          image: {{ printf "%s:%s" .image.repository .image.tag }}
+          imagePullPolicy: {{ .image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 7880
+            - name: rtc-tcp
+              containerPort: {{ .media.tcpPort }}
+            - name: rtc-udp
+              containerPort: {{ .media.udpPort }}
+              protocol: UDP
+          env:
+            - name: LIVEKIT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: LIVEKIT_API_KEY
+            - name: LIVEKIT_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: LIVEKIT_API_SECRET
+            # LiveKit reads its keys only as YAML "<key>: <secret>". The kubelet
+            # expands the two variables above when the container starts, so the
+            # pod spec holds no secret.
+            - name: LIVEKIT_KEYS
+              value: '"$(LIVEKIT_API_KEY)": "$(LIVEKIT_API_SECRET)"'
+            # Inline, so that a change to the config rolls the pod. udp_port is
+            # one port for every call (no range), which a single Service can
+            # carry; tcp_port is the fallback for networks that block UDP.
+            - name: LIVEKIT_CONFIG
+              value: |
+                port: 7880
+                log_level: info
+                rtc:
+                  tcp_port: {{ .media.tcpPort }}
+                  udp_port: {{ .media.udpPort }}
+                  use_external_ip: {{ .media.useExternalIp }}
+                  {{- with .media.nodeIp }}
+                  node_ip: {{ . | quote }}
+                  {{- end }}
+                turn:
+                  enabled: false
+                webhook:
+                  api_key: "$(LIVEKIT_API_KEY)"
+                  urls:
+                    - {{ include "oba.apiInternalUrl" $ }}/kazan/integrations/livekit/webhook
+          {{- with .securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- with .resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- pick . "nodeSelector" "tolerations" "affinity" | toYaml | nindent 6 }}
+---
+# Signalling and the room API: /rtc from browsers, the rest from the API only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-service
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "oba.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: 7880
+      targetPort: http
+---
+# Media straight from browsers, past any Ingress, which carries no UDP. LiveKit
+# tells browsers the ports it listens on, so the outside ports must equal them.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-media
+  labels:
+    {{- include "oba.labels" $ctx | nindent 4 }}
+  {{- with .media.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .media.service.type }}
+  {{- if ne .media.service.type "ClusterIP" }}
+  # Local keeps the caller's address, which LiveKit needs to pair ICE candidates.
+  externalTrafficPolicy: {{ .media.service.externalTrafficPolicy }}
+  {{- end }}
+  selector:
+    {{- include "oba.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: rtc-udp
+      protocol: UDP
+      port: {{ .media.udpPort }}
+      targetPort: rtc-udp
+      {{- if eq .media.service.type "NodePort" }}
+      nodePort: {{ .media.udpPort }}
+      {{- end }}
+    - name: rtc-tcp
+      protocol: TCP
+      port: {{ .media.tcpPort }}
+      targetPort: rtc-tcp
+      {{- if eq .media.service.type "NodePort" }}
+      nodePort: {{ .media.tcpPort }}
+      {{- end }}
+{{- end }}
+{{- end }}

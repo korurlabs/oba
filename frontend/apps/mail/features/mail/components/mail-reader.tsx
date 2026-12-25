@@ -42,8 +42,8 @@ export type MailReaderProps = {
 };
 
 /**
- * The files that go along with a mail that is continued or forwarded. The
- * server takes them from the user's own mailbox only.
+ * The files that go along with a mail that is continued or forwarded. Those of
+ * a shared mailbox stay behind, because the server refuses them.
  */
 function filesOf({ mailbox, attachments }: Mail): MailFile[] {
   if (mailbox) return [];
