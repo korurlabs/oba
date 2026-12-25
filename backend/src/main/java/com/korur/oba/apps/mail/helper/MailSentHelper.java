@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +55,7 @@ public class MailSentHelper {
     private final MailboxValidator mailboxValidator;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final LoggingService loggingService;
+    private final Clock clock;
 
     /**
      * Finds the mail an earlier request with the same id sent. A copy in Sent that was called back leaves it.
@@ -72,12 +74,12 @@ public class MailSentHelper {
         String messageId = email.messageId().getFirst();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.EARLIER_FINDING, messageId);
         // It is still in Drafts, or in Sent
-        List<String> folderIds = new ArrayList<>(email.mailboxIds().keySet());
+        List<String> foldersToLookIn = new ArrayList<>(email.mailboxIds().keySet());
         // One that was sent has moved there
-        folderIds.add(sentId);
+        foldersToLookIn.add(sentId);
         // The mail server finds it by the id it carries
         StalwartRecentEmails recent = stalwartSubmissionClient.findRecentEmails(mailboxes.accessToken(),
-                mailboxes.ownAccountId(), folderIds, messageId);
+                mailboxes.ownAccountId(), foldersToLookIn, messageId);
         // Being there does not mean that it was sent
         EarlierSending earlier = selectSent(mailboxes, folders, recent, messageId, sentId);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.EARLIER_FOUND, messageId,
@@ -124,7 +126,8 @@ public class MailSentHelper {
      * @param email     the mail
      * @param sent      its sending
      * @param refused   the addresses that were turned down
-     * @return whether nobody gets it; false when all do, or when it was too late to stop it
+     * @return whether nobody gets it; false when all do, or when the others get it because it was too late to stop it
+     *         or the server refused to
      * @throws BadGatewayException UPS_SENDING_UNCLEAR when nobody knows whether it was stopped
      */
     public boolean stop(OpenMailboxes mailboxes, StalwartNewEmail email, StalwartSentEmail sent,
@@ -141,9 +144,9 @@ public class MailSentHelper {
     private EarlierSending selectSent(OpenMailboxes mailboxes, MailFolders folders, StalwartRecentEmails recent,
                                       String messageId, String sentId) {
         Optional<StalwartSentEmail> sent = Optional.empty();
-        List<String> unsentIds = new ArrayList<>();
+        List<String> unsentCopies = new ArrayList<>();
         boolean isBeingSent = false;
-        Instant settledBefore = Instant.now().minus(MailboxConstant.SENDING_SETTLE_PERIOD);
+        Instant settledBefore = Instant.now(clock).minus(MailboxConstant.SENDING_SETTLE_PERIOD);
         // Almost always none; a request that was refused halfway can have left a copy beside the mail that was sent
         for (StalwartEmail email : recent.emails()) {
             Optional<StalwartSubmission> submission = stalwartSubmissionClient.findSubmission(
@@ -161,7 +164,7 @@ public class MailSentHelper {
                         email.id()), folders);
             } else if (submission.isEmpty()) {
                 // One in Drafts that was called back is the draft the user goes on with; this one never left
-                unsentIds.add(email.id());
+                unsentCopies.add(email.id());
                 // The request that wrote it only just now may still be about to send it
                 isBeingSent = isBeingSent || (email.receivedAt() != null
                         && email.receivedAt().isAfter(settledBefore));
@@ -169,7 +172,7 @@ public class MailSentHelper {
         }
         // One that was sent answers the question, whatever another request is doing
         mailboxValidator.ensureSettled(sent.isPresent() || !isBeingSent, messageId);
-        return new EarlierSending(sent, unsentIds, recent.state());
+        return new EarlierSending(sent, unsentCopies, recent.state());
     }
 
     private int discardEach(OpenMailboxes mailboxes, MailFolders folders, List<String> emailIds) {
@@ -226,13 +229,13 @@ public class MailSentHelper {
                     sent.submissionId());
         } catch (StalwartOutcomeUnknownException exception) {
             // Sent or called back: the user must not be told either
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_UNCLEAR,
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_UNCLEAR, exception,
                     email.messageId());
             throw new BadGatewayException(ExceptionDomainMailError.UPS_SENDING_UNCLEAR);
         } catch (ApplicationException exception) {
-            // rule-10-no-op -- reason: the answer names the addresses that did not get it.
-            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SENDING_NOT_CANCELED,
-                    sent.submissionId());
+            // rule-10-no-op -- reason: the others get the mail, and the answer names the addresses that do not.
+            loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.CANCEL_FAILED,
+                    sent.submissionId(), exception.getClass().getSimpleName());
             return false;
         }
     }
