@@ -42,6 +42,7 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -200,10 +201,14 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         }
         try {
             Optional<FoundMail> draft = mailLocator.findDraft(mailboxes, draftId);
-            // A request that is sent again finds it gone
+            // A mail that was written in one go has none
             if (draft.isPresent()) {
                 mailChangeHelper.move(mailboxes, draft.get(), MailboxConstant.ROLE_TRASH);
             }
+        } catch (NotFoundException exception) {
+            // rule-10-no-op -- reason: a request that is sent again finds it gone, because the first one moved it.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.FOLLOW_UP_NOT_NEEDED,
+                    draftId);
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: the mail is sent, and an error here would make the user send it a second time.
             // The user sees the draft that stays.
@@ -226,6 +231,11 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
                         Map.of(MailboxConstant.KEYWORD_ANSWERED, false));
             }
             return List.of(restore);
+        } catch (NotFoundException exception) {
+            // rule-10-no-op -- reason: somebody deleted the mail meanwhile, so nothing is left to mark or to undo.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.FOLLOW_UP_NOT_NEEDED,
+                    mail.location().toMailId());
+            return List.of();
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: the reply is sent, and an error here would make the user send it a second time.
             // The user sees that the mail still counts as unanswered.
