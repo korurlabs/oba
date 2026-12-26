@@ -12,6 +12,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.enums.AgentRole;
 import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 public interface UserService {
 
@@ -35,6 +36,18 @@ public interface UserService {
      * that still references the organization it deletes.
      */
     void applyOrganizationDeletion(UUID userId, UUID organizationId);
+
+    /**
+     * Gives a person whose membership came back what its loss took away, so they can open the apps again without
+     * onboarding a second time: the status goes from {@link UserStatus#PENDING_ONBOARDING} back to
+     * {@link UserStatus#ACTIVE}, and the organization becomes their default when they have none.
+     * A person who never finished onboarding still has to do it, and an account with any other status keeps it.
+     *
+     * @param userId           the person
+     * @param organizationId   the organization they are a member of again
+     * @param membershipStatus the status of that membership; only an active one gives a default organization
+     */
+    void applyMembershipReturn(UUID userId, UUID organizationId, OrganizationMemberStatus membershipStatus);
 
     /**
      * Creates the ACTIVE user of an agent: kind AGENT, no Keycloak account, the agent's organization as

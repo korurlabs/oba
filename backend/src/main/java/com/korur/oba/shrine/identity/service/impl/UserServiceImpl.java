@@ -3,6 +3,7 @@ package com.korur.oba.shrine.identity.service.impl;
 // 1. Framework-level
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
@@ -39,7 +40,8 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
 /**
  * Implements write operations on user accounts that the platform runs on a user's behalf:
- * onboarding activation, the default organization, and the effects of an organization deletion.
+ * onboarding activation, the default organization, and the effects of an organization deletion or of a
+ * membership that came back.
  */
 @Service
 @RequiredArgsConstructor
@@ -136,6 +138,22 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
+    public void applyMembershipReturn(UUID userId, UUID organizationId, OrganizationMemberStatus membershipStatus) {
+        // The person whose membership came back.
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException(ExceptionDomainIdentityError.NOT_USER_FOUND));
+        // Somebody who never finished onboarding still has to do it.
+        boolean hasOnboarded = hasFinishedOnboarding(user);
+        // The loss of the last membership had sent them back to onboarding.
+        reactivate(userId, hasOnboarded);
+        // It had taken their default organization away too.
+        giveDefaultOrganization(userId, organizationId, hasOnboarded, membershipStatus);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, UserServiceLogConstant.USER_MEMBERSHIP_RETURN_APPLIED,
+                userId, organizationId, hasOnboarded);
+    }
+
+    @Override
+    @Transactional
     public User createAgentUser(String email, String name, UserAgentDetail agentDetail) {
         Organization organization = organizationQueryService.getOrganizationEntityById(agentDetail.getOrganizationId());
         User agent = User.builder()
@@ -168,5 +186,32 @@ public class UserServiceImpl implements UserService {
     public void deleteAgentUser(User agent) {
         userRepository.delete(agent);
         userRepository.flush();
+    }
+
+    /**
+     * Tells whether a person ever finished onboarding, by their names. The first sign-in creates an account without
+     * names, onboarding requires both, and a person can change their profile only once they are active. The names
+     * stay when the status goes back, so nobody has both without having finished onboarding.
+     */
+    private boolean hasFinishedOnboarding(User user) {
+        UserProfile profile = user.getProfile();
+        // A person without any profile value is loaded without a profile.
+        return profile != null && StringUtils.hasText(profile.getFirstName())
+                && StringUtils.hasText(profile.getLastName());
+    }
+
+    private void reactivate(UUID userId, boolean hasOnboarded) {
+        // Only a pending account changes, so one that was disabled stays disabled.
+        if (hasOnboarded) {
+            userRepository.changeUserStatus(userId, UserStatus.PENDING_ONBOARDING, UserStatus.ACTIVE);
+        }
+    }
+
+    private void giveDefaultOrganization(UUID userId, UUID organizationId, boolean hasOnboarded,
+                                         OrganizationMemberStatus membershipStatus) {
+        // Only an active membership may become the default; a disabled one would block every request.
+        if (hasOnboarded && membershipStatus == OrganizationMemberStatus.ACTIVE) {
+            userRepository.setDefaultOrganizationIfMissing(userId, organizationId);
+        }
     }
 }
