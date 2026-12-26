@@ -66,8 +66,6 @@ public final class MailboxServiceLogConstant {
     public static final String UNDO_READ = "Read an undo token: mails={}";
     public static final String MAIL_READING = "Reading mail {}";
     public static final String MAIL_READ = "Read mail {}: attachments={}";
-    public static final String FILE_DESCRIBING = "Describing a file of mail {}";
-    public static final String FILE_DESCRIBED = "Described a file of mail {}: size={}";
     public static final String FILE_OPENING = "Opening a file of mail {}";
     public static final String FILE_OPENED = "Opened a file of mail {}: size={}";
     public static final String INVITATION_READING = "Looking for an invitation in mail {}";

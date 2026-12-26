@@ -72,6 +72,19 @@ public interface DocumentService {
     DocumentDetailResponse create(UUID organizationId, User user, DocumentCreateRequest request);
 
     /**
+     * Checks whether the caller may upload a file to a folder, for a caller that has to fetch the file first.
+     *
+     * @param organizationId the organization from the checked request header
+     * @param user           the caller
+     * @param folderId       the folder, or null for the root of the library
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException APP_SEC_001 or ORG_SEC_003 without
+     *         Drive access
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException DOC_NOT_003 for a folder of another
+     *         organization
+     */
+    void verifyUploadAccess(UUID organizationId, User user, UUID folderId);
+
+    /**
      * Purpose:
      * Stores an uploaded file as a FILE document of the organization, at the root of the library or
      * in the given folder.

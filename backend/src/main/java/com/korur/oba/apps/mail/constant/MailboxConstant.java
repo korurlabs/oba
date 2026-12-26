@@ -62,6 +62,9 @@ public final class MailboxConstant {
     public static final int FILE_EXTENSION_MAX_LENGTH = 16;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
+    // The copy of a file on its way to Drive.
+    public static final String TEMPORARY_FILE_PREFIX = "oba-mail-";
+    public static final int COPY_PIECE_BYTES = 64 * 1024;
     // The part of an upload that holds the file.
     public static final String PART_FILE = "file";
     // What a refused upload names its limit by.
