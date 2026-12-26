@@ -1,4 +1,9 @@
 {
+  "appMenu": {
+    "collapse": "Collapse",
+    "collapseMenu": "Collapse menu",
+    "expandMenu": "Expand menu"
+  },
   "logout": "Logout",
   "columns": "Columns",
   "save": "Save",
@@ -8,6 +13,7 @@
   "organizationSwitchFailed": "Could not switch organization. Please try again.",
   "yourOrganizations": "Your organizations",
   "createOrganization": "Create organization",
+  "accountMenu": "Account menu: {name}, {organization}",
   "noResults": "No results found.",
   "attachments": {
     "upload": {

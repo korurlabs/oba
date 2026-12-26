@@ -17,7 +17,7 @@ export function storedTheme(value: unknown): UserThemePreferenceValue | null {
  * Applies the theme stored in the signed-in user's preferences, so a theme
  * chosen in another Oba app, or on another device, holds in Kaya from its
  * first load. The user comes from the shared `GET /users/me`, which the
- * organization selector and the account menu read too.
+ * account menu reads too.
  *
  * The other apps get this from the shared account session sync, which also
  * keeps the session's pending invitations in step. Kaya's own sign-in keeps no

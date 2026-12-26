@@ -2,33 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  AlertCircle,
-  GitPullRequest,
-  Keyboard,
-  Loader2,
-  Lock,
-  LogOut,
-  Pencil,
-  Plus,
-  Settings2,
-  Trash2,
-  Users,
-  X,
-} from "lucide-react";
+import { AlertCircle, GitPullRequest, Keyboard, Loader2, Lock, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Link, usePathname, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@oba/ui/sky/dropdown-menu";
 import { EmptyState } from "@oba/ui/sky/page-states";
 import { PullRequestChannelFilterPanel } from "@/features/pull-requests/components/pull-request-channel-filter-panel";
 import { PULL_REQUEST_SHARE_CREATE_PATH } from "@/features/pull-requests/components/pull-request-share-paths";
@@ -41,8 +21,7 @@ import { MissingUpdatesButton } from "@/features/updates/components/missing-upda
 import { UpdateFilterPanel } from "@/features/updates/components/update-filter-panel";
 import { useUpdateFilterParams } from "@/features/updates/hooks/use-update-filter-params";
 import { resolveUpdateDay, updateDayOf, updateToday } from "@/features/updates/lib/update-day";
-import { firstReadableChatChannel, useChatChannelOrder } from "../hooks/use-chat-channel-order";
-import { ChatReadableChannelProvider } from "../hooks/use-chat-channels";
+import { ChatReadableChannelProvider, useChatChannels } from "../hooks/use-chat-channels";
 import { useChatMessage, useChatOrganizationId } from "../hooks/use-chat-messages";
 import { CHAT_KEYS, type ChatChannelFilter } from "../hooks/query-keys";
 import { useChatParams } from "../hooks/use-chat-params";
@@ -50,15 +29,7 @@ import { useChatRealtime } from "../hooks/use-chat-realtime";
 import { useChatShortcuts } from "../hooks/use-chat-shortcuts";
 import { useChatUnreadMarker } from "../hooks/use-mark-read";
 import { useTypingUsers } from "../hooks/use-typing-users";
-import {
-  CHAT_CHANNEL_CONTENT_PARAMS,
-  chatChannelPath,
-  chatRouteChannel,
-  chatRouteHref,
-  CHATS_PATH,
-  DAILY_UPDATES_PATH,
-  LEGACY_CHANNEL_ID_PARAM,
-} from "../lib/chat-route";
+import { chatRouteChannel, DAILY_UPDATES_PATH, HOME_PATH } from "../lib/chat-route";
 import {
   ChatChannelPurpose,
   ChatChannelType,
@@ -66,13 +37,6 @@ import {
   type ChatChannelResponse,
   type ChatMessageResponse,
 } from "../schemas";
-import {
-  ChatChannelDeleteDialog,
-  ChatChannelDialog,
-  ChatChannelLeaveDialog,
-  useCanManageChatChannels,
-} from "./chat-channel-dialog";
-import { ChatChannelMembersDialog } from "./chat-channel-members-dialog";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
 import { ChatConnectionBanner } from "./chat-connection-banner";
 import { ChatMembersPopover } from "./chat-members-popover";
@@ -88,6 +52,7 @@ import { ChatThreadColumn, ChatThreadPanel } from "./chat-thread-panel";
 import { ChatThreadSummary } from "./chat-thread-summary";
 
 const NO_TYPING: readonly string[] = [];
+const NO_CHANNELS: ChatChannelResponse[] = [];
 
 /** Route of the screen that writes a daily update. */
 export const UPDATE_CREATE_PATH = `${DAILY_UPDATES_PATH}/new`;
@@ -190,91 +155,52 @@ function ChatHeader({
 }
 
 /**
- * Which channel the view shows: the one its path names (`/chats/<slug>`,
- * `/daily-updates`, `/pull-requests`). The URL is replaced, query kept, when
- * it is not that channel's own path: on `/chats` with an old `channelId`
- * link, after an admin renamed the open channel (its slug follows the name)
- * or gave it another purpose. When the path names no channel, names one the
- * reader does not see, or one they cannot read (an admin not on a private
- * channel), the URL is replaced with the first readable GENERAL channel in
- * the reader's order, or without one the first readable channel of any
- * purpose, and what pointed into the other channel (thread, jump target) is
- * dropped; with no readable channel at all it becomes `/chats`. A channel
- * that answers 404 `KAZ_NOT_015` was lost (the reader was removed, or it
- * became private or was deleted): it is skipped, the list is refetched, and
- * a notice names it.
+ * Which channel the view shows: the one its path names (`/daily-updates`,
+ * `/pull-requests`). When the organization holds no channel of that purpose,
+ * or the reader cannot read it (an admin not on a private channel), the
+ * reader goes to Kazan's home page, as on the server. A channel that was open
+ * is lost when the reader is removed, or it becomes private or is deleted.
+ * Its messages then answer 404 `KAZ_NOT_015` or the refetched list no longer
+ * holds it, whichever comes first; either way one message that stays over the
+ * home page names it.
  */
-function useOpenChannel(orgId: string) {
+export function useOpenChannel(orgId: string) {
+  const t = useTranslations("chat.channels");
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const channelsQuery = useChatChannelOrder();
-  const { channels, isSuccess, orderKnown } = channelsQuery;
-  // The first channel is picked in the reader's saved order, so both must be in.
-  const ready = isSuccess && orderKnown;
+  const channelsQuery = useChatChannels();
+  const { data: channels } = channelsQuery;
   const [lostIds, setLostIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [lostName, setLostName] = useState<string | null>(null);
-  // Channels the reader deletes or leaves here: their 404 is expected and names no loss.
-  const removingIdsRef = useRef(new Set<string>());
 
-  const legacyChannelId = pathname === CHATS_PATH ? searchParams.get(LEGACY_CHANNEL_ID_PARAM) : null;
-  const routeChannel =
-    chatRouteChannel(pathname, channels) ??
-    (legacyChannelId ? channels.find((channel) => channel.id === legacyChannelId) : undefined);
-  // The channel the path named last: a rename changes its slug, and the view stays on it.
-  const [followedId, setFollowedId] = useState(routeChannel?.id);
-  if (routeChannel && routeChannel.id !== followedId) setFollowedId(routeChannel.id);
-  const current = routeChannel ?? channels.find((channel) => channel.id === followedId);
-  // A voice channel holds no messages, so its path is replaced like an unreadable one.
+  const current = chatRouteChannel(pathname, channels ?? NO_CHANNELS);
   const readable =
     !!current && current.member && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
-  const fallback =
-    ready && !readable
-      ? (firstReadableChatChannel(channels, lostIds, ChatChannelPurpose.GENERAL) ??
-        firstReadableChatChannel(channels, lostIds))
-      : undefined;
-
-  let target: string | undefined;
-  if (readable) {
-    target = chatRouteHref(chatChannelPath(current), searchParams, [LEGACY_CHANNEL_ID_PARAM]);
-  } else if (ready) {
-    target = chatRouteHref(fallback ? chatChannelPath(fallback) : CHATS_PATH, searchParams, [
-      LEGACY_CHANNEL_ID_PARAM,
-      ...CHAT_CHANNEL_CONTENT_PARAMS,
-    ]);
-  }
-  const currentHref = chatRouteHref(pathname, searchParams);
+  const channel = readable ? current : undefined;
+  // A list from before a failed refetch still counts: a lost channel is left all the same.
+  const leave = !!channels && !readable;
+  const openedRef = useRef<ChatChannelResponse | undefined>(undefined);
 
   useEffect(() => {
-    if (target === undefined || target === currentHref) return;
-    router.replace(target);
-  }, [target, currentHref, router]);
+    if (channel) openedRef.current = channel;
+    if (!leave) return;
+    if (openedRef.current) toast.info(t("lost.notice", { name: openedRef.current.name }));
+    openedRef.current = undefined;
+    router.replace(HOME_PATH);
+  }, [channel, leave, router, t]);
 
   const onChannelLost = useCallback(
     (channelId: string) => {
       setLostIds((ids) => new Set(ids).add(channelId));
-      if (!removingIdsRef.current.has(channelId)) {
-        setLostName(channels.find((channel) => channel.id === channelId)?.name ?? null);
-      }
       void queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) });
     },
-    [channels, orgId, queryClient],
+    [orgId, queryClient],
   );
-  const dismissLost = useCallback(() => setLostName(null), []);
-  const onRemoving = useCallback((channelId: string) => removingIdsRef.current.add(channelId), []);
-  const onRemoveFailed = useCallback((channelId: string) => removingIdsRef.current.delete(channelId), []);
 
   return {
     channelsQuery,
-    channel: readable ? current : undefined,
-    /** The channels loaded and none of them can be read. */
-    noChannel: ready && !readable && !fallback,
-    lostName,
+    channel,
     onChannelLost,
-    onRemoving,
-    onRemoveFailed,
-    dismissLost,
   };
 }
 
@@ -285,8 +211,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
   const tList = useTranslations("chat.list");
   const tSearch = useTranslations("chat.search");
   const [{ thread, jump, q, threadMessage }, setParams] = useChatParams();
-  const { channelsQuery, channel, noChannel, lostName, onChannelLost, onRemoving, onRemoveFailed, dismissLost } =
-    useOpenChannel(orgId);
+  const { channelsQuery, channel, onChannelLost } = useOpenChannel(orgId);
   const channelId = channel?.id;
   const updatesChannel = channel?.purpose === ChatChannelPurpose.DAILY_UPDATES;
   const pullRequestsChannel = channel?.purpose === ChatChannelPurpose.PULL_REQUESTS;
@@ -517,28 +442,11 @@ function ChatChannel({ orgId }: { orgId: string }) {
                   )}
                 </>
               )}
-              <ChannelMenu
-                channel={channel}
-                onRemoving={onRemoving}
-                onRemoveFailed={onRemoveFailed}
-                onShortcuts={openShortcuts}
-              />
+              <ShortcutsButton onShortcuts={openShortcuts} />
             </>
           }
         />
         <ChatConnectionBanner />
-        {lostName && (
-          <div
-            role="status"
-            className="border-border bg-muted/50 flex items-center gap-2 border-b px-4 py-2 text-sm lg:px-6"
-          >
-            <Lock className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
-            <span className="text-foreground min-w-0 flex-1">{tChannels("lost.notice", { name: lostName })}</span>
-            <Button variant="ghost" size="icon-sm" aria-label={tChannels("lost.dismiss")} onClick={dismissLost}>
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
         {channelsQuery.isError ? (
           <div role="alert" className="flex flex-1 flex-col items-center justify-center p-6 text-center">
             <AlertCircle className="text-destructive h-8 w-8" />
@@ -555,10 +463,6 @@ function ChatChannel({ orgId }: { orgId: string }) {
               {tChannels("retry")}
             </Button>
           </div>
-        ) : noChannel ? (
-          <div className="p-4">
-            <EmptyState title={tChannels("none.title")} description={tChannels("none.description")} />
-          </div>
         ) : (
           <div className="flex min-h-0 flex-1">
             <div className="flex min-w-0 flex-1 flex-col">
@@ -571,7 +475,7 @@ function ChatChannel({ orgId }: { orgId: string }) {
                 {/*
                   Keyed by channel: another channel opens at its own read position and scroll state.
                   Shown only for a channel the reader can read, so a link to any other channel fetches
-                  nothing before the URL is replaced with a readable one.
+                  nothing before the reader is taken to the home page.
                 */}
                 {channel ? (
                   <ChatReadReceiptsProvider channelId={channel.id} threadId={null}>
@@ -816,106 +720,19 @@ function ChannelMessageList({ channelId, listRef, filter, ...props }: ChannelMes
   );
 }
 
-/**
- * The channel header's settings: create, change and delete a channel and
- * manage a private channel's members for OWNER and ADMIN; leaving a private
- * channel for any of its members. Hidden when the reader can do none of these.
- */
-function ChannelMenu({
-  channel,
-  onRemoving,
-  onRemoveFailed,
-  onShortcuts,
-}: {
-  channel: ChatChannelResponse | undefined;
-  /** Called as the reader deletes or leaves the channel, whose next read is then expected to be 404. */
-  onRemoving: (channelId: string) => void;
-  /** Called when that delete or leave fails, so the channel's 404 is unexpected again. */
-  onRemoveFailed: (channelId: string) => void;
-  /** Opens the keyboard shortcuts (also Mod+/), which every reader can see, so the menu is always there. */
-  onShortcuts: () => void;
-}) {
-  const t = useTranslations("chat.channels");
-  const tShortcuts = useTranslations("chat.shortcuts");
-  const router = useRouter();
-  const canManage = useCanManageChatChannels();
-  const [dialog, setDialog] = useState<"create" | "change" | null>(null);
-  const [membersOpen, setMembersOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [leaveOpen, setLeaveOpen] = useState(false);
-
-  const isPrivate = channel?.visibility === ChatChannelVisibility.PRIVATE;
-  const canLeave = isPrivate && !!channel?.member;
-
+/** Opens the keyboard shortcuts (also Mod+/), which every reader can see. */
+function ShortcutsButton({ onShortcuts }: { onShortcuts: () => void }) {
+  const t = useTranslations("chat.shortcuts");
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-sm" className="border-border" aria-label={t("menu")} title={t("menu")}>
-            <Settings2 className="h-3.5 w-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          {canManage && (
-            <DropdownMenuItem onClick={() => setDialog("create")}>
-              <Plus className="h-3.5 w-3.5" />
-              {t("new")}
-            </DropdownMenuItem>
-          )}
-          {canManage && channel && (
-            <DropdownMenuItem onClick={() => setDialog("change")}>
-              <Pencil className="h-3.5 w-3.5" />
-              {t("change")}
-            </DropdownMenuItem>
-          )}
-          {canManage && isPrivate && (
-            <DropdownMenuItem onClick={() => setMembersOpen(true)}>
-              <Users className="h-3.5 w-3.5" />
-              {t("manageMembers")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={onShortcuts}>
-            <Keyboard className="h-3.5 w-3.5" />
-            {tShortcuts("button")}
-          </DropdownMenuItem>
-          {channel && (canLeave || canManage) && <DropdownMenuSeparator />}
-          {canLeave && (
-            <DropdownMenuItem onClick={() => setLeaveOpen(true)}>
-              <LogOut className="h-3.5 w-3.5" />
-              {t("leaveChannel")}
-            </DropdownMenuItem>
-          )}
-          {canManage && channel && (
-            <DropdownMenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
-              <Trash2 className="h-3.5 w-3.5" />
-              {t("deleteChannel")}
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {canManage && (
-        <>
-          <ChatChannelDialog
-            open={dialog !== null}
-            onOpenChange={(open) => !open && setDialog(null)}
-            channel={dialog === "change" ? channel : undefined}
-            onCreated={(created) => router.push(chatChannelPath(created))}
-          />
-          <ChatChannelMembersDialog channel={membersOpen ? (channel ?? null) : null} onClose={() => setMembersOpen(false)} />
-          <ChatChannelDeleteDialog
-            channel={deleteOpen ? (channel ?? null) : null}
-            onClose={() => setDeleteOpen(false)}
-            onRemoving={onRemoving}
-            onRemoveFailed={onRemoveFailed}
-          />
-        </>
-      )}
-      <ChatChannelLeaveDialog
-        channel={leaveOpen ? (channel ?? null) : null}
-        onClose={() => setLeaveOpen(false)}
-        onRemoving={onRemoving}
-        onRemoveFailed={onRemoveFailed}
-      />
-    </>
+    <Button
+      variant="outline"
+      size="icon-sm"
+      className="border-border"
+      aria-label={t("button")}
+      title={t("button")}
+      onClick={onShortcuts}
+    >
+      <Keyboard className="h-3.5 w-3.5" />
+    </Button>
   );
 }
