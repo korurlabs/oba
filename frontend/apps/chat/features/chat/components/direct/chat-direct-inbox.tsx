@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Loader2, MessageCircle, Pin, PinOff, Search, SquarePen } from "lucide-react";
+import { AlertCircle, Loader2, MessageCircle, Search, SquarePen } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@oba/ui/sky/button";
@@ -18,7 +18,7 @@ import {
 import { useChatMeId, useChatMembers } from "../../hooks/use-chat-messages";
 import { useChatTextLabels } from "../../hooks/use-chat-text-labels";
 import { chatSystemText, chatUserName } from "../../lib/chat-direct";
-import { chatDirectPanel, useChatDirectPanel } from "../../lib/chat-direct-panel";
+import { chatDirectPanel } from "../../lib/chat-direct-panel";
 import { chatMessagePlainText } from "../../lib/chat-message-text";
 import {
   CHAT_SEARCH_MIN,
@@ -49,7 +49,6 @@ export function ChatDirectInbox({ onClose }: { onClose: () => void }) {
   const { data: conversations, isPending, isError, error, refetch, isFetching } = useChatDirectConversations();
   const unread = useChatDirectUnread();
   const display = useChatDirectDisplay(meId);
-  const { pinned } = useChatDirectPanel();
   const [search, setSearch] = useState("");
 
   const needle = search.trim().toLowerCase();
@@ -129,27 +128,15 @@ export function ChatDirectInbox({ onClose }: { onClose: () => void }) {
         title={t("title")}
         onClose={onClose}
         actions={
-          <>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => chatDirectPanel.show({ kind: "new" })}
-              aria-label={t("newMessage")}
-              title={t("newMessage")}
-            >
-              <SquarePen />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => chatDirectPanel.setPinned(!pinned)}
-              aria-pressed={pinned}
-              aria-label={pinned ? t("unpin") : t("pin")}
-              title={pinned ? t("unpin") : t("pin")}
-            >
-              {pinned ? <PinOff /> : <Pin />}
-            </Button>
-          </>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => chatDirectPanel.show({ kind: "new" })}
+            aria-label={t("newMessage")}
+            title={t("newMessage")}
+          >
+            <SquarePen />
+          </Button>
         }
       />
       {!isPending && !(isError && !conversations) && (

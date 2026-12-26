@@ -30,7 +30,7 @@ export function DocumentUploadProgress({
   return (
     <section
       aria-label={t("upload.progressLabel")}
-      className="bg-card flex flex-col gap-2 rounded-xl border p-4 shadow-sm"
+      className="bg-card flex shrink-0 flex-col gap-2 border-b px-6 py-3"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-medium" role="status">

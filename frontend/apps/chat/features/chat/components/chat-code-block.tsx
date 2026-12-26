@@ -121,14 +121,14 @@ export function ChatCodeBlock({ language, code }: ChatCodeBlockProps) {
   };
 
   return (
-    <div className="bg-muted/70 border-border my-1 max-w-full overflow-hidden rounded-md border">
-      <div className="border-border flex items-center justify-between gap-2 border-b py-0.5 pr-1 pl-3">
-        <span className="text-muted-foreground truncate font-mono text-[11px]">{language ?? t("plain")}</span>
+    <div className="my-1 max-w-full overflow-hidden rounded-[2px] border border-chat-border bg-chat-card">
+      <div className="flex items-center justify-between gap-2 border-b border-chat-border py-0.5 pr-1 pl-3">
+        <span className="truncate font-mono text-[10px] tracking-[0.08em] text-chat-label uppercase">{language ?? t("plain")}</span>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="text-muted-foreground h-6 px-2 text-[11px]"
+          className="h-6 rounded-[2px] px-2 text-[11px] text-chat-muted"
           aria-label={t("copy")}
           onClick={() => void onCopy()}
         >
@@ -144,12 +144,12 @@ export function ChatCodeBlock({ language, code }: ChatCodeBlockProps) {
           collapsed && "max-h-[26rem] overflow-y-hidden",
         )}
       >
-        <code>{tree ? renderHast(tree.children) : code}</code>
+        <code className="font-mono">{tree ? renderHast(tree.children) : code}</code>
       </pre>
       {collapsible && (
         <button
           type="button"
-          className="text-primary border-border w-full border-t px-3 py-1 text-left text-xs hover:underline"
+          className="w-full border-t border-chat-border text-chat-link px-3 py-1 text-left text-xs hover:underline"
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
