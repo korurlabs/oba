@@ -6,7 +6,6 @@ import { useRealtimeResync } from "@/features/realtime/hooks/use-realtime-resync
 import { useRealtimeStatus } from "@/features/realtime/hooks/use-realtime-status";
 import { useRealtimeSubscription } from "@/features/realtime/hooks/use-realtime-subscription";
 import { RTM_SEC_002 } from "@oba/shared/realtime";
-import { applyVoiceStateToCache, VOICE_KEYS } from "@/features/voice/hooks/use-voice-participants";
 import { getChatMessage, requireChatData } from "../api";
 import {
   CHAT_USER_DESTINATION,
@@ -24,7 +23,6 @@ import {
 import {
   chatSignalSchema,
   chatUserSignalSchema,
-  type ChatChannelResponse,
   type ChatChannelSignal,
   type ChatMemberResponse,
   type ChatMessageResponse,
@@ -108,29 +106,21 @@ async function applyChannelListChanged(
   orgId: string,
   signal: ChatChannelSignal,
 ): Promise<void> {
-  // A channel the channel list does not hold is a direct conversation, whose every change
-  // (renamed, people added or removed, someone left) writes a system message into it.
-  const channels = queryClient.getQueryData<ChatChannelResponse[]>(CHAT_KEYS.channels(orgId));
-  const direct = !!channels && !channels.some((channel) => channel.id === signal.channelId);
   await Promise.all([
-    direct ? queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channel(orgId, signal.channelId) }) : undefined,
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, signal.channelId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
-    // A direct conversation's CHANGED (created, renamed, members, deleted) reaches its members' queues.
-    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.directAll(orgId) }),
   ]);
 }
 
 /**
  * A frame of the organization topic or the queue that cannot be read may have
- * changed the channel list, the counts or who is in a voice channel.
+ * changed the channel list or the counts.
  */
 async function resyncChannelList(queryClient: QueryClient, orgId: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
-    queryClient.invalidateQueries({ queryKey: VOICE_KEYS.participants(orgId) }),
   ]);
 }
 
@@ -141,10 +131,9 @@ async function resyncChannelList(queryClient: QueryClient, orgId: string): Promi
  * that of a private channel on the reader's own queue; either refetches the
  * channel list, the channel's member lists and the unread counts.
  * UNREAD_CHANGED on the queue replaces the counts (also after a read in
- * another tab or device). VOICE_STATE, on the topic for a public channel and
- * on the queue for a private one, replaces who is in that voice channel.
- * After every (re)connect the channel list, the counts and the voice
- * participants are refetched, and after an `RTM_SEC_002` refusal the counts.
+ * another tab or device). VOICE_STATE belongs to the voice channels of the
+ * Chat app and is ignored here. After every (re)connect the channel list and
+ * the counts are refetched, and after an `RTM_SEC_002` refusal the counts.
  *
  * Mounted once, by the sidebar, so that each of these triggers sends one
  * request per query; the many readers of the counts (`useChatUnread`) only
@@ -171,10 +160,6 @@ export function useChatChannelListRealtime(): void {
       runSignalTask(applyChannelListChanged(queryClient, orgId, parsed.data));
     } else if (parsed.data.type === "UNREAD_CHANGED") {
       queryClient.setQueryData<ChatUnreadResponse>(CHAT_KEYS.unread(orgId), parsed.data.unread);
-      // A new message may lead the inbox now; it refetches only while it is shown.
-      runSignalTask(queryClient.invalidateQueries({ queryKey: CHAT_KEYS.directList(orgId) }));
-    } else if (parsed.data.type === "VOICE_STATE") {
-      runSignalTask(applyVoiceStateToCache(queryClient, orgId, parsed.data));
     }
   };
 
@@ -316,11 +301,6 @@ async function applyMessageUpdated(
 }
 
 export interface UseChatRealtimeOptions {
-  /**
-   * The channel to follow; by default the one the chat route names. The
-   * direct message panel names its open conversation, which no route does.
-   */
-  channelId?: string;
   /** The thread open in the panel; its list is re-synced and its new messages counted. */
   threadId?: string | null;
   /**
@@ -369,11 +349,10 @@ export interface UseChatRealtimeOptions {
  * `RTM_SEC_002` refusal it refetches every chat query, so the REST error state
  * of a lost membership shows.
  */
-export function useChatRealtime({ channelId: followedChannelId, threadId = null, onSignal }: UseChatRealtimeOptions = {}) {
+export function useChatRealtime({ threadId = null, onSignal }: UseChatRealtimeOptions = {}) {
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
-  const routeChannelId = useChatOpenChannelId();
-  const channelId = followedChannelId ?? routeChannelId;
+  const channelId = useChatOpenChannelId();
   const meId = useChatMeId();
   const { status, errorCode } = useRealtimeStatus();
 
@@ -507,7 +486,7 @@ export function useChatRealtime({ channelId: followedChannelId, threadId = null,
           onChannelChanged(signal);
           break;
         case "VOICE_STATE":
-          // Applied by `useChatChannelListRealtime`, which every page mounts.
+          // The voice channels live in the Chat app.
           break;
         default:
           // The content signals of a channel arrive on its own topic only.
