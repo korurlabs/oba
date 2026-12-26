@@ -55,16 +55,23 @@ type SentId = {
   sendId: string;
 };
 
-/** A mail by the names and types of its files, the same in a draft that holds them under new ids. */
-const namedContent = ({ attachments, ...rest }: { attachments: MailFile[] }) => {
+/**
+ * A mail by the names and types of its files, the same in a draft that holds them under new ids.
+ * The server keeps a draft's text and address without the white space around them, so a forward
+ * that starts with empty lines is still the same mail when it comes back from Drafts.
+ */
+const namedContent = ({ attachments, ...rest }: SentContent) => {
   const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
-  return JSON.stringify({ ...rest, attachments: files });
+  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim() };
+  return JSON.stringify({ ...rest, ...trimmed, attachments: files });
 };
+
+type SentContent = { attachments: MailFile[]; text?: string; to?: string };
 
 type SendIds = {
   known: Map<string, SentId>;
   /** The id of this mail or reply as it is written now; a changed text or file is another mail. */
-  of: (key: string, content: { attachments: MailFile[] }) => string;
+  of: (key: string, content: SentContent) => string;
   /** The mail was sent, so writing the same again is a new one. */
   forget: (key: string) => void;
   /** The text is now under another key, such as a draft's after a save, and is still the same mail. */
