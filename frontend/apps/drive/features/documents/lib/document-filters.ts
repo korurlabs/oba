@@ -11,7 +11,13 @@ import {
 } from "@oba/shared/features/documents/schemas";
 
 /**
- * The document list's folder, search, relation, legal entity, language, type
+ * The views of the library beside its folders: `recent` is every document,
+ * in whichever folder, last changed first.
+ */
+export const DOCUMENT_VIEWS = ["recent"] as const;
+
+/**
+ * The document list's view, folder, search, relation, legal entity, language, type
  * and page in the URL, so a filtered list can be reloaded and shared, a
  * relation can link to its own documents with `?relation=<id>`, and the
  * browser's back button returns to the folder before. Server-safe:
@@ -19,6 +25,7 @@ import {
  * client builds.
  */
 export const documentFilterParams = {
+  view: parseAsStringEnum([...DOCUMENT_VIEWS]),
   folder: parseAsString,
   search: parseAsString,
   relation: parseAsString,
@@ -36,16 +43,19 @@ export const loadDocumentFilterParams = createLoader(documentFilterParams);
  * The query the list sends for its URL state. Absent filters are left out,
  * so the client and the server prefetch build the same key. A search longer
  * than the server takes is cut to its limit rather than refused. The list
- * always shows one level of the library: the documents filed directly in the
- * open folder, or at the root those filed in no folder.
+ * shows one level of the library: the documents filed directly in the open
+ * folder, or at the root those filed in no folder. Only the recent view spans
+ * every folder; the server already answers last changed first.
  */
 export function toDocumentQuery(filters: DocumentFilterParams): DocumentQueryRequest {
   const query: DocumentQueryRequest = {
     page: Math.max(1, filters.page),
     amount: DOCUMENTS_PAGE_SIZE,
   };
-  if (filters.folder) query.folderId = filters.folder;
-  else query.rootOnly = true;
+  if (filters.view !== "recent") {
+    if (filters.folder) query.folderId = filters.folder;
+    else query.rootOnly = true;
+  }
   const search = filters.search?.trim().slice(0, DOCUMENT_LIMITS.searchMax);
   if (search) query.search = search;
   if (filters.relation) query.relationId = filters.relation;

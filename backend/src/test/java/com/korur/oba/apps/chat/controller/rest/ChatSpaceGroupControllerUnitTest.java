@@ -47,7 +47,7 @@ class ChatSpaceGroupControllerUnitTest {
     }
 
     @Nested
-    @DisplayName("createGroup: adding a section to a space")
+    @DisplayName("createGroup: adding a group to a space")
     class CreateGroup {
 
         @Test
@@ -70,7 +70,7 @@ class ChatSpaceGroupControllerUnitTest {
     }
 
     @Nested
-    @DisplayName("updateGroup: renaming a section")
+    @DisplayName("updateGroup: renaming a group")
     class UpdateGroup {
 
         @Test
@@ -93,7 +93,7 @@ class ChatSpaceGroupControllerUnitTest {
     }
 
     @Nested
-    @DisplayName("deleteGroup: removing a section")
+    @DisplayName("deleteGroup: removing a group")
     class DeleteGroup {
 
         @Test

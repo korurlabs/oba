@@ -20,4 +20,6 @@ public final class MailboxChangeServiceLogConstant {
     public static final String MAIL_MARKED_READ = "Marked mail {} as read";
     public static final String CHANGE_UNDOING = "Undoing a change of mail";
     public static final String CHANGE_UNDONE = "Undid a change of {} mails";
+    public static final String INVITATION_ANSWERING = "Answering the invitation in mail {}: {}";
+    public static final String INVITATION_ANSWERED = "Answered the invitation in mail {}: {}";
 }

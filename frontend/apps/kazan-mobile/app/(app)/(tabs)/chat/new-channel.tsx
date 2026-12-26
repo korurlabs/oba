@@ -2,10 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import * as React from "react";
 
 import { ChatChannelForm } from "@/components/chat/ChatChannelForm";
-import {
-  chatChannelMembersOverLimit,
-  type ChatChannelDraft,
-} from "@/components/chat/chatChannelMenuModel";
+import type { ChatChannelDraft } from "@/components/chat/chatChannelMenuModel";
 import { requestChatScreen } from "@/components/chat/chatScreenRequests";
 import { BottomSheet } from "@/components/kazan/BottomSheet";
 import { toast } from "@/components/ui/toast";
@@ -16,36 +13,29 @@ import {
   CHAT_CHANNEL_NAME_MAX,
   CHAT_ERROR_CODES,
   ChatChannelPurpose,
-  ChatChannelVisibility,
   type ChatChannelResponse,
 } from "@/lib/schemas/chat";
 
-/**
- * A purpose refusal the form explains under the purpose list. A validation
- * error goes under the field it names; anything else is toasted.
- */
-type PurposeProblem = "taken" | "private" | null;
-
 const EMPTY_DRAFT: ChatChannelDraft = {
   name: "",
-  visibility: ChatChannelVisibility.PUBLIC,
   purpose: ChatChannelPurpose.GENERAL,
-  memberIds: [],
+  spaceId: null,
+  spaceGroupId: null,
 };
 
 /**
- * Creates a channel (owners and admins): a name, public or private, the
- * members of a private channel, and its purpose. Daily updates and pull
- * requests each go to one public channel, so a purpose another channel
- * holds is offered disabled, and a private channel is always general. The
- * new channel opens in place of the one the sheet was opened from.
+ * Creates a channel (owners and admins): a name, its purpose, and for a
+ * general channel its space and group. Daily updates and pull requests each
+ * go to one channel, so a purpose another channel holds is offered disabled.
+ * The new channel opens in place of the one the sheet was opened from.
  */
 export default function NewChannelSheet() {
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ channelId: string }>();
   const fromChannelId: string = params.channelId ?? "";
   const [draft, setDraft] = React.useState<ChatChannelDraft>(EMPTY_DRAFT);
-  const [problem, setProblem] = React.useState<PurposeProblem>(null);
+  // Another channel took the purpose meanwhile; the form says so under the purpose list.
+  const [purposeTaken, setPurposeTaken] = React.useState<boolean>(false);
   // The server's validation message of each request field, keyed by its name.
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [created, setCreated] = React.useState<boolean>(false);
@@ -53,21 +43,19 @@ export default function NewChannelSheet() {
 
   const name: string = draft.name.trim();
   const nameTooLong: boolean = name.length > CHAT_CHANNEL_NAME_MAX;
-  const isPrivate: boolean = draft.visibility === ChatChannelVisibility.PRIVATE;
-  // The form says why; a public channel sends no members, so its picks do not count.
-  const tooManyMembers: boolean = isPrivate && chatChannelMembersOverLimit(draft.memberIds);
+  // Only a general channel belongs to a space.
+  const general: boolean = draft.purpose === ChatChannelPurpose.GENERAL;
 
   const submit = (): void => {
-    if (!name || nameTooLong || tooManyMembers) return;
-    setProblem(null);
+    if (!name || nameTooLong) return;
+    setPurposeTaken(false);
     setFieldErrors({});
     createChannel(
       {
         name,
-        visibility: draft.visibility,
         purpose: draft.purpose,
-        // A public channel is open to everyone; the server refuses a member list for it.
-        memberIds: isPrivate ? [...draft.memberIds] : undefined,
+        spaceId: general ? draft.spaceId : null,
+        spaceGroupId: general ? draft.spaceGroupId : null,
       },
       {
         onSuccess: (channel: ChatChannelResponse) => {
@@ -82,9 +70,7 @@ export default function NewChannelSheet() {
         },
         onError: (error: Error) => {
           if (isApiError(error, CHAT_ERROR_CODES.channelPurposeTaken)) {
-            setProblem("taken");
-          } else if (isApiError(error, CHAT_ERROR_CODES.channelPurposePrivate)) {
-            setProblem("private");
+            setPurposeTaken(true);
           } else if (isValidationError(error)) {
             setFieldErrors(error.fieldErrors);
           } else {
@@ -101,27 +87,19 @@ export default function NewChannelSheet() {
       cancelLabel={t("chatCancel")}
       confirmLabel={t("chatCreate")}
       onConfirm={submit}
-      confirmDisabled={!name || nameTooLong || tooManyMembers}
+      confirmDisabled={!name || nameTooLong}
       confirmLoading={isPending}
-      dirty={!created && (draft.name.trim() !== "" || draft.memberIds.length > 0)}
+      dirty={!created && draft.name.trim() !== ""}
       scroll
     >
       <ChatChannelForm
         draft={draft}
         onChange={(next: ChatChannelDraft) => {
           setDraft(next);
-          setProblem(null);
+          setPurposeTaken(false);
           setFieldErrors({});
         }}
-        formError={
-          problem
-            ? t(
-                problem === "taken"
-                  ? "chatNewChannelPurposeTaken"
-                  : "chatNewChannelPurposePrivateError"
-              )
-            : null
-        }
+        formError={purposeTaken ? t("chatNewChannelPurposeTaken") : null}
         fieldErrors={fieldErrors}
         nameTooLong={nameTooLong}
         done={created}

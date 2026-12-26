@@ -23,6 +23,8 @@ export interface VoiceSessionSnapshot {
   audioBlocked: boolean;
   /** LiveKit identities, which are user ids, of who is speaking now, the user included. */
   activeSpeakerIds: ReadonlySet<string>;
+  /** Identities of who in the call has no microphone on, the user included. */
+  mutedIds: ReadonlySet<string>;
   cameraOn: boolean;
   screenSharing: boolean;
   /** What the call's token lets the user publish besides the microphone. */
@@ -71,6 +73,7 @@ export const IDLE_VOICE_SESSION: VoiceSessionSnapshot = {
   deafened: false,
   audioBlocked: false,
   activeSpeakerIds: new Set(),
+  mutedIds: new Set(),
   cameraOn: false,
   screenSharing: false,
   canPublishCamera: false,
@@ -331,12 +334,16 @@ export class VoiceSession {
       !!permissions?.canPublish &&
       (permissions.canPublishSources.length === 0 ||
         permissions.canPublishSources.includes(liveKit.Track.sourceToProto(source)));
+    const people = [local, ...room.remoteParticipants.values()];
     this.update({
+      mutedIds: new Set(
+        people.filter((participant) => !participant.isMicrophoneEnabled).map((participant) => participant.identity)
+      ),
       cameraOn: local.isCameraEnabled,
       screenSharing: local.isScreenShareEnabled,
       canPublishCamera: grants(Source.Camera),
       canPublishScreen: grants(Source.ScreenShare),
-      participants: [local, ...room.remoteParticipants.values()].map((participant) => ({
+      participants: people.map((participant) => ({
         identity: participant.identity,
         name: participant.name || participant.identity,
         local: participant === local,
