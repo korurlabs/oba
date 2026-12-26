@@ -1150,6 +1150,10 @@ stalwart:
     domains: []
   # Mail that scores this much or more goes to Junk. Higher lets more through.
   spamScore: 5
+  # How many recipients one mailbox may write to in an hour, so that a stolen account
+  # cannot send mail in bulk. A mail to 50 people counts 50 times, and everybody who
+  # sends from a shared mailbox counts together.
+  recipientsPerHour: 300
   # A kubernetes.io/tls Secret for the hostname. Empty offers a self-signed one.
   tls:
     existingSecret: ""
