@@ -5,14 +5,18 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
+import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartUserAccount;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.exception.StalwartConflictException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.connect.stalwart.util.StalwartAccountUtil;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -175,6 +179,28 @@ public class StalwartManagementClient {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCESS_CHANGED, account.id(), isBlocked);
     }
 
+    /**
+     * Opens a person's account under their name.
+     *
+     * @param account     the account
+     * @param displayName the name others see on their mail
+     * @throws BadGatewayException when the server refuses it
+     */
+    public void openAccount(StalwartUserAccount account, String displayName) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_OPENING, account.id());
+        // Without the key nothing is asked
+        ensureConfigured();
+        // The permissions that open it, and the name in the same change
+        Map<String, Object> patch = new HashMap<>(StalwartAccountUtil.buildAccessPatch(account, false));
+        patch.put(FIELD_DESCRIPTION, displayName);
+        // Doing it twice changes nothing
+        JsonNode answer = send(buildCall(METHOD_ACCOUNT_SET, Map.of(FIELD_UPDATE, Map.of(account.id(), patch))));
+        // The server names every account it changed
+        ensureAccepted(answer.path(FIELD_UPDATED).has(account.id()),
+                answer.path(FIELD_NOT_UPDATED).path(account.id()));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_OPENED, account.id());
+    }
+
     private List<StalwartMethodCall> buildSearch(String queryMethod, String getMethod, Map<String, Object> filter) {
         StalwartMethodCall find = new StalwartMethodCall(queryMethod, Map.of(FIELD_FILTER, filter), CALL_FOUND);
         // Read what was found in the same request
@@ -189,13 +215,31 @@ public class StalwartManagementClient {
     }
 
     private JsonNode send(List<StalwartMethodCall> calls) {
-        try {
-            // Always with Oba's own key, never with one of a user
-            return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT, calls).find(CALL_ANSWER);
-        } catch (UnauthorizedException | ForbiddenException | NotFoundException exception) {
-            // These speak to a user about their sign-in; here Oba's own key is wrong or may do too little
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, KEY_REFUSED, exception.getClass().getSimpleName());
-            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                // Always with Oba's own key, never with one of a user
+                return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT, calls).find(CALL_ANSWER);
+            } catch (UnauthorizedException | ForbiddenException | NotFoundException exception) {
+                // These speak to a user about their sign-in; here Oba's own key is wrong or may do too little
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, KEY_REFUSED, exception.getClass().getSimpleName());
+                throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
+            } catch (StalwartConflictException conflict) {
+                // Given up, so it is an error now
+                if (attempt == StalwartConstant.CONFLICT_ATTEMPTS) {
+                    loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CONFLICT_GIVEN_UP, conflict, attempt);
+                    throw conflict;
+                }
+                // Everything asked for here ends the same when it is done twice
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CONFLICT_AWAITED, attempt);
+                try {
+                    Thread.sleep(ThreadLocalRandom.current().nextInt(StalwartConstant.CONFLICT_WAIT_MIN_MILLIS,
+                            StalwartConstant.CONFLICT_WAIT_MAX_MILLIS));
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, CONFLICT_WAIT_INTERRUPTED);
+                    throw conflict;
+                }
+            }
         }
     }
 

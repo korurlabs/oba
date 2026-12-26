@@ -24,6 +24,11 @@ public final class StalwartManagementClientLogConstant {
     public static final String ACCOUNT_CREATING = "Creating an account in mail domain {}";
     public static final String ACCOUNT_THERE_ALREADY = "Account {} has this address already";
     public static final String ACCOUNT_CREATED = "Created account {}";
+    public static final String CONFLICT_AWAITED = "A change of an account met another one: attempt={}";
+    public static final String CONFLICT_GIVEN_UP = "A change of an account met others every time: attempts={}";
+    public static final String CONFLICT_WAIT_INTERRUPTED = "The wait to change an account again was interrupted";
+    public static final String ACCOUNT_OPENING = "Opening account {}";
+    public static final String ACCOUNT_OPENED = "Opened account {}";
     public static final String ACCESS_CHANGING = "Changing the access of account {}: blocked={}";
     public static final String ACCESS_CHANGED = "Changed the access of account {}: blocked={}";
     public static final String CHANGE_REFUSED = "Stalwart refused an account change: type={}";

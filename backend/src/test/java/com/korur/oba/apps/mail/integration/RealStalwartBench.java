@@ -46,6 +46,7 @@ import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
+import com.korur.oba.apps.mail.service.MailAccountService;
 import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
@@ -65,6 +66,8 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 
+import static org.mockito.Mockito.mock;
+
 /**
  * The Mail app's own classes against a real mail server. Everything the clients send and get is written to
  * traffic.log beside the server's data, so a difference can be read word for word.
@@ -81,13 +84,15 @@ final class RealStalwartBench {
     final StalwartSubmissionClient submissionClient;
     final StalwartCalendarClient calendarClient;
     final StalwartManagementClient managementClient;
+    /** Makes no account unless a test lets it. */
+    final MailAccountService accountService = mock(MailAccountService.class);
     final MailboxAccessHelper accessHelper;
     final MailboxQueryServiceImpl queryService;
     final MailboxChangeServiceImpl changeService;
     final MailboxWriteServiceImpl writeService;
     final MailboxCalendarQueryServiceImpl calendarService;
     private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final MailAccountProperties accountProperties = new MailAccountProperties();
+    final MailAccountProperties accountProperties = new MailAccountProperties();
     private final Path traffic;
 
     RealStalwartBench(RealStalwartServer server) {
@@ -103,8 +108,8 @@ final class RealStalwartBench {
         calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
         managementClient = config.stalwartManagementClient(jmapClient, properties);
         accountProperties.setDomains(List.of(ORGANIZATION + ":" + RealStalwartServer.DOMAIN));
-        accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, validator,
-                loggingService);
+        accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, accountService,
+                validator, loggingService);
         MailLocator locator = new MailLocator(validator, mailClient, loggingService);
         MailInvitationHelper invitationHelper = new MailInvitationHelper(validator, calendarClient, loggingService);
         MailUndoTokenHelper undoTokenHelper = new MailUndoTokenHelper(JsonMapper.builder().build(), loggingService);

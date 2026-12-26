@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -39,18 +40,21 @@ public class MailAccountRecorder {
     private final LoggingService loggingService;
 
     /**
-     * Stores an account.
+     * Stores an account, unless it is known.
      *
      * @param userId     the user it is for
      * @param mailDomain the domain of the mailbox
      * @param accountId  the mail server's id of it
+     * @return whose it is, which is the user who was first
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void record(UUID userId, String mailDomain, String accountId) {
+    public Optional<MailAccount> record(UUID userId, String mailDomain, String accountId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.RECORDING, accountId, userId);
         // By the id, because the address can change
-        mailAccountRepository.save(MailAccount.builder().userId(userId).mailDomain(mailDomain).accountId(accountId)
-                .build());
-        loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.RECORDED, accountId, userId);
+        int inserted = mailAccountRepository.insertIfAbsent(userId, mailDomain, accountId);
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.RECORDED, accountId, userId,
+                inserted);
+        // Another request may have stored it for somebody else
+        return mailAccountRepository.findByAccountId(accountId);
     }
 }

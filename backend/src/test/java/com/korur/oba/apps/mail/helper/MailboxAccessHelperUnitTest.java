@@ -22,6 +22,8 @@ import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -29,6 +31,15 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableEx
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @DisplayName("Opening the signed-in user's mailboxes")
 class MailboxAccessHelperUnitTest {
@@ -204,6 +215,118 @@ class MailboxAccessHelperUnitTest {
 
             // Act and Assert: 502.
             assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(BadGatewayException.class);
+        }
+
+        // The mail server knows the sign-in, but its mailbox is shut until Oba opens it.
+        private void visitForTheFirstTime() {
+            bench.properties.setManagementApiKey("key");
+            when(bench.accountService.hasAccount(any(), any())).thenReturn(true);
+            bench.stalwart.failWith(403);
+        }
+
+        @Test
+        @DisplayName("At the first visit the mailbox is made, and the same request goes on")
+        void firstVisit_makesTheMailbox() {
+            // Arrange: Oba makes it when asked.
+            visitForTheFirstTime();
+            when(bench.accountService.hasAccount(any(), any())).thenReturn(false);
+            doAnswer(call -> {
+                bench.stalwart.failWith(0);
+                return null;
+            }).when(bench.accountService).openAccount(eq(MailTestBench.ORGANIZATION), any());
+
+            // Act: the first request.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+
+            // Assert: her mailbox, made once, before the mail server saw her sign-in.
+            assertThat(mailboxes.ownAccountId()).isEqualTo(MailTestBench.AYLA_ACCOUNT);
+            verify(bench.accountService, times(1)).openAccount(any(), any());
+            assertThat(bench.stalwart.requests()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A known mailbox that is still shut is opened, and the same request goes on")
+        void knownButShut_isOpened() {
+            // Arrange: another request of the same visit wrote it down and has not opened it yet.
+            visitForTheFirstTime();
+            doAnswer(call -> {
+                bench.stalwart.failWith(0);
+                return null;
+            }).when(bench.accountService).openAccount(any(), any());
+
+            // Act and Assert: her mailbox.
+            assertThat(bench.accessHelper.open().ownAccountId()).isEqualTo(MailTestBench.AYLA_ACCOUNT);
+        }
+
+        @Test
+        @DisplayName("Whoever has an open mailbox has none made")
+        void openMailbox_isNotMadeAgain() {
+            // Arrange: Oba could make one.
+            bench.properties.setManagementApiKey("key");
+            when(bench.accountService.hasAccount(any(), any())).thenReturn(true);
+
+            // Act: any later visit.
+            bench.accessHelper.open();
+
+            // Assert: nothing is made.
+            verify(bench.accountService, never()).openAccount(any(), any());
+        }
+
+        @Test
+        @DisplayName("Without the key to make one the user is told that there is no mailbox yet")
+        void firstVisitWithoutKey_throwsForbidden() {
+            // Arrange: an administrator of the mail server makes them here.
+            bench.stalwart.failWith(403);
+
+            // Act and Assert: told so, and nothing is made.
+            assertNoMailbox();
+            verify(bench.accountService, never()).openAccount(any(), any());
+        }
+
+        @Test
+        @DisplayName("The mailbox of somebody else at the member's address is told as no mailbox yet")
+        void mailboxOfSomebodyElse_throwsForbidden() {
+            // Arrange: the address was a colleague's.
+            visitForTheFirstTime();
+            doThrow(new InternalProcessException(ExceptionDomainMailError.INT_ACCOUNT_TAKEN, null))
+                    .when(bench.accountService).openAccount(any(), any());
+
+            // Act and Assert: it stays closed to them.
+            assertNoMailbox();
+        }
+
+        @Test
+        @DisplayName("When the mail server fails while the mailbox is made, that is the answer, and the next try works")
+        void failureWhileMaking_isToldAndTriedAgain() {
+            // Arrange: it fails once.
+            visitForTheFirstTime();
+            doThrow(new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE)).doAnswer(call -> {
+                bench.stalwart.failWith(0);
+                return null;
+            }).when(bench.accountService).openAccount(any(), any());
+
+            // Act and Assert: 502 first, then her mailbox.
+            assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(BadGatewayException.class);
+            assertThat(bench.accessHelper.open().ownAccountId()).isEqualTo(MailTestBench.AYLA_ACCOUNT);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @NullSource
+        @ValueSource(strings = {"berk@example.test", "Ayla@example.test"})
+        @DisplayName("A sign-in that does not name the member's own mailbox has none made")
+        void otherMailboxInTheToken_makesNone(String mailbox) {
+            // Arrange: Oba could make one.
+            visitForTheFirstTime();
+            bench.signIn(MailTestBench.AYLA, "ayla@example.test", MailTestBench.ORGANIZATION, mailbox);
+
+            // Act and Assert: refused before anything is made.
+            assertRefused();
+            verifyNoInteractions(bench.accountService);
+        }
+
+        private void assertNoMailbox() {
+            assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(ForbiddenException.class)
+                    .hasMessage(ExceptionDomainMailError.SEC_NO_MAILBOX.getMessage());
         }
 
         private void assertRefused() {

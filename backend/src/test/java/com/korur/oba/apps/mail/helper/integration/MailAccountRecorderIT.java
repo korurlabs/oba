@@ -5,7 +5,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -17,7 +16,6 @@ import com.korur.oba.apps.mail.helper.MailAccountRecorder;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The record of a mail account and the transaction of its caller do not end each other.
@@ -63,23 +61,25 @@ class MailAccountRecorderIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A record that cannot be stored leaves the caller's transaction usable")
-        void refusedRecord_leavesTheCallerUsable() {
-            // Arrange: an account that is written down already.
-            UUID userId = createUser().getId();
+        @DisplayName("An account that is written down already stays its first owner's, and the caller goes on")
+        void knownAccount_staysWithItsOwner() {
+            // Arrange: two requests want to write down the same account.
+            UUID first = createUser().getId();
+            UUID second = createUser().getId();
             String accountId = uniqueSuffix();
             String laterId = uniqueSuffix();
-            recorder.record(userId, "example.test", accountId);
+            recorder.record(first, "example.test", accountId);
 
-            // Act: the caller goes on after the refusal, as the outbox does to count its attempt.
+            // Act: the later one, which goes on afterwards as the outbox does to count its attempt.
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                assertThatThrownBy(() -> recorder.record(userId, "example.test", accountId))
-                        .isInstanceOf(DataIntegrityViolationException.class);
+                assertThat(recorder.record(second, "example.test", accountId).orElseThrow().getUserId())
+                        .isEqualTo(first);
                 jdbcTemplate.update("INSERT INTO connect.mail_accounts (mail_domain, account_id, user_id) "
-                        + "VALUES ('example.test', ?, ?)", laterId, userId);
+                        + "VALUES ('example.test', ?, ?)", laterId, second);
             });
 
-            // Assert: what it wrote is there.
+            // Assert: one record of the account, and what the caller wrote is there.
+            assertThat(countAccounts(accountId)).isEqualTo(1L);
             assertThat(countAccounts(laterId)).isEqualTo(1L);
         }
     }

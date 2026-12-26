@@ -26,6 +26,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.exception.StalwartConflictException;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.connect.stalwart.util.StalwartLimitUtil;
@@ -281,6 +282,11 @@ public class StalwartJmapClient {
                 if (StalwartConstant.ANSWER_READ_ONLY.equals(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_READ_ONLY, callId);
                     throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
+                }
+                // Refused for the moment only; who may repeat it decides that
+                if (StalwartConstant.CONFLICT_ERROR.equals(error)) {
+                    loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_CONFLICT, callId);
+                    throw new StalwartConflictException();
                 }
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
                 // The methods before it were done, and this one perhaps too

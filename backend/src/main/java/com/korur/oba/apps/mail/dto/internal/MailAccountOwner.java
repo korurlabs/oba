@@ -18,6 +18,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * @param domain    the domains of their organization
  * @param localPart the part of their mailbox's address before the @, empty when their address names no mailbox
  * @param earlier   the accounts Oba opened for them before, at any address
+ * @param isVisitor whether they are here now with a sign-in that names this mailbox
  */
-public record MailAccountOwner(User user, MailAccountDomain domain, String localPart, List<MailAccount> earlier) {
+public record MailAccountOwner(User user, MailAccountDomain domain, String localPart, List<MailAccount> earlier,
+                               boolean isVisitor) {
 }

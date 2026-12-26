@@ -22,11 +22,13 @@ import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
+import com.korur.oba.apps.mail.service.MailAccountService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -60,6 +62,7 @@ public class MailboxAccessHelper {
     private final HttpServletRequest request;
     private final MailAccountProperties mailAccountProperties;
     private final StalwartJmapClient stalwartJmapClient;
+    private final MailAccountService mailAccountService;
     private final MailboxValidator mailboxValidator;
     private final LoggingService loggingService;
 
@@ -80,8 +83,15 @@ public class MailboxAccessHelper {
                 request.getAttribute(SecurityConstant.REQUEST_ATTRIBUTE_ORGANIZATION_MEMBER));
         // The mail server believes the address in the token, so Oba first checks that it is the member's own
         mailboxValidator.ensureOwnMailbox(token.getClaimAsString(CLAIM_MAILBOX), findOwnMailbox(member));
+        // At their first visit the mailbox is made before the mail server sees the sign-in: several sign-ins at once
+        // would each make it there, and all but one of them would fail
+        openAccount(isFirstVisit(member), member);
         // The mail server says what this sign-in opens
-        StalwartSession session = findSession(token.getTokenValue());
+        Optional<StalwartSession> found = findSession(token.getTokenValue());
+        // A mailbox that is still shut is opened, also when another request of the same visit is about to do so
+        openAccount(found.isEmpty(), member);
+        // With the mailbox open now
+        StalwartSession session = selectSession(found, token.getTokenValue());
         // Their own mailbox, and the shared ones by their name
         Map<MailboxKey, StalwartAccount> accounts = selectMailboxes(session);
         // What the user may open in this request, held together with their token
@@ -99,11 +109,41 @@ public class MailboxAccessHelper {
         return domain.get().findMailbox(member.getUser().getEmail());
     }
 
-    private StalwartSession findSession(String accessToken) {
+    private Optional<StalwartSession> findSession(String accessToken) {
+        try {
+            return Optional.of(stalwartJmapClient.findSession(accessToken));
+        } catch (ForbiddenException exception) {
+            // rule-10-no-op -- reason: the mailbox is shut, and the next steps open it or refuse.
+            return Optional.empty();
+        }
+    }
+
+    private boolean isFirstVisit(OrganizationMember member) {
+        return !mailAccountService.hasAccount(member.getOrganization().getId(), member.getUser().getId());
+    }
+
+    private void openAccount(boolean isNeeded, OrganizationMember member) {
+        // Without Oba's own key only an administrator of the mail server can open one
+        if (!isNeeded || !stalwartProperties.canManageAccounts()) {
+            return;
+        }
+        try {
+            mailAccountService.openAccount(member.getOrganization().getId(), member.getUser().getId());
+        } catch (InternalProcessException exception) {
+            // The address was a colleague's before, whose mail stays closed to them; the reason is logged already
+            throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+        }
+    }
+
+    private StalwartSession selectSession(Optional<StalwartSession> found, String accessToken) {
+        // Almost always
+        if (found.isPresent()) {
+            return found.get();
+        }
         try {
             return stalwartJmapClient.findSession(accessToken);
         } catch (ForbiddenException exception) {
-            // Signed in, but the mailbox is shut: Oba has not opened it yet, or it belonged to somebody else
+            // Signed in, but the mailbox stays shut
             loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.MAILBOX_SHUT);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
         }

@@ -69,7 +69,7 @@ class MailAccountSyncHelperUnitTest {
     private static final StalwartUserAccount OPEN = new StalwartUserAccount("a1", "ayla", true, false);
     private static final StalwartUserAccount BLOCKED = new StalwartUserAccount("a1", "ayla", true, true);
     private static final StalwartUserAccount OLD = new StalwartUserAccount("a0", "ayla.old", true, false);
-    private static final MailAccountDomain DOMAIN = new MailAccountDomain("example.test", "try.example.test");
+    private static final MailAccountDomain DOMAIN = new MailAccountDomain("example.test", "example.test");
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID sisterId = UUID.randomUUID();
@@ -90,18 +90,18 @@ class MailAccountSyncHelperUnitTest {
     @BeforeEach
     void setUp() {
         MailAccountProperties properties = new MailAccountProperties();
-        properties.setDomains(List.of(organizationId + ":example.test:try.example.test",
-                sisterId + ":example.test:try.example.test"));
+        properties.setDomains(List.of(organizationId + ":example.test:example.test",
+                sisterId + ":example.test:example.test"));
         helper = new MailAccountSyncHelper(properties, repository, recorder,
                 new MailboxValidator(new LoggingService()), organizationMemberQueryService, managementClient,
                 new LoggingService());
-        when(managementClient.findDomainId("try.example.test")).thenReturn("d1");
+        when(managementClient.findDomainId("example.test")).thenReturn("d1");
     }
 
     private void sync(UserStatus status, String localPart) {
         User user = User.builder().id(userId).status(status)
                 .profile(UserProfile.builder().firstName("Ayla").lastName("Demir").build()).build();
-        helper.sync(new MailAccountOwner(user, DOMAIN, localPart, earlier));
+        helper.sync(new MailAccountOwner(user, DOMAIN, localPart, earlier, false));
     }
 
     private void syncActive() {
@@ -124,7 +124,7 @@ class MailAccountSyncHelperUnitTest {
     }
 
     private void haveOpenedBefore(UUID owner, StalwartUserAccount account) {
-        MailAccount stored = MailAccount.builder().userId(owner).mailDomain("try.example.test")
+        MailAccount stored = MailAccount.builder().userId(owner).mailDomain("example.test")
                 .accountId(account.id()).build();
         when(repository.findByAccountId(account.id())).thenReturn(Optional.of(stored));
         when(managementClient.readAccount(account.id())).thenReturn(Optional.of(account));
@@ -154,8 +154,8 @@ class MailAccountSyncHelperUnitTest {
             // Assert: it is written down as theirs before it lets them in.
             InOrder order = inOrder(recorder, managementClient);
             order.verify(managementClient).createAccount("d1", "ayla", "Ayla Demir");
-            order.verify(recorder).record(userId, "try.example.test", "a1");
-            order.verify(managementClient).changeAccess(BLOCKED, false);
+            order.verify(recorder).record(userId, "example.test", "a1");
+            order.verify(managementClient).openAccount(BLOCKED, "Ayla Demir");
         }
 
         @Test
@@ -169,6 +169,7 @@ class MailAccountSyncHelperUnitTest {
             assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
                     .isInstanceOf(IllegalStateException.class);
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verify(managementClient, never()).openAccount(any(), any());
         }
 
         @Test
@@ -183,8 +184,8 @@ class MailAccountSyncHelperUnitTest {
 
             // Assert: the same account, once.
             InOrder order = inOrder(recorder, managementClient);
-            order.verify(recorder).record(userId, "try.example.test", "a1");
-            order.verify(managementClient).changeAccess(BLOCKED, false);
+            order.verify(recorder).record(userId, "example.test", "a1");
+            order.verify(managementClient).openAccount(BLOCKED, "Ayla Demir");
             verify(managementClient).createAccount(any(), any(), any());
         }
 
@@ -200,9 +201,10 @@ class MailAccountSyncHelperUnitTest {
             sync(UserStatus.ACTIVE, "ayla.new");
 
             // Assert: the one Oba does not know was made shut and stays so.
-            verify(recorder).record(userId, "try.example.test", "a9");
-            verify(managementClient).changeAccess(fresh, false);
-            verify(managementClient, times(1)).changeAccess(any(), anyBoolean());
+            verify(recorder).record(userId, "example.test", "a9");
+            verify(managementClient).openAccount(fresh, "Ayla Demir");
+            verify(managementClient, times(1)).openAccount(any(), any());
+            verify(managementClient, never()).changeAccess(any(), anyBoolean());
         }
 
         @Test
@@ -216,6 +218,7 @@ class MailAccountSyncHelperUnitTest {
 
             // Assert: the account Oba does not know was made shut and stays so.
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verify(managementClient, never()).openAccount(any(), any());
             verifyNoInteractions(recorder);
         }
 
@@ -237,8 +240,36 @@ class MailAccountSyncHelperUnitTest {
             syncActive();
 
             // Assert: that one.
-            verify(recorder).record(userId, "try.example.test", "a1");
-            verify(managementClient).changeAccess(BLOCKED, false);
+            verify(recorder).record(userId, "example.test", "a1");
+            verify(managementClient).openAccount(BLOCKED, "Ayla Demir");
+        }
+
+        @Test
+        @DisplayName("An open account that Oba does not know gets the name others see")
+        void openUnknownAccount_getsTheName() {
+            // Arrange: made by an administrator of the mail server, without a name.
+            haveAtAddress(OPEN);
+
+            // Act: bring them in line.
+            syncActive();
+
+            // Assert: written down and named.
+            verify(recorder).record(userId, "example.test", "a1");
+            verify(managementClient).openAccount(OPEN, "Ayla Demir");
+        }
+
+        @Test
+        @DisplayName("An account that another request wrote down for somebody else meanwhile stays shut")
+        void accountOfSomebodyElseMeanwhile_staysShut() {
+            // Arrange: known by the time it is written down.
+            haveAtAddress(BLOCKED);
+            when(recorder.record(any(), any(), any())).thenReturn(Optional.of(
+                    MailAccount.builder().userId(UUID.randomUUID()).accountId("a1").build()));
+
+            // Act and Assert: refused.
+            assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
+                    .isInstanceOf(InternalProcessException.class);
+            verify(managementClient, never()).openAccount(any(), any());
         }
 
         @Test
@@ -253,6 +284,7 @@ class MailAccountSyncHelperUnitTest {
 
             // Assert: nothing changes.
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verify(managementClient, never()).openAccount(any(), any());
             verify(managementClient, never()).createAccount(any(), any(), any());
             verifyNoInteractions(recorder);
         }
@@ -268,7 +300,7 @@ class MailAccountSyncHelperUnitTest {
             syncActive();
 
             // Assert: the same account.
-            verify(managementClient).changeAccess(BLOCKED, false);
+            verify(managementClient).openAccount(BLOCKED, "Ayla Demir");
         }
 
         @Test
@@ -282,8 +314,8 @@ class MailAccountSyncHelperUnitTest {
 
             // Assert: otherwise a failure in between would leave an open one that nobody blocks later.
             InOrder order = inOrder(recorder, managementClient);
-            order.verify(recorder).record(userId, "try.example.test", "a1");
-            order.verify(managementClient).changeAccess(BLOCKED, false);
+            order.verify(recorder).record(userId, "example.test", "a1");
+            order.verify(managementClient).openAccount(BLOCKED, "Ayla Demir");
         }
 
         @Test
@@ -349,7 +381,7 @@ class MailAccountSyncHelperUnitTest {
             // Act and Assert: a mistake no retry repairs, and the account stays shut.
             assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
                     .isInstanceOf(InternalProcessException.class);
-            verify(managementClient, never()).changeAccess(BLOCKED, false);
+            verify(managementClient, never()).openAccount(BLOCKED, "Ayla Demir");
             verifyNoInteractions(recorder);
         }
 
@@ -363,6 +395,7 @@ class MailAccountSyncHelperUnitTest {
             assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
                     .isInstanceOf(InternalProcessException.class);
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verify(managementClient, never()).openAccount(any(), any());
         }
 
         @Test
@@ -390,6 +423,98 @@ class MailAccountSyncHelperUnitTest {
 
             // Assert: the owner's own membership decides about it.
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verify(managementClient, never()).openAccount(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Mailboxes at a domain of their own")
+    class OtherDomain {
+
+        private static final MailAccountDomain TRY = new MailAccountDomain("example.test", "try.example.test");
+
+        @BeforeEach
+        void setUp() {
+            MailAccountProperties properties = new MailAccountProperties();
+            properties.setDomains(List.of(organizationId + ":example.test:try.example.test"));
+            helper = new MailAccountSyncHelper(properties, repository, recorder,
+                    new MailboxValidator(new LoggingService()), organizationMemberQueryService, managementClient,
+                    new LoggingService());
+            when(managementClient.findDomainId("try.example.test")).thenReturn("d1");
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(BLOCKED);
+            haveActiveMember(organizationId);
+        }
+
+        private void sync(boolean isVisitor) {
+            User user = User.builder().id(userId).status(UserStatus.ACTIVE)
+                    .profile(UserProfile.builder().firstName("Ayla").lastName("Demir").build()).build();
+            helper.sync(new MailAccountOwner(user, TRY, "ayla", earlier, isVisitor));
+        }
+
+        @Test
+        @DisplayName("Nobody gets one before they come for it")
+        void notHereYet_getsNone() {
+            // Act: their membership is handled.
+            sync(false);
+
+            // Assert: nothing is made.
+            verify(managementClient, never()).createAccount(any(), any(), any());
+            verifyNoInteractions(recorder);
+        }
+
+        @Test
+        @DisplayName("One that a sign-in made stays shut until its owner comes for it")
+        void madeByASignIn_staysShut() {
+            // Arrange: Oba cannot tell whose sign-in it was.
+            haveAtAddress(BLOCKED);
+
+            // Act: their membership is handled.
+            sync(false);
+
+            // Assert: not opened, and not given to anybody.
+            verify(managementClient, never()).openAccount(any(), any());
+            verifyNoInteractions(recorder);
+        }
+
+        @Test
+        @DisplayName("Whoever comes for theirs gets it, under their name")
+        void visitor_getsOne() {
+            // Act: their first visit.
+            sync(true);
+
+            // Assert: written down, then opened.
+            InOrder order = inOrder(recorder, managementClient);
+            order.verify(recorder).record(userId, "try.example.test", "a1");
+            order.verify(managementClient).openAccount(BLOCKED, "Ayla Demir");
+        }
+
+        @Test
+        @DisplayName("One that was made in advance earlier stays open")
+        void madeInAdvance_staysOpen() {
+            // Arrange: open, and theirs.
+            haveAtAddress(OPEN);
+            haveOpenedBefore(userId, OPEN);
+
+            // Act: their membership is handled.
+            sync(false);
+
+            // Assert: left as it is.
+            verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verify(managementClient, never()).openAccount(any(), any());
+        }
+
+        @Test
+        @DisplayName("Who came back to the organization gets the known one opened again")
+        void knownOne_isOpenedAgain() {
+            // Arrange: shut when they left.
+            haveAtAddress(BLOCKED);
+            haveOpenedBefore(userId, BLOCKED);
+
+            // Act: their membership is handled.
+            sync(false);
+
+            // Assert: mail to them arrives again.
+            verify(managementClient).openAccount(BLOCKED, "Ayla Demir");
         }
     }
 
@@ -520,6 +645,7 @@ class MailAccountSyncHelperUnitTest {
 
             // Assert: left alone.
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verify(managementClient, never()).openAccount(any(), any());
         }
     }
 }

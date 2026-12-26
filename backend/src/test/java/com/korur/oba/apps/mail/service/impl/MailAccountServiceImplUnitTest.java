@@ -31,6 +31,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -159,6 +160,63 @@ class MailAccountServiceImplUnitTest {
             service.syncAccount(organizationId, userId);
 
             // Assert: nothing to do.
+            verifyNoInteractions(syncHelper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Knowing whether a member has an account")
+    class HasAccount {
+
+        @Test
+        @DisplayName("One that was opened before is known")
+        void openedBefore_isKnown() {
+            // Arrange: written down.
+            when(repository.findAllByUserIdAndMailDomain(userId, "try.example.test"))
+                    .thenReturn(List.of(MailAccount.builder().userId(userId).accountId("a1").build()));
+
+            // Act and Assert: known.
+            assertThat(service.hasAccount(organizationId, userId)).isTrue();
+        }
+
+        @Test
+        @DisplayName("Nobody has one before their first visit, or in an organization without a mail domain")
+        void notOpenedYet_isNotKnown() {
+            // Act and Assert: nothing is written down.
+            assertThat(service.hasAccount(organizationId, userId)).isFalse();
+            assertThat(service.hasAccount(UUID.randomUUID(), userId)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Opening an account at the first visit")
+    class OpenAccount {
+
+        @Test
+        @DisplayName("The account is made for whoever is here, and their membership is looked at once more")
+        void member_isBroughtInLineTwice() {
+            // Arrange: a member without an account.
+            haveUser(organizationId, "ayla@example.test", UserKind.HUMAN);
+
+            // Act: their first visit.
+            service.openAccount(organizationId, userId);
+
+            // Assert: a membership that ended in between still shuts it.
+            ArgumentCaptor<MailAccountOwner> owner = ArgumentCaptor.forClass(MailAccountOwner.class);
+            verify(syncHelper, times(2)).sync(owner.capture());
+            assertThat(owner.getAllValues()).extracting(MailAccountOwner::isVisitor).containsExactly(true, false);
+        }
+
+        @Test
+        @DisplayName("An agent gets no mailbox")
+        void agent_getsNone() {
+            // Arrange: an agent with an address of the organization.
+            haveUser(organizationId, "helper@example.test", UserKind.AGENT);
+
+            // Act: it asks for mail.
+            service.openAccount(organizationId, userId);
+
+            // Assert: nothing is made.
             verifyNoInteractions(syncHelper);
         }
     }

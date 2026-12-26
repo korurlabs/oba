@@ -39,6 +39,7 @@ import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
+import com.korur.oba.apps.mail.service.MailAccountService;
 import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
@@ -58,6 +59,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.support.StalwartServerStub;
 
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
 /**
@@ -106,6 +108,8 @@ public final class MailTestBench implements AutoCloseable {
     public final StalwartCalendarClient calendarClient;
     public final StalwartFileClient fileClient;
     public final MailboxValidator validator = new MailboxValidator(loggingService);
+    /** Makes no account unless a test lets it. */
+    public final MailAccountService accountService = mock(MailAccountService.class);
     public final MailboxAccessHelper accessHelper;
     public final MailLocator mailLocator;
     public final MailInvitationHelper invitationHelper;
@@ -136,8 +140,8 @@ public final class MailTestBench implements AutoCloseable {
         StalwartConfig config = new StalwartConfig(loggingService);
         jmapClient = config.stalwartJmapClient(RestClient.builder(), properties);
         mailClient = config.stalwartMailClient(jmapClient, JsonMapper.builder().build());
-        accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, validator,
-                loggingService);
+        accessHelper = new MailboxAccessHelper(properties, request, accountProperties, jmapClient, accountService,
+                validator, loggingService);
         fileClient = config.stalwartFileClient(RestClient.builder(), properties);
         mailLocator = new MailLocator(validator, mailClient, loggingService);
         calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());

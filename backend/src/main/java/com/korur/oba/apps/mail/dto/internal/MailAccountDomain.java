@@ -32,6 +32,17 @@ public record MailAccountDomain(String emailDomain, String mailDomain) {
         return moveToMailDomain(address);
     }
 
+    /**
+     * Tells whether a member's address in Oba is their mail address too. Then everybody who may have mail can get a
+     * mailbox before they ask for one.
+     *
+     * @return whether the two domains are the same
+     */
+    public boolean isSignInDomain() {
+        // Both are read in lower case
+        return emailDomain.equals(mailDomain);
+    }
+
     private Optional<String> moveToMailDomain(String address) {
         int domainStart = address.lastIndexOf('@') + 1;
         // Somebody whose address is elsewhere, such as a guest with a private one, gets no mailbox here
