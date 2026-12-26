@@ -34,13 +34,16 @@ import com.korur.oba.apps.mail.helper.MailSentHelper;
 import com.korur.oba.apps.mail.helper.MailTransferLimiter;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
+import com.korur.oba.apps.mail.mapper.MailboxEventMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.mapper.MailboxMessageMapper;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
+import com.korur.oba.apps.mail.service.impl.MailboxCalendarQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxChangeServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxQueryServiceImpl;
 import com.korur.oba.apps.mail.service.impl.MailboxWriteServiceImpl;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
+import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
@@ -104,6 +107,7 @@ public final class MailTestBench implements AutoCloseable {
     public final MailboxAccessHelper accessHelper;
     public final MailLocator mailLocator;
     public final MailInvitationHelper invitationHelper;
+    public final MailboxCalendarQueryServiceImpl calendarService;
     public final MailUndoTokenHelper undoTokenHelper;
     public final MailChangeHelper changeHelper;
     public final MailboxChangeServiceImpl changeService;
@@ -134,8 +138,10 @@ public final class MailTestBench implements AutoCloseable {
                 loggingService);
         fileClient = config.stalwartFileClient(RestClient.builder(), properties);
         mailLocator = new MailLocator(validator, mailClient, loggingService);
-        invitationHelper = new MailInvitationHelper(validator,
-                config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build()), loggingService);
+        StalwartCalendarClient calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
+        invitationHelper = new MailInvitationHelper(validator, calendarClient, loggingService);
+        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, validator, new MailboxEventMapper(), calendarClient,
+                loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
                 new MailContentReader(new MailHtmlFilter(loggingService), loggingService), invitationHelper, validator,
                 new MailboxMapper(), new MailboxMessageMapper(), mailClient, fileClient, loggingService);
