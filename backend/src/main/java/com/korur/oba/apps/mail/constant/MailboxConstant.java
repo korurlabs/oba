@@ -4,6 +4,7 @@ package com.korur.oba.apps.mail.constant;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -58,6 +59,25 @@ public final class MailboxConstant {
     public static final int FILE_EXTENSION_MAX_LENGTH = 16;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
+    // The part of an upload that holds the file.
+    public static final String PART_FILE = "file";
+    // What a refused upload names its limit by.
+    public static final String FIELD_LIMIT_BYTES = "limitBytes";
+
+    // The mail server holds a file three times in its memory while it takes it in, and a mail with files again when it
+    // builds and sends it. Measured with files of 25 MiB without a pause: two uploads and one mail take up to 700 MiB
+    // of its 1 GiB, and 30 uploads end it, which stops mail for everybody. The limits count for each instance of the
+    // API. Two run while a new version replaces the old one, and twice as much took up to 800 MiB.
+    public static final int UPLOADS_MAX = 2;
+    // The mail server refuses a second file of the same person, and the web app may send the next ones already.
+    public static final int UPLOADS_PER_PERSON_MAX = 1;
+    public static final int MAILS_WITH_FILES_MAX = 1;
+    // Tomcat has 200 threads for all of Oba, and a request that waits holds one of them the whole time.
+    public static final int TRANSFERS_WAITING_MAX = 20;
+    public static final int TRANSFERS_WAITING_PER_PERSON_MAX = 3;
+    // Long enough for the files of one mail to go one after the other, and short enough for a page to wait.
+    public static final Duration TRANSFER_WAIT = Duration.ofSeconds(20);
+    public static final Duration TRANSFER_RETRY_AFTER = Duration.ofSeconds(5);
 
     // The value of the Auto-Submitted header that means a person wrote the mail.
     public static final String WRITTEN_BY_A_PERSON = "no";
@@ -73,6 +93,7 @@ public final class MailboxConstant {
 
     // A line break in a subject or an address could start another header.
     public static final String ONE_LINE_PATTERN = "\\P{Cntrl}*";
+    public static final Pattern ONE_LINE = Pattern.compile(ONE_LINE_PATTERN);
 
     // One bare address: no name, no list and no comment, which mail headers allow and a recipient here is not.
     public static final Pattern ADDRESS = Pattern.compile(
@@ -101,4 +122,23 @@ public final class MailboxConstant {
     public static final String UNDO_TOKEN_REQUIRED_MESSAGE = "Name the token of the change to undo.";
     public static final String UNDO_TOKEN_TOO_LONG_MESSAGE = "This is no token of a change.";
     public static final String FOLDER_REQUIRED_MESSAGE = "Name the folder to move the mail to.";
+    public static final String ANSWER_REQUIRED_MESSAGE = "An answer is required";
+    public static final String PERIOD_START_REQUIRED_MESSAGE = "A start is required";
+    public static final String PERIOD_END_REQUIRED_MESSAGE = "An end is required";
+    public static final String TIME_ZONE_REQUIRED_MESSAGE = "A time zone cannot be empty";
+
+    public static final String TYPE_CALENDAR = "text/calendar";
+    // More events than anybody has in a week.
+    public static final int EVENT_LIMIT = 500;
+    // A week, and room for the hour it gains when the clocks change.
+    public static final Duration EVENT_PERIOD_MAX = Duration.ofDays(8);
+    // The words the mail server uses in a calendar.
+    public static final String EVENT_REQUEST = "request";
+    public static final String EVENT_CANCELLED = "cancelled";
+    public static final String EVENT_DECLINED = "declined";
+    public static final String EVENT_FREE = "free";
+    public static final String EVENT_ORGANIZER = "owner";
+    public static final String EVENT_UNANSWERED = "needs-action";
+    // Every answer a calendar can hold, "tentative" from another mail program included.
+    public static final Set<String> EVENT_ANSWERS = Set.of("accepted", EVENT_DECLINED, "tentative", EVENT_UNANSWERED);
 }

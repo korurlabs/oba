@@ -19,11 +19,13 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.util.MailHeaderTextUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
@@ -79,6 +81,29 @@ public class MailComposeHelper {
                 mailbox);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.SENDER_FOUND, mailbox);
         return sender;
+    }
+
+    /**
+     * Finds the sender address of a reply. The user cannot choose it, so it is never one they did not write from: a
+     * reply to a mail they sent from info leaves from info, or not at all once they may no longer send from there.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param answered  the mail it answers
+     * @param isOwnMail whether the user's side sent that mail
+     * @return the address
+     * @throws ValidationException VAL_SENDER_NOT_ALLOWED when the user may not send from it, or not any more
+     */
+    public StalwartIdentity findReplySender(OpenMailboxes mailboxes, FoundMail answered, boolean isOwnMail) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.REPLY_SENDER_FINDING, answered);
+        // The mailbox the conversation goes on from
+        Optional<MailboxKey> sender = MailDirectionUtil.findSender(mailboxes, answered.location().mailbox(), isOwnMail,
+                answered.email());
+        // One the user has now
+        MailboxKey mailbox = mailboxValidator.ensureSenderMailbox(sender, answered);
+        // Its address, if the mail server still lets the user send from it
+        StalwartIdentity identity = findSender(mailboxes, mailbox);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.REPLY_SENDER_FOUND, answered);
+        return identity;
     }
 
     /**
