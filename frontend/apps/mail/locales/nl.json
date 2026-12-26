@@ -99,8 +99,8 @@
       "attachmentSaved": "Bewaard in Drive",
       "replySent": "Antwoord verzonden",
       "invitation": {
-        "accepted": "Uitnodiging geaccepteerd",
-        "declined": "Uitnodiging afgewezen"
+        "accepted": "Geaccepteerd. De afspraak staat in je agenda.",
+        "declined": "Afgewezen. De afspraak staat niet in je agenda."
       },
       "deleted": "Mail verwijderd",
       "mailSent": "Mail verzonden",
@@ -150,7 +150,9 @@
       "free": "Je agenda is vrij op dit moment.",
       "busy": "Je hebt al iets op dit moment.",
       "accept": "Accepteren",
-      "decline": "Afwijzen"
+      "decline": "Afwijzen",
+      "cancelled": "Deze afspraak is geannuleerd.",
+      "unreadable": "Het agendabestand van deze mail kon niet worden gelezen."
     },
     "blocked": {
       "back": "Terug naar de lijst",
@@ -214,7 +216,8 @@
       },
       "retry": "Opnieuw proberen",
       "retryFile": "Opnieuw proberen {name} toe te voegen",
-      "blockedFile": "{name} kan niet worden gedownload, omdat deze mail is geblokkeerd."
+      "blockedFile": "{name} kan niet worden gedownload, omdat deze mail is geblokkeerd.",
+      "invitationFile": "Uitnodiging.ics"
     },
     "html": {
       "title": "Tekst van de mail",
@@ -243,6 +246,7 @@
     "allDay": "Hele dag",
     "noTitle": "Geen titel",
     "timeOverDays": "{startDay}, {start} tot {endDay}, {end}",
+    "daysRange": "{startDay} tot {endDay}",
     "answerInMail": "Beantwoord deze uitnodiging in de mail waarmee hij kwam."
   },
   "problems": {

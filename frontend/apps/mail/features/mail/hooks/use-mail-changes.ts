@@ -38,6 +38,7 @@ import { limitOf } from "../lib/size-limit";
 import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
+import { useSignInAgain } from "./use-sign-in-again";
 import { mailTextKey, useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
@@ -111,6 +112,9 @@ function mailIdOf(request: unknown): string | undefined {
   return typeof mailId === "string" ? mailId : undefined;
 }
 
+/** A message about a mail that may not have reached anybody, or one that asks for a new sign-in, stays until the user closes it. */
+const UNTIL_CLOSED = { duration: Infinity };
+
 /** Says why a change failed. A mail that is gone also leaves the screen. */
 function useChangeError() {
   const t = useTranslations("mail.changes");
@@ -118,25 +122,26 @@ function useChangeError() {
   const reload = useReloadMail();
   const showBusy = useBusyMessage();
   const drop = useDropMail();
+  const signInAgain = useSignInAgain();
   return (error: Error, mailId?: string) => {
     if (showBusy(error, "busy")) return;
     console.error("[mail] change failed:", error);
     const key = changeErrorKey(error);
     const problem = mailProblemOf(error);
+    // Only a new sign-in helps here, so the message offers it and stays until it is used or closed.
+    const signIn = key ? undefined : signInAgain(problem);
     toast.error(
       key
         ? t(`errors.${key}`, { limit: limitOf(error) })
         : problem === "failed"
           ? t("error")
-          : tProblem(`${problem}.title`)
+          : tProblem(`${problem}.title`),
+      signIn && { ...UNTIL_CLOSED, action: { label: tProblem("signIn"), onClick: signIn } }
     );
     if (isMailGone(error) && mailId) drop(mailId);
     else if (isMailElsewhere(error)) void reload();
   };
 }
-
-/** A message about a mail that may not have reached anybody stays until the user closes it. */
-const UNTIL_CLOSED = { duration: Infinity };
 
 /**
  * A failed send says whether the mail can still have gone out, and keeps saying

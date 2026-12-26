@@ -99,8 +99,8 @@
       "attachmentSaved": "Drive'a kaydedildi",
       "replySent": "Yanıt gönderildi",
       "invitation": {
-        "accepted": "Davet kabul edildi",
-        "declined": "Davet reddedildi"
+        "accepted": "Kabul edildi. Etkinlik takviminizde.",
+        "declined": "Reddedildi. Etkinlik takviminizde değil."
       },
       "deleted": "Posta silindi",
       "mailSent": "Posta gönderildi",
@@ -150,7 +150,9 @@
       "free": "Takviminiz bu saatte boş.",
       "busy": "Bu saatte başka bir işiniz var.",
       "accept": "Kabul et",
-      "decline": "Reddet"
+      "decline": "Reddet",
+      "cancelled": "Bu etkinlik iptal edildi.",
+      "unreadable": "Bu postanın takvim dosyası okunamadı."
     },
     "blocked": {
       "back": "Listeye dön",
@@ -214,7 +216,8 @@
       },
       "retry": "Tekrar dene",
       "retryFile": "Tekrar dene: {name}",
-      "blockedFile": "Bu posta engellendiği için {name} indirilemiyor."
+      "blockedFile": "Bu posta engellendiği için {name} indirilemiyor.",
+      "invitationFile": "Davet.ics"
     },
     "html": {
       "title": "Postanın metni",
@@ -243,6 +246,7 @@
     "allDay": "Tüm gün",
     "noTitle": "Başlık yok",
     "timeOverDays": "{startDay}, {start} - {endDay}, {end}",
+    "daysRange": "{startDay} - {endDay}",
     "answerInMail": "Bu daveti, geldiği postada yanıtlayın."
   },
   "problems": {

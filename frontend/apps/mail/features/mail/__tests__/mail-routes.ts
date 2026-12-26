@@ -21,6 +21,9 @@ export function setPageSize(size: number): void {
 /** The shared mailboxes the user of the test is not in. */
 export const closedMailboxes = new Set<string>();
 
+/** What a received file holds, by its id; any other file holds a line that names it. */
+export const fileContents = new Map<string, string>();
+
 /** What was sent under an id, so a second request sends nothing. */
 const sent = new Map<string, SentAnswer>();
 
@@ -30,6 +33,7 @@ const uploaded = new Map<string, number>();
 export function resetMailRoutes(): void {
   pageSize.current = 50;
   closedMailboxes.clear();
+  fileContents.clear();
   sent.clear();
   lateRefusals.length = 0;
   uploaded.clear();
@@ -210,7 +214,10 @@ export const MAIL_ROUTES: Route[] = [
       withMail(ids[0], ({ folder }) =>
         folder === MailFolder.trash
           ? new Refusal(422, "MAIL_VAL_010")
-          : changeMail(ids[0], { folder: MailFolder.trash, isBlocked: folder === MailFolder.blocked })
+          : changeMail(ids[0], {
+              folder: MailFolder.trash,
+              isBlocked: folder === MailFolder.blocked,
+            })
       ),
   ],
   [
@@ -248,7 +255,8 @@ export const MAIL_ROUTES: Route[] = [
   [
     "get",
     /^\/mail\/messages\/([^/]+)\/attachments\/([^/]+)$/,
-    ({ ids }) => withMail(ids[0], () => new Blob([`content of ${ids[1]}`])),
+    ({ ids }) =>
+      withMail(ids[0], () => new Blob([fileContents.get(ids[1] ?? "") ?? `content of ${ids[1]}`])),
   ],
   ["post", /^\/mail\/drafts$/, ({ body }) => answerDraft(body as WrittenMail)],
   [

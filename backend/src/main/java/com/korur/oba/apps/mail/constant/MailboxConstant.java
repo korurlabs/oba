@@ -138,6 +138,9 @@ public final class MailboxConstant {
     public static final int INVITATION_MAIL_LIMIT = 50;
     // A week, and room for the hour it gains when the clocks change.
     public static final Duration EVENT_PERIOD_MAX = Duration.ofDays(8);
+    // More than any address of a building or link to a meeting has.
+    public static final int PLACE_NAME_MAX_LENGTH = 500;
+    public static final int LINK_MAX_LENGTH = 2000;
     // The words the mail server uses in a calendar.
     public static final String EVENT_REQUEST = "request";
     public static final String EVENT_CANCELLED = "cancelled";

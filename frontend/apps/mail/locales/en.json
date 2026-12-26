@@ -99,8 +99,8 @@
       "attachmentSaved": "Saved in Drive",
       "replySent": "Reply sent",
       "invitation": {
-        "accepted": "Invitation accepted",
-        "declined": "Invitation declined"
+        "accepted": "Accepted. The event is in your calendar.",
+        "declined": "Declined. The event is not in your calendar."
       },
       "deleted": "Mail deleted",
       "mailSent": "Mail sent",
@@ -150,7 +150,9 @@
       "free": "Your calendar is free at this time.",
       "busy": "You already have something at this time.",
       "accept": "Accept",
-      "decline": "Decline"
+      "decline": "Decline",
+      "cancelled": "This event is cancelled.",
+      "unreadable": "The calendar file of this mail could not be read."
     },
     "blocked": {
       "back": "Back to the list",
@@ -214,7 +216,8 @@
       },
       "retry": "Try again",
       "retryFile": "Try again to attach {name}",
-      "blockedFile": "{name} cannot be downloaded, because this mail is blocked."
+      "blockedFile": "{name} cannot be downloaded, because this mail is blocked.",
+      "invitationFile": "Invitation.ics"
     },
     "html": {
       "title": "Text of the mail",
@@ -243,6 +246,7 @@
     "allDay": "All day",
     "noTitle": "No title",
     "timeOverDays": "{startDay}, {start} to {endDay}, {end}",
+    "daysRange": "{startDay} to {endDay}",
     "answerInMail": "Answer this invitation in the mail that brought it."
   },
   "problems": {

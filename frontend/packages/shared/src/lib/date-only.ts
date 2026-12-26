@@ -353,3 +353,25 @@ export function formatDateOnlyWeekday(value: string, locale: string): string {
     timeZone: "UTC",
   }).format(utcMidnight(fields));
 }
+
+/**
+ * Shows a calendar day in full with its weekday ("Tuesday, December 29, 2026",
+ * "dinsdag 29 december 2026"), the same day for every viewer and on the server.
+ * A value that is not `YYYY-MM-DD` is returned unchanged with a warning. On the
+ * web, use the one of `useDateFormat`: it gives the locale the browser's region,
+ * as a day with hours has it, so both read alike.
+ */
+export function formatDateOnlyLong(value: string, locale: string): string {
+  const fields: DayFields | null = parseDayFields(value);
+  if (!fields) {
+    console.warn("[formatDateOnlyLong] value is not a YYYY-MM-DD day", value);
+    return value;
+  }
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(utcMidnight(fields));
+}

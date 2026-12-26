@@ -70,7 +70,7 @@ describe("CalendarView", () => {
     const screen = await calendar("?event=access-review");
     expect(events(screen).some((text) => text.includes("Not answered yet"))).toBe(true);
     await press(screen, "Accept");
-    expect(toasts.map((toast) => toast.text)).toEqual(["Invitation accepted"]);
+    expect(toasts.map((toast) => toast.text)).toEqual(["Accepted. The event is in your calendar."]);
     expect(panel(screen)).toContain("Access review");
     expect(screen.byText("Accept")).toBeNull();
     await screen.unmount();
@@ -86,7 +86,7 @@ describe("CalendarView", () => {
     extraEvents.push({ ...event, invitation: { answer: null, mailId: "own.eaaaaab" } });
     const screen = await calendar("?event=z");
     await press(screen, "Accept");
-    expect(toasts.map((toast) => toast.text)).toEqual(["Invitation accepted"]);
+    expect(toasts.map((toast) => toast.text)).toEqual(["Accepted. The event is in your calendar."]);
     const answer = requests.find(
       ({ line }) => line === "post /mail/messages/own.eaaaaab/invitation-answer"
     );
@@ -111,7 +111,9 @@ describe("CalendarView", () => {
         "?event=closed"
       );
       expect(events(screen).filter((text) => text === "Office closed")).toHaveLength(2);
-      expect(panel(screen)).toContain("December 24 – 25, 2026All day");
+      expect(panel(screen)).toContain(
+        "Thursday, December 24, 2026 to Friday, December 25, 2026All day"
+      );
       await screen.unmount();
     }
   });
