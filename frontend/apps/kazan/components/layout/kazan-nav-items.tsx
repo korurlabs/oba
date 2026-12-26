@@ -27,7 +27,7 @@ import { isRunbooksClosed } from "@/features/runbooks/lib/runbook-access";
 import { RUNBOOKS_PATH } from "@/features/runbooks/lib/runbook-routes";
 import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
 import { BoardsNavItem } from "./sidebar-boards-nav";
-import { ChatChannelNavItem, ChatNavItem } from "./sidebar-chat-nav";
+import { ChatChannelNavItem } from "./sidebar-chat-nav";
 import { ComplianceNavItem } from "./sidebar-compliance-nav";
 import { SidebarItem } from "./sidebar-item";
 
@@ -52,8 +52,8 @@ export interface KazanNavGroups {
  * Playbooks follow Drills, whose drills run them; a playbook groups runbooks,
  * so it shares their access rule. Expirations follows Vulnerabilities and,
  * like Incidents, shows to every member. Each channel row shows only once its channel
- * exists. The chat rows follow channel changes on every page, not only in
- * the chat view.
+ * exists. The channel rows follow channel changes on every page, not only in
+ * the channel view.
  */
 export function useKazanNavGroups(): KazanNavGroups {
   const t = useTranslations("sidebar");
@@ -158,7 +158,6 @@ export function useKazanNavGroups(): KazanNavGroups {
         />
       ),
     },
-    { id: "chats", node: <ChatNavItem /> },
     { id: "boards", node: <BoardsNavItem /> },
   ];
 

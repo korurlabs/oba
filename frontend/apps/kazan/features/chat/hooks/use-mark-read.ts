@@ -71,13 +71,6 @@ export function chatConversationMentions(
   return findChatConversationUnread(unread, channelId, threadId)?.mentionCount ?? 0;
 }
 
-/** Each readable channel's unread state by channel ID, for the badges of the channel list. */
-export function chatChannelUnreadById(
-  unread: ChatUnreadResponse | undefined,
-): ReadonlyMap<string, ChatConversationUnreadResponse> {
-  return new Map((unread?.channels ?? []).map((channel) => [channel.id, channel]));
-}
-
 /** What the threads hold for the reader, for the channel header's "Threads" button. */
 export interface ChatThreadNotifications {
   /** The notification counts of every unread thread added up; each is capped, the sum is not. */

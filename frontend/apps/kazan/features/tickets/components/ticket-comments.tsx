@@ -5,7 +5,7 @@ import { AlertCircle, MessageSquare } from "lucide-react";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { chatUserName } from "@/features/chat/lib/chat-direct";
+import { chatUserName } from "@/features/chat/lib/chat-names";
 import {
   renderChatMarkdown,
   type ChatMarkdownContext,
