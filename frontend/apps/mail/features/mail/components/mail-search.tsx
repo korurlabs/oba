@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { SearchInput } from "@oba/ui/sky/search-input";
@@ -17,13 +18,22 @@ export function MailSearch({ pathname, className }: { pathname: string; classNam
   const router = useRouter();
   const [{ search }, setParams] = useMailParams();
   const isOnList = mailViewOf(pathname) !== null;
+  // From a page without a list the URL has the search only once the inbox is open, so the
+  // field holds what it sent until then; else letters typed in that time would be lost.
+  const [pushed, setPushed] = useState<string>();
+  if (pushed !== undefined && isOnList && search === pushed) setPushed(undefined);
 
   return (
     <SearchInput
-      value={search}
+      value={pushed ?? search}
       onSearchChange={(next) => {
-        if (isOnList) void setParams({ search: next ?? null, mail: null, compose: null });
-        else if (next) router.push(mailSearchPath(next));
+        if (isOnList) {
+          setPushed(undefined);
+          void setParams({ search: next ?? null, mail: null, compose: null });
+        } else if (next) {
+          setPushed(next);
+          router.push(mailSearchPath(next));
+        }
       }}
       label={t("search")}
       placeholder={t("searchHint")}

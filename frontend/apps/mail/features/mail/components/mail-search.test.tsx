@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { useState } from "react";
 import * as navigation from "@oba/shared/libs/i18n/navigation";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { DraftsWithNewMail, mailRows, press, renderMail, restore } from "../__tests__/harness";
@@ -11,6 +12,24 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 }));
 const { MailSearch } = await import("./mail-search");
 const { MailView } = await import("./mail-view");
+const { useMailParams } = await import("../hooks/use-mail-params");
+
+/** The shell on the calendar; "Open inbox" is the moment the inbox pushed for "atlas" opens. */
+function OnTheCalendar() {
+  const [pathname, setPathname] = useState("/calendar");
+  const [{ search }, setParams] = useMailParams();
+  const arrive = () => {
+    setPathname("/inbox");
+    void setParams({ search: "atlas" });
+  };
+  return (
+    <>
+      <MailSearch pathname={pathname} />
+      <button onClick={arrive}>Open inbox</button>
+      <output data-search={search ?? ""} />
+    </>
+  );
+}
 
 afterEach(async () => {
   await restore();
@@ -60,5 +79,18 @@ describe("MailSearch", () => {
     const screen = await renderMail(<MailSearch pathname="/calendar" />);
     await search(screen, "SLA & go-live");
     expect(opened).toEqual(["/inbox?search=SLA%20%26%20go-live"]);
+  });
+
+  test("keeps what was typed while the inbox opens, and searches all of it", async () => {
+    const screen = await renderMail(<OnTheCalendar />);
+    const field = () => screen.byAttribute("aria-label", "Search mail")[0];
+    await search(screen, "atlas");
+    await field()?.change("atlas go-");
+    await press(screen, "Open inbox");
+    expect(field()?.value).toBe("atlas go-");
+    await search(screen, "atlas go-live");
+    expect(field()?.value).toBe("atlas go-live");
+    expect(screen.byTag("output")[0]?.attribute("data-search")).toBe("atlas go-live");
+    expect(opened).toEqual(["/inbox?search=atlas"]);
   });
 });
