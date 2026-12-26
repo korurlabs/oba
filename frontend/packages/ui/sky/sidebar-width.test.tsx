@@ -44,6 +44,13 @@ describe("SidebarWidthProvider", () => {
     expect(await widthAfterRestore("100")).toBe("206");
   });
 
+  test("holds a menu with a limit of its own at that limit", async () => {
+    storage.store = new Map([[STORAGE_KEY, "100"]]);
+    const screen = await renderLive(tree(<Probe />, undefined, undefined, 230));
+    await screen.settle();
+    expect(probe(screen).attribute("data-width")).toBe("230");
+  });
+
   test("clamps a stored width to 480 at the high end", async () => {
     expect(await widthAfterRestore("999")).toBe("480");
   });
