@@ -180,7 +180,11 @@
       "private": "Özel"
     },
     "accept": "Kabul et",
-    "decline": "Reddet"
+    "decline": "Reddet",
+    "allDay": "Tüm gün",
+    "noTitle": "Başlık yok",
+    "timeOverDays": "{startDay}, {start} - {endDay}, {end}",
+    "answerInMail": "Bu daveti, geldiği postada yanıtlayın."
   },
   "problems": {
     "retry": "Tekrar dene",

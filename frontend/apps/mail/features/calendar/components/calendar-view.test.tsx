@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
 import type { Screen } from "@oba/shared/testing/live-render";
+import { failRequests, Refusal } from "@/features/mail/__tests__/fake-api";
 import { press, renderMail, restore, toasts, undo } from "@/features/mail/__tests__/harness";
+import { extraEvents, timedEvent, wholeDayEvent } from "../__tests__/sample-events";
 
 const { CalendarView } = await import("./calendar-view");
 const { MailView } = await import("@/features/mail/components/mail-view");
@@ -81,5 +83,55 @@ describe("CalendarView", () => {
     expect(events(screen)).toHaveLength(6);
     await undo(screen);
     expect(events(screen)).toHaveLength(7);
+  });
+
+  test("a whole day stands above the hours on its own day in every time zone", async () => {
+    extraEvents.push(wholeDayEvent("closed", "Office closed", "2026-12-24", "2026-12-25"));
+    for (const timeZone of ["Pacific/Auckland", "America/Los_Angeles"]) {
+      const screen = await renderMail(
+        <NextIntlClientProvider locale="en" timeZone={timeZone}>
+          <CalendarView today="2026-12-22" />
+        </NextIntlClientProvider>,
+        "?event=closed"
+      );
+      expect(events(screen).filter((text) => text === "Office closed")).toHaveLength(2);
+      expect(panel(screen)).toContain("December 24 – 25, 2026All day");
+      await screen.unmount();
+    }
+  });
+
+  test("an event without a title, people or notes shows what is known", async () => {
+    extraEvents.push(
+      timedEvent("bare", "", "2026-12-25T22:00:00+03:00", "2026-12-26T01:00:00+03:00")
+    );
+    const screen = await calendar("?event=bare");
+    expect(events(screen).filter((text) => text.startsWith("No title"))).toHaveLength(2);
+    expect(panel(screen)).toContain("Friday, December 25, 2026, 22:00 to Saturday, December 26");
+    expect(panel(screen)).not.toContain("People");
+    expect(panel(screen)).not.toContain("Notes");
+  });
+
+  test("an invitation whose mail is unknown says where to answer it", async () => {
+    const event = timedEvent("x", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
+    extraEvents.push({ ...event, invitation: { answer: null } });
+    const screen = await calendar("?event=x");
+    expect(panel(screen)).toContain("Answer this invitation in the mail that brought it.");
+    expect(screen.byText("Accept")).toBeNull();
+  });
+
+  test("an invitation of a mail from the server says to answer it in that mail", async () => {
+    const event = timedEvent("y", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
+    extraEvents.push({ ...event, invitation: { answer: null, mailId: "own.eaaaaab" } });
+    const screen = await calendar("?event=y");
+    expect(panel(screen)).toContain("Answer this invitation in the mail that brought it.");
+    expect(screen.byText("Accept")).toBeNull();
+    expect(screen.byText("Decline")).toBeNull();
+  });
+
+  test("a calendar that cannot be loaded says why and not that nothing is planned", async () => {
+    failRequests("get /mail/calendar", new Refusal(404, "STW_NOT_001"));
+    const screen = await calendar();
+    expect(screen.text()).toContain("You have no mailbox yet");
+    expect(screen.text()).not.toContain("Nothing is planned");
   });
 });

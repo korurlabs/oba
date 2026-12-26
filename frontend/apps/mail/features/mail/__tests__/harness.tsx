@@ -5,6 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
 import * as sonner from "sonner";
 import * as organizationId from "@oba/shared/features/organizations/hooks/use-organization-id";
+import * as clientSession from "@oba/shared/libs/auth/client-session";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
@@ -14,7 +15,9 @@ import { MailView } from "../components/mail-view";
 import { useMailParams } from "../hooks/use-mail-params";
 import { UnsentProvider } from "../hooks/use-unsent";
 import type { MailView as View } from "../schemas";
+import { extraEvents } from "@/features/calendar/__tests__/sample-events";
 import { resetMails } from "../sample/mail-store";
+import { connectFakeApi, resetFakeApi } from "./fake-api";
 
 // This file must not await anything at its top level: `bun test --isolate` then
 // starts the tests of a file that imports it before it is ready. A stand-in
@@ -25,6 +28,13 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
   ...actualOrganization,
   useOrganizationId: () => useContext(OrganizationContext),
 }));
+
+const actualSession = { ...clientSession };
+mock.module("@oba/shared/libs/auth/client-session", () => ({
+  ...actualSession,
+  getClientSession: async () => ({ user: { defaultOrganizationId: "org-1" } }),
+}));
+connectFakeApi();
 
 const APPS = [
   "kazan",
@@ -108,6 +118,8 @@ export async function restore(): Promise<void> {
   await cleanup();
   toasts.length = 0;
   resetMails();
+  extraEvents.length = 0;
+  resetFakeApi();
 }
 
 /**

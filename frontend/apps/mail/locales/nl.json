@@ -180,7 +180,11 @@
       "private": "Privé"
     },
     "accept": "Accepteren",
-    "decline": "Afwijzen"
+    "decline": "Afwijzen",
+    "allDay": "Hele dag",
+    "noTitle": "Geen titel",
+    "timeOverDays": "{startDay}, {start} tot {endDay}, {end}",
+    "answerInMail": "Beantwoord deze uitnodiging in de mail waarmee hij kwam."
   },
   "problems": {
     "retry": "Opnieuw proberen",

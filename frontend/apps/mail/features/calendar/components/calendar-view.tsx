@@ -12,10 +12,11 @@ import {
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
-import { MailLoadError } from "@/features/mail/components/mail-load-error";
+import { MailLoadError, MailRefreshError } from "@/features/mail/components/mail-load-error";
 import { calendarParams } from "../hooks/calendar-params";
 import { useEvents } from "../hooks/use-events";
-import { daysOfWeek } from "../lib/week";
+import { daysOfEvent, daysOfWeek, isOnDay } from "../lib/week";
+import type { CalendarEvent } from "../schemas";
 import { EventPanel } from "./event-panel";
 import { WeekGrid } from "./week-grid";
 
@@ -26,19 +27,21 @@ import { WeekGrid } from "./week-grid";
 export function CalendarView({ today }: { today: string }) {
   const t = useTranslations("calendar");
   const locale = useLocale();
-  const { dayKey } = useDateFormat();
+  const clock = useDateFormat();
   const [{ week, event: pickedId }, setParams] = useQueryStates(calendarParams);
   const monday = week ?? mondayOfDateOnly(today);
   const { data, error, refetch } = useEvents(monday);
 
+  const answered = data?.data ?? [];
   const days = daysOfWeek(
     monday,
-    (data?.data ?? []).map((event) => dayKey(event.startsAt))
+    answered.map((event) => daysOfEvent(event, clock))
   );
-  const events = (data?.data ?? []).filter((event) => days.includes(dayKey(event.startsAt)));
+  const isOn = (event: CalendarEvent, day: string) => isOnDay(daysOfEvent(event, clock), day);
+  const events = answered.filter((event) => days.some((day) => isOn(event, day)));
   const picked =
     events.find((event) => event.id === pickedId) ??
-    events.find((event) => dayKey(event.startsAt) === today) ??
+    events.find((event) => isOn(event, today)) ??
     events[0];
   const showWeek = (next: string | null) => void setParams({ week: next, event: null });
 
@@ -49,7 +52,8 @@ export function CalendarView({ today }: { today: string }) {
         className="bg-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] max-lg:flex-none"
       >
         <div className="flex min-h-16 shrink-0 flex-wrap items-center gap-1 px-5 py-2">
-          <h1 id="calendar-title" className="min-w-0 flex-1 text-xl">
+          {/* On a phone the days take a line of their own, as a long month has no room beside the rest. */}
+          <h1 id="calendar-title" className="flex-1 text-xl max-sm:basis-full">
             {formatDateOnlyRange(monday, days[days.length - 1] ?? monday, locale)}
           </h1>
           <span className="text-muted-foreground mr-2 text-[13.5px]">
@@ -75,6 +79,11 @@ export function CalendarView({ today }: { today: string }) {
             <ChevronRight aria-hidden />
           </Button>
         </div>
+        {data && error && (
+          <div className="px-2">
+            <MailRefreshError onRetry={() => void refetch()} />
+          </div>
+        )}
         {data ? (
           <WeekGrid
             days={days}
