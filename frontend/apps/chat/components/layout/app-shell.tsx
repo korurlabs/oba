@@ -4,7 +4,6 @@ import { forwardRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -14,6 +13,7 @@ import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { ChatDirectPanel } from "@/features/chat/components/direct/chat-direct-panel";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
+import { LiveInboxBell } from "@/features/inbox/components/live-inbox-bell";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
 import { ChatFrame } from "./chat-frame";
@@ -34,11 +34,10 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 
 /**
  * Page frame of every signed-in Chat page: the spaces and their channels
- * beside the page, and the organization selector (offering the
- * organizations that grant Chat), the app switcher and the account menu
- * in the top bar. The account session side effects run on every page, and a
- * user without an organization, or in one that does not grant Chat, sees the
- * gate instead of the page.
+ * beside the page, and the notification bell, the app switcher and the account
+ * menu (with the organizations that grant Chat) in the top bar. The account
+ * session side effects run on every page, and a user without an organization,
+ * or in one that does not grant Chat, sees the gate instead of the page.
  *
  * A channel lays out its own panes (message list, thread, composer) and
  * scrolls them itself, so every page fills the space beside the menu and
@@ -68,9 +67,10 @@ export function ChatAppShell({
         homeLabel={tApps("chat.name")}
         actions={
           <>
-            <OrganizationSelector app={GrantedApp.CHAT} />
+            <LiveInboxBell />
             <AppSwitcher currentAppId="chat" />
             <ProfileDropdown
+              organizations={{ app: GrantedApp.CHAT }}
               profileHref={profileHref}
               darkMode={darkMode}
               extraMenuContent={
