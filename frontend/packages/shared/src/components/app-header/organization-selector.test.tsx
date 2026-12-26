@@ -393,7 +393,7 @@ describe("OrganizationSelector", () => {
     const html = renderSelector();
 
     expect(html).toContain(`title="${longName}"`);
-    const row = html.match(/<div data-value="org-1"[^>]*>([^<]*)<\/div>/);
+    const row = html.match(/<div data-value="org-1"[^>]*><span[^>]*>([^<]*)<\/span>/);
     expect(row?.[1]).toBe(longName);
     expect(row?.[0]).toContain("whitespace-normal");
     expect(row?.[0]).toContain("break-words");
@@ -409,7 +409,7 @@ describe("OrganizationSelector", () => {
     expect(html).toMatch(/<span class="[^"]*\btruncate\b[^"]*">Korur<\/span>/);
   });
 
-  test("the current row is checked and carries the tint, rail and weight", () => {
+  test("the current row is checked and carries the check mark, tint and weight, with no line at its edge", () => {
     const html = renderSelector();
 
     const current = html.match(/<div data-value="org-1" data-state="checked" class="([^"]*)"/);
@@ -417,10 +417,11 @@ describe("OrganizationSelector", () => {
     for (const mark of [
       "data-[state=checked]:bg-[rgb(26_100_184/0.10)]",
       "data-[state=checked]:font-semibold",
-      "data-[state=checked]:before:w-0.5",
     ]) {
       expect(current?.[1]).toContain(mark);
     }
+    expect(current?.[1]).not.toContain("before:");
     expect(html).toContain('data-value="org-2" data-state="unchecked"');
+    expect(html.match(/lucide-check/g)).toHaveLength(1);
   });
 });

@@ -53,6 +53,7 @@ export function MailAppShell({
   return (
     <OrganizationIdProvider organizationId={organizationId}>
       <SkyAppShell
+        variant="floating"
         logo={<AppLogo appId="mail" />}
         homeLabel={tApps("mail.name")}
         menuWidthKey="mail-sidebar-width"
