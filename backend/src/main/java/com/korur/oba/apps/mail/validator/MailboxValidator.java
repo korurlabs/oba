@@ -44,6 +44,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
@@ -330,15 +331,17 @@ public class MailboxValidator {
     }
 
     /**
-     * Ensures a mail about to be sent goes to real addresses.
+     * Ensures a mail about to be sent goes to real addresses, and at least one of them is in To.
      *
-     * @param recipients its recipients
-     * @throws ValidationException VAL_RECIPIENT_INVALID when there is none, or one is no address
+     * @param email the mail
+     * @throws ValidationException VAL_RECIPIENT_INVALID when nobody is in To, or somebody has no address
      */
-    public void ensureRecipients(List<StalwartEmailAddress> recipients) {
-        boolean isValid = !recipients.isEmpty();
+    public void ensureRecipients(StalwartNewEmail email) {
+        // Cc alone is not enough
+        boolean isValid = !email.to().isEmpty();
         // One wrong address is enough, because the mail goes to all or to none
-        for (StalwartEmailAddress recipient : recipients) {
+        for (StalwartEmailAddress recipient : email.listRecipients()) {
+            // A received mail can name somebody without an address
             isValid = isValid && recipient.email() != null
                     && MailboxConstant.ADDRESS.matcher(recipient.email()).matches();
         }
@@ -346,6 +349,21 @@ public class MailboxValidator {
         if (!isValid) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_INVALID);
             throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_INVALID);
+        }
+    }
+
+    /**
+     * Ensures a mail or a draft is not for more people than one mail may go to.
+     *
+     * @param recipientCount how many addresses To and Cc have together
+     * @throws ValidationException VAL_RECIPIENTS_TOO_MANY above the limit
+     */
+    public void ensureRecipientCount(int recipientCount) {
+        // One wrong list must not reach hundreds of people
+        if (recipientCount > MailboxConstant.RECIPIENTS_MAX_COUNT) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENTS_TOO_MANY,
+                    recipientCount, MailboxConstant.RECIPIENTS_MAX_COUNT);
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENTS_TOO_MANY);
         }
     }
 

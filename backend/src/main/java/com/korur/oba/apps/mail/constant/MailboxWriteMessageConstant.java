@@ -16,7 +16,6 @@ public final class MailboxWriteMessageConstant {
 
     public static final String SEND_ID_REQUIRED = "A mail to send needs an id of its own";
     public static final String SENDER_REQUIRED = "Choose the address to send from";
-    public static final String RECIPIENT_REQUIRED = "A recipient is required, which may be empty in a draft";
     public static final String RECIPIENT_WRONG = "A recipient is one line of at most 320 characters";
     public static final String SUBJECT_REQUIRED = "A subject is required, which may be empty";
     public static final String SUBJECT_WRONG = "A subject is one line of at most 900 characters";

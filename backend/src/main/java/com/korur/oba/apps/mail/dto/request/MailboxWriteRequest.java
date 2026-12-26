@@ -1,6 +1,7 @@
 package com.korur.oba.apps.mail.dto.request;
 
 // 2. Third-party
+import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -37,12 +38,19 @@ public record MailboxWriteRequest(
         @NotNull(message = MailboxWriteMessageConstant.SENDER_REQUIRED)
         MailboxKey from,
 
-        @Schema(description = "The recipient's address; may be incomplete in a draft", example = "selin@example.com",
-                requiredMode = Schema.RequiredMode.REQUIRED)
-        @NotNull(message = MailboxWriteMessageConstant.RECIPIENT_REQUIRED)
-        @Size(max = MailboxConstant.RECIPIENT_MAX_LENGTH, message = MailboxWriteMessageConstant.RECIPIENT_WRONG)
-        @Pattern(regexp = MailboxConstant.ONE_LINE_PATTERN, message = MailboxWriteMessageConstant.RECIPIENT_WRONG)
-        String to,
+        @Schema(description = "The addresses in To, at most 50 together with Cc; may be incomplete or missing in a "
+                + "draft. One address may come as a text of its own", example = "[\"selin@example.com\"]")
+        @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+        List<@NotNull(message = MailboxWriteMessageConstant.RECIPIENT_WRONG)
+                @Size(max = MailboxConstant.RECIPIENT_MAX_LENGTH, message = MailboxWriteMessageConstant.RECIPIENT_WRONG)
+                @Pattern(regexp = MailboxConstant.ONE_LINE_PATTERN,
+                        message = MailboxWriteMessageConstant.RECIPIENT_WRONG) String> to,
+
+        @Schema(description = "The addresses in Cc; none when it is missing", example = "[\"mert@example.com\"]")
+        List<@NotNull(message = MailboxWriteMessageConstant.RECIPIENT_WRONG)
+                @Size(max = MailboxConstant.RECIPIENT_MAX_LENGTH, message = MailboxWriteMessageConstant.RECIPIENT_WRONG)
+                @Pattern(regexp = MailboxConstant.ONE_LINE_PATTERN,
+                        message = MailboxWriteMessageConstant.RECIPIENT_WRONG) String> cc,
 
         @Schema(description = "The subject", example = "Offer", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = MailboxWriteMessageConstant.SUBJECT_REQUIRED)
@@ -67,4 +75,14 @@ public record MailboxWriteRequest(
         @Size(max = MailboxConstant.FILES_MAX_COUNT, message = MailboxWriteMessageConstant.FILES_TOO_MANY)
         List<@NotNull(message = MailboxConstant.FILE_ID_REFUSED) @Valid MailboxFileRequest> attachments
 ) {
+
+    public MailboxWriteRequest {
+        // A draft can be written before anybody is chosen, and most mails have nobody in Cc
+        if (to == null) {
+            to = List.of();
+        }
+        if (cc == null) {
+            cc = List.of();
+        }
+    }
 }

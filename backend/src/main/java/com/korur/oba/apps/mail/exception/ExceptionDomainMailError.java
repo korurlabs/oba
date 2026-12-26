@@ -25,13 +25,14 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     VAL_ATTACHMENT_TOO_LARGE("MAIL_VAL_001", "A file can be at most 25 MB.", ExceptionCategory.VAL),
     VAL_FOLDER_NOT_ALLOWED("MAIL_VAL_002", "Mail cannot be moved to this folder.", ExceptionCategory.VAL),
     VAL_SENDER_NOT_ALLOWED("MAIL_VAL_003", "You cannot send from this address.", ExceptionCategory.VAL),
-    VAL_RECIPIENT_INVALID("MAIL_VAL_004", "Enter one valid email address.", ExceptionCategory.VAL),
+    VAL_RECIPIENT_INVALID("MAIL_VAL_004", "Enter at least one recipient, and only valid email addresses.", ExceptionCategory.VAL),
     // The server refused the sender or the size; its reason is in the log only.
     VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
             ExceptionCategory.VAL),
     VAL_FILE_MISSING("MAIL_VAL_006", "A file is required.", ExceptionCategory.VAL),
     // MAIL_VAL_007 is not used: an address that cannot get the mail is no error, the answer to the request names it.
     VAL_PERIOD_INVALID("MAIL_VAL_012", "A calendar shows at most 8 days at once.", ExceptionCategory.VAL),
+    VAL_RECIPIENTS_TOO_MANY("MAIL_VAL_013", "A mail goes to at most 50 addresses.", ExceptionCategory.VAL),
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
     VAL_NO_MAIL_DOMAIN("MAIL_VAL_009", "Your organization has no mail domain yet.", ExceptionCategory.VAL),
     VAL_ALREADY_DELETED("MAIL_VAL_010", "This mail is already in the bin.", ExceptionCategory.VAL),

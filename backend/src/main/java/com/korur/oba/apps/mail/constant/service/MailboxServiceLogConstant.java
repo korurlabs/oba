@@ -36,6 +36,8 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_RESTORING = "Putting mail {} back";
     public static final String MAIL_RESTORED = "Put mail {} back";
     public static final String MAIL_COMPOSING = "Putting a mail together: files={}";
+    public static final String REPLY_RECIPIENTS_FINDING = "Finding whom a reply goes to: toAll={}";
+    public static final String REPLY_RECIPIENTS_FOUND = "Found whom a reply goes to: toAll={}, to={}, cc={}";
     public static final String MAIL_COMPOSED = "Put a mail together: files={}, recipients={}";
     public static final String COPIES_DISCARDING = "Moving {} unsent copies of a mail to the trash";
     public static final String MAIL_SENDING = "Sending a mail once: messageId={}";

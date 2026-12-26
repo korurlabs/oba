@@ -21,6 +21,7 @@ import com.korur.oba.apps.mail.constant.service.MailboxWriteServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.MailRecipients;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
@@ -163,6 +164,9 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
                 mail.email());
         // From info when the mail came to info or was sent from there
         StalwartIdentity sender = mailComposeHelper.findReplySender(mailboxes, mail, isOwnMail);
+        // Whoever wrote it, or everybody it was for
+        MailRecipients recipients = mailComposeHelper.findReplyRecipients(mailboxes, mail.email(), isOwnMail, sender,
+                request.replyAll());
         // The reply is kept in the user's own mailbox, also when it is from info
         MailFolders folders = readOwnFolders(mailboxes);
         // It starts as a draft
@@ -173,7 +177,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         String trashId = findFolder(mailboxes, folders, MailboxConstant.ROLE_TRASH);
         // Hand it over to be sent
         SentMail sent = mailSendHelper.send(mailboxes, folders, mailComposeHelper.buildReply(request,
-                mail.email(), isOwnMail, sender, draftsId), sender, sentId);
+                mail.email(), recipients, sender, draftsId), sender, sentId);
         // The undo throws the reply away
         List<MailRestore> restores = new ArrayList<>(List.of(new MailRestore(buildOwnMailId(mailboxes, sent.emailId()),
                 List.of(trashId), sentId, Map.of())));

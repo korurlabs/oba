@@ -20,6 +20,7 @@ import java.util.UUID;
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailRecipients;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
@@ -28,6 +29,7 @@ import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.util.MailHeaderTextUtil;
+import com.korur.oba.apps.mail.util.MailRecipientUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
@@ -115,20 +117,52 @@ public class MailComposeHelper {
      * @param sender         the address it is from
      * @param draftsFolderId the folder it starts in
      * @return the mail
+     * @throws ValidationException VAL_RECIPIENTS_TOO_MANY when it is for more people than one mail may go to
      */
     public StalwartNewEmail buildMail(MailboxWriteRequest request, UUID sendId, StalwartIdentity sender,
                                       String draftsFolderId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_COMPOSING,
                 request.attachments().size());
+        // Whom it is for, each address once
+        List<StalwartEmailAddress> recipients = selectRecipients(request.to(), List.of());
+        // Who else gets it; somebody who is in To already is not named again
+        List<StalwartEmailAddress> copyRecipients = selectRecipients(request.cc(), recipients);
+        // A draft over the limit could not be sent either
+        mailboxValidator.ensureRecipientCount(recipients.size() + copyRecipients.size());
         // What every mail has, and what makes it this one
         StalwartNewEmail mail = start(sender, draftsFolderId, request.text(), request.attachments())
                 .messageId(buildMessageId(sendId, sender))
-                .to(selectRecipients(request.to()))
+                .to(recipients)
+                .cc(copyRecipients)
                 .subject(request.subject())
                 .build();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_COMPOSED,
-                mail.attachments().size(), mail.to().size());
+                mail.attachments().size(), mail.listRecipients().size());
         return mail;
+    }
+
+    /**
+     * Finds whom a reply goes to. The client sends no addresses, so a reply reaches only people the mail names.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param answered  the mail it answers
+     * @param isOwnMail whether the user's side sent that mail, so the reply goes to its recipients again
+     * @param sender    the address it is from
+     * @param isToAll   whether everybody the mail was for gets it
+     * @return the people; nobody when the mail names none to answer
+     * @throws ValidationException VAL_RECIPIENTS_TOO_MANY when they are more than one mail may go to
+     */
+    public MailRecipients findReplyRecipients(OpenMailboxes mailboxes, StalwartEmail answered, boolean isOwnMail,
+                                              StalwartIdentity sender, boolean isToAll) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.REPLY_RECIPIENTS_FINDING,
+                isToAll);
+        // The same people the user was shown
+        MailRecipients recipients = selectAnswered(mailboxes, answered, isOwnMail, sender, isToAll);
+        // The mail may have come from a system that writes to more
+        mailboxValidator.ensureRecipientCount(recipients.to().size() + recipients.cc().size());
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.REPLY_RECIPIENTS_FOUND, isToAll,
+                recipients.to().size(), recipients.cc().size());
+        return recipients;
     }
 
     /**
@@ -136,13 +170,13 @@ public class MailComposeHelper {
      *
      * @param request        what the user wrote
      * @param answered       the mail it answers
-     * @param isOwnMail      whether the user's side sent that mail, so the reply goes to its recipient again
+     * @param recipients     whom it goes to
      * @param sender         the address it is from
      * @param draftsFolderId the folder it starts in
-     * @return the reply; without a recipient when the mail names nobody to answer
+     * @return the reply
      */
-    public StalwartNewEmail buildReply(MailboxReplyRequest request, StalwartEmail answered, boolean isOwnMail,
-                                       StalwartIdentity sender, String draftsFolderId) {
+    public StalwartNewEmail buildReply(MailboxReplyRequest request, StalwartEmail answered,
+                                       MailRecipients recipients, StalwartIdentity sender, String draftsFolderId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_COMPOSING,
                 request.attachments().size());
         // Other mail programs find the conversation by the ids of the mails before it
@@ -152,13 +186,14 @@ public class MailComposeHelper {
         // What every mail has, and what makes it a reply
         StalwartNewEmail reply = start(sender, draftsFolderId, request.text(), request.attachments())
                 .messageId(buildMessageId(request.sendId(), sender))
-                .to(selectReplyRecipients(answered, isOwnMail))
+                .to(recipients.to())
+                .cc(recipients.cc())
                 .subject(buildReplySubject(answered.subject()))
                 .inReplyTo(answered.messageId())
                 .references(references)
                 .build();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_COMPOSED,
-                reply.attachments().size(), reply.to().size());
+                reply.attachments().size(), reply.listRecipients().size());
         return reply;
     }
 
@@ -179,12 +214,22 @@ public class MailComposeHelper {
         return Optional.empty();
     }
 
-    private List<StalwartEmailAddress> selectRecipients(String address) {
-        // A draft may have no recipient yet
-        if (address.isBlank()) {
-            return List.of();
+    private List<StalwartEmailAddress> selectRecipients(List<String> addresses, List<StalwartEmailAddress> named) {
+        Set<String> known = new HashSet<>();
+        // Capitals make no difference in an address
+        for (StalwartEmailAddress recipient : named) {
+            known.add(recipient.email().toLowerCase(Locale.ROOT));
         }
-        return List.of(new StalwartEmailAddress(null, address.trim()));
+        List<StalwartEmailAddress> recipients = new ArrayList<>();
+        // In the order the user wrote them
+        for (String written : addresses) {
+            String address = written.trim();
+            // A draft may have an empty line, and nobody gets a mail twice
+            if (!address.isEmpty() && known.add(address.toLowerCase(Locale.ROOT))) {
+                recipients.add(new StalwartEmailAddress(null, address));
+            }
+        }
+        return recipients;
     }
 
     private List<String> buildMessageId(UUID sendId, StalwartIdentity sender) {
@@ -212,27 +257,13 @@ public class MailComposeHelper {
                 .attachments(attachments);
     }
 
-    private List<StalwartEmailAddress> selectReplyRecipients(StalwartEmail answered, boolean isOwnMail) {
-        List<StalwartEmailAddress> addresses = answered.from();
-        // The sender may want the answer elsewhere
-        if (!answered.replyTo().isEmpty()) {
-            addresses = answered.replyTo();
+    private MailRecipients selectAnswered(OpenMailboxes mailboxes, StalwartEmail answered, boolean isOwnMail,
+                                          StalwartIdentity sender, boolean isToAll) {
+        // The user chose to answer everybody
+        if (isToAll) {
+            return MailRecipientUtil.findForReplyAll(mailboxes, answered, isOwnMail, sender.email());
         }
-        // A second mail to the same person, not one to oneself
-        if (isOwnMail) {
-            addresses = answered.to();
-        }
-        Set<String> known = new HashSet<>();
-        List<StalwartEmailAddress> recipients = new ArrayList<>();
-        // As the mail names them, which is foreign text
-        for (StalwartEmailAddress address : addresses) {
-            // Nobody is named twice; capitals make no difference in an address
-            if (known.add(String.valueOf(address.email()).toLowerCase(Locale.ROOT))) {
-                recipients.add(new StalwartEmailAddress(
-                        MailHeaderTextUtil.clean(address.name(), MailboxConstant.SUBJECT_MAX_LENGTH), address.email()));
-            }
-        }
-        return recipients;
+        return MailRecipientUtil.findForReply(answered, isOwnMail);
     }
 
     private String buildReplySubject(String subject) {

@@ -77,7 +77,8 @@ class MailboxWriteServiceImplUnitTest {
     }
 
     private static MailboxWriteRequest mailTo(MailboxKey from, String recipient, String draftId) {
-        return new MailboxWriteRequest(UUID.randomUUID(), from, recipient, "Offer", "Dear Berk", draftId, List.of());
+        return new MailboxWriteRequest(UUID.randomUUID(), from, List.of(recipient), List.of(), "Offer", "Dear Berk",
+                draftId, List.of());
     }
 
     private static String mailIn(String id, String folderId, String fields) {
@@ -99,7 +100,7 @@ class MailboxWriteServiceImplUnitTest {
     }
 
     private static MailboxWriteRequest draftWithFile() {
-        return new MailboxWriteRequest(null, MailboxKey.OWN, "", "Offer", "Dear Berk", null,
+        return new MailboxWriteRequest(null, MailboxKey.OWN, List.of(), List.of(), "Offer", "Dear Berk", null,
                 List.of(new MailboxFileRequest("b1", "offer.pdf", "application/pdf")));
     }
 
@@ -400,7 +401,7 @@ class MailboxWriteServiceImplUnitTest {
         void missingSendId_isRefused() {
             // Act and Assert: refused before the server is asked.
             assertThatThrownBy(() -> service.sendMail(new MailboxWriteRequest(null, MailboxKey.OWN,
-                    "berk@example.test", "Offer", "Dear Berk", null, List.of())))
+                    List.of("berk@example.test"), List.of(), "Offer", "Dear Berk", null, List.of())))
                     .isInstanceOf(ValidationException.class);
             assertThat(bench.stalwart.requests()).isEmpty();
         }
@@ -447,7 +448,7 @@ class MailboxWriteServiceImplUnitTest {
 
             // Act: reply with a file.
             service.replyToMail("info.m1", new MailboxReplyRequest(UUID.randomUUID(), "Here it is.",
-                    List.of(new MailboxFileRequest("b1", "../offer.pdf", "application/pdf"))));
+                    List.of(new MailboxFileRequest("b1", "../offer.pdf", "application/pdf")), false));
 
             // Assert: the headers other programs need, and the mail marked as answered.
             JsonNode reply = createdMail();
@@ -470,7 +471,7 @@ class MailboxWriteServiceImplUnitTest {
                     + "\"ayla@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
 
             // Act: write after it.
-            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of(), false));
 
             // Assert: not to herself.
             assertThat(createdMail().path("to").path(0).path("email").asString()).isEqualTo("can@shop.test");
@@ -484,7 +485,7 @@ class MailboxWriteServiceImplUnitTest {
                     + "\"ayla@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
 
             // Act: write after it.
-            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of(), false));
 
             // Assert: not to herself.
             assertThat(createdMail().path("to").path(0).path("email").asString()).isEqualTo("can@shop.test");
@@ -499,7 +500,7 @@ class MailboxWriteServiceImplUnitTest {
                     + "\"info@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
 
             // Act: write after it.
-            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of(), false));
 
             // Assert: the customer sees one sender.
             assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("info@example.test");
@@ -515,7 +516,7 @@ class MailboxWriteServiceImplUnitTest {
 
             // Act and Assert: refused, and nothing is sent.
             assertThatThrownBy(() -> service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(),
-                    "One more thing", List.of()))).isExactlyInstanceOf(ValidationException.class)
+                    "One more thing", List.of(), false))).isExactlyInstanceOf(ValidationException.class)
                     .hasMessage(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED.getMessage());
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
@@ -528,7 +529,7 @@ class MailboxWriteServiceImplUnitTest {
                     + "\"sales@example.test\"}],\"to\":[{\"email\":\"ayla@example.test\"}]"));
 
             // Act: answer it.
-            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
+            service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of(), false));
 
             // Assert: from Ayla to sales.
             assertThat(createdMail().path("from").path(0).path("email").asString()).isEqualTo("ayla@example.test");
@@ -544,7 +545,7 @@ class MailboxWriteServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
 
             // Act and Assert: sent, and nothing failed.
-            assertThat(service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()))
+            assertThat(service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of(), false))
                     .undoToken()).isNotEmpty();
             verifyNoErrorLogged();
         }
@@ -556,7 +557,7 @@ class MailboxWriteServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox",
                     ",\"from\":[{\"email\":\"can@shop.test\"}]"));
             String undoToken = service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks",
-                    List.of())).undoToken();
+                    List.of(), false)).undoToken();
 
             // Act: undo it.
             undoReply(undoToken);
@@ -574,7 +575,7 @@ class MailboxWriteServiceImplUnitTest {
         @DisplayName("The undo of a reply that was requested twice leaves the mail unanswered too")
         void repeatedReply_canBeUndone() {
             // Arrange: the first request sent the reply and marked the mail, and its answer was lost.
-            MailboxReplyRequest request = new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of());
+            MailboxReplyRequest request = new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of(), false);
             bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m9\"]}");
             bench.stalwart.answerMethod("Email/get", mailIn("m1", "f-inbox",
                             ",\"from\":[{\"email\":\"can@shop.test\"}],\"keywords\":{\"$answered\":true}"),
@@ -602,7 +603,7 @@ class MailboxWriteServiceImplUnitTest {
 
             // Act and Assert: not found, and nothing is sent.
             assertThatThrownBy(() -> service.replyToMail("info.m1", new MailboxReplyRequest(UUID.randomUUID(), "Hi",
-                    List.of()))).isInstanceOf(NotFoundException.class);
+                    List.of(), false))).isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
         }
 
@@ -616,7 +617,7 @@ class MailboxWriteServiceImplUnitTest {
 
             // Act: reply to it.
             MailboxSentResponse answer = service.replyToMail("own.m1",
-                    new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
+                    new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of(), false));
 
             // Assert: not sent, and the mail is as it was.
             assertThat(answer.outcome()).isEqualTo(MailSendOutcome.RECIPIENT_REFUSED);
@@ -632,7 +633,7 @@ class MailboxWriteServiceImplUnitTest {
             bench.stalwart.answerMethod("Email/set", CREATED, "{\"notUpdated\":{\"m1\":{\"type\":\"forbidden\"}}}");
 
             // Act and Assert: the answer is that of a sent reply.
-            assertThat(service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()))
+            assertThat(service.replyToMail("own.m1", new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of(), false))
                     .undoToken()).isNotEmpty();
             verify(bench.loggingService).error(any(), any(), eq(MailboxExceptionLogConstant.FOLLOW_UP_FAILED),
                     any(Object[].class));

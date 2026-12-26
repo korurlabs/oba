@@ -43,6 +43,17 @@ public record MailboxReplyRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = MailboxWriteMessageConstant.FILES_REQUIRED)
         @Size(max = MailboxConstant.FILES_MAX_COUNT, message = MailboxWriteMessageConstant.FILES_TOO_MANY)
-        List<@NotNull(message = MailboxConstant.FILE_ID_REFUSED) @Valid MailboxFileRequest> attachments
+        List<@NotNull(message = MailboxConstant.FILE_ID_REFUSED) @Valid MailboxFileRequest> attachments,
+
+        @Schema(description = "Whether it goes to everybody the mail was for, in To and in Cc, and not only to whoever "
+                + "wrote it", example = "false", defaultValue = "false")
+        Boolean replyAll
 ) {
+
+    public MailboxReplyRequest {
+        // An answer reaches more people only when the user asks for it
+        if (replyAll == null) {
+            replyAll = false;
+        }
+    }
 }

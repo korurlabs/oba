@@ -23,6 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +46,7 @@ import com.korur.oba.connect.outbox.entity.OutboxEvent;
 import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
+import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
@@ -147,8 +150,8 @@ class MailboxValidatorUnitTest {
         @DisplayName("One bare address is fine")
         void address_passes() {
             // Act and Assert: nothing is thrown.
-            assertThatCode(() -> bench.validator.ensureRecipients(
-                    List.of(new StalwartEmailAddress("Berk", "berk@example.test")))).doesNotThrowAnyException();
+            assertThatCode(() -> bench.validator.ensureRecipients(mail(List.of("berk@example.test"), List.of())))
+                    .doesNotThrowAnyException();
         }
 
         @ParameterizedTest
@@ -158,19 +161,46 @@ class MailboxValidatorUnitTest {
         @DisplayName("Anything else is refused, so nothing can add a recipient or a header")
         void noAddress_isRefused(String address) {
             // Arrange: a mail to it.
-            List<StalwartEmailAddress> recipients = List.of(new StalwartEmailAddress(null, address));
+            StalwartNewEmail mail = mail(Collections.singletonList(address), List.of());
 
             // Act and Assert: it is not sent.
-            assertThatThrownBy(() -> bench.validator.ensureRecipients(recipients))
+            assertThatThrownBy(() -> bench.validator.ensureRecipients(mail))
                     .isInstanceOf(ValidationException.class);
         }
 
         @Test
-        @DisplayName("A mail to nobody is refused")
+        @DisplayName("A mail to nobody is refused, also when somebody is in Cc")
         void nobody_isRefused() {
-            // Act and Assert: no recipient at all.
-            assertThatThrownBy(() -> bench.validator.ensureRecipients(List.of()))
+            // Act and Assert: To is empty.
+            assertThatThrownBy(() -> bench.validator.ensureRecipients(mail(List.of(), List.of("berk@example.test"))))
                     .isInstanceOf(ValidationException.class);
+        }
+
+        @Test
+        @DisplayName("One wrong address among right ones is refused, in To and in Cc")
+        void wrongAddressAmongRightOnes_isRefused() {
+            // Arrange: a wrong one in To, and one in Cc.
+            StalwartNewEmail wrongTo = mail(List.of("berk", "berk@example.test"), List.of("can@other.test"));
+            StalwartNewEmail wrongCc = mail(List.of("berk@example.test"), List.of("can@other.test", "eve@"));
+
+            // Act and Assert: the mail goes to all or to none.
+            assertThatThrownBy(() -> bench.validator.ensureRecipients(wrongTo))
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertThat(exception.getErrorCode()).isEqualTo("MAIL_VAL_004"));
+            assertThatThrownBy(() -> bench.validator.ensureRecipients(wrongCc))
+                    .isInstanceOf(ValidationException.class);
+        }
+
+        private StalwartNewEmail mail(List<String> to, List<String> cc) {
+            return StalwartNewEmail.builder().to(toAddresses(to)).cc(toAddresses(cc)).build();
+        }
+
+        private List<StalwartEmailAddress> toAddresses(List<String> addresses) {
+            List<StalwartEmailAddress> recipients = new ArrayList<>();
+            for (String address : addresses) {
+                recipients.add(new StalwartEmailAddress(null, address));
+            }
+            return recipients;
         }
     }
 

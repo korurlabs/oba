@@ -90,6 +90,8 @@ public final class MailboxConstant {
 
     // What the mail standards allow for an address and leave for a subject.
     public static final int RECIPIENT_MAX_LENGTH = 320;
+    // To and Cc together. A mail to more people is a newsletter, which this app is not for.
+    public static final int RECIPIENTS_MAX_COUNT = 50;
     public static final int SUBJECT_MAX_LENGTH = 900;
     public static final int WRITTEN_TEXT_MAX_LENGTH = 200_000;
     public static final int FILES_MAX_COUNT = 20;

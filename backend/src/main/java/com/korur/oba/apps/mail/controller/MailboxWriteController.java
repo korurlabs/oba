@@ -75,7 +75,7 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such draft (MAIL_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "A wrong field (GEN_VAL_001), not an address the "
-                    + "caller sends from (MAIL_VAL_003), files too large together (STW_VAL_001) or gone "
+                    + "caller sends from (MAIL_VAL_003), over 50 recipients (MAIL_VAL_013), files too large together (STW_VAL_001) or gone "
                     + "(STW_VAL_002), or a full mailbox (STW_VAL_003)"),
             @ApiResponse(responseCode = "429", description = "Too many mails with files are on their way, or too many "
                     + "requests of the user; try again after Retry-After (MAIL_API_001, STW_API_003)"),
@@ -107,6 +107,7 @@ public class MailboxWriteController {
                     description = "A wrong field (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
                             + "(STW_VAL_002), a full mailbox (STW_VAL_003), no sendId (MAIL_VAL_008), "
                             + "not a sender (MAIL_VAL_003) or recipient (MAIL_VAL_004), "
+                            + "over 50 recipients (MAIL_VAL_013), "
                             + "refused (MAIL_VAL_005)"),
             @ApiResponse(responseCode = "429", description = "Too many mails with files are on their way, or too many "
                     + "requests of the user; try again after Retry-After (MAIL_API_001, STW_API_003)"),
@@ -129,7 +130,8 @@ public class MailboxWriteController {
     @PostMapping("/messages/{mailId}/reply")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Reply to a mail",
-            description = "From the mailbox it arrived in or was sent from. It leaves after 20 seconds, once per sendId")
+            description = "To whoever wrote it, or with replyAll to everybody it was for. From the mailbox it arrived in "
+                    + "or was sent from. It leaves after 20 seconds, once per sendId")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The outcome says whether it was sent"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
@@ -138,7 +140,8 @@ public class MailboxWriteController {
             @ApiResponse(responseCode = "422",
                     description = "A wrong field or id (GEN_VAL_001), files too large together (STW_VAL_001) or gone "
                             + "(STW_VAL_002), a full mailbox (STW_VAL_003), not a sender (MAIL_VAL_003) "
-                            + "or recipient (MAIL_VAL_004), refused (MAIL_VAL_005)"),
+                            + "or recipient (MAIL_VAL_004), over 50 recipients (MAIL_VAL_013), "
+                            + "refused (MAIL_VAL_005)"),
             @ApiResponse(responseCode = "429", description = "Too many mails with files are on their way, or too many "
                     + "requests of the user; try again after Retry-After (MAIL_API_001, STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed and nothing was sent "

@@ -216,7 +216,7 @@ public class MailSentHelper {
             return false;
         }
         // Nobody gets it, so there is nothing left to stop
-        if (refused.size() >= email.to().size()) {
+        if (refused.size() >= email.listRecipients().size()) {
             return true;
         }
         // The server no longer knows the sending, so the others have it

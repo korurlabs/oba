@@ -1,6 +1,7 @@
 package com.korur.oba.apps.mail.util;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -120,10 +121,12 @@ public final class MailDirectionUtil {
             return false;
         }
         // A colleague can write to the user from a shared address too, and that mail was received
-        for (StalwartEmailAddress recipient : email.to()) {
-            // The mail names the user as its recipient
-            if (address.equalsIgnoreCase(recipient.email())) {
-                return false;
+        for (List<StalwartEmailAddress> recipients : List.of(email.to(), email.cc())) {
+            for (StalwartEmailAddress recipient : recipients) {
+                // The mail names the user as its recipient
+                if (address.equalsIgnoreCase(recipient.email())) {
+                    return false;
+                }
             }
         }
         String domain = address.substring(address.indexOf('@') + 1);

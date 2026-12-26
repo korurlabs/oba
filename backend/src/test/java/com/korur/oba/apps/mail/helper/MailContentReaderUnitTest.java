@@ -36,7 +36,7 @@ class MailContentReaderUnitTest {
             new LoggingService());
 
     private StalwartEmail mail(List<StalwartEmailPart> textBody, List<StalwartEmailPart> htmlBody) {
-        return new StalwartEmail("m1", null, null, null, null, null, null, null, "The beginning", null, null, textBody,
+        return new StalwartEmail("m1", null, null, null, null, null, null, null, null, "The beginning", null, null, textBody,
                 htmlBody, null, null, null);
     }
 

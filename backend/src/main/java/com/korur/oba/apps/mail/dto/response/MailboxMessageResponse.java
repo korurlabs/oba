@@ -34,6 +34,19 @@ public record MailboxMessageResponse(
                 + "longer in it", example = "own", requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxKey from,
 
+        @Schema(description = "Everybody in To", requiredMode = Schema.RequiredMode.REQUIRED)
+        List<MailboxContactResponse> to,
+
+        @Schema(description = "Everybody in Cc", requiredMode = Schema.RequiredMode.REQUIRED)
+        List<MailboxContactResponse> cc,
+
+        @Schema(description = "Whom a plain answer goes to; null for a blocked mail, which cannot be answered",
+                nullable = true)
+        List<MailboxContactResponse> replyTo,
+
+        @Schema(description = "Whom an answer to everybody goes to; null for a blocked mail", nullable = true)
+        MailboxReplyAllResponse replyAll,
+
         @Schema(description = "The text; an empty line parts two paragraphs", example = "Hello Ayla",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String text,

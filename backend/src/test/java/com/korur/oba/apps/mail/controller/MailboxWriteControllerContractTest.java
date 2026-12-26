@@ -14,8 +14,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+// 2. Third-party
+import tools.jackson.databind.JsonNode;
+
 // 3. Java SDK
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -24,6 +28,7 @@ import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -99,6 +104,36 @@ class MailboxWriteControllerContractTest {
         }
 
         @Test
+        @DisplayName("To and Cc are lists, and a missing Cc is nobody")
+        void severalRecipients_areInTheirLists() throws Exception {
+            // Arrange: two people in To and one in Cc.
+            String mail = MAIL.replace("\"to\":\"%s\"",
+                    "\"to\":[\"berk@example.test\",\"can@other.test\"],\"cc\":[\"eve@other.test\"]");
+
+            // Act: send it, and one as the older page writes it.
+            mockMvc.perform(send("/mail/messages", mail)).andExpect(status().isOk());
+            mockMvc.perform(send("/mail/drafts", MAIL.formatted("dan@other.test"))).andExpect(status().isCreated());
+
+            // Assert: the server got the same lists, and without anybody in Cc no such field.
+            List<JsonNode> calls = bench.stalwart.callsOf("Email/set");
+            JsonNode sent = calls.getFirst().path("create").path("mail");
+            JsonNode draft = calls.getLast().path("create").path("mail");
+            assertThat(sent.path("to").toString()).contains("berk@example.test", "can@other.test");
+            assertThat(sent.path("cc").toString()).contains("eve@other.test");
+            assertThat(draft.path("to").toString()).contains("dan@other.test");
+            assertThat(draft.has("cc")).isFalse();
+        }
+
+        @Test
+        @DisplayName("A line break in one of several addresses is refused")
+        void lineBreakInAnAddress_isRefused() throws Exception {
+            // Act and Assert: it could start another header.
+            mockMvc.perform(send("/mail/messages", MAIL.replace("\"to\":\"%s\"",
+                            "\"to\":[\"berk@example.test\"],\"cc\":[\"eve@other.test\\r\\nBcc: x\"]")))
+                    .andExpect(status().is(422));
+        }
+
+        @Test
         @DisplayName("An address without a mailbox is named, and the answer says that nobody got the mail")
         void unknownMailbox_isNamed() throws Exception {
             // Arrange: the server turned the address down.
@@ -140,6 +175,36 @@ class MailboxWriteControllerContractTest {
             mockMvc.perform(send("/mail/messages/own.m1/reply", REPLY.formatted("Hi")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.undoToken").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("A reply goes to everybody only when the request says so")
+        void replyAll_reachesTheOthers() throws Exception {
+            // Arrange: a mail from Can, with Eve in Cc.
+            String mail = "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"from\":[{\"email\":\"can@example.test\"}],\"cc\":[{\"email\":\"eve@other.test\"}]}]}";
+            bench.stalwart.answerMethod("Email/get", mail, mail);
+            String toAll = REPLY.formatted("Hi").replace("]}", "],\"replyAll\":true}");
+
+            // Act: answer without the choice, and then all.
+            mockMvc.perform(send("/mail/messages/own.m1/reply", REPLY.formatted("Hi"))).andExpect(status().isOk());
+            JsonNode plain = createdMail();
+            mockMvc.perform(send("/mail/messages/own.m1/reply", toAll)).andExpect(status().isOk());
+
+            // Assert: Eve gets only the second one.
+            assertThat(plain.has("cc")).isFalse();
+            assertThat(createdMail().path("cc").toString()).contains("eve@other.test");
+        }
+
+        /** The last mail that was handed to the mail server. */
+        private JsonNode createdMail() {
+            JsonNode created = null;
+            for (JsonNode call : bench.stalwart.callsOf("Email/set")) {
+                if (call.path("create").has("mail")) {
+                    created = call.path("create").path("mail");
+                }
+            }
+            return created;
         }
 
         @Test

@@ -38,7 +38,9 @@ import com.korur.oba.apps.mail.dto.request.MailboxFileRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxReplyRequest;
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxDraftResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailSendOutcome;
@@ -74,7 +76,37 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
     private static MailboxWriteRequest written(MailboxKey from, String to, String subject, String draftId,
                                                List<MailboxFileRequest> files) {
-        return new MailboxWriteRequest(UUID.randomUUID(), from, to, subject, "Text of " + subject, draftId, files);
+        return new MailboxWriteRequest(UUID.randomUUID(), from, List.of(to), List.of(), subject, "Text of " + subject,
+                draftId, files);
+    }
+
+    private static MailboxWriteRequest written(List<String> to, List<String> cc, String subject, String draftId) {
+        return new MailboxWriteRequest(UUID.randomUUID(), MailboxKey.OWN, to, cc, subject, "Text of " + subject,
+                draftId, List.of());
+    }
+
+    /** Who a mail went to outside, by its envelope. */
+    private static List<String> recipientsOutside(String subject) {
+        List<String> recipients = new ArrayList<>();
+        for (StalwartSmtpSink.Delivered mail : server.sink.delivered()) {
+            if (mail.source().contains(subject)) {
+                recipients.addAll(mail.recipients());
+            }
+        }
+        return recipients;
+    }
+
+    /** The addresses in a header of a stored mail. */
+    private static List<String> addresses(String person, String mailId, String header) {
+        List<String> addresses = new ArrayList<>();
+        try {
+            for (JsonNode address : stored(person, mailId, header).path(header)) {
+                addresses.add(address.path("email").asString(""));
+            }
+        } catch (IOException | InterruptedException exception) {
+            throw new IllegalStateException("The mail could not be read", exception);
+        }
+        return addresses;
     }
 
     private static MailboxWriteRequest written(String to, String subject) {
@@ -134,7 +166,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             assertThat(mail.isOutgoing()).isTrue();
             assertThat(mail.contact().address()).isEqualTo(BERK);
             assertThatThrownBy(() -> bench.writeService.replyToMail(mail.id(),
-                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of())))
+                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of(), false)))
                     .isInstanceOf(ValidationException.class)
                     .hasMessage(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED.getMessage());
             assertThat(find(MailboxView.SENT, "Re: " + subject)).isEmpty();
@@ -225,6 +257,18 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             assertThat(find(MailboxView.DRAFTS, "Draft two")).hasSize(1);
             assertThat(bench.queryService.getMail(second.draftId(), false, ZoneOffset.UTC).text())
                     .isEqualTo("Text of Draft two");
+        }
+
+        @Test
+        @DisplayName("A draft keeps who it is for, in To and in Cc, also half an address")
+        void draftToSeveral_keepsBothLists() {
+            // Act: save it with an address that is not finished.
+            String draftId = bench.writeService.saveDraft(written(List.of(BERK, "eve@outside.example"),
+                    List.of("info@test.example", "da"), "Draft to many", null)).draftId();
+
+            // Assert: each in its own list, in order.
+            assertThat(addresses(AYLA, draftId, "to")).containsExactly(BERK, "eve@outside.example");
+            assertThat(addresses(AYLA, draftId, "cc")).containsExactly("info@test.example", "da");
         }
 
         @Test
@@ -418,6 +462,69 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         }
 
         @Test
+        @DisplayName("Everybody in To and Cc gets the mail once, inside and outside, and sees who else did")
+        void severalRecipients_getItOnce() {
+            // Arrange: Berk twice, info in Cc, and two people outside.
+            MailboxWriteRequest mail = written(List.of(BERK, "eve@outside.example", "Berk@test.example"),
+                    List.of("info@test.example", "dan@outside.example", "EVE@outside.example"), "To many", null);
+
+            // Act: send it.
+            MailboxSentResponse sent = bench.writeService.sendMail(mail);
+
+            // Assert: one mail each, and both headers name everybody once.
+            assertThat(sent.outcome()).isEqualTo(MailSendOutcome.SENT);
+            await(MailboxView.INFO, "To many");
+            RealStalwartBench.waitFor("both outside get it", () -> recipientsOutside("To many").size() == 2);
+            RealStalwartBench.pause(3000);
+            assertThat(recipientsOutside("To many"))
+                    .containsExactlyInAnyOrder("eve@outside.example", "dan@outside.example");
+            assertThat(find(MailboxView.INFO, "To many")).hasSize(1);
+            signIn(BERK);
+            MailboxMessageSummaryResponse received = await(MailboxView.INBOX, "To many");
+            assertThat(find(MailboxView.INBOX, "To many")).hasSize(1);
+            assertThat(addresses(BERK, received.id(), "to")).containsExactly(BERK, "eve@outside.example");
+            assertThat(addresses(BERK, received.id(), "cc"))
+                    .containsExactly("info@test.example", "dan@outside.example");
+        }
+
+        @Test
+        @DisplayName("One refused address in Cc stops the mail for everybody")
+        void refusedAddressInCc_stopsItForAll() {
+            // Act: Berk and somebody outside, and an address the domain does not have in Cc.
+            MailboxSentResponse sent = bench.writeService.sendMail(written(List.of(BERK, "eve@outside.example"),
+                    List.of("ghost@test.example"), "Not to all", null));
+
+            // Assert: the address is named, and after the hold nobody has it.
+            assertThat(sent).isEqualTo(new MailboxSentResponse(null, MailSendOutcome.RECIPIENT_REFUSED,
+                    List.of("ghost@test.example")));
+            assertThat(find(MailboxView.SENT, "Not to all")).isEmpty();
+            RealStalwartBench.pause(23000);
+            assertThat(recipientsOutside("Not to all")).isEmpty();
+            signIn(BERK);
+            assertThat(find(MailboxView.INBOX, "Not to all")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail to several people that is undone in time reaches none of them and keeps both lists")
+        void undoneMailToSeveral_reachesNobody() {
+            // Arrange: sent to Berk, with somebody outside in Cc.
+            String undoToken = bench.writeService.sendMail(written(List.of(BERK), List.of("eve@outside.example"),
+                    "Many taken back", null)).undoToken();
+
+            // Act: take it back.
+            bench.changeService.undoChange(undoToken);
+
+            // Assert: a draft with both lists, and nobody got it.
+            String draftId = find(MailboxView.DRAFTS, "Many taken back").getFirst().id();
+            assertThat(addresses(AYLA, draftId, "to")).containsExactly(BERK);
+            assertThat(addresses(AYLA, draftId, "cc")).containsExactly("eve@outside.example");
+            RealStalwartBench.pause(23000);
+            assertThat(recipientsOutside("Many taken back")).isEmpty();
+            signIn(BERK);
+            assertThat(find(MailboxView.INBOX, "Many taken back")).isEmpty();
+        }
+
+        @Test
         @DisplayName("Capital letters in an address make no difference")
         void capitals_arrive() {
             // Act: write the colleague's address in capitals.
@@ -548,7 +655,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             bench.writeService.saveDraft(written(BERK, "Came in between"));
             StalwartNewEmail email = new StalwartNewEmail(List.of("old-state@test.example"), Map.of(drafts, true),
                     Map.of("$draft", true), List.of(new StalwartEmailAddress(null, AYLA)),
-                    List.of(new StalwartEmailAddress(null, BERK)), "Too late to send", null, null,
+                    List.of(new StalwartEmailAddress(null, BERK)), null, "Too late to send", null, null,
                     List.of(Map.of("partId", "1", "type", "text/plain")), Map.of("1", Map.of("value", "Hi")), null);
 
             // Act and Assert: refused, and no copy is left behind.
@@ -619,7 +726,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
                     "Message-ID: <question-1@outside.example>\n\nWell?\n");
 
             // Act: answer it.
-            bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Yes", List.of()));
+            bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Yes", List.of(), false));
 
             // Assert: it names the mail it answers, goes to its sender, and shows no hidden recipient.
             MailboxMessageSummaryResponse reply = find(MailboxView.SENT, "Re: Question").getFirst();
@@ -635,6 +742,97 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
                             "Yes", "DKIM-Signature").doesNotContain("Bcc"));
         }
 
+        private MailboxReplyRequest toAll() {
+            return new MailboxReplyRequest(UUID.randomUUID(), "To everybody", List.of(), true);
+        }
+
+        private MailboxMessageSummaryResponse receiveNaming(MailboxView view, String recipient, String to, String cc,
+                                                           String subject) throws IOException {
+            server.deliver("sam@outside.example", recipient, "From: Sam <sam@outside.example>\nTo: " + to + "\nCc: "
+                    + cc + "\nSubject: " + subject + "\n\nHi\n");
+            return await(view, subject);
+        }
+
+        @Test
+        @DisplayName("A reply to all goes to everybody else once, and to exactly the people the user was shown")
+        void replyToAll_reachesEverybodyElse() throws IOException {
+            // Arrange: to Ayla, Berk and Ayla's shared mailbox, with Dan in Cc twice.
+            MailboxMessageSummaryResponse row = receiveNaming(MailboxView.INBOX, AYLA,
+                    "Ayla <Ayla@test.example>, Berk <berk@test.example>, info@test.example",
+                    "Dan <dan@outside.example>, DAN@outside.example, BERK@test.example", "For everybody");
+            MailboxMessageResponse shown = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
+
+            // Act: answer all of them.
+            assertThat(bench.writeService.replyToMail(row.id(), toAll()).outcome()).isEqualTo(MailSendOutcome.SENT);
+
+            // Assert: the stored answer names the people that were shown, and not Ayla or info.
+            assertThat(shown.to()).hasSize(3);
+            assertThat(shown.replyTo()).containsExactly(new MailboxContactResponse("Sam", "sam@outside.example"));
+            assertThat(shown.replyAll().to()).extracting(MailboxContactResponse::address)
+                    .containsExactly("sam@outside.example", BERK);
+            assertThat(shown.replyAll().cc()).extracting(MailboxContactResponse::address)
+                    .containsExactly("dan@outside.example");
+            String replyId = find(MailboxView.SENT, "Re: For everybody").getFirst().id();
+            assertThat(addresses(AYLA, replyId, "to")).containsExactly("sam@outside.example", BERK);
+            assertThat(addresses(AYLA, replyId, "cc")).containsExactly("dan@outside.example");
+            RealStalwartBench.waitFor("it leaves", () -> recipientsOutside("Re: For everybody").size() == 2);
+            assertThat(recipientsOutside("Re: For everybody"))
+                    .containsExactlyInAnyOrder("sam@outside.example", "dan@outside.example");
+            signIn(BERK);
+            await(MailboxView.INBOX, "Re: For everybody");
+        }
+
+        @Test
+        @DisplayName("A reply to all from the shared mailbox leaves from there and names neither it nor the member")
+        void replyToAllFromSharedMailbox_leavesFromIt() throws IOException {
+            // Arrange: to info and Berk, with Ayla in Cc.
+            MailboxMessageSummaryResponse row = receiveNaming(MailboxView.INFO, "info@test.example",
+                    "info@test.example, berk@test.example", "ayla@test.example, dan@outside.example", "Team and more");
+
+            // Act: Ayla answers all from info.
+            bench.writeService.replyToMail(row.id(), toAll());
+
+            // Assert: from info, to the others.
+            MailboxMessageSummaryResponse reply = find(MailboxView.SENT, "Re: Team and more").getFirst();
+            assertThat(sender(AYLA, reply)).isEqualTo("info@test.example");
+            assertThat(addresses(AYLA, reply.id(), "to")).containsExactly("sam@outside.example", BERK);
+            assertThat(addresses(AYLA, reply.id(), "cc")).containsExactly("dan@outside.example");
+        }
+
+        @Test
+        @DisplayName("A reply to all on a sent mail goes to the people it went to")
+        void replyToAllOnSentMail_goesToItsRecipients() {
+            // Arrange: a mail of Ayla to Berk, with somebody outside in Cc.
+            bench.writeService.sendMail(written(List.of(BERK), List.of("eve@outside.example"), "Sent to two", null));
+            String mailId = find(MailboxView.SENT, "Sent to two").getFirst().id();
+
+            // Act: write after it, to everybody.
+            bench.writeService.replyToMail(mailId, toAll());
+
+            // Assert: the same people in the same places.
+            String replyId = find(MailboxView.SENT, "Re: Sent to two").getFirst().id();
+            assertThat(addresses(AYLA, replyId, "to")).containsExactly(BERK);
+            assertThat(addresses(AYLA, replyId, "cc")).containsExactly("eve@outside.example");
+        }
+
+        @Test
+        @DisplayName("One refused address stops a reply to all for everybody, and the mail stays unanswered")
+        void refusedAddress_stopsTheReplyToAll() throws IOException {
+            // Arrange: a mail that names somebody the domain does not have.
+            MailboxMessageSummaryResponse row = receiveNaming(MailboxView.INBOX, AYLA, "ayla@test.example",
+                    "ghost@test.example, dan@outside.example", "With a ghost");
+
+            // Act: answer all.
+            MailboxSentResponse sent = bench.writeService.replyToMail(row.id(), toAll());
+
+            // Assert: the address is named, and nobody has the answer after the hold.
+            assertThat(sent.outcome()).isEqualTo(MailSendOutcome.RECIPIENT_REFUSED);
+            assertThat(sent.refusedRecipients()).containsExactly("ghost@test.example");
+            assertThat(find(MailboxView.INBOX, "With a ghost").getFirst().answer()).isNull();
+            RealStalwartBench.pause(23000);
+            assertThat(recipientsOutside("Re: With a ghost")).isEmpty();
+        }
+
         @Test
         @DisplayName("A member answers a mail to the shared mailbox as that mailbox")
         void mailToSharedMailbox_isAnsweredFromIt() throws IOException {
@@ -642,7 +840,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             MailboxMessageSummaryResponse row = receive(MailboxView.INFO, "info@test.example", "To the team", "\nHi\n");
 
             // Act: Ayla answers it.
-            bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
+            bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of(), false));
 
             // Assert: the answer carries info's address and not Ayla's.
             RealStalwartBench.waitFor("the answer leaves", () -> left("Re: To the team"));
@@ -656,7 +854,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         void sameReplyTwice_goesOutOnce() throws IOException {
             // Arrange: a mail, and a reply whose answer got lost.
             MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Asked twice", "\nWell?\n");
-            MailboxReplyRequest request = new MailboxReplyRequest(UUID.randomUUID(), "No", List.of());
+            MailboxReplyRequest request = new MailboxReplyRequest(UUID.randomUUID(), "No", List.of(), false);
             bench.writeService.replyToMail(row.id(), request);
 
             // Act: ask again, and undo what the second request answers.
@@ -680,7 +878,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
             // Act: write after it.
             bench.writeService.replyToMail(archived.id(),
-                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of()));
+                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of(), false));
 
             // Assert: shown with its recipient, who gets the reply too, from info again.
             assertThat(archived.isOutgoing()).isTrue();
@@ -698,7 +896,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
             // Act: write after it.
             String undoToken = bench.writeService.replyToMail(mailId,
-                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of())).undoToken();
+                    new MailboxReplyRequest(UUID.randomUUID(), "One more thing", List.of(), false)).undoToken();
 
             // Assert: a forward would start from info too, and so did the mail that left.
             assertThat(undoToken).isNotEmpty();
@@ -752,7 +950,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
             // Act: Berk answers.
             bench.writeService.replyToMail(archived.id(),
-                    new MailboxReplyRequest(UUID.randomUUID(), "Thank you", List.of()));
+                    new MailboxReplyRequest(UUID.randomUUID(), "Thank you", List.of(), false));
 
             // Assert: received, and the answer goes from Berk to info.
             assertThat(archived.isOutgoing()).isFalse();
@@ -831,7 +1029,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             // Arrange: a mail that was answered.
             MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Too quick", "\nWell?\n");
             String undoToken = bench.writeService.replyToMail(row.id(),
-                    new MailboxReplyRequest(UUID.randomUUID(), "No", List.of())).undoToken();
+                    new MailboxReplyRequest(UUID.randomUUID(), "No", List.of(), false)).undoToken();
 
             // Act: take the answer back.
             bench.changeService.undoChange(undoToken);
