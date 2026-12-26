@@ -118,7 +118,7 @@ const UNTIL_CLOSED = { duration: Infinity };
  * A failed send says whether the mail can still have gone out, and keeps saying
  * it until a later try succeeds or the server tells that nobody got it.
  */
-function useSendError(messageId: string, textKey: string) {
+function useSendError(textKey: string) {
   const sendIds = useSendIds();
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
@@ -127,7 +127,10 @@ function useSendError(messageId: string, textKey: string) {
     if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
-    toast.error(t(key, { addresses, limit: limitOf(error) }), { id: messageId, ...UNTIL_CLOSED });
+    toast.error(t(key, { addresses, limit: limitOf(error) }), {
+      id: sendIds.known.get(textKey)?.messageId,
+      ...UNTIL_CLOSED,
+    });
   };
 }
 
@@ -243,11 +246,17 @@ export function useDeleteMail(textKey?: string) {
 }
 
 /**
- * One message each for the last failed mail and reply. It is dismissed only after
- * a success: one shown again right after its dismissal can disappear with it.
+ * The mail was sent, so the same text again is a new mail and the message of its failed try goes.
+ * Each text has its own message, which only its own success dismisses: never another mail's.
  */
-const SEND_FAILED = "send-failed";
-const REPLY_FAILED = "reply-failed";
+function useSent(textKey: string) {
+  const sendIds = useSendIds();
+  return () => {
+    const messageId = sendIds.known.get(textKey)?.messageId;
+    if (messageId) toast.dismiss(messageId);
+    sendIds.forget(textKey);
+  };
+}
 
 /** The text goes when the reply is sent, and comes back when that is undone. */
 export function useReplyToMail(mailId: string) {
@@ -256,16 +265,16 @@ export function useReplyToMail(mailId: string) {
   const sendIds = useSendIds();
   const textKey = `${useTextOwner()}/reply/${mailId}`;
   const [, change, forget] = useUnsentReply(mailId);
-  const onError = useSendError(REPLY_FAILED, textKey);
+  const onError = useSendError(textKey);
+  const sent = useSent(textKey);
   return useUndoableChange(
     (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>
       replyToMail({ mailId, ...reply, sendId: sendIds.startTry(textKey, reply) }),
     () => t("replySent"),
     {
       refresh: () => {
-        sendIds.forget(textKey);
+        sent();
         forget();
-        toast.dismiss(REPLY_FAILED);
         return reload();
       },
       afterUndo: change,
@@ -285,6 +294,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
   const sendIds = useSendIds();
+  const sent = useSent(textKey);
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
       // A draft saved on the way takes the id along (see useSaveDraft), so it stays the same mail.
@@ -292,12 +302,11 @@ export function useSendMail(textKey: string, onSent: () => void) {
     () => t("mailSent"),
     {
       refresh: ({ draftId }) => {
-        sendIds.forget(textKey);
-        toast.dismiss(SEND_FAILED);
+        sent();
         onSent();
         drop(draftId);
       },
-      onError: useSendError(SEND_FAILED, textKey),
+      onError: useSendError(textKey),
       textKey,
     }
   );
@@ -385,6 +394,16 @@ export function useSaveToDrive(mailId: string, fileId: string) {
   });
 }
 
+/** The texts under `mail.files` for a refused download, by the code of the refusal. */
+const DOWNLOAD_REFUSAL_OF_CODE: Partial<Record<string, "gone" | "tooLargeToOpen" | "blockedFile">> =
+  {
+    MAIL_NOT_001: "gone",
+    MAIL_NOT_003: "gone",
+    MAIL_VAL_001: "tooLargeToOpen",
+    // The mail was blocked after it was opened, so its files stay closed.
+    MAIL_VAL_011: "blockedFile",
+  };
+
 /** Gives an attached file to the browser to keep. */
 export function useDownloadFile(mailId: string, { id, name }: MailFile) {
   const t = useTranslations("mail.files");
@@ -393,11 +412,10 @@ export function useDownloadFile(mailId: string, { id, name }: MailFile) {
     mutationFn: () => downloadFile({ mailId, fileId: id }),
     onSuccess: (content) => saveFile(name, content),
     onError: (error) => {
-      // The refusal of a file comes as a file too, so only its status can be read.
-      const status = isApiError(error) ? error.status : undefined;
-      if (status !== 404 && status !== 422) return onError(error);
+      const refusal = isApiError(error) ? DOWNLOAD_REFUSAL_OF_CODE[error.code ?? ""] : undefined;
+      if (!refusal) return onError(error);
       console.error("[mail] download failed:", error);
-      toast.error(t(status === 404 ? "gone" : "tooLargeToOpen", { name }));
+      toast.error(t(refusal, { name }));
     },
   });
 }

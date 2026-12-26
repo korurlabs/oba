@@ -101,13 +101,10 @@ const adapter: AxiosAdapter = async (config) => {
   }
   const { status, code } = data;
   const error = code && { code, message: "Refused", errorValues: data.errorValues };
-  const response = {
-    status,
-    statusText: "",
-    headers: {},
-    config,
-    data: { success: false, message: "Refused", error },
-  };
+  const envelope = { success: false, message: "Refused", error };
+  // A request for a file gets its refusal as a file too, as from the browser.
+  const body = config.responseType === "blob" ? new Blob([JSON.stringify(envelope)]) : envelope;
+  const response = { status, statusText: "", headers: {}, config, data: body };
   throw new AxiosError("Refused", "ERR_BAD_REQUEST", config, null, response);
 };
 

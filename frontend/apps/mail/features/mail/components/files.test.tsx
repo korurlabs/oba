@@ -171,6 +171,8 @@ describe("files of a new mail", () => {
   test.each([
     [new Refusal(429, "STW_API_001"), "You have uploaded 300 MB in an hour"],
     [new Refusal(429, "MAIL_API_001"), "Your mailbox is busy. Try again in a few seconds."],
+    [new Refusal(429, "STW_API_002"), "Your mailbox is busy. Try again in a few seconds."],
+    [new Refusal(429, "STW_API_003"), "Your mailbox is busy. Try again in a few seconds."],
     [new Refusal(413), "The mail server takes at most 25 MB."],
     [
       new Refusal(413, "GEN_API_008").withValues({ limitBytes: 26 * 1024 * 1024 }),
@@ -280,8 +282,13 @@ describe("a received file", () => {
   });
 
   test.each([
-    [new Refusal(404), "Board approval.pdf is no longer there."],
-    [new Refusal(422), "Board approval.pdf is too large to download here."],
+    [new Refusal(404, "MAIL_NOT_001"), "Board approval.pdf is no longer there."],
+    [new Refusal(422, "MAIL_VAL_001"), "Board approval.pdf is too large to download here."],
+    [
+      new Refusal(422, "MAIL_VAL_011"),
+      "Board approval.pdf cannot be downloaded, because this mail is blocked.",
+    ],
+    [new Refusal(404, "MAIL_NOT_003"), "Board approval.pdf is no longer there."],
     [new Refusal(502), "The mail server does not answer"],
   ])("says why it could not be downloaded after %o", async (failure, text) => {
     const screen = await renderMail(<MailView view="inbox" />);

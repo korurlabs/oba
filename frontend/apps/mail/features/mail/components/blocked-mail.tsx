@@ -85,7 +85,7 @@ function Evidence({ block }: { block: NonNullable<Mail["block"]> }) {
 }
 
 /** Who sent it and what it says, as text without a link or a picture. */
-function PlainMail({ mail: { subject, contact, text } }: { mail: Mail }) {
+function PlainMail({ mail: { subject, contact, text, isCut } }: { mail: Mail }) {
   const t = useTranslations("mail");
   return (
     <>
@@ -96,6 +96,8 @@ function PlainMail({ mail: { subject, contact, text } }: { mail: Mail }) {
       <p className="bg-secondary mt-5 max-w-[670px] rounded-[18px] px-5 py-3 text-[15px] leading-[1.6] break-words whitespace-pre-line">
         {text}
       </p>
+      {/* The user judges from this text whether to let the mail in, so a cut one must say so. */}
+      {isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}
     </>
   );
 }
