@@ -3,6 +3,7 @@ import type { Screen } from "@oba/shared/testing/live-render";
 import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
 import { changeMails, findMail } from "../__tests__/mail-store";
 import {
+  DraftsWithNewMail,
   leavePage,
   press,
   renderMail,
@@ -30,11 +31,14 @@ mock.module("../lib/save-file", () => ({
 const { MailView } = await import("./mail-view");
 
 let log: Mock<typeof console.error>;
+let warn: Mock<typeof console.warn>;
 beforeEach(() => {
   log = spyOn(console, "error").mockImplementation(() => undefined);
+  warn = spyOn(console, "warn").mockImplementation(() => undefined);
 });
 afterEach(async () => {
   log.mockRestore();
+  warn.mockRestore();
   await restore();
   saved.length = 0;
 });
@@ -102,9 +106,29 @@ describe("files of a new mail", () => {
       "d.pdf was not attached. The files of one mail can be at most 25 MB together.",
     ]);
     expect(uploads()).toBe(3);
+    expect(screen.byText("25 MB of 25 MB")).not.toBeNull();
     await press(screen, "Remove a.pdf");
+    expect(screen.byText("15 MB of 25 MB")).not.toBeNull();
     await attach(screen, file("d.pdf", 6 * MB));
     expect(uploads()).toBe(4);
+    expect(screen.byText("21 MB of 25 MB")).not.toBeNull();
+  });
+
+  test("are counted up to the next tenth of a megabyte", async () => {
+    const screen = await compose();
+    await attach(screen, file("a.pdf", 1.25 * 1024 * 1024));
+    expect(screen.byText("1.3 MB of 25 MB")).not.toBeNull();
+  });
+
+  test("that the server finds too large together say so and stay with the mail", async () => {
+    const screen = await compose();
+    await attach(screen, file("a.txt"));
+    failRequests("post /mail/messages", new Refusal(422, "STW_VAL_001"));
+    await submit(screen);
+    expect(texts()).toEqual([
+      "The files of this mail are over 25 MB together. Remove a file and try again.",
+    ]);
+    expect(screen.byAttribute("aria-label", "Remove a.txt")).toHaveLength(1);
   });
 
   test("of a forwarded mail count toward 25 MB together", async () => {
@@ -139,29 +163,10 @@ describe("files of a new mail", () => {
     expect(uploads()).toBe(20);
   });
 
-  test("go up one after the other, because the server takes one at a time", async () => {
-    const screen = await compose();
-    const letGo = holdAnswers(UPLOAD);
-    await attach(screen, file("a.txt"), file("b.txt"), file("c.txt"));
-    expect(uploads()).toBe(1);
-    expect(screen.text()).toContain("Uploading c.txt");
-    letGo();
-    await screen.settle();
-    expect(uploads()).toBe(3);
-    await submit(screen);
-    expect(sentFiles("post /mail/messages")).toEqual([
-      "upload-a.txt",
-      "upload-b.txt",
-      "upload-c.txt",
-    ]);
-  });
-
   test.each([
-    [new Refusal(429, "STW_API_001"), "You have uploaded as much as the mail server allows"],
-    [new Refusal(429, "MAIL_API_001"), "Your mailbox is busy. Try again in a few seconds."],
-    [new Refusal(429, "STW_API_002"), "Your mailbox is busy. Try again in a few seconds."],
-    [new Refusal(429, "STW_API_003"), "Your mailbox is busy. Try again in a few seconds."],
+    [new Refusal(429, "STW_API_001"), "You have uploaded 300 MB in an hour"],
     [new Refusal(413), "The mail server takes at most 25 MB."],
+    [new Refusal(413, "MAIL_VAL_001"), "The mail server takes at most 25 MB."],
     [
       new Refusal(413, "GEN_API_008").withValues({ limitBytes: 26 * 1024 * 1024 }),
       "The mail server takes at most 26 MB.",
@@ -177,6 +182,19 @@ describe("files of a new mail", () => {
     expect(screen.byAttribute("aria-label", "Remove a.txt")).toEqual([]);
   });
 
+  test("go once more by themselves when the server passed nothing on", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.2));
+    await attach(screen, file("a.txt"));
+    allowRequests();
+    await screen.act(() => Bun.sleep(400));
+    await screen.settle();
+    expect(uploads()).toBe(2);
+    expect(texts()).toEqual([]);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual(["upload-a.txt"]);
+  });
+
   test("hold the mail back while they are on their way, and stop when the user leaves", async () => {
     const screen = await renderMail(<TwoPages views={["sent", "inbox"]} />, "?compose=new");
     failRequests(UPLOAD, "pending");
@@ -187,6 +205,57 @@ describe("files of a new mail", () => {
     expect(texts()).toEqual([
       "The upload stopped because you left the mail. Attach the file again.",
     ]);
+  });
+
+  test("go up two at a time, and the others wait where the user sees them", async () => {
+    const screen = await compose();
+    const twenty = Array.from({ length: 20 }, (_, index) => file(`${index}.txt`));
+    const letGo = holdAnswers(UPLOAD);
+    await attach(screen, ...twenty);
+    expect(uploads()).toBe(2);
+    expect(screen.text()).toContain("Uploading 1.txt");
+    expect(screen.text()).toContain("2.txt is waiting to be uploaded");
+    expect(screen.text()).toContain("19.txt is waiting to be uploaded");
+    await press(screen, "Remove 19.txt");
+    letGo();
+    await screen.settle();
+    expect(uploads()).toBe(19);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toHaveLength(19);
+  });
+
+  test("are sent again after the time a busy server asked for", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.2));
+    await attach(screen, file("a.txt"), file("b.txt"), file("c.txt"));
+    expect(uploads()).toBe(2);
+    expect(screen.text()).toContain("a.txt is waiting to be uploaded");
+    expect(texts()).toEqual([]);
+    allowRequests();
+    await screen.act(() => Bun.sleep(300));
+    await screen.settle();
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual([
+      "upload-a.txt",
+      "upload-b.txt",
+      "upload-c.txt",
+    ]);
+  });
+
+  test("fail after three more tries, hold the mail back, and go up when the user asks", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "STW_API_003", 0.1));
+    await attach(screen, file("a.txt"));
+    await screen.act(() => Bun.sleep(900));
+    await screen.settle();
+    expect(uploads()).toBe(4);
+    expect(screen.text()).toContain("a.txt was not attached, your mailbox is busy.");
+    expect(screen.byText("Send")?.disabled).toBe(true);
+    allowRequests();
+    await press(screen, "Try again to attach a.txt");
+    expect(uploads()).toBe(5);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual(["upload-a.txt"]);
   });
 
   test("left on their way are named when the user comes back, with no word of a new load", async () => {
@@ -226,6 +295,46 @@ describe("files of a new mail", () => {
       .filter(({ line }) => line === "post /mail/messages")
       .map(({ body }) => (body as { sendId: string }).sendId);
     expect(new Set(ids).size).toBe(2);
+  });
+});
+
+describe("Close", () => {
+  const closed = (screen: Screen) => screen.byAttribute("name", "to").length === 0;
+
+  test("works while files wait, and the text and their names are there again", async () => {
+    const screen = await renderMail(<DraftsWithNewMail />, "?compose=new");
+    await screen.byAttribute("name", "text")[0]?.change("Hello");
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 30));
+    await attach(screen, file("a.txt"), file("b.txt"));
+    expect(screen.byText("Save as draft")?.disabled).toBe(true);
+    await press(screen, "Close");
+    expect(screen.byAttribute("name", "text")[0]?.value).not.toBe("Hello");
+    expect(texts()[0]).toContain("Your text is kept in this tab");
+    expect(requests.some(({ line }) => line === "post /mail/drafts")).toBe(false);
+    await press(screen, "New mail");
+    expect(screen.byAttribute("name", "text")[0]?.value).toBe("Hello");
+    expect(screen.text()).toContain("Attach these files once more: a.txt, b.txt");
+  });
+
+  test("works while a busy server wants no draft yet", async () => {
+    const screen = await compose();
+    failRequests("post /mail/drafts", new Refusal(429, "STW_API_003", 30));
+    await press(screen, "Close");
+    expect(closed(screen)).toBe(false);
+    await press(screen, "Close");
+    expect(closed(screen)).toBe(true);
+    expect(requests.filter(({ line }) => line === "post /mail/drafts")).toHaveLength(1);
+  });
+
+  test("lets a mail that is on its way go on", async () => {
+    const screen = await compose();
+    const letGo = holdAnswers("post /mail/messages");
+    await submit(screen);
+    await press(screen, "Close");
+    expect(closed(screen)).toBe(true);
+    letGo();
+    await screen.settle();
+    expect(texts()).toEqual(["Mail sent"]);
   });
 });
 
@@ -272,6 +381,7 @@ describe("a received file", () => {
   test.each([
     [new Refusal(404, "MAIL_NOT_001"), "Board approval.pdf is no longer there."],
     [new Refusal(422, "MAIL_VAL_001"), "Board approval.pdf is too large to download here."],
+    [new Refusal(413, "MAIL_VAL_001"), "Board approval.pdf is too large to download here."],
     [
       new Refusal(422, "MAIL_VAL_011"),
       "Board approval.pdf cannot be downloaded, because this mail is blocked.",
@@ -322,26 +432,33 @@ describe("files after a new load of the page", () => {
     expect(sentFiles("post /mail/messages")).toEqual([]);
   });
 
-  test("are named as well when they waited or were on their way", async () => {
+  const busy = new Refusal(429, "MAIL_API_001", 30);
+
+  test("are named as well when they waited or failed", async () => {
     const before = await compose();
     await attach(before, file("stored.txt"));
-    failRequests(UPLOAD, "pending");
-    await attach(before, file("a.txt"), file("b.txt"));
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.05));
+    await attach(before, file("failed.txt"));
+    await before.act(() => Bun.sleep(500));
+    await before.settle();
+    expect(before.text()).toContain("failed.txt was not attached");
+    failRequests(UPLOAD, busy);
+    await attach(before, file("a.txt"), file("b.txt"), file("c.txt"), file("dropped.txt"));
+    await press(before, "Remove dropped.txt");
     expect(before.text()).not.toContain(AGAIN);
     await leavePage();
 
     const screen = await renderMail(<MailView view="sent" />, "?compose=new");
-    expect(screen.text()).toContain(`${AGAIN}a.txt, b.txt, stored.txt`);
+    expect(screen.text()).toContain(`${AGAIN}failed.txt, a.txt, b.txt, c.txt, stored.txt`);
     allowRequests();
     await attach(screen, file("a.txt"));
-    expect(screen.text()).toContain(`${AGAIN}b.txt, stored.txt`);
+    expect(screen.text()).toContain(`${AGAIN}failed.txt, b.txt, c.txt, stored.txt`);
   });
 
   test("are named with a reply when they waited", async () => {
     const open = () => renderMail(<MailView view="inbox" />, "?mail=atlas-network");
     const before = await open();
-    await attach(before, file("stored.txt"));
-    failRequests(UPLOAD, "pending");
+    failRequests(UPLOAD, busy);
     await attach(before, file("a.txt"), file("b.txt"));
     await press(before, "Clear");
     expect(before.text()).not.toContain(AGAIN);

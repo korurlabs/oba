@@ -27,7 +27,8 @@
       "drafts": "Drafts",
       "sent": "Sent",
       "archive": "Archive",
-      "blocked": "Blocked"
+      "blocked": "Blocked",
+      "trash": "Bin"
     },
     "shared": "Shared mailboxes",
     "planning": "Planning",
@@ -41,6 +42,7 @@
   },
   "mail": {
     "search": "Search mail",
+    "searchHint": "Search by name, subject or text",
     "clearSearch": "Clear search",
     "filter": {
       "label": "Filter",
@@ -69,7 +71,8 @@
       "blocked": "No dangerous mail has been blocked.",
       "unread": "You have no unread mail.",
       "search": "No mail matches your search.",
-      "unreadSoFar": "None of the mail loaded so far is unread."
+      "unreadSoFar": "None of the mail loaded so far is unread.",
+      "trash": "Mail you delete appears here."
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
@@ -81,7 +84,8 @@
       "archive": "Archive",
       "later": "Later",
       "toInbox": "Move to inbox",
-      "forward": "Forward"
+      "forward": "Forward",
+      "delete": "Delete"
     },
     "changes": {
       "undo": "Undo",
@@ -89,7 +93,8 @@
       "moved": {
         "inbox": "Moved to inbox",
         "later": "Moved to Later",
-        "archive": "Mail archived"
+        "archive": "Mail archived",
+        "blocked": "Moved to Blocked"
       },
       "attachmentSaved": "Saved in Drive",
       "replySent": "Reply sent",
@@ -103,9 +108,14 @@
       "errors": {
         "undoTooLate": "It is too late to undo this.",
         "notPutBack": "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime.",
+        "alreadyInBin": "This mail is in the bin already.",
+        "noInvitation": "There is no invitation to answer any more. It was taken back, or the event was deleted.",
         "noDrive": "You have no access to Drive. Ask your administrator for it.",
         "driveBusy": "The file was not saved in Drive. Many files are on their way right now. Try again in a few seconds.",
         "driveNotKept": "The file could not be saved in Drive. Try again later.",
+        "driveTooLarge": "The file was not saved in Drive. It is too large to save from here.",
+        "driveFileGone": "The file was not saved in Drive. It is no longer there.",
+        "driveBlocked": "The file was not saved in Drive, because this mail is blocked.",
         "senderRefused": "You can no longer send from this address, so this mail was not sent. Your text is still here.",
         "recipientInvalid": "This is not a full mail address.",
         "notSent": "The mail server did not accept this mail. It was not sent.",
@@ -116,6 +126,8 @@
         "filesTooLarge": "The files of this mail are over 25 MB together. Remove a file and try again.",
         "fileGone": "A file of this mail is no longer stored. Remove it and attach it again.",
         "mailboxFull": "Your mailbox is full. Delete some mail first.",
+        "busy": "Your mailbox is busy, so this was not done yet. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+        "busySend": "Your mailbox is busy, so this mail was not sent yet. Your text and files are still here. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "mailTooLarge": "This mail is too large for the mail server, which takes at most {limit, number} MB. Your text is still here."
       }
     },
@@ -146,7 +158,8 @@
       "reasons": "Why it was blocked",
       "deletedLater": "Blocked mail is deleted after 30 days.",
       "release": "It is safe, move to inbox",
-      "delete": "Delete now"
+      "delete": "Delete",
+      "toBlocked": "Move to Blocked"
     },
     "noRecipient": "No recipient",
     "noSubject": "No subject",
@@ -170,6 +183,7 @@
       "forwarded": "Forwarded mail from {name}:",
       "forwardedTo": "Forwarded mail to {name}:",
       "leftOut": "Not sent along, because they are in a shared mailbox: {files}",
+      "kept": "Your text is kept in this tab, but not saved as a draft yet. Open the mail again to go on.",
       "isCut": "This mail is very long, so only the first part of its text is here. Saving or sending keeps only this part."
     },
     "showOlder": "Show older mail",
@@ -178,15 +192,13 @@
     "files": {
       "label": "Attached files",
       "attach": "Attach files",
-      "limit": "Up to 20 files, 25 MB together",
+      "limit": "Up to 20 files, 25 MB together. You can upload 300 MB an hour.",
       "remove": "Remove {name}",
-      "uploading": "Uploading {name}",
       "attachAgain": "Attach these files once more: {files}",
       "tooLarge": "{name} was not attached. A file can be at most 25 MB.",
       "tooMany": "A mail can have at most {count} files.",
       "tooLargeTogether": "{name} was not attached. The files of one mail can be at most 25 MB together.",
-      "quotaUsed": "{name} was not attached. You have uploaded as much as the mail server allows for now. Try again later.",
-      "busy": "{name} was not attached. Your mailbox is busy. Try again in a few seconds.",
+      "quotaUsed": "{name} was not attached. You have uploaded 300 MB in an hour, which is the most. Try again later.",
       "noFile": "{name} was not attached. The file could not be read. Pick it again.",
       "tooLargeForServer": "{name} was not attached. The mail server takes at most {limit, number} MB.",
       "failed": "{name} was not attached. {reason}",
@@ -194,7 +206,19 @@
       "download": "Download {name}",
       "gone": "{name} is no longer there.",
       "tooLargeToOpen": "{name} is too large to download here.",
+      "total": "{used, number} MB of {most, number} MB",
+      "states": {
+        "waiting": "{name} is waiting to be uploaded",
+        "running": "Uploading {name}",
+        "failed": "{name} was not attached, your mailbox is busy."
+      },
+      "retry": "Try again",
+      "retryFile": "Try again to attach {name}",
       "blockedFile": "{name} cannot be downloaded, because this mail is blocked."
+    },
+    "html": {
+      "title": "Text of the mail",
+      "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it."
     }
   },
   "calendar": {
@@ -241,8 +265,8 @@
       "hint": "An owner or admin of the organization grants access to Mail in the Admin app."
     },
     "noMailbox": {
-      "title": "You have no mailbox yet",
-      "hint": "Ask an owner or admin of your organization for one."
+      "title": "Your account has no mailbox yet",
+      "hint": "Ask an admin for help."
     },
     "notInMailbox": {
       "title": "You are not in this mailbox",
@@ -267,6 +291,11 @@
     "signInRefused": {
       "title": "Mail does not accept your sign-in",
       "hint": "Sign in again. The other Oba apps in this browser then ask you to sign in again too. If that does not help, contact support."
+    },
+    "retryIn": "Try again in {seconds} s",
+    "busy": {
+      "title": "Your mailbox is busy",
+      "hint": "Nothing is lost. Try again in a few seconds."
     }
   }
 }

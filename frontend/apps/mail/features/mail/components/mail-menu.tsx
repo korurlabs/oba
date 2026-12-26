@@ -10,6 +10,7 @@ import {
   Pencil,
   Send,
   ShieldX,
+  Trash2,
   Users,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -38,6 +39,7 @@ const FOLDER_ICONS: Record<MailFolder, Icon> = {
   sent: Send,
   archive: Archive,
   blocked: ShieldX,
+  trash: Trash2,
 };
 
 export type MailMenuProps = {
@@ -64,14 +66,19 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
     const isActive = matchesPath(pathname, href);
     return (
       <SidebarMenuItem key={href}>
-        <SidebarMenuButton asChild isActive={isActive} tooltip={label} className="h-10 gap-3 px-3">
+        <SidebarMenuButton
+          asChild
+          isActive={isActive}
+          tooltip={label}
+          className="h-[38px] gap-[11px] px-3 [&>svg]:size-[17px]"
+        >
           <Link href={href} aria-current={isActive ? "page" : undefined} onClick={closeSheet}>
             <EntryIcon className="shrink-0" />
             <span>{label}</span>
           </Link>
         </SidebarMenuButton>
         {count > 0 && (
-          <SidebarMenuBadge className="right-2 peer-data-[size=default]/menu-button:top-2.5">
+          <SidebarMenuBadge className="text-muted-foreground peer-data-[active=true]/menu-button:text-link right-2 text-[13px] font-normal peer-data-[size=default]/menu-button:top-[9px]">
             {count}
           </SidebarMenuBadge>
         )}
@@ -81,7 +88,7 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
 
   return (
     <>
-      <SidebarGroup className="py-0">
+      <SidebarGroup className="p-0">
         <Button asChild size="lg" className="h-11 w-full rounded-[14px] font-semibold">
           <Link href={newMailPath(pathname)} aria-label={t("newMail")} onClick={closeSheet}>
             <PenLine aria-hidden />
@@ -89,7 +96,7 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
           </Link>
         </Button>
       </SidebarGroup>
-      <SidebarGroup className="py-0">
+      <SidebarGroup className="-mt-2 p-0">
         <SidebarGroupContent>
           <SidebarMenu className="gap-0.5">
             {MailFolderSchema.options.map((folder) =>
@@ -104,8 +111,8 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
         </SidebarGroupContent>
       </SidebarGroup>
       {sharedMailboxes.length > 0 && (
-        <SidebarGroup className="py-0">
-          <SidebarGroupLabel>{t("shared")}</SidebarGroupLabel>
+        <SidebarGroup className="p-0">
+          <SidebarGroupLabel className="h-[21px] items-start">{t("shared")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               {sharedMailboxes.map((mailbox) => entry(mailViewPath(mailbox), mailbox, Users))}
@@ -113,8 +120,8 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
           </SidebarGroupContent>
         </SidebarGroup>
       )}
-      <SidebarGroup className="py-0">
-        <SidebarGroupLabel>{t("planning")}</SidebarGroupLabel>
+      <SidebarGroup className="p-0">
+        <SidebarGroupLabel className="h-[21px] items-start">{t("planning")}</SidebarGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu className="gap-0.5">
             {entry(CALENDAR_PATH, t("calendar"), CalendarDays)}

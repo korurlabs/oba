@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { isApiError } from "@oba/shared/api/axios";
 import { MAIL_NOT_FOUND } from "../lib/mail-problem";
-import { mailSchema } from "../schemas";
+import { isDangerous, mailSchema } from "../schemas";
 
 // The harness puts the fake API behind the client.
 await import("../__tests__/harness");
@@ -33,6 +33,7 @@ const SENT_BY_SERVER = {
   isCut: false,
   isAutomatic: false,
   attachments: [],
+  isBlocked: false,
 };
 
 describe("mail api", () => {
@@ -50,6 +51,14 @@ describe("mail api", () => {
       invitation: null,
       block: null,
     });
+  });
+
+  test("a mail in the bin is dangerous unless the server says that it was not blocked", () => {
+    const unmarked: Record<string, unknown> = { ...SENT_BY_SERVER, folder: "trash" };
+    delete unmarked.isBlocked;
+    expect(isDangerous(mailSchema.parse({ ...unmarked, isBlocked: false }))).toBe(false);
+    expect(isDangerous(mailSchema.parse({ ...unmarked, isBlocked: true }))).toBe(true);
+    expect(isDangerous(mailSchema.parse(unmarked))).toBe(true);
   });
 
   test("an invitation for whole days keeps its days", () => {
@@ -93,7 +102,12 @@ describe("mail api", () => {
   test("a file goes up in the part the API reads", async () => {
     const file = new File(["12345"], "a.txt", { type: "text/plain" });
     const { data } = await uploadFile(file, new AbortController().signal);
-    expect(data).toEqual({ id: "upload-a.txt", name: "a.txt", contentType: file.type, size: 5 });
+    expect(data).toEqual({
+      id: "upload-a.txt",
+      name: "a.txt",
+      contentType: file.type,
+      size: file.size,
+    });
   });
 
   test("a draft says that it is not sent", async () => {

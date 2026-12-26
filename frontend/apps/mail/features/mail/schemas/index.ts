@@ -3,7 +3,15 @@ import { instantSchema } from "@oba/shared/lib/date-schemas";
 import { eventTimeSchema } from "@/lib/event-time";
 
 /** The folders of every mailbox, in the order of the menu. */
-export const MailFolderSchema = z.enum(["inbox", "later", "drafts", "sent", "archive", "blocked"]);
+export const MailFolderSchema = z.enum([
+  "inbox",
+  "later",
+  "drafts",
+  "sent",
+  "archive",
+  "blocked",
+  "trash",
+]);
 export type MailFolder = z.infer<typeof MailFolderSchema>;
 export const MailFolder = MailFolderSchema.enum;
 
@@ -50,6 +58,8 @@ export const mailSummarySchema = z.object({
   /** Left out by a server that cannot tell. */
   needsAnswer: z.boolean().default(false),
   answer: MailAnswerSchema.nullable(),
+  /** Whether the mail is in Blocked, or lay there before it was put in the bin. */
+  isBlocked: z.boolean().nullish(),
 });
 export type MailSummary = z.infer<typeof mailSummarySchema>;
 
@@ -99,6 +109,10 @@ export type Attachment = z.infer<typeof attachmentSchema>;
 export const mailSchema = mailSummarySchema.extend({
   /** Plain text; an empty line parts two paragraphs. */
   text: z.string(),
+  /** The mail as its sender laid it out, or null when it is plain text. Written by strangers. */
+  html: z.string().nullable(),
+  /** Whether pictures on other servers were left out of `html`. */
+  hasBlockedImages: z.boolean(),
   /** Whether only the first part of a very long mail is in `text`. */
   isCut: z.boolean(),
   /** The user's address it was sent from or arrived at. */
@@ -136,6 +150,14 @@ export const mailSchema = mailSummarySchema.extend({
     .default(null),
 });
 export type Mail = z.infer<typeof mailSchema>;
+
+/**
+ * Whether a mail was found dangerous, so it is only shown with its warning and
+ * without its files and layout. Deleting it does not make it safe: in the bin
+ * every mail counts as dangerous unless the server says that it was not.
+ */
+export const isDangerous = ({ folder, isBlocked }: MailSummary): boolean =>
+  folder === MailFolder.blocked || (folder === MailFolder.trash && isBlocked !== false);
 
 /** What stands in a mail being written; a draft may be incomplete. */
 export const composeValuesSchema = z.object({
@@ -213,6 +235,8 @@ export type SentAnswer = z.infer<typeof sentAnswerSchema>;
 export const mailListRequestSchema = z.object({
   view: MailViewSchema,
   search: z.string().optional(),
+  /** Whether mail that was read is left out. */
+  unreadOnly: z.boolean().optional(),
   /** The mail after which the page starts; the newest mail when left out. */
   before: z.string().optional(),
   limit: z.number().int().positive().optional(),

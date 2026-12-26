@@ -20,7 +20,7 @@ const OWNER = "u-1/org-1";
 async function serverState(view: View): Promise<DehydratedState> {
   const queryClient = makeQueryClient();
   await prefetchMailMenu(queryClient, OWNER);
-  await prefetchMails(queryClient, OWNER, { view, search: undefined }, null);
+  await prefetchMails(queryClient, OWNER, { view, search: undefined, unreadOnly: false }, null);
   return dehydrate(queryClient);
 }
 
@@ -76,7 +76,7 @@ describe("the prefetched mail", () => {
   });
 
   test("leaves an invitation to the browser, which knows the user's time zone", async () => {
-    const filter = { view: "inbox", search: undefined } as const;
+    const filter = { view: "inbox", search: undefined, unreadOnly: false } as const;
     const isSent = async (mailId: string) => {
       const queryClient = makeQueryClient();
       await prefetchMails(queryClient, OWNER, filter, mailId);

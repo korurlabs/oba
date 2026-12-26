@@ -28,6 +28,12 @@
   --color-link: var(--link);
   --color-summary: var(--summary);
   --color-selected: var(--selected);
+  --color-separator: var(--separator);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-danger-tint: var(--danger-tint);
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --color-account: var(--account);
+  --color-account-foreground: var(--account-foreground);
 }
 
 /*
@@ -61,6 +67,15 @@
   --link: #125aa6;
   --summary: #e8f3fe;
   --selected: #dcebfa;
+  /* Between fields and hours; the border colour is for rows and panels. */
+  --separator: #cfdeec;
+  /* Text beside the main one: subjects, actions, reasons. */
+  --soft-foreground: #274760;
+  /* Behind the initials of a sender that was found dangerous. */
+  --danger-tint: #e9a49c;
+  /* The user's own initials in the account menu, the same light blue in both themes. */
+  --account: #7fb2e0;
+  --account-foreground: #0d1c2a;
 }
 
 :root.dark {
@@ -88,9 +103,18 @@
   --link: #8ec8ff;
   --summary: #142d47;
   --selected: #1d3b59;
+  --separator: #294360;
+  --soft-foreground: #cddbe8;
+  --account: #7fb2e0;
+  --account-foreground: #0d1c2a;
 }
 
 @layer base {
+  /* The frame is as high as the window and scrolls inside, so no room is kept for a bar. */
+  html {
+    scrollbar-gutter: auto;
+  }
+
   body,
   .dark body {
     background: var(--background);
@@ -100,11 +124,13 @@
   h1,
   h2 {
     font-family: var(--font-alexandria), system-ui, sans-serif;
-    font-weight: 600;
   }
 
+  h1,
+  h2,
   h3 {
     font-weight: 600;
+    letter-spacing: normal;
   }
 }
 
@@ -130,8 +156,14 @@
   --sky-azure-deep: #8ec8ff;
 }
 
+/* Full size and no inset: the menu keeps its own distance to the window and the page. */
+:root [data-slot="sidebar"]:not([data-mobile]) {
+  --sky-sidebar-scale: 1;
+  --sky-sidebar-inset: 0px;
+}
+
 :root [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
-  border-color: transparent;
+  border: 0;
   background: none;
   box-shadow: none;
 }
@@ -141,7 +173,15 @@
 }
 
 :root [data-slot="sidebar"] [data-slot="sidebar-group-label"] {
-  font-size: var(--text-sm);
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:root [data-slot="sidebar"] [data-slot="sidebar-group-label"]::before,
+:root [data-slot="sidebar"] [data-slot="sidebar-group-label"]::after {
+  content: none;
 }
 
 :root [data-slot="sidebar"] [data-slot="sidebar-menu-button"] {
@@ -157,4 +197,5 @@
 :root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
   background: var(--selected);
   color: var(--foreground);
+  font-weight: 500;
 }

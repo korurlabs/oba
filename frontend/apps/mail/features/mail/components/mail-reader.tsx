@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
@@ -12,6 +13,7 @@ import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
 import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
 import {
+  isDangerous,
   LONGEST,
   MailFolder,
   type Attachment,
@@ -21,6 +23,7 @@ import {
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
+import { MailHtml } from "./mail-html";
 import { MailLoadError } from "./mail-load-error";
 import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
@@ -42,8 +45,7 @@ export type MailReaderProps = {
 
 /** The files a continued or forwarded mail takes along; the server refuses a shared mailbox's. */
 function filesOf({ mailbox, attachments }: Mail): Attachment[] {
-  if (mailbox) return [];
-  return attachments;
+  return mailbox ? [] : attachments;
 }
 
 /** The pane beside the list: the open mail, or why there is none. */
@@ -60,9 +62,12 @@ export function MailReader({
   const textOwner = useTextOwner();
   const putBackCount = usePutBackCount();
   const { data, error, refetch } = useMail(mailId);
-  // A mail gone elsewhere is shown no longer, except a draft: its text is saved as a new draft.
-  const isGone = isMailGone(error) && data?.data?.folder !== MailFolder.drafts;
-  const mail = isGone ? undefined : data?.data;
+  // A draft stays open to be written on when it is sent, deleted or, by saving it, replaced
+  // elsewhere: its text is on the screen, and is saved as a new one.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  if (data?.data?.folder === MailFolder.drafts && draftId !== mailId) setDraftId(mailId);
+  const isWrittenOn = mailId !== null && draftId === mailId;
+  const mail = isMailGone(error) && !isWrittenOn ? undefined : data?.data;
 
   // The contact of a sent mail is who received it, not who wrote it.
   const forwardedLine = ({ isOutgoing, contact }: Mail) =>
@@ -103,9 +108,7 @@ export function MailReader({
         composeForm({ from: "own", to: "", subject: "", text: "", attachments: [] }, null)
       ) : !mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
-      ) : mail && mail.folder === MailFolder.blocked ? (
-        <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
-      ) : mail?.folder === MailFolder.drafts ? (
+      ) : mail && isWrittenOn ? (
         composeForm(
           {
             from: mail.from,
@@ -116,11 +119,19 @@ export function MailReader({
           },
           mail
         )
+      ) : mail && isDangerous(mail) ? (
+        <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
       ) : mail && compose === "forward" ? (
         forwardForm(mail)
       ) : mail ? (
         <>
-          <MailToolbar mail={mail} onForward={() => onForward(mail.id)} onClose={onClose} />
+          <MailToolbar
+            // A change still on its way closes its own mail, never one picked after it.
+            key={`toolbar-${mail.id}`}
+            mail={mail}
+            onForward={() => onForward(mail.id)}
+            onClose={onClose}
+          />
           <MailContent key={mail.id} mail={mail} />
           <MailResponse
             key={`response-${mail.id}`}
@@ -152,7 +163,12 @@ function MailContent({ mail }: { mail: Mail }) {
   const isToday = relativeDay(dayKey(mail.date)) === "today";
 
   return (
-    <article className="min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7">
+    <article
+      className={cn(
+        "min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7",
+        mail.html && "flex flex-col"
+      )}
+    >
       <h2 className="text-[23px] leading-[1.3]">{mail.subject || t("noSubject")}</h2>
       <div className="mt-4 flex items-center gap-3">
         <MailAvatar name={mail.contact.name} className="size-10 rounded-[13px] text-[13px]" />
@@ -168,13 +184,20 @@ function MailContent({ mail }: { mail: Mail }) {
         </time>
       </div>
       {mail.summary && <MailSummary summary={mail.summary} />}
-      <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
-        {mail.text.split(/\n{2,}/).map((paragraph, index) => (
-          <p key={index} className="text-pretty whitespace-pre-line">
-            {paragraph}
-          </p>
-        ))}
-      </div>
+      {mail.html ? (
+        <MailHtml html={mail.html} />
+      ) : (
+        <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
+          {mail.text.split(/\n{2,}/).map((paragraph, index) => (
+            <p key={index} className="text-pretty whitespace-pre-line">
+              {paragraph}
+            </p>
+          ))}
+        </div>
+      )}
+      {mail.hasBlockedImages && (
+        <p className="text-muted-foreground mt-3 text-sm">{t("html.picturesHidden")}</p>
+      )}
       {mail.isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}
       {mail.attachments.length > 0 && (
         <ul className="mt-3.5 flex flex-wrap gap-2">
@@ -210,9 +233,9 @@ function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
       <Button
         variant="secondary"
         size="sm"
-        disabled={isSaved || save.isPending}
+        disabled={isSaved || save.isPending || save.mustWait}
         onClick={() => save.mutate()}
-        className="rounded-[9px]"
+        className="rounded-[9px] text-[13px] font-normal"
       >
         {isSaved ? t("savedToDrive") : t("saveToDrive")}
       </Button>

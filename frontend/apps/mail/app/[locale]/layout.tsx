@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Alexandria, Inter } from "next/font/google";
+import { Alexandria, Inter, JetBrains_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
@@ -25,6 +25,15 @@ const inter = Inter({
   subsets: ["latin", "latin-ext"],
   variable: "--font-inter",
   display: "swap",
+});
+
+/** For addresses to compare letter by letter; few pages show one, so it is not loaded ahead. */
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400"],
+  variable: "--font-jetbrains",
+  display: "swap",
+  preload: false,
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -57,7 +66,9 @@ export default async function LocaleLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body className={`${alexandria.variable} ${inter.variable} font-sans antialiased`}>
+      <body
+        className={`${alexandria.variable} ${inter.variable} ${jetbrains.variable} font-sans antialiased`}
+      >
         <Providers locale={locale} runtimeConfig={runtimeConfig} nonce={nonce}>
           {children}
         </Providers>

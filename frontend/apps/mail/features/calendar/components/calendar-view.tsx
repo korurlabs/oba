@@ -13,6 +13,7 @@ import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { MailLoadError, MailRefreshError } from "@/features/mail/components/mail-load-error";
+import { HEAD_BUTTON } from "@/lib/buttons";
 import { calendarParams } from "../hooks/calendar-params";
 import { useEvents } from "../hooks/use-events";
 import { daysOfEvent, daysOfWeek, isOnDay } from "../lib/week";
@@ -46,7 +47,7 @@ export function CalendarView({ today }: { today: string }) {
   const showWeek = (next: string | null) => void setParams({ week: next, event: null });
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3 p-3 pl-0 max-lg:flex-col max-lg:overflow-auto max-md:pl-3">
+    <div className="flex min-h-0 flex-1 gap-3 pr-4 pb-4 max-lg:flex-col max-lg:overflow-auto max-md:px-3 max-md:pb-3">
       <section
         aria-labelledby="calendar-title"
         className="bg-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] max-lg:flex-none"
@@ -59,7 +60,7 @@ export function CalendarView({ today }: { today: string }) {
           <span className="text-muted-foreground mr-2 text-[13.5px]">
             {t("week", { number: isoWeekOfDateOnly(monday) ?? "" })}
           </span>
-          <Button variant="ghost" onClick={() => showWeek(null)}>
+          <Button variant="ghost" onClick={() => showWeek(null)} className={HEAD_BUTTON}>
             {t("today")}
           </Button>
           <Button
@@ -81,7 +82,7 @@ export function CalendarView({ today }: { today: string }) {
         </div>
         {data && error && (
           <div className="px-2">
-            <MailRefreshError onRetry={() => void refetch()} />
+            <MailRefreshError error={error} onRetry={() => void refetch()} />
           </div>
         )}
         {data ? (

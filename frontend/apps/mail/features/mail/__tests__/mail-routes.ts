@@ -37,9 +37,6 @@ export function resetMailRoutes(): void {
 
 const GONE = new Refusal(404, "MAIL_NOT_001");
 
-/** The server's folder of deleted mail, which the page has no view of. */
-const IN_BIN = "trash" as MailFolder;
-
 /** Answers with one mail, or as the server does for one that is gone. */
 function withMail(mailId: string | undefined, answer: (mail: Mail) => unknown): unknown {
   const mail = findMail(mailId ?? "");
@@ -52,7 +49,9 @@ const changeMail = (mailId: string | undefined, change: Partial<Mail>) =>
 function answerList(params: Record<string, string>) {
   const view = params.view as MailView;
   if (closedMailboxes.has(view)) return new Refusal(404, "STW_NOT_001");
-  const all = findMails(view, params.search ?? "");
+  const all = findMails(view, params.search ?? "").filter(
+    ({ isUnread }) => !params.unreadOnly || isUnread
+  );
   const last = params.before ? all.findIndex(({ id }) => id === params.before) : -1;
   if (params.before && last < 0) return new Refusal(404, "STW_NOT_002");
   const rest = all.slice(last + 1);
@@ -101,6 +100,8 @@ function toDraft({
     answer: null,
     text,
     isCut: false,
+    html: null,
+    hasBlockedImages: false,
     isAutomatic: false,
     summary: null,
     attachments: asParts(id, attachments),
@@ -180,7 +181,7 @@ function answerReply(mail: Mail, reply: SentReply) {
 
 function answerUpload(form: FormData) {
   const file = form.get("file");
-  if (!(file instanceof File)) return new Refusal(400, "GEN_VAL_001");
+  if (!(file instanceof File)) return new Refusal(422, "MAIL_VAL_006");
   const count = (uploaded.get(file.name) ?? 0) + 1;
   uploaded.set(file.name, count);
   const id = count === 1 ? `upload-${file.name}` : `upload-${file.name}-${count}`;
@@ -205,12 +206,11 @@ export const MAIL_ROUTES: Route[] = [
   [
     "delete",
     /^\/mail\/messages\/([^/]+)$/,
-    // Like the server, a deleted mail lies in the bin, where it can still be read.
     ({ ids }) =>
       withMail(ids[0], ({ folder }) =>
-        folder === IN_BIN
+        folder === MailFolder.trash
           ? new Refusal(422, "MAIL_VAL_010")
-          : changeMail(ids[0], { folder: IN_BIN })
+          : changeMail(ids[0], { folder: MailFolder.trash, isBlocked: folder === MailFolder.blocked })
       ),
   ],
   [

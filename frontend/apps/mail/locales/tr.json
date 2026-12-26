@@ -27,7 +27,8 @@
       "drafts": "Taslaklar",
       "sent": "Gönderilenler",
       "archive": "Arşiv",
-      "blocked": "Engellenenler"
+      "blocked": "Engellenenler",
+      "trash": "Çöp kutusu"
     },
     "shared": "Ortak posta kutuları",
     "planning": "Planlama",
@@ -41,6 +42,7 @@
   },
   "mail": {
     "search": "Postalarda ara",
+    "searchHint": "Ad, konu veya metne göre ara",
     "clearSearch": "Aramayı temizle",
     "filter": {
       "label": "Filtre",
@@ -69,7 +71,8 @@
       "blocked": "Tehlikeli posta engellenmedi.",
       "unread": "Okunmamış postanız yok.",
       "search": "Aramanızla eşleşen posta yok.",
-      "unreadSoFar": "Şimdiye kadar yüklenen postalar arasında okunmamış yok."
+      "unreadSoFar": "Şimdiye kadar yüklenen postalar arasında okunmamış yok.",
+      "trash": "Sildiğiniz postalar burada görünür."
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
@@ -81,7 +84,8 @@
       "archive": "Arşivle",
       "later": "Sonra",
       "toInbox": "Gelen kutusuna taşı",
-      "forward": "İlet"
+      "forward": "İlet",
+      "delete": "Sil"
     },
     "changes": {
       "undo": "Geri al",
@@ -89,7 +93,8 @@
       "moved": {
         "inbox": "Gelen kutusuna taşındı",
         "later": "Sonra klasörüne taşındı",
-        "archive": "Posta arşivlendi"
+        "archive": "Posta arşivlendi",
+        "blocked": "Engellenenler klasörüne taşındı"
       },
       "attachmentSaved": "Drive'a kaydedildi",
       "replySent": "Yanıt gönderildi",
@@ -103,9 +108,14 @@
       "errors": {
         "undoTooLate": "Bunu geri almak için artık çok geç.",
         "notPutBack": "Bu posta gönderilmedi, ancak eski hâline getirilemedi. Bu arada taşınmış veya silinmiş.",
+        "alreadyInBin": "Bu posta zaten çöp kutusunda.",
+        "noInvitation": "Yanıtlanacak bir davet artık yok. Davet geri alındı ya da etkinlik silindi.",
         "noDrive": "Drive'a erişiminiz yok. Yöneticinizden erişim isteyin.",
         "driveBusy": "Dosya Drive'a kaydedilmedi. Şu anda çok sayıda dosya aktarılıyor. Birkaç saniye sonra tekrar deneyin.",
         "driveNotKept": "Dosya Drive'a kaydedilemedi. Daha sonra tekrar deneyin.",
+        "driveTooLarge": "Dosya Drive'a kaydedilmedi. Buradan kaydetmek için çok büyük.",
+        "driveFileGone": "Dosya Drive'a kaydedilmedi. Dosya artık yok.",
+        "driveBlocked": "Bu posta engellendiği için dosya Drive'a kaydedilmedi.",
         "senderRefused": "Artık bu adresten posta gönderemezsiniz, bu yüzden bu posta gönderilmedi. Metniniz duruyor.",
         "recipientInvalid": "Bu tam bir posta adresi değil.",
         "notSent": "Posta sunucusu bu postayı kabul etmedi. Gönderilmedi.",
@@ -116,6 +126,8 @@
         "filesTooLarge": "Bu postanın dosyaları toplam 25 MB'ı aşıyor. Bir dosyayı kaldırıp tekrar deneyin.",
         "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin.",
         "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin.",
+        "busy": "Posta kutunuz şu anda meşgul, bu yüzden işlem henüz yapılmadı. {seconds} saniye sonra tekrar deneyin.",
+        "busySend": "Posta kutunuz şu anda meşgul, bu yüzden bu posta henüz gönderilmedi. Metniniz ve dosyalarınız duruyor. {seconds} saniye sonra tekrar deneyin.",
         "mailTooLarge": "Bu posta, en çok {limit, number} MB kabul eden posta sunucusu için çok büyük. Metniniz duruyor."
       }
     },
@@ -146,7 +158,8 @@
       "reasons": "Neden engellendi",
       "deletedLater": "Engellenen postalar 30 gün sonra silinir.",
       "release": "Güvenli, gelen kutusuna taşı",
-      "delete": "Şimdi sil"
+      "delete": "Sil",
+      "toBlocked": "Engellenenler klasörüne taşı"
     },
     "noRecipient": "Alıcı yok",
     "noSubject": "Konu yok",
@@ -170,6 +183,7 @@
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:",
       "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}",
+      "kept": "Metniniz bu sekmede duruyor, ancak henüz taslak olarak kaydedilmedi. Devam etmek için postayı yeniden açın.",
       "isCut": "Bu posta çok uzun, bu yüzden metninin yalnızca ilk kısmı burada. Kaydetmek veya göndermek yalnızca bu kısmı tutar."
     },
     "showOlder": "Eski postaları göster",
@@ -178,15 +192,13 @@
     "files": {
       "label": "Ekli dosyalar",
       "attach": "Dosya ekle",
-      "limit": "En çok 20 dosya, toplam 25 MB",
+      "limit": "En çok 20 dosya, toplam 25 MB. Saatte 300 MB yükleyebilirsiniz.",
       "remove": "{name} dosyasını kaldır",
-      "uploading": "{name} yükleniyor",
       "attachAgain": "Şu dosyaları tekrar ekleyin: {files}",
       "tooLarge": "{name} eklenmedi. Bir dosya en çok 25 MB olabilir.",
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
       "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
-      "quotaUsed": "{name} eklenmedi. Posta sunucusunun şimdilik izin verdiği kadar dosya yüklediniz. Daha sonra tekrar deneyin.",
-      "busy": "{name} eklenmedi. Posta kutunuz şu anda meşgul. Birkaç saniye sonra tekrar deneyin.",
+      "quotaUsed": "{name} eklenmedi. Bir saatte en çok 300 MB yüklenebilir ve bu sınıra ulaştınız. Daha sonra tekrar deneyin.",
       "noFile": "{name} eklenmedi. Dosya okunamadı. Dosyayı yeniden seçin.",
       "tooLargeForServer": "{name} eklenmedi. Posta sunucusu en çok {limit, number} MB kabul ediyor.",
       "failed": "{name} eklenmedi. {reason}",
@@ -194,7 +206,19 @@
       "download": "{name} dosyasını indir",
       "gone": "{name} artık yok.",
       "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
+      "total": "{used, number} MB / {most, number} MB",
+      "states": {
+        "waiting": "{name} yüklenmeyi bekliyor",
+        "running": "{name} yükleniyor",
+        "failed": "{name} eklenmedi, posta kutunuz şu anda meşgul."
+      },
+      "retry": "Tekrar dene",
+      "retryFile": "Tekrar dene: {name}",
       "blockedFile": "Bu posta engellendiği için {name} indirilemiyor."
+    },
+    "html": {
+      "title": "Postanın metni",
+      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir."
     }
   },
   "calendar": {
@@ -241,8 +265,8 @@
       "hint": "Mail erişimini organizasyonun sahibi veya yöneticisi Admin uygulamasından verir."
     },
     "noMailbox": {
-      "title": "Henüz bir posta kutunuz yok",
-      "hint": "Organizasyonunuzun sahibinden veya yöneticisinden bir posta kutusu isteyin."
+      "title": "Hesabınızın henüz bir posta kutusu yok",
+      "hint": "Bir yöneticiden yardım isteyin."
     },
     "notInMailbox": {
       "title": "Bu posta kutusunda değilsiniz",
@@ -267,6 +291,11 @@
     "signInRefused": {
       "title": "Mail girişinizi kabul etmiyor",
       "hint": "Tekrar giriş yapın. Bu tarayıcıdaki diğer Oba uygulamaları da sizden tekrar giriş yapmanızı ister. İşe yaramazsa destek ile iletişime geçin."
+    },
+    "retryIn": "{seconds} sn sonra tekrar deneyin",
+    "busy": {
+      "title": "Posta kutunuz şu anda meşgul",
+      "hint": "Hiçbir şey kaybolmadı. Birkaç saniye sonra tekrar deneyin."
     }
   }
 }

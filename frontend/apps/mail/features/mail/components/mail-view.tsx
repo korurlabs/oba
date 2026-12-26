@@ -4,10 +4,18 @@ import { useEffect, useState } from "react";
 import { useMailParams } from "../hooks/use-mail-params";
 import { useMarkMailRead } from "../hooks/use-mail-changes";
 import { useMail, useMails } from "../hooks/use-mails";
-import type { MailView as View } from "../schemas";
+import type { MailSummary, MailView as View } from "../schemas";
 import { cn } from "@/lib/utils";
 import { MailList } from "./mail-list";
 import { MailReader } from "./mail-reader";
+
+/** The list with one more mail, at the place its date gives it. */
+function withMail(mails: MailSummary[] | undefined, mail: MailSummary | undefined) {
+  if (!mails || !mail) return mails;
+  const older = mails.findIndex(({ date }) => Date.parse(date) < Date.parse(mail.date));
+  const place = older < 0 ? mails.length : older;
+  return [...mails.slice(0, place), mail, ...mails.slice(place)];
+}
 
 /**
  * One folder or shared mailbox: its list, with the open mail beside it. The
@@ -17,11 +25,17 @@ import { MailReader } from "./mail-reader";
  */
 export function MailView({ view }: { view: View }) {
   const [{ search, filter, mail: pickedId, compose }, setParams] = useMailParams();
-  const list = useMails({ view, search: search ?? undefined });
-  // An unread mail stays in the unread list while it is open, although opening it marks it read.
-  const mails = list.mails?.filter(
-    (mail) => filter !== "unread" || mail.isUnread || mail.id === pickedId
-  );
+  const unreadOnly = filter === "unread";
+  const list = useMails({ view, search: search ?? undefined, unreadOnly });
+  // An unread mail stays in the unread list while it is open, although opening it marks it read
+  // and the server leaves it out from then on.
+  const [picked, setPicked] = useState<MailSummary>();
+  const seen = list.mails?.find((mail) => mail.id === pickedId);
+  if (seen && seen !== picked) setPicked(seen);
+  const kept = !seen && picked?.id === pickedId ? picked : undefined;
+  const mails = unreadOnly
+    ? withMail(list.mails, kept)?.filter((mail) => mail.isUnread || mail.id === pickedId)
+    : list.mails;
   // An empty new mail stands beside the list without a mail being open.
   const [standing, setStanding] = useState<{ search: string | null; id: string | null }>();
   const stands =
@@ -44,7 +58,7 @@ export function MailView({ view }: { view: View }) {
   }, [pickedId, isPickedUnread, markRead]);
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3 p-3 pl-0 max-md:pl-3">
+    <div className="flex min-h-0 flex-1 gap-3 pr-4 pb-4 max-md:px-3 max-md:pb-3">
       <MailList
         view={view}
         mails={mails}

@@ -2,25 +2,26 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
+import en from "@/locales/en.json";
 import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
 import { mailRows, press, renderMail, restore, toasts } from "../__tests__/harness";
 import { closedMailboxes, setPageSize } from "../__tests__/mail-routes";
 import { changeMails, findMail } from "../__tests__/mail-store";
-import type { MailFolder } from "../schemas";
 
 const { MailMenu } = await import("./mail-menu");
 const { MailView } = await import("./mail-view");
 
 afterEach(restore);
 
-const NO_MAIL = "Mail that arrives appears here.";
+/** What an empty inbox says, which a list that failed must never say. */
+const NO_MAIL = en.mail.empty.inbox;
 
 describe("a list that cannot be loaded", () => {
   test.each([
     ["offline", "There is no connection"],
     [new Refusal(502, "STW_UPS_001"), "The mail server does not answer"],
     [new Refusal(503, "MAIL_UPS_001"), "The mail server does not answer"],
-    [new Refusal(404, "STW_NOT_001"), "You have no mailbox yet"],
+    [new Refusal(404, "STW_NOT_001"), "Your account has no mailbox yet"],
     [new Refusal(401, "GEN_AUT_001"), "Mail does not accept your sign-in"],
   ] as const)("says why for %o, and never that there is no mail", async (failure, title) => {
     failRequests("get /mail/messages", failure);
@@ -82,10 +83,40 @@ describe("older mail", () => {
     expect(mailRows(screen)).toHaveLength(6);
   });
 
-  test("an empty unread list says that only the loaded mail was looked at", async () => {
+  test("an unread list finds mail that stands behind read mail, page by page", async () => {
     setPageSize(1);
     const screen = await renderMail(<MailView view="inbox" />, "?filter=unread");
-    expect(screen.text()).toContain("None of the mail loaded so far is unread.");
+    expect(mailRows(screen)).toHaveLength(1);
+    await more(screen);
+    expect(mailRows(screen).map((row) => row.includes("Unread"))).toEqual([true, true]);
+    expect(screen.text()).not.toContain("Show older mail");
+  });
+
+  test("an unread list continues after the last mail that is still unread", async () => {
+    setPageSize(2);
+    for (const id of ["atlas-sla", "ege-call"]) {
+      const mail = findMail(id);
+      if (mail) changeMails([{ ...mail, isUnread: true }]);
+    }
+    const screen = await renderMail(<MailView view="inbox" />, "?filter=unread");
+    const last = mailRows(screen)[1]!;
+    await press(screen, last);
+    await more(screen);
+    const asked = requests.filter(({ line }) => line === "get /mail/messages");
+    expect(asked).toHaveLength(2);
+    expect(mailRows(screen)).toHaveLength(4);
+  });
+
+  test("a mail that was opened stays in the unread list until another one is", async () => {
+    const client = makeQueryClient();
+    const screen = await renderMail(<MailView view="inbox" />, "?filter=unread", client);
+    const [first, second] = mailRows(screen);
+    await press(screen, first!);
+    await screen.act(() => void client.invalidateQueries());
+    await screen.settle();
+    expect(mailRows(screen)).toHaveLength(2);
+    await press(screen, second!);
+    expect(mailRows(screen)).toHaveLength(1);
   });
 });
 
@@ -99,28 +130,6 @@ describe("a mail that changed elsewhere", () => {
     await screen.settle();
     expect(screen.text()).not.toContain("They want to renew");
     expect(screen.text()).toContain("This mail is no longer there");
-  });
-
-  test("disappears from the screen when it was deleted, which the server answers with the bin", async () => {
-    const client = makeQueryClient();
-    const screen = await renderMail(<MailView view="inbox" />, "?mail=ege-call", client);
-    const mail = findMail("ege-call");
-    if (!mail) throw new Error("The sample has no mail ege-call");
-    changeMails([{ ...mail, folder: "trash" as MailFolder }]);
-    await screen.act(() => void client.invalidateQueries());
-    await screen.settle();
-    expect(screen.text()).not.toContain("They want to renew");
-    expect(screen.text()).toContain("This mail is no longer there");
-  });
-
-  test("opened by its link after it was deleted, says that it is no longer there", async () => {
-    const mail = findMail("atlas-sla");
-    if (!mail) throw new Error("The sample has no mail atlas-sla");
-    changeMails([{ ...mail, folder: "trash" as MailFolder }]);
-    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
-    expect(screen.text()).toContain("This mail is no longer there");
-    expect(screen.text()).not.toContain("This could not be loaded");
-    expect(screen.text()).not.toContain("Our legal team wants it on file");
   });
 
   test("a change of a mail that is gone says so", async () => {
@@ -177,7 +186,7 @@ test("a blocked mail without evidence shows its sender and plain text, and no li
   expect(screen.text()).toContain("finance@atlaslojistlk.example");
   expect(screen.text()).toContain("Pay at https://bad.example now");
   expect(screen.byTag("a")).toEqual([]);
-  expect(screen.text()).toContain("Delete now");
+  expect(screen.text()).toContain("Delete");
 });
 
 test.each([true, false])("a blocked mail whose text the server cut says so: %p", async (isCut) => {

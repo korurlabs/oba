@@ -37,8 +37,8 @@ export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProp
   const isOpen = (event: CalendarEvent) => event.invitation?.answer === null;
   const boxOf = (event: CalendarEvent) =>
     cn(
-      "flex flex-col gap-0.5 overflow-hidden rounded-xl border-2 px-2.5 py-1.5 text-left",
-      isOpen(event) ? "bg-card" : "bg-selected border-transparent",
+      "flex flex-col gap-0.5 overflow-hidden rounded-[12px] border-2 px-2.5 py-2 text-left",
+      isOpen(event) ? "border-separator bg-card" : "bg-selected border-transparent",
       event.id === pickedId && "border-primary"
     );
 
@@ -46,7 +46,7 @@ export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProp
     <div className="min-h-0 flex-1 overflow-auto">
       <div className="min-w-[660px]">
         <div
-          className="bg-card sticky top-0 z-10 grid h-[38px] items-center border-b"
+          className="bg-card border-separator sticky top-0 z-10 grid h-[38px] items-center border-b"
           style={columns}
         >
           <span />
@@ -56,7 +56,7 @@ export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProp
               aria-current={day === today ? "date" : undefined}
               className={cn(
                 "pl-2 font-sans text-[13.5px]",
-                day === today ? "text-link" : "text-muted-foreground font-normal"
+                day === today ? "text-link" : "text-soft-foreground font-normal"
               )}
             >
               {formatDateOnlyWeekday(day, locale)}
@@ -64,7 +64,7 @@ export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProp
           ))}
         </div>
         {allDay.length > 0 && (
-          <div className="grid border-b" style={columns}>
+          <div className="border-separator grid border-b" style={columns}>
             <span className="text-muted-foreground py-2 pr-2.5 text-right text-xs">
               {t("allDay")}
             </span>
@@ -72,7 +72,7 @@ export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProp
               <div
                 key={day}
                 className={cn(
-                  "flex flex-col gap-1 border-l py-1 pr-1.5 pl-[5px]",
+                  "border-separator flex flex-col gap-1 border-l py-1 pr-1.5 pl-[5px]",
                   day === today && "bg-summary"
                 )}
               >
@@ -109,12 +109,15 @@ export function WeekGrid({ days, today, events, pickedId, onPick }: WeekGridProp
             ))}
           </div>
           {days.map((day) => (
-            <div key={day} className={cn("relative border-l", day === today && "bg-summary")}>
+            <div
+              key={day}
+              className={cn("border-separator relative border-l", day === today && "bg-summary")}
+            >
               {hours.slice(1).map((hour, index) => (
                 <span
                   key={hour}
                   aria-hidden
-                  className="absolute inset-x-0 border-t border-dashed"
+                  className="border-separator absolute inset-x-0 border-t border-dashed"
                   style={{ top: (index + 1) * HOUR_HEIGHT }}
                 />
               ))}

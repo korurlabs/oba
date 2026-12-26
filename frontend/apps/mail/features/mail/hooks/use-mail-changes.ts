@@ -8,9 +8,11 @@ import {
   type MutateOptions,
 } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
+import { toast, type ExternalToast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
+import { useSecondsUntil } from "@/hooks/use-seconds-until";
+import { busyUntil, NOT_PASSED_ON } from "@/lib/api/busy";
 import {
   answerInvitation,
   deleteMail,
@@ -23,7 +25,13 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import { changeErrorKey, isMailGone, isNotPutBack, MailNotSentError } from "../lib/change-error";
+import {
+  changeErrorKey,
+  isMailElsewhere,
+  isMailGone,
+  isNotPutBack,
+  MailNotSentError,
+} from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import { limitOf } from "../lib/size-limit";
@@ -59,7 +67,7 @@ function useMailCache() {
     /** The mail left the list it stood in; a list it moved to shows it after the reload. */
     leaveLists: (mailId: string) =>
       changeLists((items) => items.filter((mail) => mail.id !== mailId)),
-    /** The mail is gone. Its old text must not come back with the browser's Back button. */
+    /** The mail is not where it was. What the page knew of it must not come back with the browser's Back button. */
     forget: (mailId: string) =>
       queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(owner, mailId) }),
     markRead: (mailId: string) => {
@@ -71,6 +79,28 @@ function useMailCache() {
         (mail) => mail && { ...mail, data: mail.data && { ...mail.data, isUnread: false } }
       );
     },
+  };
+}
+
+/** Whether a busy mail server asked to wait before the next change, so the buttons rest. */
+function useMustWait(): boolean {
+  return useSecondsUntil(useOnItsWay().busyUntil) > 0;
+}
+
+type BusyKey = "busy" | "busySend" | "sendUnclear";
+
+/** A calm word for a change a busy mail server turned away. False when that was not the reason. */
+function useBusyMessage() {
+  const t = useTranslations("mail.changes.errors");
+  const { setBusyUntil } = useOnItsWay();
+  return (error: Error, key: BusyKey, options?: ExternalToast): boolean => {
+    const until = busyUntil(error);
+    if (until === null) return false;
+    console.warn("[mail] the mail server is busy:", error.message);
+    setBusyUntil(until);
+    const seconds = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+    toast.info(t(key, { seconds }), options);
+    return true;
   };
 }
 
@@ -86,8 +116,10 @@ function useChangeError() {
   const t = useTranslations("mail.changes");
   const tProblem = useTranslations("problems");
   const reload = useReloadMail();
+  const showBusy = useBusyMessage();
   const drop = useDropMail();
   return (error: Error, mailId?: string) => {
+    if (showBusy(error, "busy")) return;
     console.error("[mail] change failed:", error);
     const key = changeErrorKey(error);
     const problem = mailProblemOf(error);
@@ -98,9 +130,8 @@ function useChangeError() {
           ? t("error")
           : tProblem(`${problem}.title`)
     );
-    if (!isMailGone(error)) return;
-    if (mailId) drop(mailId);
-    else void reload();
+    if (isMailGone(error) && mailId) drop(mailId);
+    else if (isMailElsewhere(error)) void reload();
   };
 }
 
@@ -115,15 +146,19 @@ function useSendError(textKey: string) {
   const sendIds = useSendIds();
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
+  const showBusy = useBusyMessage();
   return (error: Error, mailId?: string) => {
-    const key = sendIds.mayBeSent(textKey, error) ? "sendUnclear" : changeErrorKey(error);
-    const id = sendIds.known.get(textKey)?.messageId;
+    const isUnclear = sendIds.mayBeSent(textKey, error);
+    const messageId = sendIds.known.get(textKey)?.messageId;
+    const options = { id: messageId, ...(isUnclear && UNTIL_CLOSED) };
+    if (showBusy(error, isUnclear ? "sendUnclear" : "busySend", options)) return;
+    const key = isUnclear ? "sendUnclear" : changeErrorKey(error);
     // The reason of an earlier try no longer holds for this one.
-    if (!key && id) toast.dismiss(id);
+    if (!key && messageId) toast.dismiss(messageId);
     if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
-    toast.error(t(key, { addresses, limit: limitOf(error) }), { id, ...UNTIL_CLOSED });
+    toast.error(t(key, { addresses, limit: limitOf(error) }), { id: messageId, ...UNTIL_CLOSED });
   };
 }
 
@@ -141,7 +176,8 @@ type ChangeOptions<Request, Answer> = {
 /**
  * A change that says what it did, with an Undo in the message: mail is moved
  * and answered with one press, so a wrong press must be easy to take back. A
- * second press while the first is on its way does nothing.
+ * second press while the first is on its way does nothing, and neither does one
+ * while a busy mail server wants to be left alone.
  */
 export function useUndoableChange<Request, Answer extends MailChange = MailChange>(
   change: (request: Request) => Promise<ApiResponse<Answer>>,
@@ -151,7 +187,9 @@ export function useUndoableChange<Request, Answer extends MailChange = MailChang
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const showError = useChangeError();
+  const showBusy = useBusyMessage();
   const onItsWay = useOnItsWay();
+  const mustWait = useMustWait();
   const ownKey = useId();
   const key = textKey ?? ownKey;
 
@@ -162,13 +200,18 @@ export function useUndoableChange<Request, Answer extends MailChange = MailChang
       afterUndo?.(request, answer);
       return reload();
     },
-    onError: (error, { request, answer }) => {
-      if (!isNotPutBack(error)) return showError(error);
-      console.error("[mail] undo stopped the mail, but could not put it back:", error);
-      toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
-      // Nobody got the reply, so its text must not be lost with it.
-      afterUndo?.(request, answer);
-      return reload();
+    onError: (error, again) => {
+      if (isNotPutBack(error)) {
+        console.error("[mail] undo stopped the mail, but could not put it back:", error);
+        toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
+        // Nobody got the reply, so its text must not be lost with it.
+        afterUndo?.(again.request, again.answer);
+        return reload();
+      }
+      // The message with the Undo closed when it was pressed, so this one offers it again, and
+      // stays until the wait is over and the Undo can work.
+      const action = { label: t("undo"), onClick: () => undo.mutate(again) };
+      if (!showBusy(error, "busy", { action, ...UNTIL_CLOSED })) showError(error);
     },
   });
   const mutation = useMutation({
@@ -196,13 +239,13 @@ export function useUndoableChange<Request, Answer extends MailChange = MailChang
 
   type Options = MutateOptions<ApiResponse<Answer>, Error, Request>;
   const mutate = (request: Request, options?: Options) => {
-    if (onItsWay.start(key)) mutation.mutate(request, options);
+    if (!mustWait && onItsWay.start(key)) mutation.mutate(request, options);
   };
-  return { mutate, isPending: onItsWay.keys.has(key) };
+  return { mutate, isPending: onItsWay.keys.has(key), mustWait };
 }
 
 /** The folders a mail is moved to by hand. */
-type MoveTarget = Extract<MailFolder, "inbox" | "later" | "archive">;
+type MoveTarget = Extract<MailFolder, "inbox" | "later" | "archive" | "blocked">;
 
 export function useMoveMail() {
   const t = useTranslations("mail.changes");
@@ -356,14 +399,22 @@ export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
 }
 
+type DriveRefusal =
+  "noDrive" | "driveBusy" | "driveNotKept" | "driveTooLarge" | "driveFileGone" | "driveBlocked";
+
 /** The texts under `mail.changes.errors` for a refused save to Drive, by the code of the refusal. */
-const DRIVE_REFUSAL_OF_CODE: Partial<Record<string, "noDrive" | "driveBusy" | "driveNotKept">> = {
+const DRIVE_REFUSAL_OF_CODE: Partial<Record<string, DriveRefusal>> = {
   // The API refuses a user without the app; here that app is Drive, since the mail itself is open.
   APP_SEC_001: "noDrive",
   // Too many files are on their way; nothing was kept, so the same save may be tried again soon.
-  MAIL_API_001: "driveBusy",
+  [NOT_PASSED_ON]: "driveBusy",
   // The API could not keep the file for Drive to read.
   MAIL_INT_002: "driveNotKept",
+  // Trying again cannot help with these: the file is too large, gone, or in a mail that was blocked.
+  MAIL_VAL_001: "driveTooLarge",
+  MAIL_NOT_003: "driveFileGone",
+  STW_NOT_003: "driveFileGone",
+  MAIL_VAL_011: "driveBlocked",
 };
 
 /** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
@@ -372,7 +423,8 @@ export function useSaveToDrive(mailId: string, fileId: string) {
   const queryClient = useQueryClient();
   const owner = useMailOwner() ?? "";
   const onError = useChangeError();
-  return useMutation({
+  const mustWait = useMustWait();
+  const save = useMutation({
     mutationFn: () => saveToDrive({ mailId, fileId }),
     onSuccess: () => {
       queryClient.setQueryData(MAIL_KEYS.savedFile(owner, mailId, fileId), true);
@@ -385,6 +437,7 @@ export function useSaveToDrive(mailId: string, fileId: string) {
       toast.error(t(`errors.${refusal}`));
     },
   });
+  return { ...save, mustWait };
 }
 
 /** The texts under `mail.files` for a refused download, by the code of the refusal. */
@@ -422,6 +475,11 @@ export function useMarkMailRead() {
   const onError = useChangeError();
   return useMutation({
     mutationFn: markMailRead,
+    // The user did not ask for this, so a busy server is asked once more before they hear of it.
+    // The API client already repeats a request the server did not pass on.
+    retry: (failures, error) =>
+      failures === 0 && busyUntil(error) !== null && !isApiError(error, NOT_PASSED_ON),
+    retryDelay: (_, error) => Math.max(0, (busyUntil(error) ?? 0) - Date.now()),
     onSuccess: (_, mailId) => {
       cache.markRead(mailId);
       return queryClient.invalidateQueries({ queryKey: MAIL_KEYS.counts(owner) });
