@@ -16,7 +16,7 @@ import type { Values } from "nuqs";
  * - `threadMessage`: a message of the open thread to show in its panel, as
  *   `jump` does in the channel; read once and then dropped from the URL.
  * - `q`: the search text (at least 2 characters are searched; debounced by
- *   `SenseySearchInput`). `author`: the search's author filter (user ID).
+ *   `ChatSearchField`). `author`: the search's author filter (user ID).
  */
 export const chatParams = {
   thread: parseAsString.withOptions({ history: "push" }),

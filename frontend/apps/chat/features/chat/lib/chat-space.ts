@@ -139,9 +139,10 @@ export function withChatSpaceGroupClosed(collapsed: string[], groupId: string, c
   return close ? [...collapsed, groupId] : collapsed.filter((id) => id !== groupId);
 }
 
-/** The rail's label of a space: the first letters of its first two words. */
+/** The rail's label of a space: the first letters of its first two words, or the first two letters of its only word. */
 export function chatSpaceInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 1) return Array.from(words[0] ?? "").slice(0, 2).join("").toLocaleUpperCase();
   return words
     .slice(0, 2)
     .map((word) => Array.from(word)[0] ?? "")

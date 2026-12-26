@@ -38,6 +38,207 @@
   --color-purple-light: #ede9fe;
 }
 
+/*
+ * Chat's own look: a dark and a light palette for its frame (rail, channel
+ * column, user panel), its conversations and its people. Every colour a Chat
+ * component needs is a token here, used as a utility such as `bg-chat-side`
+ * or `text-chat-label`; a component never names a colour itself.
+ *
+ * `--chat-surface` is the colour an avatar's presence dot is cut out with. A
+ * pane that is not the main one sets it to its own background, as in
+ * `[--chat-surface:var(--chat-side)]`.
+ */
+@theme inline {
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --color-chat-page: var(--chat-page);
+  --color-chat-rail: var(--chat-rail);
+  --color-chat-side: var(--chat-side);
+  --color-chat-main: var(--chat-main);
+  --color-chat-panel: var(--chat-panel);
+  --color-chat-menu: var(--chat-menu);
+  --color-chat-field: var(--chat-field);
+  --color-chat-card: var(--chat-card);
+  --color-chat-tile: var(--chat-tile);
+  --color-chat-tile-foreground: var(--chat-tile-foreground);
+  --color-chat-border: var(--chat-border);
+  --color-chat-foreground: var(--chat-foreground);
+  --color-chat-text: var(--chat-text);
+  --color-chat-muted: var(--chat-muted);
+  --color-chat-label: var(--chat-label);
+  --color-chat-strong: var(--chat-strong);
+  --color-chat-link: var(--chat-link);
+  --color-chat-active: var(--chat-active);
+  --color-chat-hover: var(--chat-hover);
+  --color-chat-chip: var(--chat-chip);
+  --color-chat-chip-border: var(--chat-chip-border);
+  --color-chat-mention-chip: var(--chat-mention-chip);
+
+  --color-chat-blue: var(--chat-blue);
+  --color-chat-ink: var(--chat-ink);
+  --color-chat-online: var(--chat-online);
+  --color-chat-alert: var(--chat-alert);
+  --color-chat-alert-foreground: var(--chat-alert-foreground);
+  --color-chat-alert-text: var(--chat-alert-text);
+
+  --color-chat-avatar-blue: var(--chat-avatar-blue);
+  --color-chat-avatar-teal: var(--chat-avatar-teal);
+  --color-chat-avatar-amber: var(--chat-avatar-amber);
+  --color-chat-avatar-violet: var(--chat-avatar-violet);
+  --color-chat-avatar-coral: var(--chat-avatar-coral);
+  --color-chat-name-blue: var(--chat-name-blue);
+  --color-chat-name-teal: var(--chat-name-teal);
+  --color-chat-name-violet: var(--chat-name-violet);
+  --color-chat-name-coral: var(--chat-name-coral);
+
+  --background-image-chat-hairline: var(--chat-hairline);
+  --background-image-chat-mention: var(--chat-mention);
+  --background-image-chat-glow: var(--chat-glow);
+
+  --shadow-chat-menu: var(--chat-menu-shadow);
+  --shadow-chat-tile: var(--chat-tile-shadow);
+  --shadow-chat-pill: var(--chat-pill-shadow);
+  --shadow-chat-tab: var(--chat-tab-shadow);
+  --shadow-chat-field: var(--chat-field-shadow);
+  --shadow-chat-send: var(--chat-send-shadow);
+  --shadow-chat-online: var(--chat-online-shadow);
+  --shadow-chat-speaking: var(--chat-speaking-shadow);
+}
+
+:root {
+  --chat-page: #ffffff;
+  --chat-rail: #e6eef7;
+  --chat-side: #f5f9fd;
+  --chat-main: #ffffff;
+  --chat-panel: #edf3fa;
+  --chat-menu: #ffffff;
+  --chat-field: #f5f9fd;
+  --chat-card: #f5f9fd;
+  --chat-tile: #ffffff;
+  --chat-tile-foreground: #2f4f6a;
+  --chat-border: #dfe9f3;
+  --chat-foreground: #1f3b53;
+  --chat-text: #2f4f6a;
+  --chat-muted: #5a768f;
+  --chat-label: #6b8499;
+  --chat-strong: #1f3b53;
+  --chat-link: #1662b5;
+  --chat-active: rgb(74 163 255 / 0.12);
+  --chat-hover: rgb(47 79 106 / 0.04);
+  --chat-chip: rgb(74 163 255 / 0.08);
+  --chat-chip-border: rgb(22 98 181 / 0.3);
+  --chat-mention-chip: rgb(74 163 255 / 0.16);
+  --chat-alert-text: #c62828;
+
+  /* The same in both themes: the accent, the text on it, and the states. */
+  --chat-blue: #4aa3ff;
+  --chat-ink: #08121d;
+  --chat-online: #22c55e;
+  --chat-alert: #eb3333;
+  --chat-alert-foreground: #ffffff;
+
+  /* A person's avatar and, readable on the pane, the colour of their name. */
+  --chat-avatar-blue: #4aa3ff;
+  --chat-avatar-teal: #38c3b0;
+  --chat-avatar-amber: #f0b429;
+  --chat-avatar-violet: #a594f9;
+  --chat-avatar-coral: #f2876b;
+  --chat-name-blue: #1662b5;
+  --chat-name-teal: #0b7a69;
+  --chat-name-violet: #5b45c9;
+  --chat-name-coral: #b8492b;
+
+  --chat-hairline: linear-gradient(
+    90deg,
+    rgb(74 163 255 / 0),
+    rgb(74 163 255 / 0.55) 50%,
+    rgb(74 163 255 / 0)
+  );
+  --chat-mention: linear-gradient(90deg, rgb(74 163 255 / 0.12), rgb(74 163 255 / 0) 70%);
+  --chat-glow: radial-gradient(
+    1200px 380px at 70% 0%,
+    rgb(74 163 255 / 0.06),
+    rgb(74 163 255 / 0)
+  );
+
+  --chat-menu-shadow: 0 10px 30px rgb(47 79 106 / 0.16);
+  --chat-tile-shadow:
+    0 0 0 3px var(--chat-rail), 0 0 0 4px rgb(74 163 255 / 0.45), 0 0 18px rgb(74 163 255 / 0.35);
+  --chat-pill-shadow: 0 0 10px rgb(74 163 255 / 0.8);
+  --chat-tab-shadow: 0 0 8px rgb(74 163 255 / 0.7);
+  --chat-field-shadow: 0 0 0 3px rgb(74 163 255 / 0.12), 0 0 20px rgb(74 163 255 / 0.12);
+  --chat-send-shadow: 0 0 14px rgb(74 163 255 / 0.35);
+  --chat-online-shadow: 0 0 6px rgb(34 197 94 / 0.8);
+  --chat-speaking-shadow: 0 0 0 2px var(--chat-side), 0 0 0 3.5px var(--chat-online);
+
+  --chat-surface: var(--chat-main);
+
+  /* The shared components (menus, dialogs, fields) stand on the same palette. */
+  --background: var(--chat-main);
+  --foreground: var(--chat-foreground);
+  --card: var(--chat-main);
+  --card-foreground: var(--chat-foreground);
+  --popover: var(--chat-menu);
+  --popover-foreground: var(--chat-foreground);
+  --muted-foreground: var(--chat-muted);
+  --border: var(--chat-border);
+}
+
+:root.dark {
+  --chat-page: #071019;
+  --chat-rail: #050d15;
+  --chat-side: #09141f;
+  --chat-main: #0c1824;
+  --chat-panel: #071019;
+  --chat-menu: #0f1d2b;
+  --chat-field: #09141f;
+  --chat-card: #0f1e2d;
+  --chat-tile: #0f1e2d;
+  --chat-tile-foreground: #b9d3ea;
+  --chat-border: #1a2c3f;
+  --chat-foreground: #e6f0fa;
+  --chat-text: #cddbe8;
+  --chat-muted: #8ea8c0;
+  --chat-label: #6e89a3;
+  --chat-strong: #ffffff;
+  --chat-link: #8ec8ff;
+  --chat-active: rgb(74 163 255 / 0.1);
+  --chat-hover: rgb(142 168 192 / 0.06);
+  --chat-chip-border: rgb(74 163 255 / 0.35);
+  --chat-mention-chip: rgb(74 163 255 / 0.18);
+  --chat-alert-text: #ff6b6b;
+
+  --chat-name-blue: #8ec8ff;
+  --chat-name-teal: #5fdcc7;
+  --chat-name-violet: #b8acff;
+  --chat-name-coral: #ffa58c;
+
+  --chat-hairline: linear-gradient(
+    90deg,
+    rgb(74 163 255 / 0),
+    rgb(74 163 255 / 0.45) 50%,
+    rgb(74 163 255 / 0)
+  );
+  --chat-mention: linear-gradient(90deg, rgb(74 163 255 / 0.1), rgb(74 163 255 / 0) 70%);
+  --chat-glow: radial-gradient(
+    1200px 380px at 70% 0%,
+    rgb(74 163 255 / 0.05),
+    rgb(74 163 255 / 0)
+  );
+
+  --chat-menu-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
+
+  /* Named again: the shared dark palette sets these on the same selector. */
+  --background: var(--chat-main);
+  --foreground: var(--chat-foreground);
+  --card: var(--chat-card);
+  --card-foreground: var(--chat-foreground);
+  --popover: var(--chat-menu);
+  --popover-foreground: var(--chat-foreground);
+  --muted-foreground: var(--chat-muted);
+  --border: var(--chat-border);
+}
+
 @layer base {
   :root {
     --primary-light: #eaf5ff; /* korur-blue-light */
@@ -63,6 +264,8 @@
   /* Chat's panes scroll on their own (the message list, the threads), never the document. */
   html {
     overflow: hidden;
+    /* No scrollbar can appear, so no strip is kept free for one: the frame runs edge to edge. */
+    scrollbar-gutter: auto;
   }
 
   /* An editable text field (a contenteditable editor) matches :focus-visible on

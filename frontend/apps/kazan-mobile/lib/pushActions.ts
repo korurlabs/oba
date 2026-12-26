@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 
 import { chatKeys } from "@/hooks/queries/chatCache";
 import { api, ORGANIZATION_HEADER } from "@/lib/api";
-import { API_ROUTES } from "@/lib/apiRoutes";
+import { chatRoutesFor } from "@/lib/chatSurface";
 import { notifyActionFailed } from "@/lib/push";
 import { isChatPushKind, parsePushData, PUSH_ACTION } from "@/lib/pushModel";
 import { queryClient } from "@/lib/queryClient";
@@ -44,7 +44,7 @@ async function postReply(data: PushData, text: string): Promise<void> {
     string: JSON.stringify(message),
     type: "application/json",
   } as unknown as Blob);
-  await api.post(API_ROUTES.chat.messages, formData, {
+  await api.post(chatRoutesFor(data.organizationId).messages, formData, {
     headers: { "Content-Type": "multipart/form-data", [ORGANIZATION_HEADER]: data.organizationId },
     _silentErrors: true,
   });
@@ -60,7 +60,7 @@ async function markRead(data: PushData): Promise<void> {
     threadId: data.threadId,
     lastReadMessageId: data.messageId,
   };
-  await api.put(API_ROUTES.chat.readState, request, {
+  await api.put(chatRoutesFor(data.organizationId).readState, request, {
     headers: { [ORGANIZATION_HEADER]: data.organizationId },
     _silentErrors: true,
   });
