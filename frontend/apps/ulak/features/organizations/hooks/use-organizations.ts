@@ -47,7 +47,7 @@ export function useUpdateOrganization(organizationId: string) {
       );
 
       // Update the org name in the current-user ("me") cache so the
-      // OrganizationSelector shows the new name immediately.
+      // account menu shows the new name immediately.
       if (updatedName) {
         queryClient.setQueryData<ApiResponse<UserMe>>(
           USERS_KEYS.me,

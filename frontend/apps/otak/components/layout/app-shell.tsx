@@ -1,18 +1,10 @@
 "use client";
 
 import { forwardRef, useMemo, type ReactNode } from "react";
-import {
-  Building2,
-  CalendarDays,
-  Crosshair,
-  Mail,
-  Megaphone,
-  Send,
-} from "lucide-react";
+import { Building2, CalendarDays, Crosshair, Mail, Megaphone, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -53,9 +45,9 @@ function OrganizationInboxBell() {
 
 /**
  * Page frame of every signed-in Otak page: the shared sky shell with Otak's
- * sections in the floating menu, and the organization selector (offering
- * the organizations that grant Otak), the notification bell of the
- * organization in use, the app switcher and the account menu in the top bar.
+ * sections in the floating menu, and the notification bell of the organization
+ * in use, the app switcher and the account menu (with the organizations that
+ * grant Otak) in the top bar.
  * The account session side effects run on every page, and a user without an
  * organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server
@@ -103,10 +95,10 @@ export function OtakAppShell({
         menuWidthKey="otak-sidebar-width"
         actions={
           <>
-            <OrganizationSelector app={GrantedApp.OTAK} />
             <OrganizationInboxBell />
             <AppSwitcher currentAppId="otak" />
             <ProfileDropdown
+              organizations={{ app: GrantedApp.OTAK }}
               profileHref={profileHref}
               darkMode={darkMode}
               extraMenuContent={
