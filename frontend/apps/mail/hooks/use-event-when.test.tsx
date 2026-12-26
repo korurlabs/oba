@@ -43,13 +43,16 @@ async function daysFor(time: EventTime, language: string): Promise<string> {
 describe("useEventWhen", () => {
   test("names a whole day as a day with hours, in the browser's region for the app language", async () => {
     const wholeDay = await daysFor(WHOLE_DAY, "en-GB");
-    expect(wholeDay).toBe("Tuesday, 29 December 2026");
+    // ICU builds differ on the comma after the weekday, so only the region's day-before-month order is pinned.
+    expect(wholeDay).toContain("Tuesday");
+    expect(wholeDay).toContain("29 December 2026");
     expect(wholeDay).toBe(await daysFor(WITH_HOURS, "en-GB"));
   });
 
   test("names a whole day as a day with hours without a region", async () => {
     const wholeDay = await daysFor(WHOLE_DAY, "en-US");
-    expect(wholeDay).toBe("Tuesday, December 29, 2026");
+    expect(wholeDay).toContain("Tuesday");
+    expect(wholeDay).toContain("December 29, 2026");
     expect(wholeDay).toBe(await daysFor(WITH_HOURS, "en-US"));
   });
 });
