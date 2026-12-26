@@ -5,7 +5,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
@@ -35,10 +34,10 @@ import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.identity.repository.UserRepository;
+import com.korur.oba.shrine.identity.service.UserService;
 import com.korur.oba.shrine.organization.constant.service.OrganizationMemberServiceLogConstant;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
@@ -81,6 +80,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
     private final OrganizationMemberRepository organizationMemberRepository;
     private final UserRepository userRepository;
+    private final UserService userService;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final OrganizationValidator organizationValidator;
     private final OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
@@ -155,7 +155,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
         restoreMemberWithoutGithubLogin(actor, organizationId, deletedMember);
         // Losing the last membership had sent the person back to onboarding, without a default organization.
-        returnToOrganization(memberUser, organizationId, deletedMember.getStatus());
+        userService.applyMembershipReturn(userId, organizationId, deletedMember.getStatus());
 
         auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
                 OrganizationMemberServiceLogConstant.AUDIT_ACTION_MEMBER_RESTORED,
@@ -218,7 +218,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
             organizationMemberRepository.save(member);
 
             // Disabling had taken the organization away as their default.
-            returnToOrganization(member.getUser(), organizationId, OrganizationMemberStatus.ACTIVE);
+            userService.applyMembershipReturn(userId, organizationId, OrganizationMemberStatus.ACTIVE);
 
             // The member can use the apps again
             publishAccessGranted(userId, organizationId);
@@ -452,32 +452,5 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         if (organizationMemberRepository.findByUser_Id(userId).isEmpty()) {
             userRepository.changeUserStatus(userId, UserStatus.ACTIVE, UserStatus.PENDING_ONBOARDING);
         }
-    }
-
-    /**
-     * Undoes {@link #clearDefaultOrganizationIfNeeded} for a person whose membership came back, so they can open
-     * the apps again without onboarding a second time.
-     */
-    private void returnToOrganization(User user, UUID organizationId, OrganizationMemberStatus memberStatus) {
-        // Somebody who never finished onboarding still has to do it.
-        if (!hasFinishedOnboarding(user)) {
-            return;
-        }
-        userRepository.changeUserStatus(user.getId(), UserStatus.PENDING_ONBOARDING, UserStatus.ACTIVE);
-        // Only an active membership may become the default; a disabled one would block every request.
-        if (memberStatus == OrganizationMemberStatus.ACTIVE) {
-            userRepository.setDefaultOrganizationIfMissing(user.getId(), organizationId);
-        }
-    }
-
-    /**
-     * Whether a person ever finished onboarding. It is the only way from pending to active and it requires both
-     * names, which stay with the person when the status goes back.
-     */
-    private static boolean hasFinishedOnboarding(User user) {
-        UserProfile profile = user.getProfile();
-        // A person without any profile value is loaded without a profile.
-        return profile != null && StringUtils.hasText(profile.getFirstName())
-                && StringUtils.hasText(profile.getLastName());
     }
 }
