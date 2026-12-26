@@ -153,6 +153,8 @@ function useSendError(textKey: string) {
     const options = { id: messageId, ...(isUnclear && UNTIL_CLOSED) };
     if (showBusy(error, isUnclear ? "sendUnclear" : "busySend", options)) return;
     const key = isUnclear ? "sendUnclear" : changeErrorKey(error);
+    // The reason of an earlier try no longer holds for this one.
+    if (!key && messageId) toast.dismiss(messageId);
     if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
@@ -443,6 +445,7 @@ const DOWNLOAD_REFUSAL_OF_CODE: Partial<Record<string, "gone" | "tooLargeToOpen"
   {
     MAIL_NOT_001: "gone",
     MAIL_NOT_003: "gone",
+    STW_NOT_003: "gone",
     MAIL_VAL_001: "tooLargeToOpen",
     // The mail was blocked after it was opened, so its files stay closed.
     MAIL_VAL_011: "blockedFile",

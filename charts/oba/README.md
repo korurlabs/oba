@@ -22,7 +22,7 @@ Every component of Oba has the same keys, under `api`, `kazan`, `kaya`, `kalkan`
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true`, for `mail` `false` | Render the component. `mail` still shows sample messages instead of a mailbox, so it is off. |
+| `enabled` | `true`, for `mail` `false` | Render the component. `mail` opens each user's real mailbox and needs the mail server set up first (see [Mail (Stalwart)](#mail-stalwart)), so it is off. |
 | `replicas` | `1` | Pod count. |
 | `image.repository` | `ghcr.io/korurlabs/oba-<component>` | Image. |
 | `image.tag` | the chart's `appVersion` | Image tag. |
