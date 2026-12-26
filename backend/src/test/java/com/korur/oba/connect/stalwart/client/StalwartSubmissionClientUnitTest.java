@@ -126,6 +126,19 @@ class StalwartSubmissionClientUnitTest {
         }
 
         @Test
+        @DisplayName("A sending the server refuses for the moment is not repeated, because the mail may be made")
+        void refusedForTheMoment_leavesTheOutcomeOpen() {
+            // Arrange: the mail is made, and its sending is to be tried later.
+            stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
+            stalwart.refuseMethod("EmailSubmission/set", "serverUnavailable");
+
+            // Act and Assert: the user is told that it is unclear, and gets no second mail.
+            assertThatThrownBy(() -> client.sendEmail("token", "acc", MAIL, IDENTITY, STATE, "f-sent", 20))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class);
+            assertThat(stalwart.callsOf("EmailSubmission/set")).hasSize(1);
+        }
+
+        @Test
         @DisplayName("After a change of the mails nothing is made and nothing is sent")
         void changedMails_sendNothing() {
             // Arrange: an earlier request was faster.

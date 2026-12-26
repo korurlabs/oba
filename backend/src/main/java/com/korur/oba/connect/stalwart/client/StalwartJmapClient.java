@@ -26,6 +26,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.exception.StalwartConflictException;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.connect.stalwart.util.StalwartLimitUtil;
@@ -123,7 +124,35 @@ public class StalwartJmapClient {
         JsonNode answer = askInTurn(StalwartConstant.API_PATH,
                 () -> send(StalwartConstant.API_PATH, accessToken, request));
         // A refused method ends the request, whatever the others answered
-        Map<String, JsonNode> answers = selectAnswers(answer);
+        Map<String, JsonNode> answers = selectAnswers(answer, false);
+        // Every call must have its answer, so no caller works with a gap
+        ensureAnswered(calls, answers);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, METHODS_ANSWERED, answers.size());
+        return new StalwartMethodAnswers(answers);
+    }
+
+    /**
+     * Calls methods in one request, for a caller that repeats them when the server asks for it. Everything the methods
+     * do must end the same when it is done twice.
+     *
+     * @param accessToken  the signed-in user's own access token, or Oba's key to manage accounts
+     * @param capabilities the capabilities the methods belong to
+     * @param calls        the methods
+     * @return the answer to each call
+     * @throws StalwartConflictException when the server asks to try it again; the caller logs it when it gives up
+     * @throws BadGatewayException       when the server was not reached or refused the request, and for the rest as
+     *                                   {@link #call} does
+     */
+    public StalwartMethodAnswers callRepeatable(String accessToken, List<String> capabilities,
+                                                List<StalwartMethodCall> calls) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, METHODS_CALLING, calls.size());
+        // The request as JMAP writes it
+        Map<String, Object> request = buildRequest(capabilities, calls);
+        // Send it with the caller's token
+        JsonNode answer = askInTurn(StalwartConstant.API_PATH,
+                () -> send(StalwartConstant.API_PATH, accessToken, request));
+        // A method the server wants to see again is told apart from a refused one
+        Map<String, JsonNode> answers = selectAnswers(answer, true);
         // Every call must have its answer, so no caller works with a gap
         ensureAnswered(calls, answers);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, METHODS_ANSWERED, answers.size());
@@ -253,7 +282,7 @@ public class StalwartJmapClient {
         return Map.of(FIELD_USING, capabilities, FIELD_METHOD_CALLS, methodCalls);
     }
 
-    private Map<String, JsonNode> selectAnswers(JsonNode answer) {
+    private Map<String, JsonNode> selectAnswers(JsonNode answer, boolean isRepeatable) {
         Map<String, JsonNode> answers = new HashMap<>();
         boolean isPartUndone = false;
         // Look at every answer; an error can stand at any place among them
@@ -281,6 +310,11 @@ public class StalwartJmapClient {
                 if (StalwartConstant.ANSWER_READ_ONLY.equals(error)) {
                     loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_READ_ONLY, callId);
                     throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
+                }
+                // Refused for the moment only; for a caller that does not repeat it this is a failure like any other
+                if (isRepeatable && StalwartConstant.CONFLICT_ERROR.equals(error)) {
+                    loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, METHOD_CONFLICT, callId);
+                    throw new StalwartConflictException();
                 }
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, METHOD_FAILED, callId, error);
                 // The methods before it were done, and this one perhaps too

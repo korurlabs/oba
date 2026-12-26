@@ -158,6 +158,13 @@ public class MailAccountSyncHelper {
         if (openName.isEmpty()) {
             return Optional.empty();
         }
+        boolean isKnown = kept.isPresent() && mailAccountRepository.findByAccountId(kept.get().id()).isPresent();
+        // Oba cannot see which mailbox a sign-in will name at another domain. Mail in one that its owner cannot open
+        // would never be read, so it waits until they come for it
+        if (!isKnown && !owner.domain().isSignInDomain() && !owner.isVisitor()) {
+            return Optional.empty();
+        }
+        String displayName = MailAccountUtil.buildDisplayName(owner.user(), owner.localPart());
         StalwartUserAccount account;
         // Most people get theirs here for the first time
         if (kept.isPresent()) {
@@ -165,18 +172,20 @@ public class MailAccountSyncHelper {
         } else {
             account = stalwartManagementClient.createAccount(
                     stalwartManagementClient.findDomainId(owner.domain().mailDomain()), owner.localPart(),
-                    MailAccountUtil.buildDisplayName(owner.user(), owner.localPart()));
+                    displayName);
         }
         Optional<MailAccount> stored = mailAccountRepository.findByAccountId(account.id());
         // An address can go to somebody else, but the mail that came to its first owner must not
         validator.ensureAccountOwner(stored, owner.user().getId());
         // It is written down as theirs before it opens, so that it can always be blocked; a new one is shut too
         if (stored.isEmpty()) {
-            mailAccountRecorder.record(owner.user().getId(), owner.domain().mailDomain(), account.id());
+            validator.ensureAccountOwner(mailAccountRecorder.record(owner.user().getId(),
+                    owner.domain().mailDomain(), account.id()), owner.user().getId());
         }
         // New, shut by Oba earlier, or made by a sign-in before Oba knew of the person
-        if (account.isBlocked()) {
-            stalwartManagementClient.changeAccess(account, false);
+        if (account.isBlocked() || stored.isEmpty()) {
+            // One that a sign-in made has no name, and others would see the bare address
+            stalwartManagementClient.openAccount(account, displayName);
         }
         return Optional.of(account.id());
     }

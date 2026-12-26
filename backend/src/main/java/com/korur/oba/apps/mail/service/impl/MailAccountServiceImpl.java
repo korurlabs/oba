@@ -63,14 +63,53 @@ public class MailAccountServiceImpl implements MailAccountService {
         // Somebody who was deleted since can still have an open account
         List<User> users = userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(userId));
         // The person with their address and their earlier accounts
-        Optional<MailAccountOwner> owner = selectOwner(domain, users);
+        Optional<MailAccountOwner> owner = selectOwner(domain, users, false);
         // The mail server is asked only about somebody who has a mailbox or could have one
         syncOwner(owner, organizationId, userId);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.SYNC_COMPLETED, userId,
                 organizationId);
     }
 
-    private Optional<MailAccountOwner> selectOwner(Optional<MailAccountDomain> domain, List<User> users) {
+    @Override
+    public boolean hasAccount(UUID organizationId, UUID userId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ACCOUNT_LOOKUP, userId,
+                organizationId);
+        // Only an organization with a mail domain has mailboxes
+        Optional<MailAccountDomain> domain = mailAccountProperties.findDomain(organizationId);
+        // What is written down of them
+        boolean hasAccount = isStored(domain, userId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ACCOUNT_LOOKED_UP, userId,
+                hasAccount);
+        return hasAccount;
+    }
+
+    @Override
+    public void openAccount(UUID organizationId, UUID userId) {
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.OPENING_FOR_VISITOR, userId,
+                organizationId);
+        // Only an organization with a mail domain has mailboxes
+        Optional<MailAccountDomain> domain = mailAccountProperties.findDomain(organizationId);
+        // The person who is signed in
+        List<User> users = userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(userId));
+        // With their address and their earlier accounts
+        Optional<MailAccountOwner> owner = selectOwner(domain, users, true);
+        // The account is made when it is not there
+        syncOwner(owner, organizationId, userId);
+        // Their membership may have ended meanwhile, and its own sync may have come before the account was open
+        syncAccount(organizationId, userId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.OPENED_FOR_VISITOR, userId,
+                organizationId);
+    }
+
+    private boolean isStored(Optional<MailAccountDomain> domain, UUID userId) {
+        if (domain.isEmpty()) {
+            return false;
+        }
+        return !mailAccountRepository.findAllByUserIdAndMailDomain(userId, domain.get().mailDomain()).isEmpty();
+    }
+
+    private Optional<MailAccountOwner> selectOwner(Optional<MailAccountDomain> domain, List<User> users,
+                                                   boolean isVisitor) {
         // An agent reads no mail
         if (domain.isEmpty() || users.isEmpty() || users.getFirst().getKind() != UserKind.HUMAN) {
             return Optional.empty();
@@ -83,7 +122,7 @@ public class MailAccountServiceImpl implements MailAccountService {
         if (localPart.isEmpty() && earlier.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new MailAccountOwner(user, domain.get(), localPart, earlier));
+        return Optional.of(new MailAccountOwner(user, domain.get(), localPart, earlier, isVisitor));
     }
 
     private void syncOwner(Optional<MailAccountOwner> owner, UUID organizationId, UUID userId) {

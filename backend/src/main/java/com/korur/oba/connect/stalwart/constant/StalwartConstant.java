@@ -60,6 +60,13 @@ public final class StalwartConstant {
     // A method was to use what an earlier one in the same request creates, and that one created nothing.
     public static final String REFERENCE_MISSING_ERROR = "invalidResultReference";
 
+    // Two changes came at the same moment, and the server did only the other one.
+    public static final String CONFLICT_ERROR = "serverUnavailable";
+    // Of the changes that collide one is done each time, and the waits differ so that the others do not collide again.
+    public static final int CONFLICT_ATTEMPTS = 6;
+    public static final int CONFLICT_WAIT_MIN_MILLIS = 50;
+    public static final int CONFLICT_WAIT_MAX_MILLIS = 300;
+
     // The mailbox is no longer as the caller saw it, so the method did nothing.
     public static final String STATE_CHANGED_ERROR = "stateMismatch";
 

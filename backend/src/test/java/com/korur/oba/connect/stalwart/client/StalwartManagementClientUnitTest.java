@@ -27,6 +27,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("Managing accounts on Stalwart")
@@ -269,6 +270,67 @@ class StalwartManagementClientUnitTest {
 
             // Act and Assert: retried later.
             assertThatThrownBy(() -> client.createAccount("d1", "ayla", "Ayla"))
+                    .isInstanceOf(BadGatewayException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Opening an account")
+    class OpenAccount {
+
+        @Test
+        @DisplayName("The access and the name change together")
+        void open_givesAccessAndName() {
+            // Arrange: a shut account without a name.
+            stalwart.answerMethod("x:Account/set", "{\"updated\":{\"a1\":null}}");
+
+            // Act: open it.
+            client.openAccount(new StalwartUserAccount("a1", "ayla", false, true), "Ayla Demir");
+
+            // Assert: one change with both.
+            JsonNode patch = stalwart.callsOf("x:Account/set").getFirst().path("update").path("a1");
+            assertThat(patch.path("description").asString("")).isEqualTo("Ayla Demir");
+            assertThat(patch.path("permissions").path("enabledPermissions").path("authenticate").asBoolean())
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("A change that met another one is made again")
+        void conflict_isMadeAgain() {
+            // Arrange: the server did only the other one, once.
+            stalwart.refuseMethod("x:Account/set", "serverUnavailable");
+            stalwart.onCall("x:Account/set", () -> {
+                if (stalwart.callsOf("x:Account/set").size() == 2) {
+                    stalwart.answerMethod("x:Account/set", "{\"updated\":{\"a1\":null}}");
+                }
+            });
+
+            // Act and Assert: it is done in the end.
+            assertThatCode(() -> client.openAccount(new StalwartUserAccount("a1", "ayla", true, true), "Ayla"))
+                    .doesNotThrowAnyException();
+            assertThat(stalwart.callsOf("x:Account/set")).hasSizeBetween(2, 3);
+        }
+
+        @Test
+        @DisplayName("A change that meets another one every time is a failure in the end")
+        void endlessConflict_fails() {
+            // Arrange: refused each time.
+            stalwart.refuseMethod("x:Account/set", "serverUnavailable");
+
+            // Act and Assert: retried later, by the outbox or the next request.
+            assertThatThrownBy(() -> client.openAccount(new StalwartUserAccount("a1", "ayla", true, true), "Ayla"))
+                    .isInstanceOf(BadGatewayException.class);
+            assertThat(stalwart.callsOf("x:Account/set")).hasSize(6);
+        }
+
+        @Test
+        @DisplayName("A refusal is a failure")
+        void refusal_fails() {
+            // Arrange: the key may not change accounts.
+            stalwart.answerMethod("x:Account/set", "{\"notUpdated\":{\"a1\":{\"type\":\"forbidden\"}}}");
+
+            // Act and Assert: retried later.
+            assertThatThrownBy(() -> client.openAccount(new StalwartUserAccount("a1", "ayla", true, true), "Ayla"))
                     .isInstanceOf(BadGatewayException.class);
         }
     }
