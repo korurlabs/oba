@@ -390,14 +390,22 @@ export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
 }
 
+type DriveRefusal =
+  "noDrive" | "driveBusy" | "driveNotKept" | "driveTooLarge" | "driveFileGone" | "driveBlocked";
+
 /** The texts under `mail.changes.errors` for a refused save to Drive, by the code of the refusal. */
-const DRIVE_REFUSAL_OF_CODE: Partial<Record<string, "noDrive" | "driveBusy" | "driveNotKept">> = {
+const DRIVE_REFUSAL_OF_CODE: Partial<Record<string, DriveRefusal>> = {
   // The API refuses a user without the app; here that app is Drive, since the mail itself is open.
   APP_SEC_001: "noDrive",
   // Too many files are on their way; nothing was kept, so the same save may be tried again soon.
   [NOT_PASSED_ON]: "driveBusy",
   // The API could not keep the file for Drive to read.
   MAIL_INT_002: "driveNotKept",
+  // Trying again cannot help with these: the file is too large, gone, or in a mail that was blocked.
+  MAIL_VAL_001: "driveTooLarge",
+  MAIL_NOT_003: "driveFileGone",
+  STW_NOT_003: "driveFileGone",
+  MAIL_VAL_011: "driveBlocked",
 };
 
 /** Saves an attached file in Drive. Drive keeps it, so there is no undo. */

@@ -8,6 +8,7 @@ export type ChangeErrorKey =
   | "undoTooLate"
   | "notPutBack"
   | "alreadyInBin"
+  | "noInvitation"
   | "senderRefused"
   | "recipientInvalid"
   | "recipientOutside"
@@ -28,10 +29,14 @@ const NOT_PUT_BACK = "MAIL_STA_001";
 /** Deleting a mail that was deleted elsewhere before. */
 const ALREADY_IN_BIN = "MAIL_VAL_010";
 
+/** The invitation of an answer or its undo is gone: the event was deleted or the user taken off it. */
+const NO_INVITATION = "MAIL_NOT_004";
+
 const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_NOT_002: "undoTooLate",
   [NOT_PUT_BACK]: "notPutBack",
   [ALREADY_IN_BIN]: "alreadyInBin",
+  [NO_INVITATION]: "noInvitation",
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
@@ -89,7 +94,7 @@ export function isNotPutBack(error: unknown): boolean {
 
 /** Whether a change failed because the mail was moved or deleted elsewhere, so the page is old. */
 export function isMailElsewhere(error: unknown): boolean {
-  return isMailGone(error) || isApiError(error, ALREADY_IN_BIN);
+  return isMailGone(error) || isApiError(error, ALREADY_IN_BIN) || isApiError(error, NO_INVITATION);
 }
 
 /** Whether the mail a change is about is gone. */
