@@ -104,6 +104,7 @@
       "errors": {
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
         "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
+        "alreadyInBin": "Deze mail ligt al in de prullenbak.",
         "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
         "driveBusy": "Het bestand is niet in Drive bewaard. Er zijn nu veel bestanden onderweg. Probeer het over een paar seconden opnieuw.",
         "driveNotKept": "Het bestand kon niet in Drive worden bewaard. Probeer het later opnieuw.",

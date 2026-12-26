@@ -1,8 +1,10 @@
+import { ApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import { API_ROUTES } from "@/lib/api-routes";
 import { api } from "@/lib/api/client";
 import { withData } from "@/lib/api/envelope";
 import { ensureSent } from "../lib/change-error";
+import { MAIL_NOT_FOUND } from "../lib/mail-problem";
 import {
   mailChangeSchema,
   mailCountsSchema,
@@ -38,11 +40,23 @@ export async function listMails({ view, search, before, limit }: MailListRequest
   return withData<MailPage>(mailPageSchema, res.data);
 }
 
-/** One whole mail. The time zone says whether the user is free on the day of an invitation. */
+/** The folder in which the server keeps a deleted mail. */
+const BIN = "trash";
+
+const isInBin = (data: unknown) =>
+  typeof data === "object" && data !== null && "folder" in data && data.folder === BIN;
+
+/**
+ * One whole mail. The time zone says whether the user is free on the day of an invitation.
+ * The page has no bin, so a deleted mail fails as one that is no longer there.
+ */
 export async function getMail(mailId: string): Promise<ApiResponse<Mail>> {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
   const path = API_ROUTES.mails.detail(mailId);
   const res = await api.get<ApiResponse<unknown>>(path, { params: { timeZone } });
+  if (isInBin(res.data.data)) {
+    throw new ApiError("The mail is in the bin", { status: 404, code: MAIL_NOT_FOUND });
+  }
   return withData(mailSchema, res.data);
 }
 

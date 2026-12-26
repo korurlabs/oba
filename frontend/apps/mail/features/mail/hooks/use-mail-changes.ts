@@ -23,7 +23,13 @@ import {
   sendMail,
   undoMailChange,
 } from "../api";
-import { changeErrorKey, isMailGone, isNotPutBack, MailNotSentError } from "../lib/change-error";
+import {
+  changeErrorKey,
+  isMailElsewhere,
+  isMailGone,
+  isNotPutBack,
+  MailNotSentError,
+} from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import { limitOf } from "../lib/size-limit";
@@ -98,7 +104,8 @@ function useChangeError() {
           ? t("error")
           : tProblem(`${problem}.title`)
     );
-    if (!isMailGone(error)) return;
+    // A mail in the bin is gone for this page too, which has no bin.
+    if (!isMailElsewhere(error)) return;
     if (mailId) drop(mailId);
     else void reload();
   };

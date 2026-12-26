@@ -7,6 +7,7 @@ import { mailProblemOf } from "./mail-problem";
 export type ChangeErrorKey =
   | "undoTooLate"
   | "notPutBack"
+  | "alreadyInBin"
   | "senderRefused"
   | "recipientInvalid"
   | "recipientOutside"
@@ -24,9 +25,13 @@ const SEND_UNCLEAR = "MAIL_UPS_002";
 /** The undo stopped the mail, but somebody had moved or deleted it by then. */
 const NOT_PUT_BACK = "MAIL_STA_001";
 
+/** Deleting a mail that was deleted elsewhere before. */
+const ALREADY_IN_BIN = "MAIL_VAL_010";
+
 const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_NOT_002: "undoTooLate",
   [NOT_PUT_BACK]: "notPutBack",
+  [ALREADY_IN_BIN]: "alreadyInBin",
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
@@ -80,6 +85,11 @@ export function isSendUnclear(error: unknown): boolean {
 /** Whether an undo kept a mail from being sent, but could not put it back where it was. */
 export function isNotPutBack(error: unknown): boolean {
   return isApiError(error, NOT_PUT_BACK);
+}
+
+/** Whether a change failed because the mail was moved or deleted elsewhere, so the page is old. */
+export function isMailElsewhere(error: unknown): boolean {
+  return isMailGone(error) || isApiError(error, ALREADY_IN_BIN);
 }
 
 /** Whether the mail a change is about is gone. */
