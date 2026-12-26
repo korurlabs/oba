@@ -18,6 +18,11 @@ describe("a blocked mail", () => {
     expect(screen.byTag("textarea")).toEqual([]);
   });
 
+  test("says that the mail server deletes it after 30 days", async () => {
+    const screen = await renderMail(<MailView view="blocked" />);
+    expect(screen.text()).toContain("Blocked mail is deleted after 30 days.");
+  });
+
   test("is deleted at once and can be brought back", async () => {
     const screen = await renderMail(<MailView view="blocked" />);
     await press(screen, "Delete");

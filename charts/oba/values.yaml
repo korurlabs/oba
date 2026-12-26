@@ -910,8 +910,9 @@ account:
     enabled: false
     maxUnavailable: 1
 
-# Off by default: the app shows sample messages, not a mailbox. Turn it on only to
-# look at it, never where people expect their mail.
+# Off by default: the app opens each user's real mailbox, where mail is really sent,
+# moved and deleted, and it needs the mail server (`stalwart`, below) set up first.
+# Turn it on once the steps under "Mail (Stalwart)" in the README are done.
 mail:
   enabled: false
   replicas: 1
