@@ -7,6 +7,7 @@ import {
 
 import { api, readData } from "@/lib/api";
 import { API_ROUTES } from "@/lib/apiRoutes";
+import { rememberChatOrganizations } from "@/lib/chatSurface";
 import { toProfileUpdate, type ProfileFormValues } from "@/lib/schemas/users";
 
 /** Query keys of the signed-in user. Not organization-scoped: the profile spans every organization. */
@@ -18,7 +19,9 @@ export const userKeys = {
 /** `GET /users/me`: the profile with `defaultOrganizationId`, `organizations` and `pendingInvitations`. */
 export async function fetchMe(): Promise<UserMe> {
   const response = await api.get(API_ROUTES.users.me);
-  return readData(userMeSchema, response.data);
+  const me: UserMe = readData(userMeSchema, response.data);
+  rememberChatOrganizations(me);
+  return me;
 }
 
 /** The signed-in user. `enabled` is false while no session exists. */

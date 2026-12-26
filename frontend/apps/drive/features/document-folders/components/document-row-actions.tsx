@@ -19,7 +19,7 @@ const stopAtActions = (event: SyntheticEvent) => event.stopPropagation();
 
 /**
  * The menu of a document row. Events from the menu and the portalled
- * dialog stop here, as a click on them must not open the document and a
+ * dialog stop here, as a click on them must not select or open the document and a
  * press on them must not drag it. A stored file, whose click opens it in the
  * office editor or downloads it, also offers its page and its download here.
  */
@@ -33,6 +33,7 @@ export function DocumentRowActions({ document }: { document: DocumentListItem })
     <div
       className="flex justify-end"
       onClick={stopAtActions}
+      onDoubleClick={stopAtActions}
       onPointerDown={stopAtActions}
       onMouseDown={stopAtActions}
       onTouchStart={stopAtActions}

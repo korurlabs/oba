@@ -4,7 +4,8 @@ import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from "rea
 import { useTranslations } from "next-intl";
 import { Megaphone, Radio } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
+import { ChatUserAvatar } from "./chat-user-avatar";
+import { getDisplayName } from "@/components/ui/user-avatar";
 import { hasChatAccess } from "@/lib/chat-member-access";
 import { useChatChannels, useChatReadableChannelId } from "../hooks/use-chat-channels";
 import { useChatMembers } from "../hooks/use-chat-messages";
@@ -189,15 +190,16 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => pick(index)}
             className={cn(
-              "mx-1 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm",
-              index === activeIndex && "bg-accent text-accent-foreground",
+              "mx-1 flex cursor-pointer items-center gap-2.5 rounded-[2px] px-2 py-1.5 text-sm",
+              index === activeIndex && "bg-chat-active",
               item.kind === "member" && !item.canMention && "cursor-not-allowed opacity-60",
             )}
           >
             {item.kind === "member" ? (
               <>
                 <span className="relative inline-flex">
-                  <UserAvatar
+                  <ChatUserAvatar
+                    userId={item.member.userId}
                     user={{
                       firstName: item.member.firstName ?? undefined,
                       lastName: item.member.lastName ?? undefined,

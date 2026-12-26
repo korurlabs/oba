@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertCircle, Check, Crown, Loader2, LogOut, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
+import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@oba/ui/sky/button";
 import {
   AlertDialog,
@@ -27,6 +28,7 @@ import {
 import { useChatMeId } from "../../hooks/use-chat-messages";
 import { chatUserName } from "../../lib/chat-direct";
 import { chatDirectPanel } from "../../lib/chat-direct-panel";
+import { CHATS_PATH } from "../../lib/chat-route";
 import { CHAT_GROUP_MAX_MEMBERS, CHAT_GROUP_NAME_MAX } from "../../schemas";
 import { ChatDirectHeader } from "./chat-direct-header";
 import { useChatDirectDisplay } from "./use-direct-display";
@@ -38,9 +40,12 @@ type Confirm = { kind: "leave" } | { kind: "delete" } | { kind: "remove"; userId
  * A group's info: its name, which the owner renames, and its members, the
  * owner first-marked; the owner adds and removes people and deletes the
  * group, and anyone leaves it. Leaving, removing and deleting each ask first.
+ * Leaving or deleting goes back to the channels: the page has nothing left to
+ * show.
  */
 export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string; onClose: () => void }) {
   const t = useTranslations("chat.direct");
+  const router = useRouter();
   const meId = useChatMeId();
   const { data: group, isError, error } = useChatDirectConversation(channelId);
   // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
@@ -54,6 +59,10 @@ export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string;
   const [name, setName] = useState("");
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
+  const toChannels = () => {
+    chatDirectPanel.close();
+    router.push(CHATS_PATH);
+  };
   const back = () => chatDirectPanel.show({ kind: "conversation", id: channelId });
   if (gone || (isError && !group)) {
     return (
@@ -96,14 +105,14 @@ export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string;
       leave.mutate(channelId, {
         onSuccess: () => {
           toast.success(t("left"));
-          chatDirectPanel.inbox();
+          toChannels();
         },
       });
     } else {
       deleteGroup.mutate(channelId, {
         onSuccess: () => {
           toast.success(t("deleted"));
-          chatDirectPanel.inbox();
+          toChannels();
         },
       });
     }

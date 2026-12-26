@@ -15,6 +15,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
 // 4. Internal
+import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
@@ -120,6 +121,19 @@ public class StalwartConfig {
     public StalwartSubmissionClient stalwartSubmissionClient(StalwartJmapClient stalwartJmapClient,
                                                              ObjectMapper objectMapper) {
         return new StalwartSubmissionClient(stalwartJmapClient, objectMapper, loggingService);
+    }
+
+    /**
+     * Creates the calendar client.
+     *
+     * @param stalwartJmapClient sends the methods
+     * @param objectMapper       reads their answers
+     * @return the client
+     */
+    @Bean
+    public StalwartCalendarClient stalwartCalendarClient(StalwartJmapClient stalwartJmapClient,
+                                                         ObjectMapper objectMapper) {
+        return new StalwartCalendarClient(stalwartJmapClient, objectMapper, loggingService);
     }
 
     /**
