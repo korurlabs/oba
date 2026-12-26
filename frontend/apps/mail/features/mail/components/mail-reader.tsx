@@ -74,9 +74,9 @@ export function MailReader({
   const isWrittenOn = mailId !== null && draftId === mailId;
   const mail = isMailGone(error) && !isWrittenOn ? undefined : data?.data;
 
-  // The contact of a sent mail is who received it, not who wrote it.
   const shownName = (file: Attachment) => shownFileName(file, t("files.invitationFile"));
 
+  // The contact of a sent mail is who received it, not who wrote it.
   const forwardedLine = ({ isOutgoing, contact }: Mail) =>
     t(isOutgoing ? "compose.forwardedTo" : "compose.forwarded", { name: contactLabel(contact) });
 
