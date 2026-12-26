@@ -130,20 +130,21 @@ public class StalwartManagementClient {
     }
 
     /**
-     * Creates a person's account, open. It gets no password: the person signs in with Oba's own login only. When the
-     * person signs in just before, the server has made a shut one at this address, which is then the answer.
+     * Creates a person's account, shut, so that one whose answer is lost lets nobody in. It gets no password: the
+     * person signs in with Oba's own login only. When the person signs in just before, the server has made a shut one
+     * at this address, which is then the answer.
      *
      * @param domainId    the server's id of the domain
      * @param localPart   the part of the address before the @
      * @param displayName the name others see
-     * @return the account, a blocked one when it was there already
+     * @return the account, which the caller opens
      * @throws BadGatewayException when the server refuses it, or when something else than a person has the address
      */
     public StalwartUserAccount createAccount(String domainId, String localPart, String displayName) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, ACCOUNT_CREATING, domainId);
         // Without the key nothing is asked
         ensureConfigured();
-        // Create it, open and without a password
+        // Create it, shut and without a password
         JsonNode answer = send(buildCall(METHOD_ACCOUNT_SET, Map.of(FIELD_CREATE, Map.of(CALL_ACCOUNT,
                 StalwartAccountUtil.buildAccount(domainId, localPart, displayName)))));
         // The server names the account that has the address already
@@ -289,7 +290,7 @@ public class StalwartManagementClient {
                     answer.path(FIELD_NOT_CREATED).path(CALL_ACCOUNT).path(FIELD_TYPE).asString(""));
             throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         }
-        return new StalwartUserAccount(accountId, localPart, true, false);
+        return new StalwartUserAccount(accountId, localPart, true, true);
     }
 
     private Optional<StalwartUserAccount> selectFirst(List<StalwartUserAccount> accounts) {

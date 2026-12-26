@@ -1,11 +1,12 @@
 package com.korur.oba.apps.mail.util;
 
 // 3. Java SDK
-import java.util.Objects;
 import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.mapper.UserFullNameMapper;
 
 /**
  * Names mail accounts.
@@ -42,18 +43,15 @@ public final class MailAccountUtil {
      * @return their name, or that part when they gave none
      */
     public static String buildDisplayName(User user, String localPart) {
-        // Either name can be missing
-        String firstName = Objects.toString(user.getProfile().getFirstName(), "");
-        String lastName = Objects.toString(user.getProfile().getLastName(), "");
-        String displayName = (firstName + " " + lastName).trim();
-        // An account needs a name
-        return selectName(displayName, localPart);
+        // An account needs a name, so the address stands in for one
+        return selectName(user.getProfile(), localPart);
     }
 
-    private static String selectName(String displayName, String localPart) {
-        if (displayName.isEmpty()) {
+    private static String selectName(UserProfile profile, String localPart) {
+        // A user who filled in nothing is loaded without a profile
+        if (profile == null) {
             return localPart;
         }
-        return displayName;
+        return UserFullNameMapper.fullNameOf(profile.getFirstName(), profile.getLastName(), localPart);
     }
 }

@@ -28,7 +28,7 @@ public final class StalwartAccountUtil {
     }
 
     /**
-     * Builds a new account that is open. It has no password, so the person signs in with Oba's own login only.
+     * Builds a new account that is shut. It has no password, so the person signs in with Oba's own login only.
      *
      * @param domainId    the server's id of the domain
      * @param localPart   the part of the address before the @
@@ -46,7 +46,7 @@ public final class StalwartAccountUtil {
         account.put(FIELD_ALIASES, Map.of());
         account.put(FIELD_MEMBER_GROUP_IDS, Map.of());
         account.put(FIELD_ROLES, Map.of(FIELD_VARIANT, VARIANT_USER));
-        account.put(FIELD_PERMISSIONS, buildPermissions(false));
+        account.put(FIELD_PERMISSIONS, buildPermissions(true));
         account.put(FIELD_QUOTAS, Map.of());
         account.put(FIELD_ENCRYPTION_AT_REST, Map.of(FIELD_VARIANT, VARIANT_DISABLED));
         return account;
