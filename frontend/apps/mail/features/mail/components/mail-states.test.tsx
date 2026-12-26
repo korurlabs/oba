@@ -179,3 +179,12 @@ test("a blocked mail without evidence shows its sender and plain text, and no li
   expect(screen.byTag("a")).toEqual([]);
   expect(screen.text()).toContain("Delete now");
 });
+
+test.each([true, false])("a blocked mail whose text the server cut says so: %p", async (isCut) => {
+  const blocked = findMail("fake-atlas");
+  if (!blocked) throw new Error("The sample has no blocked mail");
+  changeMails([{ ...blocked, block: null, isCut }]);
+  const screen = await renderMail(<MailView view="blocked" />);
+  const note = "This mail is very long. Only the first part is shown.";
+  expect(screen.text().includes(note)).toBe(isCut);
+});

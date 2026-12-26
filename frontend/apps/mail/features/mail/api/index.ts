@@ -1,4 +1,5 @@
-import { ApiError } from "@oba/shared/api/axios";
+import axios from "axios";
+import { ApiError, isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import { API_ROUTES } from "@/lib/api-routes";
 import { api } from "@/lib/api/client";
@@ -152,11 +153,36 @@ export async function uploadFile(
 
 /** The content of an attached file. */
 export async function downloadFile({ mailId, fileId }: { mailId: string; fileId: string }) {
-  const res = await api.get<Blob>(API_ROUTES.attachments.download(mailId, fileId), {
-    responseType: "blob",
-    timeout: FILE_TIMEOUT_MS,
-  });
-  return res.data;
+  try {
+    const res = await api.get<Blob>(API_ROUTES.attachments.download(mailId, fileId), {
+      responseType: "blob",
+      timeout: FILE_TIMEOUT_MS,
+    });
+    return res.data;
+  } catch (error) {
+    throw await withCodeOfFile(error);
+  }
+}
+
+/** A refused download brings its error as a file; its code tells a blocked mail from a large file. */
+async function withCodeOfFile(error: unknown): Promise<unknown> {
+  const cause = isApiError(error) && axios.isAxiosError(error.cause) ? error.cause : undefined;
+  const body: unknown = cause?.response?.data;
+  if (!cause?.response || !(body instanceof Blob)) return error;
+  try {
+    const refusal = (JSON.parse(await body.text()) as Partial<ApiResponse>).error;
+    const errorValues = refusal?.errorValues ?? undefined;
+    return new ApiError(cause.message, {
+      status: cause.response.status,
+      code: refusal?.code,
+      errorValues,
+      cause,
+    });
+  } catch (parseError) {
+    // A proxy answers with a page of its own; then the status is all the user is told about.
+    console.error("[mail] the refusal of a download could not be read:", parseError);
+    return error;
+  }
 }
 
 /** Saves an attached file in the Drive of the organization, outside every folder. */
