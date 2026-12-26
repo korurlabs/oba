@@ -42,7 +42,7 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
           href={event.joinUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-link mt-2 self-start text-sm underline underline-offset-[3px]"
+          className="text-link mt-2 max-w-full self-start text-sm break-words underline underline-offset-[3px]"
         >
           {t("joinOnline", { host: new URL(event.joinUrl).hostname })}
         </a>
