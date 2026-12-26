@@ -18,8 +18,8 @@ afterEach(async () => {
 });
 
 describe("SidebarWidthProvider", () => {
-  test("starts at the scaled 236 default when nothing is stored", async () => {
-    expect(await widthAfterRestore(null)).toBe("236");
+  test("starts at the 248 default when nothing is stored", async () => {
+    expect(await widthAfterRestore(null)).toBe("248");
   });
 
   test("starts at the app's own default, and a stored width still wins", async () => {
@@ -40,8 +40,8 @@ describe("SidebarWidthProvider", () => {
     expect(await widthAfterRestore("272")).toBe("272");
   });
 
-  test("clamps a stored width to 206 at the low end", async () => {
-    expect(await widthAfterRestore("100")).toBe("206");
+  test("clamps a stored width to 224 at the low end", async () => {
+    expect(await widthAfterRestore("100")).toBe("224");
   });
 
   test("clamps a stored width to 480 at the high end", async () => {
@@ -49,15 +49,15 @@ describe("SidebarWidthProvider", () => {
   });
 
   test("ignores a stored value that is not a number", async () => {
-    expect(await widthAfterRestore("wide")).toBe("236");
-    expect(await widthAfterRestore("")).toBe("236");
-    expect(await widthAfterRestore("   ")).toBe("236");
-    expect(await widthAfterRestore("NaN")).toBe("236");
+    expect(await widthAfterRestore("wide")).toBe("248");
+    expect(await widthAfterRestore("")).toBe("248");
+    expect(await widthAfterRestore("   ")).toBe("248");
+    expect(await widthAfterRestore("NaN")).toBe("248");
   });
 
   test("keeps the default and works when storage is blocked", async () => {
     storage.unavailable = true;
-    expect(await widthAfterRestore("272")).toBe("236");
+    expect(await widthAfterRestore("272")).toBe("248");
   });
 
   test("hands the width to the sidebar as --sidebar-width", async () => {
@@ -67,10 +67,35 @@ describe("SidebarWidthProvider", () => {
     expect(probe(screen).attribute("data-css-width")).toBe("250px");
   });
 
+  test("a stored width corrects the width the server read", async () => {
+    storage.store = new Map([[STORAGE_KEY, "272"]]);
+    const screen = await renderLive(tree(<Probe />, undefined, 320));
+    await screen.settle();
+    expect(probe(screen).attribute("data-width")).toBe("272");
+  });
+
+  test("a width the server read gives way to the default when none is stored", async () => {
+    storage.store = new Map();
+    const screen = await renderLive(tree(<Probe />, undefined, 320));
+    await screen.settle();
+    expect(probe(screen).attribute("data-width")).toBe("248");
+  });
+
+  // The stand-in document keeps the last string written as its cookie.
+  test("a visit with a stored width tells the server that width for another year", async () => {
+    await widthAfterRestore("272");
+    expect(document.cookie).toBe("sidebar_width=272; path=/; max-age=31536000; samesite=lax");
+  });
+
+  test("a visit without a stored width writes no cookie", async () => {
+    await widthAfterRestore(null);
+    expect(document.cookie).toBeUndefined();
+  });
+
   test("keeps each app's width under its own key", async () => {
     storage.store = new Map([["other-app-sidebar-width", "300"]]);
     const screen = await renderLive(tree(<Probe />));
     await screen.settle();
-    expect(probe(screen).attribute("data-width")).toBe("236");
+    expect(probe(screen).attribute("data-width")).toBe("248");
   });
 });

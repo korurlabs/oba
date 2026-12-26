@@ -20,6 +20,7 @@ import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailWriteClient;
+import com.korur.oba.connect.stalwart.client.StalwartManagementClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
@@ -134,6 +135,19 @@ public class StalwartConfig {
     public StalwartCalendarClient stalwartCalendarClient(StalwartJmapClient stalwartJmapClient,
                                                          ObjectMapper objectMapper) {
         return new StalwartCalendarClient(stalwartJmapClient, objectMapper, loggingService);
+    }
+
+    /**
+     * Creates the client that manages accounts.
+     *
+     * @param stalwartJmapClient sends the methods
+     * @param properties         the mail server's settings
+     * @return the client
+     */
+    @Bean
+    public StalwartManagementClient stalwartManagementClient(StalwartJmapClient stalwartJmapClient,
+                                                             StalwartProperties properties) {
+        return new StalwartManagementClient(stalwartJmapClient, properties, loggingService);
     }
 
     /**
