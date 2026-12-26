@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
@@ -27,10 +28,12 @@ import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.connect.stalwart.util.StalwartLimitUtil;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -46,7 +49,8 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartJmapClientL
  * user may open and Oba cannot open more than that. The one exception is {@link StalwartManagementClient}, which
  * sends Oba's management key to manage accounts, and never for mail.
  * An answer may hold mail, and an exception of the HTTP client quotes the answer, so a failure is logged with its
- * status or class only. Calls are not retried: a repeated send would be a second mail.
+ * status or class only. A call is sent again only when the server turned it away unread, because too many of the user's
+ * others were running: then it did nothing, so no mail goes out twice. After any other failure it may have done so.
  * The checks of an answer stay in the clients, because only they know the protocol.
  *
  * @docType STANDARD
@@ -80,12 +84,14 @@ public class StalwartJmapClient {
      *
      * @param accessToken the signed-in user's own access token
      * @return the user's own mailbox and those they share
-     * @throws NotFoundException when the token opens no mailbox
+     * @throws NotFoundException        when the token opens no mailbox
+     * @throws TooManyRequestsException when the server was still busy with the user's other requests after a wait
      */
     public StalwartSession findSession(String accessToken) {
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SESSION_READING);
         // Ask the mail server what the token opens
-        JsonNode answer = send(StalwartConstant.SESSION_PATH, accessToken, null);
+        JsonNode answer = askInTurn(StalwartConstant.SESSION_PATH,
+                () -> send(StalwartConstant.SESSION_PATH, accessToken, null));
         // Every account the user may open, their own and those of their groups
         List<StalwartAccount> accounts = selectAccounts(answer);
         // The mailbox the server names as the user's primary one is their own
@@ -104,6 +110,7 @@ public class StalwartJmapClient {
      * @throws NotFoundException   when a call names a mailbox the user may not open, or a list is to go on after
      *                             something it no longer has
      * @throws ForbiddenException  when a call changes a mailbox the user may only read
+     * @throws TooManyRequestsException when the server was still busy with the user's other requests after a wait
      * @throws BadGatewayException when the server was not reached or refused the request
      * @throws StalwartOutcomeUnknownException when the server may have done some of it, but its answer is missing,
      *                                         unreadable or a failure
@@ -113,13 +120,41 @@ public class StalwartJmapClient {
         // The request as JMAP writes it
         Map<String, Object> request = buildRequest(capabilities, calls);
         // Send it with the user's token
-        JsonNode answer = send(StalwartConstant.API_PATH, accessToken, request);
+        JsonNode answer = askInTurn(StalwartConstant.API_PATH,
+                () -> send(StalwartConstant.API_PATH, accessToken, request));
         // A refused method ends the request, whatever the others answered
         Map<String, JsonNode> answers = selectAnswers(answer);
         // Every call must have its answer, so no caller works with a gap
         ensureAnswered(calls, answers);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, METHODS_ANSWERED, answers.size());
         return new StalwartMethodAnswers(answers);
+    }
+
+    private JsonNode askInTurn(String path, Supplier<JsonNode> request) {
+        // An open page asks for more at once than the server works on for one person
+        for (int attempt = 1; attempt < StalwartConstant.REQUEST_ATTEMPTS; attempt++) {
+            try {
+                return request.get();
+            } catch (TooManyRequestsException refusal) {
+                // Turned away unread, so sending it again cannot do anything twice
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TURN_AWAITED, path, attempt);
+                try {
+                    Thread.sleep(StalwartConstant.REQUEST_WAIT);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TURN_WAIT_INTERRUPTED, path);
+                    throw refusal;
+                }
+            }
+        }
+        try {
+            return request.get();
+        } catch (TooManyRequestsException refusal) {
+            // Given up, so it is an error now; the caller gets the refusal, with when to come back
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, TURN_GIVEN_UP, refusal, path,
+                    StalwartConstant.REQUEST_ATTEMPTS);
+            throw refusal;
+        }
     }
 
     private JsonNode send(String path, String accessToken, Map<String, Object> request) {
@@ -160,6 +195,13 @@ public class StalwartJmapClient {
             if (status == HttpStatus.FORBIDDEN.value()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, ACCESS_REFUSED, path);
                 throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
+            }
+            // Too many requests of the same person at once
+            if (status == HttpStatus.BAD_REQUEST.value()
+                    && StalwartLimitUtil.isLimitReached(exception.getResponseBodyAsString(),
+                    StalwartConstant.LIMIT_REQUESTS)) {
+                throw new TooManyRequestsException(ExceptionDomainStalwartError.API_TOO_MANY_REQUESTS,
+                        StalwartConstant.REQUEST_RETRY_AFTER);
             }
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, STATUS_REFUSED, path, status);
             // A server that fails may have done the work before it did

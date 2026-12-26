@@ -76,7 +76,7 @@ export function MailReader({
   const forwardedLine = ({ isOutgoing, contact }: Mail) =>
     t(isOutgoing ? "compose.forwardedTo" : "compose.forwarded", { name: contactLabel(contact) });
 
-  const composeForm = (initial: ComposeValues, source: Mail | null) => {
+  const composeForm = (initial: ComposeValues, source: Mail | null, isCut = false) => {
     const unsentId = source?.id ?? "new";
     return (
       <ComposeForm
@@ -87,10 +87,19 @@ export function MailReader({
         initial={initial}
         draftId={source?.folder === MailFolder.drafts ? source.id : null}
         leftOut={source?.mailbox ? source.attachments.map(({ name }) => name) : []}
+        isCut={isCut || source?.isCut === true}
         onClose={onClose}
         onReopen={onReopen}
       />
     );
+  };
+
+  const forwardForm = (mail: Mail) => {
+    const quoted = `\n\n${forwardedLine(mail)}\n\n${mail.text}`;
+    const subject = mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`;
+    const text = quoted.slice(0, LONGEST.text);
+    const values = { from: mail.from, to: "", subject, text, attachments: filesOf(mail) };
+    return composeForm(values, mail, quoted.length > LONGEST.text);
   };
 
   return (
@@ -116,16 +125,7 @@ export function MailReader({
       ) : mail && isDangerous(mail) ? (
         <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
       ) : mail && compose === "forward" ? (
-        composeForm(
-          {
-            from: mail.from,
-            to: "",
-            subject: mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`,
-            text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`.slice(0, LONGEST.text),
-            attachments: filesOf(mail),
-          },
-          mail
-        )
+        forwardForm(mail)
       ) : mail ? (
         <>
           <MailToolbar
