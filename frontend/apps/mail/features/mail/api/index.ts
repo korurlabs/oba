@@ -23,6 +23,9 @@ import {
 /** The longest search the API takes; what stands after it would only be refused. */
 const LONGEST_SEARCH = 200;
 
+/** Whether an invitation can be answered here: the answer reaches only the sample mail. */
+export const canAnswerInvitation = (mailId: string) => findMail(mailId) !== undefined;
+
 /**
  * The mail of a folder or shared mailbox, newest first, narrowed by a search
  * in names and text. One page: the next one starts `before` the last mail of
