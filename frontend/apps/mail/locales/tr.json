@@ -199,7 +199,8 @@
       "download": "{name} dosyasını indir",
       "gone": "{name} artık yok.",
       "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
-      "total": "{used, number} MB / {most, number} MB"
+      "total": "{used, number} MB / {most, number} MB",
+      "blockedFile": "Bu posta engellendiği için {name} indirilemiyor."
     },
     "html": {
       "title": "Postanın metni",

@@ -199,7 +199,8 @@
       "download": "Download {name}",
       "gone": "{name} is no longer there.",
       "tooLargeToOpen": "{name} is too large to download here.",
-      "total": "{used, number} MB of {most, number} MB"
+      "total": "{used, number} MB of {most, number} MB",
+      "blockedFile": "{name} cannot be downloaded, because this mail is blocked."
     },
     "html": {
       "title": "Text of the mail",

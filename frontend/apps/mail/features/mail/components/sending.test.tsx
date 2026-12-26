@@ -286,6 +286,27 @@ describe("a send that fails", () => {
     expect(field(screen, "text").value).toBe("See you on 4 January.");
   });
 
+  test("a failed reply keeps its message when a reply to another mail is sent", async () => {
+    function TwoReplies() {
+      const first = useReplyToMail("atlas-network");
+      const second = useReplyToMail("atlas-sla");
+      return (
+        <>
+          <button onClick={() => first.mutate({ text: "Hi", attachments: [] })}>First</button>
+          <button onClick={() => second.mutate({ text: "Hello", attachments: [] })}>Second</button>
+        </>
+      );
+    }
+    const screen = await renderMail(<TwoReplies />);
+    failRequests(REPLY, unclear);
+    await press(screen, "First");
+    await press(screen, "Second");
+    expect(toasts.map(({ text }) => text)).toEqual([UNCLEAR, "Reply sent"]);
+    failRequests("post /mail/messages/atlas-sla/reply", refused);
+    await press(screen, "Second");
+    expect(toasts.map(({ text }) => text)).toEqual([UNCLEAR, "Reply sent", NOT_SENT]);
+  });
+
   test("an unclear mail that is then sent is sent", async () => {
     const screen = await written();
     failRequests(SEND, unclear);
