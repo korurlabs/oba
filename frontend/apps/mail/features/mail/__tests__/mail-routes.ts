@@ -24,12 +24,16 @@ export const closedMailboxes = new Set<string>();
 /** What was sent under an id, so a second request sends nothing. */
 const sent = new Map<string, SentAnswer>();
 
+/** How often a file of each name was uploaded; like the server, each upload gets an id of its own. */
+const uploaded = new Map<string, number>();
+
 export function resetMailRoutes(): void {
   pageSize.current = 50;
   closedMailboxes.clear();
   sent.clear();
   withPictures.clear();
   lateRefusals.length = 0;
+  uploaded.clear();
 }
 
 const GONE = new Refusal(404, "MAIL_NOT_001");
@@ -170,7 +174,10 @@ function answerReply(mail: Mail, reply: SentReply) {
 function answerUpload(form: FormData) {
   const file = form.get("file");
   if (!(file instanceof File)) return new Refusal(400, "GEN_VAL_001");
-  return { id: `upload-${file.name}`, name: file.name, contentType: file.type, size: file.size };
+  const count = (uploaded.get(file.name) ?? 0) + 1;
+  uploaded.set(file.name, count);
+  const id = count === 1 ? `upload-${file.name}` : `upload-${file.name}-${count}`;
+  return { id, name: file.name, contentType: file.type, size: file.size };
 }
 
 function answerCounts() {
