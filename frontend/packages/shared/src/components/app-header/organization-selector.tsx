@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from "@oba/ui/components/select";
 import { useTranslations } from "next-intl";
-import { Building2, Loader2, Plus } from "lucide-react";
+import { Building2, Check, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 import {
   useOrganizationSwitch,
@@ -18,7 +18,7 @@ import {
 } from "@oba/shared/features/organizations/hooks/use-organization-switch";
 import {
   OPS_GRID_ACCENT,
-  OPS_GRID_CURRENT,
+  OPS_GRID_CHOSEN,
   OPS_GRID_HAIRLINE,
   OPS_GRID_HEADING,
   OPS_GRID_HIGHLIGHT,
@@ -32,7 +32,7 @@ import { cn } from "@oba/ui/lib/utils";
 /*
  * The look of the Korur website's language picker: a ghost trigger, and a
  * square grid panel whose rows are parted by hairlines. The current row is
- * marked by a tint, a rail on its start edge and a heavier weight, so it never
+ * marked by a check mark, a light tint and a heavier weight, so it never
  * depends on colour alone. Long names wrap in their row and are cut only in
  * the trigger, which carries the full name as its `title`.
  *
@@ -47,7 +47,13 @@ const GRID_PANEL = cn(
   "w-[min(20rem,calc(100vw-2rem))] min-w-[220px] [&_[data-radix-select-viewport]]:px-2 [&_[data-radix-select-viewport]]:py-1.5"
 );
 const GRID_ROW = cn(OPS_GRID_ROW, OPS_GRID_NO_INDICATOR, OPS_GRID_HIGHLIGHT);
-const GRID_SELECTABLE_ROW = cn(GRID_ROW, OPS_GRID_HAIRLINE, OPS_GRID_CURRENT);
+// The row's text is its last span; it fills the row, so the check mark sits at the end.
+const GRID_SELECTABLE_ROW = cn(
+  GRID_ROW,
+  OPS_GRID_HAIRLINE,
+  OPS_GRID_CHOSEN,
+  "[&>span:last-child]:flex-1"
+);
 
 export interface OrganizationSelectorProps extends OrganizationSwitchOptions {
   /** Applied to the trigger. */
@@ -118,7 +124,10 @@ export function OrganizationSelector({ className, ...options }: OrganizationSele
             <SelectLabel className={OPS_GRID_HEADING}>{t("yourOrganizations")}</SelectLabel>
             {organizations.map((org) => (
               <SelectItem key={org.id} value={org.id} className={GRID_SELECTABLE_ROW}>
-                {org.name}
+                <span className="min-w-0 flex-1">{org.name}</span>
+                {org.id === currentOrganizationId && (
+                  <Check className={cn("size-4", OPS_GRID_ACCENT)} aria-hidden />
+                )}
               </SelectItem>
             ))}
           </SelectGroup>

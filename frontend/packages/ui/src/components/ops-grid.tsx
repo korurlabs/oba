@@ -1,8 +1,8 @@
 /**
  * The "ops grid" look of the Korur website's panels (its language picker and
  * menu sheets) as Tailwind class lists, so an Oba control that should read as
- * part of the same family (the header's organization selector, account
- * menu and notification bell, a tree row's "+" action) draws it from one
+ * part of the same family (the header's account menu and notification
+ * bell, the organization selector, a tree row's "+" action) draws it from one
  * place. The app menu beside them has a look of its own (see AppSwitcher).
  *
  * Each constant is a complete class list, never built from parts: Tailwind
@@ -59,16 +59,8 @@ export const OPS_GRID_HAIRLINE =
 
 /**
  * The current row (`data-state="checked"`, as a menu sets it on the chosen
- * item): a deeper tint, the accent colour, a heavier weight and a rail on the
- * start edge, so it never depends on colour alone. The element must be
- * positioned (`relative`) for the rail.
- */
-export const OPS_GRID_CURRENT =
-  "data-[state=checked]:bg-[rgb(26_100_184/0.10)] data-[state=checked]:font-semibold data-[state=checked]:text-[#1a64b8] dark:data-[state=checked]:text-[#7abeff] data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:start-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:bg-[#1a64b8] dark:data-[state=checked]:before:bg-[#7abeff]";
-
-/**
- * The chosen row of a menu that draws a check mark at the row's end: a deeper
- * tint and a heavier weight beside that mark, and no line at the edge.
+ * item) of a menu that draws a check mark at the row's end: a deeper tint and a
+ * heavier weight beside that mark, so it never depends on colour alone.
  */
 export const OPS_GRID_CHOSEN =
   "data-[state=checked]:bg-[rgb(26_100_184/0.10)] data-[state=checked]:font-semibold";
@@ -80,5 +72,5 @@ export const OPS_GRID_CHOSEN =
 export const OPS_GRID_OPEN =
   "data-[state=open]:bg-[rgb(47_143_233/0.08)] data-[state=open]:text-inherit";
 
-/** Hides the check or radio indicator a menu item draws first; the current-row mark replaces it. */
+/** Hides the check or radio indicator a menu item draws first; the check mark at the row's end replaces it. */
 export const OPS_GRID_NO_INDICATOR = "[&>span:first-child]:hidden";
