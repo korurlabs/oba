@@ -4,7 +4,6 @@ package com.korur.oba.apps.mail.service;
 import java.time.ZoneId;
 
 // 4. Internal
-import com.korur.oba.apps.mail.dto.internal.MailDriveUpload;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
@@ -49,17 +48,6 @@ public interface MailboxQueryService {
      * @return the file, which the caller closes
      */
     MailFile openAttachment(String mailId, String attachmentId);
-
-    /**
-     * Describes a file of a mail for Drive, which fetches it while it stores it.
-     *
-     * @param mailId       the mail
-     * @param attachmentId the file
-     * @return the file, not fetched yet
-     * @throws NotFoundException   NOT_ATTACHMENT_FOUND when the mail has no such file
-     * @throws ValidationException when the file is over the limit
-     */
-    MailDriveUpload describeAttachment(String mailId, String attachmentId);
 
     /**
      * Counts the mail of the user's own folders.

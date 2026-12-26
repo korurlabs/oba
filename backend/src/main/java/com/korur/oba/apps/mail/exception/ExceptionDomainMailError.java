@@ -44,6 +44,7 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
 
     // An address that was somebody else's before; an administrator decides what happens to the mail in it.
     INT_ACCOUNT_TAKEN("MAIL_INT_001", "The mailbox of this address belongs to somebody else.", ExceptionCategory.INT),
+    INT_FILE_NOT_KEPT("MAIL_INT_002", "The file could not be saved. Try again later.", ExceptionCategory.INT),
 
     // Not "too late to undo", which would read as if the mail had gone out.
     STA_MAIL_NOT_RESTORED("MAIL_STA_001",

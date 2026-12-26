@@ -471,22 +471,6 @@ class MailboxQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Describing a file")
-    class DescribeAttachment {
-
-        @Test
-        @DisplayName("A file of a blocked mail is not described, so nothing passes it on")
-        void fileOfABlockedMail_isRefused() {
-            // Arrange: a mail in Blocked with a file.
-            answerMail(IN_BLOCKED + ",\"attachments\":[{\"blobId\":\"b1\",\"name\":\"a.pdf\",\"size\":12}]");
-
-            // Act and Assert: the same answer.
-            assertThatThrownBy(() -> service.describeAttachment("own.m1", "b1")).isInstanceOf(ValidationException.class)
-                    .hasMessage(ExceptionDomainMailError.VAL_FILES_BLOCKED.getMessage());
-        }
-    }
-
-    @Nested
     @DisplayName("Listing mail")
     class ListMail {
 

@@ -71,12 +71,14 @@ public class MailboxDriveController {
             @ApiResponse(responseCode = "403", description = "No access to Mail (MAIL_SEC_001, MAIL_SEC_002, "
                     + "STW_SEC_001) or to Drive (APP_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
-                    + "mailbox (STW_NOT_001), the mail has no such file (MAIL_NOT_003), or Drive has no such folder "
-                    + "(DOC_NOT_003)"),
+                    + "mailbox (STW_NOT_001), the mail has no such file (MAIL_NOT_003, "
+                    + "STW_NOT_003), or Drive has no such folder (DOC_NOT_003)"),
             @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001) or empty, the mail "
                     + "is blocked (MAIL_VAL_011), or an id has not the form of one (GEN_VAL_001)"),
-            @ApiResponse(responseCode = "500", description = "Drive could not store the file (AZR_UPS_001)"),
-            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
+            @ApiResponse(responseCode = "429", description = "Many files are on their way; Retry-After says when to "
+                    + "try again (MAIL_API_001). Or the user has too many requests at once (STW_API_003)"),
+            @ApiResponse(responseCode = "500", description = "Oba could not keep the file (MAIL_INT_002) or Drive "
+                    + "could not store it (AZR_UPS_001)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
