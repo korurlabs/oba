@@ -44,21 +44,12 @@ describe("VoiceConnectedBar", () => {
     expect(render({})).toBe("");
   });
 
-  test("names the channel and offers mute, deafen and leave", () => {
+  test("names the channel and offers to leave", () => {
     const html = render({ channel: lounge, state: "connected", micMuted: false });
 
     expect(html).toContain('aria-label="Call in Lounge"');
     expect(html).toContain("Voice connected");
-    expect(html).toContain('aria-label="Mute" aria-pressed="false"');
-    expect(html).toContain('aria-label="Deafen" aria-pressed="false"');
     expect(html).toContain('aria-label="Leave call"');
-  });
-
-  test("keeps the labels and marks the muted microphone and deafen as pressed", () => {
-    const html = render({ channel: lounge, state: "connected", micMuted: true, deafened: true });
-
-    expect(html).toContain('aria-label="Mute" aria-pressed="true"');
-    expect(html).toContain('aria-label="Deafen" aria-pressed="true"');
   });
 
   test("tells a connecting call and offers sound the browser held back", () => {

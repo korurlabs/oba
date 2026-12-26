@@ -366,8 +366,7 @@ export default function UpdatesScreen() {
         return;
       }
       case "newChannel":
-      case "manageMembers":
-        // The daily updates channel has no switcher, so these are never asked here.
+        // The daily updates channel has no switcher, so this is never asked here.
         console.warn(`[updates] ignored a ${request.kind} request`);
         return;
       case "reply":
