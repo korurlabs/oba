@@ -3,6 +3,7 @@ import {
   ancestorsOf,
   childrenOf,
   documentFolderHref,
+  folderPaths,
   subfolderCountsOf,
   subtreeIdsOf,
 } from "./folder-tree";
@@ -103,5 +104,16 @@ describe("subfolderCountsOf", () => {
     expect(counts.get("f-contracts")).toBe(2);
     expect(counts.get("f-legal")).toBe(1);
     expect(counts.has("f-archive")).toBe(false);
+  });
+});
+
+describe("folderPaths", () => {
+  test("names each folder with the folders above it, by path", () => {
+    const paths = folderPaths([
+      { id: "f-2", name: "Contracts", parentId: "f-1" },
+      { id: "f-1", name: "Sales", parentId: null },
+      { id: "f-3", name: "Legal", parentId: null },
+    ]);
+    expect(paths.map(({ path }) => path)).toEqual(["Legal", "Sales", "Sales / Contracts"]);
   });
 });

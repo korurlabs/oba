@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { File, FileImage, FileSpreadsheet, FileText, Presentation } from "lucide-react";
-import { fileIconFor, formatFileSize, isEditableInOffice } from "./document-file";
+import {
+  documentPageHref,
+  fileFamily,
+  fileIconFor,
+  formatFileSize,
+  isEditableInOffice,
+} from "./document-file";
 
 describe("fileIconFor", () => {
   test.each([
@@ -70,5 +76,41 @@ describe("isEditableInOffice", () => {
 
   test("an HTML document does not, whatever its file name", () => {
     expect(isEditableInOffice({ kind: "HTML", fileName: "a.docx", fileSize: 1024 })).toBe(false);
+  });
+});
+
+describe("fileFamily", () => {
+  test.each([
+    ["FILE", "Contract.PDF", "pdf"],
+    ["FILE", "Offer.docx", "text"],
+    ["FILE", "prices.csv", "sheet"],
+    ["FILE", "photo.png", "other"],
+    ["FILE", null, "other"],
+    // A document written in the app has no file name.
+    ["HTML", null, "text"],
+  ] as const)("%s %s belongs to %s", (kind, fileName, family) => {
+    expect(fileFamily({ kind, fileName })).toBe(family);
+  });
+});
+
+describe("documentPageHref", () => {
+  const stored = (fileName: string) => ({
+    id: "d-1",
+    kind: "FILE" as const,
+    fileName,
+    fileSize: 1024,
+  });
+
+  test.each(["Offer.docx", "Prices.xlsx"])("%s opens in the office editor", (fileName) => {
+    expect(documentPageHref(stored(fileName))).toBe("/documents/d-1/edit");
+  });
+
+  test("a stored file the editor does not open has no page", () => {
+    expect(documentPageHref(stored("Scan.pdf"))).toBeNull();
+  });
+
+  test("a document written in the app opens its own page", () => {
+    const written = { id: "d-1", kind: "HTML" as const, fileName: null, fileSize: null };
+    expect(documentPageHref(written)).toBe("/documents/d-1");
   });
 });

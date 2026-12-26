@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import {
   GitPullRequest,
   Hash,
-  Lock,
   MessageSquare,
   Newspaper,
   Plus,
@@ -19,9 +18,13 @@ import { ChatDirectRow } from "@/components/chat/ChatDirectRow";
 import { useChatDirectDisplay } from "@/components/chat/useChatDirectDisplay";
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import {
+  chatChannelReadable,
   chatChannelUnread,
+  chatDefaultSpace,
   chatHomeSections,
   chatPreviewLine,
+  chatSpaceSections,
+  chatSpaceUnread,
 } from "@/components/chat/chatScreenModel";
 import { ChatThreadRepliesMark } from "@/components/chat/ChatListParts";
 import { chatChannelThreadMarks } from "@/components/chat/chatThreadModel";
@@ -31,10 +34,18 @@ import { EmptyState } from "@/components/kazan/EmptyState";
 import { ListRow, ListSection } from "@/components/kazan/List";
 import { SearchField } from "@/components/kazan/SearchField";
 import { TAB_ROOT_CONTENT_TOP, TabRootHeader } from "@/components/kazan/TabRootHeader";
+import { Chip } from "@/components/ui/chip";
 import { SkeletonRow } from "@/components/ui/skeleton";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
-import { chatKeys, useChatChannelPreviews, useChatMeId, useChatUnread } from "@/hooks/queries/chat";
-import { useChatChannelOrder } from "@/hooks/queries/chatChannelOrder";
+import {
+  chatKeys,
+  useChatChannelPreviews,
+  useChatChannels,
+  useChatGranted,
+  useChatMeId,
+  useChatSpaces,
+  useChatUnread,
+} from "@/hooks/queries/chat";
 import { useChatDirectConversations, useChatDirectUnread } from "@/hooks/queries/chatDirect";
 import { useMissingUpdates } from "@/hooks/queries/updates";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
@@ -44,9 +55,9 @@ import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
   CHAT_HOME_DIRECT_ROWS,
   ChatChannelPurpose,
-  ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatMessageResponse,
+  type ChatSpace,
 } from "@/lib/schemas/chat";
 import { UPDATE_DEADLINE_TIME } from "@/lib/schemas/updates";
 import { cn } from "@/lib/utils";
@@ -58,14 +69,13 @@ const PURPOSE_ROW: Record<string, { icon: LucideIcon; title: TranslationKey }> =
 
 /**
  * The Chat tab root: a search over every channel, Daily updates and Pull
- * requests, then the channels in the reader's saved order, each with its
- * newest message and unread count. Unread replies in the reader's threads
+ * requests, a picker of the reader's spaces with their unread counts, then
+ * the chosen space's channels as the server lays them out (the ungrouped
+ * ones, then each group), each with its newest message and unread count. Unread replies in the reader's threads
  * of a channel mark its row too, beside the channel's own count, so every
  * part of the Chat tab badge shows on the row it comes from. Realtime keeps
  * both current; a pull refetches them. Owners and admins also create channels from here and see
- * how many have posted today's update in place of its newest message. A
- * private channel they are not on opens its members, where they can add
- * themselves; for everyone else that row stays closed.
+ * how many have posted today's update in place of its newest message.
  */
 export default function ChatHomeScreen() {
   const { t } = useTranslation();
@@ -74,15 +84,24 @@ export default function ChatHomeScreen() {
   const queryClient = useQueryClient();
   const orgId: string | null = useActiveOrganizationId();
   const meId: string | undefined = useChatMeId();
-  const { query, channels } = useChatChannelOrder();
+  const query = useChatChannels();
+  const channels: ChatChannelResponse[] = React.useMemo(() => query.data ?? [], [query.data]);
+  const chatGranted: boolean = useChatGranted();
+  const spaces: ChatSpace[] = useChatSpaces().data ?? [];
+  // The pick lasts while the tab stays mounted; a space the reader lost falls back to the default.
+  const [pickedSpaceId, setPickedSpaceId] = React.useState<string | null>(null);
+  const space: ChatSpace | null =
+    spaces.find((candidate) => candidate.id === pickedSpaceId) ?? chatDefaultSpace(spaces);
   const unread = useChatUnread().data;
   const previews = useChatChannelPreviews(channels);
   const sections = React.useMemo(() => chatHomeSections(channels), [channels]);
-  const directQuery = useChatDirectConversations();
+  const spaceSections = React.useMemo(() => chatSpaceSections(channels, space), [channels, space]);
+  const directQuery = useChatDirectConversations(chatGranted);
   const directUnread = useChatDirectUnread();
   const directDisplay = useChatDirectDisplay(meId);
   const direct = directQuery.data ?? [];
-  const canModerate: boolean = chatCanModerate(useOrganizationRole());
+  const role: string | null = useOrganizationRole();
+  const canModerate: boolean = chatCanModerate(role);
   // Only owners and admins may read who has posted; anyone else keeps the preview.
   const report = useMissingUpdates(businessToday(), canModerate).data;
   // With nobody expected (a weekend, or every membership newer than the
@@ -102,6 +121,7 @@ export default function ChatHomeScreen() {
     setRefreshing(true);
     Promise.all([
       queryClient.refetchQueries({ queryKey: chatKeys.channels(orgId), type: "active" }),
+      queryClient.refetchQueries({ queryKey: chatKeys.spaces(orgId), type: "active" }),
       queryClient.refetchQueries({ queryKey: chatKeys.unread(orgId), type: "active" }),
       queryClient.refetchQueries({ queryKey: chatKeys.previewsAll(orgId), type: "active" }),
       queryClient.refetchQueries({ queryKey: chatKeys.directList(orgId), type: "active" }),
@@ -133,7 +153,6 @@ export default function ChatHomeScreen() {
 
   const row = (channel: ChatChannelResponse, purposeRow: boolean) => {
     const purpose = PURPOSE_ROW[channel.purpose];
-    const isPrivate: boolean = channel.visibility === ChatChannelVisibility.PRIVATE;
     const preview: ChatMessageResponse | null | undefined = previews.get(channel.id);
     const channelUnread = chatChannelUnread(unread, channel.id);
     const unreadMessages: number = channelUnread?.unread ?? 0;
@@ -146,16 +165,16 @@ export default function ChatHomeScreen() {
     ]
       .filter(Boolean)
       .join(", ");
-    const subtitle: string = !channel.member
-      ? t(canModerate ? "chatChannelNotMemberManage" : "chatPrivateNotMember")
-      : purposeRow && channel.purpose === ChatChannelPurpose.DAILY_UPDATES && postedLine
+    const readable: boolean = chatChannelReadable(channel, role);
+    const subtitle: string =
+      purposeRow && channel.purpose === ChatChannelPurpose.DAILY_UPDATES && postedLine
         ? postedLine
         : (chatPreviewLine(preview, meId, labels, authorName) ??
           (preview === null ? t("chatNoPreview") : ""));
     return (
       <ListRow
         key={channel.id}
-        icon={purposeRow && purpose ? purpose.icon : isPrivate ? Lock : Hash}
+        icon={purposeRow && purpose ? purpose.icon : Hash}
         title={purposeRow && purpose ? t(purpose.title) : channel.name}
         subtitle={subtitle || undefined}
         trailing={
@@ -165,18 +184,8 @@ export default function ChatHomeScreen() {
         mentions={channelUnread?.mentionCount}
         unread={unreadMessages > 0 || threadMarks.unread > 0}
         accessibilityValue={unreadValue || undefined}
-        disabled={!channel.member && !canModerate}
-        onPress={
-          channel.member
-            ? () => openChannel(channel)
-            : canModerate
-              ? () =>
-                  router.push({
-                    pathname: "/chat/channel-members",
-                    params: { channelId: channel.id },
-                  })
-              : undefined
-        }
+        disabled={!readable}
+        onPress={readable ? () => openChannel(channel) : undefined}
       />
     );
   };
@@ -252,12 +261,34 @@ export default function ChatHomeScreen() {
         {sections.purpose.length > 0 ? (
           <ListSection>{sections.purpose.map((channel) => row(channel, true))}</ListSection>
         ) : null}
-        {sections.chats.length > 0 ? (
-          <ListSection header={t("chatSectionChats")}>
-            {sections.chats.map((channel) => row(channel, false))}
-          </ListSection>
+        {spaces.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2 px-4"
+            className="grow-0"
+            accessibilityLabel={t("chatSpaces")}
+          >
+            {spaces.map((candidate) => (
+              <Chip
+                key={candidate.id}
+                label={candidate.name}
+                selected={candidate.id === space?.id}
+                count={chatSpaceUnread(channels, candidate.id, unread) || null}
+                onPress={() => setPickedSpaceId(candidate.id)}
+              />
+            ))}
+          </ScrollView>
         ) : null}
-        {directSection}
+        {spaceSections.map((section) => (
+          <ListSection
+            key={section.group?.id ?? "ungrouped"}
+            header={section.group?.name ?? space?.name ?? t("chatSectionChats")}
+          >
+            {section.channels.map((channel) => row(channel, false))}
+          </ListSection>
+        ))}
+        {chatGranted ? directSection : null}
       </>
     );
   })();
@@ -267,12 +298,16 @@ export default function ChatHomeScreen() {
       <TabRootHeader
         title={t("tabChat")}
         actions={[
-          {
-            icon: SquarePen,
-            label: t("chatDirectNewMessage"),
-            onPress: () => router.push("/chat/new-direct"),
-          },
-          ...(canModerate
+          ...(chatGranted
+            ? [
+                {
+                  icon: SquarePen,
+                  label: t("chatDirectNewMessage"),
+                  onPress: () => router.push("/chat/new-direct"),
+                },
+              ]
+            : []),
+          ...(canModerate && chatGranted
             ? [
                 {
                   icon: Plus,

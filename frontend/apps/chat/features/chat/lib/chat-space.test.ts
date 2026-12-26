@@ -178,9 +178,10 @@ describe("collapsed groups", () => {
 });
 
 describe("chatSpaceInitials", () => {
-  it("takes the first letters of the first two words", () => {
+  it("takes the first letters of the first two words, or two letters of one word", () => {
     expect(chatSpaceInitials("Korur Owners Club")).toBe("KO");
-    expect(chatSpaceInitials("  korurtay ")).toBe("K");
+    expect(chatSpaceInitials("  korurtay ")).toBe("KO");
+    expect(chatSpaceInitials("x")).toBe("X");
     expect(chatSpaceInitials("çay ocağı")).toBe("ÇO");
   });
 });

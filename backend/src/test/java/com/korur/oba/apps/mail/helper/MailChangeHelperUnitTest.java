@@ -190,6 +190,24 @@ class MailChangeHelperUnitTest {
     }
 
     @Nested
+    @DisplayName("Finding a folder")
+    class FindOrCreateFolder {
+
+        @Test
+        @DisplayName("The folder with the role is the one that is used")
+        void existingFolder_isFound() {
+            // Arrange: the folders of a mailbox.
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+            MailFolders folders = new MailFolders(bench.mailClient.listMailboxes(mailboxes.accessToken(),
+                    MailTestBench.AYLA_ACCOUNT));
+
+            // Act and Assert: Drafts, by its role.
+            assertThat(helper.findOrCreateFolder(mailboxes, MailTestBench.AYLA_ACCOUNT, folders, "drafts"))
+                    .isEqualTo("f-drafts");
+        }
+    }
+
+    @Nested
     @DisplayName("Marking")
     class Mark {
 

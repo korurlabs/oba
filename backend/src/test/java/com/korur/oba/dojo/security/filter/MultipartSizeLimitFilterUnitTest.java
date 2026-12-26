@@ -6,30 +6,31 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockPart;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 // 2. Third-party
-import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
 
 // 4. Internal
 import com.korur.oba.dojo.logging.service.LoggingService;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 /**
  * Purpose:
- * Proves the multipart size limits: 12 MiB for every path by default and 251 MiB for POST
- * /documents/files, each passing a body of exactly the limit and refusing one byte more with 413
- * GEN_API_008, a chunked body refused when its parts add up to more, while other bodies pass untouched.
- * The editor's save callback (64 KiB) and Cloudflare's posture request (1 MiB) are held to their limits
+ * Proves the multipart size limits: 12 MiB for every path by default, 251 MiB for POST
+ * /documents/files and 26 MiB for POST /mail/attachments, each passing a body of exactly the limit and
+ * refusing one byte more with 413 GEN_API_008, a chunked body refused when its parts add up to more, while
+ * other bodies pass untouched. The editor's save callback (64 KiB) and Cloudflare's posture request (1 MiB)
+ * are held to their limits
  * whatever their content type, declared or chunked.
  *
  * Bigger picture:
@@ -215,7 +216,7 @@ class MultipartSizeLimitFilterUnitTest {
          * Proves that the document file upload passes a body of exactly its limit and refuses one byte more.
          *
          * Bigger picture:
-         * The only override, for files of the document library of up to 250 MiB.
+         * The override for files of the document library of up to 250 MiB.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -239,6 +240,54 @@ class MultipartSizeLimitFilterUnitTest {
             // Assert
             assertThat(chain.getRequest()).isNotNull();
             assertThat(refused.getStatus()).isEqualTo(413);
+        }
+
+        /**
+         * Purpose:
+         * Proves that an upload for a mail passes at exactly its limit.
+         *
+         * Bigger picture:
+         * A file of up to 25 MiB, with room for the part headers.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-25
+         * @updated 2026-12-25
+         * @throws Exception when the filter fails
+         */
+        @Test
+        @DisplayName("POST /mail/attachments passes 26 MiB")
+        void mailAttachmentAtTheLimit_passes() throws Exception {
+            // Act
+            filter.doFilter(declaring("POST", "/mail/attachments", "multipart/form-data; boundary=x",
+                    MultipartSizeLimitFilter.MAIL_ATTACHMENT_UPLOAD_LIMIT_BYTES), response, chain);
+
+            // Assert
+            assertThat(chain.getRequest()).isNotNull();
+        }
+
+        /**
+         * Purpose:
+         * Proves that an upload for a mail is refused one byte above its limit.
+         *
+         * Bigger picture:
+         * The body is refused before it is read.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-25
+         * @updated 2026-12-25
+         * @throws Exception when the filter fails
+         */
+        @Test
+        @DisplayName("POST /mail/attachments refuses one byte above 26 MiB")
+        void mailAttachmentAboveTheLimit_isRefusedWith413() throws Exception {
+            // Act
+            filter.doFilter(declaring("POST", "/mail/attachments", "multipart/form-data; boundary=x",
+                    MultipartSizeLimitFilter.MAIL_ATTACHMENT_UPLOAD_LIMIT_BYTES + 1), response, chain);
+
+            // Assert
+            assertThat(response.getStatus()).isEqualTo(413);
         }
 
         /**

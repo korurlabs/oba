@@ -64,8 +64,8 @@ function FakeScript({
 mock.module("next/script", () => ({ ...actualScript, default: FakeScript }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
-  Link: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
+  Link: ({ children, ...props }: { href: string; children: ReactNode }) => (
+    <a {...props}>{children}</a>
   ),
 }));
 mock.module("@oba/shared/features/documents/hooks/use-documents", () => ({
@@ -140,7 +140,7 @@ describe("DocumentEditor", () => {
     expect(started[0]?.config).toMatchObject(CONFIG);
     expect(screen.byAttribute("id", started[0]?.containerId ?? "")).toHaveLength(1);
     expect(screen.text()).toContain("Offerte Fabrikam");
-    expect(screen.byText(tr.back)?.attribute("href")).toBe("/documents/d-1");
+    expect(screen.byAttribute("aria-label", tr.back)[0]?.attribute("href")).toBe("/documents/d-1");
     expect(screen.text()).not.toContain(tr.errorTitle);
   });
 
