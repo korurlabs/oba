@@ -3397,8 +3397,7 @@
       "copyLink": "Copy message link",
       "edit": "Edit message",
       "delete": "Delete message",
-      "sheetTitle": "Message actions",
-      "forward": "Forward"
+      "sheetTitle": "Message actions"
     },
     "deleteMessage": {
       "title": "Delete message",
@@ -3493,45 +3492,7 @@
       "lost": {
         "title": "You no longer have access to this channel",
         "description": "It was deleted or made private, or you were removed from it.",
-        "notice": "You no longer have access to {name}. Another channel is open now.",
-        "dismiss": "Dismiss"
-      },
-      "none": {
-        "title": "No channels",
-        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to one."
-      },
-      "dialog": {
-        "createTitle": "New channel",
-        "createDescription": "Everyone in the organization reads a public channel. Only its members read a private channel.",
-        "changeTitle": "Change channel",
-        "changeDescription": "Change the name, who can read the channel, and its purpose.",
-        "name": "Name",
-        "namePlaceholder": "For example: design",
-        "type": "Type",
-        "typeText": "Text: messages and threads",
-        "typeVoice": "Voice: talk, camera and screen share",
-        "visibility": "Visibility",
-        "visibilityPublic": "Public: everyone in the organization",
-        "visibilityPrivate": "Private: only its members",
-        "makesPublicWarning": "All past messages of this channel become visible to the whole organization.",
-        "members": "Members",
-        "membersHint": "You are added as a member yourself.",
-        "membersAuthorsHint": "Everyone who wrote in this channel is selected. You are added as a member yourself.",
-        "membersPlaceholder": "Choose members",
-        "membersSearch": "Search members",
-        "purpose": "Purpose",
-        "purposeGeneral": "General",
-        "purposeDailyUpdates": "Daily updates",
-        "purposePullRequests": "Pull requests",
-        "autoPostPrivate": "This purpose needs a public channel. Make the channel public or choose General.",
-        "autoPostPrivateChange": "This purpose needs a public channel. Make the channel public.",
-        "dailyUpdatesTaken": "{name} receives the daily updates.",
-        "pullRequestsTaken": "{name} is the pull requests channel.",
-        "dailyUpdatesTakenDelete": "Delete that channel first to choose Daily updates here.",
-        "pullRequestsTakenDelete": "Delete that channel first to choose Pull requests here.",
-        "saving": "Saving…",
-        "save": "Save",
-        "create": "Create"
+        "notice": "You no longer have access to {name}."
       },
       "delete": {
         "title": "Delete {name}?",
@@ -3566,45 +3527,7 @@
         "removed": "{name} was removed from the channel.",
         "notOnList": "You are not a member of this private channel, so its members are hidden from you.",
         "addMe": "Add me"
-      },
-      "errors": {
-        "membersNotExpected": "Members can only be chosen when a channel becomes private.",
-        "notPrivate": "Members are managed only in a private channel.",
-        "purposePrivate": "Set this channel to General before making it private.",
-        "purposeTaken": "Another channel already has this purpose. Delete that channel first.",
-        "memberNotActive": "Everyone you add must be an active member of the organization.",
-        "notFound": "This channel no longer exists, or you no longer have access to it.",
-        "notAllowed": "Only an owner or admin of the organization can do this.",
-        "noChatAccess": "Everyone you add must have Chat access. An owner or admin can grant it in the Admin app."
       }
-    },
-    "forward": {
-      "title": "Forward message",
-      "description": "Send a copy to up to {max} chats. It shows you as the sender and does not say where it came from.",
-      "search": "Search chats",
-      "loading": "Loading chats…",
-      "empty": "No chats match.",
-      "listLabel": "Chats",
-      "selected": "{count} of {max} selected",
-      "send": "Forward",
-      "sent": "{count, plural, one {Forwarded to # chat} other {Forwarded to # chats}}"
-    },
-    "system": {
-      "you": "you",
-      "groupCreated": "{actor} created the group",
-      "groupCreatedByMe": "You created the group",
-      "membersAdded": "{actor} added {names}",
-      "membersAddedByMe": "You added {names}",
-      "memberRemoved": "{actor} removed {names}",
-      "memberRemovedByMe": "You removed {names}",
-      "memberLeft": "{actor} left",
-      "meLeft": "You left",
-      "groupRenamed": "{actor} renamed the group to “{name}”",
-      "groupRenamedByMe": "You renamed the group to “{name}”",
-      "groupNameRemoved": "{actor} removed the group name",
-      "groupNameRemovedByMe": "You removed the group name",
-      "ownerChanged": "{names} is now the owner",
-      "meOwner": "You are now the owner"
     },
     "direct": {
       "bubble": "Messages",

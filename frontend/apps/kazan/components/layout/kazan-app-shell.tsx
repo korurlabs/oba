@@ -14,15 +14,12 @@ import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
-import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-bubble";
-import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
 import { InboxRealtimeSync } from "@/features/inbox/components/inbox-realtime-sync";
 import { IncidentAlertWatcher } from "@/features/incidents/components/incident-alert-watcher";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
-import { ChatUnreadTitle } from "./chat-unread-title";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { KazanMenu } from "./kazan-menu";
 
@@ -89,8 +86,6 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
       actions={
         <>
           <OrganizationSelector app={GrantedApp.KAZAN} />
-          {/* Shown only while the direct messages are pinned to the top bar. */}
-          <ChatDirectToolbarButton />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kazan" />
           <ProfileDropdown
@@ -106,13 +101,11 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
       footerItems={footerItems}
     >
       {/* These render nothing in place and sit outside the gate, so the
-          session side effects, the alert for open P1 and P2 incidents, the
-          unread count in the tab title and the live count of the notification
-          bell reach every page, also behind the no-access panel and while the
+          session side effects, the alert for open P1 and P2 incidents and the
+          live count of the notification bell reach every page, also behind the no-access panel and while the
           menu is a closed sheet. */}
       <AccountSessionSync />
       <IncidentAlertWatcher />
-      <ChatUnreadTitle />
       <InboxRealtimeSync />
       {/* The page area scrolls on its own and shows the shared sky page
           background; tables on it are solid plates (see .kazan-canvas). */}
@@ -120,11 +113,7 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
         {/* One gate holds the page and the ticket dialog, so an organization
             without Kazan shows one panel and no dialog over it. The dialog
             renders through a portal, so the scroll area does not clip it. */}
-        <AppAccessGate>
-          {children}
-          {/* Floats over every page through a portal; inside the gate, so only a reader of Kazan has it. */}
-          <ChatDirectBubble />
-        </AppAccessGate>
+        <AppAccessGate>{children}</AppAccessGate>
       </div>
     </SkyAppShell>
   );
