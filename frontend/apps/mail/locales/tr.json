@@ -224,6 +224,7 @@
     "signIn": "Tekrar giriş yap",
     "signInAnyway": "Yine de oturum aç",
     "unsentNotKept": "Bu sekme, gönderilmemiş metninizi yeni bir oturum açma boyunca saklayamıyor. Önce metni kopyalayın.",
+    "unsentNotBack": "Gönderilmemiş metniniz yeni oturum açıldıktan sonra geri getirilemedi.",
     "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",

@@ -224,6 +224,7 @@
     "signIn": "Sign in again",
     "signInAnyway": "Sign in anyway",
     "unsentNotKept": "This browser tab cannot keep what you have not sent over a new sign-in. Copy it first.",
+    "unsentNotBack": "What you had not sent could not be brought back after the new sign-in.",
     "notRefreshed": "This may be out of date: the last update failed.",
     "sessionEnded": {
       "title": "Your session has ended",

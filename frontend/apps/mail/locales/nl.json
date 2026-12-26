@@ -224,6 +224,7 @@
     "signIn": "Opnieuw inloggen",
     "signInAnyway": "Toch aanmelden",
     "unsentNotKept": "Dit tabblad kan wat je nog niet hebt verzonden niet bewaren tijdens een nieuwe aanmelding. Kopieer het eerst.",
+    "unsentNotBack": "Wat je nog niet had verzonden, kon na de nieuwe aanmelding niet worden teruggezet.",
     "notRefreshed": "Dit is misschien niet actueel: het bijwerken is niet gelukt.",
     "sessionEnded": {
       "title": "Je sessie is verlopen",

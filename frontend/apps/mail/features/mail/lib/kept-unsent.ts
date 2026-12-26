@@ -41,24 +41,21 @@ export function keepUnsent(userId: string, texts: Record<string, object>): void 
     if (isEmpty || (isSigningOut() && !comesBack)) sessionStorage.removeItem(KEY);
     else sessionStorage.setItem(KEY, JSON.stringify({ userId, texts }));
   } catch (error) {
+    // rule-10-no-op -- reason: the page is leaving, so nobody can be told any more; the user was
+    // warned before a sign-in when this tab cannot keep text (canKeepUnsent).
     console.error("[mail] unsent text could not be kept in this tab:", error);
   }
 }
 
 /**
  * Takes the kept text out, whoever it is from, and gives it to nobody but the
- * user who wrote it. Text that cannot be read is logged and left out, so that
- * Mail still opens.
+ * user who wrote it. Null means that nothing was kept for this user. Text that
+ * cannot be read throws, so the caller can tell the user that it is lost.
  */
 export function takeUnsent<T>(userId: string): T | null {
-  try {
-    const kept = sessionStorage.getItem(KEY);
-    sessionStorage.removeItem(KEY);
-    if (!kept) return null;
-    const { userId: writer, texts } = JSON.parse(kept) as { userId: string; texts: T };
-    return writer === userId ? texts : null;
-  } catch (error) {
-    console.error("[mail] kept unsent text could not be read:", error);
-    return null;
-  }
+  const kept = sessionStorage.getItem(KEY);
+  sessionStorage.removeItem(KEY);
+  if (!kept) return null;
+  const { userId: writer, texts } = JSON.parse(kept) as { userId: string; texts: T };
+  return writer === userId ? texts : null;
 }

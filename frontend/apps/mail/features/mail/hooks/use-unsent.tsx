@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { isSendUnclear, MailNotSentError } from "../lib/change-error";
 import { keepUnsent, takeUnsent } from "../lib/kept-unsent";
@@ -196,7 +198,19 @@ type KeptTexts = {
  * page is gone as soon as the user looks something up in another one. Text
  * also survives a new load of the page, such as a sign-in brings.
  */
+/** The text kept over a new sign-in; Mail opens without it when it cannot be read. */
+function takeKept(userId: string, onLost: () => void): KeptTexts | null {
+  try {
+    return takeUnsent<KeptTexts>(userId);
+  } catch (error) {
+    console.error("[mail] kept unsent text could not be read:", error);
+    onLost();
+    return null;
+  }
+}
+
 export function UnsentProvider({ children }: { children: ReactNode }) {
+  const t = useTranslations("problems");
   const userId = usePageUser();
   const organizationId = useOrganizationId();
   const [lastOrganizationId, setLastOrganizationId] = useState(organizationId);
@@ -213,7 +227,7 @@ export function UnsentProvider({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     if (!userId) return;
-    const kept = takeUnsent<KeptTexts>(userId);
+    const kept = takeKept(userId, () => toast.error(t("unsentNotBack")));
     if (kept) {
       latest.current.replies.putAllBack(loseFiles(kept.replies));
       latest.current.mails.putAllBack(loseFiles(kept.mails));
@@ -230,7 +244,7 @@ export function UnsentProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("pagehide", keep);
     return () => window.removeEventListener("pagehide", keep);
-  }, [userId, sendIds]);
+  }, [userId, sendIds, t]);
 
   return (
     <LastOrganizationContext value={lastOrganizationId}>
