@@ -1,5 +1,8 @@
 package com.korur.oba.apps.mail.service;
 
+// 3. Java SDK
+import java.time.ZoneId;
+
 // 4. Internal
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
@@ -32,9 +35,10 @@ public interface MailboxQueryService {
      *
      * @param mailId           the mail
      * @param showRemoteImages whether to keep pictures on other servers, which tells those servers it was opened
+     * @param timeZone         the user's time zone, which says whether they are free on the day of an invitation
      * @return the mail, its HTML filtered
      */
-    MailboxMessageResponse getMail(String mailId, boolean showRemoteImages);
+    MailboxMessageResponse getMail(String mailId, boolean showRemoteImages, ZoneId timeZone);
 
     /**
      * Opens a file of a mail.

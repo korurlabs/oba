@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.util.UUID;
 
 // 4. Internal
@@ -107,6 +108,7 @@ public class MailboxController {
             + "Pictures on other servers are left out unless showRemoteImages is true. The mail stays unread")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "The time zone is none (GEN_API_001)"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
@@ -121,9 +123,12 @@ public class MailboxController {
             @PathVariable @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN,
                     message = MailboxConstant.MAIL_ID_REFUSED) String mailId,
             @Parameter(description = "Whether to show pictures from other servers, which tells the sender it was read")
-            @RequestParam(defaultValue = "false") boolean showRemoteImages) {
+            @RequestParam(defaultValue = "false") boolean showRemoteImages,
+            @Parameter(description = "The user's time zone, which says when their day begins",
+                    example = "Europe/Istanbul")
+            @RequestParam(defaultValue = "UTC") ZoneId timeZone) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.GET_REQUEST);
-        MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages);
+        MailboxMessageResponse response = mailboxQueryService.getMail(mailId, showRemoteImages, timeZone);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailboxControllerConstant.GET_COMPLETED);
         return ResponseUtil.ok(MailboxControllerConstant.MAIL_RETRIEVED, response);
     }

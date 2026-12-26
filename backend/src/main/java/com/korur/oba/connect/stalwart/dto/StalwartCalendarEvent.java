@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 
 /**
@@ -67,7 +68,7 @@ public record StalwartCalendarEvent(
         }
         // Another program can have written one that ends after all time, so it is refused here
         if (start != null) {
-            start.plus(duration.days());
+            start.plus(duration.days()).plusDays(1);
         }
     }
 
@@ -92,6 +93,44 @@ public record StalwartCalendarEvent(
         LocalDate lastDay = firstDay.plus(duration.days()).minusDays(1);
         // An event without a duration takes one day
         return selectLater(firstDay, lastDay);
+    }
+
+    /**
+     * Tells when the event starts for somebody. A whole day starts at their own midnight.
+     *
+     * @param zone their time zone
+     * @return the instant
+     */
+    public Instant startsAt(ZoneId zone) {
+        // Their midnight, or the instant it has for everybody
+        return selectStart(zone);
+    }
+
+    /**
+     * Tells when the event ends for somebody.
+     *
+     * @param zone their time zone
+     * @return the first instant after the event
+     */
+    public Instant endsAt(ZoneId zone) {
+        // Their midnight, or the instant it has for everybody
+        return selectEnd(zone);
+    }
+
+    private Instant selectStart(ZoneId zone) {
+        // Whole days have a date only
+        if (isAllDay()) {
+            return start.toLocalDate().atStartOfDay(zone).toInstant();
+        }
+        return utcStart;
+    }
+
+    private Instant selectEnd(ZoneId zone) {
+        // The last day belongs to the event until its midnight
+        if (isAllDay()) {
+            return lastDay().plusDays(1).atStartOfDay(zone).toInstant();
+        }
+        return utcEnd;
     }
 
     private LocalDate selectLater(LocalDate firstDay, LocalDate lastDay) {

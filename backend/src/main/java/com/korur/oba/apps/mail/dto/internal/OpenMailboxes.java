@@ -29,6 +29,15 @@ public record OpenMailboxes(String accessToken, Map<MailboxKey, StalwartAccount>
     }
 
     /**
+     * Returns the user's own address.
+     *
+     * @return the address
+     */
+    public String ownAddress() {
+        return accounts.get(MailboxKey.OWN).name();
+    }
+
+    /**
      * Names the mailboxes without the token, so it cannot reach a log.
      */
     @Override
