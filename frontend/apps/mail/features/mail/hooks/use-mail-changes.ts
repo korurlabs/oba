@@ -395,7 +395,7 @@ const DRIVE_REFUSAL_OF_CODE: Partial<Record<string, "noDrive" | "driveBusy" | "d
   // The API refuses a user without the app; here that app is Drive, since the mail itself is open.
   APP_SEC_001: "noDrive",
   // Too many files are on their way; nothing was kept, so the same save may be tried again soon.
-  MAIL_API_001: "driveBusy",
+  [NOT_PASSED_ON]: "driveBusy",
   // The API could not keep the file for Drive to read.
   MAIL_INT_002: "driveNotKept",
 };
