@@ -13,11 +13,14 @@ import com.korur.oba.connect.stalwart.constant.StalwartConstant;
  * @author Merthan Tukus
  * @since 2026-12-26
  * @updated 2026-12-26
- * @param address the address
- * @param reply   what the server says, which starts with its number for the reason; empty when it says nothing
  */
 @Builder
-public record StalwartRefusedRecipient(String address, String reply) {
+public record StalwartRefusedRecipient(
+
+        String address,
+
+        // What the server says, which starts with its number for the reason; empty when it says nothing
+        String reply) {
 
     /**
      * Tells whether the address itself is wrong. Any other refusal can be gone at the next try.
