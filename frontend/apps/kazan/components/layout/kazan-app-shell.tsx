@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type ReactNode } from "react";
-import { Settings } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -13,6 +13,7 @@ import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import { InboxRealtimeSync } from "@/features/inbox/components/inbox-realtime-sync";
 import { IncidentAlertWatcher } from "@/features/incidents/components/incident-alert-watcher";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
@@ -51,13 +52,19 @@ function isSettingsPath(pathname: string): boolean {
  * and the account menu (with the organizations that grant Kazan) in the top bar.
  *
  * The viewer resizes the menu by dragging its right edge, so nested board
- * names fit, and the width is remembered in this browser. On a wide window the
- * menu is always shown; the top bar's toggle opens it as a sheet only on a
- * narrow one, as in the other apps. Boards lay out and scroll their own
- * panes, so the page fills the space beside the menu and scrolls in its own
- * area here.
+ * names fit, or collapses it to icons at its foot; both are remembered in this
+ * browser, and `menuState` is what the server read of them. The top bar's
+ * toggle opens the menu as a sheet on a narrow window, as in the other apps.
+ * Boards lay out and scroll their own panes, so the page fills the space beside
+ * the menu and scrolls in its own area here.
  */
-export function KazanAppShell({ children }: { children: ReactNode }) {
+export function KazanAppShell({
+  menuState,
+  children,
+}: {
+  menuState?: SkyMenuState;
+  children: ReactNode;
+}) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
   // The i18n pathname has the locale stripped, so it compares with the hrefs.
@@ -68,7 +75,7 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
   // origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
   const footerItems: SkyNavItem[] = [
-    { label: t("settings"), href: SETTINGS_HREF, icon: Settings, isActive: isSettingsPath },
+    { label: t("settings"), href: SETTINGS_HREF, icon: Settings2, isActive: isSettingsPath },
   ];
 
   return (
@@ -81,6 +88,7 @@ export function KazanAppShell({ children }: { children: ReactNode }) {
       fill
       // The key predates the shared shell; keeping it keeps every viewer's stored width.
       menuWidthKey="kazan-sidebar-width"
+      menuState={menuState}
       actions={
         <>
           <InboxBell organizationId={organizationId} />

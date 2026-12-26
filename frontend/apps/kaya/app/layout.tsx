@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Alexandria } from "next/font/google";
+import { Alexandria, JetBrains_Mono } from "next/font/google";
 import { connection } from "next/server";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
@@ -13,6 +13,14 @@ const alexandria = Alexandria({
   subsets: ["latin", "latin-ext"],
   weight: ["300", "400", "500", "600", "700", "800"],
   variable: "--font-alexandria",
+  display: "swap",
+});
+
+/** The section names of the menu. */
+const jetBrainsMono = JetBrains_Mono({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400"],
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -44,7 +52,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     // The theme provider sets the theme class on <html> before React hydrates.
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className={`${alexandria.variable} font-sans antialiased`}>
+      <body className={`${alexandria.variable} ${jetBrainsMono.variable} font-sans antialiased`}>
         <Providers runtimeConfig={runtimeConfig}>{children}</Providers>
       </body>
     </html>

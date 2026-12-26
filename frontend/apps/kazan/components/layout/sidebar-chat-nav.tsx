@@ -9,7 +9,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@oba/ui/sky/sidebar";
-import { cn } from "@oba/ui/lib/utils";
 import { Badge } from "@oba/ui/sky/badge";
 import { useChatChannels } from "@/features/chat/hooks/use-chat-channels";
 import { chatChannelPath } from "@/features/chat/lib/chat-route";
@@ -17,7 +16,7 @@ import type { ChatChannelPurpose } from "@/features/chat/schemas";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
 import { useChatUnreadCount } from "./sidebar-chat-unread";
-import { BADGE_MAX, SIDEBAR_ROW_CLASS, SIDEBAR_ROW_TRAILING_CLASS } from "./sidebar-item";
+import { BADGE_MAX } from "./sidebar-item";
 
 const NO_CHANNEL_IDS: ReadonlySet<string> = new Set<string>();
 
@@ -45,14 +44,14 @@ function useChannelsUnreadBadge(channelIds: ReadonlySet<string>): UnreadBadge {
 function RowUnreadBadge({ shownCount }: { shownCount: string }) {
   return (
     <>
-      <SidebarMenuBadge aria-hidden className={SIDEBAR_ROW_TRAILING_CLASS}>
+      <SidebarMenuBadge aria-hidden>
         <Badge variant="destructive" className="h-5 min-w-5 justify-center px-1.5 py-0 font-mono text-[11px] tabular-nums">
           {shownCount}
         </Badge>
       </SidebarMenuBadge>
       <span
         aria-hidden
-        className="bg-destructive ring-sidebar pointer-events-none absolute top-1 left-5 hidden size-2 ring-2 group-data-[collapsible=icon]:block"
+        className="bg-destructive ring-sidebar pointer-events-none absolute top-1.5 left-6.5 hidden size-2 ring-2 group-data-[collapsible=icon]:block"
       />
     </>
   );
@@ -99,7 +98,6 @@ export function ChatChannelNavItem({ purpose, label, icon: Icon }: ChatChannelNa
         asChild
         isActive={isActive}
         tooltip={countLabel ? `${label} (${countLabel})` : label}
-        className={cn(SIDEBAR_ROW_CLASS, countLabel && "pr-9")}
       >
         <HoverPrefetchLink href={path} onClick={closeMobile}>
           <Icon />

@@ -13,6 +13,7 @@ import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavSection } from "@oba/ui/sky/app-shell";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import {
   OrganizationIdProvider,
   useOrganizationId,
@@ -45,19 +46,22 @@ function OrganizationInboxBell() {
 
 /**
  * Page frame of every signed-in Otak page: the shared sky shell with Otak's
- * sections in the floating menu, and the notification bell of the organization
+ * sections in the menu, and the notification bell of the organization
  * in use, the app switcher and the account menu (with the organizations that
  * grant Otak) in the top bar.
  * The account session side effects run on every page, and a user without an
  * organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server
- * rendered with; see `useOrganizationId`.
+ * rendered with; see `useOrganizationId`. `menuState` is the menu as the
+ * viewer left it, read from the request on the server.
  */
 export function OtakAppShell({
   organizationId,
+  menuState,
   children,
 }: {
   organizationId: string | null;
+  menuState?: SkyMenuState;
   children: ReactNode;
 }) {
   const t = useTranslations("sidebar");
@@ -93,6 +97,7 @@ export function OtakAppShell({
         logo={<AppLogo appId="otak" />}
         homeLabel={tApps("otak.name")}
         menuWidthKey="otak-sidebar-width"
+        menuState={menuState}
         actions={
           <>
             <OrganizationInboxBell />

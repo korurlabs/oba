@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readRuntimeConfig } from "@oba/shared/lib/runtime-config";
 import { RuntimeConfigProvider } from "@oba/shared/providers/RuntimeConfigProvider";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import type { SessionOrganizationState } from "@/lib/organization-id";
 import en from "@/locales/en.json";
 
@@ -18,6 +19,8 @@ let session: {
 };
 // Which organizations the profile menu is told to offer.
 let offeredOrganizations: unknown;
+// The menu state the shell hands the shared frame.
+let frameMenuState: unknown;
 
 const actualAuth = { ...(await import("next-auth/react")) };
 const actualShell = { ...(await import("@oba/ui/sky/app-shell")) };
@@ -33,7 +36,10 @@ const actualGate = { ...(await import("./organization-gate")) };
 mock.module("next-auth/react", () => ({ ...actualAuth, useSession: () => session }));
 mock.module("@oba/ui/sky/app-shell", () => ({
   ...actualShell,
-  SkyAppShell: ({ actions }: { actions?: ReactNode }) => <header>{actions}</header>,
+  SkyAppShell: ({ actions, menuState }: { actions?: ReactNode; menuState?: unknown }) => {
+    frameMenuState = menuState;
+    return <header>{actions}</header>;
+  },
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
@@ -85,11 +91,11 @@ const MESSAGES = { ...en, apps: { kalkan: { name: "Kalkan" } } };
 
 const { KalkanAppShell } = await import("./kalkan-app-shell");
 
-function shell(organizationId: string | null) {
+function shell(organizationId: string | null, menuState?: SkyMenuState) {
   return (
     <RuntimeConfigProvider config={readRuntimeConfig()}>
       <NextIntlClientProvider locale="en" messages={MESSAGES} timeZone="UTC">
-        <KalkanAppShell organizationId={organizationId}>
+        <KalkanAppShell organizationId={organizationId} menuState={menuState}>
           <p>the page</p>
         </KalkanAppShell>
       </NextIntlClientProvider>
@@ -105,6 +111,13 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+describe("KalkanAppShell menu", () => {
+  test("starts as the server read it", () => {
+    renderToStaticMarkup(shell("org-server", { open: true, width: 320 }));
+    expect(frameMenuState).toEqual({ open: true, width: 320 });
+  });
+});
 
 describe("KalkanAppShell profile menu", () => {
   test("offers the organizations that grant the app", () => {

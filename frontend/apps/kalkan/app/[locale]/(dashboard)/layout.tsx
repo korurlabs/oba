@@ -25,6 +25,7 @@
  */
 
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { cookies } from "next/headers";
 import { redirect as nextRedirect } from "next/navigation";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
@@ -33,6 +34,7 @@ import { AuthError } from "@oba/shared/libs/auth/types";
 import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
+import { readSkyMenuState } from "@oba/ui/sky/menu-state";
 import { KalkanAppShell } from "@/components/layout/kalkan-app-shell";
 import { prefetchPageTree } from "@/features/pages/lib/prefetch";
 
@@ -67,7 +69,12 @@ export default async function DashboardLayout({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <KalkanAppShell organizationId={organizationId}>{children}</KalkanAppShell>
+      <KalkanAppShell
+        organizationId={organizationId}
+        menuState={readSkyMenuState(await cookies())}
+      >
+        {children}
+      </KalkanAppShell>
     </HydrationBoundary>
   );
 }
