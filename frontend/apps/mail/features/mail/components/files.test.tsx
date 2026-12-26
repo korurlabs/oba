@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
-import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
+import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
 import {
   leavePage,
   press,
@@ -122,6 +122,23 @@ describe("files of a new mail", () => {
     await attach(screen, ...Array.from({ length: 22 }, (_, index) => file(`${index}.txt`)));
     expect(texts()).toEqual(["A mail can have at most 20 files."]);
     expect(uploads()).toBe(20);
+  });
+
+  test("go up one after the other, because the server takes one at a time", async () => {
+    const screen = await compose();
+    const letGo = holdAnswers(UPLOAD);
+    await attach(screen, file("a.txt"), file("b.txt"), file("c.txt"));
+    expect(uploads()).toBe(1);
+    expect(screen.text()).toContain("Uploading c.txt");
+    letGo();
+    await screen.settle();
+    expect(uploads()).toBe(3);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual([
+      "upload-a.txt",
+      "upload-b.txt",
+      "upload-c.txt",
+    ]);
   });
 
   test.each([

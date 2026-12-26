@@ -12,6 +12,7 @@ import { MAX_FILES, MAX_MAIL_BYTES, type MailFile } from "../schemas";
 const QUOTA_USED = "STW_API_001";
 
 type Upload = { id: string; name: string };
+type Job = Upload & { file: File; controller: AbortController; isRunning: boolean };
 
 /** At the top, because at the bottom the message would lie over the Send button. */
 const showError = (text: string) => toast.error(text, { position: "top-center" });
@@ -24,33 +25,34 @@ function refusalOf(error: unknown): "tooLarge" | "quotaUsed" | null {
 }
 
 /**
- * Uploads the files the user picks and hands each on when it is stored. A file
- * the server would refuse is refused here before anything is sent. Leaving the
- * page stops what is still on its way and says so.
+ * Uploads the files the user picks, one after the other, and hands each on when
+ * it is stored: the API takes one file at a time from a person and refuses more.
+ * A file the server would refuse is refused here before anything is sent.
+ * Leaving the page stops what is not stored yet and says so.
  */
 export function useUploads(attached: readonly MailFile[], onUploaded: (file: MailFile) => void) {
   const t = useTranslations("mail.files");
   const tProblem = useTranslations("problems");
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const running = useRef(new Map<string, AbortController>());
+  // The files that are not stored yet, in the order they were picked; the first is on its way.
+  const jobs = useRef<Job[]>([]);
   // Sizes of the files this form uploads, by id; the API counts what a forward or draft brings.
   const sizes = useRef(new Map<string, number>());
 
   useEffect(() => {
-    const all = running.current;
+    const all = jobs.current;
     return () => {
-      if (all.size > 0) showError(t("stopped"));
-      for (const upload of all.values()) upload.abort();
-      all.clear();
+      if (all.length > 0) showError(t("stopped"));
+      for (const { controller } of all) controller.abort();
+      all.length = 0;
     };
   }, [t]);
 
-  const upload = async (file: File) => {
-    const id = crypto.randomUUID();
-    const controller = new AbortController();
-    running.current.set(id, controller);
-    sizes.current.set(id, file.size);
-    setUploads((before) => [...before, { id, name: file.name }]);
+  const uploadNext = async () => {
+    const job = jobs.current[0];
+    if (!job || job.isRunning) return;
+    job.isRunning = true;
+    const { id, file, controller } = job;
     try {
       const { data } = await uploadFile(file, controller.signal);
       if (data) sizes.current.set(data.id, file.size);
@@ -64,18 +66,19 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
       const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
       showError(t(refusal ?? "failed", { name: file.name, reason }));
     } finally {
-      running.current.delete(id);
       sizes.current.delete(id);
       if (!controller.signal.aborted) {
+        jobs.current.shift();
         setUploads((before) => before.filter((it) => it.id !== id));
+        void uploadNext();
       }
     }
   };
 
   const pick = (files: readonly File[]) => {
-    const room = MAX_FILES - attached.length - running.current.size;
+    const room = MAX_FILES - attached.length - jobs.current.length;
     if (files.length > room) showError(t("tooMany", { count: MAX_FILES }));
-    const ids = [...attached.map((file) => file.id), ...running.current.keys()];
+    const ids = [...attached, ...jobs.current].map((file) => file.id);
     let total = ids.reduce((sum, id) => sum + (sizes.current.get(id) ?? 0), 0);
     for (const file of files.slice(0, Math.max(room, 0))) {
       if (file.size > MAX_MAIL_BYTES) showError(t("tooLarge", { name: file.name }));
@@ -83,9 +86,13 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
         showError(t("tooLargeTogether", { name: file.name }));
       } else {
         total += file.size;
-        void upload(file);
+        const job = { id: crypto.randomUUID(), name: file.name, file, isRunning: false };
+        jobs.current.push({ ...job, controller: new AbortController() });
+        sizes.current.set(job.id, file.size);
       }
     }
+    setUploads(jobs.current.map(({ id, name }) => ({ id, name })));
+    void uploadNext();
   };
 
   return { uploads, isUploading: uploads.length > 0, pick };
