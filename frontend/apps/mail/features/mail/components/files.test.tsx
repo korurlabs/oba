@@ -249,6 +249,17 @@ describe("files of a new mail", () => {
     expect(sentFiles("post /mail/messages")).toEqual(["upload-a.txt"]);
   });
 
+  test("left on their way are named when the user comes back, with no word of a new load", async () => {
+    const screen = await renderMail(<TwoPages views={["sent", "inbox"]} />, "?compose=new");
+    await screen.byAttribute("name", "to")[0]?.change("mert@korur.example");
+    failRequests(UPLOAD, "pending");
+    await attach(screen, file("a.txt"));
+    await press(screen, "Go to inbox");
+    await press(screen, "Go to sent");
+    expect(screen.text()).toContain("Attach these files once more: a.txt");
+    expect(screen.text()).not.toContain("The page was loaded again");
+  });
+
   test("a try with a file replaced by another of the same name is another mail", async () => {
     const screen = await compose();
     await attach(screen, file("offer.pdf"));
@@ -368,6 +379,19 @@ describe("a received file", () => {
     await press(screen, NAME);
     expect(texts()).toEqual([text]);
     expect(saved).toEqual([]);
+  });
+});
+
+describe("files of a reply left on their way", () => {
+  test("are named when the user comes back, with no word of a new load", async () => {
+    const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />, "?mail=atlas-network");
+    failRequests(UPLOAD, "pending");
+    await attach(screen, file("a.txt"));
+    await press(screen, "Go to sent");
+    await press(screen, "Go to inbox");
+    await press(screen, "Atlas network check");
+    expect(screen.text()).toContain("Attach these files once more: a.txt");
+    expect(screen.text()).not.toContain("The page was loaded again");
   });
 });
 
