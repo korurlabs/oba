@@ -89,7 +89,6 @@ const adapter: AxiosAdapter = async (config) => {
     });
   }
   const data = failure ?? answerTo(line, config);
-  if (data instanceof Blob) return { status: 200, statusText: "", headers: {}, config, data };
   if (!(data instanceof Refusal)) {
     return {
       status: 200,

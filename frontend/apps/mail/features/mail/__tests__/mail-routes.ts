@@ -211,20 +211,10 @@ export const MAIL_ROUTES: Route[] = [
   ],
   [
     "post",
-    /^\/mail\/messages\/([^/]+)\/attachments\/([^/]+)\/drive$/,
-    ({ ids }) => withMail(ids[0], () => ({ documentId: "document-1" })),
-  ],
-  [
-    "post",
     /^\/mail\/messages$/,
     ({ body }) => answerSend(body as WrittenMail & { sendId: string }),
   ],
   ["post", /^\/mail\/attachments$/, ({ body }) => answerUpload(body as FormData)],
-  [
-    "get",
-    /^\/mail\/messages\/([^/]+)\/attachments\/([^/]+)$/,
-    ({ ids }) => withMail(ids[0], () => new Blob([`content of ${ids[1]}`])),
-  ],
   ["post", /^\/mail\/drafts$/, ({ body }) => answerDraft(body as WrittenMail)],
   [
     "post",

@@ -73,8 +73,6 @@
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
-    "saveToDrive": "Drive'a kaydet",
-    "savedToDrive": "Drive'a kaydedildi",
     "actions": {
       "label": "Bu postanın işlemleri",
       "back": "Listeye dön",
@@ -91,7 +89,6 @@
         "later": "Sonra klasörüne taşındı",
         "archive": "Posta arşivlendi"
       },
-      "attachmentSaved": "Drive'a kaydedildi",
       "replySent": "Yanıt gönderildi",
       "invitation": {
         "accepted": "Davet kabul edildi",

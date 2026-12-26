@@ -73,8 +73,6 @@
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
-    "saveToDrive": "Save to Drive",
-    "savedToDrive": "Saved in Drive",
     "actions": {
       "label": "Actions for this mail",
       "back": "Back to the list",
@@ -91,7 +89,6 @@
         "later": "Moved to Later",
         "archive": "Mail archived"
       },
-      "attachmentSaved": "Saved in Drive",
       "replySent": "Reply sent",
       "invitation": {
         "accepted": "Invitation accepted",

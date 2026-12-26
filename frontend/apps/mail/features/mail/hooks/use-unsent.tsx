@@ -5,7 +5,7 @@ import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-
 import { isSendUnclear, MailNotSentError } from "../lib/change-error";
 import { keepUnsent, takeUnsent } from "../lib/kept-unsent";
 import { mailOwner } from "../lib/mail-owner";
-import { ReplyVersion, type ComposeValues, type MailFile } from "../schemas";
+import { ReplyVersion, type ComposeValues, type Attachment } from "../schemas";
 import { useMailOwner, usePageUser } from "./use-mail-owner";
 
 /** The reply to one mail as the user left it. */
@@ -15,17 +15,17 @@ export type UnsentReply = {
   /** What the user typed; undefined while the prepared reply stands. */
   text: string | undefined;
   /** The files that go with it. */
-  attachments: MailFile[];
-  lostFiles: MailFile[];
+  attachments: Attachment[];
+  lostFiles: Attachment[];
 };
 
 /** A mail as the user left it. */
 export type UnsentMail = ComposeValues & {
   /** Files that went with it before the page was loaded again, which keeps text only. */
-  lostFiles: MailFile[];
+  lostFiles: Attachment[];
 };
 
-function loseFiles<T extends { attachments: MailFile[]; lostFiles: MailFile[] }>(
+function loseFiles<T extends { attachments: Attachment[]; lostFiles: Attachment[] }>(
   texts: Texts<T>["all"]
 ): Texts<T>["all"] {
   const lose = (text: T) => ({
@@ -94,7 +94,7 @@ type SentId = {
   openTries: number;
 };
 
-type SentContent = { attachments: MailFile[]; text?: string; to?: string };
+type SentContent = { attachments: Attachment[]; text?: string; to?: string };
 
 type SendIds = {
   known: Map<string, SentId>;

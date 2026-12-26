@@ -73,8 +73,6 @@
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
-    "saveToDrive": "Bewaren in Drive",
-    "savedToDrive": "Bewaard in Drive",
     "actions": {
       "label": "Acties voor deze mail",
       "back": "Terug naar de lijst",
@@ -91,7 +89,6 @@
         "later": "Verplaatst naar Later",
         "archive": "Mail gearchiveerd"
       },
-      "attachmentSaved": "Bewaard in Drive",
       "replySent": "Antwoord verzonden",
       "invitation": {
         "accepted": "Uitnodiging geaccepteerd",

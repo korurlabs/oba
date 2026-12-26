@@ -6,13 +6,14 @@ import { ensureSent } from "../lib/change-error";
 import {
   mailChangeSchema,
   mailCountsSchema,
-  mailFileSchema,
+  attachmentSchema,
   mailPageSchema,
   mailSchema,
   savedDraftSchema,
   type Mail,
   type MailAnswer,
   type MailCounts,
+  type Attachment,
   type MailFile,
   type MailFolder,
   type MailListRequest,
@@ -74,8 +75,15 @@ export async function undoMailChange(undoToken: string): Promise<void> {
 }
 
 /** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
+/** The API takes a file by its id and name; the size is only the page's own. */
+const toFiles = (files: readonly Attachment[]): MailFile[] =>
+  files.map(({ id, name, contentType }) => ({ id, name, contentType }));
+
 export async function replyToMail({ mailId, ...reply }: SentReply) {
-  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.reply(mailId), reply);
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.reply(mailId), {
+    ...reply,
+    attachments: toFiles(reply.attachments),
+  });
   return ensureSent(res.data);
 }
 
@@ -96,6 +104,7 @@ export async function answerInvitation({
 export async function saveDraft(written: WrittenMail) {
   const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.drafts, {
     ...written,
+    attachments: toFiles(written.attachments),
     sendId: null,
   });
   return withData(savedDraftSchema, res.data);
@@ -103,7 +112,10 @@ export async function saveDraft(written: WrittenMail) {
 
 /** Sends a written mail. The undo stops it and gives the text back as a draft. */
 export async function sendMail(mail: SentMail) {
-  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.send, mail);
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.send, {
+    ...mail,
+    attachments: toFiles(mail.attachments),
+  });
   return ensureSent(res.data);
 }
 
@@ -111,7 +123,10 @@ export async function sendMail(mail: SentMail) {
 const FILE_TIMEOUT_MS = 5 * 60_000;
 
 /** Stores a file for a mail that is being written; `signal` stops it. */
-export async function uploadFile(file: File, signal: AbortSignal): Promise<ApiResponse<MailFile>> {
+export async function uploadFile(
+  file: File,
+  signal: AbortSignal
+): Promise<ApiResponse<Attachment>> {
   const form = new FormData();
   form.append("file", file);
   const res = await api.post<ApiResponse<unknown>>(API_ROUTES.attachments.upload, form, {
@@ -119,5 +134,5 @@ export async function uploadFile(file: File, signal: AbortSignal): Promise<ApiRe
     timeout: FILE_TIMEOUT_MS,
     signal,
   });
-  return withData(mailFileSchema, res.data);
+  return withData(attachmentSchema, res.data);
 }
