@@ -14,6 +14,7 @@ import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
 import { OrganizationIdProvider, useOrganizationId } from "@/hooks/use-organization-id";
 import { OrganizationIdProvider as SharedOrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
@@ -46,13 +47,16 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
  * member or above. The account session side effects run on every page, and a
  * user without an organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server
- * rendered with; see `useOrganizationId`.
+ * rendered with; see `useOrganizationId`. `menuState` is the menu as the
+ * viewer left it, read from the same request.
  */
 export function KalkanAppShell({
   organizationId,
+  menuState,
   children,
 }: {
   organizationId: string | null;
+  menuState?: SkyMenuState;
   children: ReactNode;
 }) {
   return (
@@ -60,7 +64,7 @@ export function KalkanAppShell({
       {/* The shared components (the "Mentioned in" panel) read the shared
           context, so their first render keys on the same organization. */}
       <SharedOrganizationIdProvider organizationId={organizationId}>
-        <KalkanFrame>{children}</KalkanFrame>
+        <KalkanFrame menuState={menuState}>{children}</KalkanFrame>
       </SharedOrganizationIdProvider>
     </OrganizationIdProvider>
   );
@@ -70,7 +74,13 @@ export function KalkanAppShell({
  * The frame inside the organization's provider, since the menu, the member
  * check and the notification bell read the organization.
  */
-function KalkanFrame({ children }: { children: ReactNode }) {
+function KalkanFrame({
+  menuState,
+  children,
+}: {
+  menuState?: SkyMenuState;
+  children: ReactNode;
+}) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
   const isMember = useIsOrganizationMember();
@@ -93,6 +103,7 @@ function KalkanFrame({ children }: { children: ReactNode }) {
       homeLabel={tApps("kalkan.name")}
       menuWidthKey="kalkan-sidebar-width"
       menuDefaultWidth={MENU_DEFAULT_WIDTH_PX}
+      menuState={menuState}
       linkComponent={LocaleLink}
       pathname={pathname}
       actions={

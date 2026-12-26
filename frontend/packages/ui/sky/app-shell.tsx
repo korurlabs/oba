@@ -4,6 +4,7 @@ import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentPropsWithRef, ComponentType, MouseEvent, ReactNode } from "react";
 
+import type { SkyMenuState } from "./menu-state";
 import {
   Sidebar,
   SidebarContent,
@@ -152,8 +153,6 @@ export type SkySidebarProps = {
   children?: ReactNode;
   /** Links set apart below the menu, above a lattice divider, such as Settings. */
   footerItems?: readonly SkyNavItem[];
-  /** A faint mark at the foot of the panel, such as the Korur horse archer; shown with the footer links. */
-  footerMark?: ReactNode;
   /** The current path; defaults to the router's. */
   pathname?: string;
   linkComponent?: ComponentType<SkyLinkProps>;
@@ -177,7 +176,6 @@ export function SkySidebar({
   sections = [],
   children,
   footerItems = [],
-  footerMark,
   pathname,
   linkComponent = NextLink,
   onNavClick,
@@ -206,7 +204,6 @@ export function SkySidebar({
         <>
           <SidebarSeparator className="sky-lattice mx-3" />
           <SidebarFooter className="relative pt-2 pb-3">
-            {footerMark}
             <SidebarMenu className="gap-0.5">
               {footerItems.map((item: SkyNavItem) => (
                 <SkyNavEntry
@@ -292,6 +289,12 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
     menuWidthKey: string;
     /** Menu width in px until the viewer drags it; the shared default when left out. */
     menuDefaultWidth?: number;
+    /**
+     * The menu as the viewer left it, read on the server with `readSkyMenuState`,
+     * so the page does not jump when it loads. Without it the menu starts
+     * expanded at the default width.
+     */
+    menuState?: SkyMenuState;
   };
 
 /**
@@ -305,10 +308,19 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
  * takes the place of the rail unless the app passes its own `edge`), and the
  * width is remembered in this browser under `menuWidthKey`.
  */
-export function SkyAppShell({ menuWidthKey, menuDefaultWidth, ...props }: SkyAppShellProps) {
+export function SkyAppShell({
+  menuWidthKey,
+  menuDefaultWidth,
+  menuState,
+  ...props
+}: SkyAppShellProps) {
   return (
-    <SidebarWidthProvider storageKey={menuWidthKey} defaultWidth={menuDefaultWidth}>
-      <SkyFrame {...props} />
+    <SidebarWidthProvider
+      storageKey={menuWidthKey}
+      defaultWidth={menuDefaultWidth}
+      initialWidth={menuState?.width}
+    >
+      <SkyFrame {...props} defaultOpen={menuState?.open} />
     </SidebarWidthProvider>
   );
 }
@@ -324,16 +336,18 @@ function SkyFrame({
   sections,
   menu,
   footerItems,
-  footerMark,
   pathname,
   linkComponent,
   onNavClick,
   edge,
   fill = false,
-}: Omit<SkyAppShellProps, "menuWidthKey" | "menuDefaultWidth">) {
+  defaultOpen,
+}: Omit<SkyAppShellProps, "menuWidthKey" | "menuDefaultWidth" | "menuState"> & {
+  defaultOpen?: boolean;
+}) {
   const { providerStyle, providerClassName } = useSidebarWidthContext();
   return (
-    <SidebarProvider style={providerStyle} className={providerClassName}>
+    <SidebarProvider defaultOpen={defaultOpen} style={providerStyle} className={providerClassName}>
       <div className="flex h-svh w-full flex-col overflow-hidden">
         <SkyTopBar
           logo={logo}
@@ -346,7 +360,6 @@ function SkyFrame({
           <SkySidebar
             sections={sections}
             footerItems={footerItems}
-            footerMark={footerMark}
             pathname={pathname}
             linkComponent={linkComponent}
             onNavClick={onNavClick}

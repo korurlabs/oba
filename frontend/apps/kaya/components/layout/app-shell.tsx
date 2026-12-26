@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
@@ -12,6 +11,7 @@ import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { InboxBell } from "@oba/shared/features/inbox";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell } from "@oba/ui/sky/app-shell";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 
 import { ChangeControl } from "@/features/versions/components/change-control";
 import { ChangeModeFrame, OpenChangeProvider } from "@/features/versions/components/open-change";
@@ -22,6 +22,8 @@ import type { MembershipResponse } from "@/lib/identity/schemas";
 import { guardNavigation, kayaChangesItem, kayaNavSections } from "./kaya-sidebar";
 
 export type AppShellProps = {
+  /** The menu as the viewer left it, read from the request on the server. */
+  menuState?: SkyMenuState;
   children: ReactNode;
 };
 
@@ -58,7 +60,7 @@ function KayaOrganizationSelector() {
  * the whole window. A menu link asks first while a config edit is unsaved.
  * The page takes the user's stored theme.
  */
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ menuState, children }: AppShellProps) {
   const t = useTranslations("shell");
   const tApps = useTranslations("apps");
   const tVersions = useTranslations("versions");
@@ -75,6 +77,7 @@ export function AppShell({ children }: AppShellProps) {
         logo={<AppLogo appId="kaya" />}
         homeLabel={tApps("kaya.name")}
         menuWidthKey="kaya-sidebar-width"
+        menuState={menuState}
         actions={
           <>
             <ChangeControl />
@@ -86,16 +89,6 @@ export function AppShell({ children }: AppShellProps) {
         }
         sections={kayaNavSections(t)}
         footerItems={[kayaChangesItem(t)]}
-        footerMark={
-          <Image
-            src="/assets/korur-mark.png"
-            alt=""
-            aria-hidden="true"
-            width={192}
-            height={192}
-            className="sky-watermark pointer-events-none absolute top-1/2 right-4 size-9 -translate-y-1/2 object-contain group-data-[collapsible=icon]:hidden"
-          />
-        }
         onNavClick={(event) => guardNavigation(tVersions, event)}
         overlay={<ChangeModeFrame />}
       >

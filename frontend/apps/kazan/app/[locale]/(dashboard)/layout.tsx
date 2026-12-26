@@ -34,6 +34,8 @@ import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { AuthError } from "@oba/shared/libs/auth/types";
 import { Locale } from "@oba/shared/types";
+import { readSkyMenuState } from "@oba/ui/sky/menu-state";
+import { cookies } from "next/headers";
 import { redirect as nextRedirect } from "next/navigation";
 import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
 import { readRuntimeConfig } from "@oba/shared/lib/runtime-config";
@@ -83,7 +85,7 @@ export default async function DashboardLayout({
       <KazanAccessProvider serverAccess={kazanAccess}>
         <RealtimeProvider>
           <OrganizationIdProvider organizationId={session.user.defaultOrganizationId ?? null}>
-            <KazanAppShell>
+            <KazanAppShell menuState={readSkyMenuState(await cookies())}>
               {children}
               {modal}
             </KazanAppShell>

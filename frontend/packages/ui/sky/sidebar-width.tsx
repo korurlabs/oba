@@ -16,37 +16,25 @@ import {
 
 import { cn } from "../src/lib/utils";
 import { useSkyLabels } from "./labels";
-import { SIDEBAR_SCALE, SIDEBAR_WIDTH, useSidebar } from "./sidebar";
+import {
+  clampSidebarWidth,
+  MENU_WIDTH_COOKIE,
+  parseSidebarWidth,
+  SIDEBAR_WIDTH_DEFAULT_PX,
+  SIDEBAR_WIDTH_MAX_PX,
+  SIDEBAR_WIDTH_MIN_PX,
+} from "./menu-state";
+import { useSidebar } from "./sidebar";
 
-/**
- * Narrowest expanded sidebar (206px): 224px at the sky menu scale. Text and
- * padding shrink by the same share, so a menu entry still shows as many
- * characters as it did at 224px.
- */
-export const SIDEBAR_WIDTH_MIN_PX = Math.round(224 * SIDEBAR_SCALE);
-/** Widest sidebar a viewer can drag to. */
-export const SIDEBAR_WIDTH_MAX_PX = 480;
-/** Pixels in one rem: the sky theme keeps the browser's default root font size. */
-const PX_PER_REM = 16;
-/**
- * Width a viewer gets before choosing one: the shared sky sidebar width, which
- * is already at the menu scale (236px). A width the viewer dragged to is kept
- * as stored.
- */
-export const SIDEBAR_WIDTH_DEFAULT_PX = Math.round(Number.parseFloat(SIDEBAR_WIDTH) * PX_PER_REM);
 /** One arrow-key press on the resize handle changes the width by this much. */
 export const SIDEBAR_WIDTH_KEY_STEP_PX = 16;
 
-export function clampSidebarWidth(width: number): number {
-  return Math.min(SIDEBAR_WIDTH_MAX_PX, Math.max(SIDEBAR_WIDTH_MIN_PX, Math.round(width)));
-}
+/** A year, as long as the browser may keep the cookie; every visit renews it. */
+const WIDTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 function readStoredWidth(storageKey: string): number | null {
   try {
-    const stored = window.localStorage.getItem(storageKey);
-    if (stored === null || stored.trim() === "") return null;
-    const parsed = Number(stored);
-    return Number.isFinite(parsed) ? clampSidebarWidth(parsed) : null;
+    return parseSidebarWidth(window.localStorage.getItem(storageKey));
     // eslint-disable-next-line no-empty -- reason: the sidebar width is a per-viewer convenience; the sidebar keeps the default or current width and keeps working
   } catch {}
   return null;
@@ -59,13 +47,19 @@ function writeStoredWidth(storageKey: string, width: number): void {
   } catch {}
 }
 
+/** Tells the server the width, so the next page is drawn with it. */
+function writeWidthCookie(width: number): void {
+  document.cookie = `${MENU_WIDTH_COOKIE}=${width}; path=/; max-age=${WIDTH_COOKIE_MAX_AGE}; samesite=lax`;
+}
+
 /**
  * Width of the expanded desktop sidebar in px: the viewer's own choice,
  * remembered in this browser only under `storageKey`, or the shared default.
  * Each app keeps its own key, so a width chosen in one app does not move the
  * menu of another. Storage is read after mount, because the server render has
  * no access to it; `isRestored` turns true in the render that applies the
- * stored width. A stored value that is not a number falls back to the
+ * stored width. A cookie carries the same width to the server, which passes it
+ * back as `initialWidth`, so the first paint already has it. A stored value that is not a number falls back to the
  * default, one out of range is clamped. When storage is unavailable a chosen
  * width lasts until the page is left.
  *
@@ -77,14 +71,15 @@ function writeStoredWidth(storageKey: string, width: number): void {
  */
 export function useSidebarWidth(
   storageKey: string,
-  defaultWidth: number = SIDEBAR_WIDTH_DEFAULT_PX
+  defaultWidth: number = SIDEBAR_WIDTH_DEFAULT_PX,
+  initialWidth: number | null = null
 ): {
   width: number;
   isRestored: boolean;
   preview: (width: number) => void;
   commit: (width: number) => void;
 } {
-  const [width, setWidth] = useState(() => clampSidebarWidth(defaultWidth));
+  const [width, setWidth] = useState(() => clampSidebarWidth(initialWidth ?? defaultWidth));
   const [isRestored, setIsRestored] = useState(false);
 
   useEffect(() => {
@@ -92,9 +87,10 @@ export function useSidebarWidth(
     // The server render has no storage, so the stored width can only replace
     // the default after mount; reading it during render would not hydrate.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reason: one render after mount applies the stored width
-    if (storedWidth !== null) setWidth(storedWidth);
+    setWidth(storedWidth ?? clampSidebarWidth(defaultWidth));
+    if (storedWidth !== null) writeWidthCookie(storedWidth);
     setIsRestored(true);
-  }, [storageKey]);
+  }, [storageKey, defaultWidth]);
 
   const preview = useCallback((next: number) => setWidth(clampSidebarWidth(next)), []);
 
@@ -103,6 +99,7 @@ export function useSidebarWidth(
       const clamped = clampSidebarWidth(next);
       setWidth(clamped);
       writeStoredWidth(storageKey, clamped);
+      writeWidthCookie(clamped);
     },
     [storageKey]
   );
@@ -142,15 +139,22 @@ const SidebarWidthContext = createContext<SidebarWidthContextValue | null>(null)
 export function SidebarWidthProvider({
   storageKey,
   defaultWidth,
+  initialWidth,
   children,
 }: {
   /** Where this browser remembers the width; one key per app. */
   storageKey: string;
   /** Width in px before the viewer chooses one; the shared default when left out. */
   defaultWidth?: number;
+  /** The remembered width the server read from the request, so the first paint has it. */
+  initialWidth?: number | null;
   children: ReactNode;
 }) {
-  const { width, isRestored, preview, commit } = useSidebarWidth(storageKey, defaultWidth);
+  const { width, isRestored, preview, commit } = useSidebarWidth(
+    storageKey,
+    defaultWidth,
+    initialWidth
+  );
   const [isResizing, setResizing] = useState(false);
   const [isSettled, setIsSettled] = useState(false);
 
@@ -296,7 +300,7 @@ export function SidebarResizeHandle() {
       onKeyDown={onKeyDown}
       className={cn(
         "absolute inset-y-0 z-20 flex w-4 -translate-x-1/2 cursor-col-resize touch-none group-data-[side=left]:-right-4",
-        "hover:after:bg-sidebar-border data-[resizing=true]:after:bg-sidebar-border after:absolute after:inset-y-0 after:left-1/2 after:w-[2px]",
+        "hover:after:bg-ring/40 data-[resizing=true]:after:bg-ring/40 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px]",
         "focus-visible:after:bg-primary focus-visible:outline-none"
       )}
     />

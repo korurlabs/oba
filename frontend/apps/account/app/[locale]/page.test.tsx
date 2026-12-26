@@ -30,6 +30,7 @@ let prefetched: number;
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
+const actualHeaders = { ...(await import("next/headers")) };
 const actualNavigation = { ...(await import("next/navigation")) };
 const actualI18nNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualPrefetch = { ...(await import("@oba/shared/features/users/api/prefetch-me")) };
@@ -44,6 +45,7 @@ mock.module("@oba/shared/libs/auth", () => ({
     signOutCalls.push(options);
   },
 }));
+mock.module("next/headers", () => ({ ...actualHeaders, cookies: async () => new Map() }));
 mock.module("next/navigation", () => ({
   ...actualNavigation,
   redirect: (target: string) => {
@@ -77,6 +79,7 @@ mock.module("@/features/profile/components/profile-view", () => ({
 
 afterAll(() => {
   mock.module("@oba/shared/libs/auth", () => actualAuth);
+  mock.module("next/headers", () => actualHeaders);
   mock.module("next/navigation", () => actualNavigation);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualI18nNavigation);
   mock.module("@oba/shared/features/users/api/prefetch-me", () => actualPrefetch);

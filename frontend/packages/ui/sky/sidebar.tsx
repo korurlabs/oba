@@ -9,21 +9,16 @@ import { useIsMobile } from "./use-mobile";
 import { cn } from "../src/lib/utils";
 import { Button } from "./button";
 import { useSkyLabels } from "./labels";
+import { MENU_STATE_COOKIE, SIDEBAR_WIDTH_DEFAULT_PX } from "./menu-state";
 import { Separator } from "./separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
-const SIDEBAR_COOKIE_NAME = "sidebar_state";
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-/**
- * The menu panel is drawn at this share of the base sky size on a desktop,
- * as `--sky-sidebar-scale` in styles.css scales its text, icons and spacing.
- */
-const SIDEBAR_SCALE = 0.92;
-/** The base 16rem panel at the menu scale (236px). */
-const SIDEBAR_WIDTH = `${16 * SIDEBAR_SCALE}rem`;
+const SIDEBAR_WIDTH = `${SIDEBAR_WIDTH_DEFAULT_PX}px`;
 const SIDEBAR_WIDTH_MOBILE = "18rem";
-const SIDEBAR_WIDTH_ICON = "3rem";
+/** The collapsed menu: a 17px icon with room on both sides, and the 1px line at the right. */
+const SIDEBAR_WIDTH_ICON = "68px";
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed";
@@ -76,7 +71,7 @@ function SidebarProvider({
       }
 
       // This sets the cookie to keep the sidebar state.
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
+      document.cookie = `${MENU_STATE_COOKIE}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
     },
     [setOpenProp, open]
   );
@@ -165,6 +160,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          data-variant={variant}
           className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
           style={
             {
@@ -611,8 +607,6 @@ function SidebarMenuSubButton({
 }
 
 export {
-  SIDEBAR_SCALE,
-  SIDEBAR_WIDTH,
   Sidebar,
   SidebarContent,
   SidebarFooter,
