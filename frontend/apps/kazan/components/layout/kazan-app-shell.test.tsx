@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
 
@@ -139,10 +140,10 @@ const { KazanAppShell } = await import("./kazan-app-shell");
 
 const messages = { ...shared, ...en };
 
-function markup(): string {
+function markup(menuState?: SkyMenuState): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <KazanAppShell>
+      <KazanAppShell menuState={menuState}>
         <p data-page="">the page</p>
       </KazanAppShell>
     </NextIntlClientProvider>
@@ -161,6 +162,12 @@ const footerOf = (html: string): string => html.slice(html.indexOf('data-sidebar
 beforeEach(() => {
   pathname = "/home";
   role = "MEMBER";
+});
+
+describe("KazanAppShell menu", () => {
+  test("starts at the width the server read", () => {
+    expect(markup({ width: 320 })).toContain("--sidebar-width:320px");
+  });
 });
 
 describe("KazanAppShell top bar", () => {

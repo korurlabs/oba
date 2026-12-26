@@ -1,9 +1,4 @@
 {
-  "appMenu": {
-    "collapse": "Daralt",
-    "collapseMenu": "Menüyü daralt",
-    "expandMenu": "Menüyü genişlet"
-  },
   "logout": "Çıkış Yap",
   "columns": "Sütunlar",
   "save": "Kaydet",

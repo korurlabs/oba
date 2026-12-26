@@ -24,6 +24,8 @@ let session: SessionState;
 let prefetched: number;
 // The organizationId the layout handed the shell on its last render.
 let shellOrganizationId: string | null | undefined;
+// The menu state the layout handed the shell on its last render.
+let shellMenuState: unknown;
 // The organizations the prefetched current user holds; undefined means the prefetch failed.
 let prefetchedMe: Membership[] | undefined;
 
@@ -40,7 +42,10 @@ mock.module("@oba/shared/libs/auth", () => ({
   ...actualAuth,
   auth: async () => session,
 }));
-mock.module("next/headers", () => ({ ...actualHeaders, cookies: async () => new Map() }));
+mock.module("next/headers", () => ({
+  ...actualHeaders,
+  cookies: async () => new Map([["sidebar_width", { value: "320" }]]),
+}));
 mock.module("next/navigation", () => ({
   ...actualNavigation,
   redirect: (target: string) => {
@@ -74,12 +79,15 @@ mock.module("@/components/layout/ulak-shell", () => ({
   ...actualShell,
   UlakShell: ({
     organizationId,
+    menuState,
     children,
   }: {
     organizationId: string | null;
+    menuState?: unknown;
     children: React.ReactNode;
   }) => {
     shellOrganizationId = organizationId;
+    shellMenuState = menuState;
     return <main>{children}</main>;
   },
 }));
@@ -118,6 +126,7 @@ beforeEach(() => {
   session = ACTIVE;
   prefetched = 0;
   shellOrganizationId = undefined;
+  shellMenuState = undefined;
   prefetchedMe = [{ id: "org-1", name: "Korur", role: "OWNER", organizationStatus: "ACTIVE" }];
 });
 
@@ -128,6 +137,7 @@ describe("dashboard layout", () => {
     );
 
     expect(html).toContain("the page");
+    expect(shellMenuState).toMatchObject({ width: 320 });
     expect(prefetched).toBe(1);
   });
 

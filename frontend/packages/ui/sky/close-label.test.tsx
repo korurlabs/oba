@@ -51,9 +51,6 @@ function inDutch(node: ReactNode): string {
         menu: "Menu",
         menuDescription: "De pagina's en onderdelen van de app",
         resizeMenu: "Zijbalk vergroten of verkleinen",
-        collapse: "Inklappen",
-        collapseMenu: "Menu inklappen",
-        expandMenu: "Menu uitklappen",
       }}
     >
       {node}

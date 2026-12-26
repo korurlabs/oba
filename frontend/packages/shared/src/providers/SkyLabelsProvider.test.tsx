@@ -19,9 +19,6 @@ function Labels() {
         labels.menu,
         labels.menuDescription,
         labels.resizeMenu,
-        labels.collapse,
-        labels.collapseMenu,
-        labels.expandMenu,
       ].join("|")}
     </>
   );
@@ -32,17 +29,17 @@ describe("SkyLabelsProvider", () => {
     [
       Locale.EN,
       en,
-      "Close|Show or hide the menu|Menu|The pages and sections of the app|Resize the menu|Collapse|Collapse menu|Expand menu",
+      "Close|Show or hide the menu|Menu|The pages and sections of the app|Resize the menu",
     ],
     [
       Locale.NL,
       nl,
-      "Sluiten|Menu tonen of verbergen|Menu|De pagina&#x27;s en onderdelen van de app|Zijbalk vergroten of verkleinen|Inklappen|Menu inklappen|Menu uitklappen",
+      "Sluiten|Menu tonen of verbergen|Menu|De pagina&#x27;s en onderdelen van de app|Zijbalk vergroten of verkleinen",
     ],
     [
       Locale.TR,
       tr,
-      "Kapat|Menüyü göster veya gizle|Menü|Uygulamanın sayfaları ve bölümleri|Kenar çubuğunu yeniden boyutlandır|Daralt|Menüyü daralt|Menüyü genişlet",
+      "Kapat|Menüyü göster veya gizle|Menü|Uygulamanın sayfaları ve bölümleri|Kenar çubuğunu yeniden boyutlandır",
     ],
   ];
 

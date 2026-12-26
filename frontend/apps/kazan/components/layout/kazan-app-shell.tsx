@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type ReactNode } from "react";
-import { Settings } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -75,7 +75,7 @@ export function KazanAppShell({
   // origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
   const footerItems: SkyNavItem[] = [
-    { label: t("settings"), href: SETTINGS_HREF, icon: Settings, isActive: isSettingsPath },
+    { label: t("settings"), href: SETTINGS_HREF, icon: Settings2, isActive: isSettingsPath },
   ];
 
   return (

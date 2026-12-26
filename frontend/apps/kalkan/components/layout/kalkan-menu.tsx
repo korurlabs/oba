@@ -49,13 +49,13 @@ export type KalkanMenuProps = {
 };
 
 /**
- * Kalkan's menu inside the sky shell's floating panel: every space the
+ * Kalkan's menu inside the sky shell: every space the
  * reader can see as a page tree. A space is a root page, so the list is exactly the roots the cached
  * page tree holds, in their root order, each named by its own title and
  * drawn with the same icon: no space is known to the code. The spaces are
  * the only way to a page, so while the tree loads the menu shows skeleton
  * rows, when it fails it says so with a retry, and without a visible space
- * it says that too, instead of leaving an empty panel. A tree already loaded
+ * it says that too, instead of leaving an empty menu. A tree already loaded
  * stays in view when a later refetch fails. The trees start folded: on each navigation only
  * the rows above the page in view open by themselves, and a row the user
  * opened stays open until closed. A page can be dragged before, after or into

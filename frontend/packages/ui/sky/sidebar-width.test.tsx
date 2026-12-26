@@ -74,6 +74,24 @@ describe("SidebarWidthProvider", () => {
     expect(probe(screen).attribute("data-width")).toBe("272");
   });
 
+  test("a width the server read gives way to the default when none is stored", async () => {
+    storage.store = new Map();
+    const screen = await renderLive(tree(<Probe />, undefined, 320));
+    await screen.settle();
+    expect(probe(screen).attribute("data-width")).toBe("236");
+  });
+
+  // The stand-in document keeps the last string written as its cookie.
+  test("a visit with a stored width tells the server that width for another year", async () => {
+    await widthAfterRestore("272");
+    expect(document.cookie).toBe("sidebar_width=272; path=/; max-age=31536000; samesite=lax");
+  });
+
+  test("a visit without a stored width writes no cookie", async () => {
+    await widthAfterRestore(null);
+    expect(document.cookie).toBeUndefined();
+  });
+
   test("keeps each app's width under its own key", async () => {
     storage.store = new Map([["other-app-sidebar-width", "300"]]);
     const screen = await renderLive(tree(<Probe />));

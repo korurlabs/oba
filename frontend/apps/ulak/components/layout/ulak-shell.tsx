@@ -7,7 +7,7 @@ import {
   Laptop,
   Mail,
   Plug,
-  Settings,
+  Settings2,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -92,7 +92,7 @@ export function UlakShell({
   // organization itself rather than one of its parts.
   const footerItems: readonly SkyNavItem[] = [
     { label: t("integrations"), href: "/integrations", icon: Plug },
-    { label: t("organizationSettings"), href: "/settings", icon: Settings },
+    { label: t("organizationSettings"), href: "/settings", icon: Settings2 },
   ];
 
   return (

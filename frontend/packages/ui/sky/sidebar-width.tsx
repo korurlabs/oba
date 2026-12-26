@@ -51,9 +51,9 @@ function writeStoredWidth(storageKey: string, width: number): void {
  * menu of another. Storage is read after mount, because the server render has
  * no access to it; `isRestored` turns true in the render that applies the
  * stored width. A cookie carries the same width to the server, which passes it
- * back as `initialWidth`, so the first paint already has it. A stored value that is not a number falls back to the
- * default, one out of range is clamped. When storage is unavailable a chosen
- * width lasts until the page is left.
+ * back as `initialWidth`, so the first paint already has it. A stored value
+ * that is not a number falls back to the default, one out of range is clamped.
+ * When storage is unavailable a chosen width lasts until the page is left.
  *
  * An app whose menu holds long names, such as page titles, passes a wider
  * `defaultWidth`; it applies until the viewer chooses a width.
