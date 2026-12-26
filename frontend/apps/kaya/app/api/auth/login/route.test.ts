@@ -178,4 +178,17 @@ describe("sign-in route", () => {
     expect(location(response).origin).toBe("http://localhost:3014");
     expect(location(response).pathname).toBe("/");
   });
+
+  test.each([
+    ["callbackUrl=%2Fusers%3Fpage%3D2", "https://kaya.korur.com/users?page=2"],
+    ["", "https://kaya.korur.com/"],
+    ["callbackUrl=https%3A%2F%2Fevil.example", "https://kaya.korur.com/"],
+    ["callbackUrl=%2F%2Fevil.example", "https://kaya.korur.com/"],
+    ["error=AccessDenied", "https://kaya.korur.com/?error=AccessDenied"],
+  ])("behind the ingress %p redirects to the public address", async (query, expected) => {
+    const request = new NextRequest(`https://0.0.0.0:8080/api/auth/login?${query}`);
+    const response = await withAuthUrl("https://kaya.korur.com", () => GET(request));
+    expect(response.headers.get("location")).toBe(expected);
+    expect(signIns).toEqual([]);
+  });
 });

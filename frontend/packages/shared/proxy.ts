@@ -1,6 +1,6 @@
 import type { NextAuthRequest, Session } from "next-auth";
 import createMiddleware from "next-intl/middleware";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, type NextFetchEvent } from "next/server";
 import { auth } from "./src/libs/auth";
 import { AuthError } from "./src/libs/auth/types";
 import { extractLocale, stripLocale } from "./src/libs/i18n/locale-prefix";
@@ -17,124 +17,130 @@ import { ProxyOptions } from "./src/types";
 // rotated refresh token never reaches the browser cookie, and the next refresh
 // attempt fails against Keycloak (token desync -> forced re-login).
 //
-// CAUTION — the `auth()` wrapper runs next-auth's `reqWithEnvURL`, which rewrites
-// the incoming request's ORIGIN to AUTH_URL before our handler sees it. In prod
-// AUTH_URL is the PUBLIC origin (https://kazan.korur.com), which is NOT the
-// internal origin Next's middleware adapter sees behind Traefik. next-intl
-// builds its `/` -> `/<locale>` rewrite as an ABSOLUTE url against the request
-// origin it is given; if that origin is the AUTH_URL (public) host, the adapter
-// finds `rewriteDestination.host !== request.nextUrl.host` (the internal host)
-// and treats the rewrite as EXTERNAL — which (with localePrefix "never") it
-// downgrades to a 307 whose Location normalizes back to `/`, i.e. an infinite
-// same-url self-redirect on every app, in prod only (in dev AUTH_URL == origin
-// so the hosts match). To avoid this we ALWAYS hand next-intl a request rebuilt
-// against the REAL incoming origin (Host header), never the AUTH_URL-rewritten
-// one. See runIntlMiddleware below.
+// CAUTION: the `auth()` wrapper replaces the request's origin with AUTH_URL, the
+// PUBLIC address, before our handler sees it. Redirects to sign-in need that
+// address. next-intl must not get it: it writes its `/` -> `/<locale>` rewrite as
+// an absolute URL on the origin of the request it is given, and Next.js keeps a
+// rewrite inside the process only when that origin equals the one Next.js gave the
+// request, which is built from the address the server listens on
+// (http(s)://HOSTNAME:PORT) and not from the Host header. Any other origin is a
+// foreign address to Next.js: it fetches the page over the network from itself
+// and adds the renewed session cookies to the ones the browser sent, so a user
+// with two sessions gets past Node's limit for headers and sees an empty 431.
+// So the origin is read here, before the wrapper runs. See runIntlMiddleware.
 export const proxy = (options?: ProxyOptions) => {
-  return auth(async (request: NextAuthRequest): Promise<NextResponse | null> => {
-    const { nextUrl } = request;
-    const { loginPath, publicRoutes, authErrorPath, externalLoginUrl } =
-      options || {};
-
-    if ((!loginPath && !externalLoginUrl) || !publicRoutes) {
-      return runIntlMiddleware(request);
-    }
-
-    // We NEVER emit locale-prefixed URLs (localePrefix: "never"). next-intl
-    // still rewrites `/` -> `/<locale>` INTERNALLY to reach the app/[locale]
-    // segment, and because the matcher also matches `/<locale>`, the middleware
-    // is re-invoked on that rewrite target. Strip the locale before every
-    // routing decision so a re-invoked `/en` is treated as the canonical `/`
-    // (its real public/private identity) instead of an unknown private route.
-    // Without this, an authenticated `/` loops forever: `/` -> rewrite `/en`
-    // -> proxy sees `/en` as private -> runIntlMiddleware -> next-intl 307s
-    // `/en` -> `/` -> rewrite `/en` -> ... (ERR_TOO_MANY_REDIRECTS).
-    const pathname = stripLocale(nextUrl.pathname);
-
-    const isPublic = isPublicPathname(pathname, publicRoutes);
-
-    // Session for both public and private routes, injected by the wrapper.
-    const session = request.auth;
-    const isAuthenticated = !!session?.user;
-
-    // If user is authenticated but has an error, redirect to error page
-    // But only if we're not already on the error page (to prevent redirect loops)
-    if (isAuthenticated && session?.error && authErrorPath) {
-      if (session.error === AuthError.UNEXPECTED_ERROR) {
-        return runIntlMiddleware(request);
-      }
-
-      // When authErrorPath is an absolute URL (e.g., external auth app),
-      // redirect to the external error handler with the error param.
-      // The external app (auth app) is responsible for handling the error.
-      if (authErrorPath.startsWith("http")) {
-        const url = new URL(authErrorPath);
-        url.searchParams.set("error", String(session.error));
-        url.searchParams.set("callbackUrl", request.nextUrl.href);
-        return NextResponse.redirect(url.toString());
-      }
-
-      // For local authErrorPath (same app handles the error):
-      // If we're on any public route, let the page component handle the error.
-      // This prevents redirect loops where the proxy keeps redirecting
-      // between error page and other public pages (e.g., /login <-> /).
-      if (isPublic) {
-        return runIntlMiddleware(request);
-      }
-
-      const isOnAuthErrorPath = pathname === authErrorPath;
-      const hasErrorParam = nextUrl.searchParams.get("error") === String(session.error);
-
-      // Redirect if not on error page, or on error page but missing error query param
-      if (!isOnAuthErrorPath || !hasErrorParam) {
-        const url = new URL(authErrorPath, nextUrl);
-        // Preserve explicit error reason for UI handling
-        url.searchParams.set("error", String(session.error));
-        // Preserve the original deep link so it survives the error round-trip
-        // (e.g. for a "retry" that re-initiates sign-in back to where the user was).
-        url.searchParams.set("callbackUrl", request.nextUrl.href);
-        return NextResponse.redirect(url);
-      }
-    }
-
-    // If it's a public route, allow access
-    if (isPublic) {
-      return runIntlMiddleware(request);
-    }
-
-    // For private routes, check authentication
-    if (!isAuthenticated) {
-      if (externalLoginUrl) {
-        // Use the URL API so any pre-baked query string in externalLoginUrl
-        // is preserved and our callbackUrl param is set (not appended via a
-        // stray "?", which would produce a malformed URL).
-        const url = new URL(externalLoginUrl);
-        url.searchParams.set("callbackUrl", request.nextUrl.href);
-        return NextResponse.redirect(url.toString());
-      }
-      if (loginPath) {
-        // Preserve the original deep link so the local login route (which
-        // initiates the Keycloak flow) can return the user here after sign-in.
-        const url = new URL(loginPath, nextUrl);
-        url.searchParams.set("callbackUrl", request.nextUrl.href);
-        return NextResponse.redirect(url);
-      }
-      return runIntlMiddleware(request);
-    }
-
-    // Guard: pending invitations
-    const invitationRedirect = pendingInvitationGuard(session, request, options);
-    if (invitationRedirect) return invitationRedirect;
-
-    return runIntlMiddleware(request);
-  });
+  return (request: NextRequest, event: NextFetchEvent) => {
+    const { origin } = request.nextUrl;
+    return auth((authRequest) => handleRequest(authRequest, origin, options))(request, event);
+  };
 };
+
+async function handleRequest(
+  request: NextAuthRequest,
+  serverOrigin: string,
+  options: ProxyOptions | undefined
+): Promise<NextResponse | null> {
+  const { nextUrl } = request;
+  const { loginPath, publicRoutes, authErrorPath, externalLoginUrl } = options || {};
+
+  if ((!loginPath && !externalLoginUrl) || !publicRoutes) {
+    return runIntlMiddleware(request, serverOrigin);
+  }
+
+  // We NEVER emit locale-prefixed URLs (localePrefix: "never"). next-intl
+  // still rewrites `/` -> `/<locale>` INTERNALLY to reach the app/[locale]
+  // segment, and because the matcher also matches `/<locale>`, the middleware
+  // is re-invoked on that rewrite target. Strip the locale before every
+  // routing decision so a re-invoked `/en` is treated as the canonical `/`
+  // (its real public/private identity) instead of an unknown private route.
+  // Without this, an authenticated `/` loops forever: `/` -> rewrite `/en`
+  // -> proxy sees `/en` as private -> runIntlMiddleware -> next-intl 307s
+  // `/en` -> `/` -> rewrite `/en` -> ... (ERR_TOO_MANY_REDIRECTS).
+  const pathname = stripLocale(nextUrl.pathname);
+
+  const isPublic = isPublicPathname(pathname, publicRoutes);
+
+  // Session for both public and private routes, injected by the wrapper.
+  const session = request.auth;
+  const isAuthenticated = !!session?.user;
+
+  // If user is authenticated but has an error, redirect to error page
+  // But only if we're not already on the error page (to prevent redirect loops)
+  if (isAuthenticated && session?.error && authErrorPath) {
+    if (session.error === AuthError.UNEXPECTED_ERROR) {
+      return runIntlMiddleware(request, serverOrigin);
+    }
+
+    // When authErrorPath is an absolute URL (e.g., external auth app),
+    // redirect to the external error handler with the error param.
+    // The external app (auth app) is responsible for handling the error.
+    if (authErrorPath.startsWith("http")) {
+      const url = new URL(authErrorPath);
+      url.searchParams.set("error", String(session.error));
+      url.searchParams.set("callbackUrl", request.nextUrl.href);
+      return NextResponse.redirect(url.toString());
+    }
+
+    // For local authErrorPath (same app handles the error):
+    // If we're on any public route, let the page component handle the error.
+    // This prevents redirect loops where the proxy keeps redirecting
+    // between error page and other public pages (e.g., /login <-> /).
+    if (isPublic) {
+      return runIntlMiddleware(request, serverOrigin);
+    }
+
+    const isOnAuthErrorPath = pathname === authErrorPath;
+    const hasErrorParam = nextUrl.searchParams.get("error") === String(session.error);
+
+    // Redirect if not on error page, or on error page but missing error query param
+    if (!isOnAuthErrorPath || !hasErrorParam) {
+      const url = new URL(authErrorPath, nextUrl);
+      // Preserve explicit error reason for UI handling
+      url.searchParams.set("error", String(session.error));
+      // Preserve the original deep link so it survives the error round-trip
+      // (e.g. for a "retry" that re-initiates sign-in back to where the user was).
+      url.searchParams.set("callbackUrl", request.nextUrl.href);
+      return NextResponse.redirect(url);
+    }
+  }
+
+  // If it's a public route, allow access
+  if (isPublic) {
+    return runIntlMiddleware(request, serverOrigin);
+  }
+
+  // For private routes, check authentication
+  if (!isAuthenticated) {
+    if (externalLoginUrl) {
+      // Use the URL API so any pre-baked query string in externalLoginUrl
+      // is preserved and our callbackUrl param is set (not appended via a
+      // stray "?", which would produce a malformed URL).
+      const url = new URL(externalLoginUrl);
+      url.searchParams.set("callbackUrl", request.nextUrl.href);
+      return NextResponse.redirect(url.toString());
+    }
+    if (loginPath) {
+      // Preserve the original deep link so the local login route (which
+      // initiates the Keycloak flow) can return the user here after sign-in.
+      const url = new URL(loginPath, nextUrl);
+      url.searchParams.set("callbackUrl", request.nextUrl.href);
+      return NextResponse.redirect(url);
+    }
+    return runIntlMiddleware(request, serverOrigin);
+  }
+
+  // Guard: pending invitations
+  const invitationRedirect = pendingInvitationGuard(session, request, options);
+  if (invitationRedirect) return invitationRedirect;
+
+  return runIntlMiddleware(request, serverOrigin);
+}
 
 const intlMiddleware = createMiddleware(routing);
 
 // Runs next-intl's middleware, which resolves the locale (path prefix, then
 // cookie, then Accept-Language) and rewrites the path to its `[locale]` route.
-function runIntlMiddleware(request: NextRequest): NextResponse {
+function runIntlMiddleware(request: NextRequest, serverOrigin: string): NextResponse {
   // With localePrefix "never", next-intl answers every `/<locale>/...` path
   // with a 307 to the unprefixed path and stores the prefix in the locale
   // cookie. That is what a typed or linked `/nl/settings` needs when the user
@@ -142,18 +148,17 @@ function runIntlMiddleware(request: NextRequest): NextResponse {
   //
   // A prefix that is already the locale of the unprefixed path is served
   // through instead. Such a path is exactly what next-intl rewrites the
-  // unprefixed path to; if that rewrite target comes back through the proxy (an
-  // origin mismatch makes Next.js fetch it as an external URL), a 307 here
-  // sends the browser back to `/`, which rewrites to the same prefixed path
-  // again: an endless `/` <-> `/<locale>` loop. The comparison uses the locale
-  // next-intl resolves, not whether it writes a cookie, so a client that keeps
-  // no cookies cannot loop either. The cost is that a typed prefix in the
-  // user's own language stays in the address bar.
+  // unprefixed path to; if that rewrite target ever comes back through the proxy
+  // as a request of its own, a 307 here sends the browser back to `/`, which
+  // rewrites to the same prefixed path again: an endless `/` <-> `/<locale>` loop. The
+  // comparison uses the locale next-intl resolves, not whether it writes a
+  // cookie, so a client that keeps no cookies cannot loop either. The cost is
+  // that a typed prefix in the user's own language stays in the address bar.
   const prefixLocale = extractLocale(request.nextUrl.pathname);
   if (prefixLocale && prefixLocale === localeOfUnprefixedPath(request)) {
     return serveWithLocale(request, prefixLocale);
   }
-  return intlMiddleware(withRealOrigin(request));
+  return intlMiddleware(withOrigin(request, serverOrigin));
 }
 
 // next-intl's server functions read the request locale from this header, which
@@ -181,34 +186,11 @@ function serveWithLocale(request: NextRequest, locale: string): NextResponse {
   return NextResponse.next({ request: { headers } });
 }
 
-// The request rebuilt against the REAL incoming origin, undoing the AUTH_URL
-// origin substitution that next-auth's `auth()` wrapper applies via
-// `reqWithEnvURL`. next-intl emits its `/` -> `/<locale>` rewrite as an absolute
-// URL built from `request.url`'s origin; that origin must match the internal
-// host Next's middleware adapter sees, or the adapter classifies the rewrite as
-// external and downgrades it to a 307 back to `/` (the prod-only, all-apps,
-// cookie-independent self-redirect loop). We rebuild the request URL from the
-// incoming Host header (what the adapter uses for `request.nextUrl.host`), so
-// the rewrite stays internal and is honored. Path, query, and headers (cookies
-// included) are preserved; only the origin is corrected. If no Host header is
-// present (should not happen for a real HTTP request) we fall back to the
-// request as-is.
-function withRealOrigin(request: NextRequest): NextRequest {
-  const host = request.headers.get("host");
-  if (!host) {
-    return request;
-  }
-
-  const realOrigin = `${request.nextUrl.protocol}//${host}`;
-  const currentOrigin = request.nextUrl.origin;
-  if (realOrigin === currentOrigin) {
-    // Origins already agree (e.g. local dev where AUTH_URL == the real origin):
-    // nothing to correct.
-    return request;
-  }
-
-  const correctedUrl = request.nextUrl.href.replace(currentOrigin, realOrigin);
-  return new NextRequest(correctedUrl, request);
+// The same request on another origin; path, query, method and headers stay.
+function withOrigin(request: NextRequest, origin: string): NextRequest {
+  const { href, origin: currentOrigin } = request.nextUrl;
+  if (origin === currentOrigin) return request;
+  return new NextRequest(href.replace(currentOrigin, origin), request);
 }
 
 // Public route detection using regex
@@ -245,7 +227,7 @@ const isPublicPathname = (
 function pendingInvitationGuard(
   session: Session | null,
   request: NextRequest,
-  options: ProxyOptions | undefined,
+  options: ProxyOptions | undefined
 ): NextResponse | null {
   const { invitationsPath } = options ?? {};
 
