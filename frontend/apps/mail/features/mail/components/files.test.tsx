@@ -102,10 +102,18 @@ describe("files of a new mail", () => {
       "d.pdf was not attached. The files of one mail can be at most 25 MB together.",
     ]);
     expect(uploads()).toBe(3);
-    expect(screen.text()).toContain("MB of 25 MB");
+    expect(screen.byText("25 MB of 25 MB")).not.toBeNull();
     await press(screen, "Remove a.pdf");
+    expect(screen.byText("15 MB of 25 MB")).not.toBeNull();
     await attach(screen, file("d.pdf", 6 * MB));
     expect(uploads()).toBe(4);
+    expect(screen.byText("21 MB of 25 MB")).not.toBeNull();
+  });
+
+  test("are counted up to the next tenth of a megabyte", async () => {
+    const screen = await compose();
+    await attach(screen, file("a.pdf", 1.25 * 1024 * 1024));
+    expect(screen.byText("1.3 MB of 25 MB")).not.toBeNull();
   });
 
   test("that the server finds too large together say so and stay with the mail", async () => {
