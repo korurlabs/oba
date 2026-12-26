@@ -4,7 +4,7 @@ import * as React from 'react';
 import { Select as SelectPrimitive } from 'radix-ui';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 
-import { MENU_PANEL } from '@oba/ui/components/menu-panel';
+import { MENU_PANEL, MENU_ROW_FOCUS } from '@oba/ui/components/menu-panel';
 import { cn } from '@/lib/utils';
 
 const Select = SelectPrimitive.Root;
@@ -139,6 +139,7 @@ const SelectItem = React.forwardRef<
     data-slot="select-item"
     className={cn(
       'relative flex w-full cursor-default select-none items-center rounded-[6px] py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-app-menu-hover focus:text-inherit data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      MENU_ROW_FOCUS,
       className
     )}
     {...props}
