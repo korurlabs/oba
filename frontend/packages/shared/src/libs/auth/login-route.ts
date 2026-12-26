@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { appOrigin } from "./app-origin";
 import { auth, sanitizeCallbackUrl, signIn } from "./index";
 import { AuthError } from "./types";
 import { clearSessionCookies } from "./clear-session-cookies";
@@ -43,16 +44,17 @@ export async function GET(request: NextRequest): Promise<Response> {
   // already render error query params.
   const error: string | null = searchParams.get("error");
   if (error) {
-    const errorUrl: URL = new URL("/", request.nextUrl);
+    const errorUrl: URL = new URL("/", appOrigin(request));
     errorUrl.searchParams.set("error", error);
     return NextResponse.redirect(errorUrl);
   }
 
   // 3. Already authenticated with a healthy session — skip Keycloak, go straight
-  // to the destination. Resolve relative callbackUrls against this app's origin.
+  // to the destination. Relative callbackUrls resolve against the public origin:
+  // behind the ingress the request origin is an address no browser can open.
   const session = await auth();
   if (session?.user && !session.error) {
-    return NextResponse.redirect(new URL(callbackUrl, request.nextUrl));
+    return NextResponse.redirect(new URL(callbackUrl, appOrigin(request)));
   }
 
   // 3a. Poisoned-cookie guard — THE single source of truth for breaking
