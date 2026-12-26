@@ -44,9 +44,13 @@ export type MailReaderProps = {
   className?: string;
 };
 
-/** The files a continued or forwarded mail takes along; the server refuses a shared mailbox's. */
-function filesOf({ mailbox, attachments }: Mail): Attachment[] {
-  return mailbox ? [] : attachments;
+/**
+ * The files a continued or forwarded mail takes along; the server refuses a shared mailbox's.
+ * Each goes under the name the reader shows, so a calendar file without a name goes out as one.
+ */
+function filesOf({ mailbox, attachments }: Mail, invitationFileName: string): Attachment[] {
+  if (mailbox) return [];
+  return attachments.map((file) => ({ ...file, name: shownFileName(file, invitationFileName) }));
 }
 
 /** The pane beside the list: the open mail, or why there is none. */
@@ -71,6 +75,8 @@ export function MailReader({
   const mail = isMailGone(error) && !isWrittenOn ? undefined : data?.data;
 
   // The contact of a sent mail is who received it, not who wrote it.
+  const shownName = (file: Attachment) => shownFileName(file, t("files.invitationFile"));
+
   const forwardedLine = ({ isOutgoing, contact }: Mail) =>
     t(isOutgoing ? "compose.forwardedTo" : "compose.forwarded", { name: contactLabel(contact) });
 
@@ -84,7 +90,7 @@ export function MailReader({
         unsentId={unsentId}
         initial={initial}
         draftId={source?.folder === MailFolder.drafts && !isMailGone(error) ? source.id : null}
-        leftOut={source?.mailbox ? source.attachments.map(({ name }) => name) : []}
+        leftOut={source?.mailbox ? source.attachments.map(shownName) : []}
         isCut={isCut || source?.isCut === true}
         onClose={onClose}
         onReopen={onReopen}
@@ -96,7 +102,13 @@ export function MailReader({
     const quoted = `\n\n${forwardedLine(mail)}\n\n${mail.text}`;
     const subject = mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`;
     const text = quoted.slice(0, LONGEST.text);
-    const values = { from: mail.from, to: "", subject, text, attachments: filesOf(mail) };
+    const values = {
+      from: mail.from,
+      to: "",
+      subject,
+      text,
+      attachments: filesOf(mail, t("files.invitationFile")),
+    };
     return composeForm(values, mail, quoted.length > LONGEST.text);
   };
 
@@ -116,7 +128,7 @@ export function MailReader({
             to: mail.contact.address,
             subject: mail.subject,
             text: mail.text,
-            attachments: filesOf(mail),
+            attachments: filesOf(mail, t("files.invitationFile")),
           },
           mail
         )
