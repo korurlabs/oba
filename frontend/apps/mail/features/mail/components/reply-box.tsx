@@ -102,7 +102,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
           }
           className="px-4"
         />
-        <LostFiles files={lostFiles} attached={attachments} uploads={uploads} className="px-4" />
+        <LostFiles files={lostFiles} attached={[...attachments, ...uploads]} className="px-4" />
         <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-1.5">
           <div className="mr-auto">
             <AttachButton onPick={pick} disabled={isPending} />

@@ -503,6 +503,21 @@ describe("a draft", () => {
     expect(others).toEqual([]);
   });
 
+  test("with white space at the end of its subject, saved after an unclear send, is the same mail from Drafts", async () => {
+    const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
+    await field(screen, "to").change("mert@korur.example");
+    await field(screen, "subject").change("Fwd: ");
+    failRequests(SEND, new Refusal(502, "MAIL_UPS_002"));
+    await submit(screen);
+    allowRequests();
+    await press(screen, "Save as draft");
+    await press(screen, "Fwd:");
+    await submit(screen);
+    const [first, second, ...others] = sendIds(SEND);
+    expect(second).toBe(first);
+    expect(others).toEqual([]);
+  });
+
   test("saved after an unclear send and undone is still the same mail", async () => {
     const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
     await field(screen, "to").change("mert@korur.example");
@@ -516,6 +531,22 @@ describe("a draft", () => {
     const [first, second, ...others] = sendIds(SEND);
     expect(second).toBe(first);
     expect(others).toEqual([]);
+  });
+
+  test.each([
+    ["the server cut its text", { isCut: true }],
+    ["its text is longer than a mail can be", { text: "a".repeat(200_001) }],
+  ])("of a mail of which %s says that only the first part is there", async (_, cut) => {
+    const mail = findMail("atlas-sla");
+    if (!mail) throw new Error("The sample has no mail to forward");
+    changeMails([{ ...mail, ...cut }]);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
+    expect(screen.text()).toContain("only the first part of its text is here");
+  });
+
+  test("of a whole mail does not say that a part is missing", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
+    expect(screen.text()).not.toContain("only the first part of its text is here");
   });
 
   test("of a forwarded mail takes the files along", async () => {

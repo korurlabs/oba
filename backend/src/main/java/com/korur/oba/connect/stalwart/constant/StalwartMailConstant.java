@@ -19,6 +19,10 @@ public final class StalwartMailConstant {
 
     public static final List<String> MAILBOX_PROPERTIES = List.of("id", "role", "totalEmails", "unreadEmails");
 
+    // The marks of a mail that was read, and of one that is still being written.
+    public static final String KEYWORD_SEEN = "$seen";
+    public static final String KEYWORD_DRAFT = "$draft";
+
     public static final List<String> SUMMARY_PROPERTIES = List.of("id", "mailboxIds", "keywords", "from", "to",
             "subject", "receivedAt", "preview");
 
@@ -32,6 +36,9 @@ public final class StalwartMailConstant {
     public static final List<String> IDENTITY_PROPERTIES = List.of("id", "messageId", "mailboxIds",
             "receivedAt");
     public static final int RECENT_LIMIT = 50;
+
+    // What a mail is looked through for a file with.
+    public static final List<String> FILE_PROPERTIES = List.of("id", "attachments");
 
     public static final List<String> PART_PROPERTIES = List.of("partId", "blobId", "size", "name", "type");
 }

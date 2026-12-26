@@ -113,6 +113,18 @@ class MailboxAccessHelperUnitTest {
         }
 
         @Test
+        @DisplayName("A mailbox that is shut on the mail server is told as no mailbox yet")
+        void shutMailbox_throwsForbidden() {
+            // Arrange: the right sign-in, but nobody opened the mailbox.
+            bench.signIn(MailTestBench.AYLA);
+            bench.stalwart.failWith(403);
+
+            // Act and Assert: the same words as without one.
+            assertThatThrownBy(() -> bench.accessHelper.open()).isInstanceOf(ForbiddenException.class)
+                    .hasMessage(ExceptionDomainMailError.SEC_NO_MAILBOX.getMessage());
+        }
+
+        @Test
         @DisplayName("When the member's address changed, the mailbox of the old one is no longer theirs")
         void changedAddress_throwsForbidden() {
             // Arrange: the token still names the old mailbox.
