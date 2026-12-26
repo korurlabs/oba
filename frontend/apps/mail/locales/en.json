@@ -106,7 +106,8 @@
         "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
         "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}",
         "filesTooLarge": "The files of this mail are over 25 MB together. Remove a file and try again.",
-        "fileGone": "A file of this mail is no longer stored. Remove it and attach it again."
+        "fileGone": "A file of this mail is no longer stored. Remove it and attach it again.",
+        "mailboxFull": "Your mailbox is full. Delete some mail first."
       }
     },
     "response": {

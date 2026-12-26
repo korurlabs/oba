@@ -154,6 +154,8 @@ describe("files of a new mail", () => {
   test.each([
     [new Refusal(429, "STW_API_001"), "You have uploaded as much as the mail server allows"],
     [new Refusal(429, "MAIL_API_001"), "Your mailbox is busy. Try again in a few seconds."],
+    [new Refusal(429, "STW_API_002"), "Your mailbox is busy. Try again in a few seconds."],
+    [new Refusal(429, "STW_API_003"), "Your mailbox is busy. Try again in a few seconds."],
     [new Refusal(413), "A file can be at most 25 MB."],
     ["offline", "There is no connection"],
   ] as const)("say why they were not attached after %o", async (failure, reason) => {

@@ -10,8 +10,8 @@ import { MAX_FILES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
 
 /** The mail server took as much from the user as it allows for now. */
 const QUOTA_USED = "STW_API_001";
-/** The mail server is busy and turned the file away before it took any of it. */
-const BUSY = "MAIL_API_001";
+/** The API or the mail server is busy and turned the file away before it took any of it. */
+const BUSY = ["MAIL_API_001", "STW_API_002", "STW_API_003"];
 
 type Upload = { id: string; name: string };
 type Job = Upload & { file: File; controller: AbortController; isRunning: boolean };
@@ -26,7 +26,7 @@ const showError = (text: string) => toast.error(text, { position: "top-center" }
 function refusalOf(error: unknown): "tooLarge" | "quotaUsed" | "busy" | null {
   if (!isApiError(error)) return null;
   if (error.code === QUOTA_USED) return "quotaUsed";
-  if (error.code === BUSY) return "busy";
+  if (BUSY.includes(error.code ?? "")) return "busy";
   return error.status === 413 ? "tooLarge" : null;
 }
 
