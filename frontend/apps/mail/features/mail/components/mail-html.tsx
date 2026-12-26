@@ -29,6 +29,11 @@ export function MailHtml({ html }: { html: string }) {
   );
   return (
     <iframe
+      // A new document in a frame that is loaded already, such as the other theme or the next
+      // mail, is a navigation of a sandboxed frame, and the browser adds it to the tab's history:
+      // Back would then step through the frame instead of returning to the previous mail. A new
+      // frame for each document adds no entry.
+      key={srcDoc}
       title={t("title")}
       sandbox="allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
