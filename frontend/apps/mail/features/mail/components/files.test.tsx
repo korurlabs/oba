@@ -320,6 +320,7 @@ describe("a received file", () => {
       "Board approval.pdf cannot be downloaded, because this mail is blocked.",
     ],
     [new Refusal(404, "MAIL_NOT_003"), "Board approval.pdf is no longer there."],
+    [new Refusal(404, "STW_NOT_003"), "Board approval.pdf is no longer there."],
     [new Refusal(502), "The mail server does not answer"],
   ])("says why it could not be downloaded after %o", async (failure, text) => {
     const screen = await renderMail(<MailView view="inbox" />);
