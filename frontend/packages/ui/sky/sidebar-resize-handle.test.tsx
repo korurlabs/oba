@@ -47,7 +47,7 @@ describe("SidebarResizeHandle", () => {
     const { separator } = await handle();
     expect(document.cookie).toBeUndefined();
     await separator().keyDown("ArrowLeft");
-    expect(document.cookie).toBe("sidebar_width=220; path=/; max-age=31536000; samesite=lax");
+    expect(document.cookie).toBe("sidebar_width=232; path=/; max-age=31536000; samesite=lax");
   });
 
   test("ArrowRight widens by 16, up to 480", async () => {

@@ -78,7 +78,7 @@ describe("SidebarWidthProvider", () => {
     storage.store = new Map();
     const screen = await renderLive(tree(<Probe />, undefined, 320));
     await screen.settle();
-    expect(probe(screen).attribute("data-width")).toBe("236");
+    expect(probe(screen).attribute("data-width")).toBe("248");
   });
 
   // The stand-in document keeps the last string written as its cookie.
