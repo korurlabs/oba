@@ -118,6 +118,7 @@
         "driveBlocked": "Het bestand is niet in Drive bewaard, omdat deze mail is geblokkeerd.",
         "senderRefused": "Je kunt niet meer vanaf dit adres versturen, dus deze mail is niet verzonden. Je tekst staat er nog.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
+        "replyAddressInvalid": "{count, plural, one {Het antwoordadres van deze persoon kan geen mail ontvangen} other {De antwoordadressen van deze persoon kunnen geen mail ontvangen}}: {addresses}",
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",
         "sendUnclear": "We konden niet bevestigen dat deze mail is verzonden. Kijk in Verzonden voordat je het opnieuw probeert.",
         "recipientOutside": "Deze mail is niet verzonden. Mail naar adressen buiten Korur kan nog niet worden verstuurd: {addresses}",
@@ -129,7 +130,6 @@
         "busy": "Je postbus is even bezet, dus dit is nog niet gedaan. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
         "busySend": "Je postbus is even bezet, dus deze mail is nog niet verstuurd. Je tekst en bestanden staan er nog. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
         "mailTooLarge": "Deze mail is te groot voor de mailserver, die maximaal {limit, number} MB aanneemt. Je tekst staat er nog.",
-        "recipientsInvalid": "Dit zijn geen geldige mailadressen, dus niemand heeft de mail gekregen: {addresses}",
         "tooManyRecipients": "Een mail kan naar maximaal {most} adressen in Aan en Cc samen. Je tekst staat er nog."
       }
     },

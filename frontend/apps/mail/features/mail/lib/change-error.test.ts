@@ -6,28 +6,9 @@ import {
   isMailElsewhere,
   isMailGone,
   isSendUnclear,
-  recipientRefusalOf,
 } from "./change-error";
 
 const refusal = (status?: number, code?: string) => new ApiError("refused", { status, code });
-
-describe("a refused recipient", () => {
-  test("names every invalid address, and the most recipients the server takes", () => {
-    const invalid = new ApiError("refused", {
-      status: 422,
-      code: "MAIL_VAL_004",
-      errorValues: { recipients: ["mert@", "selin"] },
-    });
-    expect(changeErrorKey(invalid)).toBe("recipientsInvalid");
-    expect(recipientRefusalOf(invalid).addresses).toEqual(["mert@", "selin"]);
-    const tooMany = new ApiError("refused", {
-      status: 422,
-      code: "MAIL_VAL_013",
-      errorValues: { limit: 40 },
-    });
-    expect(recipientRefusalOf(tooMany)).toEqual({ addresses: [], most: 40 });
-  });
-});
 
 describe("a refused change", () => {
   test.each([

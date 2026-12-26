@@ -1,7 +1,6 @@
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
-import { z } from "zod";
-import { MAX_RECIPIENTS, SendOutcome, sentAnswerSchema, type SentAnswer } from "../schemas";
+import { SendOutcome, sentAnswerSchema, type SentAnswer } from "../schemas";
 import { mailProblemOf } from "./mail-problem";
 
 /** The texts under `mail.changes.errors`. */
@@ -12,7 +11,6 @@ export type ChangeErrorKey =
   | "noInvitation"
   | "senderRefused"
   | "recipientInvalid"
-  | "recipientsInvalid"
   | "tooManyRecipients"
   | "recipientOutside"
   | "recipientRefused"
@@ -75,28 +73,10 @@ export function ensureSent(response: ApiResponse<unknown>): ApiResponse<SentAnsw
   throw new MailNotSentError(refusedRecipients.length > 0 ? outcome : "notSent", refusedRecipients);
 }
 
-const recipientRefusalSchema = z.object({
-  recipients: z.string().array().optional(),
-  limit: z.number().int().positive().optional(),
-});
-
-/** The addresses a refused send names, and the most recipients the server takes. */
-export function recipientRefusalOf(error: unknown): { addresses: string[]; most: number } {
-  if (error instanceof MailNotSentError)
-    return { addresses: error.addresses, most: MAX_RECIPIENTS };
-  const values = recipientRefusalSchema.safeParse(isApiError(error) ? error.errorValues : null);
-  const { recipients = [], limit = MAX_RECIPIENTS } = values.success ? values.data : {};
-  return { addresses: recipients, most: limit };
-}
-
 /** What the user is told about a refused change; null when only the general reason is known. */
 export function changeErrorKey(error: unknown): ChangeErrorKey | null {
   if (error instanceof MailNotSentError) return error.key;
-  const key = (isApiError(error) && KEY_OF_CODE[error.code ?? ""]) || null;
-  // Several invalid addresses are named, so the user knows which ones to correct.
-  return key === "recipientInvalid" && recipientRefusalOf(error).addresses.length > 0
-    ? "recipientsInvalid"
-    : key;
+  return (isApiError(error) && KEY_OF_CODE[error.code ?? ""]) || null;
 }
 
 /**

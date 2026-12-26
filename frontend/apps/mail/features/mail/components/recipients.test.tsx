@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { requests } from "../__tests__/fake-api";
-import { press, recipients, renderMail, restore } from "../__tests__/harness";
+import { press, recipients, renderMail, restore, toasts } from "../__tests__/harness";
 import { changeMails, findMail } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
@@ -153,5 +153,29 @@ describe("a reply to all", () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
     expect(screen.byTag("button").some((handle) => handle.text === "Reply to all")).toBe(false);
     expect(screen.text()).toContain("Your reply to Kerem Aydın (desk@korur.example)");
+  });
+
+  test("refused for an invalid reply address names the addresses the sender gave", async () => {
+    const desk = { name: "Kerem Aydın", organization: null, address: "desk@korur.example" };
+    const sales = { name: "Sales", organization: null, address: "sales@korur.example" };
+    withEverybody([desk, sales]);
+    const { failRequests, Refusal } = await import("../__tests__/fake-api");
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
+    failRequests(REPLY, new Refusal(422, "MAIL_VAL_004"));
+    await submit(screen);
+    expect(toasts.map(({ text }) => text)).toEqual([
+      "This person's reply addresses cannot receive mail: desk@korur.example, sales@korur.example",
+    ]);
+  });
+
+  test("refused for an invalid address without a reply address of its own gives the general text", async () => {
+    withEverybody();
+    const { failRequests, Refusal } = await import("../__tests__/fake-api");
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    await screen.byTag("textarea")[0]?.change("Thanks!");
+    failRequests(REPLY, new Refusal(422, "MAIL_VAL_004"));
+    await submit(screen);
+    expect(toasts.map(({ text }) => text)).toEqual(["This is not a full mail address."]);
   });
 });

@@ -118,6 +118,7 @@
         "driveBlocked": "Bu posta engellendiği için dosya Drive'a kaydedilmedi.",
         "senderRefused": "Artık bu adresten posta gönderemezsiniz, bu yüzden bu posta gönderilmedi. Metniniz duruyor.",
         "recipientInvalid": "Bu tam bir posta adresi değil.",
+        "replyAddressInvalid": "{count, plural, one {Bu kişinin yanıt adresi posta alamıyor} other {Bu kişinin yanıt adresleri posta alamıyor}}: {addresses}",
         "notSent": "Posta sunucusu bu postayı kabul etmedi. Gönderilmedi.",
         "sendUnclear": "Bu postanın gönderildiğini doğrulayamadık. Tekrar denemeden önce Gönderilenler klasörüne bakın.",
         "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
@@ -129,7 +130,6 @@
         "busy": "Posta kutunuz şu anda meşgul, bu yüzden işlem henüz yapılmadı. {seconds} saniye sonra tekrar deneyin.",
         "busySend": "Posta kutunuz şu anda meşgul, bu yüzden bu posta henüz gönderilmedi. Metniniz ve dosyalarınız duruyor. {seconds} saniye sonra tekrar deneyin.",
         "mailTooLarge": "Bu posta, en çok {limit, number} MB kabul eden posta sunucusu için çok büyük. Metniniz duruyor.",
-        "recipientsInvalid": "Bunlar geçerli posta adresleri değil, bu yüzden posta kimseye gitmedi: {addresses}",
         "tooManyRecipients": "Bir posta, Kime ve Bilgi alanlarında toplam en çok {most} adrese gidebilir. Metniniz duruyor."
       }
     },

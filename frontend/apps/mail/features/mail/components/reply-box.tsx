@@ -17,6 +17,17 @@ import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
 const CHOICE =
   "text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]";
 
+/**
+ * The reply addresses a sender named in place of their own. The user cannot
+ * correct them in the reply box, so a refusal of an invalid address names them.
+ */
+function ownReplyAddressesOf(mail: Mail): string[] {
+  const sender = mail.contact.address.toLowerCase();
+  const replyTo = mail.replyTo ?? [];
+  const isElsewhere = replyTo.some(({ address }) => address.toLowerCase() !== sender);
+  return !mail.isOutgoing && isElsewhere ? replyTo.map(({ address }) => address) : [];
+}
+
 export type ReplyBoxProps = {
   mail: Mail;
   onSent: () => void;
@@ -33,7 +44,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const t = useTranslations("mail.response");
   const locale = useLocale();
   const [{ version, text, attachments, lostFiles, replyAll }, change] = useUnsentReply(mail.id);
-  const { mutate, isPending, mustWait } = useReplyToMail(mail.id);
+  const { mutate, isPending, mustWait } = useReplyToMail(mail.id, ownReplyAddressesOf(mail));
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
   const reply = text ?? prepared?.texts[version] ?? "";

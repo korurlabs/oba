@@ -118,6 +118,7 @@
         "driveBlocked": "The file was not saved in Drive, because this mail is blocked.",
         "senderRefused": "You can no longer send from this address, so this mail was not sent. Your text is still here.",
         "recipientInvalid": "This is not a full mail address.",
+        "replyAddressInvalid": "{count, plural, one {This person's reply address cannot receive mail} other {This person's reply addresses cannot receive mail}}: {addresses}",
         "notSent": "The mail server did not accept this mail. It was not sent.",
         "sendUnclear": "We could not confirm that this mail was sent. Check Sent before you try again.",
         "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
@@ -129,7 +130,6 @@
         "busy": "Your mailbox is busy, so this was not done yet. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "busySend": "Your mailbox is busy, so this mail was not sent yet. Your text and files are still here. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "mailTooLarge": "This mail is too large for the mail server, which takes at most {limit, number} MB. Your text is still here.",
-        "recipientsInvalid": "These are not valid mail addresses, so nobody got the mail: {addresses}",
         "tooManyRecipients": "A mail can go to at most {most} addresses in To and Cc together. Your text is still here."
       }
     },

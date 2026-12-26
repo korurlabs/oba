@@ -144,9 +144,7 @@ function sendOnce(
   send: () => string
 ): unknown {
   if (!sendId || text.length > LONGEST.text) return new Refusal(422, "GEN_VAL_001");
-  const invalid = to.filter((address) => !address.includes("@"));
-  if (invalid.length > 0)
-    return new Refusal(422, "MAIL_VAL_004").withValues({ recipients: invalid });
+  if (to.some((address) => !address.includes("@"))) return new Refusal(422, "MAIL_VAL_004");
   const refusal = to.map(refusalOf).find((found) => found !== null);
   if (refusal) return refusal;
   const answer = sent.get(sendId) ?? {
