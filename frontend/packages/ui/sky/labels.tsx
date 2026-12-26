@@ -14,6 +14,12 @@ export type SkyLabels = {
   menuDescription: string;
   /** The name of the edge a viewer drags to make the app menu wider or narrower. */
   resizeMenu: string;
+  /** The text of the button at the menu's foot that shrinks it to icons. */
+  collapse: string;
+  /** What that button does, for screen readers: shrink the menu to icons. */
+  collapseMenu: string;
+  /** What that button does while the menu shows only icons. */
+  expandMenu: string;
 };
 
 // English is the fallback for an app that mounts no provider, such as an
@@ -24,6 +30,9 @@ const SkyLabelsContext = React.createContext<SkyLabels>({
   menu: "Menu",
   menuDescription: "The pages and sections of the app",
   resizeMenu: "Resize the menu",
+  collapse: "Collapse",
+  collapseMenu: "Collapse menu",
+  expandMenu: "Expand menu",
 });
 
 /**

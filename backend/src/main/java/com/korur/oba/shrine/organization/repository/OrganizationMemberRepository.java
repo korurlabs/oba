@@ -196,6 +196,22 @@ public interface OrganizationMemberRepository extends SoftDeleteRepository<Organ
                               @Param("status") OrganizationMemberStatus status);
 
     /**
+     * Finds the users with a live membership of the given status in an organization, whatever the status of their
+     * user account.
+     *
+     * @param organizationId the organization identifier
+     * @param status         the membership status
+     * @return the user IDs, in no particular order
+     */
+    @Query("""
+            SELECT m.user.id FROM OrganizationMember m
+            WHERE m.organization.id = :organizationId
+              AND m.status = :status
+            """)
+    List<UUID> findUserIdsByStatus(@Param("organizationId") UUID organizationId,
+                                   @Param("status") OrganizationMemberStatus status);
+
+    /**
      * Lists the ACTIVE, non-deleted members of an organization whose user account is
      * ACTIVE and not deleted, and whose membership was created before the given instant.
      * Reads only the columns of {@link OrganizationMemberKindSummaryProjection}, so no member's

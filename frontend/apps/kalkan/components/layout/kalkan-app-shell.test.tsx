@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readRuntimeConfig } from "@oba/shared/lib/runtime-config";
 import { RuntimeConfigProvider } from "@oba/shared/providers/RuntimeConfigProvider";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import type { SessionOrganizationState } from "@/lib/organization-id";
 import en from "@/locales/en.json";
 
@@ -16,6 +17,10 @@ let session: {
   data: SessionOrganizationState["session"];
   status: SessionOrganizationState["status"];
 };
+// Which organizations the profile menu is told to offer.
+let offeredOrganizations: unknown;
+// The menu state the shell hands the shared frame.
+let frameMenuState: unknown;
 
 const actualAuth = { ...(await import("next-auth/react")) };
 const actualShell = { ...(await import("@oba/ui/sky/app-shell")) };
@@ -24,9 +29,6 @@ const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
-const actualSelector = {
-  ...(await import("@oba/shared/components/app-header/organization-selector")),
-};
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualSync = { ...(await import("./account-session-sync")) };
 const actualGate = { ...(await import("./organization-gate")) };
@@ -34,7 +36,10 @@ const actualGate = { ...(await import("./organization-gate")) };
 mock.module("next-auth/react", () => ({ ...actualAuth, useSession: () => session }));
 mock.module("@oba/ui/sky/app-shell", () => ({
   ...actualShell,
-  SkyAppShell: ({ actions }: { actions?: ReactNode }) => <header>{actions}</header>,
+  SkyAppShell: ({ actions, menuState }: { actions?: ReactNode; menuState?: unknown }) => {
+    frameMenuState = menuState;
+    return <header>{actions}</header>;
+  },
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
@@ -58,13 +63,12 @@ mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
   AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
 }));
-mock.module("@oba/shared/components/app-header/organization-selector", () => ({
-  ...actualSelector,
-  OrganizationSelector: () => null,
-}));
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: () => null,
+  ProfileDropdown: ({ organizations }: { organizations?: unknown }) => {
+    offeredOrganizations = organizations;
+    return null;
+  },
 }));
 mock.module("./account-session-sync", () => ({ ...actualSync, AccountSessionSync: () => null }));
 mock.module("./organization-gate", () => ({ ...actualGate, OrganizationGate: () => null }));
@@ -77,7 +81,6 @@ afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("@oba/shared/features/inbox", () => actualInbox);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
-  mock.module("@oba/shared/components/app-header/organization-selector", () => actualSelector);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("./account-session-sync", () => actualSync);
   mock.module("./organization-gate", () => actualGate);
@@ -88,11 +91,11 @@ const MESSAGES = { ...en, apps: { kalkan: { name: "Kalkan" } } };
 
 const { KalkanAppShell } = await import("./kalkan-app-shell");
 
-function shell(organizationId: string | null) {
+function shell(organizationId: string | null, menuState?: SkyMenuState) {
   return (
     <RuntimeConfigProvider config={readRuntimeConfig()}>
       <NextIntlClientProvider locale="en" messages={MESSAGES} timeZone="UTC">
-        <KalkanAppShell organizationId={organizationId}>
+        <KalkanAppShell organizationId={organizationId} menuState={menuState}>
           <p>the page</p>
         </KalkanAppShell>
       </NextIntlClientProvider>
@@ -108,6 +111,20 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+describe("KalkanAppShell menu", () => {
+  test("starts as the server read it", () => {
+    renderToStaticMarkup(shell("org-server", { open: true, width: 320 }));
+    expect(frameMenuState).toEqual({ open: true, width: 320 });
+  });
+});
+
+describe("KalkanAppShell profile menu", () => {
+  test("offers the organizations that grant the app", () => {
+    renderToStaticMarkup(shell("org-server"));
+    expect(offeredOrganizations).toEqual({ app: "KALKAN" });
+  });
+});
 
 describe("KalkanAppShell notification bell", () => {
   test("takes the organization the server rendered with while the session loads, then the session's", async () => {

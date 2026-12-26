@@ -38,6 +38,9 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     API_TRANSFERS_BUSY("MAIL_API_001", "Many files are being sent right now. Try again in a few seconds.",
             ExceptionCategory.API),
 
+    // An address that was somebody else's before; an administrator decides what happens to the mail in it.
+    INT_ACCOUNT_TAKEN("MAIL_INT_001", "The mailbox of this address belongs to somebody else.", ExceptionCategory.INT),
+
     // Not "too late to undo", which would read as if the mail had gone out.
     STA_MAIL_NOT_RESTORED("MAIL_STA_001",
             "The mail was not sent, but it could not be put back as it was. Somebody moved or deleted it meanwhile.",

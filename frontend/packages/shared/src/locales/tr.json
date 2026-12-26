@@ -1,4 +1,9 @@
 {
+  "appMenu": {
+    "collapse": "Daralt",
+    "collapseMenu": "Menüyü daralt",
+    "expandMenu": "Menüyü genişlet"
+  },
   "logout": "Çıkış Yap",
   "columns": "Sütunlar",
   "save": "Kaydet",
@@ -8,6 +13,7 @@
   "organizationSwitchFailed": "Organizasyon değiştirilemedi. Lütfen tekrar deneyin.",
   "yourOrganizations": "Organizasyonlarınız",
   "createOrganization": "Organizasyon oluştur",
+  "accountMenu": "Hesap menüsü: {name}, {organization}",
   "noResults": "Sonuç bulunamadı.",
   "attachments": {
     "upload": {
