@@ -169,7 +169,8 @@
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
-      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}"
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}",
+      "isCut": "Deze mail is erg lang, dus alleen het eerste deel van de tekst staat hier. Opslaan of verzenden bewaart alleen dit deel."
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
@@ -229,6 +230,7 @@
     "signIn": "Opnieuw inloggen",
     "signInAnyway": "Toch aanmelden",
     "unsentNotKept": "Dit tabblad kan wat je nog niet hebt verzonden niet bewaren tijdens een nieuwe aanmelding. Kopieer het eerst.",
+    "unsentNotBack": "Wat je nog niet had verzonden, kon na de nieuwe aanmelding niet worden teruggezet.",
     "notRefreshed": "Dit is misschien niet actueel: het bijwerken is niet gelukt.",
     "sessionEnded": {
       "title": "Je sessie is verlopen",

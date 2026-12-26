@@ -69,6 +69,7 @@ public class MailboxCalendarController {
             @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "No start, end or time zone, or one that cannot be read "
                     + "(GEN_VAL_001), or a period over 8 days or without a length (MAIL_VAL_012)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })

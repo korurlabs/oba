@@ -46,6 +46,7 @@ import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailFilter;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -137,6 +138,8 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The mail itself; one of somebody else is not found
         FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // The files of a blocked mail stay shut
+        mailboxValidator.ensureFilesOpen(mail);
         // Only a file of that mail is opened, so the id cannot reach another one
         StalwartEmailPart file = mailboxValidator.ensureAttachment(findAttachment(mail, attachmentId), mail);
         // A file over the limit is refused before a byte of it is fetched
@@ -171,7 +174,12 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
             texts = stalwartMailClient.readTexts(mailboxes.accessToken(), mail.location().accountId(),
                     mail.location().emailId(), MailboxConstant.TEXT_MAX_BYTES);
         }
-        return mailContentReader.read(mail.email(), texts, showRemoteImages);
+        MailContent content = mailContentReader.read(mail.email(), texts, showRemoteImages);
+        // A blocked mail shows what it says, and nothing to click on
+        if (mail.isBlocked()) {
+            return content.toTextOnly();
+        }
+        return content;
     }
 
     private Optional<MailInvitation> findInvitation(OpenMailboxes mailboxes, FoundMail mail) {
@@ -235,7 +243,10 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         if (request.getBefore() != null) {
             olderThanId = MailLocation.readEmailId(request.getBefore());
         }
-        return stalwartMailClient.listEmails(accessToken, account.id(), folder.get().id(), request.getSearch(),
-                olderThanId, Math.addExact(request.getLimit(), 1));
+        // Every saved draft puts the one before it in the trash, and those would hide what the user deleted
+        StalwartEmailFilter filter = new StalwartEmailFilter(folder.get().id(), request.getSearch(),
+                request.isUnreadOnly(), request.getView() == MailboxView.TRASH);
+        return stalwartMailClient.listEmails(accessToken, account.id(), filter, olderThanId,
+                Math.addExact(request.getLimit(), 1));
     }
 }

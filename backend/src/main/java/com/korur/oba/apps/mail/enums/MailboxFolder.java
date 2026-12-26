@@ -3,6 +3,9 @@ package com.korur.oba.apps.mail.enums;
 // 2. Third-party
 import com.fasterxml.jackson.annotation.JsonValue;
 
+// 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
+
 /**
  * The folders of the Mail app and the role each has on the mail server. A role is the same in every mailbox and
  * language, where the folder's name is not.
@@ -20,7 +23,9 @@ public enum MailboxFolder {
     SENT("sent", "sent"),
     ARCHIVE("archive", "archive"),
     // Mail kept out of the inbox. Moving mail in or out also teaches the server's spam filter.
-    BLOCKED("blocked", "junk");
+    BLOCKED("blocked", "junk"),
+    // Deleted mail, until the mail server empties it.
+    TRASH("trash", MailboxConstant.ROLE_TRASH);
 
     private final String value;
     private final String role;

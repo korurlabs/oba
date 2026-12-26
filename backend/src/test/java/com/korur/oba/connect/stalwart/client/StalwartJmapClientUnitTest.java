@@ -32,6 +32,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
@@ -43,6 +44,8 @@ import static org.mockito.Mockito.mock;
 @DisplayName("Speaking JMAP with Stalwart")
 class StalwartJmapClientUnitTest {
 
+    private static final String TOO_MANY_AT_ONCE = "{\"type\":\"urn:ietf:params:jmap:error:limit\",\"status\":400,"
+            + "\"limit\":\"maxConcurrentRequests\"}";
     private static final String AYLA = "token-of-ayla";
     private static final String BERK = "token-of-berk";
     private static final StalwartMethodCall READ_AYLAS_MAIL = new StalwartMethodCall("Email/get",
@@ -296,6 +299,60 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: nobody knows.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
                     .isInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("A request the server turned away because of the user's other ones is sent again")
+        void tooManyAtOnce_sendsItAgain() {
+            // Arrange: the server is busy with other requests of Ayla twice, then free.
+            stalwart.answerMethod("Email/get", "{\"list\":[]}");
+            stalwart.failWith(400, TOO_MANY_AT_ONCE, 2);
+
+            // Act: Ayla's request arrives at the third attempt.
+            StalwartMethodAnswers answers = client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL));
+
+            // Assert: it was done once.
+            assertThat(answers).isNotNull();
+            assertThat(stalwart.callsOf("Email/get")).hasSize(1);
+            assertThat(stalwart.requests()).hasSize(3);
+        }
+
+        @Test
+        @DisplayName("A server that stays busy says when to come back")
+        void alwaysTooManyAtOnce_throwsTooManyRequests() {
+            // Arrange: every attempt is turned away.
+            stalwart.failWith(400, TOO_MANY_AT_ONCE);
+
+            // Act and Assert: the wait ends.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOfSatisfying(TooManyRequestsException.class,
+                            refusal -> assertThat(refusal.getRetryAfter()).isPositive());
+            assertThat(stalwart.requests()).hasSize(StalwartConstant.REQUEST_ATTEMPTS);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"maxSizeRequest", "maxCallsInRequest", "maxConcurrentUpload"})
+        @DisplayName("A request over another limit is sent once, and nobody is told to try again")
+        void otherLimit_isNotRepeated(String limit) {
+            // Arrange: too large, or too much in it.
+            stalwart.failWith(400, TOO_MANY_AT_ONCE.replace("maxConcurrentRequests", limit));
+
+            // Act and Assert: the same request would be refused again.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+            assertThat(stalwart.requests()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("Any other refused request is sent once")
+        void refusedForAnotherReason_isNotRepeated() {
+            // Arrange: the server finds the request wrong.
+            stalwart.failWith(400);
+
+            // Act and Assert: no second attempt.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(BadGatewayException.class);
+            assertThat(stalwart.requests()).hasSize(1);
         }
 
         @Test

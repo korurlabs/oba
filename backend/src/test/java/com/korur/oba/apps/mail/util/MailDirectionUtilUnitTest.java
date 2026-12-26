@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
@@ -42,7 +43,7 @@ class MailDirectionUtilUnitTest {
 
     private static StalwartEmail mail(String sender, String recipient) {
         return JSON.convertValue(Map.of("id", "m1", "from", List.of(Map.of("email", sender)),
-                "to", List.of(Map.of("email", recipient))), StalwartEmail.class);
+                "to", List.of(Map.of("email", recipient)), "keywords", Map.of()), StalwartEmail.class);
     }
 
     @Nested
@@ -85,6 +86,26 @@ class MailDirectionUtilUnitTest {
             // Act and Assert: what the member sends is kept in their own mailbox.
             assertThat(MailDirectionUtil.isOutgoing(MAILBOXES, MailboxKey.INFO, MailboxFolder.ARCHIVE,
                     mail(sender, "berk@example.test"))).isEqualTo(isOutgoing);
+        }
+
+        @Test
+        @DisplayName("A sent mail that was deleted is still outgoing")
+        void deletedOwnMail_isOutgoing() {
+            // Act and Assert: the bin holds sent mail too.
+            assertThat(MailDirectionUtil.isOutgoing(MAILBOXES, MailboxKey.OWN, MailboxFolder.TRASH,
+                    mail("ayla@example.test", "berk@example.test"))).isTrue();
+        }
+
+        @Test
+        @DisplayName("A blocked mail that was deleted was received, although it names the user as its sender")
+        void deletedBlockedMail_isReceived() {
+            // Arrange: a forged mail with the mark it got in Blocked.
+            StalwartEmail email = JSON.convertValue(Map.of("id", "m1",
+                    "from", List.of(Map.of("email", "ayla@example.test")),
+                    "keywords", Map.of(MailboxConstant.KEYWORD_BLOCKED, true)), StalwartEmail.class);
+
+            // Act and Assert: received.
+            assertThat(MailDirectionUtil.isOutgoing(MAILBOXES, MailboxKey.OWN, MailboxFolder.TRASH, email)).isFalse();
         }
 
         @Test

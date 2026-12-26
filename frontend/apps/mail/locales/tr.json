@@ -169,7 +169,8 @@
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:",
-      "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}"
+      "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}",
+      "isCut": "Bu posta çok uzun, bu yüzden metninin yalnızca ilk kısmı burada. Kaydetmek veya göndermek yalnızca bu kısmı tutar."
     },
     "showOlder": "Eski postaları göster",
     "olderError": "Eski postalar yüklenemedi.",
@@ -229,6 +230,7 @@
     "signIn": "Tekrar giriş yap",
     "signInAnyway": "Yine de oturum aç",
     "unsentNotKept": "Bu sekme, gönderilmemiş metninizi yeni bir oturum açma boyunca saklayamıyor. Önce metni kopyalayın.",
+    "unsentNotBack": "Gönderilmemiş metniniz yeni oturum açıldıktan sonra geri getirilemedi.",
     "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",

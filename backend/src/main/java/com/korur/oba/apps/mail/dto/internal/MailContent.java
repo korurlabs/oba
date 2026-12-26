@@ -13,4 +13,13 @@ package com.korur.oba.apps.mail.dto.internal;
  * @param isCut            whether it is too long to show whole
  */
 public record MailContent(String text, String html, boolean hasBlockedImages, boolean isCut) {
+
+    /**
+     * Leaves only the plain text, for a mail that could do harm.
+     *
+     * @return the content without its HTML
+     */
+    public MailContent toTextOnly() {
+        return new MailContent(text, null, false, isCut);
+    }
 }
