@@ -129,7 +129,7 @@ export function LanguageSwitcher({
             onClick={() => handleLanguageChange(language.code)}
             className={cn(
               "flex cursor-pointer items-center gap-3",
-              locale === language.code && "bg-primary/10 text-primary"
+              locale === language.code && "bg-app-menu-current"
             )}
           >
             <span className="text-base">{getFlagEmoji(language.flag)}</span>

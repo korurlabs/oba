@@ -6,7 +6,7 @@ import { ListFilter, Loader2, Search, X } from "lucide-react";
 import { Button } from "./button";
 import { Input } from "./field";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
-import { MENU_ROW_HIGHLIGHT } from "../src/components/menu-panel";
+import { MENU_MUTED, MENU_ROW_HIGHLIGHT } from "../src/components/menu-panel";
 import { cn } from "../src/lib/utils";
 
 /** How long typing pauses before a category's server search runs, so each key press costs no request. */
@@ -371,7 +371,7 @@ function OptionRow({
         {option.label}
       </span>
       {option.hint && (
-        <span className="text-muted-foreground ml-auto max-w-[45%] shrink-0 truncate text-xs">
+        <span className={cn(MENU_MUTED, "ml-auto max-w-[45%] shrink-0 truncate text-xs")}>
           {option.hint}
         </span>
       )}
@@ -505,7 +505,7 @@ export function FilterPopover({ categories, onClear, labels, className }: Filter
           title={labels.trigger}
           data-active={activeCount > 0 || undefined}
           className={cn(
-            "data-[active=true]:border-korur-blue/40 data-[state=open]:border-korur-blue/40 data-[state=open]:bg-accent shrink-0 gap-2",
+            "data-[active=true]:border-korur-blue/40 data-[state=open]:border-korur-blue/40 data-[state=open]:bg-accent shrink-0 gap-2 data-[state=open]:shadow-[0_0_14px_-4px_rgb(47_143_233/0.45)]",
             className
           )}
         >

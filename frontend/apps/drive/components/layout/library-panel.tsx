@@ -140,11 +140,7 @@ function NewMenu({ onChoose }: { onChoose: () => void }) {
           {t("folders.newMenu")}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        sideOffset={6}
-        className="w-[210px] rounded-lg p-1.5 focus-visible:ring-0 focus-visible:ring-offset-0"
-      >
+      <DropdownMenuContent align="start" sideOffset={6} className="w-[210px] p-1.5">
         <DropdownMenuItem
           className={NEW_ITEM_CLASS}
           disabled={folderMissing}
