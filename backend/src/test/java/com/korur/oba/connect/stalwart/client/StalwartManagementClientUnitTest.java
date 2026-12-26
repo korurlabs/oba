@@ -208,14 +208,14 @@ class StalwartManagementClientUnitTest {
     class CreateAccount {
 
         @Test
-        @DisplayName("It is open, and has no password and the role of a user")
+        @DisplayName("It is shut, and has no password and the role of a user")
         void account_hasNoPassword() {
             // Arrange: the server takes it.
             stalwart.answerMethod("x:Account/set", "{\"created\":{\"account\":{\"id\":\"a1\"}}}");
 
             // Act: create it.
             assertThat(client.createAccount("d1", "ayla", "Ayla Demir"))
-                    .isEqualTo(new StalwartUserAccount("a1", "ayla", true, false));
+                    .isEqualTo(new StalwartUserAccount("a1", "ayla", true, true));
 
             // Assert: what was sent, with Oba's own key.
             JsonNode account = stalwart.callsOf("x:Account/set").getFirst().path("create").path("account");
@@ -223,7 +223,9 @@ class StalwartManagementClientUnitTest {
             assertThat(account.path("credentials").toString()).isEqualTo("{}");
             assertThat(account.path("roles").path("@type").asString()).isEqualTo("User");
             assertThat(account.path("permissions").path("enabledPermissions").propertyNames())
-                    .containsExactlyInAnyOrder("authenticate", "emailReceive", "emailSend");
+                    .containsExactly("emailReceive");
+            assertThat(account.path("permissions").path("disabledPermissions").propertyNames())
+                    .containsExactlyInAnyOrder("authenticate", "emailSend");
             assertThat(stalwart.requests().getLast().authorization()).isEqualTo("Bearer API_key");
         }
 
