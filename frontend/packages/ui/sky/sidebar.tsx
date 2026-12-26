@@ -17,8 +17,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tool
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = `${SIDEBAR_WIDTH_DEFAULT_PX}px`;
 const SIDEBAR_WIDTH_MOBILE = "18rem";
-/** The collapsed menu: a 17px icon with room on both sides, and the 1px line at the right. */
-const SIDEBAR_WIDTH_ICON = "68px";
+const SIDEBAR_WIDTH_ICON = "3rem";
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed";

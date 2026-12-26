@@ -238,7 +238,7 @@ function SidebarDragOverlay({ children }: { children: ReactNode }) {
   return createPortal(
     <DragOverlay>
       {children ? (
-        <div data-slot="sidebar" className="text-sidebar-foreground">
+        <div data-slot="sidebar" data-variant="floating" className="text-sidebar-foreground">
           {children}
         </div>
       ) : null}

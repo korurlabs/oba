@@ -290,15 +290,14 @@
 }
 
 /*
- * Menu size. The menu panel is drawn at 92% of the base sky size, the same at
- * every window width, so it stays a slim column beside the page on a small
- * laptop as on a wide screen. One fraction scales Tailwind's spacing and text
- * tokens inside the panel, so every row height, icon, gap, padding and text
- * size of the sky rows and of an app's own rows follows from it; the literal
- * sizes in this stylesheet are scaled by name. The mobile sheet keeps the full
- * size (scale 1). CSS zoom is not used: it skews the pointer coordinates that
- * drag and drop and a resize handle in the menu read. `SIDEBAR_SCALE` in
- * `sidebar.tsx` holds the same fraction for the panel's width.
+ * Menu size. The floating menu panel is drawn at 92% of the base sky size, the
+ * same at every window width, so it stays a slim column beside the page on a
+ * small laptop as on a wide screen. One fraction scales Tailwind's spacing and
+ * text tokens inside the panel, so every row height, icon, gap, padding and
+ * text size of the sky rows and of an app's own rows follows from it; the
+ * literal sizes in this stylesheet are scaled by name. The mobile sheet keeps
+ * the full size (scale 1). CSS zoom is not used: it skews the pointer
+ * coordinates that drag and drop and a resize handle in the menu read.
  */
 [data-slot="sidebar"] {
   --sky-sidebar-scale: 1;
@@ -489,19 +488,13 @@
   font-weight: 600;
 }
 
-/* The Korur horse archer as a faint mark at the foot of the panel. */
-[data-slot="sidebar"]:where([data-variant="floating"]) .sky-watermark {
-  opacity: 0.7;
-}
-
 /*
- * The menu: a plain panel attached to the left edge of the window, with one
- * line between it and the page. The tokens are scoped to the menu (desktop
- * panel, phone sheet and the row that follows a dragged page or board). The
- * shadcn sidebar draws its surface on inner elements its props do not reach,
- * so the menu is styled here on its data attributes, outside any layer, so
- * the rules win over the component's own utility classes and hold for the
- * rows an app draws itself. Links and their controls go by `data-sidebar`: a
+ * The attached menu, the `sidebar` variant: a plain panel at the left edge of
+ * the window, with one line between it and the page. The tokens are scoped to
+ * the menu (desktop panel and phone sheet alike). The shadcn sidebar draws its
+ * surface on inner elements its props do not reach, so the menu is styled here
+ * on its data attributes, outside any layer, so the rules win over the
+ * component's own utility classes and hold for the rows an app draws itself. Links and their controls go by `data-sidebar`: a
  * link that also opens a tree or a tooltip loses its own slot name to that one.
  */
 [data-slot="sidebar"][data-variant="sidebar"] {

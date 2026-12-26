@@ -300,7 +300,7 @@ export function SidebarResizeHandle() {
       onKeyDown={onKeyDown}
       className={cn(
         "absolute inset-y-0 z-20 flex w-4 -translate-x-1/2 cursor-col-resize touch-none group-data-[side=left]:-right-4",
-        "hover:after:bg-ring/40 data-[resizing=true]:after:bg-ring/40 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px]",
+        "hover:after:bg-sidebar-border data-[resizing=true]:after:bg-sidebar-border after:absolute after:inset-y-0 after:left-1/2 after:w-[2px]",
         "focus-visible:after:bg-primary focus-visible:outline-none"
       )}
     />

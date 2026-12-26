@@ -12,12 +12,12 @@ export const MENU_STATE_COOKIE = "sidebar_state";
 /** Holds the width in px the viewer dragged the menu to; every app has its own host, so its own value. */
 export const MENU_WIDTH_COOKIE = "sidebar_width";
 
-/** Narrowest expanded menu. */
-export const SIDEBAR_WIDTH_MIN_PX = 224;
+/** Narrowest expanded menu: 224px at the 92% the menu panel is drawn at. */
+export const SIDEBAR_WIDTH_MIN_PX = 206;
 /** Widest menu a viewer can drag to. */
 export const SIDEBAR_WIDTH_MAX_PX = 480;
-/** Width a viewer gets before choosing one. */
-export const SIDEBAR_WIDTH_DEFAULT_PX = 248;
+/** Width a viewer gets before choosing one: 256px at the same 92%. */
+export const SIDEBAR_WIDTH_DEFAULT_PX = 236;
 
 export function clampSidebarWidth(width: number): number {
   return Math.min(SIDEBAR_WIDTH_MAX_PX, Math.max(SIDEBAR_WIDTH_MIN_PX, Math.round(width)));

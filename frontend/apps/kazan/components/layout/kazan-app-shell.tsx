@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type ReactNode } from "react";
-import { Settings2 } from "lucide-react";
+import { Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -52,9 +52,9 @@ function isSettingsPath(pathname: string): boolean {
  * and the account menu (with the organizations that grant Kazan) in the top bar.
  *
  * The viewer resizes the menu by dragging its right edge, so nested board
- * names fit, or collapses it to icons at its foot; both are remembered in this
- * browser, and `menuState` is what the server read of them. The top bar's
- * toggle opens the menu as a sheet on a narrow window, as in the other apps.
+ * names fit, and the width is remembered in this browser; `menuState` is what
+ * the server read of it. On a wide window the menu is always shown; the top
+ * bar's toggle opens it as a sheet only on a narrow one, as in the other apps.
  * Boards lay out and scroll their own panes, so the page fills the space beside
  * the menu and scrolls in its own area here.
  */
@@ -75,7 +75,7 @@ export function KazanAppShell({
   // origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
   const footerItems: SkyNavItem[] = [
-    { label: t("settings"), href: SETTINGS_HREF, icon: Settings2, isActive: isSettingsPath },
+    { label: t("settings"), href: SETTINGS_HREF, icon: Settings, isActive: isSettingsPath },
   ];
 
   return (
