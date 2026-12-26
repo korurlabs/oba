@@ -31,11 +31,15 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
             ExceptionCategory.VAL),
     VAL_FILE_MISSING("MAIL_VAL_006", "A file is required.", ExceptionCategory.VAL),
     // MAIL_VAL_007 is not used: an address that cannot get the mail is no error, the answer to the request names it.
+    VAL_PERIOD_INVALID("MAIL_VAL_012", "A calendar shows at most 8 days at once.", ExceptionCategory.VAL),
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
 
     // Nothing was passed on yet, so the same request can be sent again.
     API_TRANSFERS_BUSY("MAIL_API_001", "Many files are being sent right now. Try again in a few seconds.",
             ExceptionCategory.API),
+
+    // An address that was somebody else's before; an administrator decides what happens to the mail in it.
+    INT_ACCOUNT_TAKEN("MAIL_INT_001", "The mailbox of this address belongs to somebody else.", ExceptionCategory.INT),
 
     // Not "too late to undo", which would read as if the mail had gone out.
     STA_MAIL_NOT_RESTORED("MAIL_STA_001",

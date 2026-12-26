@@ -16,10 +16,13 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
+import org.assertj.core.api.ThrowableAssert;
 import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,16 +34,20 @@ import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
+import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
+import com.korur.oba.connect.outbox.entity.OutboxEvent;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
@@ -399,6 +406,31 @@ class MailboxValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("The period of a calendar")
+    class EnsurePeriod {
+
+        private static final Instant START = Instant.parse("2026-12-28T00:00:00Z");
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PT1S", "P7D", "P8D"})
+        @DisplayName("One of up to eight days passes")
+        void shortPeriod_passes(Duration length) {
+            // Act and Assert: the longest one included.
+            assertThatCode(() -> bench.validator.ensurePeriod(START, START.plus(length))).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PT0S", "-PT1S", "P8DT1S"})
+        @DisplayName("One that does not end after its start, or is longer, is refused")
+        void otherPeriod_isRefused(Duration length) {
+            // Act and Assert: with its own code.
+            assertThatThrownBy(() -> bench.validator.ensurePeriod(START, START.plus(length)))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_PERIOD_INVALID.getMessage());
+        }
+    }
+
+    @Nested
     @DisplayName("A mail that was changed")
     class EnsureChanged {
 
@@ -552,6 +584,65 @@ class MailboxValidatorUnitTest {
             assertThatThrownBy(() -> bench.validator.ensureSettled(false, "send-1@example.test"))
                     .isInstanceOf(BadGatewayException.class)
                     .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("Whose account it is")
+    class EnsureAccountOwner {
+
+        private final UUID userId = UUID.randomUUID();
+
+        private Optional<MailAccount> openedFor(UUID owner) {
+            return Optional.of(MailAccount.builder().userId(owner).accountId("a1").build());
+        }
+
+        @Test
+        @DisplayName("The user's own account is theirs")
+        void ownAccount_passes() {
+            // Act and Assert: opened for them.
+            assertThatCode(() -> bench.validator.ensureAccountOwner(openedFor(userId), userId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An account Oba gave to nobody can become theirs")
+        void unknownAccount_passes() {
+            // Act and Assert: made by a sign-in.
+            assertThatCode(() -> bench.validator.ensureAccountOwner(Optional.empty(), userId))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("The account of another user is refused, and no retry repairs it")
+        void accountOfAnotherUser_isRefused() {
+            // Act and Assert: with the mail of its first owner in it.
+            assertThatThrownBy(() -> bench.validator.ensureAccountOwner(openedFor(UUID.randomUUID()), userId))
+                    .isInstanceOfSatisfying(InternalProcessException.class, exception ->
+                            assertThat(exception.getCode()).isEqualTo("MAIL_INT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The outbox events for the mail server")
+    class EnsureMailAccountSync {
+
+        @ParameterizedTest
+        @EnumSource(OutboxEventType.class)
+        @DisplayName("Only the one for mail accounts passes")
+        void event_isForMailAccounts(OutboxEventType type) {
+            // Arrange: an event of this type.
+            OutboxEvent event = OutboxEvent.builder().outboxEventType(type).build();
+
+            // Act: ask about it.
+            ThrowableAssert.ThrowingCallable check = () -> bench.validator.ensureMailAccountSync(event);
+
+            // Assert: any other is refused for good.
+            if (type == OutboxEventType.MAIL_ACCOUNT_SYNC) {
+                assertThatCode(check).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(check).isInstanceOf(InternalProcessException.class);
+            }
         }
     }
 }

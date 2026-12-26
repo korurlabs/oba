@@ -12,6 +12,8 @@ import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,10 +29,14 @@ import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.entity.MailAccount;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.outbox.entity.OutboxEvent;
+import com.korur.oba.connect.outbox.enums.OutboxEventType;
+import com.korur.oba.connect.outbox.exception.ExceptionDomainOutboxError;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -42,6 +48,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.dojo.exception.external.InternalProcessException;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -582,6 +589,21 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures a period is one a calendar shows, so that nobody asks for the events of years.
+     *
+     * @param from when it starts
+     * @param to   when it ends
+     * @throws ValidationException VAL_PERIOD_INVALID when it does not end after its start, or is too long
+     */
+    public void ensurePeriod(Instant from, Instant to) {
+        // Every repeat of an event counts as one, so a long period can hold any number
+        if (!to.isAfter(from) || Duration.between(from, to).compareTo(MailboxConstant.EVENT_PERIOD_MAX) > 0) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PERIOD_REFUSED, from, to);
+            throw new ValidationException(ExceptionDomainMailError.VAL_PERIOD_INVALID);
+        }
+    }
+
+    /**
      * Ensures a sign-in names the mailbox of the member it belongs to, letter by letter. The mail server believes
      * whatever address it finds in the token and even creates a mailbox for it, so this comes before the first call.
      *
@@ -595,6 +617,36 @@ public class MailboxValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OWN,
                     ownMailbox.isPresent(), mailbox != null);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+        }
+    }
+
+    /**
+     * Ensures an account on the mail server is not somebody else's. No retry repairs that.
+     *
+     * @param stored whose account it is, or empty when Oba never opened it for anybody
+     * @param userId the user who is to have it
+     * @throws InternalProcessException INT_ACCOUNT_TAKEN for the account of another user
+     */
+    public void ensureAccountOwner(Optional<MailAccount> stored, UUID userId) {
+        // One that Oba gave to nobody holds only mail that was sent to this address since it appeared
+        if (stored.isPresent() && !userId.equals(stored.get().getUserId())) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ACCOUNT_OF_ANOTHER_USER,
+                    userId, stored.get().getAccountId());
+            throw new InternalProcessException(ExceptionDomainMailError.INT_ACCOUNT_TAKEN, null);
+        }
+    }
+
+    /**
+     * Ensures an outbox event is the one for mail accounts. Any other is a mistake no retry repairs.
+     *
+     * @param event the event
+     * @throws InternalProcessException INT_UNSUPPORTED_EVENT_TYPE for any other
+     */
+    public void ensureMailAccountSync(OutboxEvent event) {
+        if (event.getOutboxEventType() != OutboxEventType.MAIL_ACCOUNT_SYNC) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.EVENT_UNSUPPORTED,
+                    event.getId(), event.getOutboxEventType());
+            throw new InternalProcessException(ExceptionDomainOutboxError.INT_UNSUPPORTED_EVENT_TYPE, null);
         }
     }
 }

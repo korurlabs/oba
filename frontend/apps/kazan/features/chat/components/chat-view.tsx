@@ -158,42 +158,48 @@ function ChatHeader({
  * Which channel the view shows: the one its path names (`/daily-updates`,
  * `/pull-requests`). When the organization holds no channel of that purpose,
  * or the reader cannot read it (an admin not on a private channel), the
- * reader goes to Kazan's home page, as on the server. A channel that answers
- * 404 `KAZ_NOT_015` was lost (the reader was removed, or it became private or
- * was deleted): the list is refetched, and a message that stays over the home
- * page names it.
+ * reader goes to Kazan's home page, as on the server. A channel that was open
+ * is lost when the reader is removed, or it becomes private or is deleted.
+ * Its messages then answer 404 `KAZ_NOT_015` or the refetched list no longer
+ * holds it, whichever comes first; either way one message that stays over the
+ * home page names it.
  */
-function useOpenChannel(orgId: string) {
+export function useOpenChannel(orgId: string) {
   const t = useTranslations("chat.channels");
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const channelsQuery = useChatChannels();
-  const { data: channels = NO_CHANNELS, isSuccess } = channelsQuery;
+  const { data: channels } = channelsQuery;
   const [lostIds, setLostIds] = useState<ReadonlySet<string>>(() => new Set());
 
-  const current = chatRouteChannel(pathname, channels);
+  const current = chatRouteChannel(pathname, channels ?? NO_CHANNELS);
   const readable =
     !!current && current.member && current.type === ChatChannelType.TEXT && !lostIds.has(current.id);
-  const leave = isSuccess && !readable;
+  const channel = readable ? current : undefined;
+  // A list from before a failed refetch still counts: a lost channel is left all the same.
+  const leave = !!channels && !readable;
+  const openedRef = useRef<ChatChannelResponse | undefined>(undefined);
 
   useEffect(() => {
-    if (leave) router.replace(HOME_PATH);
-  }, [leave, router]);
+    if (channel) openedRef.current = channel;
+    if (!leave) return;
+    if (openedRef.current) toast.info(t("lost.notice", { name: openedRef.current.name }));
+    openedRef.current = undefined;
+    router.replace(HOME_PATH);
+  }, [channel, leave, router, t]);
 
   const onChannelLost = useCallback(
     (channelId: string) => {
       setLostIds((ids) => new Set(ids).add(channelId));
-      const lost = channels.find((channel) => channel.id === channelId);
-      if (lost) toast.info(t("lost.notice", { name: lost.name }), { id: `chat-channel-lost-${channelId}` });
       void queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) });
     },
-    [channels, orgId, queryClient, t],
+    [orgId, queryClient],
   );
 
   return {
     channelsQuery,
-    channel: readable ? current : undefined,
+    channel,
     onChannelLost,
   };
 }
