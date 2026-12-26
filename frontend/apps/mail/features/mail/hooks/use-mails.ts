@@ -1,11 +1,10 @@
 "use client";
 
-import { skipToken, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { isApiError } from "@oba/shared/api/axios";
 import { mailCountsQuery, mailListQuery, mailQuery, membershipQuery } from "../lib/mail-queries";
 import type { MailListFilter } from "../lib/mail-queries";
 import { SharedMailboxSchema, type MailSummary } from "../schemas";
-import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
 
 /** The mail an older page was to start after has left the list. */
@@ -75,15 +74,4 @@ export function useSharedMailboxes() {
     })),
   });
   return SharedMailboxSchema.options.filter((_, index) => memberships[index]?.data !== false);
-}
-
-/** Whether this page saved the file in Drive; kept for as long as the page is open. */
-export function useIsSavedToDrive(mailId: string, fileId: string): boolean {
-  const owner = useMailOwner() ?? "";
-  const { data } = useQuery<boolean>({
-    queryKey: MAIL_KEYS.savedFile(owner, mailId, fileId),
-    queryFn: skipToken,
-    gcTime: Infinity,
-  });
-  return data ?? false;
 }

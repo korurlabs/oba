@@ -7,7 +7,7 @@ import { mailSchema } from "../schemas";
 await import("../__tests__/harness");
 const { requests, resetFakeApi } = await import("../__tests__/fake-api");
 const { resetMails } = await import("../__tests__/mail-store");
-const { getMail, listMails, saveDraft, saveToDrive, uploadFile } = await import(".");
+const { getMail, listMails, saveDraft, uploadFile } = await import(".");
 
 afterEach(() => {
   resetMails();
@@ -81,12 +81,6 @@ describe("mail api", () => {
   test("cuts a search to the length the API takes", async () => {
     await listMails({ view: "inbox", search: "a".repeat(300) });
     expect(requests[0]?.params.search).toHaveLength(200);
-  });
-
-  test("ids go into the path encoded, and Drive gets the file in no folder", async () => {
-    await saveToDrive({ mailId: "atlas-sla", fileId: "a/b" });
-    expect(requests[0]?.line).toBe("post /mail/messages/atlas-sla/attachments/a%2Fb/drive");
-    expect(requests[0]?.body).toEqual({ folderId: null });
   });
 
   test("a file goes up in the part the API reads", async () => {

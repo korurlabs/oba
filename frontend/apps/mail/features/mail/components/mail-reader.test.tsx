@@ -53,13 +53,6 @@ describe("reading a mail", () => {
     expect(archive.text()).toContain("Mail you archive appears here.");
   });
 
-  test("the attachment is saved to Drive once", async () => {
-    const screen = await renderMail(<MailView view="inbox" />);
-    await press(screen, "Save to Drive");
-    expect(toasts.map((toast) => toast.text)).toEqual(["Saved in Drive"]);
-    expect(screen.byText("Saved in Drive")?.disabled).toBe(true);
-  });
-
   test("a mail that is gone says so and offers a retry and the way back", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=gone");
     expect(screen.text()).toContain("This mail is no longer there");
