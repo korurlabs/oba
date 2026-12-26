@@ -81,10 +81,9 @@ describe("SkySidebar", () => {
     expect(html.indexOf('data-active="true"')).toBeGreaterThan(html.indexOf('href="/recent"'));
   });
 
-  test("draws no footer, divider or mark without footer entries", () => {
+  test("draws no footer or divider without footer entries", () => {
     const html = markup({ footerItems: [] });
     expect(html).not.toContain('data-sidebar="footer"');
-    expect(html).not.toContain('data-mark=""');
     expect(html).not.toContain("sky-lattice");
   });
 
@@ -153,9 +152,9 @@ describe("SkyAppShell", () => {
     expect(html).toMatch(/<main class="[^"]*flex-col[^"]*overflow-hidden[^"]*"><p data-page="">/);
   });
 
-  test("gives the menu the width variable, 248 before a stored width is read", () => {
+  test("gives the menu the width variable, 236 before a stored width is read", () => {
     const wrapper = shell({}).match(/<div[^>]*data-slot="sidebar-wrapper"[^>]*>/)?.[0] ?? "";
-    expect(wrapper).toContain("--sidebar-width:248px");
+    expect(wrapper).toContain("--sidebar-width:236px");
     // No width animation until the stored width has been painted once.
     expect(wrapper).toContain("[data-slot=sidebar-container]]:transition-none");
   });
@@ -171,7 +170,7 @@ describe("SkyAppShell", () => {
     const html = shell({});
     const edge = html.match(/<div[^>]*role="separator"[^>]*>/)?.[0] ?? "";
     expect(edge).toContain('aria-label="Resize the menu"');
-    expect(edge).toContain('aria-valuenow="248"');
+    expect(edge).toContain('aria-valuenow="236"');
     expect(html).not.toContain('<button data-sidebar="rail"');
   });
 

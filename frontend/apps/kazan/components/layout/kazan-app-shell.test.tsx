@@ -250,15 +250,15 @@ describe("KazanAppShell menu panel", () => {
     const edge = between(html, 'role="separator"', ">");
     expect(edge).toContain(`aria-label="${messages.common.resizeMenu}"`);
     expect(edge).toContain('aria-orientation="vertical"');
-    expect(edge).toContain('aria-valuenow="248"');
+    expect(edge).toContain('aria-valuenow="236"');
     expect(edge).toContain('tabindex="0"');
     // The rail primitive is a button with the same data attribute; only the handle is left.
     expect(html).not.toContain('<button data-sidebar="rail"');
   });
 
-  test("gives the panel the stored-width variable, 248 by default", () => {
+  test("gives the panel the stored-width variable, 236 by default", () => {
     expect(between(markup(), 'data-slot="sidebar-wrapper"', ">")).toContain(
-      "--sidebar-width:248px"
+      "--sidebar-width:236px"
     );
   });
 });

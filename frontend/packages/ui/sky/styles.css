@@ -297,8 +297,7 @@
  * size of the sky rows and of an app's own rows follows from it; the literal
  * sizes in this stylesheet are scaled by name. The mobile sheet keeps the full
  * size (scale 1). CSS zoom is not used: it skews the pointer coordinates that
- * drag and drop and a resize handle in the menu read. `SIDEBAR_SCALE` in
- * `sidebar.tsx` holds the same fraction for the panel's width.
+ * drag and drop and a resize handle in the menu read.
  */
 [data-slot="sidebar"] {
   --sky-sidebar-scale: 1;
@@ -481,11 +480,6 @@
   background: rgb(47 143 233 / 0.24);
   color: var(--sidebar-accent-foreground);
   font-weight: 600;
-}
-
-/* The Korur horse archer as a faint mark at the foot of the panel. */
-[data-slot="sidebar"] .sky-watermark {
-  opacity: 0.7;
 }
 
 /*

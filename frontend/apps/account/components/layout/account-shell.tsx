@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Bell, Building2, Mail, Settings2, ShieldCheck, User } from "lucide-react";
+import { Bell, Building2, Mail, Settings, ShieldCheck, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -80,7 +80,7 @@ export function AccountShell({
         </>
       }
       sections={sections}
-      footerItems={[{ label: t("settings"), href: "/settings", icon: Settings2 }]}
+      footerItems={[{ label: t("settings"), href: "/settings", icon: Settings }]}
       pathname={pathname}
       linkComponent={Link}
       overlay={<AccountSessionSync />}
