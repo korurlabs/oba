@@ -45,6 +45,7 @@ public final class StalwartServerStub implements AutoCloseable {
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
     private int failureStatus;
+    private int downloadFailureStatus;
     private String uploadAnswer = "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\",\"size\":3}";
     private boolean isBroken;
 
@@ -116,6 +117,11 @@ public final class StalwartServerStub implements AutoCloseable {
     /** Keeps a file a token of the account can download. */
     public void storeBlob(String accountId, String blobId, StoredBlob blob) {
         blobs.put(accountId + "/" + blobId, blob);
+    }
+
+    /** Answers every download with this status from now on, and the rest as usual. */
+    public void failDownloadsWith(int status) {
+        downloadFailureStatus = status;
     }
 
     /** Answers everything with this status from now on; one that redirects names another address of this server. */
@@ -232,6 +238,10 @@ public final class StalwartServerStub implements AutoCloseable {
 
     private void download(HttpExchange exchange, String token, String path) throws IOException {
         String[] parts = path.substring("/jmap/download/".length()).split("/");
+        if (downloadFailureStatus != 0) {
+            write(exchange, downloadFailureStatus, "application/json", "{}");
+            return;
+        }
         StoredBlob blob = blobs.get(parts[0] + "/" + parts[1]);
         if (blob == null || !accountsByToken.get(token).contains(parts[0])) {
             write(exchange, 404, "application/json", "{\"status\":404}");
