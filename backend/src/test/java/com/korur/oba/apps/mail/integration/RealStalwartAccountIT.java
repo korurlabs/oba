@@ -63,10 +63,14 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
     private final MailAccountRepository repository = mock(MailAccountRepository.class);
     private final UserQueryService userQueryService = mock(UserQueryService.class);
     private final OrganizationMemberQueryService memberQueryService = mock(OrganizationMemberQueryService.class);
+    private boolean isDatabaseDown;
 
     // The repositories stand in; the service and the management client are the real ones.
     private void sync(String name, OrganizationMemberStatus status) {
         doAnswer(call -> {
+            if (isDatabaseDown) {
+                throw new IllegalStateException("no connection");
+            }
             stored.add(call.getArgument(0));
             return call.getArgument(0);
         }).when(repository).save(any());
@@ -148,6 +152,70 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
             // Assert: one and the same account.
             assertThat(account("carol").id()).isEqualTo(created);
             assertThat(opened).isEqualTo(created);
+        }
+
+        // The mail server has the account, and Oba does not know of it.
+        private String loseTheRecord(String name) {
+            isDatabaseDown = true;
+            assertThatThrownBy(() -> sync(name, OrganizationMemberStatus.ACTIVE))
+                    .isInstanceOf(IllegalStateException.class);
+            isDatabaseDown = false;
+            return account(name).id();
+        }
+
+        @Test
+        @DisplayName("A new account that Oba could not write down lets nobody in, until the retry opens it")
+        void accountWithoutRecord_isShutUntilTheRetry() throws IOException {
+            // Arrange: made at the mail server only.
+            String lena = "lena@" + RealStalwartServer.DOMAIN;
+            String created = loseTheRecord("lena");
+            assertThat(account("lena").isBlocked()).isTrue();
+            assertThatThrownBy(() -> bench.jmapClient.findSession(server.issuer.token(lena)))
+                    .isInstanceOf(ApplicationException.class);
+
+            // Act: the outbox tries again.
+            sync("lena", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: the same account, open, and mail comes in.
+            assertThat(accountId(lena)).isEqualTo(created);
+            assertThat(stored).singleElement().satisfies(record ->
+                    assertThat(record.getAccountId()).isEqualTo(created));
+            bench.signIn(server.issuer.token(lena), lena, lena);
+            receive(MailboxView.INBOX, lena, "At last", "\nHi\n");
+        }
+
+        @Test
+        @DisplayName("When the address changes before the retry, the account Oba does not know stays shut")
+        void accountWithoutRecordAtAnOldAddress_staysShut() {
+            // Arrange: made at the mail server only.
+            String mila = server.issuer.token("mila@" + RealStalwartServer.DOMAIN);
+            String lost = loseTheRecord("mila");
+
+            // Act: the outbox tries again for the new address.
+            sync("mila.new", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: only the new one opens.
+            assertThat(account("mila").id()).isEqualTo(lost);
+            assertThat(account("mila").isBlocked()).isTrue();
+            assertThat(account("mila.new").isBlocked()).isFalse();
+            assertThatThrownBy(() -> bench.jmapClient.findSession(mila)).isInstanceOf(ApplicationException.class);
+        }
+
+        @Test
+        @DisplayName("When the user is deleted before the retry, the account Oba does not know stays shut")
+        void accountWithoutRecordOfADeletedUser_staysShut() {
+            // Arrange: made at the mail server only.
+            String nora = server.issuer.token("nora@" + RealStalwartServer.DOMAIN);
+            String lost = loseTheRecord("nora");
+
+            // Act: a deleted user has another address, and may have no mail.
+            sync("deleted-user", OrganizationMemberStatus.DISABLED);
+
+            // Assert: nobody signs in, and nothing was made or written down for the new address.
+            assertThat(account("nora").id()).isEqualTo(lost);
+            assertThat(account("nora").isBlocked()).isTrue();
+            assertThat(stored).isEmpty();
+            assertThatThrownBy(() -> bench.jmapClient.findSession(nora)).isInstanceOf(ApplicationException.class);
         }
 
         @Test
