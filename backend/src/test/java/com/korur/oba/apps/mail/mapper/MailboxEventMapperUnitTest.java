@@ -51,7 +51,7 @@ class MailboxEventMapperUnitTest {
             assertThat(mapper.toResponse(event("accepted", ",\"description\":\"Room 4\""), AYLA, "own.m1"))
                     .isEqualTo(new MailboxEventResponse("e1", "Planning", false,
                             Instant.parse("2026-12-28T08:00:00Z"), Instant.parse("2026-12-28T09:00:00Z"), null, null,
-                            MailboxEventPlace.PRIVATE, List.of("Berk"), "Room 4",
+                            MailboxEventPlace.PRIVATE, "", null, List.of("Berk"), "Room 4",
                             new MailboxEventInvitationResponse(MailboxInvitationAnswer.ACCEPTED, "own.m1")));
         }
 
@@ -113,6 +113,48 @@ class MailboxEventMapperUnitTest {
         void place_isNamed(String more, MailboxEventPlace place) {
             // Act and Assert: one of three.
             assertThat(mapper.toResponse(event("accepted", more), AYLA, null).place()).isEqualTo(place);
+        }
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource(delimiter = '|', textBlock = """
+                {"l":{"name":" Room 4\\nMain street 1 "}}            | Room 4 Main street 1
+                {"l":{},"m":{"name":" "},"n":{"name":"Room 5"}}     | Room 5
+                {"l":{}}                                            | ''
+                """)
+        @DisplayName("A room or an address has its name on one line")
+        void location_isNamed(String locations, String name) {
+            // Act and Assert: the first one with a name.
+            assertThat(mapper.toResponse(event("accepted", ",\"locations\":" + locations), AYLA, null).placeName())
+                    .isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("An online meeting has the first link that can be followed, and keeps its room")
+        void onlineMeeting_hasItsLink() {
+            // Arrange: a room, a telephone number and two web addresses.
+            String more = ",\"locations\":{\"l\":{\"name\":\"Room 4\"}},\"virtualLocations\":{"
+                    + "\"a\":{\"uri\":\"tel:+31201234567\"},\"b\":{\"uri\":\"https://meet.example/x?pwd=1\"},"
+                    + "\"c\":{\"uri\":\"https://meet.example/y\"}}";
+
+            // Act: map it.
+            MailboxEventResponse response = mapper.toResponse(event("accepted", more), AYLA, null);
+
+            // Assert: both ways to take part.
+            assertThat(response.place()).isEqualTo(MailboxEventPlace.CHAT);
+            assertThat(response.placeName()).isEqualTo("Room 4");
+            assertThat(response.joinUrl()).isEqualTo("https://meet.example/x?pwd=1");
+        }
+
+        @Test
+        @DisplayName("A link that could do harm is left out")
+        void unsafeLink_isLeftOut() {
+            // Act: map a meeting with a script for a link.
+            MailboxEventResponse response = mapper.toResponse(event("accepted",
+                    ",\"virtualLocations\":{\"v\":{\"uri\":\"javascript:alert(1)\"}}"), AYLA, null);
+
+            // Assert: online, with nothing to click on.
+            assertThat(response.place()).isEqualTo(MailboxEventPlace.CHAT);
+            assertThat(response.joinUrl()).isNull();
         }
 
         @Test
