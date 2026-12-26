@@ -9,10 +9,10 @@ import java.util.List;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-26
  * @param id                the server's id
  * @param isCanceled        whether it was called back, so nobody gets the mail
- * @param refusedRecipients the addresses it could not be delivered to, such as a mailbox that does not exist
+ * @param refusedRecipients the addresses the server did not take it for, each with the reason
  */
-public record StalwartSubmission(String id, boolean isCanceled, List<String> refusedRecipients) {
+public record StalwartSubmission(String id, boolean isCanceled, List<StalwartRefusedRecipient> refusedRecipients) {
 }

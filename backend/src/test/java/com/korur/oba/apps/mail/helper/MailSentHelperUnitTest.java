@@ -27,6 +27,7 @@ import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartMailboxState;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartRefusedRecipient;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
@@ -40,6 +41,10 @@ class MailSentHelperUnitTest {
     private static final StalwartNewEmail EMAIL = StalwartNewEmail.builder().messageId(List.of("send-1@example.test"))
             .mailboxIds(Map.of("f-drafts", true)).to(List.of(new StalwartEmailAddress(null, "berk@example.test"),
                     new StalwartEmailAddress(null, "nobody@example.test"))).build();
+    private static final StalwartRefusedRecipient NOBODY =
+            new StalwartRefusedRecipient("nobody@example.test", "550 5.1.1 Mailbox does not exist.");
+    private static final StalwartRefusedRecipient REFUSED_BERK =
+            new StalwartRefusedRecipient("berk@example.test", "452 4.4.5 Rate limit exceeded, try again later.");
 
     private MailTestBench bench;
     private OpenMailboxes mailboxes;
@@ -229,15 +234,16 @@ class MailSentHelperUnitTest {
     class FindRefused {
 
         @Test
-        @DisplayName("Only those the server turned down for good")
+        @DisplayName("Only those the server turned down, with its reason")
         void refusedAddress_isFound() {
             // Arrange: Berk's copy still waits.
             bench.stalwart.answerMethod("EmailSubmission/get", """
                     {"list":[{"id":"s1","undoStatus":"pending","deliveryStatus":{
-                      "berk@example.test":{"delivered":"queued"},"nobody@example.test":{"delivered":"no"}}}]}""");
+                      "berk@example.test":{"delivered":"queued"},"nobody@example.test":{"delivered":"no",
+                      "smtpReply":"550 5.1.1 Mailbox does not exist."}}}]}""");
 
             // Act and Assert: the other one.
-            assertThat(bench.sentHelper.findRefused(mailboxes, "m9")).containsExactly("nobody@example.test");
+            assertThat(bench.sentHelper.findRefused(mailboxes, "m9")).containsExactly(NOBODY);
         }
 
         @Test
@@ -264,7 +270,7 @@ class MailSentHelperUnitTest {
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
         }
 
-        private boolean stop(String... refused) {
+        private boolean stop(StalwartRefusedRecipient... refused) {
             return bench.sentHelper.stop(mailboxes, EMAIL, new StalwartSentEmail("m9", "s1", null), List.of(refused));
         }
 
@@ -275,7 +281,7 @@ class MailSentHelperUnitTest {
             bench.stalwart.answerMethod("EmailSubmission/set", "{\"updated\":{\"s1\":null}}");
 
             // Act and Assert: nobody gets it.
-            assertThat(stop("nobody@example.test")).isTrue();
+            assertThat(stop(NOBODY)).isTrue();
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
         }
 
@@ -283,7 +289,7 @@ class MailSentHelperUnitTest {
         @DisplayName("A mail that every address refused needs no calling back")
         void allRefused_isStopped() {
             // Act and Assert: nobody got it anyway.
-            assertThat(stop("berk@example.test", "nobody@example.test")).isTrue();
+            assertThat(stop(REFUSED_BERK, NOBODY)).isTrue();
             assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
         }
 
@@ -295,7 +301,7 @@ class MailSentHelperUnitTest {
                     "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
 
             // Act and Assert: Berk has it.
-            assertThat(stop("nobody@example.test")).isFalse();
+            assertThat(stop(NOBODY)).isFalse();
         }
 
         @Test
@@ -308,7 +314,7 @@ class MailSentHelperUnitTest {
                     "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"pending\"}]}");
 
             // Act and Assert: Berk gets it, and the caller names who does not.
-            assertThat(stop("nobody@example.test")).isFalse();
+            assertThat(stop(NOBODY)).isFalse();
         }
 
         @Test
@@ -318,7 +324,7 @@ class MailSentHelperUnitTest {
             bench.stalwart.failWith(500);
 
             // Act and Assert: unclear.
-            assertThatThrownBy(() -> stop("nobody@example.test")).isInstanceOf(BadGatewayException.class)
+            assertThatThrownBy(() -> stop(NOBODY)).isInstanceOf(BadGatewayException.class)
                     .hasMessage(ExceptionDomainMailError.UPS_SENDING_UNCLEAR.getMessage());
         }
 
@@ -327,7 +333,7 @@ class MailSentHelperUnitTest {
         void forgottenSending_isNotStopped() {
             // Act and Assert: Berk has it.
             assertThat(bench.sentHelper.stop(mailboxes, EMAIL, new StalwartSentEmail("m9", null, null),
-                    List.of("nobody@example.test"))).isFalse();
+                    List.of(NOBODY))).isFalse();
         }
     }
 }

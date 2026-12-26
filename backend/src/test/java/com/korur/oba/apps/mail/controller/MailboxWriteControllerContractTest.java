@@ -138,13 +138,30 @@ class MailboxWriteControllerContractTest {
         void unknownMailbox_isNamed() throws Exception {
             // Arrange: the server turned the address down.
             bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
-                    + "\"deliveryStatus\":{\"bark@example.test\":{\"delivered\":\"no\"}}}]}");
+                    + "\"deliveryStatus\":{\"bark@example.test\":{\"delivered\":\"no\","
+                    + "\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"}}}]}");
 
             // Act and Assert: the outcome and the address, and nothing to undo.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("bark@example.test")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.outcome").value("recipientRefused"))
                     .andExpect(jsonPath("$.data.refusedRecipients[0]").value("bark@example.test"))
+                    .andExpect(jsonPath("$.data.undoToken").isEmpty());
+        }
+
+        @Test
+        @DisplayName("At the limit of an hour the answer says so, names no address and has nothing to undo")
+        void limitReached_isToldWithoutAnAddress() throws Exception {
+            // Arrange: the server counts no more recipients.
+            bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
+                    + "\"deliveryStatus\":{\"berk@example.test\":{\"delivered\":\"no\","
+                    + "\"smtpReply\":\"452 4.4.5 Rate limit exceeded, try again later.\"}}}]}");
+
+            // Act and Assert: an outcome of its own.
+            mockMvc.perform(send("/mail/messages", MAIL.formatted("berk@example.test")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.outcome").value("limitReached"))
+                    .andExpect(jsonPath("$.data.refusedRecipients").isEmpty())
                     .andExpect(jsonPath("$.data.undoToken").isEmpty());
         }
 

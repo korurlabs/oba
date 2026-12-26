@@ -48,6 +48,8 @@ class MailSendHelperUnitTest {
     private static final StalwartIdentity AYLA = new StalwartIdentity("i-own", "Ayla", "ayla@example.test");
     private static final String MESSAGE_ID = "send-1@example.test";
     private static final List<Map<String, String>> ONE_FILE = List.of(Map.of("blobId", "b1"));
+    private static final String OVER_LIMIT =
+            "{\"delivered\":\"no\",\"smtpReply\":\"452 4.4.5 Rate limit exceeded, try again later.\"}";
     private static final String TRASH = "{\"mailboxIds\":{\"f-trash\":true}}";
 
     private MailTestBench bench;
@@ -162,7 +164,8 @@ class MailSendHelperUnitTest {
         @DisplayName("A cancel without an answer leaves it open whether the others got the mail")
         void unansweredCancel_isUnclear() {
             // Arrange: one address is refused, and the server fails when the mail is stopped for the other.
-            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\"}");
+            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\","
+                    + "\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"}");
             bench.stalwart.onCall("EmailSubmission/get", () -> bench.stalwart.failWith(500));
 
             // Act and Assert: unclear, not sent.
@@ -414,7 +417,8 @@ class MailSendHelperUnitTest {
         @DisplayName("A copy that cannot be taken away does not hide why the mail was not sent")
         void failedCleanUp_keepsTheReason() {
             // Arrange: the address is refused, and the server does not move the copy.
-            refusedAddresses("final", "\"nobody@example.test\":{\"delivered\":\"no\"}");
+            refusedAddresses("final", "\"nobody@example.test\":{\"delivered\":\"no\","
+                    + "\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"}");
             bench.stalwart.answerMethod("Email/set", "{\"created\":{\"mail\":{\"id\":\"m9\"}}}",
                     "{\"notUpdated\":{\"m9\":{\"type\":\"forbidden\"}}}");
 
@@ -457,7 +461,8 @@ class MailSendHelperUnitTest {
         @DisplayName("A mail to a mailbox that does not exist is not sent, although the server says that it is")
         void unknownMailbox_isRefused() {
             // Arrange: the server created a sending that goes nowhere.
-            refusedAddresses("final", "\"nobody@example.test\":{\"delivered\":\"no\"}");
+            refusedAddresses("final", "\"nobody@example.test\":{\"delivered\":\"no\","
+                    + "\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"}");
 
             // Act: write to it.
             SentMail sent = send("nobody@example.test");
@@ -473,7 +478,8 @@ class MailSendHelperUnitTest {
         @DisplayName("One unknown address of two stops the mail for both")
         void oneUnknownMailbox_stopsTheMail() {
             // Arrange: Berk's copy is still held back.
-            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\"},"
+            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\","
+                    + "\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"},"
                     + "\"berk@example.test\":{\"delivered\":\"queued\"}");
 
             // Act and Assert: not sent, and called back for Berk.
@@ -483,10 +489,69 @@ class MailSendHelperUnitTest {
         }
 
         @Test
+        @DisplayName("At the limit of an hour nobody gets the mail, and no address is named as wrong")
+        void limitReached_namesNobody() {
+            // Arrange: Berk still counted, and Selin was one too many.
+            refusedAddresses("pending", "\"berk@example.test\":{\"delivered\":\"queued\"},"
+                    + "\"selin@example.test\":" + OVER_LIMIT);
+
+            // Act: write to both.
+            SentMail sent = send("berk@example.test", "selin@example.test");
+
+            // Assert: called back for Berk, and the copy is in the trash.
+            assertThat(sent).isEqualTo(new SentMail("m9", null, false, MailSendOutcome.LIMIT_REACHED, List.of()));
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set").getLast().path("update").path("s1").toString())
+                    .isEqualTo("{\"undoStatus\":\"canceled\"}");
+            assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
+                    .isEqualTo(TRASH);
+        }
+
+        @Test
+        @DisplayName("A wrong address goes before the limit, and only that one is named")
+        void wrongAddressAtTheLimit_isNamedAlone() {
+            // Arrange: one of each.
+            refusedAddresses("final", "\"selin@example.test\":" + OVER_LIMIT + ",\"nobody@example.test\":"
+                    + "{\"delivered\":\"no\",\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"}");
+
+            // Act and Assert: the user can correct it now, and the limit may be over by then.
+            assertThat(send("selin@example.test", "nobody@example.test")).isEqualTo(
+                    new SentMail("m9", null, false, MailSendOutcome.RECIPIENT_REFUSED, List.of("nobody@example.test")));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"452 4.3.1 Insufficient system storage.", "451 4.3.0 Try again later.", ""})
+        @DisplayName("Any other refusal for the moment is neither a wrong address nor the limit")
+        void otherRefusalForTheMoment_isOnlyNotSent(String reply) {
+            // Arrange: the server cannot take it now.
+            refusedAddresses("final", "\"berk@example.test\":{\"delivered\":\"no\",\"smtpReply\":\"" + reply
+                    + "\"}");
+
+            // Act and Assert: not sent, and the copy is in the trash.
+            assertThatThrownBy(() -> send("berk@example.test")).isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_MAIL_NOT_SENT.getMessage());
+            assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
+                    .isEqualTo(TRASH);
+        }
+
+        @Test
+        @DisplayName("When it is too late to stop the mail, somebody left out by the limit is named")
+        void limitReachedTooLateToStop_namesTheAddress() {
+            // Arrange: Berk has the mail already.
+            refusedAddresses("pending", "\"selin@example.test\":" + OVER_LIMIT);
+            bench.stalwart.answerMethod("EmailSubmission/set", "{\"created\":{\"sending\":{\"id\":\"s1\"}}}",
+                    "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
+
+            // Act and Assert: sent, but not to everybody.
+            assertThat(send("berk@example.test", "selin@example.test"))
+                    .isEqualTo(new SentMail("m9", "s1", false, MailSendOutcome.SENT, List.of("selin@example.test")));
+        }
+
+        @Test
         @DisplayName("When it is too late to stop the mail, the answer names who did not get it")
         void tooLateToStop_namesTheAddress() {
             // Arrange: Berk has the mail already.
-            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\"}");
+            refusedAddresses("pending", "\"nobody@example.test\":{\"delivered\":\"no\","
+                    + "\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"}");
             bench.stalwart.answerMethod("EmailSubmission/set", "{\"created\":{\"sending\":{\"id\":\"s1\"}}}",
                     "{\"notUpdated\":{\"s1\":{\"type\":\"cannotUnsend\"}}}");
 
