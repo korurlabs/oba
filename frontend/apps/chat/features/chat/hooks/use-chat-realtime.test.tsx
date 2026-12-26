@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
-import { CHAT_USER_DESTINATION } from "../lib/chat-realtime";
+import { CHAT_USER_DESTINATION, chatOrganizationDestination } from "../lib/chat-realtime";
 import { CHAT_KEYS } from "./query-keys";
 
 // The socket is replaced: the test sends the frames and the reconnect itself.
@@ -75,11 +75,31 @@ describe("useChatChannelListRealtime", () => {
     expect(outdated(pins)).toBe(false);
   });
 
-  test("a reconnect reloads the spaces, the channels and the counts", () => {
+  test("a person who comes online or leaves changes in every member list, on every page", () => {
+    const online = (queryKey: QueryKey) =>
+      queryClient.getQueryData<{ userId: string; online: boolean }[]>(queryKey)?.map((member) => member.online);
+    const people = [
+      { userId: "u-1", online: false },
+      { userId: "u-2", online: false },
+    ];
+    for (const queryKey of [spaceMembers, channelMembers]) queryClient.setQueryData(queryKey, people);
+    const presence = handlers.get(chatOrganizationDestination(ORG));
+
+    presence?.({ type: "PRESENCE", userId: "u-1", online: true });
+    expect(online(spaceMembers)).toEqual([true, false]);
+    expect(online(channelMembers)).toEqual([true, false]);
+
+    presence?.({ type: "PRESENCE", userId: "u-1", online: false });
+    expect(online(spaceMembers)).toEqual([false, false]);
+  });
+
+  test("a reconnect reloads the spaces, the channels, the counts and the member lists", () => {
     resync();
     expect(outdated(CHAT_KEYS.spaces(ORG))).toBe(true);
     expect(outdated(CHAT_KEYS.channels(ORG))).toBe(true);
     expect(outdated(CHAT_KEYS.unread(ORG))).toBe(true);
+    expect(outdated(spaceMembers)).toBe(true);
+    expect(outdated(channelMembers)).toBe(true);
     expect(outdated(pins)).toBe(false);
   });
 });
