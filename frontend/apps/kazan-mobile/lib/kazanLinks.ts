@@ -393,24 +393,23 @@ export function chatLinkHref(
 /** What opening a chat link does once its channel is looked up. */
 export type ChatLinkOutcome =
   | { kind: "open"; href: ChatLinkHref }
-  /** No such channel among the reader's: deleted, or private without the reader on it. */
+  /** No such channel among the reader's: deleted, or closed to the reader. */
   | { kind: "channelNotFound" }
   | { kind: "messageGone" };
 
 /**
  * The outcome of a chat link by the channel it names in the reader's channel
- * list. A channel the reader is listed but not a member of (a private one an
- * owner or admin sees without being on it) opens its screen, which says so;
- * its messages and threads cannot be read, so the link's message and thread
- * are not carried. The server lists no other channel the reader cannot read,
- * so a channel missing from the list is not found.
+ * list. One the reader can read (`readable`) opens at the linked message or
+ * thread. One they cannot read opens its screen, which says so, without them.
+ * A channel missing from the list is not found.
  */
 export function chatLinkOutcome(
-  channel: { id: string; purpose: string; member: boolean } | undefined,
-  target: { messageId: string | null; threadId: string | null }
+  channel: { id: string; purpose: string } | undefined,
+  target: { messageId: string | null; threadId: string | null },
+  readable: boolean
 ): ChatLinkOutcome {
   if (!channel) return { kind: "channelNotFound" };
-  if (!channel.member) {
+  if (!readable) {
     return {
       kind: "open",
       href: { pathname: "/chat/channel/[channelId]", params: { channelId: channel.id } },
@@ -429,8 +428,8 @@ export interface ChatLinkLookupRefusal {
  * The outcome of a link whose message was refused when it was looked up to
  * find its channel, by the server's error code. `KAZ_NOT_015` says the
  * reader cannot read the message's channel and names it (`channelId`): a
- * listed channel the reader is not on (a private one an owner or admin sees)
- * opens its screen, which says so; any other channel is not found, deleted
+ * listed channel the reader is not on opens its screen, which shows whether
+ * they can read it; any other channel is not found, deleted
  * or hidden from the reader. `KAZ_NOT_013` says the message is gone. Null for
  * any other failure, which says nothing about the link.
  */
@@ -442,7 +441,7 @@ export function chatLinkLookupOutcome(
     const channelId: unknown = refusal.errorValues.channelId;
     const listed = channels.find((channel) => channel.id === channelId);
     if (listed && !listed.member) {
-      return chatLinkOutcome(listed, { messageId: null, threadId: null });
+      return chatLinkOutcome(listed, { messageId: null, threadId: null }, false);
     }
     return { kind: "channelNotFound" };
   }

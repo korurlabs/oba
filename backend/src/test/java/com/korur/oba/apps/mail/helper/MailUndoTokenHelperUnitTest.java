@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -58,6 +59,16 @@ class MailUndoTokenHelperUnitTest {
             assertThat(helper.read(token)).isEqualTo(undo);
             assertThat(undo.restores()).containsExactly(
                     new MailRestore("own.m1", List.of("f-inbox"), "f-junk", Map.of("$seen", false)));
+        }
+
+        @Test
+        @DisplayName("The undo of an answer needs no mail, because its mail can be gone or without a mark")
+        void answerWithoutMail_isReadBack() {
+            // Arrange: only an answer to give again.
+            MailUndo undo = new MailUndo(null, new EventAnswer("uid-e1", "needs-action"), List.of());
+
+            // Act and Assert: the same undo.
+            assertThat(helper.read(helper.write(undo))).isEqualTo(undo);
         }
     }
 

@@ -15,22 +15,31 @@ import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @DisplayName("Changing the user's mail")
 class MailboxChangeServiceImplUnitTest {
@@ -183,6 +192,146 @@ class MailboxChangeServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Answering an invitation")
+    class AnswerInvitation {
+
+        @BeforeEach
+        void setUp() {
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse",
+                    MailTestBench.parsed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[\"e1\"]}");
+            bench.stalwart.answerMethod("CalendarEvent/get",
+                    MailTestBench.listed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/set", "{\"updated\":{\"e1\":null}}");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"ACCEPTED,oba-accepted,oba-declined", "DECLINED,oba-declined,oba-accepted"})
+        @DisplayName("The mail gets the mark of the answer and loses the other one")
+        void answer_marksTheMail(MailboxInvitationAnswer answer, String given, String other) {
+            // Act: answer it.
+            service.answerInvitation("own.m1", answer);
+
+            // Assert: a mark that is null is taken away.
+            assertThat(changeOfMail(0).path("keywords/" + given).asBoolean()).isTrue();
+            assertThat(changeOfMail(0).path("keywords/" + other).isNull()).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(MailboxInvitationAnswer.class)
+        @DisplayName("When the mail was deleted meanwhile the answer still counts and can be taken back")
+        void mailDeletedMeanwhile_isStillAnswered(MailboxInvitationAnswer answer) {
+            // Arrange: somebody removes the mail while the calendar takes the answer.
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"notFound\"}}}");
+
+            // Act: answer it, then take that back.
+            service.undoChange(service.answerInvitation("own.m1", answer).undoToken());
+
+            // Assert: the organizer hears both, and nothing failed.
+            assertThat(answersGiven()).containsExactly(answer.getValue(), "needs-action");
+            verify(bench.loggingService, never()).error(any(), any(), anyString(), any(Object[].class));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(MailboxInvitationAnswer.class)
+        @DisplayName("When the server does not mark the mail the answer still counts and can be taken back")
+        void unmarkedMail_isStillAnswered(MailboxInvitationAnswer answer) {
+            // Arrange: the calendar takes the answer, and the mail does not take the mark.
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}");
+
+            // Act: answer it, then take that back.
+            service.undoChange(service.answerInvitation("own.m1", answer).undoToken());
+
+            // Assert: the organizer hears both, and the failure is in the log.
+            assertThat(answersGiven()).containsExactly(answer.getValue(), "needs-action");
+            verify(bench.loggingService).error(any(), eq(LogLayer.SERVICE),
+                    eq(MailboxExceptionLogConstant.ANSWERED_MAIL_NOT_MARKED), any(Object[].class));
+        }
+
+        @Test
+        @DisplayName("A mail that goes just after its answer was taken back does not make the undo too late")
+        void mailGoneDuringUndo_isStillUndone() {
+            // Arrange: an accepted invitation, whose mail is there at the check and gone when its mark is to go.
+            String undoToken = service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED).undoToken();
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL,
+                    "{\"list\":[],\"notFound\":[\"m1\"]}");
+
+            // Act: take it back.
+            service.undoChange(undoToken);
+
+            // Assert: the organizer has the earlier answer.
+            assertThat(answersGiven()).containsExactly("accepted", "needs-action");
+        }
+
+        @Test
+        @DisplayName("An undo that took the answer back and left the mark is finished by a second one")
+        void undoThatGotStuck_isFinished() {
+            // Arrange: an accepted invitation, whose mark the server does not take away the first time.
+            String undoToken = service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED).undoToken();
+            bench.stalwart.answerMethod("Email/set", "{\"notUpdated\":{\"m1\":{\"type\":\"serverFail\"}}}", UPDATED);
+
+            // Act: the first undo fails, and the user tries again.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(BadGatewayException.class);
+            service.undoChange(undoToken);
+
+            // Assert: the mark is gone, and the organizer has the earlier answer.
+            assertThat(changeOfMail(2).path("keywords/oba-accepted").isNull()).isTrue();
+            assertThat(answersGiven().getLast()).isEqualTo("needs-action");
+        }
+
+        private List<String> answersGiven() {
+            List<String> answers = new ArrayList<>();
+            // Each change of the event holds one answer
+            for (JsonNode call : bench.stalwart.callsOf("CalendarEvent/set")) {
+                for (JsonNode answer : call.path("update").path("e1")) {
+                    answers.add(answer.asString());
+                }
+            }
+            return answers;
+        }
+
+        @Test
+        @DisplayName("The undo gives the earlier answer again")
+        void undo_restoresTheAnswer() {
+            // Arrange: an accepted invitation.
+            String undoToken = service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED).undoToken();
+
+            // Act: take it back.
+            service.undoChange(undoToken);
+
+            // Assert: the organizer hears that there is no answer yet.
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set").getLast().path("update").path("e1").toString())
+                    .contains("needs-action");
+        }
+
+        @Test
+        @DisplayName("When the mail is gone the undo is refused, and the organizer hears nothing")
+        void undoOfGoneMail_keepsTheAnswer() {
+            // Arrange: an accepted invitation, whose mail is then removed for good.
+            String undoToken = service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED).undoToken();
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[],\"notFound\":[\"m1\"]}");
+
+            // Act and Assert: too late, and only the acceptance reached the calendar.
+            assertThatThrownBy(() -> service.undoChange(undoToken)).isInstanceOf(NotFoundException.class)
+                    .hasMessage(ExceptionDomainMailError.NOT_CHANGE_FOUND.getMessage());
+            assertThat(bench.stalwart.callsOf("CalendarEvent/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A mail without an invitation has nothing to answer")
+        void otherMail_isRefused() {
+            // Arrange: a mail with text only.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""));
+
+            // Act and Assert: neither the calendar nor the mail changes.
+            assertThatThrownBy(() -> service.answerInvitation("own.m1", MailboxInvitationAnswer.ACCEPTED))
+                    .isInstanceOf(NotFoundException.class).hasMessageContaining("no invitation");
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("Undoing a change")
     class UndoChange {
 
@@ -235,7 +384,7 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         private String undoOfSending() {
-            return bench.undoTokenHelper.write(new MailUndo("s1", List.of(new MailRestore("own.m1",
+            return bench.undoTokenHelper.write(new MailUndo("s1", null, List.of(new MailRestore("own.m1",
                     List.of("f-drafts"), "f-sent", Map.of("$draft", true)))));
         }
 
@@ -286,7 +435,7 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         private String undoOfTwoMails(String submissionId) {
-            return bench.undoTokenHelper.write(new MailUndo(submissionId, List.of(
+            return bench.undoTokenHelper.write(new MailUndo(submissionId, null, List.of(
                     new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of()),
                     new MailRestore("own.m2", List.of("f-inbox"), "f-trash", Map.of()))));
         }
@@ -349,7 +498,7 @@ class MailboxChangeServiceImplUnitTest {
         @DisplayName("An undo that put back one of its changes is finished by a second one")
         void undoneHalf_isFinished() {
             // Arrange: the mail is back in the inbox already, and still marked.
-            String undoToken = bench.undoTokenHelper.write(new MailUndo(null, List.of(
+            String undoToken = bench.undoTokenHelper.write(new MailUndo(null, null, List.of(
                     new MailRestore("own.m1", List.of("f-inbox"), "f-trash", Map.of()),
                     new MailRestore("own.m1", List.of(), null, Map.of("$answered", false)))));
             bench.stalwart.answerMethod("Email/get", mailIn("f-inbox", ""));

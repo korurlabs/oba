@@ -18,6 +18,7 @@ import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
@@ -28,6 +29,7 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
@@ -92,12 +94,14 @@ public class MailboxMessageMapper {
     /**
      * Maps a mail with what is inside it.
      *
-     * @param mail      the mail and where it is
-     * @param mailboxes the mailboxes the user's sign-in opened
-     * @param content   its text and HTML, already safe to show
+     * @param mail       the mail and where it is
+     * @param mailboxes  the mailboxes the user's sign-in opened
+     * @param content    its text and HTML, already safe to show
+     * @param invitation the invitation in it, or null
      * @return the whole mail
      */
-    public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content) {
+    public MailboxMessageResponse toMessageResponse(FoundMail mail, OpenMailboxes mailboxes, MailContent content,
+                                                    MailboxInvitationResponse invitation) {
         MailboxKey key = mail.location().mailbox();
         // Its row in a list
         MailboxMessageSummaryResponse row = toSummaryResponse(key, mailboxes, mail.folder(), mail.email());
@@ -113,6 +117,37 @@ public class MailboxMessageMapper {
                 .isCut(content.isCut())
                 .isAutomatic(isAutomatic(mail.email()))
                 .attachments(toAttachmentResponses(mail.email()))
+                .invitation(invitation)
+                .build();
+    }
+
+    /**
+     * Maps the event of an invitation. One of whole days has dates, which are the same in every time zone.
+     *
+     * @param event  the event
+     * @param isFree whether the user has nothing else then
+     * @return the invitation
+     */
+    public MailboxInvitationResponse toInvitationResponse(StalwartCalendarEvent event, Boolean isFree) {
+        // Dates or instants, never both
+        return buildInvitation(event, isFree);
+    }
+
+    private MailboxInvitationResponse buildInvitation(StalwartCalendarEvent event, Boolean isFree) {
+        // Whole days have no time to show
+        if (event.isAllDay()) {
+            return MailboxInvitationResponse.builder()
+                    .isAllDay(true)
+                    .startDate(event.start().toLocalDate())
+                    .endDate(event.lastDay())
+                    .isFree(isFree)
+                    .build();
+        }
+        return MailboxInvitationResponse.builder()
+                .isAllDay(false)
+                .startsAt(event.utcStart())
+                .endsAt(event.utcEnd())
+                .isFree(isFree)
                 .build();
     }
 
