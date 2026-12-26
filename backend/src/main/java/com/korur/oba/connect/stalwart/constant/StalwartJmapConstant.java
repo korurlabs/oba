@@ -6,7 +6,7 @@ package com.korur.oba.connect.stalwart.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-25
- * @updated 2026-12-25
+ * @updated 2026-12-26
  */
 public final class StalwartJmapConstant {
 
@@ -49,6 +49,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_CREATED = "created";
     public static final String FIELD_DELIVERED = "delivered";
     public static final String FIELD_DELIVERY_STATUS = "deliveryStatus";
+    public static final String FIELD_SMTP_REPLY = "smtpReply";
     public static final String FIELD_DESCRIPTION = "description";
     public static final String FIELD_DISPOSITION = "disposition";
     public static final String FIELD_DURATION = "duration";

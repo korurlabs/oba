@@ -28,6 +28,7 @@ import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartRefusedRecipient;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.exception.StalwartStateChangedException;
@@ -44,7 +45,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-26
  */
 @Component
 @RequiredArgsConstructor
@@ -68,7 +69,7 @@ public class MailSendHelper {
      * @param sender    the address it is from
      * @param sentId    the folder it moves to
      * @return what became of it, with the addresses that did not get it. When nobody got it no copy is left behind
-     * @throws ValidationException when the server did not take it for a reason that is not an address
+     * @throws ValidationException when the server did not take it for another reason than an address or the limit
      * @throws TooManyRequestsException API_TRANSFERS_BUSY when it has files and got no turn; nothing was sent
      * @throws BadGatewayException UPS_SENDING_UNCLEAR when nobody knows whether it was sent
      */
@@ -93,15 +94,19 @@ public class MailSendHelper {
         // For any other reason the user learns only that it was not sent
         mailboxValidator.ensureTaken(sent, outside);
         // The server counts a mail as sent when it turned down some of the addresses, and even all of them
-        List<String> refused = mailSentHelper.findRefused(mailboxes, sent.emailId());
+        List<StalwartRefusedRecipient> refused = mailSentHelper.findRefused(mailboxes, sent.emailId());
         // It goes to all or to none, as long as it can still be stopped
         boolean isStopped = mailSentHelper.stop(mailboxes, email, sent, refused);
         // Nobody got it, so it does not stay in Sent
         discardCopy(isStopped, mailboxes, folders, sent.emailId());
         // A copy from a try that failed would look like a mail that still has to be sent
         mailSentHelper.discardUnsent(mailboxes, folders, handOver.unsentCopies());
-        // The user learns whether it went out and which addresses to correct
-        SentMail whatBecameOfTheMail = buildOutcome(handOver, outside, refused, isStopped);
+        // A good address must not be named as one to correct
+        List<String> named = selectNamed(refused, isStopped);
+        // For a reason that is neither an address nor the limit the user learns only that it was not sent
+        mailboxValidator.ensureExplained(isExplained(refused, named, isStopped), sent.emailId());
+        // The user learns whether it went out and what to do otherwise
+        SentMail whatBecameOfTheMail = buildOutcome(handOver, outside, named, isStopped);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_SENT, messageId,
                 sent.emailId(), whatBecameOfTheMail.outcome(), handOver.isByEarlierRequest());
         return whatBecameOfTheMail;
@@ -177,7 +182,32 @@ public class MailSendHelper {
         return outside;
     }
 
-    private SentMail buildOutcome(MailHandOver handOver, List<String> outside, List<String> refused,
+    private List<String> selectNamed(List<StalwartRefusedRecipient> refused, boolean isStopped) {
+        List<String> named = new ArrayList<>();
+        // A mail that went out names everybody who did not get it; one that did not names only the wrong addresses
+        for (StalwartRefusedRecipient recipient : refused) {
+            if (!isStopped || recipient.isWrongAddress()) {
+                named.add(recipient.address());
+            }
+        }
+        return named;
+    }
+
+    private boolean isExplained(List<StalwartRefusedRecipient> refused, List<String> named, boolean isStopped) {
+        // It went out, or an address is to be corrected
+        if (!isStopped || !named.isEmpty()) {
+            return true;
+        }
+        // Only time helps
+        for (StalwartRefusedRecipient recipient : refused) {
+            if (recipient.isOverLimit()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private SentMail buildOutcome(MailHandOver handOver, List<String> outside, List<String> named,
                                   boolean isStopped) {
         StalwartSentEmail sent = handOver.sent();
         // Without a sending there is nothing to call back
@@ -187,15 +217,22 @@ public class MailSendHelper {
             return new SentMail(sent.emailId(), null, handOver.isByEarlierRequest(),
                     MailSendOutcome.RECIPIENT_OUTSIDE, outside);
         }
-        // Its sending is canceled, or reached nobody
+        // Its sending is canceled, or reached nobody, and no address is to blame
+        if (isStopped && named.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.SEND_LIMIT_REACHED,
+                    sent.emailId());
+            return new SentMail(sent.emailId(), null, handOver.isByEarlierRequest(),
+                    MailSendOutcome.LIMIT_REACHED, named);
+        }
+        // Not sent to anybody, because of these
         if (isStopped) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.RECIPIENT_REFUSED,
-                    refused.size(), sent.emailId());
+                    named.size(), sent.emailId());
             return new SentMail(sent.emailId(), null, handOver.isByEarlierRequest(),
-                    MailSendOutcome.RECIPIENT_REFUSED, refused);
+                    MailSendOutcome.RECIPIENT_REFUSED, named);
         }
         return new SentMail(sent.emailId(), sent.submissionId(), handOver.isByEarlierRequest(), MailSendOutcome.SENT,
-                refused);
+                named);
     }
 
     private void discardCopy(boolean isUnsent, OpenMailboxes mailboxes, MailFolders folders, String emailId) {

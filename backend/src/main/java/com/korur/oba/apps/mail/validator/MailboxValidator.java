@@ -70,7 +70,7 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-26
  */
 @Component
 @RequiredArgsConstructor
@@ -442,6 +442,22 @@ public class MailboxValidator {
         if (sent.isRefused() && outside.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_SENT,
                     sent.emailId());
+            throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
+        }
+    }
+
+    /**
+     * Ensures the user can be told why nobody got a mail. A refusal that can be gone at the next try, such as a full
+     * disk of the mail server, must not look like a wrong address.
+     *
+     * @param isExplained whether the mail went out, or the reason is an address or the limit
+     * @param emailId     the mail
+     * @throws ValidationException VAL_MAIL_NOT_SENT for any other reason
+     */
+    public void ensureExplained(boolean isExplained, String emailId) {
+        // The user learns that it was not sent, and keeps the text
+        if (!isExplained) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_SENT, emailId);
             throw new ValidationException(ExceptionDomainMailError.VAL_MAIL_NOT_SENT);
         }
     }

@@ -22,6 +22,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartRecentEmails;
+import com.korur.oba.connect.stalwart.dto.StalwartRefusedRecipient;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
@@ -43,7 +44,7 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartSubmissionC
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-26
  */
 public class StalwartSubmissionClient {
 
@@ -300,12 +301,13 @@ public class StalwartSubmissionClient {
         Optional<StalwartSubmission> canceled = Optional.empty();
         // A mail that was called back can have been sent again
         for (JsonNode submission : answer.path(FIELD_LIST)) {
-            List<String> refused = new ArrayList<>();
+            List<StalwartRefusedRecipient> refused = new ArrayList<>();
             // The server says for each recipient what became of the mail
             for (Map.Entry<String, JsonNode> recipient : submission.path(FIELD_DELIVERY_STATUS).properties()) {
                 // Anything but a clear no may still arrive
                 if (VALUE_NO.equals(recipient.getValue().path(FIELD_DELIVERED).asString(""))) {
-                    refused.add(recipient.getKey());
+                    refused.add(StalwartRefusedRecipient.builder().address(recipient.getKey())
+                            .reply(recipient.getValue().path(FIELD_SMTP_REPLY).asString("")).build());
                 }
             }
             boolean isCanceled = VALUE_CANCELED.equals(submission.path(FIELD_UNDO_STATUS).asString(""));
