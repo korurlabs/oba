@@ -38,7 +38,7 @@ export function useRelationOptions(selectedId: string | null) {
     options,
     isLoading: relations.data === undefined && relations.isFetching,
     onSearchChange: setSearch,
-    /** The failed search, to show beside the select. */
-    error: relations.isError ? relations.error : null,
+    /** Why the picked relation or the search could not be read, to show beside the select. */
+    error: selected.isLoadingError ? selected.error : relations.isError ? relations.error : null,
   };
 }

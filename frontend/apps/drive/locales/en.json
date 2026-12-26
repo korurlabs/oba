@@ -3,9 +3,17 @@
     "description": "Documents, folders and templates of your organization"
   },
   "sidebar": {
-    "navigation": "Navigation",
-    "documents": "Document",
-    "templates": "Template",
+    "navigation": "Drive navigation",
+    "navigationHint": "Your files, folders and templates",
+    "myFiles": "My files",
+    "recent": "Recent",
+    "templatesSection": "Templates",
+    "gallery": "Gallery",
+    "foldersSection": "Folders",
+    "foldersLoading": "Loading folders...",
+    "foldersError": "The folders could not be loaded",
+    "foldersEmpty": "No folders yet",
+    "showSubfolders": "Show the folders in {name}",
     "language": "Language"
   },
   "errors": {
@@ -49,11 +57,10 @@
     }
   },
   "documents": {
-    "title": "Documents",
+    "title": "My files",
     "subtitle": "Every company file in one library, in folders. Upload files here, or drop them on the list.",
     "new": "New document",
     "newTitle": "New document",
-    "newDescription": "Pick the relation, the legal entity that issues it and optionally a template to start from. You edit the content afterwards with the CLI.",
     "editTitle": "Edit document",
     "editDescription": "Change the title, type, language or issuing legal entity. The files stay as they are.",
     "filesTitle": "Replace files",
@@ -79,22 +86,19 @@
       "by": "{time} by {name}"
     },
     "modified": {
-      "today": "Today {time}",
-      "yesterday": "Yesterday {time}",
       "unknownEditor": "Unknown"
     },
     "columns": {
-      "title": "Title",
-      "relation": "Relation",
-      "legalEntity": "Legal entity",
-      "type": "Type",
-      "updatedAt": "Modified",
+      "title": "Name",
       "updatedBy": "Modified by",
+      "updatedAt": "Modified",
+      "size": "Size",
+      "relation": "Relation",
       "actions": "Actions"
     },
     "filters": {
       "searchLabel": "Search documents",
-      "searchPlaceholder": "Search by title",
+      "searchPlaceholder": "Search in {name}",
       "relationLabel": "Relation",
       "legalEntityLabel": "Legal entity",
       "legalEntityUnknown": "Selected legal entity",
@@ -120,10 +124,6 @@
       "titlePlaceholder": "Such as Proposal penetration test",
       "type": "Type",
       "language": "Language",
-      "template": "Template",
-      "templateHint": "Optional. The document starts with a copy of the template's files and takes its type and language.",
-      "templatePlaceholder": "Start without a template",
-      "templateSearchPlaceholder": "Search templates",
       "htmlFile": "HTML file",
       "pdfFile": "PDF file",
       "create": "Create document",
@@ -172,7 +172,8 @@
         "tooLarge": "{name} is larger than 250 MB and was not uploaded.",
         "failed": "{name} was not uploaded: {reason}",
         "failedReason": "the upload failed."
-      }
+      },
+      "pick": "Upload files"
     },
     "errors": {
       "notFound": "This document no longer exists.",
@@ -194,7 +195,7 @@
     },
     "detail": {
       "title": "Document",
-      "back": "Back to documents",
+      "back": "Back to My files",
       "loading": "Loading document...",
       "loadError": "The document could not be loaded",
       "notFoundTitle": "Document not found",
@@ -234,21 +235,24 @@
       "fileSize": "Size",
       "sourceModifiedAt": "Last changed in the source library",
       "sourceModifiedBy": "Changed by",
-      "downloadFile": "Download"
+      "downloadFile": "Download",
+      "open": "Open",
+      "location": "Location",
+      "allDetails": "All details"
     },
     "folders": {
       "breadcrumb": "Folder path",
       "contents": {
         "folders": "{count, plural, one {# folder} other {# folders}}",
-        "documents": "{count, plural, one {# document} other {# documents}}",
-        "both": "{folders, plural, one {# folder} other {# folders}}, {documents, plural, one {# document} other {# documents}}",
+        "documents": "{count, plural, one {# file} other {# files}}",
+        "both": "{folders, plural, one {# folder} other {# folders}}, {documents, plural, one {# file} other {# files}}",
         "empty": "Empty"
       },
       "empty": "This folder is empty",
       "emptyHint": "Nothing is filed in this folder yet.",
       "notFoundTitle": "Folder not found",
       "notFoundDescription": "This folder does not exist or was deleted.",
-      "backToRoot": "Back to documents",
+      "backToRoot": "Back to My files",
       "newMenu": "New",
       "newFolder": "New folder",
       "actions": {
@@ -298,7 +302,8 @@
         "description": "The folder is empty and is deleted for everyone. This cannot be undone.",
         "notEmpty": "This folder still holds {folders, plural, =0 {no folders} one {# folder} other {# folders}} and {documents, plural, =0 {no documents} one {# document} other {# documents}}. Move or delete them first.",
         "confirm": "Delete folder"
-      }
+      },
+      "newFolderItem": "Folder"
     },
     "editor": {
       "title": "Edit document",
@@ -310,6 +315,46 @@
       "reload": "Reload page",
       "notEditable": "Only Word (.docx) and Excel (.xlsx) files of at most 100 MB open in the editor.",
       "notConfigured": "The editor is not available yet. Ask an administrator to set it up."
+    },
+    "recentTitle": "Recent",
+    "periods": {
+      "thisWeek": "This week",
+      "thisMonth": "Earlier in {month}"
+    },
+    "notLinked": "Not linked",
+    "commands": "Commands",
+    "newFromTemplate": "New from template",
+    "showAsGrid": "Show as grid",
+    "showAsList": "Show as list",
+    "kinds": {
+      "document": "Document",
+      "word": "Word document",
+      "excel": "Excel workbook",
+      "powerpoint": "PowerPoint presentation",
+      "file": "File"
+    },
+    "create": {
+      "fromTemplate": "New document from",
+      "withoutTemplate": "Without a template",
+      "backToTemplates": "Back to the templates",
+      "loadingTemplate": "Loading the template",
+      "madeFor": "Who it is for",
+      "document": "Document",
+      "place": "Where it goes",
+      "folder": "Folder",
+      "folderPlaceholder": "Choose a folder",
+      "missing": "{count, plural, one {# field is} other {# fields are}} still empty",
+      "back": "Back",
+      "continue": "Continue",
+      "startsEmpty": "The document starts without files. You add them on its page.",
+      "signature": "A signature is pasted under a mail, so no document is made from it.",
+      "chooseTemplate": "Choose a template",
+      "steps": {
+        "label": "Steps",
+        "template": "Template",
+        "fields": "Fill fields",
+        "place": "Place and create"
+      }
     }
   },
   "documentTemplates": {
@@ -329,10 +374,6 @@
     "emptyHintMember": "An admin of the organization adds the templates.",
     "emptyFiltered": "No templates match these filters",
     "emptyFilteredHint": "Try another name, type or language, or clear the filters.",
-    "tableLabel": "Templates",
-    "preview": "Preview {name}",
-    "edit": "Edit {name}",
-    "delete": "Delete {name}",
     "deleteTitle": "Delete template",
     "deleteConfirm": "Delete {name}? Attachments copied from it stay as they are. This cannot be undone.",
     "deleteAction": "Delete",
@@ -362,18 +403,12 @@
       "yes": "Ready",
       "no": "Needs files"
     },
-    "updated": {
-      "today": "Today",
-      "yesterday": "Yesterday"
-    },
     "columns": {
-      "name": "Name",
       "type": "Type",
       "language": "Language",
       "legalEntity": "Legal entity",
       "ready": "Status",
-      "updatedAt": "Updated",
-      "actions": "Actions"
+      "updatedAt": "Updated"
     },
     "filters": {
       "searchLabel": "Search document templates",
@@ -443,7 +478,24 @@
     },
     "legalEntityAll": "All",
     "previewHtmlOnly": "This signature has no PDF. Download its HTML and open it in a browser to view it.",
-    "downloadHtml": "Download the HTML"
+    "downloadHtml": "Download the HTML",
+    "use": "Use",
+    "useNamed": "Use {name}",
+    "useTemplate": "Use template",
+    "editAction": "Edit",
+    "previewAction": "Preview",
+    "details": "Template details",
+    "closeDetails": "Close",
+    "changed": {
+      "today": "updated today",
+      "yesterday": "updated yesterday",
+      "on": "updated {date}"
+    },
+    "categories": {
+      "label": "Types",
+      "all": "All"
+    },
+    "needsFilesTag": "{type}, needs files"
   },
   "filterPopover": {
     "trigger": "Filter",

@@ -9,7 +9,7 @@ import { useSidebarChatUnreadCount } from "./sidebar-chat-unread";
  * Shows the reader's unread chat messages in front of the tab title on every
  * dashboard page, "(4) general | Chat", and nothing at 0, so a message
  * is noticed from another tab. The count is the sum of the sidebar's chat
- * badges and the direct message bubble's, capped for display the same way,
+ * badges and the private space's, capped for display the same way,
  * and follows them live.
  *
  * It is mounted by the dashboard layout, next to the sidebar and not inside

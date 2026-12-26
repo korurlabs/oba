@@ -48,7 +48,8 @@ interface ChatReactionsProps {
  * The reactions row under a message: each emoji with its count, the reader's
  * own highlighted; a click toggles the reader's reaction, and hovering lists
  * who reacted (the first 10 names, then "+N"). The trailing button adds a new
- * emoji, up to 20 distinct per message.
+ * emoji, up to 20 distinct per message; it shows with the row's hover or
+ * focus, and always where there is no hover.
  */
 export const ChatReactions = memo(function ChatReactions({ message, canReact }: ChatReactionsProps) {
   const t = useTranslations("chat.reactions");
@@ -84,8 +85,7 @@ export const ChatReactions = memo(function ChatReactions({ message, canReact }: 
   if (reactions.length === 0) return null;
 
   return (
-    // Under the reader's own message the row sits on the right with it.
-    <div className="flex flex-wrap items-center gap-1 group-data-[own]/row:justify-end" aria-label={t("label")}>
+    <div className="mt-0.5 flex flex-wrap items-center gap-1" aria-label={t("label")}>
       <TooltipProvider delayDuration={300}>
         {reactions.map((reaction) => (
           <ReactionPill
@@ -103,7 +103,7 @@ export const ChatReactions = memo(function ChatReactions({ message, canReact }: 
             type="button"
             aria-label={t("add")}
             title={t("add")}
-            className="border-border text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring inline-flex h-6 items-center rounded-none border px-1.5 focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-visible:ring-ring inline-flex h-[22px] items-center rounded-[2px] border border-chat-border px-1.5 text-chat-muted opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-chat-hover hover:text-chat-foreground focus-visible:ring-2 focus-visible:outline-none data-[state=open]:opacity-100 pointer-coarse:opacity-100"
           >
             <SmilePlus className="size-3.5" aria-hidden />
           </button>
@@ -139,14 +139,14 @@ function ReactionPill({ reaction, names, disabled, onToggle }: ReactionPillProps
           aria-pressed={reaction.reactedByMe}
           aria-label={label}
           className={cn(
-            "focus-visible:ring-ring inline-flex h-6 items-center gap-1 rounded-none border px-2 text-xs tabular-nums transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default",
+            "focus-visible:ring-ring inline-flex h-[22px] items-center gap-[5px] rounded-[2px] border px-[7px] text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-default",
             reaction.reactedByMe
-              ? "border-primary/50 bg-primary/10 text-primary"
-              : "border-border bg-muted/40 text-foreground enabled:hover:bg-muted",
+              ? "border-chat-blue/70 bg-chat-chip text-chat-link shadow-[0_0_10px] shadow-chat-blue/25"
+              : "border-chat-border text-chat-muted enabled:hover:bg-chat-hover",
           )}
         >
-          <span className="text-sm leading-none">{reaction.emoji}</span>
-          <span className="font-medium">{reaction.count}</span>
+          <span className="leading-none">{reaction.emoji}</span>
+          <span className="font-mono text-[10.5px]">{reaction.count}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">
