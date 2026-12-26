@@ -53,4 +53,7 @@ public final class MailboxControllerConstant {
     // Tells the browser to save the file as it is and not to guess what it could show.
     public static final String HEADER_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
     public static final String VALUE_NO_GUESSING = "nosniff";
+    public static final String ANSWER_REQUEST = "Mail request received: invitation answer";
+    public static final String ANSWER_COMPLETED = "Mail request completed: invitation answer";
+    public static final String INVITATION_ANSWERED = "Invitation answered successfully";
 }

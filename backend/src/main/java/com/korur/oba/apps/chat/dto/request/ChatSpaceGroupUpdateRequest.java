@@ -14,7 +14,7 @@ import jakarta.validation.constraints.Size;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
- * Full update of a group (section) of a chat space: its name, with the
+ * Full update of a group of a chat space: its name, with the
  * version the client read. A stale version is refused with 409, so an admin
  * who renames from an old copy does not overwrite a newer name.
  *

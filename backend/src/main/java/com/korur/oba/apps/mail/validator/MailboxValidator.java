@@ -21,7 +21,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
@@ -29,11 +31,13 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
@@ -66,6 +70,91 @@ public class MailboxValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxValidator.class);
 
     private final LoggingService loggingService;
+
+    /**
+     * Ensures a mail brings an invitation the user can answer.
+     *
+     * @param invitation the invitation, or empty when there is none
+     * @param mail       the mail
+     * @return the invitation
+     * @throws NotFoundException NOT_INVITATION_FOUND when there is none
+     */
+    public MailInvitation ensureInvitation(Optional<MailInvitation> invitation, FoundMail mail) {
+        // The web app offers an answer only where there is one, so this is a stale page
+        if (invitation.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND, mail);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+        return invitation.get();
+    }
+
+    /**
+     * Ensures the user's calendar has an event.
+     *
+     * @param event the event, or empty when the calendar does not have it
+     * @param uid   the id every calendar knows it by
+     * @return the event
+     * @throws NotFoundException NOT_INVITATION_FOUND when it does not
+     */
+    public StalwartCalendarEvent ensureEvent(Optional<StalwartCalendarEvent> event, String uid) {
+        // The user can have deleted it
+        if (event.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND, uid);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+        return event.get();
+    }
+
+    /**
+     * Ensures the user was invited to an event, so an answer is always their own.
+     *
+     * @param participant the event's own id of the user and what it says about them, or empty
+     * @param eventId     the event
+     * @return the participant
+     * @throws NotFoundException NOT_INVITATION_FOUND when they were not
+     */
+    public Map.Entry<String, StalwartParticipant> ensureInvited(
+            Optional<Map.Entry<String, StalwartParticipant>> participant, String eventId) {
+        // The organizer can have taken them off
+        if (participant.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
+                    eventId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+        return participant.get();
+    }
+
+    /**
+     * Ensures an answer reached the calendar.
+     *
+     * @param isFound whether the calendar still had the event
+     * @param eventId the event
+     * @throws NotFoundException NOT_INVITATION_FOUND when it did not
+     */
+    public void ensureAnswered(boolean isFound, String eventId) {
+        // The user can have deleted it a moment ago
+        if (!isFound) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
+                    eventId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+    }
+
+    /**
+     * Ensures an answer that came back with an undo is one a calendar knows.
+     *
+     * @param answer the answer
+     * @throws NotFoundException NOT_INVITATION_FOUND for anything else, which only a changed token has
+     */
+    public void ensureKnownAnswer(EventAnswer answer) {
+        // The token went through the browser
+        if (answer.uid() == null || !MailboxConstant.ONE_LINE.matcher(answer.uid()).matches() || answer.status() == null
+                || !MailboxConstant.EVENT_ANSWERS.contains(answer.status())) {
+            // Not the values, which can hold anything
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ANSWER_UNKNOWN);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+    }
 
     /**
      * Ensures there is a mail server, so the user learns that mail is off instead of getting an error.

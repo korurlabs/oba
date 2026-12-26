@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.test.web.servlet.MockMvc;
@@ -141,7 +142,8 @@ class MailboxControllerContractTest {
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
                             {"data":{"id":"own.m1","folder":"inbox","subject":"Offer","text":"Hello","html":null,
-                              "hasBlockedImages":false,"isCut":false,"isAutomatic":false,"attachments":[]}}"""));
+                              "hasBlockedImages":false,"isCut":false,"isAutomatic":false,"attachments":[],
+                              "invitation":null}}"""));
         }
 
         @Test
@@ -156,6 +158,17 @@ class MailboxControllerContractTest {
             mockMvc.perform(read("/mail/messages/own.m1").param("showRemoteImages", "true"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.hasBlockedImages").value(false));
+        }
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"Europe/Istanbul,200", "Istanbul,400"})
+        @DisplayName("The user's time zone is an IANA name, and anything else is a bad request")
+        void timeZone_isChecked(String zone, int status) throws Exception {
+            // Arrange: a mail.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true}}]}");
+
+            // Act and Assert: the status.
+            mockMvc.perform(read("/mail/messages/own.m1").param("timeZone", zone)).andExpect(status().is(status));
         }
 
         @Test
