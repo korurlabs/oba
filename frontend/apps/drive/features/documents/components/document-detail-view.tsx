@@ -9,10 +9,10 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
-import { Card, CardContent, CardHeader } from "@oba/ui/sky/card";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { ConfirmDialog } from "@oba/ui/sky/confirm-dialog";
+import { Panel, PanelRow } from "@/components/panel";
 import { FolderBreadcrumb } from "@/features/document-folders/components/folder-breadcrumb";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { documentFolderHref } from "@/features/document-folders/lib/folder-tree";
@@ -103,7 +103,7 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {/* Until the folders load, or if they fail to, the trail holds the root alone; the page does not depend on them. */}
       <FolderBreadcrumb
         folders={folders.data?.data ?? []}
@@ -112,6 +112,7 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
       />
       <PageHeading
         title={document.title}
+        titleField={<h1 className="text-[21px] leading-tight wrap-anywhere">{document.title}</h1>}
         description={
           <div className="flex flex-wrap items-center gap-2">
             {document.type && (
@@ -155,26 +156,19 @@ function DocumentDetailContent({ document }: { document: DocumentDetail }) {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         {isFile ? (
           <DocumentFileCard document={document} />
         ) : (
-          <Card role="region" aria-labelledby="document-preview" className="gap-4 lg:col-span-2">
-            <CardHeader>
-              <h2 id="document-preview" className="text-lg leading-none">
-                {t("detail.preview")}
-              </h2>
-            </CardHeader>
-            <CardContent>
-              <DocumentTemplatePreviewContent
-                template={{ name: document.title, pdfUrl: document.pdfUrl }}
-                noFilesText={t("detail.previewNoFiles")}
-              />
-            </CardContent>
-          </Card>
+          <Panel title={t("detail.preview")} className="lg:col-span-2">
+            <DocumentTemplatePreviewContent
+              template={{ name: document.title, pdfUrl: document.pdfUrl }}
+              noFilesText={t("detail.previewNoFiles")}
+            />
+          </Panel>
         )}
 
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           <DocumentDetailsCard document={document} />
           {!isFile && <DocumentContentCard document={document} />}
         </div>
@@ -224,68 +218,46 @@ function DocumentDetailsCard({ document }: { document: DocumentDetail }) {
   });
 
   return (
-    <Card role="region" aria-labelledby="document-details" className="gap-4">
-      <CardHeader>
-        <h2 id="document-details" className="text-lg leading-none">
-          {t("detail.details")}
-        </h2>
-      </CardHeader>
-      <CardContent>
-        <dl className="grid gap-4 text-sm">
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.relation")}</dt>
-            <dd className="truncate">
-              {isFileDocument(document) ? null : document.relationId && canOpenRelation ? (
-                <a href={otakRelationUrl(document.relationId)} className="hover:underline">
-                  {document.relationName ?? t("noRelation")}
-                </a>
-              ) : document.relationId ? (
-                (document.relationName ?? t("noRelation"))
-              ) : (
-                <span className="text-muted-foreground">{t("noRelation")}</span>
-              )}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.legalEntity")}</dt>
-            <dd>{document.legalEntityShortName}</dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.type")}</dt>
-            <dd>{document.type && tTemplates(`types.${document.type}`)}</dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.language")}</dt>
-            <dd>{document.language && tTemplates(`languages.${document.language}`)}</dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.template")}</dt>
-            <dd className="truncate">
-              {document.templateId === null ? (
-                <span className="text-muted-foreground">{t("detail.noTemplate")}</span>
-              ) : (
-                (template.data?.data?.name ??
-                (template.isError ? (
-                  <span className="text-muted-foreground">{t("detail.templateUnavailable")}</span>
-                ) : (
-                  <span className="text-muted-foreground">{t("detail.templateLoading")}</span>
-                )))
-              )}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.lastEdited")}</dt>
-            <dd className="tabular-nums" title={formatDateTime(document.updatedAt)}>
-              {editedText(document.updatedAt, document.updatedBy)}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.created")}</dt>
-            <dd className="tabular-nums">{formatDateTime(document.createdAt)}</dd>
-          </div>
-        </dl>
-      </CardContent>
-    </Card>
+    <Panel title={t("detail.details")}>
+      <dl>
+        <PanelRow label={t("detail.relation")}>
+          {isFileDocument(document) ? null : document.relationId && canOpenRelation ? (
+            <a href={otakRelationUrl(document.relationId)} className="hover:underline">
+              {document.relationName ?? t("noRelation")}
+            </a>
+          ) : document.relationId ? (
+            (document.relationName ?? t("noRelation"))
+          ) : (
+            <span className="text-muted-foreground">{t("noRelation")}</span>
+          )}
+        </PanelRow>
+        <PanelRow label={t("detail.legalEntity")}>{document.legalEntityShortName}</PanelRow>
+        <PanelRow label={t("detail.type")}>
+          {document.type && tTemplates(`types.${document.type}`)}
+        </PanelRow>
+        <PanelRow label={t("detail.language")}>
+          {document.language && tTemplates(`languages.${document.language}`)}
+        </PanelRow>
+        <PanelRow label={t("detail.template")}>
+          {document.templateId === null ? (
+            <span className="text-muted-foreground">{t("detail.noTemplate")}</span>
+          ) : (
+            (template.data?.data?.name ??
+            (template.isError ? (
+              <span className="text-muted-foreground">{t("detail.templateUnavailable")}</span>
+            ) : (
+              <span className="text-muted-foreground">{t("detail.templateLoading")}</span>
+            )))
+          )}
+        </PanelRow>
+        <PanelRow label={t("detail.lastEdited")}>
+          <span title={formatDateTime(document.updatedAt)}>
+            {editedText(document.updatedAt, document.updatedBy)}
+          </span>
+        </PanelRow>
+        <PanelRow label={t("detail.created")}>{formatDateTime(document.createdAt)}</PanelRow>
+      </dl>
+    </Panel>
   );
 }
 
@@ -301,64 +273,45 @@ function DocumentFileCard({ document }: { document: DocumentDetail }) {
   const { formatDateTime } = useDateFormat();
 
   return (
-    <Card role="region" aria-labelledby="document-file" className="gap-4 lg:col-span-2">
-      <CardHeader>
-        <h2 id="document-file" className="text-lg leading-none">
-          {t("detail.file")}
-        </h2>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        <div className="flex min-w-0 items-center gap-2">
-          <FileTypeIcon
-            fileName={document.fileName}
-            className="text-muted-foreground size-5 shrink-0"
-          />
-          <span className="min-w-0 truncate font-medium">{document.fileName}</span>
-        </div>
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.fileType")}</dt>
-            <dd className="truncate">{document.contentType}</dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.fileSize")}</dt>
-            <dd className="tabular-nums">
-              {document.fileSize !== null && formatFileSize(document.fileSize, locale)}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.sourceModifiedAt")}</dt>
-            <dd className="tabular-nums">
-              {document.sourceModifiedAt && formatDateTime(document.sourceModifiedAt)}
-            </dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="text-muted-foreground">{t("detail.sourceModifiedBy")}</dt>
-            <dd className="truncate">{document.sourceModifiedBy}</dd>
-          </div>
-        </dl>
-        {document.fileUrl ? (
-          <div className="flex flex-wrap gap-2">
-            {isEditableInOffice(document) && (
-              <Button asChild size="sm">
-                <Link href={`/documents/${document.id}/edit`}>
-                  <SquarePen aria-hidden="true" />
-                  {t("editor.open")}
-                </Link>
-              </Button>
-            )}
-            <Button asChild variant="outline" size="sm">
-              <a href={document.fileUrl}>
-                <Download aria-hidden="true" />
-                {t("detail.downloadFile")}
-              </a>
+    <Panel title={t("detail.file")} className="lg:col-span-2" bodyClassName="flex flex-col gap-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <FileTypeIcon
+          fileName={document.fileName}
+          className="text-muted-foreground size-5 shrink-0"
+        />
+        <span className="min-w-0 font-medium wrap-anywhere">{document.fileName}</span>
+      </div>
+      <dl>
+        <PanelRow label={t("detail.fileType")}>{document.contentType}</PanelRow>
+        <PanelRow label={t("detail.fileSize")}>
+          {document.fileSize !== null && formatFileSize(document.fileSize, locale)}
+        </PanelRow>
+        <PanelRow label={t("detail.sourceModifiedAt")}>
+          {document.sourceModifiedAt && formatDateTime(document.sourceModifiedAt)}
+        </PanelRow>
+        <PanelRow label={t("detail.sourceModifiedBy")}>{document.sourceModifiedBy}</PanelRow>
+      </dl>
+      {document.fileUrl ? (
+        <div className="flex flex-wrap gap-2">
+          {isEditableInOffice(document) && (
+            <Button asChild size="sm">
+              <Link href={`/documents/${document.id}/edit`}>
+                <SquarePen aria-hidden="true" />
+                {t("editor.open")}
+              </Link>
             </Button>
-          </div>
-        ) : (
-          <p className="text-muted-foreground">{t("detail.noFilesHint")}</p>
-        )}
-      </CardContent>
-    </Card>
+          )}
+          <Button asChild variant="outline" size="sm">
+            <a href={document.fileUrl}>
+              <Download aria-hidden="true" />
+              {t("detail.downloadFile")}
+            </a>
+          </Button>
+        </div>
+      ) : (
+        <p className="text-muted-foreground">{t("detail.noFilesHint")}</p>
+      )}
+    </Panel>
   );
 }
 
@@ -382,53 +335,46 @@ function DocumentContentCard({ document }: { document: DocumentDetail }) {
   };
 
   return (
-    <Card role="region" aria-labelledby="document-content" className="gap-4">
-      <CardHeader>
-        <h2 id="document-content" className="text-lg leading-none">
-          {t("detail.content")}
-        </h2>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        {document.pdfUrl || document.htmlUrl ? (
-          <div className="flex flex-wrap gap-2">
-            {document.pdfUrl && (
-              <Button asChild variant="outline" size="sm">
-                <a href={document.pdfUrl} target="_blank" rel="noopener noreferrer">
-                  <Download aria-hidden="true" />
-                  {t("detail.downloadPdf")}
-                </a>
-              </Button>
-            )}
-            {document.htmlUrl && (
-              <Button asChild variant="outline" size="sm">
-                <a href={document.htmlUrl} target="_blank" rel="noopener noreferrer">
-                  <Download aria-hidden="true" />
-                  {t("detail.downloadHtml")}
-                </a>
-              </Button>
-            )}
-          </div>
-        ) : (
-          <p className="text-muted-foreground">{t("detail.noFilesHint")}</p>
-        )}
-        <div className="flex flex-col gap-1">
-          <p className="text-muted-foreground">{t("detail.commandHint")}</p>
-          <div className="flex items-center gap-2">
-            <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs">
-              {command}
-            </code>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("detail.copyCommand")}
-              onClick={copyCommand}
-            >
-              <Copy aria-hidden="true" />
+    <Panel title={t("detail.content")} bodyClassName="flex flex-col gap-4">
+      {document.pdfUrl || document.htmlUrl ? (
+        <div className="flex flex-wrap gap-2">
+          {document.pdfUrl && (
+            <Button asChild variant="outline" size="sm">
+              <a href={document.pdfUrl} target="_blank" rel="noopener noreferrer">
+                <Download aria-hidden="true" />
+                {t("detail.downloadPdf")}
+              </a>
             </Button>
-          </div>
+          )}
+          {document.htmlUrl && (
+            <Button asChild variant="outline" size="sm">
+              <a href={document.htmlUrl} target="_blank" rel="noopener noreferrer">
+                <Download aria-hidden="true" />
+                {t("detail.downloadHtml")}
+              </a>
+            </Button>
+          )}
         </div>
-      </CardContent>
-    </Card>
+      ) : (
+        <p className="text-muted-foreground">{t("detail.noFilesHint")}</p>
+      )}
+      <div className="flex flex-col gap-1">
+        <p className="text-muted-foreground">{t("detail.commandHint")}</p>
+        <div className="flex items-center gap-2">
+          <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 font-mono text-xs">
+            {command}
+          </code>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("detail.copyCommand")}
+            onClick={copyCommand}
+          >
+            <Copy aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+    </Panel>
   );
 }
 
@@ -442,35 +388,28 @@ function DocumentSnapshotsCard({ document }: { document: DocumentDetail }) {
   const { formatDateTime } = useDateFormat();
 
   return (
-    <Card role="region" aria-labelledby="document-snapshots" className="gap-4">
-      <CardHeader>
-        <h2 id="document-snapshots" className="text-lg leading-none">
-          {t("detail.snapshots", { count: document.snapshots.length })}
-        </h2>
-      </CardHeader>
-      <CardContent>
-        {document.snapshots.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("detail.noSnapshots")}</p>
-        ) : (
-          <ul className="divide-y text-sm">
-            {document.snapshots.map((snapshot) => (
-              <li
-                key={snapshot.attachmentId}
-                className="flex flex-wrap items-center justify-between gap-2 py-2"
-              >
-                <span className="min-w-0 truncate">
-                  {snapshot.outreachTitle ?? (
-                    <span className="text-muted-foreground">{t("detail.mailWithoutOutreach")}</span>
-                  )}
-                </span>
-                <span className="text-muted-foreground tabular-nums">
-                  {formatDateTime(snapshot.createdAt)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <Panel title={t("detail.snapshots", { count: document.snapshots.length })}>
+      {document.snapshots.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{t("detail.noSnapshots")}</p>
+      ) : (
+        <ul className="divide-y divide-dashed">
+          {document.snapshots.map((snapshot) => (
+            <li
+              key={snapshot.attachmentId}
+              className="flex flex-wrap items-center justify-between gap-2 py-2"
+            >
+              <span className="min-w-0 wrap-anywhere">
+                {snapshot.outreachTitle ?? (
+                  <span className="text-muted-foreground">{t("detail.mailWithoutOutreach")}</span>
+                )}
+              </span>
+              <span className="text-muted-foreground tabular-nums">
+                {formatDateTime(snapshot.createdAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

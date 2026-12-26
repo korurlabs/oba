@@ -7,8 +7,8 @@ import { chatChannelErrorKey } from "@/components/chat/chatChannelMenuModel";
 import { toast } from "@/components/ui/toast";
 import { useChatMeId } from "@/hooks/queries/chat";
 import {
-  addChatChannelMembers,
   addChatReaction,
+  ChatChannelChangedError,
   changeChatThreadStatus,
   createChatChannel,
   createChatMessage,
@@ -17,11 +17,10 @@ import {
   deleteChatMessage,
   getChatMessage,
   markChatRead,
-  removeChatChannelMember,
   removeChatReaction,
+  saveChatChannel,
   setChatMessagePinned,
   setChatThreadMembership,
-  updateChatChannel,
   updateChatMessage,
   updateChatThread,
 } from "@/hooks/queries/chatApi";
@@ -132,7 +131,8 @@ export function chatSendRetryDelay(failureCount: number): number {
  */
 export function chatSendErrorMessage(error: Error): string {
   if (isApiError(error, CHAT_ERROR_CODES.threadClosed)) return translate("chatThreadClosedError");
-  if (isApiError(error, CHAT_ERROR_CODES.mentionNotMember)) return translate("chatMentionNotMember");
+  if (isApiError(error, CHAT_ERROR_CODES.mentionNotMember))
+    return translate("chatMentionNotMember");
   if (isApiError(error) && error.code !== undefined && error.message.trim() !== "") {
     return error.message;
   }
@@ -552,17 +552,17 @@ export function chatChannelErrorMessage(error: Error): string {
 }
 
 /**
- * Renames a channel and sets its visibility and purpose (OWNER or ADMIN). A
- * visibility change changes who reads the channel, so the list, the counts
- * and the channel's member lists are read again. The request is silent: the
- * sheet shows the refusals it can explain and toasts the rest.
+ * Renames a channel and sets its purpose, space and group (OWNER or ADMIN).
+ * A move to another space changes who reads the channel, so the list, the
+ * counts and the channel's member lists are read again. The request is
+ * silent: the sheet shows the refusals it can explain and toasts the rest.
  */
 export function useUpdateChatChannel() {
   const queryClient: QueryClient = useQueryClient();
   const orgId: string | null = useActiveOrganizationId();
   return useMutation({
     mutationFn: ({ channelId, data }: { channelId: string; data: ChatChannelUpdateRequest }) =>
-      updateChatChannel(channelId, data),
+      saveChatChannel(channelId, data),
     onSuccess: async (channel: ChatChannelResponse) => {
       const organizationId: string = requireOrgId(orgId);
       replaceChatChannel(queryClient, organizationId, channel);
@@ -576,8 +576,15 @@ export function useUpdateChatChannel() {
     },
     onError: async (error: Error) => {
       console.warn("[chat] changing a channel failed", error.message);
-      // Another channel took the purpose meanwhile: the list shows which one.
-      if (orgId && isApiError(error, CHAT_ERROR_CODES.channelPurposeTaken)) {
+      if (orgId && error instanceof ChatChannelChangedError) {
+        replaceChatChannel(queryClient, orgId, error.current);
+      }
+      // Another channel took the purpose, or the channel is gone: the list shows it.
+      if (
+        orgId &&
+        (isApiError(error, CHAT_ERROR_CODES.channelPurposeTaken) ||
+          isApiError(error, CHAT_ERROR_CODES.channelOutdated))
+      ) {
         await queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) });
       }
     },
@@ -613,94 +620,6 @@ export function useDeleteChatChannel(options?: ChatChannelRemovalOptions) {
     },
     onError: (error: Error) => {
       console.warn("[chat] deleting a channel failed", error.message);
-      toast.error(chatChannelErrorMessage(error));
-    },
-  });
-}
-
-export interface ChatChannelMembersInput {
-  channelId: string;
-  userIds: string[];
-}
-
-/**
- * Adds users to a private channel's member list (OWNER or ADMIN). An admin
- * who adds themselves now reads the channel and gets counts for it. The
- * request is silent; the result and a refusal are toasted here, so the toast
- * still shows when the sheet that asked has closed.
- */
-export function useAddChatChannelMembers() {
-  const queryClient: QueryClient = useQueryClient();
-  const orgId: string | null = useActiveOrganizationId();
-  return useMutation({
-    mutationFn: ({ channelId, userIds }: ChatChannelMembersInput) =>
-      addChatChannelMembers(channelId, { userIds }),
-    onSuccess: async (channel: ChatChannelResponse, { userIds }: ChatChannelMembersInput) => {
-      toast.success(translate("chatChannelMembersAdded", { count: userIds.length }));
-      const organizationId: string = requireOrgId(orgId);
-      replaceChatChannel(queryClient, organizationId, channel);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: chatKeys.channelMemberLists(organizationId, channel.id),
-        }),
-        queryClient.invalidateQueries({ queryKey: chatKeys.channels(organizationId) }),
-        queryClient.invalidateQueries({ queryKey: chatKeys.unread(organizationId) }),
-      ]);
-    },
-    onError: (error: Error) => {
-      console.warn("[chat] adding channel members failed", error.message);
-      toast.error(chatChannelErrorMessage(error));
-    },
-  });
-}
-
-export interface ChatChannelMemberInput {
-  channelId: string;
-  userId: string;
-  /** The removed member's name for the success toast; the reader leaving needs none. */
-  memberName?: string;
-}
-
-/**
- * Removes a user from a private channel (OWNER or ADMIN), or lets the reader
- * leave it when `userId` is the reader; after leaving, the reader's cached
- * content of the channel is dropped and `onBeforeInvalidate` runs. The
- * request is silent; the result and every refusal are toasted here, so the
- * toast still shows when the sheet or the channel that asked has closed.
- */
-export function useRemoveChatChannelMember(options?: ChatChannelRemovalOptions) {
-  const queryClient: QueryClient = useQueryClient();
-  const orgId: string | null = useActiveOrganizationId();
-  const meId: string | undefined = useChatMeId();
-  return useMutation({
-    mutationFn: ({ channelId, userId }: ChatChannelMemberInput) =>
-      removeChatChannelMember(channelId, userId),
-    onSuccess: async (_: void, { channelId, userId, memberName }: ChatChannelMemberInput) => {
-      const organizationId: string = requireOrgId(orgId);
-      if (userId === meId) {
-        const name: string | undefined = cachedChatChannelName(
-          queryClient,
-          organizationId,
-          channelId
-        );
-        if (name !== undefined) toast.success(translate("chatChannelLeft", { name }));
-        removeChatChannelContent(queryClient, organizationId, channelId);
-        options?.onBeforeInvalidate?.();
-      } else {
-        if (memberName) {
-          toast.success(translate("chatChannelMemberRemoved", { name: memberName }));
-        }
-        await queryClient.invalidateQueries({
-          queryKey: chatKeys.channelMemberLists(organizationId, channelId),
-        });
-      }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: chatKeys.channels(organizationId) }),
-        queryClient.invalidateQueries({ queryKey: chatKeys.unread(organizationId) }),
-      ]);
-    },
-    onError: (error: Error) => {
-      console.warn("[chat] removing a channel member failed", error.message);
       toast.error(chatChannelErrorMessage(error));
     },
   });
