@@ -78,7 +78,7 @@ export function MailAppShell({
                 // Read on render, because the account origin arrives with the run-time config.
                 profileHref={ACCOUNT_LINKS.profile}
                 darkMode={darkMode}
-                className="[&_[data-slot=avatar-fallback]]:bg-[#7fb2e0] [&_[data-slot=avatar-fallback]]:text-[#0d1c2a] [&_[data-slot^=avatar]]:rounded-[10px]"
+                className="[&_[data-slot=avatar-fallback]]:bg-account [&_[data-slot=avatar-fallback]]:text-account-foreground [&_[data-slot^=avatar]]:rounded-[10px]"
                 extraMenuContent={
                   <LanguageSwitcherSubMenu
                     supportedLocales={SUPPORTED_LOCALES}
