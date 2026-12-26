@@ -13,7 +13,7 @@ import jakarta.validation.constraints.Size;
 import com.korur.oba.apps.chat.constant.ChatConstant;
 
 /**
- * Request payload used to create a group (section) of a chat space.
+ * Request payload used to create a group of a chat space.
  *
  * @docType STANDARD
  * @author Merthan Tukus

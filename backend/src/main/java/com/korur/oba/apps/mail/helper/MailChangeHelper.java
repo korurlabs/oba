@@ -95,6 +95,24 @@ public class MailChangeHelper {
     }
 
     /**
+     * Finds the folder with a role, and creates it when the mailbox has none yet. A folder that already has the name
+     * is given the role instead.
+     *
+     * @param mailboxes the mailboxes the user's sign-in opened
+     * @param accountId the mailbox
+     * @param folders   its folders
+     * @param role      the JMAP role
+     * @return the folder's id
+     */
+    public String findOrCreateFolder(OpenMailboxes mailboxes, String accountId, MailFolders folders, String role) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.FOLDER_FINDING, role, accountId);
+        // Most folders are there from the start, the others come with the first mail put in them
+        String folderId = selectOrCreateFolder(mailboxes, accountId, folders, role);
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.FOLDER_FOUND, role, accountId);
+        return folderId;
+    }
+
+    /**
      * Puts a mail in the trash that nobody needs to get back.
      *
      * @param mailboxes the mailboxes the user's sign-in opened

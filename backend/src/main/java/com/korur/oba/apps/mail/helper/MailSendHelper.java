@@ -31,6 +31,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.exception.StalwartStateChangedException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -53,6 +54,7 @@ public class MailSendHelper {
 
     private final MailSendRegister mailSendRegister;
     private final MailSentHelper mailSentHelper;
+    private final MailTransferLimiter mailTransferLimiter;
     private final MailboxValidator mailboxValidator;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final LoggingService loggingService;
@@ -67,6 +69,7 @@ public class MailSendHelper {
      * @param sentId    the folder it moves to
      * @return what became of it, with the addresses that did not get it. When nobody got it no copy is left behind
      * @throws ValidationException when the server did not take it for a reason that is not an address
+     * @throws TooManyRequestsException API_TRANSFERS_BUSY when it has files and got no turn; nothing was sent
      * @throws BadGatewayException UPS_SENDING_UNCLEAR when nobody knows whether it was sent
      */
     public SentMail send(OpenMailboxes mailboxes, MailFolders folders, StalwartNewEmail email,
@@ -98,9 +101,9 @@ public class MailSendHelper {
         // A copy from a try that failed would look like a mail that still has to be sent
         mailSentHelper.discardUnsent(mailboxes, folders, handOver.unsentCopies());
         // The user learns whether it went out and which addresses to correct
-        SentMail whatBecameOfTheMail = buildOutcome(sent, outside, refused, isStopped);
+        SentMail whatBecameOfTheMail = buildOutcome(handOver, outside, refused, isStopped);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_SENT, messageId,
-                sent.emailId(), whatBecameOfTheMail.outcome());
+                sent.emailId(), whatBecameOfTheMail.outcome(), handOver.isByEarlierRequest());
         return whatBecameOfTheMail;
     }
 
@@ -108,7 +111,8 @@ public class MailSendHelper {
                                   StalwartIdentity sender, String sentId) {
         String messageId = email.messageId().getFirst();
         boolean isHandedOver = false;
-        try {
+        // A mail with files waits for its turn before the look, so that what was found is still true when it goes
+        try (MailTransferLimiter.Turn turn = mailTransferLimiter.enterMail(mailboxes.ownAccountId(), email)) {
             // Mail that arrives changes the mailbox too, so a refusal alone does not mean that it was sent
             for (int attempt = 1; attempt <= MailboxConstant.SEND_TRIES_MAX; attempt++) {
                 // The user tries again when an answer was lost, and the first request may have sent it
@@ -116,7 +120,7 @@ public class MailSendHelper {
                 // A mail is sent once, however often the request arrives
                 if (earlier.sent().isPresent()) {
                     mailSendRegister.settle(messageId);
-                    return new MailHandOver(earlier.sent().get(), earlier.unsentCopies());
+                    return new MailHandOver(earlier.sent().get(), true, earlier.unsentCopies());
                 }
                 // Finding nothing yet does not mean that the server will not send it
                 mailboxValidator.ensureSettled(mailSendRegister.isSettled(messageId), messageId);
@@ -126,7 +130,7 @@ public class MailSendHelper {
                     StalwartSentEmail sent = stalwartSubmissionClient.sendEmail(mailboxes.accessToken(),
                             mailboxes.ownAccountId(), email, sender, earlier.state(), sentId,
                             MailboxConstant.SEND_HOLD_SECONDS);
-                    return new MailHandOver(sent, earlier.unsentCopies());
+                    return new MailHandOver(sent, false, earlier.unsentCopies());
                 } catch (StalwartStateChangedException exception) {
                     // Nothing was sent, so the next look decides
                     isHandedOver = false;
@@ -173,21 +177,25 @@ public class MailSendHelper {
         return outside;
     }
 
-    private SentMail buildOutcome(StalwartSentEmail sent, List<String> outside, List<String> refused,
-                                boolean isStopped) {
+    private SentMail buildOutcome(MailHandOver handOver, List<String> outside, List<String> refused,
+                                  boolean isStopped) {
+        StalwartSentEmail sent = handOver.sent();
         // Without a sending there is nothing to call back
         if (!outside.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.RECIPIENT_OUTSIDE,
                     outside.size(), sent.emailId());
-            return new SentMail(sent.emailId(), null, MailSendOutcome.RECIPIENT_OUTSIDE, outside);
+            return new SentMail(sent.emailId(), null, handOver.isByEarlierRequest(),
+                    MailSendOutcome.RECIPIENT_OUTSIDE, outside);
         }
         // Its sending is canceled, or reached nobody
         if (isStopped) {
             loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.RECIPIENT_REFUSED,
                     refused.size(), sent.emailId());
-            return new SentMail(sent.emailId(), null, MailSendOutcome.RECIPIENT_REFUSED, refused);
+            return new SentMail(sent.emailId(), null, handOver.isByEarlierRequest(),
+                    MailSendOutcome.RECIPIENT_REFUSED, refused);
         }
-        return new SentMail(sent.emailId(), sent.submissionId(), MailSendOutcome.SENT, refused);
+        return new SentMail(sent.emailId(), sent.submissionId(), handOver.isByEarlierRequest(), MailSendOutcome.SENT,
+                refused);
     }
 
     private void discardCopy(boolean isUnsent, OpenMailboxes mailboxes, MailFolders folders, String emailId) {

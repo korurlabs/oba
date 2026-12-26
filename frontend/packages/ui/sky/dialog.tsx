@@ -23,10 +23,13 @@ function DialogContent({
   className,
   children,
   closeLabel,
+  showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   /** Overrides the app-wide close text from `SkyLabelsProvider`. */
   closeLabel?: string;
+  /** False for content whose own header closes the dialog. */
+  showCloseButton?: boolean;
 }) {
   const labels = useSkyLabels();
   return (
@@ -44,10 +47,12 @@ function DialogContent({
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="ring-offset-background focus:ring-ring absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden">
-          <XIcon className="size-4" />
-          <span className="sr-only">{closeLabel ?? labels.close}</span>
-        </DialogPrimitive.Close>
+        {showCloseButton && (
+          <DialogPrimitive.Close className="ring-offset-background focus:ring-ring absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden">
+            <XIcon className="size-4" />
+            <span className="sr-only">{closeLabel ?? labels.close}</span>
+          </DialogPrimitive.Close>
+        )}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
