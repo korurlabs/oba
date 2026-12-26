@@ -50,6 +50,7 @@
       "today": "Bugün",
       "yesterday": "Dün",
       "newMessagesDivider": "Yeni mesajlar",
+      "new": "Yeni",
       "unreadBar": "{count, plural, one {# yeni mesaj} other {# yeni mesaj}}",
       "unreadBarCapped": "{count}+ yeni mesaj",
       "unreadSince": "{time} itibarıyla",
@@ -110,9 +111,15 @@
       "retry": "Tekrar dene"
     },
     "composer": {
+      "mention": "Birinden bahset",
+      "hints": {
+        "newLine": "Yeni satır",
+        "send": "Gönder"
+      },
       "placeholder": "Bir mesaj yaz",
       "placeholderChannel": "#{name} kanalına mesaj yaz",
       "guest": "Misafirler kanalı okuyabilir ancak yazamaz.",
+      "guestDirect": "Misafirler bu sohbeti okuyabilir ancak yazamaz.",
       "empty": "Bir mesaj yazın veya dosya ekleyin.",
       "tooLong": "Bir mesaj en fazla {max} karakter içerebilir.",
       "tooManyMentions": "Bir mesajda en fazla {max} üyeden bahsedilebilir.",
@@ -173,8 +180,8 @@
       "toggleOther": "{emoji} {count}. Tepkinizi ekleyin"
     },
     "typing": {
-      "one": "{name} yazıyor…",
-      "two": "{first} ve {second} yazıyor…",
+      "one": "<b>{name}</b> yazıyor…",
+      "two": "<b>{first}</b> ve <b>{second}</b> yazıyor…",
       "several": "Birkaç kişi yazıyor…",
       "someone": "Birisi"
     },
@@ -233,6 +240,7 @@
         "save": "Kaydet"
       },
       "summary": {
+        "last": "son {time}",
         "replies": "{count, plural, =0 {Henüz yanıt yok} one {# yanıt} other {# yanıt}}",
         "open": "{title} konusunu aç"
       },
@@ -250,6 +258,7 @@
         "emptyActive": "Etkin konu yok",
         "emptyClosed": "Kapalı konu yok",
         "emptyArchived": "Arşivlenmiş konu yok",
+        "shown": "{count, plural, one {# konu gösteriliyor} other {# konu gösteriliyor}}",
         "unread": "{count, plural, one {# okunmamış mesaj} other {# okunmamış mesaj}}",
         "notifications": "{count, plural, one {# bildirim} other {# bildirim}}",
         "notificationsCapped": "{count} bildirimden fazla",
@@ -267,7 +276,6 @@
     "search": {
       "button": "Ara",
       "title": "Mesajlarda ara",
-      "placeholder": "Mesajlarda ara…",
       "author": "Yazar",
       "anyAuthor": "Tüm yazarlar",
       "selectedAuthor": "Seçili yazar",
@@ -278,6 +286,7 @@
       "retry": "Tekrar dene",
       "empty": "Mesaj bulunamadı.",
       "results": "Arama sonuçları",
+      "resultCount": "{count, plural, one {# mesaj gösteriliyor} other {# mesaj gösteriliyor}}",
       "loadMore": "Daha fazla yükle",
       "loadMoreError": "Daha fazla sonuç yüklenemedi."
     },
@@ -289,6 +298,7 @@
       "retry": "Tekrar dene",
       "emptyTitle": "Sabitlenen mesaj yok",
       "emptyDescription": "Önemli bir mesajı sonra burada bulmak için sabitleyin.",
+      "shown": "{count, plural, one {# sabitlenen mesaj gösteriliyor} other {# sabitlenen mesaj gösteriliyor}}",
       "loadMore": "Daha fazla yükle",
       "loadMoreError": "Daha fazla sabitlenen mesaj yüklenemedi."
     },
@@ -299,8 +309,8 @@
       "loadError": "Üyeler yüklenemedi.",
       "retry": "Tekrar dene",
       "empty": "Üye yok",
-      "online": "Çevrimiçi ({count})",
-      "offline": "Çevrimdışı ({count})",
+      "online": "Çevrimiçi · {count}",
+      "offline": "Çevrimdışı · {count}",
       "statusOnline": "çevrimiçi",
       "statusOffline": "çevrimdışı"
     },
@@ -480,9 +490,6 @@
       "meOwner": "Grubun sahibi artık sensin"
     },
     "direct": {
-      "bubble": "Mesajlar",
-      "bubbleUnread": "{count, plural, one {Mesajlar, # okunmamış} other {Mesajlar, # okunmamış}}",
-      "bubbleHint": "Mesajlar. Taşımak için sürükle; Alt ve ok tuşlarıyla da taşınır.",
       "panelLabel": "Direkt mesajlar",
       "title": "Mesajlar",
       "back": "Geri",
@@ -549,8 +556,6 @@
       "start": "Sohbetin başlangıcı",
       "noChatAccess": "Mesaj gönderdiğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir.",
       "composerPlaceholderGroup": "{name} grubuna yaz",
-      "pin": "Üst çubuğa sabitle",
-      "unpin": "Üst çubuktan kaldır",
       "sectionConversations": "Sohbetler",
       "sectionPeople": "Kişiler",
       "sectionMessages": "Mesajlar",
@@ -586,6 +591,10 @@
     },
     "spaces": {
       "railLabel": "Alanlar",
+      "columnLabel": "Kanallar",
+      "onlineMembers": "{online} çevrimiçi · {members}",
+      "unread": "{count} okunmamış",
+      "directHeading": "Doğrudan",
       "private": "Doğrudan mesajlar",
       "notMember": "üye değil",
       "members": "{count, plural, one {# üye} other {# üye}}",
@@ -599,7 +608,7 @@
       "retry": "Tekrar dene",
       "collapseSaveError": "Kapattığın gruplar kaydedilemedi.",
       "create": "Yeni alan",
-      "newChannel": "Yeni kanal",
+      "newChannelIn": "{name} grubunda yeni kanal",
       "changeGroup": "{name} grubunu değiştir",
       "dialog": {
         "createTitle": "Yeni alan",
@@ -667,6 +676,9 @@
     "reconnecting": "Yeniden bağlanıyor…",
     "mute": "Mikrofonu kapat",
     "deafen": "Sağırlaştır",
+    "onlyInCall": "{action}: yalnızca sesli görüşme sırasında",
+    "live": "Canlı",
+    "muted": "Mikrofonu kapalı",
     "leave": "Görüşmeden ayrıl",
     "startAudio": "Sesi başlat",
     "join": "Görüşmeye katıl",
