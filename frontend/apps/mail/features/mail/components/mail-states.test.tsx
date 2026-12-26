@@ -6,6 +6,7 @@ import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fak
 import { mailRows, press, renderMail, restore, toasts } from "../__tests__/harness";
 import { closedMailboxes, setPageSize } from "../__tests__/mail-routes";
 import { changeMails, findMail } from "../__tests__/mail-store";
+import type { MailFolder } from "../schemas";
 
 const { MailMenu } = await import("./mail-menu");
 const { MailView } = await import("./mail-view");
@@ -98,6 +99,28 @@ describe("a mail that changed elsewhere", () => {
     await screen.settle();
     expect(screen.text()).not.toContain("They want to renew");
     expect(screen.text()).toContain("This mail is no longer there");
+  });
+
+  test("disappears from the screen when it was deleted, which the server answers with the bin", async () => {
+    const client = makeQueryClient();
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=ege-call", client);
+    const mail = findMail("ege-call");
+    if (!mail) throw new Error("The sample has no mail ege-call");
+    changeMails([{ ...mail, folder: "trash" as MailFolder }]);
+    await screen.act(() => void client.invalidateQueries());
+    await screen.settle();
+    expect(screen.text()).not.toContain("They want to renew");
+    expect(screen.text()).toContain("This mail is no longer there");
+  });
+
+  test("opened by its link after it was deleted, says that it is no longer there", async () => {
+    const mail = findMail("atlas-sla");
+    if (!mail) throw new Error("The sample has no mail atlas-sla");
+    changeMails([{ ...mail, folder: "trash" as MailFolder }]);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
+    expect(screen.text()).toContain("This mail is no longer there");
+    expect(screen.text()).not.toContain("This could not be loaded");
+    expect(screen.text()).not.toContain("Our legal team wants it on file");
   });
 
   test("a change of a mail that is gone says so", async () => {
