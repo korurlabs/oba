@@ -183,6 +183,7 @@
       "tooMany": "A mail can have at most {count} files.",
       "tooLargeTogether": "{name} was not attached. The files of one mail can be at most 25 MB together.",
       "quotaUsed": "{name} was not attached. You have uploaded 300 MB in an hour, which is the most. Try again later.",
+      "busy": "{name} was not attached. Your mailbox is busy. Try again in a few seconds.",
       "noFile": "{name} was not attached. The file could not be read. Pick it again.",
       "tooLargeForServer": "{name} was not attached. The mail server takes at most {limit, number} MB.",
       "failed": "{name} was not attached. {reason}",
