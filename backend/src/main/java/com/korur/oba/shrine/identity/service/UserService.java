@@ -30,8 +30,8 @@ public interface UserService {
     /**
      * Prepares a user for the deletion of one of their organizations.
      * When that organization is the user's default, the default moves to another organization
-     * with an active membership, or to none. A user left without any other membership goes
-     * back to {@link UserStatus#PENDING_ONBOARDING}.
+     * with an active membership, or to none. An active user left without any other membership
+     * goes back to {@link UserStatus#PENDING_ONBOARDING}; a disabled one stays disabled.
      * The change is made on the managed user, so the caller's transaction never flushes a user
      * that still references the organization it deletes.
      */
