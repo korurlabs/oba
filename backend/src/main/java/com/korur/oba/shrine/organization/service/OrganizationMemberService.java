@@ -29,7 +29,8 @@ public interface OrganizationMemberService {
     void removeMember(User actor, UUID organizationId, UUID userId);
 
     /**
-     * Restores a previously soft-deleted membership.
+     * Restores a previously soft-deleted membership. A person whose last membership it was is active again and gets
+     * the organization as their default when they have none, unless they never finished onboarding.
      * Requires ADMIN or OWNER role.
      */
     void restoreMember(User actor, UUID organizationId, UUID userId);
@@ -45,7 +46,7 @@ public interface OrganizationMemberService {
     /**
      * Updates a member's lifecycle status (enable/disable).
      * DISABLED: suspends the member's access.
-     * ACTIVE: reactivates a disabled member.
+     * ACTIVE: reactivates a disabled member, who gets the organization as their default when they have none.
      * Requires ADMIN or OWNER role.
      */
     void updateMemberStatus(User actor, UUID organizationId, UUID userId, OrganizationMemberStatus newStatus);

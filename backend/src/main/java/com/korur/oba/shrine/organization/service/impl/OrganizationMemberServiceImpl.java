@@ -37,6 +37,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.identity.repository.UserRepository;
+import com.korur.oba.shrine.identity.service.UserService;
 import com.korur.oba.shrine.organization.constant.service.OrganizationMemberServiceLogConstant;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
@@ -79,6 +80,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
     private final OrganizationMemberRepository organizationMemberRepository;
     private final UserRepository userRepository;
+    private final UserService userService;
     private final OrganizationMemberMapper organizationMemberMapper;
     private final OrganizationValidator organizationValidator;
     private final OrganizationEmailPolicyValidator organizationEmailPolicyValidator;
@@ -152,6 +154,8 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
                 deletedMember.getRole());
 
         restoreMemberWithoutGithubLogin(actor, organizationId, deletedMember);
+        // Losing the last membership had sent the person back to onboarding, without a default organization.
+        userService.applyMembershipReturn(userId, organizationId, deletedMember.getStatus());
 
         auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
                 OrganizationMemberServiceLogConstant.AUDIT_ACTION_MEMBER_RESTORED,
@@ -212,6 +216,9 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
             member.setStatus(OrganizationMemberStatus.ACTIVE);
             organizationMemberRepository.save(member);
+
+            // Disabling had taken the organization away as their default.
+            userService.applyMembershipReturn(userId, organizationId, OrganizationMemberStatus.ACTIVE);
 
             // The member can use the apps again
             publishAccessGranted(userId, organizationId);
@@ -443,7 +450,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         // The membership was already soft-deleted, so findByUser_Id auto-filters it.
         // If no remaining active memberships, revert user to pending onboarding.
         if (organizationMemberRepository.findByUser_Id(userId).isEmpty()) {
-            userRepository.updateUserStatus(userId, UserStatus.PENDING_ONBOARDING);
+            userRepository.changeUserStatus(userId, UserStatus.ACTIVE, UserStatus.PENDING_ONBOARDING);
         }
     }
 }

@@ -130,11 +130,31 @@ public interface UserRepository extends SoftDeleteRepository<User, UUID>, JpaSpe
                                                          @Param("ids") Collection<UUID> ids);
 
     /**
-     * Updates a user's status directly without loading the entity.
+     * Gives a user without a default organization one, and leaves the choice of any other user alone.
+     * Uses a native UPDATE so the {@link User} entity and its associations are not loaded.
+     *
+     * @param userId         the user
+     * @param organizationId an organization the user can open
      */
     @Modifying
-    @Query("UPDATE User u SET u.status = :status WHERE u.id = :userId")
-    void updateUserStatus(@Param("userId") UUID userId, @Param("status") UserStatus status);
+    @Query(value = """
+            UPDATE shrine.users SET default_organization_id = :organizationId
+            WHERE id = :userId AND default_organization_id IS NULL
+            """, nativeQuery = true)
+    void setDefaultOrganizationIfMissing(@Param("userId") UUID userId, @Param("organizationId") UUID organizationId);
+
+    /**
+     * Changes the status of a user who has the expected one, without loading the entity. A user with any other
+     * status keeps it, so an account that was disabled is never opened or reset this way.
+     *
+     * @param userId   the user
+     * @param expected the status the user must have
+     * @param status   the new status
+     */
+    @Modifying
+    @Query("UPDATE User u SET u.status = :status WHERE u.id = :userId AND u.status = :expected")
+    void changeUserStatus(@Param("userId") UUID userId, @Param("expected") UserStatus expected,
+                          @Param("status") UserStatus status);
 
     /**
      * Loads a user and locks its row until the caller's transaction ends, so that writes an app
