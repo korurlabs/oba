@@ -57,9 +57,9 @@ describe.each([
 });
 
 describe.each([
-  ["light", '[data-slot="sidebar"]'],
-  ["dark", '.dark [data-slot="sidebar"]'],
-])("the menu in the %s theme", (_name, selector) => {
+  ["light", '[data-slot="sidebar"][data-variant="sidebar"]'],
+  ["dark", '.dark [data-slot="sidebar"][data-variant="sidebar"]'],
+])("the attached menu in the %s theme", (_name, selector) => {
   const tokens = tokensOf(selector);
 
   test("a link's text is readable on the menu, while hovered and as the page in view", () => {

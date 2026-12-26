@@ -51,7 +51,7 @@ export function BoardsNavItem() {
 
   const changeOpen = (next: boolean) => {
     if (collapsed) expandMenu();
-    setOpen(collapsed || next);
+    setOpen(next);
   };
 
   return (

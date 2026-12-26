@@ -259,16 +259,17 @@
 }
 
 /*
- * The menu: a plain panel attached to the left edge of the window, with one
- * line between it and the page. The tokens are scoped to the menu (desktop
- * panel, phone sheet and the row that follows a dragged page or board). The
- * shadcn sidebar draws its surface on inner elements its props do not reach,
- * so the menu is styled here on its data attributes, outside any layer, so
- * the rules win over the component's own utility classes and hold for the
+ * The attached menu, the `sidebar` variant: a plain panel at the left edge of
+ * the window, with one line between it and the page. The tokens are scoped to
+ * whatever carries the variant, such as the desktop panel and the phone sheet.
+ * The shadcn sidebar draws its surface on inner elements its props do not
+ * reach, so the menu is styled here on its data attributes, outside any layer,
+ * so the rules win over the component's own utility classes and hold for the
  * rows an app draws itself. Links and their controls go by `data-sidebar`: a
- * link that also opens a tree or a tooltip loses its own slot name to that one.
+ * link that also opens a tree or a tooltip loses its own slot name to that
+ * one.
  */
-[data-slot="sidebar"] {
+[data-slot="sidebar"][data-variant="sidebar"] {
   --sidebar: #fbfdff;
   --sidebar-foreground: #2a4a64;
   --sidebar-accent: #f0f6fd;
@@ -690,13 +691,39 @@
 }
 
 /*
- * An app that draws a menu of its own on the page ground, such as Mail, uses
- * the floating variant: the panel is only as tall as its links, sets its own
- * surface, and `--sky-sidebar-inset` is its distance to the window.
+ * The floating menu, the `floating` variant: a panel beside the page that is
+ * only as tall as its links, for an app that draws a quiet menu of its own on
+ * the page ground, as Mail does. The app sets the panel's surface and colours;
+ * the rules here give it its place, its size and what its rows share.
  */
+[data-slot="sidebar"]:where([data-variant="floating"]) {
+  --sidebar-accent: rgb(47 143 233 / 0.12);
+  --sidebar-accent-foreground: #0b2a47;
+  --sidebar-border: rgb(47 143 233 / 0.3);
+  --sidebar-ring: #2f8fe9;
+  --sky-sidebar-scale: 1;
+  --sky-sidebar-inset: calc(0.75rem * var(--sky-sidebar-scale));
+}
+
+/*
+ * The panel is drawn at 92% of the base size. One fraction scales Tailwind's
+ * spacing and text tokens inside it, so every row height, icon, gap and text
+ * size follows. The phone sheet keeps the full size. CSS zoom is not used: it
+ * skews the pointer coordinates that the resize edge reads.
+ */
+[data-slot="sidebar"]:where([data-variant="floating"]):not([data-mobile]) {
+  --sky-sidebar-scale: 0.92;
+  --spacing: calc(0.25rem * var(--sky-sidebar-scale));
+  --text-xs: calc(0.75rem * var(--sky-sidebar-scale));
+  --text-sm: calc(0.875rem * var(--sky-sidebar-scale));
+  --text-base: calc(1rem * var(--sky-sidebar-scale));
+  --text-lg: calc(1.125rem * var(--sky-sidebar-scale));
+}
+
+/* The panel keeps its distance to the top bar and the window; in a low window its links scroll. */
 [data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"] {
   flex-direction: column;
-  padding: var(--sky-sidebar-inset, 0.75rem);
+  padding: var(--sky-sidebar-inset);
 }
 
 [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
@@ -706,19 +733,31 @@
   min-height: 0;
 }
 
-[data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-group-label"] {
-  padding-inline: 0.75rem;
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"] {
+  padding-inline: calc(0.75rem * var(--sky-sidebar-scale));
   color: var(--muted-foreground);
 }
 
-[data-slot="sidebar"][data-variant="floating"] [data-sidebar="menu-button"] > svg {
-  color: var(--muted-foreground);
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] {
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
 }
 
-[data-slot="sidebar"][data-variant="floating"]
-  [data-sidebar="menu-button"]:is(:hover, [data-active="true"])
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] > svg {
+  color: var(--muted-foreground);
+  transition: color 150ms ease;
+}
+
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"] {
+  font-weight: 600;
+}
+
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"]:is(:hover, [data-active="true"])
   > svg {
-  color: var(--sky-azure-deep, var(--sky-menu-active-foreground));
+  color: var(--sky-azure-deep);
 }
 
 /*
@@ -893,8 +932,16 @@
   }
 }
 
-/* The menu in dark mode. */
-.dark [data-slot="sidebar"] {
+/* The floating menu in dark mode; the app sets its surface. */
+.dark [data-slot="sidebar"]:where([data-variant="floating"]) {
+  --sidebar-accent: rgb(74 163 255 / 0.16);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(74 163 255 / 0.3);
+  --sidebar-ring: #4aa3ff;
+}
+
+/* The attached menu in dark mode. */
+.dark [data-slot="sidebar"][data-variant="sidebar"] {
   --sidebar: #0c1824;
   --sidebar-foreground: #dbe8f5;
   --sidebar-accent: #112233;

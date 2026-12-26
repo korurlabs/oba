@@ -9,12 +9,11 @@ import { useIsMobile } from "./use-mobile";
 import { cn } from "../src/lib/utils";
 import { Button } from "./button";
 import { useSkyLabels } from "./labels";
-import { MENU_STATE_COOKIE, SIDEBAR_WIDTH_DEFAULT_PX } from "./menu-state";
+import { SIDEBAR_WIDTH_DEFAULT_PX, writeMenuStateCookie } from "./menu-state";
 import { Separator } from "./separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = `${SIDEBAR_WIDTH_DEFAULT_PX}px`;
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 /** The collapsed menu: a 17px icon with room on both sides, and the 1px line at the right. */
@@ -70,8 +69,7 @@ function SidebarProvider({
         _setOpen(openState);
       }
 
-      // This sets the cookie to keep the sidebar state.
-      document.cookie = `${MENU_STATE_COOKIE}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
+      writeMenuStateCookie(openState);
     },
     [setOpenProp, open]
   );

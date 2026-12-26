@@ -91,13 +91,14 @@ type Options = {
   toggled?: Array<[string, boolean]>;
   section?: boolean;
   drag?: PageTreeDrag;
+  collapsed?: boolean;
 };
 
 async function show(options: Options): Promise<Screen> {
   const toggled = options.toggled ?? [];
   return renderLive(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <SidebarProvider>
+      <SidebarProvider defaultOpen={!options.collapsed}>
         <SidebarMenu>
           <PageTreeNode
             page={options.node ?? ROOT}
@@ -279,6 +280,19 @@ describe("PageTreeNode row", () => {
     expect(space?.attribute("data-child-active")).toBe("true");
     expect(space?.attribute("data-active")).toBe("false");
     expect(screen.byAttribute("href", "/pages/child")[0]?.attribute("data-active")).toBe("true");
+  });
+
+  test("marks the space's row in the collapsed menu, which shows no pages", async () => {
+    const collapsed = await show({
+      pages: [ROOT, CHILD],
+      open: ["root"],
+      pathname: "/pages/child",
+      collapsed: true,
+    });
+    expect(collapsed.byAttribute("href", "/policies")[0]?.attribute("data-active")).toBe("true");
+    await cleanup();
+    const elsewhere = await show({ pages: [ROOT, CHILD], pathname: "/recent", collapsed: true });
+    expect(elsewhere.byAttribute("href", "/policies")[0]?.attribute("data-active")).toBe("false");
   });
 
   test("a page below the root links to its own page route", async () => {
