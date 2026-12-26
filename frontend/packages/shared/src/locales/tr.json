@@ -13,6 +13,7 @@
   "organizationSwitchFailed": "Organizasyon değiştirilemedi. Lütfen tekrar deneyin.",
   "yourOrganizations": "Organizasyonlarınız",
   "createOrganization": "Organizasyon oluştur",
+  "accountMenu": "Hesap menüsü: {name}, {organization}",
   "noResults": "Sonuç bulunamadı.",
   "attachments": {
     "upload": {

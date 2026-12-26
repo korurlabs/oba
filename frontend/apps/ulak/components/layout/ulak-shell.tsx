@@ -15,7 +15,6 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -43,10 +42,10 @@ function OrganizationInboxBell() {
 
 /**
  * Page frame of every signed-in Ulak page: the shared sky shell with Ulak's
- * wordmark, the organization selector, the notification bell of the
- * organization in use, the app switcher and the account menu in the top bar,
+ * wordmark, the notification bell of the organization in use, the app switcher
+ * and the account menu (with the organizations the user manages) in the top bar,
  * and the pages of the current organization in the menu. Every page
- * administers the organization chosen in the header, so the gate shows the
+ * administers the organization chosen in the account menu, so the gate shows the
  * page only for one the user manages. It also keeps the session in step with
  * the account app and sends a user who manages no organization to the
  * no-access page.
@@ -107,10 +106,10 @@ export function UlakShell({
         menuState={menuState}
         actions={
           <>
-            <OrganizationSelector managedOnly />
             <OrganizationInboxBell />
             <AppSwitcher currentAppId="ulak" />
             <ProfileDropdown
+              organizations={{ managedOnly: true }}
               profileHref={profileHref}
               darkMode={darkMode}
               extraMenuContent={
