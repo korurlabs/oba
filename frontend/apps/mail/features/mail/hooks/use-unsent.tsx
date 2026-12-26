@@ -18,6 +18,8 @@ export type UnsentReply = {
   text: string | undefined;
   /** The files that go with it. */
   attachments: Attachment[];
+  /** Whether it goes to everybody in the mail, not only to who gets a plain reply. */
+  replyAll: boolean;
   lostFiles: Attachment[];
 };
 
@@ -43,6 +45,7 @@ const UNTOUCHED: UnsentReply = {
   text: undefined,
   attachments: [],
   lostFiles: [],
+  replyAll: false,
 };
 
 type Texts<T> = {
@@ -77,13 +80,13 @@ const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
 /**
  * A mail by the names and types of its files, the same in a draft that holds them under new ids.
- * The server keeps a draft's text, address and subject without the white space around them, so a
+ * The server keeps a draft's text and subject without the white space around them, so a
  * forward that starts with empty lines, or one of a mail without a subject ("Fwd: "), is still the
  * same mail when it comes back from Drafts.
  */
 const namedContent = ({ attachments, ...rest }: SentContent) => {
   const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
-  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim(), subject: rest.subject?.trim() };
+  const trimmed = { text: rest.text?.trim(), subject: rest.subject?.trim() };
   return JSON.stringify({ ...rest, ...trimmed, attachments: files });
 };
 
@@ -99,7 +102,15 @@ type SentId = {
   openTries: number;
 };
 
-type SentContent = { attachments: Attachment[]; text?: string; to?: string; subject?: string };
+/** Everything that makes it another mail: a changed text, file or recipient, or the choice to reply to all. */
+type SentContent = {
+  attachments: Attachment[];
+  text?: string;
+  to?: string[];
+  cc?: string[];
+  subject?: string;
+  replyAll?: boolean;
+};
 
 type SendIds = {
   known: Map<string, SentId>;

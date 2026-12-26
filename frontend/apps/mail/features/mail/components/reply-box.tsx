@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { Textarea } from "@oba/ui/sky/field";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
@@ -9,8 +9,13 @@ import { cn } from "@/lib/utils";
 import { useReplyToMail } from "../hooks/use-mail-changes";
 import { useUnsentReply } from "../hooks/use-unsent";
 import { useUploads } from "../hooks/use-uploads";
-import { LONGEST, ReplyVersionSchema, type Mail } from "../schemas";
+import { replyPeopleOf } from "../lib/recipients";
+import { LONGEST, ReplyVersionSchema, type Mail, type MailContact } from "../schemas";
 import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
+
+/** One option of a choice in the head of the box: quiet, and on the card when chosen. */
+const CHOICE =
+  "text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]";
 
 export type ReplyBoxProps = {
   mail: Mail;
@@ -21,11 +26,13 @@ export type ReplyBoxProps = {
  * The reply to the open mail. When AI prepared one it is already filled in,
  * marked as such, and can be swapped for a shorter or a Turkish one; from the
  * first change on it is the user's own text. Nothing is sent without a press on
- * Send.
+ * Send. "Reply to all" is offered only when it reaches more people than the
+ * plain reply, and the head of the box names everybody who gets the answer.
  */
 export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const t = useTranslations("mail.response");
-  const [{ version, text, attachments, lostFiles }, change] = useUnsentReply(mail.id);
+  const locale = useLocale();
+  const [{ version, text, attachments, lostFiles, replyAll }, change] = useUnsentReply(mail.id);
   const { mutate, isPending, mustWait } = useReplyToMail(mail.id);
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
@@ -43,22 +50,51 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
       lostFiles: now.lostFiles.filter(({ id }) => uploads.some((upload) => upload.id === id)),
     }));
   const canSend = reply.trim() !== "" && !isPending && !mustWait && !isUploading;
+  const { replyTo, all } = replyPeopleOf(mail);
+  const isAll = replyAll === true && all !== null;
+  // A reply address the sender named in place of their own is shown, so the user sees where it goes.
+  const isElsewhere = ({ address }: MailContact) =>
+    !mail.isOutgoing &&
+    address.toLowerCase() !== mail.contact.address.toLowerCase() &&
+    replyTo.some((contact) => contact.address === address);
+  const names = new Intl.ListFormat(locale, { type: "conjunction" }).format(
+    (isAll ? all : replyTo).map((contact) =>
+      isElsewhere(contact) ? `${contact.name} (${contact.address})` : contact.name
+    )
+  );
 
   return (
     <form
       aria-label={t("title")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSend) mutate({ text: reply, attachments }, { onSuccess: onSent });
+        if (canSend) mutate({ text: reply, attachments, replyAll: isAll }, { onSuccess: onSent });
       }}
       className="focus-within:border-ring mx-4 mb-4 shrink-0 overflow-hidden rounded-[18px] border"
     >
       <fieldset disabled={isPending} className="contents">
         <div className="bg-secondary flex min-h-11 flex-wrap items-center gap-1 border-b py-1 pr-2 pl-[18px]">
           <p className="min-w-40 flex-1 text-[13.5px]">
-            <span className="font-medium">{t("replyTo", { name: mail.contact.name })}</span>
+            <span className="font-medium break-words">{t("replyTo", { name: names })}</span>
             {isPrepared && <span className="text-muted-foreground">, {t("prepared")}</span>}
           </p>
+          {all && (
+            <ToggleGroup
+              type="single"
+              spacing={1}
+              aria-label={t("choice")}
+              value={isAll ? "all" : "reply"}
+              onValueChange={(next) => {
+                if (next) change({ replyAll: next === "all" });
+              }}
+            >
+              {(["reply", "all"] as const).map((option) => (
+                <ToggleGroupItem key={option} value={option} size="sm" className={CHOICE}>
+                  {t(option === "all" ? "replyAll" : "reply")}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
           {prepared && (
             <ToggleGroup
               type="single"
@@ -73,12 +109,7 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
               }}
             >
               {ReplyVersionSchema.options.map((option) => (
-                <ToggleGroupItem
-                  key={option}
-                  value={option}
-                  size="sm"
-                  className="text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground rounded-[10px] text-[13px]"
-                >
+                <ToggleGroupItem key={option} value={option} size="sm" className={CHOICE}>
                   {t(`versions.${option}`)}
                 </ToggleGroupItem>
               ))}

@@ -1,6 +1,7 @@
 import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
-import { SendOutcome, sentAnswerSchema, type SentAnswer } from "../schemas";
+import { z } from "zod";
+import { MAX_RECIPIENTS, SendOutcome, sentAnswerSchema, type SentAnswer } from "../schemas";
 import { mailProblemOf } from "./mail-problem";
 
 /** The texts under `mail.changes.errors`. */
@@ -11,6 +12,8 @@ export type ChangeErrorKey =
   | "noInvitation"
   | "senderRefused"
   | "recipientInvalid"
+  | "recipientsInvalid"
+  | "tooManyRecipients"
   | "recipientOutside"
   | "recipientRefused"
   | "notSent"
@@ -40,6 +43,7 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
+  MAIL_VAL_013: "tooManyRecipients",
   [SEND_UNCLEAR]: "sendUnclear",
   // Trying again cannot help with these, so the user is told what does.
   STW_VAL_001: "filesTooLarge",
@@ -71,10 +75,28 @@ export function ensureSent(response: ApiResponse<unknown>): ApiResponse<SentAnsw
   throw new MailNotSentError(refusedRecipients.length > 0 ? outcome : "notSent", refusedRecipients);
 }
 
+const recipientRefusalSchema = z.object({
+  recipients: z.string().array().optional(),
+  limit: z.number().int().positive().optional(),
+});
+
+/** The addresses a refused send names, and the most recipients the server takes. */
+export function recipientRefusalOf(error: unknown): { addresses: string[]; most: number } {
+  if (error instanceof MailNotSentError)
+    return { addresses: error.addresses, most: MAX_RECIPIENTS };
+  const values = recipientRefusalSchema.safeParse(isApiError(error) ? error.errorValues : null);
+  const { recipients = [], limit = MAX_RECIPIENTS } = values.success ? values.data : {};
+  return { addresses: recipients, most: limit };
+}
+
 /** What the user is told about a refused change; null when only the general reason is known. */
 export function changeErrorKey(error: unknown): ChangeErrorKey | null {
   if (error instanceof MailNotSentError) return error.key;
-  return (isApiError(error) && KEY_OF_CODE[error.code ?? ""]) || null;
+  const key = (isApiError(error) && KEY_OF_CODE[error.code ?? ""]) || null;
+  // Several invalid addresses are named, so the user knows which ones to correct.
+  return key === "recipientInvalid" && recipientRefusalOf(error).addresses.length > 0
+    ? "recipientsInvalid"
+    : key;
 }
 
 /**

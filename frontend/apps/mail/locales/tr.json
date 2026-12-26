@@ -128,7 +128,9 @@
         "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin.",
         "busy": "Posta kutunuz şu anda meşgul, bu yüzden işlem henüz yapılmadı. {seconds} saniye sonra tekrar deneyin.",
         "busySend": "Posta kutunuz şu anda meşgul, bu yüzden bu posta henüz gönderilmedi. Metniniz ve dosyalarınız duruyor. {seconds} saniye sonra tekrar deneyin.",
-        "mailTooLarge": "Bu posta, en çok {limit, number} MB kabul eden posta sunucusu için çok büyük. Metniniz duruyor."
+        "mailTooLarge": "Bu posta, en çok {limit, number} MB kabul eden posta sunucusu için çok büyük. Metniniz duruyor.",
+        "recipientsInvalid": "Bunlar geçerli posta adresleri değil, bu yüzden posta kimseye gitmedi: {addresses}",
+        "tooManyRecipients": "Bir posta, Kime ve Bilgi alanlarında toplam en çok {most} adrese gidebilir. Metniniz duruyor."
       }
     },
     "response": {
@@ -143,7 +145,10 @@
         "turkish": "Türkçe"
       },
       "clear": "Temizle",
-      "send": "Gönder"
+      "send": "Gönder",
+      "reply": "Yanıtla",
+      "replyAll": "Tümünü yanıtla",
+      "choice": "Yanıtı kimin alacağı"
     },
     "invitation": {
       "label": "Davet",
@@ -175,7 +180,7 @@
       "to": "Kime",
       "toPlaceholder": "Adres",
       "toRequired": "Postanın kime gideceğini yazın.",
-      "toInvalid": "Bu tam bir posta adresi değil.",
+      "toInvalid": "Geçersiz olarak işaretlenen adresleri düzeltin.",
       "subject": "Konu",
       "subjectPlaceholder": "Ne hakkında?",
       "text": "Mesaj",
@@ -186,7 +191,12 @@
       "forwardedTo": "{name} alıcısına gönderilen posta:",
       "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}",
       "kept": "Metniniz bu sekmede duruyor, ancak henüz taslak olarak kaydedilmedi. Devam etmek için postayı yeniden açın.",
-      "isCut": "Bu posta çok uzun, bu yüzden metninin yalnızca ilk kısmı burada. Kaydetmek veya göndermek yalnızca bu kısmı tutar."
+      "isCut": "Bu posta çok uzun, bu yüzden metninin yalnızca ilk kısmı burada. Kaydetmek veya göndermek yalnızca bu kısmı tutar.",
+      "cc": "Bilgi",
+      "addCc": "Bilgi ekle",
+      "removeRecipient": "{address} adresini kaldır",
+      "notValid": "geçersiz",
+      "tooManyRecipients": "Bir posta, Kime ve Bilgi alanlarında toplam en çok {count} adrese gidebilir."
     },
     "showOlder": "Eski postaları göster",
     "olderError": "Eski postalar yüklenemedi.",
@@ -222,6 +232,14 @@
     "html": {
       "title": "Postanın metni",
       "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir."
+    },
+    "recipients": {
+      "you": "size",
+      "one": "alıcı: {first}",
+      "two": "alıcılar: {first} ve {second}",
+      "more": "alıcılar: {first}, {second} ve {count, plural, other {# kişi daha}}",
+      "to": "Kime",
+      "cc": "Bilgi"
     }
   },
   "calendar": {

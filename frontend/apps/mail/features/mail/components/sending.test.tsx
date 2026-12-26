@@ -13,6 +13,7 @@ import {
   toasts,
   TwoPages,
   undo,
+  recipients,
 } from "../__tests__/harness";
 
 const { MailView } = await import("./mail-view");
@@ -65,6 +66,7 @@ test("a try that succeeds takes the message of the failed one away", async () =>
   const screen = await written("someone@outside.example");
   await submit(screen);
   expect(toasts).toHaveLength(1);
+  await press(screen, "Remove someone@outside.example");
   await field(screen, "to").change("mert@korur.example");
   await submit(screen);
   expect(toasts.map(({ text }) => text)).toEqual(["Mail sent"]);
@@ -73,6 +75,7 @@ test("a try that succeeds takes the message of the failed one away", async () =>
 test("a new failure without its own reason takes the old reason away", async () => {
   const screen = await written("someone@outside.example");
   await submit(screen);
+  await press(screen, "Remove someone@outside.example");
   await field(screen, "to").change("mert@korur.example");
   failRequests(SEND, new Refusal(502, "STW_UPS_001"));
   await submit(screen);
@@ -85,10 +88,16 @@ describe("sending once", () => {
       const send = useSendMail("new", () => undefined);
       const reply = useReplyToMail("atlas-network");
       const move = useMoveMail();
-      const mail = { from: "own", to: "mert@korur.example", subject: "", text: "Hi" } as const;
+      const mail = {
+        from: "own" as const,
+        to: ["mert@korur.example"],
+        cc: [],
+        subject: "",
+        text: "Hi",
+      };
       const press = () => {
         send.mutate({ ...mail, draftId: null, attachments: [] });
-        reply.mutate({ text: "Hi", attachments: [] });
+        reply.mutate({ text: "Hi", attachments: [], replyAll: false });
         move.mutate({ mailId: "atlas-sla", folder: "archive" });
       };
       const pressTwice = () => {
@@ -128,7 +137,7 @@ describe("sending once", () => {
     await (action === "Send" ? submit(screen) : press(screen, action));
     await press(screen, "Go to inbox");
     await press(screen, "Go to sent");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
+    expect(recipients(screen)).toEqual(["mert@korur.example"]);
     expect(button(screen, "Send").disabled).toBe(true);
     await submit(screen);
     letGo();
@@ -155,7 +164,7 @@ describe("sending once", () => {
     letGo();
     await screen.settle();
     await press(screen, "Calendar");
-    expect(field(screen, "to").value).toBe("");
+    expect(recipients(screen)).toEqual([]);
     expect(sendIds(SEND)).toHaveLength(1);
   });
 
@@ -301,8 +310,14 @@ describe("a send that fails", () => {
       const second = useReplyToMail("atlas-sla");
       return (
         <>
-          <button onClick={() => first.mutate({ text: "Hi", attachments: [] })}>First</button>
-          <button onClick={() => second.mutate({ text: "Hello", attachments: [] })}>Second</button>
+          <button onClick={() => first.mutate({ text: "Hi", attachments: [], replyAll: false })}>
+            First
+          </button>
+          <button
+            onClick={() => second.mutate({ text: "Hello", attachments: [], replyAll: false })}
+          >
+            Second
+          </button>
         </>
       );
     }
@@ -401,12 +416,12 @@ describe("a send that fails", () => {
       await submit(screen);
       expect(requests.find(({ line }) => line === SEND)?.body).toMatchObject({
         draftId: draft?.id,
-        to: address,
+        to: [address],
       });
       expect(toasts.map(({ text, action }) => ({ text, action }))).toEqual([
         { text, action: undefined },
       ]);
-      expect(field(screen, "to").value).toBe(address);
+      expect(recipients(screen)).toEqual([address]);
       expect(findMail(draft?.id ?? "")).toEqual(draft);
     }
   );

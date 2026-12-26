@@ -128,7 +128,9 @@
         "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail.",
         "busy": "Je postbus is even bezet, dus dit is nog niet gedaan. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
         "busySend": "Je postbus is even bezet, dus deze mail is nog niet verstuurd. Je tekst en bestanden staan er nog. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
-        "mailTooLarge": "Deze mail is te groot voor de mailserver, die maximaal {limit, number} MB aanneemt. Je tekst staat er nog."
+        "mailTooLarge": "Deze mail is te groot voor de mailserver, die maximaal {limit, number} MB aanneemt. Je tekst staat er nog.",
+        "recipientsInvalid": "Dit zijn geen geldige mailadressen, dus niemand heeft de mail gekregen: {addresses}",
+        "tooManyRecipients": "Een mail kan naar maximaal {most} adressen in Aan en Cc samen. Je tekst staat er nog."
       }
     },
     "response": {
@@ -143,7 +145,10 @@
         "turkish": "Turks"
       },
       "clear": "Wissen",
-      "send": "Versturen"
+      "send": "Versturen",
+      "reply": "Antwoorden",
+      "replyAll": "Allen antwoorden",
+      "choice": "Wie het antwoord krijgt"
     },
     "invitation": {
       "label": "Uitnodiging",
@@ -175,7 +180,7 @@
       "to": "Aan",
       "toPlaceholder": "Adres",
       "toRequired": "Vul in voor wie de mail is.",
-      "toInvalid": "Dit is geen volledig mailadres.",
+      "toInvalid": "Verbeter de adressen die als ongeldig zijn gemarkeerd.",
       "subject": "Onderwerp",
       "subjectPlaceholder": "Waar gaat het over?",
       "text": "Bericht",
@@ -186,7 +191,12 @@
       "forwardedTo": "Doorgestuurde mail aan {name}:",
       "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}",
       "kept": "Je tekst blijft in dit tabblad staan, maar is nog niet als concept bewaard. Open de mail opnieuw om verder te gaan.",
-      "isCut": "Deze mail is erg lang, dus alleen het eerste deel van de tekst staat hier. Opslaan of verzenden bewaart alleen dit deel."
+      "isCut": "Deze mail is erg lang, dus alleen het eerste deel van de tekst staat hier. Opslaan of verzenden bewaart alleen dit deel.",
+      "cc": "Cc",
+      "addCc": "Cc toevoegen",
+      "removeRecipient": "{address} verwijderen",
+      "notValid": "ongeldig",
+      "tooManyRecipients": "Een mail kan naar maximaal {count} adressen in Aan en Cc samen."
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
@@ -222,6 +232,14 @@
     "html": {
       "title": "Tekst van de mail",
       "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend."
+    },
+    "recipients": {
+      "you": "jou",
+      "one": "aan {first}",
+      "two": "aan {first} en {second}",
+      "more": "aan {first}, {second} en {count, plural, one {# ander} other {# anderen}}",
+      "to": "Aan",
+      "cc": "Cc"
     }
   },
   "calendar": {

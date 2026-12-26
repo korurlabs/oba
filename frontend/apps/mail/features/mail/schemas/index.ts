@@ -137,6 +137,17 @@ export const mailSchema = mailSummarySchema.extend({
     .and(z.object({ isFree: z.boolean().nullable() }))
     .nullable()
     .default(null),
+  /** Who the mail went to; null from a server that does not tell, and then `contact` stands for them. */
+  to: mailContactSchema.array().nullish(),
+  cc: mailContactSchema.array().nullish(),
+  /** Who gets a plain reply; null for a mail in Blocked, and from a server that does not tell. */
+  replyTo: z
+    .union([mailContactSchema.array(), mailContactSchema.transform((contact) => [contact])])
+    .nullish(),
+  /** Who gets a reply to all, as the server works it out; null when that is not possible. */
+  replyAll: z
+    .object({ to: mailContactSchema.array(), cc: mailContactSchema.array().default([]) })
+    .nullish(),
   /** Why a dangerous mail was kept out of the inbox. */
   block: z
     .object({
@@ -162,17 +173,35 @@ export const isDangerous = ({ folder, isBlocked }: MailSummary): boolean =>
 /** What stands in a mail being written; a draft may be incomplete. */
 export const composeValuesSchema = z.object({
   from: MailSenderSchema,
-  to: z.string(),
+  to: z.string().array(),
+  cc: z.string().array(),
   subject: z.string(),
   text: z.string(),
   attachments: attachmentSchema.array(),
 });
 export type ComposeValues = z.infer<typeof composeValuesSchema>;
 
-/** The same mail when it is sent, which needs a full address. */
-export const composeFormSchema = (t: (key: "toRequired" | "toInvalid") => string) =>
-  composeValuesSchema.extend({
-    to: z.string().trim().min(1, t("toRequired")).email(t("toInvalid")),
+/** Whether an address is one the API sends to. */
+export const isFullAddress = (address: string): boolean =>
+  z.string().email().safeParse(address).success;
+
+/** The most addresses the API takes in To and Cc together. */
+export const MAX_RECIPIENTS = 50;
+
+type ComposeErrorKey = "toRequired" | "toInvalid" | "tooManyRecipients";
+
+/** The same mail when it is sent, which needs one recipient and full addresses. */
+export const composeFormSchema = (
+  t: (key: ComposeErrorKey, values?: { count: number }) => string
+) =>
+  composeValuesSchema.superRefine(({ to, cc }, context) => {
+    const issue = (path: "to" | "cc", message: string) =>
+      context.addIssue({ code: "custom", path: [path], message });
+    if (to.length === 0) issue("to", t("toRequired"));
+    if (!to.every(isFullAddress)) issue("to", t("toInvalid"));
+    if (!cc.every(isFullAddress)) issue("cc", t("toInvalid"));
+    if (to.length + cc.length > MAX_RECIPIENTS)
+      issue("to", t("tooManyRecipients", { count: MAX_RECIPIENTS }));
   });
 
 /** The longest values the API takes. */
@@ -202,6 +231,8 @@ export const sentMailSchema = writtenMailSchema.extend(withSendId);
 export type SentMail = z.infer<typeof sentMailSchema>;
 export const sentReplySchema = writtenMailSchema.pick({ text: true, attachments: true }).extend({
   mailId: z.string(),
+  /** Whether the reply goes to everybody in `replyAll`, which the server works out again. */
+  replyAll: z.boolean(),
   ...withSendId,
 });
 export type SentReply = z.infer<typeof sentReplySchema>;

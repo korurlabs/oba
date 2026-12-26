@@ -15,6 +15,7 @@ import {
   TwoOrganizations,
   TwoPages,
   undo,
+  recipients,
 } from "../__tests__/harness";
 import { changeMails, findMails } from "../__tests__/mail-store";
 
@@ -39,7 +40,8 @@ describe("writing a mail", () => {
     expect(screen.text()).toContain("Add who the mail is for.");
     await field(screen, "to").change("mert");
     await submit(screen);
-    expect(screen.text()).toContain("This is not a full mail address.");
+    expect(screen.text()).toContain("mertnot valid");
+    expect(screen.text()).toContain("Correct the addresses marked as not valid.");
     expect(toasts).toEqual([]);
   });
 
@@ -222,7 +224,7 @@ describe("writing a mail", () => {
     await field(screen, "to").change("mert@korur.example");
     await press(screen, "Go to sent");
     await press(screen, "Go to inbox");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
+    expect(recipients(screen)).toEqual(["mert@korur.example"]);
   });
 
   test("written text stays with the organization it was written under", async () => {
@@ -234,9 +236,9 @@ describe("writing a mail", () => {
     );
     await field(screen, "to").change("mert@korur.example");
     await press(screen, "Switch to org-2");
-    expect(field(screen, "to").value).toBe("");
+    expect(recipients(screen)).toEqual([]);
     await press(screen, "Switch to org-1");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
+    expect(recipients(screen)).toEqual(["mert@korur.example"]);
   });
 
   test("a sent text does not wait in the form to be sent again", async () => {
@@ -245,7 +247,7 @@ describe("writing a mail", () => {
     await field(screen, "to").change("mert@korur.example");
     await submit(screen);
     await press(screen, "Forward");
-    expect(field(screen, "to").value).toBe("");
+    expect(recipients(screen)).toEqual([]);
   });
 
   test("a blocked mail cannot be forwarded by its link", async () => {
@@ -265,7 +267,7 @@ describe("writing a mail", () => {
     expect(screen.byAttribute("name", "to")).toEqual([]);
     await press(screen, "SLA appendix before go-live");
     await press(screen, "Forward");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
+    expect(recipients(screen)).toEqual(["mert@korur.example"]);
   });
 });
 

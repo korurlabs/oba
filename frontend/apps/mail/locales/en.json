@@ -128,7 +128,9 @@
         "mailboxFull": "Your mailbox is full. Delete some mail first.",
         "busy": "Your mailbox is busy, so this was not done yet. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "busySend": "Your mailbox is busy, so this mail was not sent yet. Your text and files are still here. Try again in {seconds, plural, one {# second} other {# seconds}}.",
-        "mailTooLarge": "This mail is too large for the mail server, which takes at most {limit, number} MB. Your text is still here."
+        "mailTooLarge": "This mail is too large for the mail server, which takes at most {limit, number} MB. Your text is still here.",
+        "recipientsInvalid": "These are not valid mail addresses, so nobody got the mail: {addresses}",
+        "tooManyRecipients": "A mail can go to at most {most} addresses in To and Cc together. Your text is still here."
       }
     },
     "response": {
@@ -143,7 +145,10 @@
         "turkish": "Turkish"
       },
       "clear": "Clear",
-      "send": "Send"
+      "send": "Send",
+      "reply": "Reply",
+      "replyAll": "Reply to all",
+      "choice": "Who gets the reply"
     },
     "invitation": {
       "label": "Invitation",
@@ -175,7 +180,7 @@
       "to": "To",
       "toPlaceholder": "Address",
       "toRequired": "Add who the mail is for.",
-      "toInvalid": "This is not a full mail address.",
+      "toInvalid": "Correct the addresses marked as not valid.",
       "subject": "Subject",
       "subjectPlaceholder": "What is it about?",
       "text": "Message",
@@ -186,7 +191,12 @@
       "forwardedTo": "Forwarded mail to {name}:",
       "leftOut": "Not sent along, because they are in a shared mailbox: {files}",
       "kept": "Your text is kept in this tab, but not saved as a draft yet. Open the mail again to go on.",
-      "isCut": "This mail is very long, so only the first part of its text is here. Saving or sending keeps only this part."
+      "isCut": "This mail is very long, so only the first part of its text is here. Saving or sending keeps only this part.",
+      "cc": "Cc",
+      "addCc": "Add Cc",
+      "removeRecipient": "Remove {address}",
+      "notValid": "not valid",
+      "tooManyRecipients": "A mail can go to at most {count} addresses in To and Cc together."
     },
     "showOlder": "Show older mail",
     "olderError": "Older mail could not be loaded.",
@@ -222,6 +232,14 @@
     "html": {
       "title": "Text of the mail",
       "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it."
+    },
+    "recipients": {
+      "you": "you",
+      "one": "to {first}",
+      "two": "to {first} and {second}",
+      "more": "to {first}, {second} and {count, plural, one {# other} other {# others}}",
+      "to": "To",
+      "cc": "Cc"
     }
   },
   "calendar": {

@@ -38,7 +38,7 @@ test("kept text that cannot be read is not taken for nothing kept, and is gone a
   expect(() => takeUnsent("u-1")).toThrow("blocked");
   getItem.mockRestore();
 
-  sessionStorage.setItem("oba-mail-unsent-1", "{half");
+  sessionStorage.setItem("oba-mail-unsent-2", "{half");
   expect(() => takeUnsent("u-1")).toThrow();
   expect(takeUnsent("u-1")).toBeNull();
 });

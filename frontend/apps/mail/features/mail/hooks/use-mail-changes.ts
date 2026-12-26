@@ -30,7 +30,7 @@ import {
   isMailElsewhere,
   isMailGone,
   isNotPutBack,
-  MailNotSentError,
+  recipientRefusalOf,
 } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
@@ -112,6 +112,12 @@ function mailIdOf(request: unknown): string | undefined {
   return typeof mailId === "string" ? mailId : undefined;
 }
 
+/** What a refusal's message names: the addresses to correct and the limits it ran into. */
+function refusalValues(error: Error) {
+  const { addresses, most } = recipientRefusalOf(error);
+  return { addresses: addresses.join(", "), most, limit: limitOf(error) };
+}
+
 /** A message about a mail that may not have reached anybody, or one that asks for a new sign-in, stays until the user closes it. */
 const UNTIL_CLOSED = { duration: Infinity };
 
@@ -132,7 +138,7 @@ function useChangeError() {
     const signIn = key ? undefined : signInAgain(problem);
     toast.error(
       key
-        ? t(`errors.${key}`, { limit: limitOf(error) })
+        ? t(`errors.${key}`, refusalValues(error))
         : problem === "failed"
           ? t("error")
           : tProblem(`${problem}.title`),
@@ -162,8 +168,7 @@ function useSendError(textKey: string) {
     if (!key && messageId) toast.dismiss(messageId);
     if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
-    const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
-    toast.error(t(key, { addresses, limit: limitOf(error) }), { id: messageId, ...UNTIL_CLOSED });
+    toast.error(t(key, refusalValues(error)), { id: messageId, ...UNTIL_CLOSED });
   };
 }
 
