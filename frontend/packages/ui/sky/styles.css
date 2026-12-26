@@ -181,6 +181,11 @@
     scrollbar-gutter: stable;
   }
 
+  /* The app frame scrolls inside itself, so the window never needs room for a scrollbar beside it. */
+  html:has([data-slot="app-shell"]) {
+    scrollbar-gutter: auto;
+  }
+
   body {
     background: linear-gradient(180deg, #f8fbff 0%, #eaf5ff 100%);
     background-attachment: fixed;
@@ -491,11 +496,13 @@
 /*
  * The attached menu, the `sidebar` variant: a plain panel at the left edge of
  * the window, with one line between it and the page. The tokens are scoped to
- * the menu (desktop panel and phone sheet alike). The shadcn sidebar draws its
- * surface on inner elements its props do not reach, so the menu is styled here
- * on its data attributes, outside any layer, so the rules win over the
- * component's own utility classes and hold for the rows an app draws itself. Links and their controls go by `data-sidebar`: a
- * link that also opens a tree or a tooltip loses its own slot name to that one.
+ * whatever carries the variant, such as the desktop panel and the phone sheet.
+ * The shadcn sidebar draws its surface on inner elements its props do not
+ * reach, so the menu is styled here on its data attributes, outside any layer,
+ * so the rules win over the component's own utility classes and hold for the
+ * rows an app draws itself. Links and their controls go by `data-sidebar`: a
+ * link that also opens a tree or a tooltip loses its own slot name to that
+ * one.
  */
 [data-slot="sidebar"][data-variant="sidebar"] {
   --sidebar: #fbfdff;
