@@ -283,7 +283,7 @@ function PullRequestFilterContent({
   );
 }
 
-const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors";
+const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors";
 
 function StateOptions({
   chosen,

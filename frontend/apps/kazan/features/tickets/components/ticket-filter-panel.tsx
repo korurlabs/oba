@@ -585,7 +585,7 @@ export function TicketFilterPanel(props: TicketFilterPanelProps) {
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="flex max-h-[var(--radix-popover-content-available-height)] w-[520px] flex-col overflow-hidden p-0"
+        className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-hidden p-0"
         align="end"
         collisionPadding={16}
       >

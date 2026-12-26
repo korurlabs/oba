@@ -13,7 +13,7 @@ import { ChatUserAvatar } from "./chat-user-avatar";
 /** A person the Person field offers: a channel author, or the chosen person. */
 type ChatFilterPerson = Pick<ChatMemberResponse, "userId" | "firstName" | "lastName" | "email">;
 
-const OPTION_ROW_CLASS = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors";
+const OPTION_ROW_CLASS = "flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-sm transition-colors";
 
 function memberName(member: ChatFilterPerson): string {
   return getDisplayName({
@@ -123,7 +123,7 @@ function PersonOptionList({
             aria-pressed={isChosen}
             onClick={() => onToggle(member.userId)}
             title={member.email ?? undefined}
-            className={cn(OPTION_ROW_CLASS, "hover:bg-muted/50 cursor-pointer", isChosen && "bg-accent")}
+            className={cn(OPTION_ROW_CLASS, "cursor-pointer", isChosen ? "bg-app-menu-current" : "hover:bg-app-menu-hover")}
           >
             <ChatUserAvatar
               userId={member.userId}

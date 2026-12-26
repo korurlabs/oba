@@ -163,7 +163,7 @@ function MemberGroup({ title, members }: { title: string; members: ChatMemberRes
                 userId={member.userId}
                 fallbackName={name}
                 side="left"
-                className="hover:bg-muted/60 flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 hover:no-underline"
+                className="hover:bg-app-menu-hover flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 hover:no-underline"
               >
                 <UserAvatar user={user} size="sm" showName={false} online={member.online} />
                 <span

@@ -253,7 +253,7 @@ function SprintOption({
       onClick={onSelect}
       className={cn(
         "flex cursor-pointer items-center justify-between gap-2 px-3 py-2",
-        isSelected && "bg-accent"
+        isSelected && "bg-app-menu-current"
       )}
     >
       <div className="flex flex-col gap-0.5">

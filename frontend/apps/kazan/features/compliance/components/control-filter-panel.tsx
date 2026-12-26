@@ -19,7 +19,7 @@ type ControlFilterField = "category" | "status";
 const CATEGORY_OPTIONS: readonly ControlCategoryFilter[] = [...CONTROL_CATEGORIES, UNCATEGORIZED];
 
 const OPTION_ROW_CLASS =
-  "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors";
+  "flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left text-sm transition-colors";
 
 /**
  * The Category and Status filters of the controls page, behind a funnel badged
@@ -97,8 +97,8 @@ function FilterOptions<V extends string>({
             onClick={() => onToggle(value)}
             className={cn(
               OPTION_ROW_CLASS,
-              "hover:bg-muted/50 cursor-pointer",
-              isChosen && "bg-accent"
+              "cursor-pointer",
+              isChosen ? "bg-app-menu-current" : "hover:bg-app-menu-hover"
             )}
           >
             <span className="min-w-0 flex-1 truncate">{label(value)}</span>
