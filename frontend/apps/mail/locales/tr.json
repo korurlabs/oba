@@ -188,6 +188,7 @@
       "tooMany": "Bir postada en çok {count} dosya olabilir.",
       "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
       "quotaUsed": "{name} eklenmedi. Bir saatte en çok 300 MB yüklenebilir ve bu sınıra ulaştınız. Daha sonra tekrar deneyin.",
+      "busy": "{name} eklenmedi. Posta kutunuz şu anda meşgul. Birkaç saniye sonra tekrar deneyin.",
       "noFile": "{name} eklenmedi. Dosya okunamadı. Dosyayı yeniden seçin.",
       "tooLargeForServer": "{name} eklenmedi. Posta sunucusu en çok {limit, number} MB kabul ediyor.",
       "failed": "{name} eklenmedi. {reason}",
