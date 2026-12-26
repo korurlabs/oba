@@ -25,6 +25,7 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
@@ -252,13 +253,42 @@ public class MailboxValidator {
      * Ensures a mail may be moved to a folder. Drafts and Sent say what a mail is, so nothing is moved into them.
      *
      * @param folder the folder asked for
-     * @throws ValidationException VAL_FOLDER_NOT_ALLOWED for Drafts and Sent
+     * @throws ValidationException VAL_FOLDER_NOT_ALLOWED for Drafts, Sent and the trash
      */
     public void ensureMoveTarget(MailboxFolder folder) {
-        // A received mail in Sent would look like one the user wrote
-        if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
+        // A received mail in Sent would look like one the user wrote, and mail gets into the trash by deleting it
+        if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT || folder == MailboxFolder.TRASH) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
             throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
+        }
+    }
+
+    /**
+     * Ensures the files of a mail may be opened. Those of a blocked mail are what could do the harm.
+     *
+     * @param mail the mail
+     * @throws ValidationException VAL_FILES_BLOCKED for a mail in Blocked, or one that was deleted there
+     */
+    public void ensureFilesOpen(FoundMail mail) {
+        // The web app does not list them, so somebody asked for one by its id
+        if (mail.isBlocked()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FILES_BLOCKED, mail);
+            throw new ValidationException(ExceptionDomainMailError.VAL_FILES_BLOCKED);
+        }
+    }
+
+    /**
+     * Ensures a mail is not in the trash already. Deleting it once more would have to destroy it, which nothing brings
+     * back; the mail server does that by itself after its own period.
+     *
+     * @param mail the mail to delete
+     * @throws ValidationException VAL_ALREADY_DELETED when it is
+     */
+    public void ensureNotDeleted(FoundMail mail) {
+        // Saying that it was deleted would let the user undo what they never did
+        if (mail.folder() == MailboxFolder.TRASH) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ALREADY_DELETED, mail);
+            throw new ValidationException(ExceptionDomainMailError.VAL_ALREADY_DELETED);
         }
     }
 
@@ -433,12 +463,12 @@ public class MailboxValidator {
      *
      * @param found  what the id led to, or empty
      * @param mailId the id the web app sent
-     * @param <T>    a part of finding the mail: its place, the mail itself or its folder
+     * @param <T>    a part of finding the mail: its place or the mail itself
      * @return what was found
      * @throws NotFoundException NOT_MAIL_FOUND when it led to nothing
      */
     public <T> T ensureMail(Optional<T> found, String mailId) {
-        // A mail of nobody, of somebody else and a deleted one look the same
+        // One that was removed for good looks like one that never was, or is somebody else's; one in the bin is found
         if (found.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAIL_NOT_FOUND, mailId);
             throw new NotFoundException(ExceptionDomainMailError.NOT_MAIL_FOUND);
@@ -617,6 +647,33 @@ public class MailboxValidator {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.MAILBOX_NOT_OWN,
                     ownMailbox.isPresent(), mailbox != null);
             throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+        }
+    }
+
+    /**
+     * Ensures an organization has mailboxes. Without a domain nobody would get one, which must not look like a success.
+     *
+     * @param domain its domains, or empty
+     * @throws ValidationException VAL_NO_MAIL_DOMAIN without a mail domain
+     */
+    public void ensureMailDomain(Optional<MailAccountDomain> domain) {
+        if (domain.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.NO_DOMAIN);
+            throw new ValidationException(ExceptionDomainMailError.VAL_NO_MAIL_DOMAIN);
+        }
+    }
+
+    /**
+     * Ensures Oba has the key to manage accounts with. Without it each one would fail, long after the administrator
+     * was told that it runs.
+     *
+     * @param canManageAccounts whether the key is set
+     * @throws ServiceUnavailableException UPS_MAIL_UNAVAILABLE without it
+     */
+    public void ensureManaged(boolean canManageAccounts) {
+        if (!canManageAccounts) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.NOT_MANAGED);
+            throw new ServiceUnavailableException(ExceptionDomainMailError.UPS_MAIL_UNAVAILABLE);
         }
     }
 

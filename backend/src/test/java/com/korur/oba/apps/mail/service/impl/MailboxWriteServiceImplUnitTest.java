@@ -506,11 +506,11 @@ class MailboxWriteServiceImplUnitTest {
         }
 
         @ParameterizedTest(name = "in {0}")
-        @ValueSource(strings = {"f-sent", "f-archive"})
+        @ValueSource(strings = {"f-sent", "f-archive", "f-trash"})
         @DisplayName("A mail the user sent from a mailbox they left is not followed up from their personal address")
         void mailSentFromLeftMailbox_isRefused(String folderId) {
-            // Arrange: Ayla is not in sales any more.
-            bench.stalwart.answerMethod("Email/get", mailIn("m1", folderId, ",\"from\":[{\"email\":"
+            // Arrange: Ayla is not in sales any more, and the mail was never blocked.
+            bench.stalwart.answerMethod("Email/get", mailIn("m1", folderId, ",\"keywords\":{},\"from\":[{\"email\":"
                     + "\"sales@example.test\"}],\"to\":[{\"email\":\"can@shop.test\"}]"));
 
             // Act and Assert: refused, and nothing is sent.

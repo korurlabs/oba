@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Optional;
 
 // 4. Internal
-import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
@@ -47,9 +46,9 @@ public record MailFolders(List<StalwartMailbox> folders) {
      * Finds the folder the Mail app shows a mail in.
      *
      * @param email the mail
-     * @return the folder; the archive for a mail in a folder the user made elsewhere, and empty for a deleted mail
+     * @return the folder; the archive for a mail in a folder the user made elsewhere
      */
-    public Optional<MailboxFolder> findFolderOf(StalwartEmail email) {
+    public MailboxFolder findFolderOf(StalwartEmail email) {
         // The first of the menu that has it
         return selectShownFolder(email);
     }
@@ -95,18 +94,14 @@ public record MailFolders(List<StalwartMailbox> folders) {
         return Optional.empty();
     }
 
-    private Optional<MailboxFolder> selectShownFolder(StalwartEmail email) {
+    private MailboxFolder selectShownFolder(StalwartEmail email) {
         // The folders the Mail app has, in the order of its menu
         for (MailboxFolder folder : MailboxFolder.values()) {
             // A mail can be in several folders, and is shown in the first of them
             if (isIn(folder.getRole(), email)) {
-                return Optional.of(folder);
+                return folder;
             }
         }
-        // The bin is not shown, so to the user the mail is gone
-        if (isIn(MailboxConstant.ROLE_TRASH, email)) {
-            return Optional.empty();
-        }
-        return Optional.of(MailboxFolder.ARCHIVE);
+        return MailboxFolder.ARCHIVE;
     }
 }
