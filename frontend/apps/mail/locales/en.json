@@ -241,6 +241,7 @@
       "office": "Office",
       "private": "Private"
     },
+    "joinOnline": "Join online · {host}",
     "accept": "Accept",
     "decline": "Decline",
     "allDay": "All day",

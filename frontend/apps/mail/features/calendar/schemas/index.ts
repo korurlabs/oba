@@ -7,12 +7,25 @@ import { eventTimeSchema } from "@/lib/event-time";
 export const EventPlaceSchema = z.enum(["chat", "office", "private"]);
 export const EventPlace = EventPlaceSchema.enum;
 
+/**
+ * Anyone can send an invitation, so its join link is used only when it is an
+ * https address; anything else is read as no link at all.
+ */
+function httpsOnly(value: string | null): string | null {
+  if (value === null || !URL.canParse(value)) return null;
+  return new URL(value).protocol === "https:" ? value : null;
+}
+
 export const calendarEventSchema = eventTimeSchema.and(
   z.object({
     id: z.string(),
     /** Empty when the organizer gave none. */
     title: z.string(),
     place: EventPlaceSchema,
+    /** The room or the address on one line; null when there is none. */
+    placeName: z.string().nullable().default(null),
+    /** Where to join online, always https; null when there is no such address. */
+    joinUrl: z.string().nullable().default(null).transform(httpsOnly),
     /** Everybody invited, without the user. */
     people: z.array(z.string()),
     notes: z.string(),

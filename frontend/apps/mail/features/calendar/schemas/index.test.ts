@@ -22,4 +22,19 @@ describe("an event as the calendar API sends it", () => {
     );
     expect(calendarEventSchema.safeParse(invited({ answer: "replied" })).success).toBe(false);
   });
+
+  test("reads an event without a place name or join link as having neither", () => {
+    const event = calendarEventSchema.parse(invited({ answer: null }));
+    expect(event.placeName).toBeNull();
+    expect(event.joinUrl).toBeNull();
+  });
+
+  test("keeps only a join link that is https", () => {
+    const joinUrl = (url: string) =>
+      calendarEventSchema.parse({ ...invited({ answer: null }), joinUrl: url }).joinUrl;
+    expect(joinUrl("https://meet.example.com/planning")).toBe("https://meet.example.com/planning");
+    expect(joinUrl("http://meet.example.com/planning")).toBeNull();
+    expect(joinUrl("javascript:alert(1)")).toBeNull();
+    expect(joinUrl("not a link")).toBeNull();
+  });
 });

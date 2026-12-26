@@ -129,6 +129,26 @@ describe("CalendarView", () => {
     expect(panel(screen)).not.toContain("Notes");
   });
 
+  test("shows the room and a join link that names its host and opens in a new tab", async () => {
+    const event = timedEvent("room", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
+    const joinUrl = "https://meet.example.com/audit";
+    extraEvents.push({ ...event, place: "chat", placeName: "Room 4, Istanbul", joinUrl });
+    const screen = await calendar("?event=room");
+    expect(panel(screen)).toContain("Room 4, Istanbul");
+    const link = screen.byTag("a").find((handle) => handle.attribute("href") === joinUrl);
+    expect(link?.text).toBe("Join online · meet.example.com");
+    expect(link?.attribute("target")).toBe("_blank");
+    expect(link?.attribute("rel")).toBe("noopener noreferrer");
+  });
+
+  test("a join link that is not https is not shown", async () => {
+    const event = timedEvent("plain", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
+    extraEvents.push({ ...event, joinUrl: "http://meet.example.com/audit" });
+    const screen = await calendar("?event=plain");
+    expect(panel(screen)).toContain("Office");
+    expect(panel(screen)).not.toContain("Join online");
+  });
+
   test("an invitation whose mail is unknown says where to answer it", async () => {
     const event = timedEvent("x", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
     extraEvents.push({ ...event, invitation: { answer: null } });
