@@ -15,10 +15,12 @@ import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.enums.MailboxKey;
+import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
 import com.korur.oba.apps.mail.properties.MailAccountProperties;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartJmapClient;
@@ -65,7 +67,7 @@ public class MailboxAccessHelper {
      * Opens the user's own mailbox and the shared ones they are in.
      *
      * @return the mailboxes, with the token that opens them
-     * @throws ForbiddenException SEC_NO_MAILBOX when the sign-in does not name the user's own mailbox
+     * @throws ForbiddenException SEC_NO_MAILBOX when the sign-in does not name the user's own mailbox, or it is shut
      */
     public OpenMailboxes open() {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAILBOXES_OPENING);
@@ -79,7 +81,7 @@ public class MailboxAccessHelper {
         // The mail server believes the address in the token, so Oba first checks that it is the member's own
         mailboxValidator.ensureOwnMailbox(token.getClaimAsString(CLAIM_MAILBOX), findOwnMailbox(member));
         // The mail server says what this sign-in opens
-        StalwartSession session = stalwartJmapClient.findSession(token.getTokenValue());
+        StalwartSession session = findSession(token.getTokenValue());
         // Their own mailbox, and the shared ones by their name
         Map<MailboxKey, StalwartAccount> accounts = selectMailboxes(session);
         // What the user may open in this request, held together with their token
@@ -95,6 +97,16 @@ public class MailboxAccessHelper {
             return Optional.empty();
         }
         return domain.get().findMailbox(member.getUser().getEmail());
+    }
+
+    private StalwartSession findSession(String accessToken) {
+        try {
+            return stalwartJmapClient.findSession(accessToken);
+        } catch (ForbiddenException exception) {
+            // Signed in, but the mailbox is shut: Oba has not opened it yet, or it belonged to somebody else
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.MAILBOX_SHUT);
+            throw new ForbiddenException(ExceptionDomainMailError.SEC_NO_MAILBOX);
+        }
     }
 
     private Map<MailboxKey, StalwartAccount> selectMailboxes(StalwartSession session) {

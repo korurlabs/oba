@@ -165,6 +165,17 @@ public class DocumentServiceImpl implements DocumentService {
         return documentMapperHelper.toDetailResponse(organizationId, document);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void verifyUploadAccess(UUID organizationId, User user, UUID folderId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, VERIFYING_UPLOAD_ACCESS, folderId);
+        // The library's rule comes first, so a caller without Drive access learns nothing about folders
+        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
+        // The folder must be one of the organization; no folder files the document at the root
+        verifyFolder(organizationId, folderId);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, UPLOAD_ACCESS_VERIFIED, folderId);
+    }
+
     /**
      * {@inheritDoc}
      *
@@ -177,10 +188,8 @@ public class DocumentServiceImpl implements DocumentService {
                                          MultipartFile file) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, UPLOADING_FILE_DOCUMENT, organizationId, folderId);
 
-        // The library's rule comes first, so a caller without Drive access learns nothing about folders
-        documentAccessHelper.verifyLibraryAccess(user, organizationId, ResourceAccessAction.WRITE);
-        // The folder must be one of the organization; no folder files the document at the root
-        verifyFolder(organizationId, folderId);
+        // Access to the library and the folder come first
+        verifyUploadAccess(organizationId, user, folderId);
         // The file must be there and within the size limit
         documentValidator.ensureUploadableFile(file);
         // The name the user downloads the file under, without a path or control characters

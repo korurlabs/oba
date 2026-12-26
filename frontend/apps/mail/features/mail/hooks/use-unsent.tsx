@@ -75,12 +75,13 @@ const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
 /**
  * A mail by the names and types of its files, the same in a draft that holds them under new ids.
- * The server keeps a draft's text and address without the white space around them, so a forward
- * that starts with empty lines is still the same mail when it comes back from Drafts.
+ * The server keeps a draft's text, address and subject without the white space around them, so a
+ * forward that starts with empty lines, or one of a mail without a subject ("Fwd: "), is still the
+ * same mail when it comes back from Drafts.
  */
 const namedContent = ({ attachments, ...rest }: SentContent) => {
   const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
-  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim() };
+  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim(), subject: rest.subject?.trim() };
   return JSON.stringify({ ...rest, ...trimmed, attachments: files });
 };
 
@@ -94,7 +95,7 @@ type SentId = {
   openTries: number;
 };
 
-type SentContent = { attachments: Attachment[]; text?: string; to?: string };
+type SentContent = { attachments: Attachment[]; text?: string; to?: string; subject?: string };
 
 type SendIds = {
   known: Map<string, SentId>;
