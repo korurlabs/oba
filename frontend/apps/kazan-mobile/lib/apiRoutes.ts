@@ -9,6 +9,41 @@
 
 const encode = (value: string): string => encodeURIComponent(value);
 
+/**
+ * The chat reads and message writes both surfaces serve. Each surface checks its own app and then
+ * the channel's: Updates and Pull Requests need Kazan, every other channel needs Chat.
+ */
+function chatSurfaceRoutes(base: "/chat" | "/kazan/chat") {
+  return {
+    /** GET a page of a channel or thread; POST sends one as multipart form data. */
+    messages: `${base}/messages`,
+    message: (messageId: string): string => `${base}/messages/${encode(messageId)}`,
+    /** POST adds and DELETE removes a reaction. */
+    reactions: (messageId: string): string => `${base}/messages/${encode(messageId)}/reactions`,
+    /** PUT pins and DELETE unpins a message. */
+    pin: (messageId: string): string => `${base}/messages/${encode(messageId)}/pin`,
+    pins: `${base}/pins`,
+    search: `${base}/search`,
+    members: `${base}/members`,
+    unread: `${base}/unread`,
+    readState: `${base}/read-state`,
+    readReceipts: `${base}/read-receipts`,
+    /** GET lists the readable channels; POST creates one. */
+    channels: `${base}/channels`,
+    /** GET the newest message of every channel the reader can read, for the channel list previews. */
+    channelLatestMessages: `${base}/channels/latest-messages`,
+    threads: `${base}/threads`,
+    thread: (threadId: string): string => `${base}/threads/${encode(threadId)}`,
+    threadStatus: (threadId: string): string => `${base}/threads/${encode(threadId)}/status`,
+    threadMessages: (threadId: string): string => `${base}/threads/${encode(threadId)}/messages`,
+    threadMembership: (threadId: string): string =>
+      `${base}/threads/${encode(threadId)}/membership`,
+  };
+}
+
+/** The paths of one chat surface. */
+export type ChatSurfaceRoutes = ReturnType<typeof chatSurfaceRoutes>;
+
 export const API_ROUTES = {
   users: {
     /** GET the profile with `defaultOrganizationId`, `organizations` and `pendingInvitations`; PUT updates it; DELETE disables the account. */
@@ -138,45 +173,23 @@ export const API_ROUTES = {
     unlink: (boardId: string, sprintId: string): string =>
       `/kazan/boards/${encode(boardId)}/sprints/${encode(sprintId)}/unlink`,
   },
+  /** Chat holders' surface, with the writes only Chat serves: spaces, channels, direct messages, forwards. */
   chat: {
-    /** GET a page of a channel or thread; POST sends one as multipart form data. */
-    messages: "/kazan/chat/messages",
-    message: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}`,
-    /** POST adds and DELETE removes a reaction. */
-    reactions: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}/reactions`,
-    /** PUT pins and DELETE unpins a message. */
-    pin: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}/pin`,
-    pins: "/kazan/chat/pins",
-    search: "/kazan/chat/search",
-    members: "/kazan/chat/members",
-    unread: "/kazan/chat/unread",
-    readState: "/kazan/chat/read-state",
-    direct: "/kazan/chat/direct",
-    directConversation: (channelId: string): string => `/kazan/chat/direct/${encode(channelId)}`,
-    directGroups: "/kazan/chat/direct/groups",
-    directMembers: (channelId: string): string => `/kazan/chat/direct/${encode(channelId)}/members`,
+    ...chatSurfaceRoutes("/chat"),
+    /** GET the reader's spaces in the organization's order, each with its groups. */
+    spaces: "/chat/spaces",
+    channel: (channelId: string): string => `/chat/channels/${encode(channelId)}`,
+    direct: "/chat/direct",
+    directConversation: (channelId: string): string => `/chat/direct/${encode(channelId)}`,
+    directGroups: "/chat/direct/groups",
+    directMembers: (channelId: string): string => `/chat/direct/${encode(channelId)}/members`,
     directMember: (channelId: string, userId: string): string =>
-      `/kazan/chat/direct/${encode(channelId)}/members/${encode(userId)}`,
-    directMembership: (channelId: string): string =>
-      `/kazan/chat/direct/${encode(channelId)}/membership`,
-    forward: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}/forward`,
-    readReceipts: "/kazan/chat/read-receipts",
-    channels: "/kazan/chat/channels",
-    /** GET the newest message of every channel the reader can read, for the channel list previews. */
-    channelLatestMessages: "/kazan/chat/channels/latest-messages",
-    channel: (channelId: string): string => `/kazan/chat/channels/${encode(channelId)}`,
-    channelMembers: (channelId: string): string =>
-      `/kazan/chat/channels/${encode(channelId)}/members`,
-    channelMember: (channelId: string, userId: string): string =>
-      `/kazan/chat/channels/${encode(channelId)}/members/${encode(userId)}`,
-    threads: "/kazan/chat/threads",
-    thread: (threadId: string): string => `/kazan/chat/threads/${encode(threadId)}`,
-    threadStatus: (threadId: string): string => `/kazan/chat/threads/${encode(threadId)}/status`,
-    threadMessages: (threadId: string): string =>
-      `/kazan/chat/threads/${encode(threadId)}/messages`,
-    threadMembership: (threadId: string): string =>
-      `/kazan/chat/threads/${encode(threadId)}/membership`,
+      `/chat/direct/${encode(channelId)}/members/${encode(userId)}`,
+    directMembership: (channelId: string): string => `/chat/direct/${encode(channelId)}/membership`,
+    forward: (messageId: string): string => `/chat/messages/${encode(messageId)}/forward`,
   },
+  /** Kazan's surface, where the Updates and Pull Requests channels stay for Kazan holders. */
+  kazanChat: chatSurfaceRoutes("/kazan/chat"),
   pullRequests: {
     shares: "/kazan/pull-request-shares",
     sharePreview: "/kazan/pull-request-shares/preview",

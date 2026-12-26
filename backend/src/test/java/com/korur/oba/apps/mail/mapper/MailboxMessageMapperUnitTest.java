@@ -14,6 +14,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,7 @@ import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
@@ -34,6 +37,8 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartDuration;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 
@@ -42,10 +47,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Mapping a mail for the Mail app")
 class MailboxMessageMapperUnitTest {
 
+    private static final MailboxInvitationResponse INVITATION = MailboxInvitationResponse.builder().isFree(true)
+            .build();
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Instant DATE = Instant.parse("2026-12-24T09:00:00Z");
     private static final StalwartAccount AYLA = new StalwartAccount("acc-ayla", "ayla@example.test", true);
     private static final StalwartAccount INFO = new StalwartAccount("acc-info", "info@example.test", false);
+    private static final OpenMailboxes MAILBOXES = new OpenMailboxes("token", Map.of(MailboxKey.OWN, AYLA,
+            MailboxKey.INFO, INFO));
     private static final StalwartEmailAddress SELIN = new StalwartEmailAddress("Selin Kaya", "selin@out.test");
 
     private final MailboxMessageMapper mapper = new MailboxMessageMapper();
@@ -61,8 +70,8 @@ class MailboxMessageMapperUnitTest {
             StalwartEmail email = email("m1", List.of(SELIN), List.of(), Map.of("$answered", true));
 
             // Act: map it.
-            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.INFO, INFO, MailboxFolder.INBOX,
-                    email);
+            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.INFO, MAILBOXES,
+                    MailboxFolder.INBOX, email);
 
             // Assert: every field.
             assertThat(row.id()).isEqualTo("info.m1");
@@ -86,7 +95,7 @@ class MailboxMessageMapperUnitTest {
                     List.of(SELIN), Map.of());
 
             // Act: map it.
-            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, AYLA, folder, email);
+            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, MAILBOXES, folder, email);
 
             // Assert: the sender is shown, and it is unread as the menu counts it.
             assertThat(row.isOutgoing()).isFalse();
@@ -102,8 +111,8 @@ class MailboxMessageMapperUnitTest {
                     List.of(), Map.of());
 
             // Act: map it.
-            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.INFO, INFO, MailboxFolder.INBOX,
-                    email);
+            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.INFO, MAILBOXES,
+                    MailboxFolder.INBOX, email);
 
             // Assert: received and unread.
             assertThat(row.isOutgoing()).isFalse();
@@ -120,7 +129,7 @@ class MailboxMessageMapperUnitTest {
                     List.of(new StalwartEmailAddress("Berk", "berk@example.test")), Map.of());
 
             // Act: map it.
-            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, AYLA, folder, email);
+            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, MAILBOXES, folder, email);
 
             // Assert: an outgoing mail is never unread.
             assertThat(row.isOutgoing()).isEqualTo(isOutgoing);
@@ -134,8 +143,8 @@ class MailboxMessageMapperUnitTest {
             StalwartEmail email = JSON.convertValue(Map.of("id", "m1"), StalwartEmail.class);
 
             // Act: map it.
-            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, AYLA, MailboxFolder.DRAFTS,
-                    email);
+            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, MAILBOXES,
+                    MailboxFolder.DRAFTS, email);
 
             // Assert: empty texts, and no mailbox because it is the user's own.
             assertThat(row.contact()).isEqualTo(new MailboxContactResponse("", ""));
@@ -152,8 +161,8 @@ class MailboxMessageMapperUnitTest {
             StalwartEmail email = email("m1", List.of(SELIN), List.of(), Map.of(keyword, true));
 
             // Act: map it.
-            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, AYLA, MailboxFolder.INBOX,
-                    email);
+            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, MAILBOXES,
+                    MailboxFolder.INBOX, email);
 
             // Assert: its answer, or none.
             assertThat(row.answer()).isEqualTo(answer);
@@ -173,7 +182,7 @@ class MailboxMessageMapperUnitTest {
                     email("m1", List.of(SELIN), List.of(), Map.of()));
 
             // Act: map them for that size.
-            MailboxMessagePageResponse page = mapper.toPageResponse(MailboxView.INBOX, AYLA, emails, limit);
+            MailboxMessagePageResponse page = mapper.toPageResponse(MailboxView.INBOX, MAILBOXES, emails, limit);
 
             // Assert: as many as fit, newest first.
             assertThat(page.items()).hasSize(shown);
@@ -197,7 +206,7 @@ class MailboxMessageMapperUnitTest {
             MailboxMessageResponse mail = map(email, new MailContent("Hi", "<p>Hi</p>", true, true));
 
             // Assert: every field.
-            assertThat(mail.row()).isEqualTo(mapper.toSummaryResponse(MailboxKey.OWN, AYLA, MailboxFolder.LATER,
+            assertThat(mail.row()).isEqualTo(mapper.toSummaryResponse(MailboxKey.OWN, MAILBOXES, MailboxFolder.LATER,
                     email));
             assertThat(mail.from()).isEqualTo(MailboxKey.OWN);
             assertThat(mail.text()).isEqualTo("Hi");
@@ -207,6 +216,7 @@ class MailboxMessageMapperUnitTest {
             assertThat(mail.isAutomatic()).isFalse();
             assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf",
                     "application/pdf", 12));
+            assertThat(mail.invitation()).isEqualTo(INVITATION);
         }
 
         @ParameterizedTest(name = "{0}={1}: {2}")
@@ -231,14 +241,26 @@ class MailboxMessageMapperUnitTest {
         }
 
         @ParameterizedTest(name = "{0}: {1}")
-        @CsvSource({"Info@example.test,INFO", "ayla@example.test,OWN", "selin@out.test,OWN"})
+        @CsvSource({"Info@example.test,INFO", "ayla@example.test,OWN", "old-name@example.test,OWN"})
         @DisplayName("A draft goes on with the mailbox it is from, and with the user's own when that is none of theirs")
-        void sender_isTheMailboxItIsFrom(String address, MailboxKey expected) {
-            // Arrange: a mail from that address.
-            StalwartEmail email = email("m1", List.of(new StalwartEmailAddress(null, address)), List.of(), Map.of());
+        void draft_goesOnWithItsSender(String address, MailboxKey expected) {
+            // Arrange: a draft from that address.
+            FoundMail draft = found(MailboxKey.OWN, MailboxFolder.DRAFTS, address);
 
             // Act and Assert: its mailbox.
-            assertThat(map(email, new MailContent("", null, false, false)).from()).isEqualTo(expected);
+            assertThat(mapper.toMessageResponse(draft, MAILBOXES, new MailContent("", null, false, false), null)
+                    .from()).isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("A mail that arrived in info is forwarded from info")
+        void receivedMail_isForwardedFromWhereItArrived() {
+            // Arrange: a customer wrote to info.
+            FoundMail mail = found(MailboxKey.INFO, MailboxFolder.INBOX, "selin@out.test");
+
+            // Act and Assert: not from the user's personal address.
+            assertThat(mapper.toMessageResponse(mail, MAILBOXES, new MailContent("", null, false, false), null)
+                    .from()).isEqualTo(MailboxKey.INFO);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -254,11 +276,16 @@ class MailboxMessageMapperUnitTest {
                     .isEqualTo("application/octet-stream");
         }
 
+        private FoundMail found(MailboxKey key, MailboxFolder folder, String address) {
+            return new FoundMail(new MailLocation(key, MAILBOXES.accounts().get(key).id(), "m1"), folder,
+                    new MailFolders(List.of()), email("m1", List.of(new StalwartEmailAddress(null, address)),
+                            List.of(), Map.of()));
+        }
+
         private MailboxMessageResponse map(StalwartEmail email, MailContent content) {
             FoundMail found = new FoundMail(new MailLocation(MailboxKey.OWN, "acc-ayla", "m1"), MailboxFolder.LATER,
                     new MailFolders(List.of()), email);
-            return mapper.toMessageResponse(found, new OpenMailboxes("token", Map.of(MailboxKey.OWN, AYLA,
-                    MailboxKey.INFO, INFO)), content);
+            return mapper.toMessageResponse(found, MAILBOXES, content, INVITATION);
         }
 
         private StalwartEmail mail(Map<String, Object> fields) {
@@ -273,5 +300,35 @@ class MailboxMessageMapperUnitTest {
                                 Map<String, Boolean> keywords) {
         return JSON.convertValue(Map.of("id", id, "from", from, "to", to, "keywords", keywords, "subject", "Offer",
                 "preview", "Hello", "receivedAt", DATE), StalwartEmail.class);
+    }
+
+    @Nested
+    @DisplayName("An invitation")
+    class ToInvitationResponse {
+
+        @Test
+        @DisplayName("One with a time has instants and no date")
+        void timedEvent_hasInstants() {
+            // Arrange: an hour.
+            Instant start = Instant.parse("2027-01-11T09:00:00Z");
+            Instant end = Instant.parse("2027-01-11T10:00:00Z");
+
+            // Act and Assert: every field.
+            assertThat(mapper.toInvitationResponse(new StalwartCalendarEvent("e1", "u1", "Demo", null, null, start, end,
+                    null, null, false, null, null, null, null, null), true))
+                    .isEqualTo(new MailboxInvitationResponse(false, start, end, null, null, true));
+        }
+
+        @Test
+        @DisplayName("One of whole days has dates and no time")
+        void wholeDays_haveDates() {
+            // Act and Assert: the first and the last of two days.
+            assertThat(mapper.toInvitationResponse(new StalwartCalendarEvent("e1", "u1", "Demo", null, null,
+                    Instant.parse("2027-01-11T00:00:00Z"), Instant.parse("2027-01-13T00:00:00Z"),
+                    LocalDateTime.parse("2027-01-11T00:00:00"), StalwartDuration.parse("P2D"), true, null, null, null,
+                    null, null), false))
+                    .isEqualTo(new MailboxInvitationResponse(true, null, null, LocalDate.parse("2027-01-11"),
+                            LocalDate.parse("2027-01-12"), false));
+        }
     }
 }
