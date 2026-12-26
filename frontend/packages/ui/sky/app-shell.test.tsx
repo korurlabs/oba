@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { MouseEvent, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 
 import {
   handleNavClick,
@@ -11,6 +12,7 @@ import {
   type SkyNavItem,
 } from "./app-shell";
 import { SidebarProvider } from "./sidebar";
+import { Seed } from "./sidebar-width-support";
 
 function Link({ href, children, ...rest }: SkyLinkProps) {
   return (
@@ -97,6 +99,13 @@ describe("SkySidebar", () => {
     expect(html).not.toContain('data-variant="floating"');
   });
 
+  test("draws a floating menu without the collapse button, and without a foot when it has no entries", () => {
+    const html = markup({ variant: "floating" });
+    expect(html).toContain('data-variant="floating"');
+    expect(html).not.toContain('aria-label="Collapse menu"');
+    expect(html).not.toContain('data-sidebar="footer"');
+  });
+
   test("renders without sections, children or footer entries", () => {
     const html = markup({});
     expect(html).toContain('data-sidebar="content"');
@@ -177,6 +186,15 @@ describe("SkyAppShell", () => {
     expect(shell({})).toContain('data-state="expanded"');
   });
 
+  test("gives a floating menu its own width", () => {
+    const html = shell({ variant: "floating" });
+    expect(html).toContain("--sidebar-width:236px");
+    expect(html).toContain('aria-valuemin="206"');
+    expect(shell({ variant: "floating", menuDefaultWidth: 300 })).toContain(
+      "--sidebar-width:300px"
+    );
+  });
+
   test("draws the resize edge in place of the rail by default", () => {
     const html = shell({});
     const edge = html.match(/<div[^>]*role="separator"[^>]*>/)?.[0] ?? "";
@@ -189,6 +207,61 @@ describe("SkyAppShell", () => {
     const html = shell({ edge: <span data-edge="" /> });
     expect(html).toContain('data-edge=""');
     expect(html).not.toContain('data-sidebar="rail"');
+  });
+});
+
+/** Puts what the browser remembers on the document ahead of the shell's effects. */
+function Cookie({ value }: { value: string }) {
+  if (document.cookie === undefined) document.cookie = value;
+  return null;
+}
+
+async function liveShell(cookie: string, props: Partial<Parameters<typeof SkyAppShell>[0]> = {}) {
+  const screen = await renderLive(
+    <>
+      <Seed />
+      <Cookie value={cookie} />
+      <SkyAppShell
+        logo="Logo"
+        homeLabel="Home"
+        pathname="/"
+        linkComponent={Link}
+        menuWidthKey="test-sidebar-width"
+        {...props}
+      >
+        <p>The page</p>
+      </SkyAppShell>
+    </>
+  );
+  await screen.settle();
+  return screen;
+}
+
+const YEAR = "path=/; max-age=31536000; samesite=lax";
+
+describe("the button that collapses the menu", () => {
+  afterEach(cleanup);
+
+  test("shrinks and widens the menu, and remembers both for a year", async () => {
+    const screen = await liveShell("");
+    await screen.byAttribute("aria-label", "Collapse menu")[0]?.click();
+    expect(screen.byAttribute("data-slot", "sidebar")[0]?.attribute("data-state")).toBe(
+      "collapsed"
+    );
+    expect(document.cookie).toBe(`sidebar_state=false; ${YEAR}`);
+    await screen.byAttribute("aria-label", "Expand menu")[0]?.click();
+    expect(screen.byAttribute("data-slot", "sidebar")[0]?.attribute("data-state")).toBe("expanded");
+    expect(document.cookie).toBe(`sidebar_state=true; ${YEAR}`);
+  });
+
+  test("a visit keeps a collapsed menu for another year", async () => {
+    await liveShell("other=1; sidebar_state=false", { menuState: { open: false, width: null } });
+    expect(document.cookie).toBe(`sidebar_state=false; ${YEAR}`);
+  });
+
+  test("a visit writes nothing for a viewer who never collapsed the menu", async () => {
+    await liveShell("other=1");
+    expect(document.cookie).toBe("other=1");
   });
 });
 

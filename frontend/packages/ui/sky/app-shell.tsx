@@ -3,13 +3,27 @@
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import type { ComponentPropsWithRef, ComponentType, MouseEvent, ReactNode } from "react";
+import {
+  useEffect,
+  type ComponentPropsWithRef,
+  type ComponentType,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
+import { cn } from "../src/lib/utils";
 import { useSkyLabels } from "./labels";
-import type { SkyMenuState } from "./menu-state";
+import {
+  FLOATING_WIDTH_DEFAULT_PX,
+  FLOATING_WIDTH_MIN_PX,
+  renewMenuStateCookie,
+  type SkyMenuState,
+  type SkyMenuVariant,
+} from "./menu-state";
 import { ScrollArea } from "./scroll-area";
 import {
   Sidebar,
+  SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
@@ -143,6 +157,13 @@ export function SkyMenuSections({ sections, pathname, link, onNavClick }: SkyMen
 }
 
 export type SkySidebarProps = {
+  /**
+   * `sidebar`, the default, attaches the menu to the window's edge. `floating`
+   * is for an app that draws a quiet menu of its own on the page ground: the
+   * panel is as tall as its links and always shows its texts, so it has no
+   * button to collapse it.
+   */
+  variant?: SkyMenuVariant;
   /** The app's pages in labelled groups; an app that draws its whole menu passes none. */
   sections?: readonly SkyNavSection[];
   /** Menu content the app draws itself, such as a page tree, placed after the sections. */
@@ -191,9 +212,11 @@ function CollapseEntry() {
  * own, then the footer links and the button that collapses the menu to icons.
  * It is attached to the left edge of the window, from the top bar to the
  * bottom, with one line between it and the page. The links scroll when they
- * do not fit, and the foot stays in view. Its look is set in `styles.css`.
+ * do not fit, and the foot stays in view. The `floating` variant is a panel
+ * beside the page instead. The look of both is set in `styles.css`.
  */
 export function SkySidebar({
+  variant = "sidebar",
   sections = [],
   children,
   footerItems = [],
@@ -205,27 +228,43 @@ export function SkySidebar({
   const routerPathname = usePathname();
   const current = pathname ?? routerPathname;
   const { isMobile } = useSidebar();
+  const collapses = variant === "sidebar";
+  const hasFooter = footerItems.length > 0 || (collapses && !isMobile);
+
+  useEffect(() => {
+    if (collapses) renewMenuStateCookie();
+  }, [collapses]);
+
+  const content = (
+    <>
+      <SkyMenuSections
+        sections={sections}
+        pathname={current}
+        link={linkComponent}
+        onNavClick={onNavClick}
+      />
+      {children}
+    </>
+  );
   return (
     <Sidebar
-      variant="sidebar"
+      variant={variant}
       collapsible="icon"
       // The panel spans from the top bar to the window's foot.
       style={{ top: "3.5rem", bottom: 0, height: "auto" }}
     >
-      <ScrollArea
-        data-slot="sidebar-content"
-        data-sidebar="content"
-        className="sky-menu-scroll min-h-0 flex-1"
-      >
-        <SkyMenuSections
-          sections={sections}
-          pathname={current}
-          link={linkComponent}
-          onNavClick={onNavClick}
-        />
-        {children}
-      </ScrollArea>
-      {(footerItems.length > 0 || !isMobile) && (
+      {collapses ? (
+        <ScrollArea
+          data-slot="sidebar-content"
+          data-sidebar="content"
+          className="sky-menu-scroll min-h-0 flex-1"
+        >
+          {content}
+        </ScrollArea>
+      ) : (
+        <SidebarContent className="gap-4 pt-4 pb-2">{content}</SidebarContent>
+      )}
+      {hasFooter && (
         <SidebarFooter>
           <SidebarMenu>
             {footerItems.map((item: SkyNavItem) => (
@@ -237,7 +276,7 @@ export function SkySidebar({
                 onNavClick={onNavClick}
               />
             ))}
-            <CollapseEntry />
+            {collapses && <CollapseEntry />}
           </SidebarMenu>
         </SidebarFooter>
       )}
@@ -336,10 +375,12 @@ export function SkyAppShell({
   menuState,
   ...props
 }: SkyAppShellProps) {
+  const isFloating = props.variant === "floating";
   return (
     <SidebarWidthProvider
       storageKey={menuWidthKey}
-      defaultWidth={menuDefaultWidth}
+      defaultWidth={menuDefaultWidth ?? (isFloating ? FLOATING_WIDTH_DEFAULT_PX : undefined)}
+      minWidth={isFloating ? FLOATING_WIDTH_MIN_PX : undefined}
       initialWidth={menuState?.width}
     >
       <SkyFrame {...props} defaultOpen={menuState?.open} />
@@ -355,6 +396,7 @@ function SkyFrame({
   homeLabel,
   homeHref,
   actions,
+  variant = "sidebar",
   sections,
   menu,
   footerItems,
@@ -371,8 +413,11 @@ function SkyFrame({
   return (
     <SidebarProvider defaultOpen={defaultOpen} style={providerStyle} className={providerClassName}>
       <div
-        data-slot="app-shell"
-        className="bg-background flex h-svh w-full flex-col overflow-hidden"
+        data-slot={variant === "sidebar" ? "app-shell" : undefined}
+        className={cn(
+          "flex h-svh w-full flex-col overflow-hidden",
+          variant === "sidebar" && "bg-background"
+        )}
       >
         <SkyTopBar
           logo={logo}
@@ -383,6 +428,7 @@ function SkyFrame({
         />
         <div className="flex min-h-0 flex-1">
           <SkySidebar
+            variant={variant}
             sections={sections}
             footerItems={footerItems}
             pathname={pathname}
