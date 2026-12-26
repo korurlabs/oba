@@ -47,8 +47,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -143,15 +145,86 @@ class MailAccountSyncHelperUnitTest {
         @Test
         @DisplayName("Without an account gets one with the name others see")
         void withoutAccount_getsOne() {
-            // Arrange: the server makes it open.
-            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(OPEN);
+            // Arrange: the server makes it shut.
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(BLOCKED);
 
             // Act: bring them in line.
             syncActive();
 
-            // Assert: it is written down as theirs, and needs no more change.
-            verify(recorder).record(userId, "try.example.test", "a1");
+            // Assert: it is written down as theirs before it lets them in.
+            InOrder order = inOrder(recorder, managementClient);
+            order.verify(managementClient).createAccount("d1", "ayla", "Ayla Demir");
+            order.verify(recorder).record(userId, "try.example.test", "a1");
+            order.verify(managementClient).changeAccess(BLOCKED, false);
+        }
+
+        @Test
+        @DisplayName("A new account that cannot be written down stays shut")
+        void failedRecord_leavesItShut() {
+            // Arrange: the database does not answer.
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir")).thenReturn(BLOCKED);
+            doThrow(new IllegalStateException("no connection")).when(recorder).record(any(), any(), any());
+
+            // Act and Assert: it fails, and nobody can sign in to what Oba does not know.
+            assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
+                    .isInstanceOf(IllegalStateException.class);
             verify(managementClient, never()).changeAccess(any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("After a lost answer the shut account at the address is written down and opened")
+        void lostAnswer_isMadeGoodByTheRetry() {
+            // Arrange: it is there when Oba looks again.
+            loseTheAnswer();
+            haveAtAddress(BLOCKED);
+
+            // Act: the outbox tries again.
+            syncActive();
+
+            // Assert: the same account, once.
+            InOrder order = inOrder(recorder, managementClient);
+            order.verify(recorder).record(userId, "try.example.test", "a1");
+            order.verify(managementClient).changeAccess(BLOCKED, false);
+            verify(managementClient).createAccount(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("After a lost answer and another address only the account at the new one opens")
+        void lostAnswerAndNewAddress_opensOnlyTheNewOne() {
+            // Arrange: the retry no longer looks at the first address.
+            StalwartUserAccount fresh = new StalwartUserAccount("a9", "ayla.new", true, true);
+            loseTheAnswer();
+            when(managementClient.createAccount("d1", "ayla.new", "Ayla Demir")).thenReturn(fresh);
+
+            // Act: the outbox tries again.
+            sync(UserStatus.ACTIVE, "ayla.new");
+
+            // Assert: the one Oba does not know was made shut and stays so.
+            verify(recorder).record(userId, "try.example.test", "a9");
+            verify(managementClient).changeAccess(fresh, false);
+            verify(managementClient, times(1)).changeAccess(any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("After a lost answer and a deleted user nothing opens")
+        void lostAnswerAndDeletedUser_opensNothing() {
+            // Arrange: a deleted user has no address any more.
+            loseTheAnswer();
+
+            // Act: the outbox tries again.
+            sync(UserStatus.DISABLED, "");
+
+            // Assert: the account Oba does not know was made shut and stays so.
+            verify(managementClient, never()).changeAccess(any(), anyBoolean());
+            verifyNoInteractions(recorder);
+        }
+
+        // The server makes the account, but Oba never hears so.
+        private void loseTheAnswer() {
+            when(managementClient.createAccount("d1", "ayla", "Ayla Demir"))
+                    .thenThrow(new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE));
+            assertThatThrownBy(MailAccountSyncHelperUnitTest.this::syncActive)
+                    .isInstanceOf(BadGatewayException.class);
         }
 
         @Test
