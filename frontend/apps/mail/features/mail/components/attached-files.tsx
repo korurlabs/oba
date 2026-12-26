@@ -99,7 +99,8 @@ export function LostFiles({
   className,
 }: {
   files: readonly Attachment[];
-  attached: readonly Attachment[];
+  /** The files that are there or on their way, which need no word. */
+  attached: readonly { name: string }[];
   className?: string;
 }) {
   const t = useTranslations("mail.files");

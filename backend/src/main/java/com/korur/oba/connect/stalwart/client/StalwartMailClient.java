@@ -6,6 +6,7 @@ import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailFilter;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
@@ -84,19 +86,18 @@ public class StalwartMailClient {
      *
      * @param accessToken the signed-in user's own access token
      * @param accountId   the mailbox
-     * @param mailboxId   the folder
-     * @param search      words to find in the names and the text, or blank for every mail
+     * @param filter      the folder, and which of its mails
      * @param olderThanId the mail the list goes on after, or null to start at the newest
      * @param limit       the most mails to return
      * @return the mails, newest first
      * @throws NotFoundException when the list no longer has the mail it should go on after
      */
-    public List<StalwartEmail> listEmails(String accessToken, String accountId, String mailboxId, String search,
+    public List<StalwartEmail> listEmails(String accessToken, String accountId, StalwartEmailFilter filter,
                                           String olderThanId, int limit) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAILS_LISTING, mailboxId, accountId);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, MAILS_LISTING, filter.mailboxId(), accountId);
         // Find the newest mails of the folder that match
         StalwartMethodCall findNewest = new StalwartMethodCall(METHOD_EMAIL_QUERY,
-                buildQuery(accountId, buildFilter(mailboxId, search), olderThanId, limit), CALL_NEWEST);
+                buildQuery(accountId, buildFilter(filter), olderThanId, limit), CALL_NEWEST);
         // Read them in the same request, by the ids just found
         StalwartMethodCall readFound = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
                 FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY,
@@ -165,6 +166,53 @@ public class StalwartMailClient {
         return texts;
     }
 
+    /**
+     * Finds the newest mails outside some folders whose subject has the words of one of these, with their files. The
+     * words can be in another order or among others, so look at what a mail holds before relying on it.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the mailbox
+     * @param subjects    the subjects, at least one
+     * @param exceptIds   the folders whose mails are left out, or none
+     * @param limit       the most mails to return
+     * @return the mails with their id and files only, newest first
+     */
+    public List<StalwartEmail> findEmailsBySubject(String accessToken, String accountId, Collection<String> subjects,
+                                                   List<String> exceptIds, int limit) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SUBJECTS_FINDING, subjects.size(), accountId);
+        // Find the newest mails that have one of them
+        StalwartMethodCall findNewest = new StalwartMethodCall(METHOD_EMAIL_QUERY,
+                buildQuery(accountId, buildSubjectFilter(subjects, exceptIds), null, limit), CALL_NEWEST);
+        // Read their files in the same request, by the ids just found
+        StalwartMethodCall readFound = new StalwartMethodCall(METHOD_EMAIL_GET, Map.of(FIELD_ACCOUNT_ID, accountId,
+                FIELD_IDS_FOUND_BY, Map.of(FIELD_RESULT_OF, CALL_NEWEST, FIELD_NAME, METHOD_EMAIL_QUERY,
+                        FIELD_PATH, VALUE_PATH_IDS),
+                FIELD_PROPERTIES, StalwartMailConstant.FILE_PROPERTIES,
+                FIELD_BODY_PROPERTIES, StalwartMailConstant.PART_PROPERTIES), CALL_MAILS);
+        // Both in one request, which saves a second call to the server
+        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_MAIL,
+                List.of(findNewest, readFound));
+        // The server returns the mails in any order, so they are put in the order they were found
+        List<StalwartEmail> emails = selectEmails(answers.find(CALL_NEWEST).path(FIELD_IDS), answers.find(CALL_MAILS));
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, SUBJECTS_FOUND, emails.size(), accountId);
+        return emails;
+    }
+
+    private Map<String, Object> buildSubjectFilter(Collection<String> subjects, List<String> exceptIds) {
+        List<Map<String, Object>> titles = new ArrayList<>();
+        // One of them is enough
+        for (String subject : subjects) {
+            titles.add(Map.of(FIELD_SUBJECT, subject));
+        }
+        List<Map<String, Object>> conditions = new ArrayList<>();
+        conditions.add(Map.of(FIELD_OPERATOR, VALUE_OR, FIELD_CONDITIONS, titles));
+        // A mail that is also in another folder still counts
+        if (!exceptIds.isEmpty()) {
+            conditions.add(Map.of(FIELD_IN_MAILBOX_OTHER_THAN, exceptIds));
+        }
+        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS, conditions);
+    }
+
     private Map<String, StalwartEmailText> selectTexts(JsonNode answer) {
         Map<String, StalwartEmailText> texts = new HashMap<>();
         // Each part of the text goes under the id the mail names it with
@@ -199,14 +247,22 @@ public class StalwartMailClient {
         return query;
     }
 
-    private Map<String, Object> buildFilter(String mailboxId, String search) {
-        Map<String, Object> inFolder = Map.of(FIELD_IN_MAILBOX, mailboxId);
-        // Without a search every mail of the folder is listed
-        if (search == null || search.isBlank()) {
-            return inFolder;
+    private Map<String, Object> buildFilter(StalwartEmailFilter filter) {
+        List<Map<String, Object>> conditions = new ArrayList<>();
+        conditions.add(Map.of(FIELD_IN_MAILBOX, filter.mailboxId()));
+        // Without a search the words of a mail do not matter
+        if (filter.search() != null && !filter.search().isBlank()) {
+            conditions.add(Map.of(FIELD_TEXT, filter.search().trim()));
         }
-        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS,
-                List.of(inFolder, Map.of(FIELD_TEXT, search.trim())));
+        // The server knows read mail by its mark, and unread mail by the lack of it
+        if (filter.unreadOnly()) {
+            conditions.add(Map.of(FIELD_NOT_KEYWORD, StalwartMailConstant.KEYWORD_SEEN));
+        }
+        // A draft keeps its mark wherever it is
+        if (filter.withoutDrafts()) {
+            conditions.add(Map.of(FIELD_NOT_KEYWORD, StalwartMailConstant.KEYWORD_DRAFT));
+        }
+        return Map.of(FIELD_OPERATOR, VALUE_AND, FIELD_CONDITIONS, conditions);
     }
 
     private List<StalwartEmail> selectEmails(JsonNode foundIds, JsonNode answer) {

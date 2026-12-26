@@ -53,7 +53,7 @@ public class MailLocator {
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param mailId    the id the web app sent
      * @return the mail, where it is and the folders around it
-     * @throws NotFoundException NOT_MAIL_FOUND when the id means no mail of the user, or a deleted one
+     * @throws NotFoundException NOT_MAIL_FOUND when the id means no mail of the user
      */
     public FoundMail find(OpenMailboxes mailboxes, String mailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_FINDING, mailId);
@@ -65,8 +65,8 @@ public class MailLocator {
         // The folders of that mailbox
         MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(),
                 location.accountId()));
-        // The first folder of the menu that has it; a deleted mail is in none
-        MailboxFolder folder = mailboxValidator.ensureMail(folders.findFolderOf(email), mailId);
+        // The first folder of the menu that has it
+        MailboxFolder folder = folders.findFolderOf(email);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_FOUND, mailId, folder);
         return new FoundMail(location, folder, folders, email);
     }

@@ -58,11 +58,12 @@ public class MailInvitationHelper {
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param mail      the mail
      * @return the invitation; empty when there is none, it was called off, or it does not invite this user. A mail of
-     *         a shared mailbox has none, because the calendar to answer from is a person's
+     *         a shared mailbox has none, because the calendar to answer from is a person's, and neither has a blocked
+     *         mail, whose sender must get no answer
      */
     public Optional<MailInvitation> find(OpenMailboxes mailboxes, FoundMail mail) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.INVITATION_READING, mail);
-        // Its calendar file, if it is one of the user's own mails
+        // Its calendar file, if it is one of the user's own mails and not a dangerous one
         Optional<StalwartEmailPart> file = findCalendarFile(mail);
         // The invitation in that file, if this user can answer it
         Optional<MailInvitation> invitation = readInvitation(mailboxes, file);
@@ -164,19 +165,11 @@ public class MailInvitationHelper {
     }
 
     private Optional<StalwartEmailPart> findCalendarFile(FoundMail mail) {
-        // Nobody can answer for a shared mailbox
-        if (mail.location().mailbox() != MailboxKey.OWN) {
+        // Nobody can answer for a shared mailbox, and an answer would tell a dangerous sender that somebody is there
+        if (mail.location().mailbox() != MailboxKey.OWN || mail.isBlocked()) {
             return Optional.empty();
         }
-        // Mail programs send the invitation along as a file
-        for (StalwartEmailPart file : mail.email().attachments()) {
-            // The file is foreign, so a huge one is not read
-            if (MailboxConstant.TYPE_CALENDAR.equalsIgnoreCase(file.type())
-                    && file.size() <= MailboxConstant.TEXT_MAX_BYTES) {
-                return Optional.of(file);
-            }
-        }
-        return Optional.empty();
+        return MailEventUtil.findCalendarFile(mail.email());
     }
 
     private Optional<MailInvitation> readInvitation(OpenMailboxes mailboxes, Optional<StalwartEmailPart> file) {
