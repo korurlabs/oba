@@ -260,7 +260,6 @@
         "clsx": "catalog:",
         "date-fns": "catalog:",
         "frimousse": "0.4.0",
-        "livekit-client": "^2.26.3",
         "lowlight": "^3.3.0",
         "lucide-react": "catalog:",
         "next": "catalog:",
