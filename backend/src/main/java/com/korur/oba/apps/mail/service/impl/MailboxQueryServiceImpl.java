@@ -20,7 +20,6 @@ import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
-import com.korur.oba.apps.mail.dto.internal.MailDriveUpload;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailInvitation;
@@ -149,23 +148,6 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                 file.size());
         // Under a name that is safe to save it with
         return new MailFile(MailFileNameUtil.clean(file.name()), file.size(), content);
-    }
-
-    @Override
-    public MailDriveUpload describeAttachment(String mailId, String attachmentId) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_DESCRIBING, mailId);
-        // The mailboxes this user's sign-in opens
-        OpenMailboxes mailboxes = mailboxAccessHelper.open();
-        // The mail itself; one of somebody else is not found
-        FoundMail mail = mailLocator.find(mailboxes, mailId);
-        // Only a file of that mail
-        StalwartEmailPart file = mailboxValidator.ensureAttachment(findAttachment(mail, attachmentId), mail);
-        // A file over the limit is refused before Drive hears of it
-        mailboxValidator.ensureFileSize(file.size());
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.FILE_DESCRIBED, mailId,
-                file.size());
-        // Under a name that is safe to save it with
-        return new MailDriveUpload(this, mailId, attachmentId, MailFileNameUtil.clean(file.name()), file.size());
     }
 
     @Override

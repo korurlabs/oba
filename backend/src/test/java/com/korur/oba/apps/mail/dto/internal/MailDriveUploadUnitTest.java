@@ -9,21 +9,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 // 3. Java SDK
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-// 4. Internal
-import com.korur.oba.apps.mail.service.MailboxQueryService;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 /**
  * @docType STANDARD
@@ -36,15 +27,15 @@ class MailDriveUploadUnitTest {
 
     private static final byte[] CONTENT = {1, 2, 3};
 
-    private final MailboxQueryService mailbox = mock(MailboxQueryService.class);
-    private final InputStream opened = spy(new ByteArrayInputStream(CONTENT));
+    @TempDir
+    private Path folder;
 
     private MailDriveUpload upload(long size) {
-        return new MailDriveUpload(mailbox, "own.m1", "b1", "offer.pdf", size);
+        return new MailDriveUpload(folder.resolve("copy"), "offer.pdf", size);
     }
 
-    private MailDriveUpload openedUpload() {
-        when(mailbox.openAttachment("own.m1", "b1")).thenReturn(new MailFile("offer.pdf", 3, opened));
+    private MailDriveUpload copiedUpload() throws IOException {
+        Files.write(folder.resolve("copy"), CONTENT);
         return upload(3);
     }
 
@@ -71,19 +62,9 @@ class MailDriveUploadUnitTest {
         @CsvSource({"0,true", "1,false"})
         @DisplayName("It is empty without a byte")
         void size_decidesWhetherItIsEmpty(long size, boolean isEmpty) {
-            // Act and Assert: by the size the mail server named.
+            // Act and Assert: by its size.
             assertThat(upload(size).isEmpty()).isEqualTo(isEmpty);
             assertThat(upload(size).getSize()).isEqualTo(size);
-        }
-
-        @Test
-        @DisplayName("Asking for it fetches nothing")
-        void description_fetchesNothing() {
-            // Act: what Drive checks before it takes the file.
-            upload(3).getSize();
-
-            // Assert: a file that Drive refuses is never fetched.
-            verifyNoInteractions(mailbox);
         }
     }
 
@@ -92,33 +73,36 @@ class MailDriveUploadUnitTest {
     class Content {
 
         @Test
-        @DisplayName("They come from the mail server as they are read")
-        void stream_isThatOfTheMailServer() {
-            // Act and Assert: the very stream, not a copy.
-            assertThat(openedUpload().getInputStream()).isSameAs(opened);
+        @DisplayName("A second try of the storage reads them from the beginning")
+        void stream_startsAnew() throws IOException {
+            // Arrange: a copy.
+            MailDriveUpload upload = copiedUpload();
+
+            // Act and Assert: whole each time.
+            try (InputStream first = upload.getInputStream(); InputStream second = upload.getInputStream()) {
+                assertThat(first.readAllBytes()).containsExactly(CONTENT);
+                assertThat(second.readAllBytes()).containsExactly(CONTENT);
+            }
         }
 
         @Test
-        @DisplayName("Read at once, they end the connection to the mail server")
-        void bytes_closeTheStream() throws IOException {
-            // Act: read all.
-            byte[] bytes = openedUpload().getBytes();
-
-            // Assert: complete, and the connection is free.
-            assertThat(bytes).containsExactly(CONTENT);
-            verify(opened).close();
+        @DisplayName("They can be read at once")
+        void bytes_areWhole() throws IOException {
+            // Act and Assert: complete.
+            assertThat(copiedUpload().getBytes()).containsExactly(CONTENT);
         }
 
         @Test
-        @DisplayName("Written to a file, they end the connection to the mail server")
-        void transfer_closesTheStream(@TempDir Path folder) throws IOException {
+        @DisplayName("Written to a file, they replace what it had")
+        void transfer_replacesTheTarget() throws IOException {
+            // Arrange: a file that is there already.
+            Path target = Files.write(folder.resolve("offer.pdf"), new byte[]{9, 9, 9, 9});
+
             // Act: write them.
-            Path file = folder.resolve("offer.pdf");
-            openedUpload().transferTo(file.toFile());
+            copiedUpload().transferTo(target.toFile());
 
-            // Assert: complete, and the connection is free.
-            assertThat(Files.readAllBytes(file)).containsExactly(CONTENT);
-            verify(opened).close();
+            // Assert: complete, and nothing of before.
+            assertThat(Files.readAllBytes(target)).containsExactly(CONTENT);
         }
     }
 }

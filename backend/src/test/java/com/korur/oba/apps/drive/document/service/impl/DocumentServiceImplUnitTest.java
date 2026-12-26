@@ -1159,6 +1159,37 @@ class DocumentServiceImplUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("verifyUploadAccess")
+    class VerifyUploadAccess {
+
+        @Test
+        @DisplayName("Without Drive access it is refused before the folder is looked for")
+        void withoutLibraryAccess_isRefusedBeforeTheFolder() {
+            // Arrange: no Drive for this user.
+            doThrow(new ForbiddenException()).when(organizationAccessService).verifyOrganizationAccess(organizationId,
+                    user.getId(), App.DRIVE.getMinimumRole(), App.DRIVE);
+
+            // Act and assert: nothing about the folder is said.
+            assertThatThrownBy(() -> service.verifyUploadAccess(organizationId, user, UUID.randomUUID()))
+                    .isInstanceOf(ForbiddenException.class);
+            verifyNoInteractions(documentFolderQueryService);
+        }
+
+        @Test
+        @DisplayName("A folder of another organization is not found")
+        void folderOfAnotherOrganization_isNotFound() {
+            // Arrange: the organization has no such folder.
+            UUID folderId = UUID.randomUUID();
+            when(documentFolderQueryService.getEntity(organizationId, folderId)).thenThrow(new NotFoundException());
+
+            // Act and assert: 404, and nothing is stored.
+            assertThatThrownBy(() -> service.verifyUploadAccess(organizationId, user, folderId))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(documentFileStorage);
+        }
+    }
+
     /**
      * Purpose:
      * Groups the tests of uploading a file as a FILE document.
