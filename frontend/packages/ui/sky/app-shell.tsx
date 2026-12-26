@@ -231,9 +231,7 @@ export function SkySidebar({
   const collapses = variant === "sidebar";
   const hasFooter = footerItems.length > 0 || (collapses && !isMobile);
 
-  useEffect(() => {
-    if (collapses) renewMenuStateCookie();
-  }, [collapses]);
+  useEffect(() => renewMenuStateCookie(), []);
 
   const content = (
     <>
