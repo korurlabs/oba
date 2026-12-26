@@ -213,7 +213,8 @@
         "failed": "{name} eklenmedi, posta kutunuz şu anda meşgul."
       },
       "retry": "Tekrar dene",
-      "retryFile": "Tekrar dene: {name}"
+      "retryFile": "Tekrar dene: {name}",
+      "blockedFile": "Bu posta engellendiği için {name} indirilemiyor."
     },
     "html": {
       "title": "Postanın metni",

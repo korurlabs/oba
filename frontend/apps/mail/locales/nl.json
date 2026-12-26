@@ -213,7 +213,8 @@
         "failed": "{name} is niet toegevoegd, je postbus is even bezet."
       },
       "retry": "Opnieuw proberen",
-      "retryFile": "Opnieuw proberen {name} toe te voegen"
+      "retryFile": "Opnieuw proberen {name} toe te voegen",
+      "blockedFile": "{name} kan niet worden gedownload, omdat deze mail is geblokkeerd."
     },
     "html": {
       "title": "Tekst van de mail",
