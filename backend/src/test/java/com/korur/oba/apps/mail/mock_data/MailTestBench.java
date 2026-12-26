@@ -27,6 +27,7 @@ import com.korur.oba.apps.mail.helper.MailComposeHelper;
 import com.korur.oba.apps.mail.helper.MailContentReader;
 import com.korur.oba.apps.mail.helper.MailHtmlFilter;
 import com.korur.oba.apps.mail.helper.MailInvitationHelper;
+import com.korur.oba.apps.mail.helper.MailInvitationMailHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailSendHelper;
 import com.korur.oba.apps.mail.helper.MailSendRegister;
@@ -102,6 +103,7 @@ public final class MailTestBench implements AutoCloseable {
     public final StalwartProperties properties = new StalwartProperties();
     public final StalwartJmapClient jmapClient;
     public final StalwartMailClient mailClient;
+    public final StalwartCalendarClient calendarClient;
     public final StalwartFileClient fileClient;
     public final MailboxValidator validator = new MailboxValidator(loggingService);
     public final MailboxAccessHelper accessHelper;
@@ -138,10 +140,11 @@ public final class MailTestBench implements AutoCloseable {
                 loggingService);
         fileClient = config.stalwartFileClient(RestClient.builder(), properties);
         mailLocator = new MailLocator(validator, mailClient, loggingService);
-        StalwartCalendarClient calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
+        calendarClient = config.stalwartCalendarClient(jmapClient, JsonMapper.builder().build());
         invitationHelper = new MailInvitationHelper(validator, calendarClient, loggingService);
-        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper, validator, new MailboxEventMapper(), calendarClient,
-                loggingService);
+        calendarService = new MailboxCalendarQueryServiceImpl(accessHelper,
+                new MailInvitationMailHelper(mailClient, calendarClient, loggingService), validator,
+                new MailboxEventMapper(), calendarClient, loggingService);
         queryService = new MailboxQueryServiceImpl(accessHelper, mailLocator,
                 new MailContentReader(new MailHtmlFilter(loggingService), loggingService), invitationHelper, validator,
                 new MailboxMapper(), new MailboxMessageMapper(), mailClient, fileClient, loggingService);

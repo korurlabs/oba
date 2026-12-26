@@ -48,11 +48,11 @@ class MailboxEventMapperUnitTest {
         @DisplayName("Every field of an event with a time")
         void timedEvent_mapsEveryField() {
             // Act and Assert: the user is not among the people, and there are no dates.
-            assertThat(mapper.toResponse(event("accepted", ",\"description\":\"Room 4\""), AYLA))
+            assertThat(mapper.toResponse(event("accepted", ",\"description\":\"Room 4\""), AYLA, "own.m1"))
                     .isEqualTo(new MailboxEventResponse("e1", "Planning", false,
                             Instant.parse("2026-12-28T08:00:00Z"), Instant.parse("2026-12-28T09:00:00Z"), null, null,
                             MailboxEventPlace.PRIVATE, List.of("Berk"), "Room 4",
-                            new MailboxEventInvitationResponse(MailboxInvitationAnswer.ACCEPTED)));
+                            new MailboxEventInvitationResponse(MailboxInvitationAnswer.ACCEPTED, "own.m1")));
         }
 
         @Test
@@ -63,7 +63,7 @@ class MailboxEventMapperUnitTest {
                     ",\"showWithoutTime\":true").replace("PT1H", "P3D"));
 
             // Act: map it.
-            MailboxEventResponse response = mapper.toResponse(event, AYLA);
+            MailboxEventResponse response = mapper.toResponse(event, AYLA, null);
 
             // Assert: the last day is one of them.
             assertThat(response.isAllDay()).isTrue();
@@ -78,7 +78,7 @@ class MailboxEventMapperUnitTest {
         void missingTexts_areEmpty() {
             // Act: map an event with nothing but a time.
             MailboxEventResponse response = mapper.toResponse(read("""
-                    {"id":"e1","utcStart":"2026-12-28T08:00:00Z","utcEnd":"2026-12-28T09:00:00Z"}"""), AYLA);
+                    {"id":"e1","utcStart":"2026-12-28T08:00:00Z","utcEnd":"2026-12-28T09:00:00Z"}"""), AYLA, null);
 
             // Assert: the web app need not look for null.
             assertThat(response.title()).isEmpty();
@@ -91,15 +91,15 @@ class MailboxEventMapperUnitTest {
         @DisplayName("It has the answer the user gave, if Oba knows it")
         void invitedUser_hasTheAnswer(String status, MailboxInvitationAnswer answer) {
             // Act and Assert: without one of the two the user can still answer.
-            assertThat(mapper.toResponse(event(status, ""), AYLA).invitation())
-                    .isEqualTo(new MailboxEventInvitationResponse(answer));
+            assertThat(mapper.toResponse(event(status, ""), AYLA, null).invitation())
+                    .isEqualTo(new MailboxEventInvitationResponse(answer, null));
         }
 
         @Test
         @DisplayName("The organizer was not invited")
         void organizer_hasNoInvitation() {
             // Act and Assert: Berk made this event.
-            assertThat(mapper.toResponse(event("accepted", ""), "berk@example.test").invitation()).isNull();
+            assertThat(mapper.toResponse(event("accepted", ""), "berk@example.test", null).invitation()).isNull();
         }
 
         @ParameterizedTest(name = "{1}")
@@ -112,14 +112,14 @@ class MailboxEventMapperUnitTest {
         @DisplayName("A link to join comes before a room")
         void place_isNamed(String more, MailboxEventPlace place) {
             // Act and Assert: one of three.
-            assertThat(mapper.toResponse(event("accepted", more), AYLA).place()).isEqualTo(place);
+            assertThat(mapper.toResponse(event("accepted", more), AYLA, null).place()).isEqualTo(place);
         }
 
         @Test
         @DisplayName("Somebody without a name is shown by address")
         void unnamedPerson_isShownByAddress() {
             // Act and Assert: seen by Berk, Ayla has no name.
-            assertThat(mapper.toResponse(event("accepted", ""), "berk@example.test").people()).hasSize(1)
+            assertThat(mapper.toResponse(event("accepted", ""), "berk@example.test", null).people()).hasSize(1)
                     .first().asString().isEqualToIgnoringCase(AYLA);
         }
     }

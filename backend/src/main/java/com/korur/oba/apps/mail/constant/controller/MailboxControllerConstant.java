@@ -16,10 +16,14 @@ public final class MailboxControllerConstant {
 
     public static final String COUNT_REQUEST = "Mail request received: count";
     public static final String COUNT_COMPLETED = "Mail request completed: count";
+    public static final String ACCOUNTS_REQUEST = "Mail request received: accounts";
+    public static final String ACCOUNTS_COMPLETED = "Mail request completed: accounts";
     public static final String DELETE_REQUEST = "Mail request received: delete";
     public static final String DELETE_COMPLETED = "Mail request completed: delete";
     public static final String DRAFT_REQUEST = "Mail request received: draft";
     public static final String DRAFT_COMPLETED = "Mail request completed: draft";
+    public static final String DRIVE_REQUEST = "Mail request received: drive";
+    public static final String DRIVE_COMPLETED = "Mail request completed: drive";
     public static final String FILE_REQUEST = "Mail request received: file";
     public static final String FILE_COMPLETED = "Mail request completed: file";
     public static final String GET_REQUEST = "Mail request received: get";
@@ -39,6 +43,7 @@ public final class MailboxControllerConstant {
     public static final String UPLOAD_REQUEST = "Mail request received: upload";
     public static final String UPLOAD_COMPLETED = "Mail request completed: upload";
 
+    public static final String ACCOUNTS_QUEUED = "Mailboxes are being prepared";
     public static final String MAILS_RETRIEVED = "Mails retrieved successfully";
     public static final String MAIL_RETRIEVED = "Mail retrieved successfully";
     public static final String MAIL_MOVED = "Mail moved successfully";
@@ -46,6 +51,7 @@ public final class MailboxControllerConstant {
     public static final String MAIL_MARKED_READ = "Mail marked as read successfully";
     public static final String CHANGE_UNDONE = "Change undone successfully";
     public static final String DRAFT_SAVED = "Draft saved successfully";
+    public static final String FILE_SAVED = "File saved in Drive successfully";
     public static final String FILE_UPLOADED = "File uploaded successfully";
     public static final String EVENTS_COMPLETED = "Mail request completed: events";
     public static final String EVENTS_LISTED = "Events listed successfully";

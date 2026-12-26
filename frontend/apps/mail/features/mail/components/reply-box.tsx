@@ -28,9 +28,18 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
   const prepared = mail.preparedReply;
   const isPrepared = prepared !== null && text === undefined;
   const reply = text ?? prepared?.texts[version] ?? "";
-  const { uploads, isUploading, pick } = useUploads(attachments, (file) =>
-    change((now) => ({ attachments: [...now.attachments, file] }))
+  const { uploads, isUploading, pick } = useUploads(
+    attachments,
+    (file) => change((now) => ({ attachments: [...now.attachments, file] })),
+    (changed) => change((now) => ({ lostFiles: changed(now.lostFiles) }))
   );
+  // Clearing takes away what stands there; a file on its way still arrives.
+  const clear = () =>
+    change((now) => ({
+      text: "",
+      attachments: [],
+      lostFiles: now.lostFiles.filter(({ id }) => uploads.some((upload) => upload.id === id)),
+    }));
   const canSend = reply.trim() !== "" && !isPending && !mustWait && !isUploading;
 
   return (
@@ -91,17 +100,12 @@ export function ReplyBox({ mail, onSent }: ReplyBoxProps) {
           }
           className="px-4"
         />
-        <LostFiles files={lostFiles} attached={attachments} className="px-4" />
+        <LostFiles files={lostFiles} attached={[...attachments, ...uploads]} className="px-4" />
         <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5 pr-2.5 pb-2.5 pl-1.5">
           <div className="mr-auto">
             <AttachButton onPick={pick} disabled={isPending} />
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            onClick={() => change({ text: "", attachments: [], lostFiles: [] })}
-          >
+          <Button type="button" variant="ghost" size="lg" onClick={clear}>
             {t("clear")}
           </Button>
           <Button type="submit" size="lg" disabled={!canSend} className="font-semibold">

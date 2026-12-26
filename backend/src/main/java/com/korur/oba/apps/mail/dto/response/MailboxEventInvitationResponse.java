@@ -8,7 +8,7 @@ import lombok.Builder;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 
 /**
- * How the user answered the invitation to an event.
+ * How the user answered the invitation to an event, and where they can answer it.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -21,6 +21,10 @@ public record MailboxEventInvitationResponse(
 
         @Schema(description = "The answer; null while the user has neither accepted nor declined", example = "accepted",
                 nullable = true)
-        MailboxInvitationAnswer answer
+        MailboxInvitationAnswer answer,
+
+        @Schema(description = "The mail the user can answer it in; null when it is gone or was not found",
+                example = "own.eaaaaab", nullable = true)
+        String mailId
 ) {
 }

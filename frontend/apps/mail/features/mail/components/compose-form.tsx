@@ -36,6 +36,8 @@ export type ComposeFormProps = {
   draftId: string | null;
   /** Names of files the original mail has and this one cannot take along. */
   leftOut: string[];
+  /** The text holds only the first part of the mail it comes from, so saving or sending drops the rest. */
+  isCut: boolean;
   /** The mail was sent, saved, deleted or left as it was, so the form can go. */
   onClose: () => void;
   onReopen: () => void;
@@ -51,6 +53,7 @@ export function ComposeForm({
   initial,
   draftId,
   leftOut,
+  isCut,
   onClose,
   onReopen,
 }: ComposeFormProps) {
@@ -61,7 +64,8 @@ export function ComposeForm({
   const { lostFiles: lostBefore, ...written } = unsent ?? { ...initial, lostFiles: [] };
   const isOwn = ({ id }: Attachment) => initial.attachments.some((file) => file.id === id);
   const ownFiles = lostBefore.filter(isOwn);
-  const [lostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
+  const [lostFiles, setLostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
+  const latestLost = useRef(lostFiles);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
     defaultValues: { ...written, attachments: [...ownFiles, ...written.attachments] },
@@ -77,8 +81,15 @@ export function ComposeForm({
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const { watch, getValues, setValue } = form;
   const attachments = watch("attachments");
-  const { uploads, isUploading, pick } = useUploads(attachments, (file) =>
-    setValue("attachments", [...getValues("attachments"), file])
+  const { uploads, isUploading, pick } = useUploads(
+    attachments,
+    (file) => setValue("attachments", [...getValues("attachments"), file]),
+    (change) => {
+      latestLost.current = change(latestLost.current);
+      setLostFiles(latestLost.current);
+      setUnsent({ ...getValues(), lostFiles: latestLost.current });
+      dropDraftUndo();
+    }
   );
   const isOnItsWay = send.isPending || save.isPending || remove.isPending;
   const isBusy = isOnItsWay || isUploading || send.mustWait;
@@ -93,11 +104,11 @@ export function ComposeForm({
 
   useEffect(() => {
     const subscription = watch(() => {
-      setUnsent({ ...getValues(), lostFiles });
+      setUnsent({ ...getValues(), lostFiles: latestLost.current });
       dropDraftUndo();
     });
     return () => subscription.unsubscribe();
-  }, [watch, getValues, setUnsent, lostFiles]);
+  }, [watch, getValues, setUnsent]);
 
   const saveAndClose = () => save.mutate({ ...getValues(), draftId });
   const close = () => {
@@ -205,11 +216,18 @@ export function ComposeForm({
             }
             className="mb-3 shrink-0 px-5 sm:px-7"
           />
-          <LostFiles files={lostFiles} attached={attachments} className="mb-3 px-5 sm:px-7" />
+          <LostFiles
+            files={lostFiles}
+            attached={[...attachments, ...uploads]}
+            className="mb-3 px-5 sm:px-7"
+          />
           {leftOut.length > 0 && (
             <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
               {t("leftOut", { files: leftOut.join(", ") })}
             </p>
+          )}
+          {isCut && (
+            <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">{t("isCut")}</p>
           )}
         </fieldset>
       </form>

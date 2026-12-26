@@ -20,18 +20,25 @@ test("a logout drops the text, but not one that leads to a new sign-in of the sa
   expect(tabHolds("Half a mail")).toBe(false);
 });
 
-test("a storage that is full or blocked loses only the kept text, never the page", () => {
+test("a full storage loses only the kept text as the page leaves, and says so in the log", () => {
   const log = spyOn(console, "error").mockImplementation(() => undefined);
   const setItem = spyOn(sessionStorage, "setItem").mockImplementation(() => {
     throw new DOMException("full", "QuotaExceededError");
   });
   expect(() => keepUnsent("u-1", TEXTS)).not.toThrow();
+  expect(log).toHaveBeenCalledTimes(1);
+  setItem.mockRestore();
+  log.mockRestore();
+});
+
+test("kept text that cannot be read is not taken for nothing kept, and is gone afterwards", () => {
   const getItem = spyOn(sessionStorage, "getItem").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
-  expect(takeUnsent("u-1")).toBeNull();
-  expect(log).toHaveBeenCalledTimes(2);
+  expect(() => takeUnsent("u-1")).toThrow("blocked");
   getItem.mockRestore();
-  setItem.mockRestore();
-  log.mockRestore();
+
+  sessionStorage.setItem("oba-mail-unsent-1", "{half");
+  expect(() => takeUnsent("u-1")).toThrow();
+  expect(takeUnsent("u-1")).toBeNull();
 });
