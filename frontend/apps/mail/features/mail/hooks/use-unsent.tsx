@@ -73,10 +73,15 @@ function useTexts<T>(): Texts<T> {
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
 const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
-/** A mail by the names and types of its files, the same in a draft that holds them under new ids. */
-const namedContent = ({ attachments, ...rest }: { attachments: Attachment[] }) => {
+/**
+ * A mail by the names and types of its files, the same in a draft that holds them under new ids.
+ * The server keeps a draft's text and address without the white space around them, so a forward
+ * that starts with empty lines is still the same mail when it comes back from Drafts.
+ */
+const namedContent = ({ attachments, ...rest }: SentContent) => {
   const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
-  return JSON.stringify({ ...rest, attachments: files });
+  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim() };
+  return JSON.stringify({ ...rest, ...trimmed, attachments: files });
 };
 
 /** A mail as it was last tried, by its files' ids and by their names; see `move`. */
@@ -89,10 +94,12 @@ type SentId = {
   openTries: number;
 };
 
+type SentContent = { attachments: Attachment[]; text?: string; to?: string };
+
 type SendIds = {
   known: Map<string, SentId>;
   /** The id for one more try of this mail or reply as it is written now; a changed text or file is another mail. */
-  startTry: (key: string, content: { attachments: Attachment[] }) => string;
+  startTry: (key: string, content: SentContent) => string;
   /**
    * Whether the mail may be sent after a try that failed. A refusal speaks for its own try only,
    * so an unclear one before it keeps the mail unclear until the server tells the outcome.
