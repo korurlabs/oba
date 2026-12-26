@@ -55,7 +55,7 @@ public class MailAccountQueueServiceImpl implements MailAccountQueueService {
         validator.ensureManaged(stalwartProperties.canManageAccounts());
         // Every active member
         int queued = queueHelper.queue(null, organizationId);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ALL_QUEUED, queued);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.ALL_QUEUED, queued);
         return mapper.toSyncResponse(queued);
     }
 }
