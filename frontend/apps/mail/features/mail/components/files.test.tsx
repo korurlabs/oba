@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
+import { changeMails, findMail } from "../__tests__/mail-store";
 import {
   leavePage,
   press,
@@ -104,6 +105,20 @@ describe("files of a new mail", () => {
     await press(screen, "Remove a.pdf");
     await attach(screen, file("d.pdf", 6 * MB));
     expect(uploads()).toBe(4);
+  });
+
+  test("of a forwarded mail count toward 25 MB together", async () => {
+    const MB = 1024 * 1024;
+    const forwarded = findMail("atlas-sla");
+    if (!forwarded) throw new Error("the sample mail atlas-sla is missing");
+    const large = forwarded.attachments.map((it) => ({ ...it, size: 20 * MB }));
+    changeMails([{ ...forwarded, attachments: large }]);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
+    await attach(screen, file("a.pdf", 6 * MB));
+    expect(texts()).toEqual([
+      "a.pdf was not attached. The files of one mail can be at most 25 MB together.",
+    ]);
+    expect(uploads()).toBe(0);
   });
 
   test("that the mail server no longer holds make a send say what helps, and keep the text", async () => {
@@ -214,6 +229,20 @@ describe("files of a reply", () => {
       "upload-a.txt",
       "upload-b.txt",
     ]);
+  });
+
+  test("attached before a look at another folder count toward 25 MB together", async () => {
+    const MB = 1024 * 1024;
+    const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />, "?mail=atlas-network");
+    await attach(screen, file("a.pdf", 20 * MB));
+    await press(screen, "Go to sent");
+    await press(screen, "Go to inbox");
+    await press(screen, "Atlas network check");
+    await attach(screen, file("b.pdf", 6 * MB), file("c.pdf", 5 * MB));
+    expect(texts()).toEqual([
+      "b.pdf was not attached. The files of one mail can be at most 25 MB together.",
+    ]);
+    expect(uploads()).toBe(2);
   });
 });
 

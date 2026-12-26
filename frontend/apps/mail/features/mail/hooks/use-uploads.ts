@@ -7,7 +7,7 @@ import { isApiError } from "@oba/shared/api/axios";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
 import { limitOf } from "../lib/size-limit";
-import { MAX_FILES, MAX_MAIL_BYTES, type MailFile } from "../schemas";
+import { MAX_FILES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
 
 /** The mail server took as much from the user as it allows for now. */
 const QUOTA_USED = "STW_API_001";
@@ -28,6 +28,9 @@ const REFUSAL_OF_CODE: Partial<Record<string, Refusal>> = {
   GEN_API_008: "tooLargeForServer",
 };
 
+const sizeOf = (files: Iterable<{ size: number }>) =>
+  [...files].reduce((total, { size }) => total + size, 0);
+
 /** The texts under `mail.files` for a file that was not attached. */
 function refusalOf(error: unknown): Refusal | null {
   if (!isApiError(error)) return null;
@@ -40,14 +43,15 @@ function refusalOf(error: unknown): Refusal | null {
  * A file the server would refuse is refused here before anything is sent.
  * Leaving the page stops what is not stored yet and says so.
  */
-export function useUploads(attached: readonly MailFile[], onUploaded: (file: MailFile) => void) {
+export function useUploads(
+  attached: readonly Attachment[],
+  onUploaded: (file: Attachment) => void
+) {
   const t = useTranslations("mail.files");
   const tProblem = useTranslations("problems");
   const [uploads, setUploads] = useState<Upload[]>([]);
   // The files that are not stored yet, in the order they were picked; the first is on its way.
   const jobs = useRef<Job[]>([]);
-  // Sizes of the files this form uploads, by id; the API counts what a forward or draft brings.
-  const sizes = useRef(new Map<string, number>());
 
   useEffect(() => {
     const all = jobs.current;
@@ -65,8 +69,8 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
     const { id, file, controller } = job;
     try {
       const { data } = await uploadFile(file, controller.signal);
-      if (data) sizes.current.set(data.id, file.size);
-      if (data && !controller.signal.aborted) onUploaded(data);
+      // The total of a mail is counted in the sizes the page picked, the same as before the upload.
+      if (data && !controller.signal.aborted) onUploaded({ ...data, size: file.size });
     } catch (error) {
       // The page told the user when it stopped the upload.
       if (controller.signal.aborted) return;
@@ -76,7 +80,6 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
       const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
       toast.error(t(refusal ?? "failed", { name: file.name, reason, limit: limitOf(error) }));
     } finally {
-      sizes.current.delete(id);
       if (!controller.signal.aborted) {
         jobs.current.shift();
         setUploads((before) => before.filter((it) => it.id !== id));
@@ -88,17 +91,15 @@ export function useUploads(attached: readonly MailFile[], onUploaded: (file: Mai
   const pick = (files: readonly File[]) => {
     const room = MAX_FILES - attached.length - jobs.current.length;
     if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
-    const ids = [...attached, ...jobs.current].map((file) => file.id);
-    let total = ids.reduce((sum, id) => sum + (sizes.current.get(id) ?? 0), 0);
     for (const file of files.slice(0, Math.max(room, 0))) {
+      // The attached files keep their sizes in the text above the pages, so a new form counts them too.
+      const waiting = jobs.current.map((job) => job.file);
+      const total = sizeOf(attached) + sizeOf(waiting) + file.size;
       if (file.size > MAX_MAIL_BYTES) toast.error(t("tooLarge", { name: file.name }));
-      else if (total + file.size > MAX_MAIL_BYTES) {
-        toast.error(t("tooLargeTogether", { name: file.name }));
-      } else {
-        total += file.size;
+      else if (total > MAX_MAIL_BYTES) toast.error(t("tooLargeTogether", { name: file.name }));
+      else {
         const job = { id: crypto.randomUUID(), name: file.name, file, isRunning: false };
         jobs.current.push({ ...job, controller: new AbortController() });
-        sizes.current.set(job.id, file.size);
       }
     }
     setUploads(jobs.current.map(({ id, name }) => ({ id, name })));

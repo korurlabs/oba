@@ -5,7 +5,7 @@ import { Paperclip, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
-import type { MailFile } from "../schemas";
+import type { Attachment } from "../schemas";
 
 /** Opens the browser's file dialog. The limit stands in its name, so it is known before a pick. */
 export function AttachButton({
@@ -54,7 +54,7 @@ export function AttachedFiles({
   onRemove,
   className,
 }: {
-  files: readonly MailFile[];
+  files: readonly Attachment[];
   uploads: readonly { id: string; name: string }[];
   onRemove: (fileId: string) => void;
   className?: string;
@@ -98,8 +98,8 @@ export function LostFiles({
   attached,
   className,
 }: {
-  files: readonly MailFile[];
-  attached: readonly MailFile[];
+  files: readonly Attachment[];
+  attached: readonly Attachment[];
   className?: string;
 }) {
   const t = useTranslations("mail.files");
