@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import * as nextThemes from "next-themes";
+import { useSyncExternalStore } from "react";
 import { changeMails, findMail } from "../__tests__/mail-store";
 import { renderMail, restore } from "../__tests__/harness";
 import type { Mail } from "../schemas";
@@ -10,8 +12,28 @@ const { DOMParser } = globalThis;
 await GlobalRegistrator.unregister();
 Object.assign(globalThis, { DOMParser });
 
+// The theme the account menu or the system chooses, switched by a test.
+let theme = "light";
+const themeReaders = new Set<() => void>();
+const actualThemes = { ...nextThemes };
+mock.module("next-themes", () => ({
+  ...actualThemes,
+  useTheme: () => ({
+    resolvedTheme: useSyncExternalStore(
+      (reader) => {
+        themeReaders.add(reader);
+        return () => themeReaders.delete(reader);
+      },
+      () => theme
+    ),
+  }),
+}));
+
 const { MailView } = await import("./mail-view");
-afterEach(restore);
+afterEach(async () => {
+  theme = "light";
+  await restore();
+});
 
 async function open(changed: Partial<Mail>) {
   const mail = findMail("atlas-sla");
@@ -31,6 +53,28 @@ describe("a mail with a layout", () => {
     expect(frame?.attribute("tabIndex")).toBe("0");
     expect(frame?.attribute("srcDoc")).toContain("<body><p>Laid <b>out</b></p></body>");
     expect(screen.text()).not.toContain("Plain words");
+  });
+
+  test("gets a new frame when the theme changes, so Back still returns to the previous mail", async () => {
+    const screen = await open({ html: "<p>Laid out</p>" });
+    const before = screen.byTag("iframe")[0]?.attribute("srcDoc");
+    const page = globalThis.document;
+    const createElement = page.createElement.bind(page);
+    const created: string[] = [];
+    page.createElement = ((name: string) => {
+      created.push(name);
+      return createElement(name);
+    }) as typeof page.createElement;
+
+    await screen.act(() => {
+      theme = "dark";
+      themeReaders.forEach((reader) => reader());
+    });
+
+    const frames = screen.byTag("iframe");
+    expect(frames).toHaveLength(1);
+    expect(frames[0]?.attribute("srcDoc")).not.toBe(before);
+    expect(created).toEqual(["iframe"]);
   });
 
   test("says that its pictures are hidden and why", async () => {
