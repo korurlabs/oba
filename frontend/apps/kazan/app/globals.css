@@ -171,9 +171,8 @@
 }
 
 /*
- * The page area shows the shared sky page background, as in every other app,
- * so the page and the strip under the menu read as one surface. Tables are
- * solid plates on it.
+ * The page area shows the plain page background of the shared frame, as in
+ * every other app. Tables are solid plates on it.
  */
 .kazan-canvas [data-slot="table"] {
   background-color: var(--card);

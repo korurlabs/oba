@@ -63,6 +63,27 @@ public class MailAccountProperties {
         return Optional.ofNullable(domains.get(organizationId));
     }
 
+    /**
+     * Lists the organizations whose members have their mailboxes at the same domain.
+     *
+     * @param domain the domains
+     * @return their ids
+     */
+    public List<UUID> listOrganizations(MailAccountDomain domain) {
+        // A group of companies can share one domain
+        return selectOrganizations(domain);
+    }
+
+    private List<UUID> selectOrganizations(MailAccountDomain domain) {
+        List<UUID> organizationIds = new ArrayList<>();
+        for (Map.Entry<UUID, MailAccountDomain> entry : domains.entrySet()) {
+            if (entry.getValue().equals(domain)) {
+                organizationIds.add(entry.getKey());
+            }
+        }
+        return organizationIds;
+    }
+
     private List<String[]> splitEntries(List<String> entries) {
         List<String[]> parts = new ArrayList<>();
         // Case makes no difference in an id or a domain

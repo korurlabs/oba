@@ -15,8 +15,9 @@ export function useSidebarContext() {
     openMobile: () => ctx.setOpenMobile(true),
     closeMobile: () => ctx.setOpenMobile(false),
     setMobileOpen: ctx.setOpenMobile,
-    /** Whether the menu shows as icons, so a row can adapt to it. */
-    state: ctx.state,
+    /** Whether the menu shows as icons, so a row can adapt to it; the sheet of a narrow window always shows it whole. */
+    state: ctx.isMobile ? "expanded" : ctx.state,
+    expandMenu: () => ctx.setOpen(true),
     isMobile: ctx.isMobile,
   };
 }

@@ -3,7 +3,7 @@
 @import "@oba/ui/sky/styles.css";
 
 /*
- * The top bar's organization selector, app switcher and account menu are
+ * The top bar's app switcher and account menu (with the organizations) are
  * shared components built on `@oba/ui`'s primitives. Tailwind only scans the
  * app's own directory, so their classes are named here.
  */

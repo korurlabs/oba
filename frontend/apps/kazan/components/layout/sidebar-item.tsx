@@ -8,24 +8,11 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@oba/ui/sky/sidebar";
-import { cn } from "@oba/ui/lib/utils";
 import { Badge } from "@oba/ui/sky/badge";
 import { useSidebarContext } from "./sidebar-context";
 
 /** Counts above this show as "99+". */
 export const BADGE_MAX = 99;
-
-/**
- * The height, gap and padding of the sky menu's own links, so Kazan's rows
- * line up with the Settings link in the menu's foot.
- */
-export const SIDEBAR_ROW_CLASS = "h-9 gap-3 px-3";
-
-/**
- * Centres a row's badge, "+" or chevron on the taller row; the primitives
- * place them for the default row height.
- */
-export const SIDEBAR_ROW_TRAILING_CLASS = "peer-data-[size=default]/menu-button:top-2";
 
 interface SidebarItemProps {
   href: string;
@@ -77,7 +64,6 @@ export function SidebarItem({ href, label, icon: Icon, activePrefixes, badge, ba
         asChild
         isActive={isActive}
         tooltip={countLabel ? `${label} (${countLabel})` : label}
-        className={cn(SIDEBAR_ROW_CLASS, count > 0 && "pr-9")}
       >
         <HoverPrefetchLink href={href} onClick={closeMobile}>
           <Icon />
@@ -89,7 +75,7 @@ export function SidebarItem({ href, label, icon: Icon, activePrefixes, badge, ba
       </SidebarMenuButton>
       {count > 0 && (
         <>
-          <SidebarMenuBadge aria-hidden className={SIDEBAR_ROW_TRAILING_CLASS}>
+          <SidebarMenuBadge aria-hidden>
             <Badge variant="destructive" className="h-5 min-w-5 justify-center px-1.5 py-0 font-mono text-[11px] tabular-nums">
               {shownCount}
             </Badge>
@@ -97,7 +83,7 @@ export function SidebarItem({ href, label, icon: Icon, activePrefixes, badge, ba
           {/* The rail hides the badge, so a dot on the icon says that something is new. */}
           <span
             aria-hidden
-            className="bg-destructive ring-sidebar pointer-events-none absolute top-1 left-5 hidden size-2 ring-2 group-data-[collapsible=icon]:block"
+            className="bg-destructive ring-sidebar pointer-events-none absolute top-1.5 left-6.5 hidden size-2 ring-2 group-data-[collapsible=icon]:block"
           />
         </>
       )}
