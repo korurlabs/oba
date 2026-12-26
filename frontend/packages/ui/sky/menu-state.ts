@@ -8,9 +8,9 @@
  */
 
 /** Holds "false" while the viewer keeps the menu collapsed. */
-export const MENU_STATE_COOKIE = "sidebar_state";
+const MENU_STATE_COOKIE = "sidebar_state";
 /** Holds the width in px the viewer dragged the menu to; every app has its own host, so its own value. */
-export const MENU_WIDTH_COOKIE = "sidebar_width";
+const MENU_WIDTH_COOKIE = "sidebar_width";
 
 /** A year, as long as the browser may keep a cookie; every visit renews both. */
 const MENU_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
