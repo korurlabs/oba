@@ -131,8 +131,8 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
         void firstArchive_isMadeOnce() throws Exception {
             // Arrange: somebody new with two mails.
             String finn = "finn@" + RealStalwartServer.DOMAIN;
-            bench.managementClient.createAccount(bench.managementClient.findDomainId(RealStalwartServer.DOMAIN), "finn",
-                    "Finn");
+            String domainId = bench.managementClient.findDomainId(RealStalwartServer.DOMAIN);
+            bench.managementClient.changeAccess(bench.managementClient.createAccount(domainId, "finn", "Finn"), false);
             signIn(finn);
             String first = receive(MailboxView.INBOX, finn, "First of two", "\nHi\n").id();
             String second = receive(MailboxView.INBOX, finn, "Second of two", "\nHi\n").id();
