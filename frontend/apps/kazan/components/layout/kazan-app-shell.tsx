@@ -5,7 +5,6 @@ import { Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -49,9 +48,8 @@ function isSettingsPath(pathname: string): boolean {
 /**
  * Page frame of every signed-in Kazan page: the shared sky shell with
  * Kazan's navigation and board tree as its menu and Settings at the menu's
- * foot, and the organization selector (offering the organizations that grant
- * Kazan), the notification bell of the organization in use, the app switcher
- * and the account menu in the top bar.
+ * foot, and the notification bell of the organization in use, the app switcher
+ * and the account menu (with the organizations that grant Kazan) in the top bar.
  *
  * The viewer resizes the menu by dragging its right edge, so nested board
  * names fit, or collapses it to icons at its foot; both are remembered in this
@@ -93,10 +91,10 @@ export function KazanAppShell({
       menuState={menuState}
       actions={
         <>
-          <OrganizationSelector app={GrantedApp.KAZAN} />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kazan" />
           <ProfileDropdown
+            organizations={{ app: GrantedApp.KAZAN }}
             profileHref={profileHref}
             darkMode={darkMode}
             extraMenuContent={

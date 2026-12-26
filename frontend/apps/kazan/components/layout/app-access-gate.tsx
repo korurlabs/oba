@@ -32,7 +32,7 @@ interface AppAccessGateProps {
  * still pending, so the server-rendered page shows at once; the queries that
  * run on every page wait for the same answer before they go out. The gate
  * sits inside the content area, so the top bar stays and the user can switch
- * to an organization with Kazan from its selector.
+ * to an organization with Kazan from the account menu.
  *
  * The server renders no Kazan data while Kazan is shut, and a board or
  * ticket page renders nothing at all. An organization switch does not reload
@@ -65,7 +65,7 @@ export function AppAccessGate({ children }: AppAccessGateProps) {
 /**
  * Asks the user to choose an organization. Kazan has no boards outside an
  * organization, so without one it has nothing to show. The switcher offers
- * the organizations that grant Kazan, the same menu as the top bar's.
+ * the organizations that grant Kazan, the same ones as the account menu.
  */
 function NoOrganization() {
   const t = useTranslations("noOrganization");

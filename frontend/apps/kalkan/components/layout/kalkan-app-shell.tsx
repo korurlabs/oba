@@ -5,7 +5,6 @@ import { History, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -41,10 +40,9 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 /**
  * Page frame of every signed-in Kalkan page: the shared sky shell with
  * Kalkan's page tree as its menu and Recent and Trash at the menu's foot, and
- * the organization selector (offering the organizations that grant Kalkan),
  * the notification bell of the organization in use, the app switcher and the
- * account menu in the top bar. A guest cannot write, so Trash shows only to a
- * member or above. The account session side effects run on every page, and a
+ * account menu (with the organizations that grant Kalkan) in the top bar. A
+ * guest cannot write, so Trash shows only to a member or above. The account session side effects run on every page, and a
  * user without an organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server
  * rendered with; see `useOrganizationId`. `menuState` is the menu as the
@@ -108,10 +106,10 @@ function KalkanFrame({
       pathname={pathname}
       actions={
         <>
-          <OrganizationSelector app={GrantedApp.KALKAN} />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kalkan" />
           <ProfileDropdown
+            organizations={{ app: GrantedApp.KALKAN }}
             profileHref={profileHref}
             darkMode={darkMode}
             extraMenuContent={
