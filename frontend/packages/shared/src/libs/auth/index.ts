@@ -9,7 +9,7 @@ import { AuthError } from "./types";
 import { decodeToken } from "./token-decode";
 import { devLog } from "@oba/shared/helpers/dev-log";
 import { handleUserStatus } from "./handle-user-status";
-import { isDevelopmentLocalhostUrl } from "./callback-url";
+import { resolveCallbackUrl } from "./callback-url";
 import { appSession } from "./app-session";
 import { authCookieOverrides } from "./session-cookie";
 import { clientDefaultOrganizationId } from "./session-update";
@@ -108,44 +108,7 @@ const result = NextAuth({
   ],
   callbacks: {
     redirect({ url, baseUrl }) {
-      // Allow cross-origin redirects for trusted domains
-      // In production, all apps are on *.sensey.io or *.korur.com
-      // In development, they're on localhost with different ports
-      if (url.startsWith("http://localhost:")) {
-        return url;
-      }
-      // Relative URLs
-      if (url.startsWith("/")) {
-        return `${baseUrl}${url}`;
-      }
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        // An unparseable callback URL is untrusted input, not an error:
-        // the user lands on the app's base URL instead.
-        return baseUrl;
-      }
-      // The app's own origin, whatever host it is served on
-      if (parsed.origin === new URL(baseUrl).origin) {
-        return url;
-      }
-      if (parsed.protocol === "https:") {
-        const hostname = parsed.hostname;
-        if (
-          hostname.endsWith(".sensey.io") ||
-          hostname === "sensey.io" ||
-          hostname.endsWith(".korur.com") ||
-          hostname === "korur.com"
-        ) {
-          return url;
-        }
-      }
-      // Local development stack instances on <instance>.localhost hosts
-      if (isDevelopmentLocalhostUrl(parsed)) {
-        return url;
-      }
-      return baseUrl;
+      return resolveCallbackUrl(url, baseUrl);
     },
     async jwt({ token, account, user, trigger, profile, session: updateData }) {
  

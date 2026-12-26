@@ -68,3 +68,17 @@ export function sanitizeCallbackUrl(raw: string | null | undefined): string | un
 
   return isSafeCallbackUrl(raw) ? raw : undefined;
 }
+
+/**
+ * The address Auth.js may send the browser to for `url`: a path is put on
+ * `baseUrl`, an absolute URL is kept when `sanitizeCallbackUrl` accepts it or
+ * when it is on the app's own origin, whatever host the app is served on.
+ * Everything else becomes `baseUrl`.
+ */
+export function resolveCallbackUrl(url: string, baseUrl: string): string {
+  if (sanitizeCallbackUrl(url) !== undefined) {
+    return url.startsWith("/") ? `${baseUrl}${url}` : url;
+  }
+  const isOwnOrigin = URL.canParse(url) && new URL(url).origin === new URL(baseUrl).origin;
+  return isOwnOrigin ? url : baseUrl;
+}

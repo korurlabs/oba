@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { isSafeCallbackUrl, sanitizeCallbackUrl } from "./callback-url";
+import { isSafeCallbackUrl, resolveCallbackUrl, sanitizeCallbackUrl } from "./callback-url";
 
 const originalNodeEnv = process.env.NODE_ENV;
 
@@ -65,5 +65,55 @@ describe("isSafeCallbackUrl", () => {
     process.env.NODE_ENV = "development";
 
     expect(isSafeCallbackUrl("https://oba.localhost/home")).toBe(false);
+  });
+});
+
+describe("resolveCallbackUrl", () => {
+  const BASE = "https://drive.korur.com";
+
+  test.each(["/", "/files?folder=1#top", "/%2Fexample.com"])("puts the path %s on the base address", (path) => {
+    expect(resolveCallbackUrl(path, BASE)).toBe(`${BASE}${path}`);
+  });
+
+  test.each([
+    `${BASE}/files`,
+    "https://mail.korur.com/later",
+    "https://app.sensey.io/x",
+    "http://localhost:3002/home",
+    "https://ada@mail.korur.com/later",
+  ])("keeps %s", (url) => {
+    expect(resolveCallbackUrl(url, BASE)).toBe(url);
+  });
+
+  test("keeps the app's own origin on any host", () => {
+    expect(resolveCallbackUrl("https://oba.example.org/x", "https://oba.example.org")).toBe("https://oba.example.org/x");
+    expect(resolveCallbackUrl("http://oba.example.org/x", "https://oba.example.org")).toBe("https://oba.example.org");
+    expect(resolveCallbackUrl("https://oba.example.org:8443/x", "https://oba.example.org")).toBe("https://oba.example.org");
+  });
+
+  test("keeps an http *.localhost instance host only in development", () => {
+    const url = "http://oba-kazan.localhost:26101/home";
+
+    process.env.NODE_ENV = "production";
+    expect(resolveCallbackUrl(url, BASE)).toBe(BASE);
+    process.env.NODE_ENV = "development";
+    expect(resolveCallbackUrl(url, BASE)).toBe(url);
+  });
+
+  test.each([
+    "",
+    "files",
+    "//example.com",
+    "/\\example.com",
+    "/\t/example.com",
+    "https://example.com/",
+    "https://korur.com@example.com/",
+    "https://drive.korur.com:443@example.com/",
+    "http://localhost:1@example.com/",
+    "http://localhost:@example.com/",
+    "http://localhost.example.com/",
+    "javascript://localhost/%0aalert(1)",
+  ])("answers %p with the base address", (url) => {
+    expect(resolveCallbackUrl(url, BASE)).toBe(BASE);
   });
 });
