@@ -57,8 +57,8 @@ function KayaProfileDropdown() {
 
 /**
  * Page frame: the shared sky shell with Kaya's menu, its logo, the
- * member's change, the organization selector, the notification bell of the
- * organization in use, the app switcher and the account menu with its Dark
+ * member's change, the notification bell of the organization in use, the app
+ * switcher and the account menu with the member's organizations and its Dark
  * mode switch in the top bar, and Changes at the foot of the menu. The
  * member's open change is known to every part of it, and change mode frames
  * the whole window. A menu link asks first while a config edit is unsaved.

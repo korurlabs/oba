@@ -41,10 +41,10 @@ function OrganizationInboxBell() {
 
 /**
  * Page frame of every signed-in Ulak page: the shared sky shell with Ulak's
- * wordmark, the organization selector, the notification bell of the
- * organization in use, the app switcher and the account menu in the top bar,
+ * wordmark, the notification bell of the organization in use, the app switcher
+ * and the account menu (with the organizations the user manages) in the top bar,
  * and the pages of the current organization in the floating menu. Every page
- * administers the organization chosen in the header, so the gate shows the
+ * administers the organization chosen in the account menu, so the gate shows the
  * page only for one the user manages. It also keeps the session in step with
  * the account app and sends a user who manages no organization to the
  * no-access page.

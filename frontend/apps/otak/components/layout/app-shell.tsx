@@ -45,9 +45,9 @@ function OrganizationInboxBell() {
 
 /**
  * Page frame of every signed-in Otak page: the shared sky shell with Otak's
- * sections in the floating menu, and the organization selector (offering
- * the organizations that grant Otak), the notification bell of the
- * organization in use, the app switcher and the account menu in the top bar.
+ * sections in the floating menu, and the notification bell of the organization
+ * in use, the app switcher and the account menu (with the organizations that
+ * grant Otak) in the top bar.
  * The account session side effects run on every page, and a user without an
  * organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server

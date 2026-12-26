@@ -47,9 +47,8 @@ function isSettingsPath(pathname: string): boolean {
 /**
  * Page frame of every signed-in Kazan page: the shared sky shell with
  * Kazan's navigation and board tree as its menu and Settings at the menu's
- * foot, and the organization selector (offering the organizations that grant
- * Kazan), the notification bell of the organization in use, the app switcher
- * and the account menu in the top bar.
+ * foot, and the notification bell of the organization in use, the app switcher
+ * and the account menu (with the organizations that grant Kazan) in the top bar.
  *
  * The viewer resizes the menu by dragging its right edge, so nested board
  * names fit, and the width is remembered in this browser. On a wide window the
