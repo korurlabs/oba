@@ -93,3 +93,25 @@ describe("a mail that was deleted in another window", () => {
     expect(saved).toMatchObject({ draftId: null, text: "Rewritten" });
   });
 });
+
+describe("a deleted mail in the bin list", () => {
+  /** The senders whose picture is the red one of a dangerous sender. */
+  const redPictures = (screen: Screen) =>
+    screen
+      .byTag("span")
+      .filter((handle) => handle.attribute("className")?.includes("bg-danger-tint"))
+      .map((handle) => handle.text);
+
+  test("keeps the red picture when it was blocked, and an ordinary one does not get it", async () => {
+    const blocked = findMail("fake-atlas");
+    const ordinary = findMail("ege-call");
+    if (!blocked || !ordinary) throw new Error("The sample mails are missing");
+    changeMails([
+      { ...blocked, folder: MailFolder.trash, isBlocked: true },
+      { ...ordinary, folder: MailFolder.trash, isBlocked: false },
+    ]);
+    const screen = await renderMail(<MailView view="trash" />);
+    expect(mailRows(screen)).toHaveLength(2);
+    expect(redPictures(screen)).toHaveLength(1);
+  });
+});

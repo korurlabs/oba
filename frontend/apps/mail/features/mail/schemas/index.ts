@@ -58,6 +58,8 @@ export const mailSummarySchema = z.object({
   /** Left out by a server that cannot tell. */
   needsAnswer: z.boolean().default(false),
   answer: MailAnswerSchema.nullable(),
+  /** Whether the mail is in Blocked, or lay there before it was put in the bin. */
+  isBlocked: z.boolean().nullish(),
 });
 export type MailSummary = z.infer<typeof mailSummarySchema>;
 
@@ -135,8 +137,6 @@ export const mailSchema = mailSummarySchema.extend({
     .and(z.object({ isFree: z.boolean().nullable() }))
     .nullable()
     .default(null),
-  /** Whether the mail is in Blocked, or lay there before it was put in the bin. */
-  isBlocked: z.boolean().nullish(),
   /** Why a dangerous mail was kept out of the inbox. */
   block: z
     .object({
@@ -156,7 +156,7 @@ export type Mail = z.infer<typeof mailSchema>;
  * without its files and layout. Deleting it does not make it safe: in the bin
  * every mail counts as dangerous unless the server says that it was not.
  */
-export const isDangerous = ({ folder, isBlocked }: Mail): boolean =>
+export const isDangerous = ({ folder, isBlocked }: MailSummary): boolean =>
   folder === MailFolder.blocked || (folder === MailFolder.trash && isBlocked !== false);
 
 /** What stands in a mail being written; a draft may be incomplete. */

@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { cn } from "@/lib/utils";
 import { contactLabel } from "../lib/contact";
-import { MailFolder, type MailSummary } from "../schemas";
+import { isDangerous, type MailSummary } from "../schemas";
 import { MailAvatar } from "./mail-avatar";
 
 export type MailRowProps = {
@@ -40,7 +40,7 @@ export function MailRow({ mail, isSelected, onSelect }: MailRowProps) {
         isSelected ? "bg-selected" : "hover:bg-accent"
       )}
     >
-      <MailAvatar name={mail.contact.name} isDangerous={mail.folder === MailFolder.blocked} />
+      <MailAvatar name={mail.contact.name} isDangerous={isDangerous(mail)} />
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="flex items-center gap-2">
           <span
