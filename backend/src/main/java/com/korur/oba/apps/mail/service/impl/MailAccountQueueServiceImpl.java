@@ -74,6 +74,6 @@ public class MailAccountQueueServiceImpl implements MailAccountQueueService {
             return;
         }
         int queued = queueHelper.queue(null, null);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.EVERYBODY_QUEUED, queued);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailAccountLogConstant.EVERYBODY_QUEUED, queued);
     }
 }
