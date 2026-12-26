@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { keepUnsent, takeUnsent } from "../lib/kept-unsent";
 import { mailOwner } from "../lib/mail-owner";
-import { ReplyVersion, type ComposeValues } from "../schemas";
+import { ReplyVersion, type ComposeValues, type MailFile } from "../schemas";
 import { useMailOwner, usePageUser } from "./use-mail-owner";
 
 /** The reply to one mail as the user left it. */
@@ -47,10 +47,24 @@ function useTexts<T>(): Texts<T> {
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
 const MailsContext = createContext<Texts<ComposeValues> | null>(null);
 
+/** A mail as it was last tried, by its files' ids and by their names; see `move`. */
+type SentId = {
+  content: string;
+  named: string;
+  isMoved?: boolean;
+  sendId: string;
+};
+
+/** A mail by the names and types of its files, the same in a draft that holds them under new ids. */
+const namedContent = ({ attachments, ...rest }: { attachments: MailFile[] }) => {
+  const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
+  return JSON.stringify({ ...rest, attachments: files });
+};
+
 type SendIds = {
-  known: Map<string, { content: string; sendId: string }>;
-  /** The id of this mail or reply as it is written now; a changed text is another mail. */
-  of: (key: string, content: unknown) => string;
+  known: Map<string, SentId>;
+  /** The id of this mail or reply as it is written now; a changed text or file is another mail. */
+  of: (key: string, content: { attachments: MailFile[] }) => string;
   /** The mail was sent, so writing the same again is a new one. */
   forget: (key: string) => void;
   /** The text is now under another key, such as a draft's after a save, and is still the same mail. */
@@ -63,10 +77,13 @@ function createSendIds(): SendIds {
     known,
     of: (key, value) => {
       const content = JSON.stringify(value);
+      const named = namedContent(value);
       const before = known.get(key);
-      if (before?.content === content) return before.sendId;
-      const sendId = crypto.randomUUID();
-      known.set(key, { content, sendId });
+      // A saved draft knows its files by new ids, so the first try after the save compares names.
+      const isSame =
+        before && (before.isMoved ? before.named === named : before.content === content);
+      const sendId = isSame ? before.sendId : crypto.randomUUID();
+      known.set(key, { content, named, sendId });
       return sendId;
     },
     forget: (key) => void known.delete(key),
@@ -74,7 +91,7 @@ function createSendIds(): SendIds {
       const sent = known.get(from);
       if (!sent) return;
       known.delete(from);
-      known.set(to, sent);
+      known.set(to, { ...sent, isMoved: true });
     },
   };
 }
@@ -122,7 +139,7 @@ const LastOrganizationContext = createContext<string | null>(null);
 type KeptTexts = {
   replies: Texts<UnsentReply>["all"];
   mails: Texts<ComposeValues>["all"];
-  sendIds: { [key: string]: { content: string; sendId: string } };
+  sendIds: { [key: string]: SentId };
 };
 
 /**

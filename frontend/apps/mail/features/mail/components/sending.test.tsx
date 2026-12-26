@@ -271,6 +271,25 @@ describe("a draft", () => {
     expect(others).toEqual([]);
   });
 
+  test("with a file, saved after an unclear send, is the same mail when it is sent from Drafts", async () => {
+    const forward = "?mail=atlas-sla&compose=forward";
+    const screen = await renderMail(<MailView view="drafts" />, forward);
+    await field(screen, "to").change("mert@korur.example");
+    failRequests(SEND, new Refusal(502, "MAIL_UPS_002"));
+    await submit(screen);
+    allowRequests();
+    await press(screen, "Save as draft");
+    await press(screen, "Fwd: SLA appendix before go-live");
+    await submit(screen);
+    const files = requests
+      .filter(({ line }) => line === SEND)
+      .map(({ body }) => (body as { attachments: { id: string }[] }).attachments[0]?.id);
+    expect(files).toEqual(["file-1", expect.stringMatching(/-part-1$/)]);
+    const [first, second, ...others] = sendIds(SEND);
+    expect(second).toBe(first);
+    expect(others).toEqual([]);
+  });
+
   test("saved after an unclear send and undone is still the same mail", async () => {
     const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
     await field(screen, "to").change("mert@korur.example");
