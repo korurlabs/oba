@@ -495,14 +495,11 @@
 
 /*
  * The attached menu, the `sidebar` variant: a plain panel at the left edge of
- * the window, with one line between it and the page. The tokens are scoped to
- * whatever carries the variant, such as the desktop panel and the phone sheet.
- * The shadcn sidebar draws its surface on inner elements its props do not
- * reach, so the menu is styled here on its data attributes, outside any layer,
- * so the rules win over the component's own utility classes and hold for the
- * rows an app draws itself. Links and their controls go by `data-sidebar`: a
- * link that also opens a tree or a tooltip loses its own slot name to that
- * one.
+ * the window, with one line between it and the page. The tokens go to whatever
+ * carries the variant, such as the desktop panel and the phone sheet. The rules
+ * sit outside any layer, so they win over the component's own utility classes.
+ * Links and their controls go by `data-sidebar`: a link that also opens a tree
+ * or a tooltip loses its own slot name to that one.
  */
 [data-slot="sidebar"][data-variant="sidebar"] {
   --sidebar: #fbfdff;
