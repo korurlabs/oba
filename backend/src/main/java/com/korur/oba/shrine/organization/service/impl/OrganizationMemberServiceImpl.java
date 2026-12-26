@@ -46,7 +46,9 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.shrine.organization.event.MemberRoleChangedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
@@ -171,6 +173,8 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         if (clearedLogin != null) {
             auditGithubLoginChange(actor, organizationId, deletedMember.getId(), clearedLogin, null);
         }
+        // The restored member can use the apps again
+        publishAccessGranted(deletedMember.getUser().getId(), organizationId);
     }
 
     @Override
@@ -208,6 +212,9 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
             member.setStatus(OrganizationMemberStatus.ACTIVE);
             organizationMemberRepository.save(member);
+
+            // The member can use the apps again
+            publishAccessGranted(userId, organizationId);
 
             auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
                     OrganizationMemberServiceLogConstant.AUDIT_ACTION_MEMBER_ENABLED,
@@ -284,6 +291,8 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         member = organizationMemberRepository.save(member);
 
         appAccessRevocationService.publishLostAppAccess(organizationId, holdersBefore);
+        // Something may be open to the new role only, or no longer
+        applicationEventPublisher.publishEvent(new MemberRoleChangedEvent(userId, organizationId));
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 OrganizationMemberServiceLogConstant.ORG_MEMBER_ROLE_CHANGED,
@@ -295,7 +304,10 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
     @Override
     @Transactional
     public OrganizationMember saveMember(OrganizationMember member) {
-        return organizationMemberRepository.save(member);
+        OrganizationMember saved = organizationMemberRepository.save(member);
+        // A new or restored member can use the apps from now on
+        publishAccessGrantedIfActive(saved);
+        return saved;
     }
 
     @Override
@@ -405,6 +417,18 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         Map<String, Object> values = new HashMap<>();
         values.put(OrganizationMemberServiceLogConstant.AUDIT_FIELD_GITHUB_LOGIN, githubLogin);
         return values;
+    }
+
+    private void publishAccessGranted(UUID userId, UUID organizationId) {
+        applicationEventPublisher.publishEvent(AccessGrantedEvent.member(userId, organizationId));
+    }
+
+    private void publishAccessGrantedIfActive(OrganizationMember member) {
+        // A disabled membership gives no access
+        if (member.getStatus() == OrganizationMemberStatus.ACTIVE) {
+            applicationEventPublisher.publishEvent(AccessGrantedEvent.member(member.getUser().getId(),
+                    member.getOrganization().getId()));
+        }
     }
 
     private void publishAccessRevoked(UUID userId, UUID organizationId) {

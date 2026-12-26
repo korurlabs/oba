@@ -11,9 +11,6 @@
 import { addDaysToDateOnly, parseDateOnly } from "@oba/shared/lib/date-only";
 import { UPDATE_DEADLINE_TIME_ZONE } from "../schemas";
 
-/** The URL keys of the updates channel's filters; a redirect to another channel drops them. */
-export const UPDATE_FILTER_KEYS = ["day", "person"] as const;
-
 // `en-CA` formats a date as YYYY-MM-DD, the server's date format.
 const updateDayFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: UPDATE_DEADLINE_TIME_ZONE,

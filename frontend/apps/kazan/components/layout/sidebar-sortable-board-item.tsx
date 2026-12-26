@@ -64,7 +64,7 @@ export function SortableBoardItem({
     <div
       ref={setNodeRef}
       style={style}
-      className={cn("relative", isDragging && "z-50 opacity-50")}
+      className={cn("sky-tree-item", isDragging && "z-50 opacity-50")}
     >
       <SidebarBoardTreeItem
         board={board}
