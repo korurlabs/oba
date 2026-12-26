@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { MailAvatar } from "@/features/mail/components/mail-avatar";
-import { canAnswerInvitation } from "@/features/mail/api";
 import { useAnswerInvitation } from "@/features/mail/hooks/use-mail-changes";
 import { useEventWhen } from "@/hooks/use-event-when";
 import type { CalendarEvent } from "../schemas";
@@ -13,7 +12,7 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
   const t = useTranslations("calendar");
   const { mutate, isPending } = useAnswerInvitation();
   const { invitation } = event;
-  const mailId = invitation?.mailId && canAnswerInvitation(invitation.mailId) && invitation.mailId;
+  const mailId = invitation?.mailId;
   const { days, hours } = useEventWhen()(event);
   const label = "text-muted-foreground mt-6 text-[13.5px] font-medium";
 
@@ -52,7 +51,7 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
           </p>
         </>
       )}
-      {invitation?.answer === null && !mailId && (
+      {invitation?.answer === null && !invitation.mailId && (
         <p className="text-muted-foreground mt-6 text-sm leading-[1.6]">{t("answerInMail")}</p>
       )}
       {mailId && invitation?.answer === null && (
