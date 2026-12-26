@@ -290,21 +290,21 @@
 }
 
 /*
- * Menu size. The menu panel is drawn at 92% of the base sky size, the same at
- * every window width, so it stays a slim column beside the page on a small
- * laptop as on a wide screen. One fraction scales Tailwind's spacing and text
- * tokens inside the panel, so every row height, icon, gap, padding and text
- * size of the sky rows and of an app's own rows follows from it; the literal
- * sizes in this stylesheet are scaled by name. The mobile sheet keeps the full
- * size (scale 1). CSS zoom is not used: it skews the pointer coordinates that
- * drag and drop and a resize handle in the menu read.
+ * Menu size. The floating menu panel is drawn at 92% of the base sky size, the
+ * same at every window width, so it stays a slim column beside the page on a
+ * small laptop as on a wide screen. One fraction scales Tailwind's spacing and
+ * text tokens inside the panel, so every row height, icon, gap, padding and
+ * text size of the sky rows and of an app's own rows follows from it; the
+ * literal sizes in this stylesheet are scaled by name. The mobile sheet keeps
+ * the full size (scale 1). CSS zoom is not used: it skews the pointer
+ * coordinates that drag and drop and a resize handle in the menu read.
  */
 [data-slot="sidebar"] {
   --sky-sidebar-scale: 1;
   --sky-sidebar-inset: calc(0.75rem * var(--sky-sidebar-scale));
 }
 
-[data-slot="sidebar"]:not([data-mobile]) {
+[data-slot="sidebar"]:where([data-variant="floating"]):not([data-mobile]) {
   --sky-sidebar-scale: 0.92;
   --spacing: calc(0.25rem * var(--sky-sidebar-scale));
   --text-xs: calc(0.75rem * var(--sky-sidebar-scale));
@@ -372,7 +372,7 @@
 }
 
 /* The mobile sheet gets the same sky, without the floating chrome. */
-[data-slot="sidebar"][data-mobile="true"] {
+[data-slot="sidebar"]:where([data-variant="floating"])[data-mobile="true"] {
   background: linear-gradient(180deg, #d9ebff 0%, #e7f3ff 45%, #f4faff 100%);
 }
 
@@ -397,7 +397,7 @@
 }
 
 /* Section labels: small monospace HUD captions with a trailing lattice line. */
-[data-slot="sidebar"] [data-slot="sidebar-group-label"] {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"] {
   gap: calc(0.5rem * var(--sky-sidebar-scale));
   padding-inline: calc(0.75rem * var(--sky-sidebar-scale));
   color: var(--muted-foreground);
@@ -408,7 +408,7 @@
   text-transform: uppercase;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-group-label"]::before {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"]::before {
   content: "";
   flex: none;
   width: 5px;
@@ -417,7 +417,7 @@
   box-shadow: 0 0 4px rgb(47 143 233 / 0.6);
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-group-label"]::after {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"]::after {
   content: "";
   flex: 1;
   height: 1px;
@@ -425,7 +425,7 @@
 }
 
 /* The divider above the footer links: the same lattice, fading at both ends. */
-[data-slot="sidebar"] .sky-lattice {
+[data-slot="sidebar"]:where([data-variant="floating"]) .sky-lattice {
   width: auto;
   height: 7px;
   opacity: 0.7;
@@ -434,7 +434,7 @@
 }
 
 /* Menu links. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"] {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] {
   position: relative;
   border-radius: 4px;
   color: var(--sidebar-foreground);
@@ -444,14 +444,14 @@
     box-shadow 150ms ease;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"] > svg {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] > svg {
   color: var(--muted-foreground);
   transition:
     color 150ms ease,
     filter 150ms ease;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"]:hover {
   background-color: rgb(255 255 255 / 0.45);
   color: #0b2a47;
   box-shadow:
@@ -459,24 +459,30 @@
     0 0 14px -4px var(--sky-hover-glow);
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover > svg {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"]:hover
+  > svg {
   color: var(--sky-azure-deep);
 }
 
 /* The page in view: a clear fill and a heavier title, as in a tree below a link. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"] {
   background: rgb(47 143 233 / 0.24);
   color: #0b2a47;
   font-weight: 600;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"]
+  > svg {
   color: var(--sky-azure-deep);
   filter: drop-shadow(0 0 3px rgb(47 143 233 / 0.6));
 }
 
 /* The page in view in a tree below a menu link: a clear fill and a heavier title. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-sub-button"][data-active="true"] {
   background: rgb(47 143 233 / 0.24);
   color: var(--sidebar-accent-foreground);
   font-weight: 600;
@@ -691,21 +697,27 @@
     0 18px 36px -18px rgb(0 0 0 / 0.6);
 }
 
-.dark [data-slot="sidebar"][data-mobile="true"] {
+.dark [data-slot="sidebar"]:where([data-variant="floating"])[data-mobile="true"] {
   background: linear-gradient(180deg, #14304c 0%, #0e2134 55%, #0b1622 100%);
 }
 
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
+.dark
+  [data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"]:hover {
   background: rgb(74 163 255 / 0.14);
   color: #ffffff;
 }
 
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+.dark
+  [data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"] {
   background: rgb(74 163 255 / 0.28);
   color: #ffffff;
 }
 
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
+.dark
+  [data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-sub-button"][data-active="true"] {
   background: rgb(74 163 255 / 0.28);
 }
 
