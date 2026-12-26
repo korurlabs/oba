@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -48,6 +50,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.identity.service.UserService;
 import com.korur.oba.shrine.organization.constant.service.OrganizationMemberServiceLogConstant;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
@@ -93,6 +96,9 @@ class OrganizationMemberServiceImplUnitTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private UserService userService;
 
     @Mock
     private OrganizationMemberMapper organizationMemberMapper;
@@ -600,6 +606,30 @@ class OrganizationMemberServiceImplUnitTest {
                     any(), any());
         }
 
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(OrganizationMemberStatus.class)
+        @DisplayName("Restoring a member gives them back what the removal took away, by the status of the membership")
+        void deletedMember_returnsToTheOrganization(OrganizationMemberStatus membershipStatus) {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember removed = activeHumanMember(targetUserId, "mert@korur.example",
+                    OrganizationMemberRole.MEMBER);
+            removed.setStatus(membershipStatus);
+            when(organizationMemberRepository.findDeletedByOrgIdAndUserId(organizationId, targetUserId))
+                    .thenReturn(Optional.of(removed));
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId()))
+                    .thenReturn(activeOwnerMember());
+            stubAuditLogMapper();
+
+            // Act
+            organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId);
+
+            // Assert
+            verify(userService).applyMembershipReturn(targetUserId, organizationId, membershipStatus);
+        }
+
         @Test
         void deletedMemberWithGithubLogin_restoresItWithoutTheLoginAndAuditsTheClearing() {
             // Arrange
@@ -869,6 +899,29 @@ class OrganizationMemberServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("Enabling a member gives them back what disabling took away")
+        void disabledMember_returnsToTheOrganization() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember member = activeHumanMember(targetUserId, "mert@korur.example",
+                    OrganizationMemberRole.MEMBER);
+            member.setStatus(OrganizationMemberStatus.DISABLED);
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(member);
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId()))
+                    .thenReturn(activeOwnerMember());
+            stubAuditLogMapper();
+
+            // Act
+            organizationMemberServiceImpl.updateMemberStatus(actor, organizationId, targetUserId,
+                    OrganizationMemberStatus.ACTIVE);
+
+            // Assert
+            verify(userService).applyMembershipReturn(targetUserId, organizationId, OrganizationMemberStatus.ACTIVE);
+        }
+
+        @Test
         void nonDisabledMember_throwsConflictException() {
             // Arrange
             UUID organizationId = UUID.randomUUID();
@@ -1004,7 +1057,8 @@ class OrganizationMemberServiceImplUnitTest {
 
             // Assert — direct queries used to avoid EAGER collection merge issues.
             verify(userRepository).reassignDefaultOrganization(user.getId(), organizationId);
-            verify(userRepository).updateUserStatus(user.getId(), UserStatus.PENDING_ONBOARDING);
+            verify(userRepository).changeUserStatus(user.getId(), UserStatus.ACTIVE,
+                    UserStatus.PENDING_ONBOARDING);
         }
     }
 

@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth, signIn } from "@/lib/auth";
 import { safeCallbackPath } from "@/lib/auth/callback-url";
 import { legacyAuthCookieNames } from "@/lib/auth/cookies";
+import { kayaOrigin } from "@/lib/auth/logout";
 import {
   REAUTH_COOKIE,
   REAUTH_PARAM,
@@ -11,9 +12,14 @@ import {
   SESSION_REJECTED,
 } from "@/lib/auth/reauth";
 
+/** A page of Kaya on its public address; behind the ingress the request origin is an internal one. */
+function publicUrl(request: NextRequest, path: string): URL {
+  return new URL(path, kayaOrigin(process.env.AUTH_URL, request.nextUrl.origin));
+}
+
 /** The home page with `?error=`, which renders the reason instead of starting another sign-in. */
 function homeWithError(request: NextRequest, error: string): NextResponse {
-  const home = new URL("/", request.nextUrl);
+  const home = publicUrl(request, "/");
   home.searchParams.set("error", error);
   return NextResponse.redirect(home);
 }
@@ -82,7 +88,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   }
   const session = await auth();
   if (session !== null && session.error === undefined) {
-    return NextResponse.redirect(new URL(callbackUrl, request.nextUrl));
+    return NextResponse.redirect(publicUrl(request, callbackUrl));
   }
   await expireLegacyAuthCookies(request);
   return signIn("keycloak", { redirectTo: callbackUrl });

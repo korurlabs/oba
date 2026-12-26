@@ -89,6 +89,25 @@ describe("sign-in route", () => {
     expect(cookieSets).toEqual([]);
   });
 
+  test.each([
+    "//example.com",
+    "/\\example.com",
+    "/\t/example.com",
+    "/\n/example.com",
+    "/\r/example.com",
+  ])("returns to the home page when callbackUrl is %p", async (value) => {
+    const query = new URLSearchParams({ callbackUrl: value }).toString();
+    expect(location(await get(query)).href).toBe("http://localhost:3014/");
+
+    await get(`${query}&reauth=1`);
+    session = null;
+    await get(query);
+    expect(signIns).toEqual([
+      { provider: "keycloak", redirectTo: "/" },
+      { provider: "keycloak", redirectTo: "/" },
+    ]);
+  });
+
   test("starts the Keycloak sign-in for a session that can no longer be refreshed", async () => {
     session = { error: AuthError.REFRESH_TOKEN_ERROR };
     await get("callbackUrl=%2F");
@@ -177,5 +196,18 @@ describe("sign-in route", () => {
     const response = await get("callbackUrl=https%3A%2F%2Fevil.example");
     expect(location(response).origin).toBe("http://localhost:3014");
     expect(location(response).pathname).toBe("/");
+  });
+
+  test.each([
+    ["callbackUrl=%2Fusers%3Fpage%3D2", "https://kaya.korur.com/users?page=2"],
+    ["", "https://kaya.korur.com/"],
+    ["callbackUrl=https%3A%2F%2Fevil.example", "https://kaya.korur.com/"],
+    ["callbackUrl=%2F%2Fevil.example", "https://kaya.korur.com/"],
+    ["error=AccessDenied", "https://kaya.korur.com/?error=AccessDenied"],
+  ])("behind the ingress %p redirects to the public address", async (query, expected) => {
+    const request = new NextRequest(`https://0.0.0.0:8080/api/auth/login?${query}`);
+    const response = await withAuthUrl("https://kaya.korur.com", () => GET(request));
+    expect(response.headers.get("location")).toBe(expected);
+    expect(signIns).toEqual([]);
   });
 });
