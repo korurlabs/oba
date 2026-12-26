@@ -3,9 +3,17 @@
     "description": "Organizasyonunuzun belgeleri, klasörleri ve şablonları"
   },
   "sidebar": {
-    "navigation": "Gezinme",
-    "documents": "Belge",
-    "templates": "Şablon",
+    "navigation": "Drive gezintisi",
+    "navigationHint": "Dosyalarınız, klasörleriniz ve şablonlarınız",
+    "myFiles": "Dosyalarım",
+    "recent": "Son değişenler",
+    "templatesSection": "Şablonlar",
+    "gallery": "Galeri",
+    "foldersSection": "Klasörler",
+    "foldersLoading": "Klasörler yükleniyor...",
+    "foldersError": "Klasörler yüklenemedi",
+    "foldersEmpty": "Henüz klasör yok",
+    "showSubfolders": "{name} içindeki klasörleri göster",
     "language": "Dil"
   },
   "errors": {
@@ -49,11 +57,10 @@
     }
   },
   "documents": {
-    "title": "Belgeler",
+    "title": "Dosyalarım",
     "subtitle": "Tüm şirket dosyaları klasörlerle tek bir kütüphanede. Dosyaları buradan yükleyin veya listeye bırakın.",
     "new": "Yeni belge",
     "newTitle": "Yeni belge",
-    "newDescription": "İlişkiyi, belgeyi düzenleyen tüzel kişiyi ve isteğe bağlı olarak başlangıç şablonunu seçin. İçeriği daha sonra CLI ile düzenlersiniz.",
     "editTitle": "Belgeyi düzenle",
     "editDescription": "Başlığı, türü, dili veya düzenleyen tüzel kişiyi değiştirin. Dosyalar olduğu gibi kalır.",
     "filesTitle": "Dosyaları değiştir",
@@ -79,22 +86,19 @@
       "by": "{time}, {name} tarafından"
     },
     "modified": {
-      "today": "Bugün {time}",
-      "yesterday": "Dün {time}",
       "unknownEditor": "Bilinmiyor"
     },
     "columns": {
-      "title": "Başlık",
-      "relation": "İlişki",
-      "legalEntity": "Tüzel kişi",
-      "type": "Tür",
-      "updatedAt": "Değiştirildi",
+      "title": "Ad",
       "updatedBy": "Değiştiren",
+      "updatedAt": "Değiştirildi",
+      "size": "Boyut",
+      "relation": "İlişki",
       "actions": "İşlemler"
     },
     "filters": {
       "searchLabel": "Belgelerde ara",
-      "searchPlaceholder": "Başlığa göre ara",
+      "searchPlaceholder": "{name} içinde ara",
       "relationLabel": "İlişki",
       "legalEntityLabel": "Tüzel kişi",
       "legalEntityUnknown": "Seçili tüzel kişi",
@@ -120,10 +124,6 @@
       "titlePlaceholder": "Örneğin Sızma testi teklifi",
       "type": "Tür",
       "language": "Dil",
-      "template": "Şablon",
-      "templateHint": "İsteğe bağlı. Belge, şablonun dosyalarının bir kopyasıyla başlar ve türünü ve dilini alır.",
-      "templatePlaceholder": "Şablonsuz başla",
-      "templateSearchPlaceholder": "Şablonlarda ara",
       "htmlFile": "HTML dosyası",
       "pdfFile": "PDF dosyası",
       "create": "Belge oluştur",
@@ -172,7 +172,8 @@
         "tooLarge": "{name} 250 MB'tan büyük olduğu için yüklenmedi.",
         "failed": "{name} yüklenmedi: {reason}",
         "failedReason": "yükleme başarısız oldu."
-      }
+      },
+      "pick": "Dosya yükle"
     },
     "errors": {
       "notFound": "Bu belge artık mevcut değil.",
@@ -194,7 +195,7 @@
     },
     "detail": {
       "title": "Belge",
-      "back": "Belgelere dön",
+      "back": "Dosyalarım'a dön",
       "loading": "Belge yükleniyor...",
       "loadError": "Belge yüklenemedi",
       "notFoundTitle": "Belge bulunamadı",
@@ -234,21 +235,24 @@
       "fileSize": "Boyut",
       "sourceModifiedAt": "Kaynak kitaplıkta son değişiklik",
       "sourceModifiedBy": "Değiştiren",
-      "downloadFile": "İndir"
+      "downloadFile": "İndir",
+      "open": "Aç",
+      "location": "Konum",
+      "allDetails": "Tüm ayrıntılar"
     },
     "folders": {
       "breadcrumb": "Klasör yolu",
       "contents": {
         "folders": "{count, plural, other {# klasör}}",
-        "documents": "{count, plural, other {# belge}}",
-        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# belge}}",
+        "documents": "{count, plural, other {# dosya}}",
+        "both": "{folders, plural, other {# klasör}}, {documents, plural, other {# dosya}}",
         "empty": "Boş"
       },
       "empty": "Bu klasör boş",
       "emptyHint": "Bu klasörde henüz bir şey yok.",
       "notFoundTitle": "Klasör bulunamadı",
       "notFoundDescription": "Bu klasör mevcut değil veya silindi.",
-      "backToRoot": "Belgelere dön",
+      "backToRoot": "Dosyalarım'a dön",
       "newMenu": "Yeni",
       "newFolder": "Yeni klasör",
       "actions": {
@@ -298,7 +302,8 @@
         "description": "Klasör boş ve herkes için silinir. Bu işlem geri alınamaz.",
         "notEmpty": "Bu klasörde hâlâ {folders, plural, =0 {{documents, plural, other {# belge}}} other {# klasör{documents, plural, =0 {} other { ve # belge}}}} var. Önce bunları taşıyın veya silin.",
         "confirm": "Klasörü sil"
-      }
+      },
+      "newFolderItem": "Klasör"
     },
     "editor": {
       "title": "Belgeyi düzenle",
@@ -310,6 +315,46 @@
       "reload": "Sayfayı yenile",
       "notEditable": "Düzenleyicide yalnızca en fazla 100 MB boyutundaki Word (.docx) ve Excel (.xlsx) dosyaları açılır.",
       "notConfigured": "Düzenleyici henüz kullanılamıyor. Kurulması için bir yöneticiye başvurun."
+    },
+    "recentTitle": "Son değişenler",
+    "periods": {
+      "thisWeek": "Bu hafta",
+      "thisMonth": "{month}, daha önce"
+    },
+    "notLinked": "Bağlı değil",
+    "commands": "Komutlar",
+    "newFromTemplate": "Şablondan yeni",
+    "showAsGrid": "Izgara olarak göster",
+    "showAsList": "Liste olarak göster",
+    "kinds": {
+      "document": "Belge",
+      "word": "Word belgesi",
+      "excel": "Excel çalışma kitabı",
+      "powerpoint": "PowerPoint sunusu",
+      "file": "Dosya"
+    },
+    "create": {
+      "fromTemplate": "Şablondan yeni belge",
+      "withoutTemplate": "Şablonsuz",
+      "backToTemplates": "Şablonlara dön",
+      "loadingTemplate": "Şablon yükleniyor",
+      "madeFor": "Kimin için",
+      "document": "Belge",
+      "place": "Nereye konacak",
+      "folder": "Klasör",
+      "folderPlaceholder": "Klasör seçin",
+      "missing": "{count, plural, one {# alan} other {# alan}} hâlâ boş",
+      "back": "Geri",
+      "continue": "Devam",
+      "startsEmpty": "Belge dosyasız başlar. Dosyaları belgenin sayfasında eklersiniz.",
+      "signature": "İmza bir e-postanın altına eklenir, bu yüzden ondan belge oluşturulmaz.",
+      "chooseTemplate": "Şablon seç",
+      "steps": {
+        "label": "Adımlar",
+        "template": "Şablon",
+        "fields": "Alanları doldur",
+        "place": "Yerleştir ve oluştur"
+      }
     }
   },
   "documentTemplates": {
@@ -329,10 +374,6 @@
     "emptyHintMember": "Şablonları organizasyonun bir yöneticisi ekler.",
     "emptyFiltered": "Bu filtrelere uyan şablon yok",
     "emptyFilteredHint": "Başka bir ad, tür veya dil deneyin ya da filtreleri temizleyin.",
-    "tableLabel": "Şablonlar",
-    "preview": "{name} önizlemesi",
-    "edit": "{name} düzenle",
-    "delete": "{name} sil",
     "deleteTitle": "Şablonu sil",
     "deleteConfirm": "{name} silinsin mi? Ondan kopyalanan ekler olduğu gibi kalır. Bu işlem geri alınamaz.",
     "deleteAction": "Sil",
@@ -362,18 +403,12 @@
       "yes": "Hazır",
       "no": "Dosya gerekli"
     },
-    "updated": {
-      "today": "Bugün",
-      "yesterday": "Dün"
-    },
     "columns": {
-      "name": "Ad",
       "type": "Tür",
       "language": "Dil",
       "legalEntity": "Tüzel kişi",
       "ready": "Durum",
-      "updatedAt": "Güncellendi",
-      "actions": "İşlemler"
+      "updatedAt": "Güncellendi"
     },
     "filters": {
       "searchLabel": "Belge şablonlarında ara",
@@ -443,7 +478,24 @@
     },
     "legalEntityAll": "Tümü",
     "previewHtmlOnly": "Bu imzanın PDF'i yok. Görmek için HTML'ini indirip bir tarayıcıda açın.",
-    "downloadHtml": "HTML'i indir"
+    "downloadHtml": "HTML'i indir",
+    "use": "Kullan",
+    "useNamed": "{name} kullan",
+    "useTemplate": "Şablonu kullan",
+    "editAction": "Düzenle",
+    "previewAction": "Önizleme",
+    "details": "Şablon ayrıntıları",
+    "closeDetails": "Kapat",
+    "changed": {
+      "today": "bugün güncellendi",
+      "yesterday": "dün güncellendi",
+      "on": "{date} güncellendi"
+    },
+    "categories": {
+      "label": "Türler",
+      "all": "Tümü"
+    },
+    "needsFilesTag": "{type}, dosya gerekli"
   },
   "filterPopover": {
     "trigger": "Filtrele",

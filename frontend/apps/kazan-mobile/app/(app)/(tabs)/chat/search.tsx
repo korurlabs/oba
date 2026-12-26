@@ -37,7 +37,6 @@ import { useTranslation } from "@/i18n";
 import {
   CHAT_SEARCH_MAX,
   CHAT_SEARCH_MIN,
-  ChatChannelVisibility,
   type ChatChannelResponse,
   type ChatMemberResponse,
   type ChatMessageResponse,
@@ -55,9 +54,9 @@ function useDebounced(value: string, delay: number): string {
   return debounced;
 }
 
-/** "# general" for a public channel, the bare name for a private one. */
+/** "# general": every channel is public. */
 function channelLabel(channel: ChatChannelResponse): string {
-  return channel.visibility === ChatChannelVisibility.PRIVATE ? channel.name : `# ${channel.name}`;
+  return `# ${channel.name}`;
 }
 
 const keyExtractor = (message: ChatMessageResponse): string => message.id;

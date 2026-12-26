@@ -20,6 +20,7 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     NOT_MAIL_FOUND("MAIL_NOT_001", "Mail not found.", ExceptionCategory.NOT),
     NOT_CHANGE_FOUND("MAIL_NOT_002", "This can no longer be undone.", ExceptionCategory.NOT),
     NOT_ATTACHMENT_FOUND("MAIL_NOT_003", "The mail has no such file.", ExceptionCategory.NOT),
+    NOT_INVITATION_FOUND("MAIL_NOT_004", "There is no invitation to answer.", ExceptionCategory.NOT),
 
     VAL_ATTACHMENT_TOO_LARGE("MAIL_VAL_001", "A file can be at most 25 MB.", ExceptionCategory.VAL),
     VAL_FOLDER_NOT_ALLOWED("MAIL_VAL_002", "Mail cannot be moved to this folder.", ExceptionCategory.VAL),
@@ -28,9 +29,14 @@ public enum ExceptionDomainMailError implements ExceptionDomainError {
     // The server refused the sender or the size; its reason is in the log only.
     VAL_MAIL_NOT_SENT("MAIL_VAL_005", "The mail server did not accept this mail. It was not sent.",
             ExceptionCategory.VAL),
-    // MAIL_VAL_006 and 007 are not used: an address that cannot get the mail is no error, the answer to the request
-    // names it.
+    VAL_FILE_MISSING("MAIL_VAL_006", "A file is required.", ExceptionCategory.VAL),
+    // MAIL_VAL_007 is not used: an address that cannot get the mail is no error, the answer to the request names it.
+    VAL_PERIOD_INVALID("MAIL_VAL_012", "A calendar shows at most 8 days at once.", ExceptionCategory.VAL),
     VAL_SEND_ID_MISSING("MAIL_VAL_008", "A mail to send needs an id of its own.", ExceptionCategory.VAL),
+
+    // Nothing was passed on yet, so the same request can be sent again.
+    API_TRANSFERS_BUSY("MAIL_API_001", "Many files are being sent right now. Try again in a few seconds.",
+            ExceptionCategory.API),
 
     // Not "too late to undo", which would read as if the mail had gone out.
     STA_MAIL_NOT_RESTORED("MAIL_STA_001",

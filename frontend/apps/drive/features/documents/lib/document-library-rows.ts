@@ -28,7 +28,8 @@ export function documentLibraryRowId(row: DocumentLibraryRow): string {
  * The folder rows sit on the first page only, so paging and its summary count
  * documents alone. The search narrows them by name as it narrows the
  * documents by title. A popover filter hides them, as a folder has no
- * relation, legal entity, language or type to match.
+ * relation, legal entity, language or type to match. The recent view spans the
+ * folders and lists documents alone.
  */
 export function buildDocumentLibraryRows(
   folders: readonly DocumentFolder[],
@@ -36,7 +37,8 @@ export function buildDocumentLibraryRows(
   filters: DocumentFilterParams
 ): DocumentLibraryRow[] {
   const query = toDocumentQuery(filters);
-  const showFolders = query.page === 1 && !hasPopoverDocumentFilter(filters);
+  const showFolders =
+    filters.view === null && query.page === 1 && !hasPopoverDocumentFilter(filters);
   const search = query.search?.toLocaleLowerCase();
   const subfolderCounts = subfolderCountsOf(folders);
 

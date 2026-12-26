@@ -1,16 +1,21 @@
 package com.korur.oba.apps.mail.validator;
 
 // 1. Framework-level
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -18,7 +23,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
@@ -26,17 +33,23 @@ import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.exception.ExceptionDomainMailError;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -59,6 +72,91 @@ public class MailboxValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailboxValidator.class);
 
     private final LoggingService loggingService;
+
+    /**
+     * Ensures a mail brings an invitation the user can answer.
+     *
+     * @param invitation the invitation, or empty when there is none
+     * @param mail       the mail
+     * @return the invitation
+     * @throws NotFoundException NOT_INVITATION_FOUND when there is none
+     */
+    public MailInvitation ensureInvitation(Optional<MailInvitation> invitation, FoundMail mail) {
+        // The web app offers an answer only where there is one, so this is a stale page
+        if (invitation.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND, mail);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+        return invitation.get();
+    }
+
+    /**
+     * Ensures the user's calendar has an event.
+     *
+     * @param event the event, or empty when the calendar does not have it
+     * @param uid   the id every calendar knows it by
+     * @return the event
+     * @throws NotFoundException NOT_INVITATION_FOUND when it does not
+     */
+    public StalwartCalendarEvent ensureEvent(Optional<StalwartCalendarEvent> event, String uid) {
+        // The user can have deleted it
+        if (event.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND, uid);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+        return event.get();
+    }
+
+    /**
+     * Ensures the user was invited to an event, so an answer is always their own.
+     *
+     * @param participant the event's own id of the user and what it says about them, or empty
+     * @param eventId     the event
+     * @return the participant
+     * @throws NotFoundException NOT_INVITATION_FOUND when they were not
+     */
+    public Map.Entry<String, StalwartParticipant> ensureInvited(
+            Optional<Map.Entry<String, StalwartParticipant>> participant, String eventId) {
+        // The organizer can have taken them off
+        if (participant.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
+                    eventId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+        return participant.get();
+    }
+
+    /**
+     * Ensures an answer reached the calendar.
+     *
+     * @param isFound whether the calendar still had the event
+     * @param eventId the event
+     * @throws NotFoundException NOT_INVITATION_FOUND when it did not
+     */
+    public void ensureAnswered(boolean isFound, String eventId) {
+        // The user can have deleted it a moment ago
+        if (!isFound) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.INVITATION_NOT_FOUND,
+                    eventId);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+    }
+
+    /**
+     * Ensures an answer that came back with an undo is one a calendar knows.
+     *
+     * @param answer the answer
+     * @throws NotFoundException NOT_INVITATION_FOUND for anything else, which only a changed token has
+     */
+    public void ensureKnownAnswer(EventAnswer answer) {
+        // The token went through the browser
+        if (answer.uid() == null || !MailboxConstant.ONE_LINE.matcher(answer.uid()).matches() || answer.status() == null
+                || !MailboxConstant.EVENT_ANSWERS.contains(answer.status())) {
+            // Not the values, which can hold anything
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ANSWER_UNKNOWN);
+            throw new NotFoundException(ExceptionDomainMailError.NOT_INVITATION_FOUND);
+        }
+    }
 
     /**
      * Ensures there is a mail server, so the user learns that mail is off instead of getting an error.
@@ -109,17 +207,39 @@ public class MailboxValidator {
     }
 
     /**
-     * Ensures a file is small enough to pass on.
+     * Ensures a file is small enough to download.
      *
      * @param size the file's size in bytes
      * @throws ValidationException VAL_ATTACHMENT_TOO_LARGE above the limit
      */
     public void ensureFileSize(long size) {
-        // The mail server says how large a file is before it is fetched
+        // The mail says how large the file is, so it is refused before it is fetched
         if (size > MailboxConstant.FILE_MAX_BYTES) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE, size,
                     MailboxConstant.FILE_MAX_BYTES);
             throw new ValidationException(ExceptionDomainMailError.VAL_ATTACHMENT_TOO_LARGE);
+        }
+    }
+
+    /**
+     * Ensures an upload holds a file that is small enough to attach.
+     *
+     * @param file the file, or null when the request had none
+     * @throws ValidationException  VAL_FILE_MISSING without a file
+     * @throws ApplicationException FILE_TOO_LARGE as 413 above the limit, as the other uploads of Oba answer
+     */
+    public void ensureUploadableFile(MultipartFile file) {
+        // Without its part the request holds nothing to attach
+        if (file == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FILE_MISSING);
+            throw new ValidationException(ExceptionDomainMailError.VAL_FILE_MISSING);
+        }
+        // A request may be larger than its file, so the filter in front of it lets a little more through
+        if (file.getSize() > MailboxConstant.FILE_MAX_BYTES) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.ATTACHMENT_TOO_LARGE,
+                    file.getSize(), MailboxConstant.FILE_MAX_BYTES);
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionApiError.FILE_TOO_LARGE,
+                    Map.of(MailboxConstant.FIELD_LIMIT_BYTES, MailboxConstant.FILE_MAX_BYTES));
         }
     }
 
@@ -135,6 +255,25 @@ public class MailboxValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.FOLDER_NOT_ALLOWED, folder);
             throw new ValidationException(ExceptionDomainMailError.VAL_FOLDER_NOT_ALLOWED);
         }
+    }
+
+    /**
+     * Ensures a reply leaves from an address the user still has. The user cannot choose it, so their personal one never
+     * takes its place without a word.
+     *
+     * @param sender   the mailbox with that address, or empty
+     * @param answered the mail that is answered
+     * @return the mailbox
+     * @throws ValidationException VAL_SENDER_NOT_ALLOWED when the user is no longer in it
+     */
+    public MailboxKey ensureSenderMailbox(Optional<MailboxKey> sender, FoundMail answered) {
+        // The user wrote it from info and is not in info any more
+        if (sender.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.REPLY_SENDER_GONE,
+                    answered);
+            throw new ValidationException(ExceptionDomainMailError.VAL_SENDER_NOT_ALLOWED);
+        }
+        return sender.get();
     }
 
     /**
@@ -186,6 +325,23 @@ public class MailboxValidator {
         if (sendId == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.SEND_ID_MISSING);
             throw new ValidationException(ExceptionDomainMailError.VAL_SEND_ID_MISSING);
+        }
+    }
+
+    /**
+     * Ensures a file, or a mail with files, got its turn to go to the mail server.
+     *
+     * @param hasTurn   whether it did
+     * @param accountId the user's own mailbox
+     * @throws TooManyRequestsException API_TRANSFERS_BUSY when it did not; it says when to try again
+     */
+    public void ensureTurn(boolean hasTurn, String accountId) {
+        // Nothing was passed on yet, so the web app can ask again without doing anything twice
+        if (!hasTurn) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.TRANSFER_REFUSED,
+                    accountId);
+            throw new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
+                    MailboxConstant.TRANSFER_RETRY_AFTER);
         }
     }
 
@@ -335,6 +491,29 @@ public class MailboxValidator {
     }
 
     /**
+     * Ensures an undo put back every mail of the change.
+     *
+     * @param isAllRestored whether each of them went back
+     * @param submissionId  the sending that was called back before, or null when the change sent nothing
+     * @throws NotFoundException NOT_CHANGE_FOUND when a mail was moved or deleted since, and nothing was sent
+     * @throws ConflictException STA_MAIL_NOT_RESTORED when the mail was called back, but did not go back
+     */
+    public void ensureAllRestored(boolean isAllRestored, String submissionId) {
+        // Almost always nobody touched the mails meanwhile
+        if (isAllRestored) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.CHANGE_NOT_UNDONE,
+                submissionId);
+        // Nothing was called back, so being too late is all there is to say
+        if (submissionId == null) {
+            throw new NotFoundException(ExceptionDomainMailError.NOT_CHANGE_FOUND);
+        }
+        // "Too late" would read as if the mail had gone out
+        throw new ConflictException(ExceptionDomainMailError.STA_MAIL_NOT_RESTORED);
+    }
+
+    /**
      * Ensures there is a folder that can take the role the server refused a new folder for.
      *
      * @param folder the folder of the same name, when it has no role
@@ -401,6 +580,21 @@ public class MailboxValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PAGE_START_ELSEWHERE,
                     before, view);
             throw new NotFoundException(ExceptionDomainStalwartError.NOT_PAGE_START_FOUND);
+        }
+    }
+
+    /**
+     * Ensures a period is one a calendar shows, so that nobody asks for the events of years.
+     *
+     * @param from when it starts
+     * @param to   when it ends
+     * @throws ValidationException VAL_PERIOD_INVALID when it does not end after its start, or is too long
+     */
+    public void ensurePeriod(Instant from, Instant to) {
+        // Every repeat of an event counts as one, so a long period can hold any number
+        if (!to.isAfter(from) || Duration.between(from, to).compareTo(MailboxConstant.EVENT_PERIOD_MAX) > 0) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.PERIOD_REFUSED, from, to);
+            throw new ValidationException(ExceptionDomainMailError.VAL_PERIOD_INVALID);
         }
     }
 

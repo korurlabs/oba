@@ -78,6 +78,11 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
     static final String DOCUMENT_FILE_UPLOAD_PATH = "/documents/files";
     static final long DOCUMENT_FILE_UPLOAD_LIMIT_BYTES = 251L * 1024 * 1024;
 
+    // Override: POST /mail/attachments takes one file of up to 25 MiB, about the most other mail servers accept;
+    // one more MiB covers the part headers.
+    static final String MAIL_ATTACHMENT_UPLOAD_PATH = "/mail/attachments";
+    static final long MAIL_ATTACHMENT_UPLOAD_LIMIT_BYTES = 26L * 1024 * 1024;
+
     // Override, for a body of any content type: POST of the editor's save callback. The signed token is the
     // callback of record; the body only repeats it as a small JSON, far below 64 KiB.
     static final String EDITOR_CALLBACK_PATH_PATTERN = "/documents/integrations/euro-office/*/*/callback";
@@ -154,6 +159,11 @@ public class MultipartSizeLimitFilter extends OncePerRequestFilter {
         if (HttpMethod.POST.matches(request.getMethod())
                 && DOCUMENT_FILE_UPLOAD_PATH.equals(RequestPathHelper.pathWithinApplication(request))) {
             return DOCUMENT_FILE_UPLOAD_LIMIT_BYTES;
+        }
+        // A mail takes larger files than the default lets through
+        if (HttpMethod.POST.matches(request.getMethod())
+                && MAIL_ATTACHMENT_UPLOAD_PATH.equals(RequestPathHelper.pathWithinApplication(request))) {
+            return MAIL_ATTACHMENT_UPLOAD_LIMIT_BYTES;
         }
         return DEFAULT_LIMIT_BYTES;
     }

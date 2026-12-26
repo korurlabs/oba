@@ -141,3 +141,31 @@ describe("cleanup", () => {
     expect(hasWindow()).toBe(hadWindow);
   });
 });
+
+describe("doubleClick", () => {
+  async function doubleClicked(stopAtCell: boolean): Promise<string[]> {
+    const ran: string[] = [];
+    const screen = await renderLive(
+      <div onDoubleClick={() => ran.push("row")}>
+        <div
+          onDoubleClick={(event) => {
+            ran.push("cell");
+            if (stopAtCell) event.stopPropagation();
+          }}
+        >
+          <button onDoubleClick={() => ran.push("button")}>Open</button>
+        </div>
+      </div>
+    );
+    await screen.byText("Open")?.doubleClick();
+    return ran;
+  }
+
+  test("runs the handlers from the element outwards", async () => {
+    expect(await doubleClicked(false)).toEqual(["button", "cell", "row"]);
+  });
+
+  test("ends at the handler that stops the event", async () => {
+    expect(await doubleClicked(true)).toEqual(["button", "cell"]);
+  });
+});

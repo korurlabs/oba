@@ -10,9 +10,11 @@ const actualChatMessages = { ...(await import("@/features/chat/hooks/use-chat-me
 const actualChatAccess = { ...(await import("@/components/layout/use-chat-access")) };
 const actualSession = { ...(await import("./voice-session-provider")) };
 let speakers: ReadonlySet<string> = new Set();
+let muted: ReadonlySet<string> = new Set();
 mock.module("./voice-session-provider", () => ({
   ...actualSession,
   useVoiceActiveSpeakers: () => speakers,
+  useVoiceMutedParticipants: () => muted,
 }));
 mock.module("@/features/chat/hooks/use-chat-messages", () => ({
   ...actualChatMessages,
@@ -68,7 +70,16 @@ describe("VoiceParticipantList", () => {
     speakers = new Set();
 
     expect(html.match(/data-speaking/g)).toHaveLength(1);
-    expect(html).toContain("ring-emerald-500");
+    expect(html).toContain("shadow-chat-speaking");
+  });
+
+  test("marks whoever is muted in the call", () => {
+    muted = new Set(["grace"]);
+    const html = render("lounge");
+    muted = new Set();
+
+    expect(html.match(/aria-label="Muted"/g)).toHaveLength(1);
+    expect(html.indexOf("Unknown member")).toBeLessThan(html.indexOf('aria-label="Muted"'));
   });
 
   test("shows nothing for a channel nobody is in", () => {
