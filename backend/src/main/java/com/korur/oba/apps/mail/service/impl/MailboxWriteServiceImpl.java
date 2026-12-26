@@ -112,7 +112,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         // The old draft leaves, and the undo brings it back
         restores.addAll(discard(mailboxes, earlierDraft));
         // The token that does both
-        String undoToken = mailUndoTokenHelper.write(new MailUndo(null, restores));
+        String undoToken = mailUndoTokenHelper.write(new MailUndo(null, null, restores));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.DRAFT_SAVED, draftId);
         // What the web app goes on with
         return mailboxMapper.toDraftResponse(draftId, undoToken);
@@ -294,6 +294,6 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         if (sent.submissionId() == null) {
             return null;
         }
-        return mailUndoTokenHelper.write(new MailUndo(sent.submissionId(), restores));
+        return mailUndoTokenHelper.write(new MailUndo(sent.submissionId(), null, restores));
     }
 }
