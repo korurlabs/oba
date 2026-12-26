@@ -2,9 +2,15 @@
 
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentPropsWithRef, ComponentType, MouseEvent, ReactNode } from "react";
+import {
+  useEffect,
+  type ComponentPropsWithRef,
+  type ComponentType,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
-import type { SkyMenuState } from "./menu-state";
+import { renewMenuStateCookie, type SkyMenuState } from "./menu-state";
 import {
   Sidebar,
   SidebarContent,
@@ -183,6 +189,9 @@ export function SkySidebar({
 }: SkySidebarProps) {
   const routerPathname = usePathname();
   const current = pathname ?? routerPathname;
+
+  useEffect(() => renewMenuStateCookie(), []);
+
   return (
     <Sidebar
       variant="floating"

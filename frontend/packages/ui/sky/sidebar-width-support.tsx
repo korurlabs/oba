@@ -47,7 +47,12 @@ export function Probe() {
   );
 }
 
-export function tree(children: ReactNode, defaultWidth?: number, initialWidth?: number) {
+export function tree(
+  children: ReactNode,
+  defaultWidth?: number,
+  initialWidth?: number,
+  minWidth?: number
+) {
   return (
     <>
       <Seed />
@@ -56,6 +61,7 @@ export function tree(children: ReactNode, defaultWidth?: number, initialWidth?: 
           storageKey={STORAGE_KEY}
           defaultWidth={defaultWidth}
           initialWidth={initialWidth}
+          minWidth={minWidth}
         >
           {children}
         </SidebarWidthProvider>

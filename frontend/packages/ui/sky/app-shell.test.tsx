@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { MouseEvent, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 
 import {
   handleNavClick,
@@ -11,6 +12,7 @@ import {
   type SkyNavItem,
 } from "./app-shell";
 import { SidebarProvider } from "./sidebar";
+import { Seed } from "./sidebar-width-support";
 
 function Link({ href, children, ...rest }: SkyLinkProps) {
   return (
@@ -178,6 +180,49 @@ describe("SkyAppShell", () => {
     const html = shell({ edge: <span data-edge="" /> });
     expect(html).toContain('data-edge=""');
     expect(html).not.toContain('data-sidebar="rail"');
+  });
+});
+
+/** Puts what the browser remembers on the document ahead of the shell's effects. */
+function Cookie({ value }: { value: string }) {
+  if (document.cookie === undefined) document.cookie = value;
+  return null;
+}
+
+async function liveShell(cookie: string, props: Partial<Parameters<typeof SkyAppShell>[0]> = {}) {
+  const screen = await renderLive(
+    <>
+      <Seed />
+      <Cookie value={cookie} />
+      <SkyAppShell
+        logo="Logo"
+        homeLabel="Home"
+        pathname="/"
+        linkComponent={Link}
+        menuWidthKey="test-sidebar-width"
+        {...props}
+      >
+        <p>The page</p>
+      </SkyAppShell>
+    </>
+  );
+  await screen.settle();
+  return screen;
+}
+
+const YEAR = "path=/; max-age=31536000; samesite=lax";
+
+describe("the remembered menu state", () => {
+  afterEach(cleanup);
+
+  test("a visit keeps a collapsed menu for another year", async () => {
+    await liveShell("other=1; sidebar_state=false", { menuState: { open: false, width: null } });
+    expect(document.cookie).toBe(`sidebar_state=false; ${YEAR}`);
+  });
+
+  test("a visit writes nothing for a viewer who never collapsed the menu", async () => {
+    await liveShell("other=1");
+    expect(document.cookie).toBe("other=1");
   });
 });
 
