@@ -77,7 +77,6 @@ function toDraft({ from, to, subject, text, attachments }: WrittenMail): Mail {
     needsAnswer: false,
     answer: null,
     text,
-    isCut: false,
     isAutomatic: false,
     summary: null,
     attachments: toAttachments(attachments),

@@ -17,15 +17,12 @@ export const MailViewSchema = z.enum([...MailFolderSchema.options, ...SharedMail
 export type MailView = z.infer<typeof MailViewSchema>;
 
 /** The person or system on the other side of a mail: its sender, or the recipient of a sent mail. */
-export const mailContactSchema = z
-  .object({
-    name: z.string(),
-    /** The customer or supplier the person belongs to; null for a colleague or an unknown sender. */
-    organization: z.string().nullable().default(null),
-    address: z.string(),
-  })
-  // A sender without a name is known by the address.
-  .transform((contact) => ({ ...contact, name: contact.name || contact.address }));
+export const mailContactSchema = z.object({
+  name: z.string(),
+  /** The customer or supplier the person belongs to; null for a colleague or an unknown sender. */
+  organization: z.string().nullable().default(null),
+  address: z.string(),
+});
 export type MailContact = z.infer<typeof mailContactSchema>;
 
 /** How the user answered a mail; it stays in the inbox and no longer asks for an answer. */
@@ -99,8 +96,6 @@ export type Attachment = z.infer<typeof attachmentSchema>;
 export const mailSchema = mailSummarySchema.extend({
   /** Plain text; an empty line parts two paragraphs. */
   text: z.string(),
-  /** Whether only the first part of a very long mail is in `text`. */
-  isCut: z.boolean(),
   /** The user's address it was sent from or arrived at. */
   from: MailSenderSchema,
   /** Sent by a system, so nobody reads an answer to it. */
@@ -183,6 +178,9 @@ export type SentReply = z.infer<typeof sentReplySchema>;
 /** The answer to a change of mail: the token that undoes it, or null when it can no longer be undone. */
 export const mailChangeSchema = z.object({ undoToken: z.string().nullable().default(null) });
 export type MailChange = z.infer<typeof mailChangeSchema>;
+
+/** A new draft id after every save: a mail on the server never changes. */
+export const savedDraftSchema = mailChangeSchema.extend({ draftId: z.string() });
 
 /** What became of a send. Unless it is "sent", nobody got the mail. */
 export const SendOutcomeSchema = z.enum(["sent", "recipientOutside", "recipientRefused"]);

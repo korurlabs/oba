@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import {
   useMutation,
   useQueryClient,
@@ -275,12 +275,25 @@ export function useSaveDraft(
 ) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
-  return useUndoableChange(saveDraft, () => t("draftSaved"), {
+  const sendIds = useSendIds();
+  const owner = useTextOwner();
+  const savedKey = useRef(textKey);
+  const save = async (written: WrittenMail) => {
+    const saved = await saveDraft(written);
+    // A send from Drafts after an unclear one is the same mail and keeps its id, until an Undo.
+    savedKey.current = `${owner}/mail/${saved.data?.draftId}`;
+    sendIds.move(textKey, savedKey.current);
+    return saved;
+  };
+  return useUndoableChange(save, () => t("draftSaved"), {
     refresh: ({ draftId }) => {
       onSaved();
       drop(draftId);
     },
-    afterUndo: putBack,
+    afterUndo: (written) => {
+      sendIds.move(savedKey.current, textKey);
+      putBack(written);
+    },
     textKey,
     messageId: DRAFT_SAVED,
   });

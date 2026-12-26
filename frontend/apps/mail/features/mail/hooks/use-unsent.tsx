@@ -91,6 +91,8 @@ type SendIds = {
   mayBeSent: (key: string, error: Error) => boolean;
   /** The mail was sent, so writing the same again is a new one. */
   forget: (key: string) => void;
+  /** The text is now under another key, such as a draft's after a save, and is still the same mail. */
+  move: (from: string, to: string) => void;
 };
 
 function createSendIds(): SendIds {
@@ -113,6 +115,12 @@ function createSendIds(): SendIds {
       return sent.openTries > 0;
     },
     forget: (key) => void known.delete(key),
+    move: (from, to) => {
+      const sent = known.get(from);
+      if (!sent) return;
+      known.delete(from);
+      known.set(to, sent);
+    },
   };
 }
 

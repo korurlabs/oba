@@ -9,7 +9,6 @@ const PLAIN_MAIL = {
   needsAnswer: false,
   answer: null,
   isAutomatic: false,
-  isCut: false,
   from: "own",
   summary: null,
   attachments: [],

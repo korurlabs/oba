@@ -166,7 +166,6 @@
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
-    "isCut": "Deze mail is erg lang. Alleen het eerste deel wordt getoond.",
     "files": {
       "label": "Bijgevoegde bestanden",
       "attach": "Bestanden bijvoegen",

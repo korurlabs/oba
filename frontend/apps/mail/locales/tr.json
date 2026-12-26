@@ -166,7 +166,6 @@
     },
     "showOlder": "Eski postaları göster",
     "olderError": "Eski postalar yüklenemedi.",
-    "isCut": "Bu posta çok uzun. Yalnızca ilk bölümü gösteriliyor.",
     "files": {
       "label": "Ekli dosyalar",
       "attach": "Dosya ekle",

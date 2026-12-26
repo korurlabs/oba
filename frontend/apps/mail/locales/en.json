@@ -166,7 +166,6 @@
     },
     "showOlder": "Show older mail",
     "olderError": "Older mail could not be loaded.",
-    "isCut": "This mail is very long. Only the first part is shown.",
     "files": {
       "label": "Attached files",
       "attach": "Attach files",
