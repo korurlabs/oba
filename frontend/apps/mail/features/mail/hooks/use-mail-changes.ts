@@ -17,7 +17,6 @@ import {
   moveMail,
   replyToMail,
   saveDraft,
-  saveToDrive,
   sendMail,
   undoMailChange,
 } from "../api";
@@ -301,22 +300,6 @@ export function useSaveDraft(
  */
 export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
-}
-
-/** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
-export function useSaveToDrive(mailId: string, fileId: string) {
-  const t = useTranslations("mail.changes");
-  const queryClient = useQueryClient();
-  const owner = useMailOwner() ?? "";
-  const onError = useChangeError();
-  return useMutation({
-    mutationFn: () => saveToDrive({ mailId, fileId }),
-    onSuccess: () => {
-      queryClient.setQueryData(MAIL_KEYS.savedFile(owner, mailId, fileId), true);
-      toast.success(t("attachmentSaved"));
-    },
-    onError,
-  });
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */

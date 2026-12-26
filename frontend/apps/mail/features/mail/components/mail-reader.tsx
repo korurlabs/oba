@@ -7,8 +7,7 @@ import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
 import { isMailGone } from "../lib/change-error";
-import { useSaveToDrive } from "../hooks/use-mail-changes";
-import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
+import { useMail } from "../hooks/use-mails";
 import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
 import {
@@ -184,7 +183,7 @@ function MailContent({ mail }: { mail: Mail }) {
         <ul className="mt-3.5 flex flex-wrap gap-2">
           {mail.attachments.map((file) => (
             <li key={file.id} className="max-w-full">
-              <AttachedFile mailId={mail.id} file={file} />
+              <AttachedFile file={file} />
             </li>
           ))}
         </ul>
@@ -193,24 +192,12 @@ function MailContent({ mail }: { mail: Mail }) {
   );
 }
 
-/** The attached file, which can be kept in the company library with one press. */
-function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
-  const t = useTranslations("mail");
-  const save = useSaveToDrive(mailId, file.id);
-  const isSaved = useIsSavedToDrive(mailId, file.id);
+/** The attached file. */
+function AttachedFile({ file }: { file: Attachment }) {
   return (
     <div className="inline-flex max-w-full items-center gap-3 rounded-[13px] border py-[5px] pr-1.5 pl-3.5 text-sm">
       <FileText aria-hidden className="text-muted-foreground size-[17px] shrink-0" />
       <span className="truncate">{file.name}</span>
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={isSaved || save.isPending}
-        onClick={() => save.mutate()}
-        className="rounded-[9px]"
-      >
-        {isSaved ? t("savedToDrive") : t("saveToDrive")}
-      </Button>
     </div>
   );
 }

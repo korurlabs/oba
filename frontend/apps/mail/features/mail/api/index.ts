@@ -104,9 +104,3 @@ export async function sendMail(mail: SentMail) {
   const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.send, mail);
   return ensureSent(res.data);
 }
-
-/** Saves an attached file in the Drive of the organization, outside every folder. */
-export async function saveToDrive({ mailId, fileId }: { mailId: string; fileId: string }) {
-  const path = API_ROUTES.attachments.saveToDrive(mailId, fileId);
-  await api.post(path, { folderId: null });
-}

@@ -14,7 +14,4 @@ export const MAIL_KEYS = {
   /** Apart from the mail, because no change of a mail changes who is in a mailbox. */
   membership: (owner: string, mailbox: SharedMailbox) =>
     ["mailbox-membership", owner, mailbox] as const,
-  /** Files saved in Drive from this page; the mail itself does not know it. */
-  savedFile: (owner: string, mailId: string, fileId: string) =>
-    ["mail-saved-files", owner, mailId, fileId] as const,
 };
