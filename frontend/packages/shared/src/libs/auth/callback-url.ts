@@ -23,9 +23,9 @@ export function isDevelopmentLocalhostUrl(parsed: URL): boolean {
 }
 
 /**
- * True for an absolute http(s) URL on localhost, on sensey.io or korur.com
- * and their subdomains, and, in development only, for an http URL on a
- * `*.localhost` host (see `isDevelopmentLocalhostUrl`).
+ * True for an absolute https URL on sensey.io or korur.com and their
+ * subdomains, for an http(s) URL on localhost, and, in development only, for
+ * an http URL on a `*.localhost` host (see `isDevelopmentLocalhostUrl`).
  */
 export function isSafeCallbackUrl(url: string): boolean {
   try {
@@ -35,9 +35,10 @@ export function isSafeCallbackUrl(url: string): boolean {
     // `window.location.href`.
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
     if (parsed.hostname === "localhost") return true;
+    if (isDevelopmentLocalhostUrl(parsed)) return true;
+    if (parsed.protocol !== "https:") return false;
     if (parsed.hostname.endsWith(".sensey.io") || parsed.hostname === "sensey.io") return true;
     if (parsed.hostname.endsWith(".korur.com") || parsed.hostname === "korur.com") return true;
-    if (isDevelopmentLocalhostUrl(parsed)) return true;
     return false;
   } catch {
     return false;
@@ -67,4 +68,18 @@ export function sanitizeCallbackUrl(raw: string | null | undefined): string | un
   }
 
   return isSafeCallbackUrl(raw) ? raw : undefined;
+}
+
+/**
+ * The address Auth.js may send the browser to for `url`: a path is put on
+ * `baseUrl`, an absolute URL is kept when `sanitizeCallbackUrl` accepts it or
+ * when it is on the app's own origin, whatever host and protocol the app is
+ * served on. Everything else becomes `baseUrl`.
+ */
+export function resolveCallbackUrl(url: string, baseUrl: string): string {
+  if (sanitizeCallbackUrl(url) !== undefined) {
+    return url.startsWith("/") ? `${baseUrl}${url}` : url;
+  }
+  const isOwnOrigin = URL.canParse(url) && new URL(url).origin === new URL(baseUrl).origin;
+  return isOwnOrigin ? url : baseUrl;
 }
