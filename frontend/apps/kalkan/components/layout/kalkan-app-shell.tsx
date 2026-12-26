@@ -5,7 +5,6 @@ import { History, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
@@ -14,6 +13,7 @@ import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import { useIsOrganizationMember } from "@/hooks/use-is-organization-admin";
 import { OrganizationIdProvider, useOrganizationId } from "@/hooks/use-organization-id";
 import { OrganizationIdProvider as SharedOrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
@@ -40,19 +40,21 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
 /**
  * Page frame of every signed-in Kalkan page: the shared sky shell with
  * Kalkan's page tree as its menu and Recent and Trash at the menu's foot, and
- * the organization selector (offering the organizations that grant Kalkan),
  * the notification bell of the organization in use, the app switcher and the
- * account menu in the top bar. A guest cannot write, so Trash shows only to a
- * member or above. The account session side effects run on every page, and a
+ * account menu (with the organizations that grant Kalkan) in the top bar. A
+ * guest cannot write, so Trash shows only to a member or above. The account session side effects run on every page, and a
  * user without an organization sees the gate instead of the page.
  * `organizationId` is the default organization of the session the server
- * rendered with; see `useOrganizationId`.
+ * rendered with; see `useOrganizationId`. `menuState` is the menu as the
+ * viewer left it, read from the same request.
  */
 export function KalkanAppShell({
   organizationId,
+  menuState,
   children,
 }: {
   organizationId: string | null;
+  menuState?: SkyMenuState;
   children: ReactNode;
 }) {
   return (
@@ -60,7 +62,7 @@ export function KalkanAppShell({
       {/* The shared components (the "Mentioned in" panel) read the shared
           context, so their first render keys on the same organization. */}
       <SharedOrganizationIdProvider organizationId={organizationId}>
-        <KalkanFrame>{children}</KalkanFrame>
+        <KalkanFrame menuState={menuState}>{children}</KalkanFrame>
       </SharedOrganizationIdProvider>
     </OrganizationIdProvider>
   );
@@ -70,7 +72,13 @@ export function KalkanAppShell({
  * The frame inside the organization's provider, since the menu, the member
  * check and the notification bell read the organization.
  */
-function KalkanFrame({ children }: { children: ReactNode }) {
+function KalkanFrame({
+  menuState,
+  children,
+}: {
+  menuState?: SkyMenuState;
+  children: ReactNode;
+}) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
   const isMember = useIsOrganizationMember();
@@ -93,14 +101,15 @@ function KalkanFrame({ children }: { children: ReactNode }) {
       homeLabel={tApps("kalkan.name")}
       menuWidthKey="kalkan-sidebar-width"
       menuDefaultWidth={MENU_DEFAULT_WIDTH_PX}
+      menuState={menuState}
       linkComponent={LocaleLink}
       pathname={pathname}
       actions={
         <>
-          <OrganizationSelector app={GrantedApp.KALKAN} />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="kalkan" />
           <ProfileDropdown
+            organizations={{ app: GrantedApp.KALKAN }}
             profileHref={profileHref}
             darkMode={darkMode}
             extraMenuContent={
