@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { HOME_PATH } from "../lib/chat-route";
 import type { ChatChannelResponse } from "../schemas";
 
@@ -9,19 +9,32 @@ const redirect = mock((_target: { href: string; locale: string }) => {});
 const listChatChannels = mock(async (): Promise<unknown> => ({ success: true, data: [] }));
 let session: unknown;
 
-mock.module("@oba/shared/libs/auth", () => ({ auth: async () => session }));
-mock.module("@oba/shared/libs/i18n/navigation", () => ({ redirect }));
-mock.module("@oba/shared/features/users/api/prefetch-me", () => ({ prefetchMe: async () => {} }));
-mock.module("@/components/layout/kazan-access-server", () => ({
-  isKazanClosedOnServer: async () => false,
-}));
-mock.module("./chat-view", () => ({ ChatView: () => null }));
-mock.module("../api", () => ({
-  listChatChannels,
-  getChatUnread: async () => ({}),
-  listChannelMessages: async () => ({}),
-  requireChatData: (response: { data: unknown }) => response.data,
-}));
+// Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
+// afterAll restore would otherwise put the mocks back for the files that run later.
+const actual = {
+  "@oba/shared/libs/auth": { ...(await import("@oba/shared/libs/auth")) },
+  "@oba/shared/libs/i18n/navigation": { ...(await import("@oba/shared/libs/i18n/navigation")) },
+  "@oba/shared/features/users/api/prefetch-me": {
+    ...(await import("@oba/shared/features/users/api/prefetch-me")),
+  },
+  "@/components/layout/kazan-access-server": {
+    ...(await import("@/components/layout/kazan-access-server")),
+  },
+  "@/features/chat/api": { ...(await import("@/features/chat/api")) },
+};
+const mocks: { [name in keyof typeof actual]: object } = {
+  "@oba/shared/libs/auth": { auth: async () => session },
+  "@oba/shared/libs/i18n/navigation": { redirect },
+  "@oba/shared/features/users/api/prefetch-me": { prefetchMe: async () => undefined },
+  "@/components/layout/kazan-access-server": { isKazanClosedOnServer: async () => false },
+  "@/features/chat/api": { listChatChannels },
+};
+const names = Object.keys(actual) as (keyof typeof actual)[];
+names.forEach((name) => mock.module(name, () => ({ ...actual[name], ...mocks[name] })));
+
+afterAll(() => {
+  names.forEach((name) => mock.module(name, () => actual[name]));
+});
 
 const { resolvePurposeChannel } = await import("./chat-route-page");
 
