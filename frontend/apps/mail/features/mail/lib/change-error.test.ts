@@ -23,6 +23,7 @@ describe("a refused change", () => {
     ["STW_VAL_002", "fileGone"],
     ["STW_VAL_003", "mailboxFull"],
     ["GEN_API_008", "mailTooLarge"],
+    ["MAIL_VAL_013", "tooManyRecipients"],
     ["GEN_VAL_001", null],
   ] as const)("%s is told as %s", (code, key) => {
     expect(changeErrorKey(refusal(422, code))).toBe(key);

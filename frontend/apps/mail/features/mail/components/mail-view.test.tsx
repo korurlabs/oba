@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, type Screen } from "@oba/shared/testing/live-render";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
-import { mailRows, press, renderMail, restore, signInAs, toasts } from "../__tests__/harness";
+import {
+  mailRows,
+  press,
+  recipients,
+  renderMail,
+  restore,
+  signInAs,
+  toasts,
+} from "../__tests__/harness";
 import { changeMails, findMail } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
@@ -81,7 +89,7 @@ describe("MailView", () => {
     await signInAs(screen, null);
     expect(screen.byAttribute("name", "to")[0]?.value).toBe("mert@korur.example");
     await signInAs(screen, "u-2");
-    expect(screen.byAttribute("name", "to")[0]?.value).toBe("");
+    expect(recipients(screen)).toEqual([]);
     expect(toasts.map(({ text }) => text)).toEqual(["Another person is signed in now"]);
     const owners = client
       .getQueryCache()

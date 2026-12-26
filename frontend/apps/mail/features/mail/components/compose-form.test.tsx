@@ -39,7 +39,8 @@ describe("writing a mail", () => {
     expect(screen.text()).toContain("Add who the mail is for.");
     await field(screen, "to").change("mert");
     await submit(screen);
-    expect(screen.text()).toContain("This is not a full mail address.");
+    expect(screen.text()).toContain("mertnot valid");
+    expect(screen.text()).toContain("Correct the addresses marked as not valid.");
     expect(toasts).toEqual([]);
   });
 

@@ -96,7 +96,7 @@ describe("MailRefreshError", () => {
 describe("text kept over a new sign-in", () => {
   test("that cannot be read is named as lost, and Mail still opens", async () => {
     const log = spyOn(console, "error").mockImplementation(() => undefined);
-    sessionStorage.setItem("oba-mail-unsent-1", "{half");
+    sessionStorage.setItem("oba-mail-unsent-2", "{half");
     const screen = await renderMail(<MailLoadError error={noMailbox} onRetry={() => undefined} />);
     expect(screen.byAttribute("role", "alert")).toHaveLength(1);
     expect(toasts.map(({ text }) => text)).toEqual([

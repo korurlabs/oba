@@ -11,6 +11,7 @@ import {
   toasts,
   TwoPages,
   undo,
+  recipients,
 } from "../__tests__/harness";
 
 /** What the browser's file dialog gives, which has no stand-in in these tests. */
@@ -153,7 +154,8 @@ describe("files of a new mail", () => {
     expect(texts()).toEqual([
       "A file of this mail is no longer stored. Remove it and attach it again.",
     ]);
-    expect(screen.byAttribute("name", "to")[0]?.value).toBe("mert@korur.example");
+    // A send makes the typed address a chip.
+    expect(recipients(screen)).toEqual(["mert@korur.example"]);
   });
 
   test("stop at twenty", async () => {

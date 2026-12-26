@@ -26,6 +26,7 @@ import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
 import { MailHtml } from "./mail-html";
 import { MailLoadError } from "./mail-load-error";
+import { MailRecipients } from "./mail-recipients";
 import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
 import { MailToolbar } from "./mail-toolbar";
@@ -104,7 +105,8 @@ export function MailReader({
     const text = quoted.slice(0, LONGEST.text);
     const values = {
       from: mail.from,
-      to: "",
+      to: [],
+      cc: [],
       subject,
       text,
       attachments: filesOf(mail, t("files.invitationFile")),
@@ -118,14 +120,16 @@ export function MailReader({
       className={cn("bg-card flex min-h-0 flex-col overflow-hidden rounded-[20px]", className)}
     >
       {compose === "new" ? (
-        composeForm({ from: "own", to: "", subject: "", text: "", attachments: [] }, null)
+        composeForm({ from: "own", to: [], cc: [], subject: "", text: "", attachments: [] }, null)
       ) : !mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
       ) : mail && isWrittenOn ? (
         composeForm(
           {
             from: mail.from,
-            to: mail.contact.address,
+            // A server that does not give a draft's own list names its one recipient in `contact`.
+            to: mail.to?.map(({ address }) => address) ?? [mail.contact.address].filter(Boolean),
+            cc: mail.cc?.map(({ address }) => address) ?? [],
             subject: mail.subject,
             text: mail.text,
             attachments: filesOf(mail, t("files.invitationFile")),
@@ -197,6 +201,7 @@ function MailContent({ mail }: { mail: Mail }) {
           {isToday ? t("todayAt", { time: formatTime(mail.date) }) : formatDateTime(mail.date)}
         </time>
       </div>
+      <MailRecipients mail={mail} className="mt-1 pl-[52px]" />
       {mail.summary && <MailSummary summary={mail.summary} />}
       {mail.html ? (
         <MailHtml html={mail.html} />

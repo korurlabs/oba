@@ -235,6 +235,14 @@ export function button(screen: Screen, words: string): Handle {
   return handle;
 }
 
+/** The addresses of the open form, as chips that each have a remove button named after their address. */
+export function recipients(screen: Screen): string[] {
+  return screen
+    .byTag("button")
+    .map((handle) => handle.attribute("aria-label")?.match(/^Remove (\S+@\S+)$/)?.[1])
+    .filter((address) => address !== undefined);
+}
+
 /** The text of every row of the list, each of which is one button; the lists of the open mail hold none. */
 export function mailRows(screen: Screen): string[] {
   const buttons = screen.byTag("button").map((handle) => handle.text);

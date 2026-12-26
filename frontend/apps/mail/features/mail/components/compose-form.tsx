@@ -12,8 +12,9 @@ import { HEAD_BUTTON, MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
 import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
 import { useSharedMailboxes } from "../hooks/use-mails";
-import { useUnsentMail } from "../hooks/use-unsent";
+import { useUnsentMail, type TypedAddresses } from "../hooks/use-unsent";
 import { useUploads } from "../hooks/use-uploads";
+import { addAddresses } from "../lib/recipients";
 import {
   composeFormSchema,
   LONGEST,
@@ -22,6 +23,9 @@ import {
   type Attachment,
 } from "../schemas";
 import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
+import { RecipientField } from "./recipient-field";
+
+const NOTHING_TYPED: TypedAddresses = { to: "", cc: "" };
 
 const FIELD =
   "placeholder:text-muted-foreground h-12 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
@@ -63,7 +67,11 @@ export function ComposeForm({
   const formId = useId();
   const { textKey, doneCount, unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   // Files the original mail or the draft has are on the server, so they are not lost.
-  const { lostFiles: lostBefore, ...written } = unsent ?? { ...initial, lostFiles: [] };
+  const {
+    lostFiles: lostBefore,
+    typed: typedBefore = NOTHING_TYPED,
+    ...written
+  } = unsent ?? { ...initial, lostFiles: [] };
   const isOwn = ({ id }: Attachment) => initial.attachments.some((file) => file.id === id);
   const ownFiles = lostBefore.filter(isOwn);
   const [lostFiles, setLostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
@@ -74,8 +82,8 @@ export function ComposeForm({
   });
   const forget = () => setUnsent(undefined);
   const send = useSendMail(textKey, forget);
-  const save = useSaveDraft(textKey, forget, ({ from, to, subject, text, attachments }) => {
-    putBack({ from, to, subject, text, attachments });
+  const save = useSaveDraft(textKey, forget, ({ from, to, cc, subject, text, attachments }) => {
+    putBack({ from, to, cc, subject, text, attachments });
     onReopen();
   });
   const remove = useDeleteMail(textKey);
@@ -83,14 +91,39 @@ export function ComposeForm({
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const { watch, getValues, setValue } = form;
   const attachments = watch("attachments");
+  const [typed, setTyped] = useState(typedBefore);
+  const latestTyped = useRef(typed);
+  /** Everything written, the half-typed addresses too, so a new load of the page loses none of it. */
+  const keep = () => {
+    setUnsent({ ...getValues(), lostFiles: latestLost.current, typed: latestTyped.current });
+    dropDraftUndo();
+  };
+  const changeTyped = (change: (now: TypedAddresses) => TypedAddresses) => {
+    const next = change(latestTyped.current);
+    if (next.to === latestTyped.current.to && next.cc === latestTyped.current.cc) return;
+    latestTyped.current = next;
+    setTyped(next);
+    keep();
+  };
+  const [isCcOpen, setCcOpen] = useState(
+    initial.cc.length > 0 || written.cc.length > 0 || typedBefore.cc !== ""
+  );
+  /** What is typed in an address row counts as written before the mail is sent, saved or closed. */
+  const addTyped = (): ComposeValues => {
+    for (const name of ["to", "cc"] as const) {
+      const text = latestTyped.current[name];
+      if (text.trim()) setValue(name, addAddresses(getValues(name), text));
+    }
+    changeTyped(() => NOTHING_TYPED);
+    return getValues();
+  };
   const { uploads, isUploading, pick, retry, drop } = useUploads(
     attachments,
     (file) => setValue("attachments", [...getValues("attachments"), file]),
     (change) => {
       latestLost.current = change(latestLost.current);
       setLostFiles(latestLost.current);
-      setUnsent({ ...getValues(), lostFiles: latestLost.current });
-      dropDraftUndo();
+      keep();
     }
   );
   const isOnItsWay = send.isPending || save.isPending || remove.isPending;
@@ -106,21 +139,22 @@ export function ComposeForm({
 
   useEffect(() => {
     const subscription = watch(() => {
-      setUnsent({ ...getValues(), lostFiles: latestLost.current });
+      setUnsent({ ...getValues(), lostFiles: latestLost.current, typed: latestTyped.current });
       dropDraftUndo();
     });
     return () => subscription.unsubscribe();
   }, [watch, getValues, setUnsent]);
 
-  const saveAndClose = () => save.mutate({ ...getValues(), draftId });
+  const saveAndClose = () => save.mutate({ ...addTyped(), draftId });
   const close = () => {
     // Sending, saving and deleting go on without the form, and each says how it went.
     if (isOnItsWay) return onClose();
-    const values = getValues();
-    const names = ["from", "to", "subject", "text"] as const;
+    const values = addTyped();
+    const names = ["from", "to", "cc", "subject", "text"] as const;
     const fileIds = ({ attachments }: ComposeValues) => attachments.map(({ id }) => id).join();
     const isChanged =
-      names.some((name) => values[name] !== initial[name]) || fileIds(values) !== fileIds(initial);
+      names.some((name) => JSON.stringify(values[name]) !== JSON.stringify(initial[name])) ||
+      fileIds(values) !== fileIds(initial);
     if (isUploading || (isChanged && send.mustWait)) {
       // It cannot be saved now, and the user must not have to wait to get out.
       toast.info(t("kept"));
@@ -156,10 +190,13 @@ export function ComposeForm({
         id={formId}
         aria-label={t("new")}
         noValidate
-        onSubmit={form.handleSubmit((values) => {
-          dropDraftUndo();
-          send.mutate({ ...values, draftId });
-        })}
+        onSubmit={(event) => {
+          addTyped();
+          return form.handleSubmit((values) => {
+            dropDraftUndo();
+            send.mutate({ ...values, draftId });
+          })(event);
+        }}
         className="flex min-h-0 flex-1 flex-col"
       >
         {/* What is typed while the mail is on its way would be lost with it. */}
@@ -181,15 +218,39 @@ export function ComposeForm({
             </ComposeRow>
             <ComposeRow name="to" label={t("to")}>
               {(field) => (
-                <Input
+                <RecipientField
                   {...field}
-                  type="email"
-                  maxLength={LONGEST.to}
+                  name="to"
+                  text={typed.to}
+                  onTextChange={(to) => changeTyped((now) => ({ ...now, to }))}
                   placeholder={t("toPlaceholder")}
-                  className={FIELD}
+                  end={
+                    !isCcOpen && (
+                      <button
+                        type="button"
+                        aria-label={t("addCc")}
+                        onClick={() => setCcOpen(true)}
+                        className="text-soft-foreground hover:bg-secondary focus-visible:ring-ring ml-auto rounded-[10px] px-2.5 py-1.5 text-[13.5px] outline-none focus-visible:ring-2"
+                      >
+                        {t("cc")}
+                      </button>
+                    )
+                  }
                 />
               )}
             </ComposeRow>
+            {isCcOpen && (
+              <ComposeRow name="cc" label={t("cc")}>
+                {(field) => (
+                  <RecipientField
+                    {...field}
+                    name="cc"
+                    text={typed.cc}
+                    onTextChange={(cc) => changeTyped((now) => ({ ...now, cc }))}
+                  />
+                )}
+              </ComposeRow>
+            )}
             <ComposeRow name="subject" label={t("subject")}>
               {(field) => (
                 <Input
@@ -268,17 +329,17 @@ export function ComposeForm({
 type RowName = Exclude<keyof ComposeValues, "text" | "attachments">;
 
 /** The label beside its field, which the shared form fields cannot do: they put it above a box. */
-function ComposeRow({
+function ComposeRow<Name extends RowName>({
   name,
   label,
   children,
 }: {
-  name: RowName;
+  name: Name;
   label: string;
-  children: (field: ControllerRenderProps<ComposeValues, RowName>) => ReactNode;
+  children: (field: ControllerRenderProps<ComposeValues, Name>) => ReactNode;
 }) {
   return (
-    <FormField<ComposeValues, RowName>
+    <FormField<ComposeValues, Name>
       name={name}
       render={({ field }) => (
         <FormItem

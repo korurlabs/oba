@@ -35,7 +35,15 @@ import {
 import { mailProblemOf } from "../lib/mail-problem";
 import { saveFile } from "../lib/save-file";
 import { limitOf } from "../lib/size-limit";
-import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
+import {
+  MAX_RECIPIENTS,
+  type Mail,
+  type MailChange,
+  type MailFile,
+  type MailFolder,
+  type MailPage,
+  type WrittenMail,
+} from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
 import { useSignInAgain } from "./use-sign-in-again";
@@ -112,6 +120,12 @@ function mailIdOf(request: unknown): string | undefined {
   return typeof mailId === "string" ? mailId : undefined;
 }
 
+/** What a refusal's message names: the addresses to correct and the limits it ran into. */
+function refusalValues(error: Error) {
+  const addresses = error instanceof MailNotSentError ? error.addresses : [];
+  return { addresses: addresses.join(", "), most: MAX_RECIPIENTS, limit: limitOf(error) };
+}
+
 /** A message about a mail that may not have reached anybody, or one that asks for a new sign-in, stays until the user closes it. */
 const UNTIL_CLOSED = { duration: Infinity };
 
@@ -132,7 +146,7 @@ function useChangeError() {
     const signIn = key ? undefined : signInAgain(problem);
     toast.error(
       key
-        ? t(`errors.${key}`, { limit: limitOf(error) })
+        ? t(`errors.${key}`, refusalValues(error))
         : problem === "failed"
           ? t("error")
           : tProblem(`${problem}.title`),
@@ -146,8 +160,10 @@ function useChangeError() {
 /**
  * A failed send says whether the mail can still have gone out, and keeps saying
  * it until a later try succeeds or the server tells that nobody got it.
+ * `replyAddresses` are the addresses a reply goes to that the user cannot
+ * correct: a refusal of an invalid address names them.
  */
-function useSendError(textKey: string) {
+function useSendError(textKey: string, replyAddresses: string[] = []) {
   const sendIds = useSendIds();
   const t = useTranslations("mail.changes.errors");
   const onError = useChangeError();
@@ -162,8 +178,14 @@ function useSendError(textKey: string) {
     if (!key && messageId) toast.dismiss(messageId);
     if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
-    const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
-    toast.error(t(key, { addresses, limit: limitOf(error) }), { id: messageId, ...UNTIL_CLOSED });
+    const text =
+      key === "recipientInvalid" && replyAddresses.length > 0
+        ? t("replyAddressInvalid", {
+            count: replyAddresses.length,
+            addresses: replyAddresses.join(", "),
+          })
+        : t(key, refusalValues(error));
+    toast.error(text, { id: messageId, ...UNTIL_CLOSED });
   };
 }
 
@@ -300,13 +322,14 @@ function useSent(textKey: string) {
 }
 
 /** The text goes when the reply is sent, and comes back when that is undone. */
-export function useReplyToMail(mailId: string) {
+/** `replyAddresses`: a reply address the sender named in place of their own, which a refusal names. */
+export function useReplyToMail(mailId: string, replyAddresses: string[] = []) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
   const sendIds = useSendIds();
   const textKey = `${useTextOwner()}/reply/${mailId}`;
   const [, change, forget] = useUnsentReply(mailId);
-  const onError = useSendError(textKey);
+  const onError = useSendError(textKey, replyAddresses);
   const sent = useSent(textKey);
   return useUndoableChange(
     (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>

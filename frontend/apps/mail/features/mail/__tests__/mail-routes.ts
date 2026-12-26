@@ -81,12 +81,15 @@ const asParts = (draftId: string, files: { id: string; name: string; contentType
 function toDraft({
   from,
   to: written,
+  cc: copied = [],
   subject: titled,
   text: typed,
   attachments,
 }: WrittenMail): Mail {
   const id = newMailId();
-  const to = written.trim();
+  const contactOf = (address: string) =>
+    findContact(address) ?? { name: address, organization: null, address };
+  const to = written.map((address) => address.trim());
   const subject = titled.trim();
   const text = typed.trim();
   return {
@@ -94,7 +97,9 @@ function toDraft({
     folder: MailFolder.drafts,
     mailbox: null,
     from,
-    contact: findContact(to) ?? { name: to, organization: null, address: to },
+    contact: contactOf(to[0] ?? ""),
+    to: to.map(contactOf),
+    cc: copied.map(contactOf),
     isOutgoing: true,
     date: new Date().toISOString(),
     subject,
@@ -135,11 +140,12 @@ function refusalOf(address: string): SentAnswer | null {
 /** Sends once per id, as the server does, and refuses what it refuses. */
 function sendOnce(
   { sendId, text }: { sendId?: string | null; text: string },
-  to: string,
+  to: string[],
   send: () => string
 ): unknown {
   if (!sendId || text.length > LONGEST.text) return new Refusal(422, "GEN_VAL_001");
-  const refusal = refusalOf(to);
+  if (to.some((address) => !address.includes("@"))) return new Refusal(422, "MAIL_VAL_004");
+  const refusal = to.map(refusalOf).find((found) => found !== null);
   if (refusal) return refusal;
   const answer = sent.get(sendId) ?? {
     undoToken: send(),
@@ -160,7 +166,7 @@ function answerSend(mail: WrittenMail & { sendId: string }) {
 }
 
 function answerReply(mail: Mail, reply: SentReply) {
-  return sendOnce(reply, mail.contact.address, () =>
+  return sendOnce(reply, [mail.contact.address], () =>
     changeMails([
       { ...mail, answer: MailAnswer.replied, needsAnswer: false },
       {

@@ -11,6 +11,7 @@ export type ChangeErrorKey =
   | "noInvitation"
   | "senderRefused"
   | "recipientInvalid"
+  | "tooManyRecipients"
   | "recipientOutside"
   | "recipientRefused"
   | "notSent"
@@ -40,6 +41,7 @@ const KEY_OF_CODE: Partial<Record<string, ChangeErrorKey>> = {
   MAIL_VAL_003: "senderRefused",
   MAIL_VAL_004: "recipientInvalid",
   MAIL_VAL_005: "notSent",
+  MAIL_VAL_013: "tooManyRecipients",
   [SEND_UNCLEAR]: "sendUnclear",
   // Trying again cannot help with these, so the user is told what does.
   STW_VAL_001: "filesTooLarge",

@@ -1,7 +1,7 @@
 import { isSigningOut } from "@oba/shared/libs/auth/session-recovery";
 
 /** Has the version of the texts' shape in it: texts of an older shape are left alone. */
-const KEY = "oba-mail-unsent-1";
+const KEY = "oba-mail-unsent-2";
 
 /** Whether the sign-out under way only makes room for a new sign-in. */
 let comesBack = false;
