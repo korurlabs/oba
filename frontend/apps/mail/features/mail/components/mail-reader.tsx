@@ -43,10 +43,7 @@ export type MailReaderProps = {
   className?: string;
 };
 
-/**
- * The files that go along with a mail that is continued or forwarded. Those of
- * a shared mailbox stay behind, because the server refuses them.
- */
+/** The files a continued or forwarded mail takes along; the server refuses a shared mailbox's. */
 function filesOf({ mailbox, attachments }: Mail): Attachment[] {
   return mailbox ? [] : attachments;
 }
@@ -85,7 +82,7 @@ export function MailReader({
         key={`compose-${textOwner}-${unsentId}-${putBackCount}`}
         unsentId={unsentId}
         initial={initial}
-        draftId={source?.folder === MailFolder.drafts ? source.id : null}
+        draftId={source?.folder === MailFolder.drafts && !isMailGone(error) ? source.id : null}
         leftOut={source?.mailbox ? source.attachments.map(({ name }) => name) : []}
         isCut={isCut || source?.isCut === true}
         onClose={onClose}
