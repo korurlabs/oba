@@ -109,6 +109,8 @@
         "undoTooLate": "It is too late to undo this.",
         "notPutBack": "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime.",
         "noDrive": "You have no access to Drive. Ask your administrator for it.",
+        "driveBusy": "The file was not saved in Drive. Many files are on their way right now. Try again in a few seconds.",
+        "driveNotKept": "The file could not be saved in Drive. Try again later.",
         "senderRefused": "You can no longer send from this address, so this mail was not sent. Your text is still here.",
         "recipientInvalid": "This is not a full mail address.",
         "notSent": "The mail server did not accept this mail. It was not sent.",

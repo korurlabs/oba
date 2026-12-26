@@ -34,7 +34,7 @@ describe("a mail with a layout", () => {
   });
 
   test("keeps it in the bin when it had not been blocked", async () => {
-    const mail = { ...findMail("atlas-sla")!, html: "<p>Laid out</p>", blocked: false };
+    const mail = { ...findMail("atlas-sla")!, html: "<p>Laid out</p>", isBlocked: false };
     changeMails([{ ...mail, folder: MailFolder.trash }]);
     const screen = await renderMail(<MailView view="trash" />);
     expect(screen.byTag("iframe")[0]?.attribute("srcDoc")).toContain("<p>Laid out</p>");
