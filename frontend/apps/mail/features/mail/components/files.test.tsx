@@ -67,8 +67,7 @@ const texts = () => toasts.map((toast) => toast.text);
 
 async function compose(view: "sent" | "drafts" = "sent") {
   const screen = await renderMail(<MailView view={view} />, "?compose=new");
-  // The comma makes the address a chip, which the tab keeps over a new load of the page.
-  await screen.byAttribute("name", "to")[0]?.change("mert@korur.example,");
+  await screen.byAttribute("name", "to")[0]?.change("mert@korur.example");
   return screen;
 }
 
@@ -155,6 +154,7 @@ describe("files of a new mail", () => {
     expect(texts()).toEqual([
       "A file of this mail is no longer stored. Remove it and attach it again.",
     ]);
+    // A send makes the typed address a chip.
     expect(recipients(screen)).toEqual(["mert@korur.example"]);
   });
 
@@ -422,7 +422,7 @@ describe("files after a new load of the page", () => {
     await leavePage();
 
     const screen = await renderMail(<MailView view="sent" />, "?compose=new");
-    expect(recipients(screen)).toEqual(["mert@korur.example"]);
+    expect(screen.byAttribute("name", "to")[0]?.value).toBe("mert@korur.example");
     expect(screen.text()).toContain(`${AGAIN}a.txt, b.txt`);
     await attach(screen, file("a.txt"));
     expect(screen.text()).toContain(`${AGAIN}b.txt`);
@@ -471,7 +471,7 @@ describe("files after a new load of the page", () => {
   test("of a forwarded mail still go along", async () => {
     const forward = "?mail=atlas-sla&compose=forward";
     const before = await renderMail(<MailView view="inbox" />, forward);
-    await before.byAttribute("name", "to")[0]?.change("mert@korur.example,");
+    await before.byAttribute("name", "to")[0]?.change("mert@korur.example");
     await leavePage();
     const screen = await renderMail(<MailView view="inbox" />, forward);
     expect(screen.text()).not.toContain(AGAIN);

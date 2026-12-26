@@ -27,7 +27,12 @@ export type UnsentReply = {
 export type UnsentMail = ComposeValues & {
   /** Files that are not stored, or were lost when the page was loaded again, which keeps text only. */
   lostFiles: Attachment[];
+  /** What is typed in the To and Cc rows and not an address of the list yet; missing in text kept before. */
+  typed?: TypedAddresses;
 };
+
+/** The text of an address row that is still being typed. */
+export type TypedAddresses = { to: string; cc: string };
 
 function loseFiles<T extends { attachments: Attachment[]; lostFiles: Attachment[] }>(
   texts: Texts<T>["all"]

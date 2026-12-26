@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { requests } from "../__tests__/fake-api";
-import { press, recipients, renderMail, restore, toasts } from "../__tests__/harness";
+import { leavePage, press, recipients, renderMail, restore, toasts } from "../__tests__/harness";
 import { changeMails, findMail } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
@@ -81,6 +81,20 @@ describe("addresses of a new mail", () => {
       to: ["mert@korur.example", "selin@korur.example"],
       cc: ["deniz@korur.example"],
     });
+  });
+
+  test("typed without a separator in To and Cc stay typed over a new load of the page", async () => {
+    const before = await renderMail(<MailView view="sent" />, "?compose=new");
+    await field(before, "to").change("mert@korur.example,");
+    await field(before, "to").change("selin@korur");
+    await press(before, "Add Cc");
+    await field(before, "cc").change("deniz@korur.example");
+    await leavePage();
+
+    const screen = await renderMail(<MailView view="sent" />, "?compose=new");
+    expect(recipients(screen)).toEqual(["mert@korur.example"]);
+    expect(field(screen, "to").value).toBe("selin@korur");
+    expect(field(screen, "cc").value).toBe("deniz@korur.example");
   });
 
   test("a draft with people in Cc opens with the Cc row", async () => {

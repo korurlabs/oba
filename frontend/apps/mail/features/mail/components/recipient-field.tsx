@@ -3,6 +3,7 @@
 import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Button } from "@oba/ui/sky/button";
 import { cn } from "@/lib/utils";
 import { addAddresses } from "../lib/recipients";
 import { isFullAddress, LONGEST } from "../schemas";
@@ -23,6 +24,9 @@ export type RecipientFieldProps = {
 
 /** A typed address is whole once a comma, a semicolon or a space follows it. */
 const ENDS_ADDRESS = /[,;]|@\S*\s/;
+
+/** Pasted text with one of these in it is a list of addresses. */
+const IS_LIST = /[,;\s]/;
 
 /**
  * The addresses of one row as chips, with a field to type the next one. Each
@@ -76,14 +80,15 @@ export function RecipientField({
           >
             <span className="break-all">{address}</span>
             {!isValid && <span className="text-error shrink-0">{t("notValid")}</span>}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               aria-label={t("removeRecipient", { address })}
               onClick={() => remove(address)}
-              className="hover:bg-card focus-visible:ring-ring text-muted-foreground shrink-0 rounded-[8px] p-1 outline-none focus-visible:ring-2"
             >
-              <X aria-hidden className="size-3.5" />
-            </button>
+              <X aria-hidden className="text-muted-foreground" />
+            </Button>
           </span>
         );
       })}
@@ -106,8 +111,16 @@ export function RecipientField({
           else onTextChange(typed);
         }}
         onPaste={(event) => {
+          // The pasted text takes the place of the selection, as it would in any field.
+          const { selectionStart, selectionEnd } = event.currentTarget;
+          const start = selectionStart ?? text.length;
+          const pasted = event.clipboardData.getData("text/plain");
+          const next = text.slice(0, start) + pasted + text.slice(selectionEnd ?? start);
+          // Only a list or a whole address is ready for chips; the rest of an address is still typed.
+          if (!IS_LIST.test(next.trim()) && !isFullAddress(next.trim())) return;
           event.preventDefault();
-          add(`${text} ${event.clipboardData.getData("text")}`);
+          setLastSelected(false);
+          add(next);
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && text.trim()) {

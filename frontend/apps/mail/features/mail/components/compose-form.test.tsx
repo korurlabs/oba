@@ -15,7 +15,6 @@ import {
   TwoOrganizations,
   TwoPages,
   undo,
-  recipients,
 } from "../__tests__/harness";
 import { changeMails, findMails } from "../__tests__/mail-store";
 
@@ -224,7 +223,7 @@ describe("writing a mail", () => {
     await field(screen, "to").change("mert@korur.example");
     await press(screen, "Go to sent");
     await press(screen, "Go to inbox");
-    expect(recipients(screen)).toEqual(["mert@korur.example"]);
+    expect(field(screen, "to").value).toBe("mert@korur.example");
   });
 
   test("written text stays with the organization it was written under", async () => {
@@ -236,9 +235,9 @@ describe("writing a mail", () => {
     );
     await field(screen, "to").change("mert@korur.example");
     await press(screen, "Switch to org-2");
-    expect(recipients(screen)).toEqual([]);
+    expect(field(screen, "to").value).toBe("");
     await press(screen, "Switch to org-1");
-    expect(recipients(screen)).toEqual(["mert@korur.example"]);
+    expect(field(screen, "to").value).toBe("mert@korur.example");
   });
 
   test("a sent text does not wait in the form to be sent again", async () => {
@@ -247,7 +246,7 @@ describe("writing a mail", () => {
     await field(screen, "to").change("mert@korur.example");
     await submit(screen);
     await press(screen, "Forward");
-    expect(recipients(screen)).toEqual([]);
+    expect(field(screen, "to").value).toBe("");
   });
 
   test("a blocked mail cannot be forwarded by its link", async () => {
@@ -267,7 +266,7 @@ describe("writing a mail", () => {
     expect(screen.byAttribute("name", "to")).toEqual([]);
     await press(screen, "SLA appendix before go-live");
     await press(screen, "Forward");
-    expect(recipients(screen)).toEqual(["mert@korur.example"]);
+    expect(field(screen, "to").value).toBe("mert@korur.example");
   });
 });
 

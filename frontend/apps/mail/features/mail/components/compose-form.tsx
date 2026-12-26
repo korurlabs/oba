@@ -12,7 +12,7 @@ import { HEAD_BUTTON, MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
 import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
 import { useSharedMailboxes } from "../hooks/use-mails";
-import { useUnsentMail } from "../hooks/use-unsent";
+import { useUnsentMail, type TypedAddresses } from "../hooks/use-unsent";
 import { useUploads } from "../hooks/use-uploads";
 import { addAddresses } from "../lib/recipients";
 import {
@@ -24,6 +24,8 @@ import {
 } from "../schemas";
 import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
 import { RecipientField } from "./recipient-field";
+
+const NOTHING_TYPED: TypedAddresses = { to: "", cc: "" };
 
 const FIELD =
   "placeholder:text-muted-foreground h-12 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
@@ -65,7 +67,11 @@ export function ComposeForm({
   const formId = useId();
   const { textKey, doneCount, unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   // Files the original mail or the draft has are on the server, so they are not lost.
-  const { lostFiles: lostBefore, ...written } = unsent ?? { ...initial, lostFiles: [] };
+  const {
+    lostFiles: lostBefore,
+    typed: typedBefore = NOTHING_TYPED,
+    ...written
+  } = unsent ?? { ...initial, lostFiles: [] };
   const isOwn = ({ id }: Attachment) => initial.attachments.some((file) => file.id === id);
   const ownFiles = lostBefore.filter(isOwn);
   const [lostFiles, setLostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
@@ -85,20 +91,30 @@ export function ComposeForm({
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const { watch, getValues, setValue } = form;
   const attachments = watch("attachments");
-  const [typed, setTyped] = useState({ to: "", cc: "" });
+  const [typed, setTyped] = useState(typedBefore);
   const latestTyped = useRef(typed);
-  const changeTyped = (change: (now: typeof typed) => typeof typed) => {
-    latestTyped.current = change(latestTyped.current);
-    setTyped(latestTyped.current);
+  /** Everything written, the half-typed addresses too, so a new load of the page loses none of it. */
+  const keep = () => {
+    setUnsent({ ...getValues(), lostFiles: latestLost.current, typed: latestTyped.current });
+    dropDraftUndo();
   };
-  const [isCcOpen, setCcOpen] = useState(initial.cc.length > 0 || written.cc.length > 0);
+  const changeTyped = (change: (now: TypedAddresses) => TypedAddresses) => {
+    const next = change(latestTyped.current);
+    if (next.to === latestTyped.current.to && next.cc === latestTyped.current.cc) return;
+    latestTyped.current = next;
+    setTyped(next);
+    keep();
+  };
+  const [isCcOpen, setCcOpen] = useState(
+    initial.cc.length > 0 || written.cc.length > 0 || typedBefore.cc !== ""
+  );
   /** What is typed in an address row counts as written before the mail is sent, saved or closed. */
   const addTyped = (): ComposeValues => {
     for (const name of ["to", "cc"] as const) {
       const text = latestTyped.current[name];
       if (text.trim()) setValue(name, addAddresses(getValues(name), text));
     }
-    changeTyped(() => ({ to: "", cc: "" }));
+    changeTyped(() => NOTHING_TYPED);
     return getValues();
   };
   const { uploads, isUploading, pick, retry, drop } = useUploads(
@@ -107,8 +123,7 @@ export function ComposeForm({
     (change) => {
       latestLost.current = change(latestLost.current);
       setLostFiles(latestLost.current);
-      setUnsent({ ...getValues(), lostFiles: latestLost.current });
-      dropDraftUndo();
+      keep();
     }
   );
   const isOnItsWay = send.isPending || save.isPending || remove.isPending;
@@ -122,26 +137,9 @@ export function ComposeForm({
     onClose();
   }, [doneCount, onClose]);
 
-  // A form that goes without a blur, such as on the browser's Back button, keeps a half-typed address.
-  const keepTyped = useRef(() => undefined as void);
-  useEffect(() => {
-    keepTyped.current = () => {
-      const { to, cc } = latestTyped.current;
-      if (!to.trim() && !cc.trim()) return;
-      const values = getValues();
-      setUnsent({
-        ...values,
-        to: addAddresses(values.to, to),
-        cc: addAddresses(values.cc, cc),
-        lostFiles: latestLost.current,
-      });
-    };
-  });
-  useEffect(() => () => keepTyped.current(), []);
-
   useEffect(() => {
     const subscription = watch(() => {
-      setUnsent({ ...getValues(), lostFiles: latestLost.current });
+      setUnsent({ ...getValues(), lostFiles: latestLost.current, typed: latestTyped.current });
       dropDraftUndo();
     });
     return () => subscription.unsubscribe();
