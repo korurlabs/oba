@@ -121,21 +121,27 @@ class MailTemporaryFileHelperUnitTest {
 
         @Test
         @DisplayName("A file of exactly the limit is copied")
-        void fileOfTheLimit_isCopied() {
-            // Act and Assert: 25 MiB.
-            assertThat(helper.copy(new MailFile("a.zip", 1, new Zeros(MailboxConstant.FILE_MAX_BYTES)), target())
-                    .getSize()).isEqualTo(MailboxConstant.FILE_MAX_BYTES);
+        void fileOfTheLimit_isCopied() throws IOException {
+            // Arrange: 25 MiB.
+            try (InputStream content = new Zeros(MailboxConstant.FILE_MAX_BYTES)) {
+
+                // Act and Assert: all of it.
+                assertThat(helper.copy(new MailFile("a.zip", 1, content), target()).getSize())
+                        .isEqualTo(MailboxConstant.FILE_MAX_BYTES);
+            }
         }
 
         @Test
         @DisplayName("A file that is larger than the mail says stops at the limit")
-        void fileOverTheLimit_isRefused() {
+        void fileOverTheLimit_isRefused() throws IOException {
             // Arrange: it would never end.
-            MailFile file = new MailFile("a.zip", 1, new Zeros(Long.MAX_VALUE));
+            try (InputStream content = new Zeros(Long.MAX_VALUE)) {
+                MailFile file = new MailFile("a.zip", 1, content);
 
-            // Act and Assert: refused, with no more on the disk than a file may have.
-            assertThatThrownBy(() -> helper.copy(file, target())).isInstanceOf(ValidationException.class);
-            assertThat(target().toFile().length()).isLessThanOrEqualTo(MailboxConstant.FILE_MAX_BYTES);
+                // Act and Assert: refused, with no more on the disk than a file may have.
+                assertThatThrownBy(() -> helper.copy(file, target())).isInstanceOf(ValidationException.class);
+                assertThat(target().toFile().length()).isLessThanOrEqualTo(MailboxConstant.FILE_MAX_BYTES);
+            }
         }
 
         @Test
