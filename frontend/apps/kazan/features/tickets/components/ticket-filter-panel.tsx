@@ -419,11 +419,11 @@ export function TicketFilterPanelContent({
                 className={cn(
                   "flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors",
                   isActive
-                    ? "bg-accent text-foreground border-l-2 border-primary"
-                    : "hover:bg-muted/50 border-l-2 border-transparent",
+                    ? "bg-app-menu-current font-semibold"
+                    : "hover:bg-app-menu-hover font-medium",
                 )}
               >
-                <span className="font-medium">{cat.label}</span>
+                <span>{cat.label}</span>
                 {count > 0 && (
                   <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
                     {count}
@@ -655,7 +655,7 @@ function CategoryOptions({
           {filtered.map((board) => (
             <label
               key={board.id}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
               style={{ paddingLeft: `${0.5 + (board.depth ?? 0)}rem` }}
             >
               <Checkbox
@@ -684,7 +684,7 @@ function CategoryOptions({
           {Object.values(TicketStatusSchema.enum).map((status) => (
             <label
               key={status}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
             >
               <Checkbox
                 checked={(filters.statuses ?? []).includes(status)}
@@ -703,7 +703,7 @@ function CategoryOptions({
           {Object.values(TicketTypeSchema.enum).map((type) => (
             <label
               key={type}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
             >
               <Checkbox
                 checked={(filters.types ?? []).includes(type)}
@@ -722,7 +722,7 @@ function CategoryOptions({
           {TicketDrillTypeSchema.options.map((drillType) => (
             <label
               key={drillType}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
             >
               <Checkbox
                 checked={(filters.drillTypes ?? []).includes(drillType)}
@@ -740,7 +740,7 @@ function CategoryOptions({
           {priorities.map((priority) => (
             <label
               key={priority}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
             >
               <Checkbox
                 checked={(filters.priorities ?? []).includes(priority)}
@@ -770,7 +770,7 @@ function CategoryOptions({
           {filtered.map((member) => (
             <label
               key={member.id}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
             >
               <Checkbox
                 checked={(filters[filterKey] ?? []).includes(member.id)}
@@ -808,7 +808,7 @@ function CategoryOptions({
           {filtered.map((label) => (
             <label
               key={label.id}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
             >
               <Checkbox
                 checked={(filters.labelIds ?? []).includes(label.id)}
@@ -843,14 +843,14 @@ function CategoryOptions({
       );
       return (
         <div className="space-y-1">
-          <label className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors">
+          <label className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors">
             <Checkbox
               checked={!filters.projectId}
               onCheckedChange={() => onChange({ projectId: null })}
             />
             <span>{tCommon("allTickets")}</span>
           </label>
-          <label className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors">
+          <label className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors">
             <Checkbox
               checked={filters.projectId === "none"}
               onCheckedChange={() =>
@@ -864,7 +864,7 @@ function CategoryOptions({
           {filtered.map((project) => (
             <label
               key={project.id}
-              className="hover:bg-muted/50 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors"
+              className="hover:bg-app-menu-hover flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors"
             >
               <Checkbox
                 checked={filters.projectId === project.id}
