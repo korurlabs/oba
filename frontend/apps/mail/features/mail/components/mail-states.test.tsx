@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
+import en from "@/locales/en.json";
 import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
 import { mailRows, press, renderMail, restore, toasts } from "../__tests__/harness";
 import { closedMailboxes, setPageSize } from "../__tests__/mail-routes";
@@ -12,7 +13,8 @@ const { MailView } = await import("./mail-view");
 
 afterEach(restore);
 
-const NO_MAIL = "Mail that arrives appears here.";
+/** What an empty inbox says, which a list that failed must never say. */
+const NO_MAIL = en.mail.empty.inbox;
 
 describe("a list that cannot be loaded", () => {
   test.each([
