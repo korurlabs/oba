@@ -155,7 +155,6 @@ describe("files of a new mail", () => {
 
   test.each([
     [new Refusal(429, "STW_API_001"), "You have uploaded 300 MB in an hour"],
-    [new Refusal(429, "MAIL_API_001"), "Your mailbox is busy. Try again in a few seconds."],
     [new Refusal(413), "The mail server takes at most 25 MB."],
     [
       new Refusal(413, "GEN_API_008").withValues({ limitBytes: 26 * 1024 * 1024 }),
@@ -183,6 +182,17 @@ describe("files of a new mail", () => {
     expect(texts()).toEqual([]);
     await submit(screen);
     expect(sentFiles("post /mail/messages")).toEqual(["upload-a.txt"]);
+  });
+
+  test("say that the mailbox is busy when the one more try is refused too", async () => {
+    const screen = await compose();
+    failRequests(UPLOAD, new Refusal(429, "MAIL_API_001", 0.1));
+    await attach(screen, file("a.txt"));
+    await screen.act(() => Bun.sleep(300));
+    await screen.settle();
+    expect(uploads()).toBe(2);
+    expect(texts()[0]).toContain("a.txt was not attached.");
+    expect(texts()[0]).toContain("Your mailbox is busy. Try again in a few seconds.");
   });
 
   test("hold the mail back while they are on their way, and stop when the user leaves", async () => {
