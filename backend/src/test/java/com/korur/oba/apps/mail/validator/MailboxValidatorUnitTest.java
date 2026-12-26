@@ -293,6 +293,27 @@ class MailboxValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Why nobody got a mail")
+    class EnsureExplained {
+
+        @Test
+        @DisplayName("A reason the answer can name is no error")
+        void explained_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> bench.validator.ensureExplained(true, "m9")).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Any other reason says that the mail was not sent")
+        void unexplained_isNotSent() {
+            // Act and Assert: not sent.
+            assertThatThrownBy(() -> bench.validator.ensureExplained(false, "m9"))
+                    .isInstanceOf(ValidationException.class)
+                    .hasMessage(ExceptionDomainMailError.VAL_MAIL_NOT_SENT.getMessage());
+        }
+    }
+
+    @Nested
     @DisplayName("The address a mail is sent from")
     class EnsureSender {
 

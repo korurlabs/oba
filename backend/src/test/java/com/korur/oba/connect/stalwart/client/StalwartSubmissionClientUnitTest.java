@@ -27,6 +27,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartMailboxState;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartRecentEmails;
+import com.korur.oba.connect.stalwart.dto.StalwartRefusedRecipient;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
@@ -355,7 +356,8 @@ class StalwartSubmissionClientUnitTest {
 
             // Act and Assert: the second, with one refused address.
             assertThat(client.findSubmission("token", "acc", "m9"))
-                    .contains(new StalwartSubmission("s2", false, List.of("nobody@example.test")));
+                    .contains(new StalwartSubmission("s2", false, List.of(StalwartRefusedRecipient.builder()
+                            .address("nobody@example.test").reply("550 5.1.2 Mailbox does not exist.").build())));
         }
 
         @Test

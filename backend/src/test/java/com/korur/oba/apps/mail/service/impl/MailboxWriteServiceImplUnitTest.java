@@ -87,7 +87,8 @@ class MailboxWriteServiceImplUnitTest {
 
     private void refuseAddress(String address) {
         bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\"final\","
-                + "\"deliveryStatus\":{\"" + address + "\":{\"delivered\":\"no\"}}}]}");
+                + "\"deliveryStatus\":{\"" + address + "\":{\"delivered\":\"no\","
+                + "\"smtpReply\":\"550 5.1.1 Mailbox does not exist.\"}}}]}");
     }
 
     private void undoReply(String undoToken) {

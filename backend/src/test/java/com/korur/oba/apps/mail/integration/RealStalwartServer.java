@@ -79,13 +79,21 @@ final class RealStalwartServer implements AutoCloseable {
     private final int httpPort;
     private final int smtpPort;
     private final boolean isLocalOnly;
+    private final int recipientsPerHour;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private String managementKey;
     private Process process;
 
     /** A server that hands mail for outside to a relay, or one that refuses it, as before outside mail is set up. */
     RealStalwartServer(boolean isLocalOnly) throws IOException, InterruptedException, JOSEException {
+        this(isLocalOnly, 300);
+    }
+
+    /** The same with a limit of its own for the recipients one person may write to in an hour. */
+    RealStalwartServer(boolean isLocalOnly, int recipientsPerHour)
+            throws IOException, InterruptedException, JOSEException {
         this.isLocalOnly = isLocalOnly;
+        this.recipientsPerHour = recipientsPerHour;
         binary = Path.of(System.getProperty("stalwart.binary")).toAbsolutePath();
         directory = Files.createTempDirectory("real-stalwart");
         Files.writeString(directory.resolve("config.json"), JSON.writeValueAsString(Map.of(
@@ -261,6 +269,18 @@ final class RealStalwartServer implements AutoCloseable {
         // The chart asks for no sign-in on port 25; the test listens elsewhere, so that is said outright
         set("x:MtaStageAuth", Map.of("saslMechanisms", Map.of("match", Map.of(), "else", "false"),
                 "require", Map.of("match", Map.of(), "else", "false")));
+        // A limit per person instead of the server's own, which counts everybody of a domain together
+        replace("x:MtaInboundThrottle", Map.of(
+                "address", Map.of("description", "Connections per address", "enable", true,
+                        "key", Map.of("remoteIp", true), "rate", Map.of("count", 5, "period", 1000)),
+                "domain", Map.of("description", "Mail of a domain to one recipient", "enable", true,
+                        "key", Map.of("senderDomain", true, "rcpt", true),
+                        "match", Map.of("match", Map.of(), "else", "is_empty(authenticated_as)"),
+                        "rate", Map.of("count", 25, "period", 3_600_000)),
+                "person", Map.of("description", "Recipients per signed-in sender", "enable", true,
+                        "key", Map.of("authenticatedAs", true), "match", Map.of("match", Map.of(), "else",
+                                "!is_empty(authenticated_as) && !is_empty(rcpt)"),
+                        "rate", Map.of("count", recipientsPerHour, "period", 3_600_000))));
         set("x:SenderAuth", Map.of("dmarcVerify", Map.of("match", Map.of(), "else", "disable")));
         replace("x:Tracer", Map.of("console", Map.of("@type", "Stdout", "level", "info", "ansi", false)));
         if (isLocalOnly) {

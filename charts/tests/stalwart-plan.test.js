@@ -175,6 +175,24 @@ test("with mailboxes from Oba, an account Oba did not open stays shut and still 
   assert.deepEqual([authenticate, emailSend], [true, true]);
 });
 
+test("the limits for other servers do not hold back a signed-in person, who has a limit of their own", () => {
+  const { verb, value } = plan(["stalwart.recipientsPerHour=40"]).MtaInboundThrottle;
+  // Stalwart's own rules are in the store already, and one that stayed would still count everybody.
+  assert.equal(verb, "replace");
+  const rules = Object.values(value).map(({ enable, key, match, rate }) => ({ enable, key, match, rate }));
+  const hour = 3600000;
+  assert.deepEqual(rules, [
+    // Without a match: one that looks at the sender would move the check to after the connection.
+    { enable: true, key: { remoteIp: true }, match: undefined, rate: { count: 5, period: 1000 } },
+    { enable: true, key: { senderDomain: true, rcpt: true }, match: { match: {}, else: "is_empty(authenticated_as)" }, rate: { count: 25, period: hour } },
+    { enable: true, key: { authenticatedAs: true }, match: { match: {}, else: "!is_empty(authenticated_as) && !is_empty(rcpt)" }, rate: { count: 40, period: hour } },
+  ]);
+});
+
+test("a person may write to 300 recipients an hour by default", () => {
+  assert.equal(plan([]).MtaInboundThrottle.value.person.rate.count, 300);
+});
+
 test("a message has the same limit on every way in, and one person uploads one file at a time", () => {
   const { MtaStageData, Email, Jmap, SpamSettings } = plan(["stalwart.spamScore=7"]);
   assert.equal(Email.value.maxMessageSize, Number(MtaStageData.value.maxMessageSize.else));

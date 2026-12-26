@@ -123,6 +123,24 @@ set MtaStageRcpt - - {"allowRelaying":{"match":{},"else":"!is_empty(authenticate
 set MtaStageAuth - - {"saslMechanisms":{"match":{},"else":"false"}}
 {{- /* Refuse forged mail when its domain asks for that. Stalwart only takes note of it by default. */}}
 set SenderAuth - - {"dmarcVerify":{"match":{"0":{"if":"local_port == 25","then":"strict"}},"else":"disable"}}
+{{- /*
+Other servers keep the limits Stalwart ships with. Without its match, the one per domain
+would let all colleagues together write to one address 25 times an hour. A signed-in person
+has a limit of their own, so that a stolen account cannot send mail in bulk. Its match names
+the recipient so that Stalwart counts recipients: a mail to 50 people counts 50 times. The
+limit per address has no match, because one that looks at the sender would no longer hold
+while a server connects.
+*/}}
+{{- if lt (int .recipientsPerHour) 1 }}
+{{- fail "stalwart.recipientsPerHour is a number of 1 or more" }}
+{{- end }}
+{{- $strangers := dict "match" dict "else" "is_empty(authenticated_as)" }}
+{{- $people := dict "match" dict "else" "!is_empty(authenticated_as) && !is_empty(rcpt)" }}
+{{- $limits := dict
+  "address" (dict "description" "Connections per address" "enable" true "key" (dict "remoteIp" true) "rate" (dict "count" 5 "period" 1000))
+  "domain" (dict "description" "Mail of a domain to one recipient" "enable" true "key" (dict "senderDomain" true "rcpt" true) "match" $strangers "rate" (dict "count" 25 "period" 3600000))
+  "person" (dict "description" "Recipients per signed-in sender" "enable" true "key" (dict "authenticatedAs" true) "match" $people "rate" (dict "count" (int .recipientsPerHour) "period" 3600000)) }}
+replace MtaInboundThrottle - - {{ $limits | toJson }}
 {{- /* When no mail leaves, refuse it while the sender still has it open, before it is queued. */}}
 {{- $scripts := dict }}
 {{- $script := dict "match" dict "else" "false" }}

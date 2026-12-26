@@ -12,7 +12,7 @@ import java.util.Set;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-26
  */
 public final class StalwartConstant {
 
@@ -59,6 +59,11 @@ public final class StalwartConstant {
 
     // A method was to use what an earlier one in the same request creates, and that one created nothing.
     public static final String REFERENCE_MISSING_ERROR = "invalidResultReference";
+
+    // How the server's answer for one address starts: a number that begins with 5 will not change at another try.
+    public static final String REPLY_LASTING = "5";
+    // The sender has reached the most recipients of an hour. Other answers with 452 have other causes, such as a disk.
+    public static final String REPLY_OVER_LIMIT = "452 4.4.5 ";
 
     // Two changes came at the same moment, and the server did only the other one.
     public static final String CONFLICT_ERROR = "serverUnavailable";

@@ -6,7 +6,7 @@ package com.korur.oba.apps.mail.constant;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-26
  */
 public final class MailboxExceptionLogConstant {
 
@@ -39,6 +39,7 @@ public final class MailboxExceptionLogConstant {
     public static final String MAIL_NOT_SENT = "The mail server did not take mail {} to send";
     public static final String RECIPIENT_OUTSIDE = "The mail server does not send to {} recipients of mail {}: outside";
     public static final String RECIPIENT_REFUSED = "The mail server refused {} recipients of mail {}";
+    public static final String SEND_LIMIT_REACHED = "Mail {} was not sent: its sender reached the limit of an hour";
     public static final String SENDING_UNCLEAR = "It is not known whether the mail server took mail {}";
     public static final String TRANSFER_REFUSED = "Mailbox {} got no turn to pass a file on";
     public static final String TRANSFER_INTERRUPTED = "Mailbox {} stopped waiting for its turn: Oba is shutting down";

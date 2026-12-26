@@ -28,6 +28,7 @@ import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartRecentEmails;
+import com.korur.oba.connect.stalwart.dto.StalwartRefusedRecipient;
 import com.korur.oba.connect.stalwart.dto.StalwartSentEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartSubmission;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
@@ -43,7 +44,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-25
- * @updated 2026-12-25
+ * @updated 2026-12-26
  */
 @Component
 @RequiredArgsConstructor
@@ -104,16 +105,17 @@ public class MailSentHelper {
     }
 
     /**
-     * Finds the addresses the server turned down. When they cannot be read the mail counts as sent, which it is.
+     * Finds the addresses the server turned down, and why. When they cannot be read the mail counts as sent,
+     * which it is.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param emailId   the mail
-     * @return the addresses; almost always none
+     * @return the addresses with the reasons; almost always none
      */
-    public List<String> findRefused(OpenMailboxes mailboxes, String emailId) {
+    public List<StalwartRefusedRecipient> findRefused(OpenMailboxes mailboxes, String emailId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.REFUSED_FINDING, emailId);
         // What the server says for each recipient
-        List<String> refused = readRefused(mailboxes, emailId);
+        List<StalwartRefusedRecipient> refused = readRefused(mailboxes, emailId);
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.REFUSED_FOUND, emailId,
                 refused.size());
         return refused;
@@ -131,7 +133,7 @@ public class MailSentHelper {
      * @throws BadGatewayException UPS_SENDING_UNCLEAR when nobody knows whether it was stopped
      */
     public boolean stop(OpenMailboxes mailboxes, StalwartNewEmail email, StalwartSentEmail sent,
-                        List<String> refused) {
+                        List<StalwartRefusedRecipient> refused) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_STOPPING, sent.emailId(),
                 refused.size());
         // Only when somebody would be left out
@@ -192,7 +194,7 @@ public class MailSentHelper {
         return discarded;
     }
 
-    private List<String> readRefused(OpenMailboxes mailboxes, String emailId) {
+    private List<StalwartRefusedRecipient> readRefused(OpenMailboxes mailboxes, String emailId) {
         try {
             Optional<StalwartSubmission> submission = stalwartSubmissionClient.findSubmission(mailboxes.accessToken(),
                     mailboxes.ownAccountId(), emailId);
@@ -210,7 +212,7 @@ public class MailSentHelper {
     }
 
     private boolean cancelForAll(OpenMailboxes mailboxes, StalwartNewEmail email, StalwartSentEmail sent,
-                                 List<String> refused) {
+                                 List<StalwartRefusedRecipient> refused) {
         // Everybody gets it
         if (refused.isEmpty()) {
             return false;
