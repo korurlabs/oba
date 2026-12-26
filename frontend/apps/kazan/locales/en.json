@@ -1213,6 +1213,7 @@
     "complianceControlsHint": "What we do about it",
     "complianceEvidence": "Evidence",
     "complianceEvidenceHint": "Proof that it works",
+    "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
     "expandBoard": "Expand {name}",
@@ -1233,6 +1234,8 @@
     "updatesUnread": "{count} unread",
     "updatesUnreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
     "updatesUnreadMentionsCapped": "{count} unread, more than {mentions} notifications",
+    "showChannels": "Show channels",
+    "hideChannels": "Hide channels",
     "showBoards": "Show boards",
     "hideBoards": "Hide boards",
     "tableColumns": "Table columns"
@@ -3465,6 +3468,7 @@
       "unreadMentions": "{count} unread, {mentions, plural, one {# notification} other {# notifications}}",
       "dailyUpdatesBadge": "Daily updates",
       "notMember": "You are not a member of this private channel. Open its members to add yourself.",
+      "joinVoice": "Join the call in {name}",
       "rowActions": "Actions for {name}",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -3488,12 +3492,7 @@
       "lost": {
         "title": "You no longer have access to this channel",
         "description": "It was deleted or made private, or you were removed from it.",
-        "notice": "You no longer have access to {name}.",
-        "dismiss": "Dismiss"
-      },
-      "none": {
-        "title": "No channels",
-        "description": "There is no channel you can read. An owner or admin of the organization can create one or add you to one."
+        "notice": "You no longer have access to {name}."
       },
       "delete": {
         "title": "Delete {name}?",
@@ -3618,6 +3617,9 @@
       "online": "Online",
       "offline": "Offline",
       "formerMember": "No longer a member",
+      "message": "Message {name}",
+      "quickMessage": "Send a quick message",
+      "send": "Send",
       "role": {
         "OWNER": "Owner",
         "ADMIN": "Admin",
@@ -3869,5 +3871,41 @@
     "save": "Save default",
     "reset": "Reset to built-in layout",
     "discard": "Discard changes"
+  },
+  "voice": {
+    "participants": "People in {name}",
+    "unknownParticipant": "Unknown member",
+    "bar": "Call in {name}",
+    "connecting": "Connecting…",
+    "connected": "Voice connected",
+    "reconnecting": "Reconnecting…",
+    "mute": "Mute",
+    "deafen": "Deafen",
+    "leave": "Leave call",
+    "startAudio": "Turn on sound",
+    "join": "Join call",
+    "openStage": "Open the call",
+    "camera": "Camera",
+    "shareScreen": "Share screen",
+    "screenOf": "{name}'s screen",
+    "stageEmpty": "Nobody is here yet",
+    "stageEmptyHint": "Join the call to start talking.",
+    "stageLoadFailed": "This channel could not be loaded.",
+    "stageLoadFailedHint": "Reload the channels in the menu and try again.",
+    "notices": {
+      "unavailable": "Voice calls are not available right now.",
+      "notFound": "This voice channel no longer exists or you cannot open it.",
+      "notVoice": "This channel is not a voice channel.",
+      "joinFailed": "Could not join the call. Check your connection and try again.",
+      "micDenied": "You joined muted: the browser blocks the microphone. Allow it in the site settings of the address bar, then unmute.",
+      "micFailed": "You joined muted: no microphone could be started.",
+      "cameraDenied": "The browser blocks the camera. Allow it in the site settings of the address bar, then try again.",
+      "cameraFailed": "No camera could be started.",
+      "screenDenied": "Screen sharing did not start: it was cancelled or the browser does not allow it.",
+      "screenFailed": "Screen sharing could not be started.",
+      "connectedElsewhere": "Connected elsewhere: you joined this call in another tab or device.",
+      "disconnected": "The call was disconnected.",
+      "actionFailed": "That did not work. Please try again."
+    }
   }
 }

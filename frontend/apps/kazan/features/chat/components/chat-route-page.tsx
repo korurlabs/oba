@@ -8,12 +8,10 @@ import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
 import { redirect } from "@oba/shared/libs/i18n/navigation";
 import { isKazanClosedOnServer } from "@/components/layout/kazan-access-server";
 import { getChatUnread, listChannelMessages, listChatChannels, requireChatData } from "../api";
+import { HOME_PATH } from "../lib/chat-route";
 import { CHAT_KEYS, chatFirstPageParam, chatNewerPageParam, type ChatChannelFilter } from "../hooks/query-keys";
 import { CHAT_PAGE_SIZE, type ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
 import { ChatView } from "./chat-view";
-
-/** Kazan's start page, where a reader without the channel of a purpose page lands. */
-const HOME_PATH = "/home";
 
 /** Runs a prefetch request; a failure is logged and rethrown, so nothing is cached and the client fetches. */
 async function logFailure<T>(what: string, request: () => Promise<T>): Promise<T> {

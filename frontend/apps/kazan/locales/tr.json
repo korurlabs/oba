@@ -1213,6 +1213,7 @@
     "complianceControlsHint": "Bunun için ne yaptığımız",
     "complianceEvidence": "Kanıtlar",
     "complianceEvidenceHint": "İşe yaradığının kanıtı",
+    "chats": "Sohbetler",
     "dailyUpdates": "Güncellemeler",
     "pullRequests": "Pull Requests",
     "expandBoard": "{name} panosunu genişlet",
@@ -1233,6 +1234,8 @@
     "updatesUnread": "{count} okunmamış",
     "updatesUnreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
     "updatesUnreadMentionsCapped": "{count} okunmamış, {mentions} bildirimden fazla",
+    "showChannels": "Kanalları göster",
+    "hideChannels": "Kanalları gizle",
     "showBoards": "Panoları göster",
     "hideBoards": "Panoları gizle",
     "tableColumns": "Tablo sütunları"
@@ -3465,6 +3468,7 @@
       "unreadMentions": "{count} okunmamış, {mentions, plural, one {# bildirim} other {# bildirim}}",
       "dailyUpdatesBadge": "Günlük güncellemeler",
       "notMember": "Bu özel kanalın üyesi değilsiniz. Kendinizi eklemek için üyelerini açın.",
+      "joinVoice": "{name} kanalındaki görüşmeye katıl",
       "rowActions": "{name} için işlemler",
       "moveUp": "Yukarı taşı",
       "moveDown": "Aşağı taşı",
@@ -3488,12 +3492,7 @@
       "lost": {
         "title": "Bu kanala artık erişiminiz yok",
         "description": "Kanal silindi veya özel yapıldı ya da kanaldan çıkarıldınız.",
-        "notice": "{name} kanalına artık erişiminiz yok.",
-        "dismiss": "Kapat"
-      },
-      "none": {
-        "title": "Kanal yok",
-        "description": "Okuyabileceğiniz bir kanal yok. Kuruluşun bir sahibi veya yöneticisi kanal oluşturabilir ya da sizi bir kanala ekleyebilir."
+        "notice": "{name} kanalına artık erişiminiz yok."
       },
       "delete": {
         "title": "{name} silinsin mi?",
@@ -3618,6 +3617,9 @@
       "online": "Çevrimiçi",
       "offline": "Çevrimdışı",
       "formerMember": "Artık üye değil",
+      "message": "{name} kişisine mesaj gönder",
+      "quickMessage": "Hızlı mesaj gönder",
+      "send": "Gönder",
       "role": {
         "OWNER": "Sahip",
         "ADMIN": "Yönetici",
@@ -3869,5 +3871,41 @@
     "save": "Varsayılanı kaydet",
     "reset": "Yerleşik düzene sıfırla",
     "discard": "Değişiklikleri at"
+  },
+  "voice": {
+    "participants": "{name} kanalındakiler",
+    "unknownParticipant": "Bilinmeyen üye",
+    "bar": "{name} kanalında görüşme",
+    "connecting": "Bağlanıyor…",
+    "connected": "Sesli bağlantı kuruldu",
+    "reconnecting": "Yeniden bağlanıyor…",
+    "mute": "Mikrofonu kapat",
+    "deafen": "Sağırlaştır",
+    "leave": "Görüşmeden ayrıl",
+    "startAudio": "Sesi başlat",
+    "join": "Görüşmeye katıl",
+    "openStage": "Görüşmeyi aç",
+    "camera": "Kamera",
+    "shareScreen": "Ekran paylaş",
+    "screenOf": "{name} ekranı",
+    "stageEmpty": "Henüz kimse yok",
+    "stageEmptyHint": "Konuşmaya başlamak için görüşmeye katılın.",
+    "stageLoadFailed": "Bu kanal yüklenemedi.",
+    "stageLoadFailedHint": "Menüdeki kanalları yeniden yükleyip tekrar deneyin.",
+    "notices": {
+      "unavailable": "Sesli görüşmeler şu anda kullanılamıyor.",
+      "notFound": "Bu sesli kanal artık yok veya açamıyorsunuz.",
+      "notVoice": "Bu kanal sesli bir kanal değil.",
+      "joinFailed": "Görüşmeye katılınamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+      "micDenied": "Sessiz katıldınız: tarayıcı mikrofonu engelliyor. Adres çubuğundaki site ayarlarından izin verin, ardından mikrofonu açın.",
+      "micFailed": "Sessiz katıldınız: hiçbir mikrofon başlatılamadı.",
+      "cameraDenied": "Tarayıcı kamerayı engelliyor. Adres çubuğundaki site ayarlarından izin verin ve tekrar deneyin.",
+      "cameraFailed": "Hiçbir kamera başlatılamadı.",
+      "screenDenied": "Ekran paylaşımı başlamadı: iptal edildi ya da tarayıcı izin vermiyor.",
+      "screenFailed": "Ekran paylaşımı başlatılamadı.",
+      "connectedElsewhere": "Başka yerde bağlı: bu görüşmeye başka bir sekmede veya cihazda katıldınız.",
+      "disconnected": "Görüşmenin bağlantısı kesildi.",
+      "actionFailed": "Bu işlem başarısız oldu. Lütfen tekrar deneyin."
+    }
   }
 }
