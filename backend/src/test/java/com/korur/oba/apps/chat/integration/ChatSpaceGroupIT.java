@@ -25,7 +25,7 @@ import com.korur.oba.support.AbstractTenantIT;
 
 /**
  * Purpose:
- * Proves the groups (sections) of a chat space over HTTP: an admin creates groups, which go last in the
+ * Proves the groups of a chat space over HTTP: an admin creates groups, which go last in the
  * space, renames one, and deletes one, whose channels then sit after the space's ungrouped channels, in
  * their order. A space takes a limited number of groups and a group needs a name. A member may not
  * create a group, and a group id the organization does not have answers 404. A channel of the space
