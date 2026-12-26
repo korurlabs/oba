@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
-import { allowRequests, failRequests, Refusal, requests } from "../__tests__/fake-api";
+import { allowRequests, failRequests, holdAnswers, Refusal, requests } from "../__tests__/fake-api";
 import {
   leavePage,
   press,
@@ -124,8 +124,26 @@ describe("files of a new mail", () => {
     expect(uploads()).toBe(20);
   });
 
+  test("go up one after the other, because the server takes one at a time", async () => {
+    const screen = await compose();
+    const letGo = holdAnswers(UPLOAD);
+    await attach(screen, file("a.txt"), file("b.txt"), file("c.txt"));
+    expect(uploads()).toBe(1);
+    expect(screen.text()).toContain("Uploading c.txt");
+    letGo();
+    await screen.settle();
+    expect(uploads()).toBe(3);
+    await submit(screen);
+    expect(sentFiles("post /mail/messages")).toEqual([
+      "upload-a.txt",
+      "upload-b.txt",
+      "upload-c.txt",
+    ]);
+  });
+
   test.each([
     [new Refusal(429, "STW_API_001"), "You have uploaded as much as the mail server allows"],
+    [new Refusal(429, "MAIL_API_001"), "Your mailbox is busy. Try again in a few seconds."],
     [new Refusal(413), "The mail server takes at most 25 MB."],
     [
       new Refusal(413, "GEN_API_008").withValues({ limitBytes: 26 * 1024 * 1024 }),
