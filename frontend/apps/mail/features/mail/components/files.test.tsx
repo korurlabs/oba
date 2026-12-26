@@ -257,6 +257,33 @@ describe("files after a new load of the page", () => {
     expect(sentFiles("post /mail/messages")).toEqual([]);
   });
 
+  test("are named as well when they waited or were on their way", async () => {
+    const before = await compose();
+    await attach(before, file("stored.txt"));
+    failRequests(UPLOAD, "pending");
+    await attach(before, file("a.txt"), file("b.txt"));
+    expect(before.text()).not.toContain(AGAIN);
+    await leavePage();
+
+    const screen = await renderMail(<MailView view="sent" />, "?compose=new");
+    expect(screen.text()).toContain(`${AGAIN}a.txt, b.txt, stored.txt`);
+    allowRequests();
+    await attach(screen, file("a.txt"));
+    expect(screen.text()).toContain(`${AGAIN}b.txt, stored.txt`);
+  });
+
+  test("are named with a reply when they waited", async () => {
+    const open = () => renderMail(<MailView view="inbox" />, "?mail=atlas-network");
+    const before = await open();
+    await attach(before, file("stored.txt"));
+    failRequests(UPLOAD, "pending");
+    await attach(before, file("a.txt"), file("b.txt"));
+    await press(before, "Clear");
+    expect(before.text()).not.toContain(AGAIN);
+    await leavePage();
+    expect((await open()).text()).toContain(`${AGAIN}a.txt, b.txt`);
+  });
+
   test("of a forwarded mail still go along", async () => {
     const forward = "?mail=atlas-sla&compose=forward";
     const before = await renderMail(<MailView view="inbox" />, forward);

@@ -21,7 +21,7 @@ export type UnsentReply = {
 
 /** A mail as the user left it. */
 export type UnsentMail = ComposeValues & {
-  /** Files that went with it before the page was loaded again, which keeps text only. */
+  /** Files that are not stored, or were lost when the page was loaded again, which keeps text only. */
   lostFiles: Attachment[];
 };
 
