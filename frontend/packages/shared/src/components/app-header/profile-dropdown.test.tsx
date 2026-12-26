@@ -50,6 +50,7 @@ const initialSwitch: OrganizationSwitch = {
     { id: "org-2", name: "Blue Fen Logistics" },
   ],
   currentOrganizationId: "org-1",
+  currentName: "Meridian Works",
   currentLabel: "Meridian Works",
   isBusy: false,
   switchTo: async (organizationId) => {
@@ -88,23 +89,27 @@ mock.module("@oba/ui/components/dropdown-menu", () => ({
     <hr data-slot="separator" className={className} />
   ),
   DropdownMenuSub: part("sub"),
-  DropdownMenuSubTrigger: part("sub-trigger"),
+  DropdownMenuSubTrigger: ({
+    children,
+    className,
+    "aria-label": label,
+  }: PartProps & { "aria-label"?: string }) => (
+    <div data-slot="sub-trigger" aria-label={label} className={className}>
+      {children}
+    </div>
+  ),
   DropdownMenuSubContent: part("sub-content"),
   DropdownMenuRadioGroup: (
     props: PartProps & {
       value?: string;
       onValueChange?: (value: string) => void;
-      "aria-labelledby"?: string;
+      "aria-label"?: string;
     }
   ) => {
     radioValue = props.value;
     onRadioChange = props.onValueChange;
     return (
-      <div
-        data-slot="radio-group"
-        aria-labelledby={props["aria-labelledby"]}
-        className={props.className}
-      >
+      <div data-slot="radio-group" aria-label={props["aria-label"]} className={props.className}>
         {props.children}
       </div>
     );
@@ -332,19 +337,20 @@ describe("ProfileDropdown with organizations", () => {
     expect(switchOptions).toEqual({ managedOnly: true });
   });
 
-  test("lists them in a named group between the email and Profile, Create organization last", () => {
+  test("names the current one in a row below the email, with the others and Create organization in its submenu", () => {
     const html = render();
     expect(rows(html)).toEqual(["org-1", "org-2"]);
     const order = [
       "ada@example.test",
-      ">yourOrganizations<",
+      'aria-label="currentOrganization Meridian Works"',
+      'data-slot="sub-content"',
+      'data-slot="radio-group" aria-label="yourOrganizations"',
       ">Blue Fen Logistics<",
       ">createOrganization<",
       ">profile<",
     ].map((text) => html.indexOf(text));
     expect(order[0]).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toMatch(/data-slot="radio-group" aria-labelledby="[^"]+"/);
   });
 
   test("marks only the current one, with a check mark and a tint and no line at its edge", () => {
@@ -390,18 +396,30 @@ describe("ProfileDropdown with organizations", () => {
     organizationSwitch = {
       ...organizationSwitch,
       currentOrganizationId: null,
+      currentName: null,
       currentLabel: "selectOrganization",
     };
     const html = render();
+    const row = html.match(/<div data-slot="sub-trigger".*?<\/div>/)?.[0];
+    expect(row).toContain(">selectOrganization<");
+    expect(row).not.toContain("aria-label");
     expect(triggerOf(html)).toContain(">selectOrganization</span>");
     expect(html).not.toContain('data-state="checked"');
     expect(html).not.toContain("lucide-check");
   });
 
-  test("offers only Create organization to a user without one", () => {
+  test("offers Create organization in the menu itself to a user without one", () => {
     organizationSwitch = { ...organizationSwitch, organizations: [], currentOrganizationId: null };
     const html = render();
-    expect(html).not.toContain("yourOrganizations");
+    expect(html).not.toContain('data-slot="sub"');
+    expect(html).toContain(">createOrganization<");
+  });
+
+  test("keeps the row for an organization that is not offered, with only Create organization in it", () => {
+    organizationSwitch = { ...organizationSwitch, organizations: [] };
+    const html = render();
+    expect(html).toContain('aria-label="currentOrganization Meridian Works"');
+    expect(html).not.toContain('data-slot="radio-group"');
     expect(html).toContain(">createOrganization<");
   });
 

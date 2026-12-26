@@ -14,6 +14,7 @@
   "yourOrganizations": "Your organizations",
   "createOrganization": "Create organization",
   "accountMenu": "Account menu: {name}, {organization}",
+  "currentOrganization": "Organization: {organization}",
   "noResults": "No results found.",
   "attachments": {
     "upload": {

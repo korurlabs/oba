@@ -8,6 +8,7 @@ import * as React from "react";
 import { localeCookieString } from "@oba/shared/libs/i18n/locale-cookie";
 import { mayLanguageSwitch } from "@oba/shared/libs/i18n/language-switch-guard";
 import { extractLocale, stripLocale } from "@oba/shared/libs/i18n/locale-prefix";
+import { MenuSubPanel } from "./app-header/menu-sub-panel";
 
 import {
   DropdownMenu,
@@ -15,23 +16,15 @@ import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@oba/ui/components/dropdown-menu";
 import {
   MENU_ACCENT,
-  MENU_MUTED,
-  MENU_PANEL,
-  MENU_PANEL_PADDING,
   MENU_ROW,
   MENU_ROW_CHOSEN,
   MENU_ROW_HIGHLIGHT,
   MENU_ROW_NO_INDICATOR,
-  MENU_ROW_OPEN,
 } from "@oba/ui/components/menu-panel";
-import { useIsMobile } from "@oba/ui/hooks/use-mobile";
 import { cn } from "@oba/ui/lib/utils";
 
 export interface Language {
@@ -159,13 +152,6 @@ function getFlagEmoji(countryCode?: string): string {
   return String.fromCodePoint(...codePoints);
 }
 
-/** The submenu row and panel in the look of the header's account menu. */
-const SUB_TRIGGER = cn(MENU_ROW, MENU_ROW_HIGHLIGHT, MENU_ROW_OPEN, "cursor-pointer");
-const SUB_PANEL = cn(MENU_PANEL, MENU_PANEL_PADDING, "min-w-[200px]");
-/** The least width of the panel and the height of its row, in pixels. */
-const SUB_PANEL_WIDTH = 200;
-const SUB_TRIGGER_HEIGHT = 44;
-
 const LANGUAGE_ROW = cn(
   MENU_ROW,
   MENU_ROW_NO_INDICATOR,
@@ -194,47 +180,29 @@ interface LanguageSwitcherSubMenuProps {
 export function LanguageSwitcherSubMenu({ supportedLocales, label }: LanguageSwitcherSubMenuProps) {
   const { locale, availableLanguages, currentLanguage, handleLanguageChange } =
     useLanguageSwitch(supportedLocales);
-  // A phone has no room for the panel beside the menu, on either side.
-  const isMobile = useIsMobile();
 
   return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger className={SUB_TRIGGER}>
-        <Globe className={cn("size-4", MENU_ACCENT)} />
-        <span className="flex-1">{label}</span>
-        <span className={cn(MENU_MUTED, "text-xs font-normal")}>{currentLanguage?.nativeName}</span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        // Radix shifts a submenu to keep it on screen, but with the default
-        // collisionPadding of 0 it lands flush against the window edge. The
-        // 16px inset the parent menu keeps lets it flip cleanly instead.
-        collisionPadding={16}
-        // On a phone the panel lies over the menu, below its own row: beside
-        // the menu it would run off the window.
-        sideOffset={isMobile ? -SUB_PANEL_WIDTH : 6}
-        alignOffset={isMobile ? SUB_TRIGGER_HEIGHT : 0}
-        className={SUB_PANEL}
-      >
-        {/* A radio group, so the current language is the checked item and
+    <MenuSubPanel
+      icon={Globe}
+      label={label}
+      value={currentLanguage?.nativeName}
+      className="min-w-[200px]"
+    >
+      {/* A radio group, so the current language is the checked item and
             carries the same mark as the current organization. */}
-        <DropdownMenuRadioGroup value={locale} onValueChange={handleLanguageChange}>
-          {availableLanguages.map((language) => (
-            <DropdownMenuRadioItem
-              key={language.code}
-              value={language.code}
-              className={LANGUAGE_ROW}
-            >
-              <span className="text-base" aria-hidden="true">
-                {getFlagEmoji(language.flag)}
-              </span>
-              <span className="flex-1">{language.nativeName}</span>
-              {language.code === locale && (
-                <Check className={cn("size-4", MENU_ACCENT)} aria-hidden />
-              )}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
+      <DropdownMenuRadioGroup value={locale} onValueChange={handleLanguageChange}>
+        {availableLanguages.map((language) => (
+          <DropdownMenuRadioItem key={language.code} value={language.code} className={LANGUAGE_ROW}>
+            <span className="text-base" aria-hidden="true">
+              {getFlagEmoji(language.flag)}
+            </span>
+            <span className="flex-1">{language.nativeName}</span>
+            {language.code === locale && (
+              <Check className={cn("size-4", MENU_ACCENT)} aria-hidden />
+            )}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </MenuSubPanel>
   );
 }

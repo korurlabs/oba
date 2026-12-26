@@ -42,8 +42,8 @@ export interface ProfileDropdownDarkMode {
 
 export interface ProfileDropdownProps {
   /**
-   * Lists the user's organizations in the menu, to switch between them, and
-   * names the current one in the trigger; the options say which organizations
+   * Adds the current organization to the menu, with a submenu to switch to
+   * another, and names it in the trigger; the options say which organizations
    * the app offers (`{}` for every one). Without it the menu has no
    * organizations.
    */
@@ -85,8 +85,9 @@ const DARK_MODE_ROW = cn(MENU_ROW, "cursor-default data-[disabled]:opacity-100")
 const DARK_MODE_SWITCH = "dark:data-[state=unchecked]:bg-input";
 
 /**
- * The user menu: name and email, the organizations the user can switch to,
- * Profile, Dark mode, optional extra content (the language submenu), Log out.
+ * The user menu: name and email, the current organization with a submenu to
+ * switch to another, Profile, Dark mode, optional extra content (the language
+ * submenu), Log out.
  * The trigger names the current organization below the first name, so the user
  * always sees where they are; on a narrow window it is the avatar alone and
  * its accessible name tells the organization.
@@ -193,13 +194,8 @@ export function ProfileDropdown({
             {email && <p className={cn(MENU_MUTED, "text-xs break-all")}>{email}</p>}
           </div>
         </DropdownMenuLabel>
+        {organizations && <OrganizationMenuSection {...organizationSwitch} />}
         <DropdownMenuSeparator className={MENU_DIVIDER} />
-        {organizations && (
-          <>
-            <OrganizationMenuSection {...organizationSwitch} />
-            <DropdownMenuSeparator className={MENU_DIVIDER} />
-          </>
-        )}
         <DropdownMenuItem asChild className={ROW}>
           <Link href={profileHref}>
             <User className={iconClassName} />
