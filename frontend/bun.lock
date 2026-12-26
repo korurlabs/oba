@@ -397,6 +397,7 @@
         "@oba/shared": "workspace:*",
         "@oba/ui": "workspace:*",
         "@tanstack/react-query": "catalog:",
+        "axios": "catalog:",
         "class-variance-authority": "catalog:",
         "clsx": "catalog:",
         "lucide-react": "catalog:",
