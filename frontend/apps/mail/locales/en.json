@@ -146,6 +146,7 @@
       "back": "Back to the list",
       "notice": "Blocked before it reached your inbox",
       "reasons": "Why it was blocked",
+      "deletedLater": "Blocked mail is deleted after 30 days.",
       "release": "It is safe, move to inbox",
       "delete": "Delete"
     },

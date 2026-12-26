@@ -38,7 +38,8 @@ export function BlockedMail({ mail, onClose }: BlockedMailProps) {
         </p>
         {block ? <Evidence block={block} /> : <PlainMail mail={mail} />}
       </article>
-      <div className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[18px] px-3.5 py-3.5">
+      <div className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[18px] py-3.5 pr-3.5 pl-5">
+        <p className="text-muted-foreground min-w-52 flex-1 text-[13.5px]">{t("deletedLater")}</p>
         <Button
           variant="outline"
           size="lg"
