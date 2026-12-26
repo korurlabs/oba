@@ -44,6 +44,7 @@ import com.korur.oba.shrine.access.service.AppAccessRevocationService;
 import com.korur.oba.shrine.access.service.AppAccessService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
@@ -685,6 +686,82 @@ class OrganizationMemberServiceImplUnitTest {
         }
     }
 
+    /** What a person gets back when their membership does. */
+    @Nested
+    class ReturnToOrganization {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID targetUserId = UUID.randomUUID();
+        private final User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+
+        private OrganizationMember memberWithNames(String firstName, String lastName, OrganizationMemberStatus status) {
+            OrganizationMember member = activeHumanMember(targetUserId, "mert@korur.example",
+                    OrganizationMemberRole.MEMBER);
+            member.getUser().setProfile(UserProfile.builder().firstName(firstName).lastName(lastName).build());
+            member.setStatus(status);
+            return member;
+        }
+
+        private void restore(OrganizationMember removed) {
+            when(organizationMemberRepository.findDeletedByOrgIdAndUserId(organizationId, targetUserId))
+                    .thenReturn(Optional.of(removed));
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId()))
+                    .thenReturn(activeOwnerMember());
+            stubAuditLogMapper();
+            organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId);
+        }
+
+        @Test
+        @DisplayName("A restored person who had finished onboarding is active and has a default organization again")
+        void restoreMember_onboardedPerson_undoesTheRemoval() {
+            // Act
+            restore(memberWithNames("Mert", "Aksoy", OrganizationMemberStatus.ACTIVE));
+
+            // Assert
+            verify(userRepository).changeUserStatus(targetUserId, UserStatus.PENDING_ONBOARDING, UserStatus.ACTIVE);
+            verify(userRepository).setDefaultOrganizationIfMissing(targetUserId, organizationId);
+        }
+
+        @Test
+        @DisplayName("A restored membership that is disabled does not become the default organization")
+        void restoreMember_disabledMembership_setsNoDefault() {
+            // Act
+            restore(memberWithNames("Mert", "Aksoy", OrganizationMemberStatus.DISABLED));
+
+            // Assert
+            verify(userRepository).changeUserStatus(targetUserId, UserStatus.PENDING_ONBOARDING, UserStatus.ACTIVE);
+            verify(userRepository, never()).setDefaultOrganizationIfMissing(any(), any());
+        }
+
+        @Test
+        @DisplayName("A restored person without both names never finished onboarding and keeps their status")
+        void restoreMember_neverOnboarded_changesNoStatus() {
+            // Act
+            restore(memberWithNames("Mert", " ", OrganizationMemberStatus.ACTIVE));
+
+            // Assert
+            verifyNoInteractions(userRepository);
+        }
+
+        @Test
+        @DisplayName("Enabling a member gives a person without a default organization this one")
+        void enableMember_setsTheDefaultWhenMissing() {
+            // Arrange
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId))
+                    .thenReturn(memberWithNames("Mert", "Aksoy", OrganizationMemberStatus.DISABLED));
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId()))
+                    .thenReturn(activeOwnerMember());
+            stubAuditLogMapper();
+
+            // Act
+            organizationMemberServiceImpl.updateMemberStatus(actor, organizationId, targetUserId,
+                    OrganizationMemberStatus.ACTIVE);
+
+            // Assert
+            verify(userRepository).setDefaultOrganizationIfMissing(targetUserId, organizationId);
+        }
+    }
+
     @Nested
     class RestoreMemberWithoutGithubLogin {
 
@@ -837,6 +914,7 @@ class OrganizationMemberServiceImplUnitTest {
             organization.setId(organizationId);
 
             OrganizationMember member = OrganizationMember.builder()
+                    .user(User.builder().id(targetUserId).build())
                     .organization(organization)
                     .role(OrganizationMemberRole.MEMBER)
                     .status(OrganizationMemberStatus.DISABLED)
@@ -1004,7 +1082,8 @@ class OrganizationMemberServiceImplUnitTest {
 
             // Assert — direct queries used to avoid EAGER collection merge issues.
             verify(userRepository).reassignDefaultOrganization(user.getId(), organizationId);
-            verify(userRepository).updateUserStatus(user.getId(), UserStatus.PENDING_ONBOARDING);
+            verify(userRepository).changeUserStatus(user.getId(), UserStatus.ACTIVE,
+                    UserStatus.PENDING_ONBOARDING);
         }
     }
 
@@ -1057,6 +1136,7 @@ class OrganizationMemberServiceImplUnitTest {
             actor.setId(UUID.randomUUID());
             OrganizationMember member = stubMember(organizationId, OrganizationMemberRole.MEMBER,
                     OrganizationMemberStatus.DISABLED);
+            member.setUser(User.builder().id(targetUserId).kind(UserKind.HUMAN).build());
             OrganizationMember actorMember = stubMember(organizationId, OrganizationMemberRole.ADMIN,
                     OrganizationMemberStatus.ACTIVE);
             when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(member);
