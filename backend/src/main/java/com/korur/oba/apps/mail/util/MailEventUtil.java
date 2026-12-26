@@ -3,12 +3,15 @@ package com.korur.oba.apps.mail.util;
 // 3. Java SDK
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartEmail;
+import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 
 /**
@@ -36,6 +39,17 @@ public final class MailEventUtil {
                                                                                    String address) {
         // Its organizer is among those the event names, and was not invited by anybody
         return selectInvited(event, address);
+    }
+
+    /**
+     * Finds the calendar file of a mail, which is how mail programs send an invitation along.
+     *
+     * @param email the mail with its files
+     * @return the file, or empty when there is none small enough to read
+     */
+    public static Optional<StalwartEmailPart> findCalendarFile(StalwartEmail email) {
+        // The first one is the invitation
+        return selectCalendarFile(email.attachments());
     }
 
     /**
@@ -99,6 +113,18 @@ public final class MailEventUtil {
         Instant end = event.endsAt(zone);
         // Some of it lies between the start and the end of the period
         return hasPartIn(start, end, from, to);
+    }
+
+    private static Optional<StalwartEmailPart> selectCalendarFile(List<StalwartEmailPart> files) {
+        // Among the other files of the mail
+        for (StalwartEmailPart file : files) {
+            // The file is foreign, so a huge one is not read
+            if (MailboxConstant.TYPE_CALENDAR.equalsIgnoreCase(file.type())
+                    && file.size() <= MailboxConstant.TEXT_MAX_BYTES) {
+                return Optional.of(file);
+            }
+        }
+        return Optional.empty();
     }
 
     private static Optional<Map.Entry<String, StalwartParticipant>> selectInvited(StalwartCalendarEvent event,

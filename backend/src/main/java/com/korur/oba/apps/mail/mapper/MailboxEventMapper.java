@@ -37,9 +37,10 @@ public class MailboxEventMapper {
      *
      * @param event      the event
      * @param ownAddress the user's own address
+     * @param mailId     the mail that invited the user, or null when there is none
      * @return the event as the user sees it
      */
-    public MailboxEventResponse toResponse(StalwartCalendarEvent event, String ownAddress) {
+    public MailboxEventResponse toResponse(StalwartCalendarEvent event, String ownAddress, String mailId) {
         // What the event says about the user, if they were invited
         Optional<Map.Entry<String, StalwartParticipant>> user = MailEventUtil.findParticipant(event, ownAddress);
         // Whole days have dates and other events have instants, never both
@@ -54,7 +55,7 @@ public class MailboxEventMapper {
                 .place(selectPlace(event))
                 .people(selectOthers(event, ownAddress))
                 .notes(Objects.requireNonNullElse(event.description(), ""))
-                .invitation(buildInvitation(user))
+                .invitation(buildInvitation(user, mailId))
                 .build();
     }
 
@@ -90,7 +91,8 @@ public class MailboxEventMapper {
         return null;
     }
 
-    private MailboxEventInvitationResponse buildInvitation(Optional<Map.Entry<String, StalwartParticipant>> user) {
+    private MailboxEventInvitationResponse buildInvitation(Optional<Map.Entry<String, StalwartParticipant>> user,
+                                                           String mailId) {
         // Nobody asked the user to come
         if (user.isEmpty()) {
             return null;
@@ -100,11 +102,13 @@ public class MailboxEventMapper {
             if (answer.getValue().equals(user.get().getValue().participationStatus())) {
                 return MailboxEventInvitationResponse.builder()
                         .answer(answer)
+                        .mailId(mailId)
                         .build();
             }
         }
         return MailboxEventInvitationResponse.builder()
                 .answer(null)
+                .mailId(mailId)
                 .build();
     }
 
