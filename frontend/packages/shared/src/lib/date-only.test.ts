@@ -5,6 +5,7 @@ import {
   formatDateOnlyRange,
   formatDateOnlyWeekday,
   isoWeekOfDateOnly,
+  localDayRange,
   mondayOfDateOnly,
   toDateOnly,
 } from "./date-only";
@@ -34,6 +35,59 @@ describe("addMonthsToDateOnly", () => {
   test("a value that is not a day gives an empty string", () => {
     expect(addMonthsToDateOnly("", 6)).toBe("");
     expect(addMonthsToDateOnly("2026-02-30", 6)).toBe("");
+  });
+});
+
+describe("localDayRange", () => {
+  test("runs from the start of the first day to the start of the day after the last", () => {
+    expect(localDayRange("2026-12-21", "2026-12-27", "Europe/Istanbul")).toEqual({
+      from: "2026-12-20T21:00:00.000Z",
+      to: "2026-12-27T21:00:00.000Z",
+    });
+  });
+
+  test("a week with a change to summer time is an hour shorter", () => {
+    expect(localDayRange("2027-03-22", "2027-03-28", "Europe/Amsterdam")).toEqual({
+      from: "2027-03-21T23:00:00.000Z",
+      to: "2027-03-28T22:00:00.000Z",
+    });
+  });
+
+  test("a week with the change back to winter time is an hour longer", () => {
+    expect(localDayRange("2026-10-19", "2026-10-25", "Europe/Amsterdam")).toEqual({
+      from: "2026-10-18T22:00:00.000Z",
+      to: "2026-10-25T23:00:00.000Z",
+    });
+  });
+
+  test("a zone west of UTC and one with half hours", () => {
+    expect(localDayRange("2026-12-24", "2026-12-24", "America/New_York")).toEqual({
+      from: "2026-12-24T05:00:00.000Z",
+      to: "2026-12-25T05:00:00.000Z",
+    });
+    expect(localDayRange("2026-12-24", "2026-12-24", "Asia/Kolkata")).toEqual({
+      from: "2026-12-23T18:30:00.000Z",
+      to: "2026-12-24T18:30:00.000Z",
+    });
+  });
+
+  test("a day whose midnight is skipped starts at its first moment", () => {
+    // Chile moves to summer time at midnight: 6 September 2026 starts at 01:00.
+    expect(localDayRange("2026-09-06", "2026-09-06", "America/Santiago")?.from).toBe(
+      "2026-09-06T04:00:00.000Z"
+    );
+  });
+
+  test("without a zone it counts the runtime's days", () => {
+    expect(localDayRange("2026-12-24", "2026-12-24")).toEqual({
+      from: new Date(2026, 11, 24).toISOString(),
+      to: new Date(2026, 11, 25).toISOString(),
+    });
+  });
+
+  test("a value that is not a day gives null", () => {
+    expect(localDayRange("2026-02-30", "2026-03-01", "UTC")).toBeNull();
+    expect(localDayRange("2026-03-01", "", "UTC")).toBeNull();
   });
 });
 
