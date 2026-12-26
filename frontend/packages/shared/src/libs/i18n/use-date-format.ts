@@ -6,7 +6,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { addDaysToDateOnly } from "../../lib/date-only";
 import { formatInstant, resolveFormatLocale, type InstantStyle } from "../../lib/format-instant";
 
-export type DateOnlyStyle = Extract<InstantStyle, "date" | "dateLong" | "monthDay">;
+export type DateOnlyStyle = Exclude<InstantStyle, "dateTime" | "dateTimeLong">;
 export type DateTimeStyle = Extract<InstantStyle, "dateTime" | "dateTimeLong">;
 
 export interface UseDateFormat {

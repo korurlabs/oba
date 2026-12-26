@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   hasActiveDocumentTemplateFilter,
   loadDocumentTemplateFilterParams,
+  toDocumentTemplateCountQuery,
   toDocumentTemplateQuery,
 } from "./document-template-filters";
 
@@ -43,15 +44,7 @@ describe("toDocumentTemplateQuery", () => {
   });
 
   test("a page below 1 is raised to 1", () => {
-    expect(
-      toDocumentTemplateQuery({
-        search: null,
-        type: null,
-        language: null,
-        legalEntity: null,
-        page: 0,
-      }).page
-    ).toBe(1);
+    expect(toDocumentTemplateQuery(loadDocumentTemplateFilterParams("?page=0")).page).toBe(1);
   });
 });
 
@@ -78,5 +71,17 @@ describe("hasActiveDocumentTemplateFilter", () => {
     expect(hasActiveDocumentTemplateFilter(loadDocumentTemplateFilterParams("?language=EN"))).toBe(
       true
     );
+  });
+});
+
+describe("toDocumentTemplateCountQuery", () => {
+  test("covers every type and page, and keeps the other filters", () => {
+    const filters = loadDocumentTemplateFilterParams("?search=intro&type=NDA&language=TR&page=3");
+    expect(toDocumentTemplateCountQuery(filters)).toEqual({
+      search: "intro",
+      language: "TR",
+      page: 1,
+      amount: 50,
+    });
   });
 });
