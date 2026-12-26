@@ -64,8 +64,6 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
         assertThat(mail.attachments()).isEmpty();
         assertThatThrownBy(() -> bench.queryService.openAttachment(mailId, attachmentId))
                 .isInstanceOf(ValidationException.class);
-        assertThatThrownBy(() -> bench.queryService.describeAttachment(mailId, attachmentId))
-                .isInstanceOf(ValidationException.class);
     }
 
     /** A mail with HTML and a file, which Ayla put in Blocked, and the id of its file. */

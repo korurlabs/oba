@@ -5,27 +5,43 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.web.multipart.MultipartFile;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Random;
 
 // 4. Internal
+import com.korur.oba.apps.drive.document.dto.response.DocumentDetailResponse;
+import com.korur.oba.apps.drive.document.service.DocumentService;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.helper.MailTemporaryFileHelper;
+import com.korur.oba.apps.mail.helper.MailTransferLimiter;
+import com.korur.oba.apps.mail.mapper.MailboxDriveMapper;
+import com.korur.oba.apps.mail.service.impl.MailboxDriveServiceImpl;
+import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.shrine.identity.entity.User;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 @EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Reading mail on a real Stalwart")
@@ -212,13 +228,8 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
     @DisplayName("openAttachment: the files of a mail")
     class OpenAttachment {
 
-        @Test
-        @DisplayName("Attachments are listed with their names and sizes and download byte for byte")
-        void binaryFile_comesBackWhole() throws IOException {
-            // Arrange: a binary file with a name that is not ASCII.
-            byte[] content = new byte[200_000];
-            new Random(1).nextBytes(content);
-            MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Files", """
+        private MailboxMessageSummaryResponse receiveFile(String subject, byte[] content) throws IOException {
+            return receive(MailboxView.INBOX, AYLA, subject, """
                     MIME-Version: 1.0
                     Content-Type: multipart/mixed; boundary=b
 
@@ -232,6 +243,15 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
                     Content-Transfer-Encoding: base64
 
                     """ + Base64.getMimeEncoder().encodeToString(content) + "\n--b--\n");
+        }
+
+        @Test
+        @DisplayName("Attachments are listed with their names and sizes and download byte for byte")
+        void binaryFile_comesBackWhole() throws IOException {
+            // Arrange: a binary file with a name that is not ASCII.
+            byte[] content = new byte[200_000];
+            new Random(1).nextBytes(content);
+            MailboxMessageSummaryResponse row = receiveFile("Files", content);
 
             // Act: open the mail and then the file.
             MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
@@ -249,6 +269,42 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
             assertThat(downloaded).isEqualTo(content);
             assertThatThrownBy(() -> bench.queryService.openAttachment(row.id(), "nothere"))
                     .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("Drive gets a file whole, can read it a second time, and no copy stays on the disk")
+        void file_goesToDriveWhole() throws IOException {
+            // Arrange: a mail with a file, and a Drive whose storage needs two tries.
+            byte[] content = new byte[3_000_000];
+            new Random(2).nextBytes(content);
+            MailboxMessageSummaryResponse row = receiveFile("For Drive", content);
+            String fileId = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).attachments().getFirst().id();
+            List<byte[]> read = new ArrayList<>();
+            List<Path> copies = new ArrayList<>();
+            DocumentService documentService = mock(DocumentService.class);
+            DocumentDetailResponse document = mock(DocumentDetailResponse.class);
+            when(documentService.upload(any(), any(), any(), any(), any())).thenAnswer(call -> {
+                MultipartFile file = call.getArgument(4);
+                read.add(file.getInputStream().readAllBytes());
+                read.add(file.getInputStream().readAllBytes());
+                return document;
+            });
+            MailTemporaryFileHelper temporaryFileHelper = spy(new MailTemporaryFileHelper(
+                    new MailboxValidator(bench.loggingService), bench.loggingService));
+            doAnswer(call -> {
+                copies.add((Path) call.callRealMethod());
+                return copies.getLast();
+            }).when(temporaryFileHelper).create();
+            MailboxDriveServiceImpl driveService = new MailboxDriveServiceImpl(bench.accessHelper, bench.queryService,
+                    new MailTransferLimiter(new MailboxValidator(bench.loggingService), bench.loggingService),
+                    temporaryFileHelper, documentService, new MailboxDriveMapper(), bench.loggingService);
+
+            // Act: save it.
+            driveService.saveAttachment(RealStalwartBench.ORGANIZATION, new User(), row.id(), fileId, null);
+
+            // Assert: byte for byte, twice.
+            assertThat(read).hasSize(2).allSatisfy(bytes -> assertThat(bytes).isEqualTo(content));
+            assertThat(copies).singleElement().satisfies(copy -> assertThat(copy).doesNotExist());
         }
     }
 
