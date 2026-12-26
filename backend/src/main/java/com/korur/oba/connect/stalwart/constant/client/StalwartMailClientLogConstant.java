@@ -22,4 +22,6 @@ public final class StalwartMailClientLogConstant {
     public static final String MAIL_READ = "Read mail {}: found={}";
     public static final String TEXTS_READING = "Reading the text of mail {} of mailbox {}";
     public static final String TEXTS_READ = "Read the text of mail {}: parts={}";
+    public static final String SUBJECTS_FINDING = "Finding the mails of {} subjects in mailbox {}";
+    public static final String SUBJECTS_FOUND = "Found {} mails by their subject in mailbox {}";
 }

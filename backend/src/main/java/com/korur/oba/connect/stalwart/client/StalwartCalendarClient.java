@@ -15,6 +15,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +48,9 @@ import static com.korur.oba.connect.stalwart.constant.client.StalwartCalendarCli
 public class StalwartCalendarClient {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(StalwartCalendarClient.class);
+
+    // The most files the server reads in one call
+    private static final int PARSE_LIMIT = 10;
 
     private final StalwartJmapClient jmapClient;
     private final StalwartAnswerReader answerReader;
@@ -122,6 +126,26 @@ public class StalwartCalendarClient {
         Optional<StalwartCalendarEvent> event = readParsedEvent(blobId, parsed);
         loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATION_READ, blobId, event.isPresent());
         return event;
+    }
+
+    /**
+     * Tells which events a number of calendar files invite to.
+     *
+     * @param accessToken the signed-in user's own access token
+     * @param accountId   the mailbox
+     * @param blobIds     the calendar files of its mails, at least one
+     * @return the uid of the event by file; a file that is no invitation or cannot be read is left out
+     */
+    public Map<String, String> readInvitedEvents(String accessToken, String accountId, List<String> blobIds) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATIONS_READING, blobIds.size(), accountId);
+        // The server reads a few files in each call
+        List<StalwartMethodCall> parseFiles = buildParseCalls(accountId, blobIds);
+        // All of them in one request
+        StalwartMethodAnswers answers = jmapClient.call(accessToken, StalwartConstant.USING_CALENDARS, parseFiles);
+        // Only the files that invite somebody
+        Map<String, String> uids = selectInvitedUids(parseFiles, answers);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, INVITATIONS_READ, uids.size(), accountId);
+        return uids;
     }
 
     /**
@@ -252,6 +276,37 @@ public class StalwartCalendarClient {
             return parsed.path(0);
         }
         return parsed;
+    }
+
+    private List<StalwartMethodCall> buildParseCalls(String accountId, List<String> blobIds) {
+        List<StalwartMethodCall> parseFiles = new ArrayList<>();
+        // The number of the first file tells the calls apart
+        for (int start = 0; start < blobIds.size(); start += PARSE_LIMIT) {
+            List<String> some = blobIds.subList(start, Math.min(start + PARSE_LIMIT, blobIds.size()));
+            parseFiles.add(new StalwartMethodCall(METHOD_CALENDAR_EVENT_PARSE, Map.of(FIELD_ACCOUNT_ID, accountId,
+                    FIELD_BLOB_IDS, some, FIELD_PROPERTIES, List.of(FIELD_UID, FIELD_METHOD)), CALL_EVENTS + start));
+        }
+        return parseFiles;
+    }
+
+    private Map<String, String> selectInvitedUids(List<StalwartMethodCall> parseFiles, StalwartMethodAnswers answers) {
+        Map<String, String> uids = new HashMap<>();
+        // The files the server could read, call by call
+        for (StalwartMethodCall parseFile : parseFiles) {
+            for (Map.Entry<String, JsonNode> file : answers.find(parseFile.callId()).path(FIELD_PARSED).properties()) {
+                JsonNode event = file.getValue();
+                // A file can hold several events; an invitation's first one is the meeting itself
+                if (event.isArray()) {
+                    event = event.path(0);
+                }
+                String uid = event.path(FIELD_UID).asString("");
+                // The answer of a guest is a calendar file as well
+                if (!uid.isEmpty() && VALUE_REQUEST.equalsIgnoreCase(event.path(FIELD_METHOD).asString(""))) {
+                    uids.put(file.getKey(), uid);
+                }
+            }
+        }
+        return uids;
     }
 
     private Optional<StalwartCalendarEvent> readParsedEvent(String blobId, JsonNode parsed) {

@@ -31,6 +31,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailAccountDomain;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
@@ -54,6 +55,7 @@ import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -388,16 +390,16 @@ class MailboxValidatorUnitTest {
     class EnsureMoveTarget {
 
         @ParameterizedTest
-        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT"})
-        @DisplayName("Not to Drafts or Sent, where it would look like one the user wrote")
-        void writtenFolder_isRefused(MailboxFolder folder) {
+        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT", "TRASH"})
+        @DisplayName("Not to Drafts or Sent, where it would look like one the user wrote, nor to the bin")
+        void folderWithAMeaning_isRefused(MailboxFolder folder) {
             // Act and Assert: it stays where it is.
             assertThatThrownBy(() -> bench.validator.ensureMoveTarget(folder))
                     .isInstanceOf(ValidationException.class);
         }
 
         @ParameterizedTest
-        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT"}, mode = EnumSource.Mode.EXCLUDE)
+        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT", "TRASH"}, mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("To every other folder")
         void otherFolder_passes(MailboxFolder folder) {
             // Act and Assert: nothing is thrown.
@@ -620,6 +622,48 @@ class MailboxValidatorUnitTest {
             assertThatThrownBy(() -> bench.validator.ensureAccountOwner(openedFor(UUID.randomUUID()), userId))
                     .isInstanceOfSatisfying(InternalProcessException.class, exception ->
                             assertThat(exception.getCode()).isEqualTo("MAIL_INT_001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether an organization has mailboxes")
+    class EnsureMailDomain {
+
+        @Test
+        @DisplayName("One with a mail domain has them")
+        void domain_passes() {
+            // Act and Assert: set up.
+            assertThatCode(() -> bench.validator.ensureMailDomain(
+                    Optional.of(new MailAccountDomain("example.test", "example.test"))))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("One without is refused")
+        void noDomain_isRefused() {
+            // Act and Assert: not set up.
+            assertThatThrownBy(() -> bench.validator.ensureMailDomain(Optional.empty()))
+                    .isInstanceOf(ValidationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether Oba can manage accounts")
+    class EnsureManaged {
+
+        @Test
+        @DisplayName("With the key it can")
+        void key_passes() {
+            // Act and Assert: set.
+            assertThatCode(() -> bench.validator.ensureManaged(true)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("Without the key it is refused at once")
+        void noKey_isRefused() {
+            // Act and Assert: not set.
+            assertThatThrownBy(() -> bench.validator.ensureManaged(false))
+                    .isInstanceOf(ServiceUnavailableException.class);
         }
     }
 

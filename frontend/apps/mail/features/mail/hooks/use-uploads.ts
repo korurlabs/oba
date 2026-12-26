@@ -40,12 +40,14 @@ function refusalOf(error: unknown): Refusal | null {
 /**
  * Uploads the files the user picks, one after the other, and hands each on when
  * it is stored: the API takes one file at a time from a person and refuses more.
- * A file the server would refuse is refused here before anything is sent.
- * Leaving the page stops what is not stored yet and says so.
+ * A file the server would refuse is refused here before anything is sent. Leaving the page
+ * stops what is not stored yet and says so; `changeLost` keeps those names with the text until
+ * each file is stored or refused, so they are asked for when the text comes back.
  */
 export function useUploads(
   attached: readonly Attachment[],
-  onUploaded: (file: Attachment) => void
+  onUploaded: (file: Attachment) => void,
+  changeLost: (change: (files: Attachment[]) => Attachment[]) => void
 ) {
   const t = useTranslations("mail.files");
   const tProblem = useTranslations("problems");
@@ -81,6 +83,7 @@ export function useUploads(
       toast.error(t(refusal ?? "failed", { name: file.name, reason, limit: limitOf(error) }));
     } finally {
       if (!controller.signal.aborted) {
+        changeLost((files) => files.filter((it) => it.id !== id));
         jobs.current.shift();
         setUploads((before) => before.filter((it) => it.id !== id));
         void uploadNext();
@@ -91,6 +94,7 @@ export function useUploads(
   const pick = (files: readonly File[]) => {
     const room = MAX_FILES - attached.length - jobs.current.length;
     if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
+    const picked: Attachment[] = [];
     for (const file of files.slice(0, Math.max(room, 0))) {
       // The attached files keep their sizes in the text above the pages, so a new form counts them too.
       const waiting = jobs.current.map((job) => job.file);
@@ -100,8 +104,10 @@ export function useUploads(
       else {
         const job = { id: crypto.randomUUID(), name: file.name, file, isRunning: false };
         jobs.current.push({ ...job, controller: new AbortController() });
+        picked.push({ id: job.id, name: file.name, size: file.size, contentType: file.type });
       }
     }
+    if (picked.length > 0) changeLost((lost) => [...lost, ...picked]);
     setUploads(jobs.current.map(({ id, name }) => ({ id, name })));
     void uploadNext();
   };
