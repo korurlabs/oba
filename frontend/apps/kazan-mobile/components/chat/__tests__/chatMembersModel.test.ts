@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
 import {
-  chatChannelAddCandidates,
   chatChannelMemberRows,
   chatMemberPickBlocked,
   chatMemberPickSubtitle,
@@ -125,42 +124,6 @@ describe("chatOnlineCount", () => {
         member({ userId: ME, online: true }),
       ])
     ).toBe(2);
-  });
-});
-
-describe("chatChannelAddCandidates", () => {
-  const organization: ChatMemberResponse[] = [
-    member({ userId: ME, firstName: "Me" }),
-    member({ userId: ALICE }),
-    member({ userId: BOB, firstName: "Bob" }),
-  ];
-
-  it("offers the organization's members who are not on the list, in its order", () => {
-    const candidates = chatChannelAddCandidates(organization, [member({ userId: ALICE })]);
-    expect(candidates.map((candidate) => candidate.userId)).toEqual([ME, BOB]);
-  });
-
-  it("offers everyone while the list is unknown, the reader included", () => {
-    expect(chatChannelAddCandidates(organization, undefined).map((m) => m.userId)).toEqual([
-      ME,
-      ALICE,
-      BOB,
-    ]);
-  });
-
-  it("offers nobody before the organization's members load", () => {
-    expect(chatChannelAddCandidates(undefined, [])).toEqual([]);
-  });
-
-  it("keeps a member without Kazan with the flag, so the sheet can show why", () => {
-    const candidates = chatChannelAddCandidates(
-      [member({ userId: ALICE, kazanAccess: true }), member({ userId: BOB, kazanAccess: false })],
-      []
-    );
-    expect(candidates.map((candidate) => [candidate.userId, candidate.kazanAccess])).toEqual([
-      [ALICE, true],
-      [BOB, false],
-    ]);
   });
 });
 

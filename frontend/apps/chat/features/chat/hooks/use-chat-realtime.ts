@@ -138,7 +138,8 @@ async function applySpaceChanged(queryClient: QueryClient, orgId: string): Promi
 
 /**
  * A frame of the organization topic or the queue that cannot be read may have
- * changed the spaces, the channel list, the counts or who is in a voice channel.
+ * changed the spaces, the channel list, the counts, who is in a voice channel
+ * or who is online.
  */
 async function resyncChannelList(queryClient: QueryClient, orgId: string): Promise<void> {
   await Promise.all([
@@ -146,6 +147,7 @@ async function resyncChannelList(queryClient: QueryClient, orgId: string): Promi
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
     queryClient.invalidateQueries({ queryKey: VOICE_KEYS.participants(orgId) }),
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.membersAll(orgId) }),
   ]);
 }
 
@@ -159,8 +161,10 @@ async function resyncChannelList(queryClient: QueryClient, orgId: string): Promi
  * UNREAD_CHANGED on the queue replaces the counts (also after a read in
  * another tab or device). VOICE_STATE, on the topic for a channel without a space and
  * on the queue for a space channel, replaces who is in that voice channel.
- * After every (re)connect the spaces, the channel list, the counts and the
- * voice participants are refetched, and after an `RTM_SEC_002` refusal the counts.
+ * PRESENCE, on the topic, patches every member list (the organization's, each
+ * space's and each channel's), since the menu shows who is online on every page.
+ * After every (re)connect the spaces, the channel list, the counts, the voice
+ * participants and the member lists are refetched, and after an `RTM_SEC_002` refusal the counts.
  *
  * Mounted once, by the sidebar, so that each of these triggers sends one
  * request per query; the many readers of the counts (`useChatUnread`) only
@@ -193,6 +197,11 @@ export function useChatChannelListRealtime(): void {
       runSignalTask(queryClient.invalidateQueries({ queryKey: CHAT_KEYS.directList(orgId) }));
     } else if (parsed.data.type === "VOICE_STATE") {
       runSignalTask(applyVoiceStateToCache(queryClient, orgId, parsed.data));
+    } else if (parsed.data.type === "PRESENCE") {
+      const { userId, online } = parsed.data;
+      queryClient.setQueriesData<ChatMemberResponse[]>({ queryKey: CHAT_KEYS.membersAll(orgId) }, (members) =>
+        members?.map((member) => (member.userId === userId ? { ...member, online } : member)),
+      );
     }
   };
 
@@ -336,7 +345,7 @@ async function applyMessageUpdated(
 export interface UseChatRealtimeOptions {
   /**
    * The channel to follow; by default the one the chat route names. The
-   * direct message panel names its open conversation, which no route does.
+   * page of a direct conversation names that conversation.
    */
   channelId?: string;
   /** The thread open in the panel; its list is re-synced and its new messages counted. */
@@ -373,18 +382,16 @@ export interface UseChatRealtimeOptions {
  * - PIN_CHANGED, THREAD_*: refetch the message or root and the pins and
  *   thread queries. TYPING goes to `onSignal` only.
  *
- * Organization topic: PRESENCE patches every member list (the organization's
- * and each channel's); CHANNEL_CHANGED of the open channel (without a space)
+ * Organization topic: CHANNEL_CHANGED of the open channel (without a space)
  * refetches its content. Own queue: CHANNEL_CHANGED of the open channel (of a
  * space) does the same; THREAD_MEMBERSHIP_CHANGED refetches the thread queries. The
  * channel list follows CHANNEL_CHANGED in `useChatChannelListRealtime`, which
- * the sidebar mounts, and so do UNREAD_CHANGED and SPACE_CHANGED.
+ * the sidebar mounts, and so do UNREAD_CHANGED, SPACE_CHANGED and PRESENCE.
  *
- * After every (re)connect it refetches the message, thread and pin lists, the
- * open thread and the members, which recovers any signal missed during the
- * gap (the channel list and the counts are refetched by the sidebar's
- * hooks); after an
- * `RTM_SEC_002` refusal it refetches every chat query, so the REST error state
+ * After every (re)connect it refetches the message, thread and pin lists and
+ * the open thread, which recovers any signal missed during the gap (the
+ * channel list, the counts and the member lists are refetched by the
+ * sidebar's hook); after an `RTM_SEC_002` refusal it refetches every chat query, so the REST error state
  * of a lost membership shows.
  */
 export function useChatRealtime({ channelId: followedChannelId, threadId = null, onSignal }: UseChatRealtimeOptions = {}) {
@@ -514,16 +521,10 @@ export function useChatRealtime({ channelId: followedChannelId, threadId = null,
       }
       const signal = parsed.data;
       switch (signal.type) {
-        case "PRESENCE":
-          queryClient.setQueriesData<ChatMemberResponse[]>({ queryKey: CHAT_KEYS.membersAll(orgId) }, (members) =>
-            members?.map((member) =>
-              member.userId === signal.userId ? { ...member, online: signal.online } : member,
-            ),
-          );
-          break;
         case "CHANNEL_CHANGED":
           onChannelChanged(signal);
           break;
+        case "PRESENCE":
         case "VOICE_STATE":
           // Applied by `useChatChannelListRealtime`, which every page mounts.
           break;
@@ -582,7 +583,6 @@ export function useChatRealtime({ channelId: followedChannelId, threadId = null,
         queryClient.invalidateQueries({ queryKey: CHAT_KEYS.pinsAll(orgId) }),
         threadId ? queryClient.invalidateQueries({ queryKey: CHAT_KEYS.thread(orgId, threadId) }) : undefined,
         threadId ? queryClient.invalidateQueries({ queryKey: CHAT_KEYS.threadDetail(orgId, threadId) }) : undefined,
-        queryClient.invalidateQueries({ queryKey: CHAT_KEYS.membersAll(orgId) }),
       ]),
     );
     setNewCounts({});

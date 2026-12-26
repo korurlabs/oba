@@ -77,22 +77,6 @@ export function chatOnlineCount(members: readonly ChatMemberResponse[] | undefin
 }
 
 /**
- * The organization's members who are not on a private channel's list, in the
- * organization's order: the people the members sheet offers to add. While the
- * list is unknown (still loading, or hidden from an admin who is not on it)
- * everyone is offered, the reader included, as the web does. Members without
- * Kazan stay in the list with their flag, so the sheet shows why they
- * cannot be added.
- */
-export function chatChannelAddCandidates(
-  organizationMembers: readonly ChatMemberResponse[] | undefined,
-  channelMembers: readonly ChatMemberResponse[] | undefined
-): ChatMemberResponse[] {
-  const onList = new Set<string>((channelMembers ?? []).map((member) => member.userId));
-  return (organizationMembers ?? []).filter((member) => !onList.has(member.userId));
-}
-
-/**
  * True when a channel or direct conversation picker shows this member as a
  * row that cannot be picked: the server refuses a participant without the
  * Chat app, and a response without the flag counts as no access. A member

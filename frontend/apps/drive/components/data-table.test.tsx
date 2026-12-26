@@ -29,7 +29,7 @@ describe("DataTable", () => {
     expect(name).not.toContain("width");
     expect(amount).toContain("width:120px");
     // The column without a size counts with the free-column floor, not a default size.
-    expect(html).toContain("min-width:360px");
+    expect(html).toContain("min-width:320px");
     expect(html).toContain("table-fixed");
   });
 
@@ -43,5 +43,34 @@ describe("DataTable", () => {
     }
     expect(html).not.toContain("min-width");
     expect(html).not.toContain("table-fixed");
+  });
+
+  test("a column that hides on a narrow list does not make that list scroll", () => {
+    const html = markup([
+      { id: "name", header: "Name", cell: ({ row }) => row.original.name },
+      {
+        id: "amount",
+        header: "Amount",
+        size: 120,
+        cell: ({ row }) => row.original.amount,
+        meta: { showFrom: "wide" },
+      },
+    ]);
+    expect(headerTags(html)[1]).toContain("hidden @2xl:table-cell");
+    expect(html).toContain("min-width:200px");
+  });
+
+  test("a heading stands above each run of rows with the same group", () => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        columns={[{ id: "name", header: "Name", cell: ({ row }) => row.original.name }]}
+        data={["a", "b", "c"].map((name, amount) => ({ id: name, name, amount }))}
+        getRowId={(row: Item) => row.id}
+        groupLabel={(row) => (row.amount < 2 ? "Low" : "High")}
+        label="Items"
+      />
+    );
+    const cells = [...html.matchAll(/<t[hd](?: [^>]*)?>([^<]*)</g)].map((match) => match[1]);
+    expect(cells).toEqual(["Name", "Low", "a", "b", "High", "c"]);
   });
 });
