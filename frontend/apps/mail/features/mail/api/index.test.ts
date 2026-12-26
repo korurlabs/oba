@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { isApiError } from "@oba/shared/api/axios";
 import { MAIL_NOT_FOUND } from "../lib/mail-problem";
-import { mailSchema } from "../schemas";
+import { isDangerous, mailSchema } from "../schemas";
 
 // The harness puts the fake API behind the client.
 await import("../__tests__/harness");
@@ -33,6 +33,7 @@ const SENT_BY_SERVER = {
   isCut: false,
   isAutomatic: false,
   attachments: [],
+  isBlocked: false,
 };
 
 describe("mail api", () => {
@@ -50,6 +51,12 @@ describe("mail api", () => {
       invitation: null,
       block: null,
     });
+  });
+
+  test("a mail in the bin is dangerous only when the server says it was blocked", () => {
+    const inBin = { ...SENT_BY_SERVER, folder: "trash" };
+    expect(isDangerous(mailSchema.parse(inBin))).toBe(false);
+    expect(isDangerous(mailSchema.parse({ ...inBin, isBlocked: true }))).toBe(true);
   });
 
   test("an invitation for whole days keeps its days", () => {

@@ -51,14 +51,14 @@ describe("the bin", () => {
 
   test("a sent mail can leave it too", async () => {
     const mail = findMail("ege-call")!;
-    changeMails([{ ...mail, isOutgoing: true, folder: MailFolder.trash, blocked: false }]);
+    changeMails([{ ...mail, isOutgoing: true, folder: MailFolder.trash, isBlocked: false }]);
     expect(actions(await renderMail(<MailView view="trash" />))).toContain("Move to inbox");
   });
 });
 
 describe("a deleted mail that was never blocked", () => {
   test("shows its files, and takes them along when it is forwarded", async () => {
-    const mail = { ...findMail("atlas-sla")!, blocked: false };
+    const mail = { ...findMail("atlas-sla")!, isBlocked: false };
     changeMails([{ ...mail, folder: MailFolder.trash }]);
     const screen = await renderMail(<MailView view="trash" />);
     expect(screen.byAttribute("aria-label", "Download Board approval.pdf")).toHaveLength(1);

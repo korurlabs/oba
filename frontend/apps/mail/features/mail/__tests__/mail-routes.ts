@@ -200,7 +200,7 @@ export const MAIL_ROUTES: Route[] = [
       withMail(ids[0], ({ folder }) =>
         folder === MailFolder.trash
           ? new Refusal(422, "MAIL_VAL_010")
-          : changeMail(ids[0], { folder: MailFolder.trash, blocked: folder === MailFolder.blocked })
+          : changeMail(ids[0], { folder: MailFolder.trash, isBlocked: folder === MailFolder.blocked })
       ),
   ],
   [

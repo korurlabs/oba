@@ -30,12 +30,12 @@ describe("a blocked mail", () => {
 
   test.each([true, undefined])(
     "keeps its warning in the bin, without its files, when the server says %p",
-    async (blocked) => {
+    async (isBlocked) => {
       changeMails([
         {
           ...findMail("fake-atlas")!,
           folder: MailFolder.trash,
-          blocked,
+          isBlocked,
           block: null,
           html: '<a href="https://bad.example">Pay</a>',
           attachments: [{ id: "f", name: "bill.exe", contentType: "application/x-dos", size: 9 }],
