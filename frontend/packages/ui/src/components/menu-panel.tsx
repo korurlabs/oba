@@ -5,9 +5,10 @@
  * of them read as one family: a plain surface with a soft border and shadow,
  * rows that take a light blue tint, and quiet dividers between groups only.
  *
- * Each constant is a complete class list, never built from parts: Tailwind
- * finds classes by scanning source text, and this folder is one every app's
- * `@source` already scans. The colours are the sky stylesheet's app menu
+ * Every class name is written out whole, never assembled from parts, because
+ * Tailwind finds classes by scanning source text, and this folder is one every
+ * app's `@source` already scans. A constant may include another whole constant.
+ * The colours are the sky stylesheet's app menu
  * tokens, which hold a light and a dark value and keep every text at 4.5:1 or
  * more, also on the tint of a row.
  *
@@ -37,13 +38,18 @@ export const MENU_MUTED = "text-app-menu-muted";
 export const MENU_ACCENT = "text-app-menu-link";
 
 /**
- * A row of a panel. It wraps a long label instead of cutting it, and keeps the
- * panel's text colour when highlighted. The outline of the keyboard focus is
- * drawn inside the row, because a scrolling list cuts off anything outside it.
- * A menu also focuses the row under the pointer, where the tint is enough.
+ * The outline of the keyboard focus on a row. It is drawn inside the row, because
+ * a scrolling list cuts off anything outside it. A menu also focuses the row
+ * under the pointer, where the tint is enough, so that row gets no outline.
  */
-export const MENU_ROW =
-  "min-h-10 gap-3 rounded-[6px] px-3 py-2.5 text-sm font-medium leading-snug whitespace-normal break-words focus:text-inherit transition-[background-color] duration-150 motion-reduce:transition-none focus-visible:ring-0 focus-visible:ring-offset-0 [&:focus-visible:not(:hover)]:outline-2 [&:focus-visible:not(:hover)]:-outline-offset-2 [&:focus-visible:not(:hover)]:outline-solid [&:focus-visible:not(:hover)]:outline-app-mark max-md:min-h-11";
+export const MENU_ROW_FOCUS =
+  "focus-visible:ring-0 focus-visible:ring-offset-0 [&:focus-visible:not(:hover)]:outline-2 [&:focus-visible:not(:hover)]:-outline-offset-2 [&:focus-visible:not(:hover)]:outline-solid [&:focus-visible:not(:hover)]:outline-app-mark";
+
+/**
+ * A row of a panel. It wraps a long label instead of cutting it, and keeps the
+ * panel's text colour when highlighted.
+ */
+export const MENU_ROW = `min-h-10 gap-3 rounded-[6px] px-3 py-2.5 text-sm font-medium leading-snug whitespace-normal break-words focus:text-inherit transition-[background-color] duration-150 motion-reduce:transition-none max-md:min-h-11 ${MENU_ROW_FOCUS}`;
 
 /**
  * The tint of the row under the pointer or with the focus. Tailwind's `hover:`
