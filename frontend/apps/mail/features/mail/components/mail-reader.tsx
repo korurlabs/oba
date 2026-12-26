@@ -40,10 +40,7 @@ export type MailReaderProps = {
   className?: string;
 };
 
-/**
- * The files that go along with a mail that is continued or forwarded. The form
- * names those of a shared mailbox as left out, because the server refuses them.
- */
+/** The files a continued or forwarded mail takes along; the server refuses a shared mailbox's. */
 function filesOf(source: Mail | null): { attachments: MailFile[]; leftOut: string[] } {
   const files = source?.attachments ?? [];
   if (source?.mailbox) return { attachments: [], leftOut: files.map(({ name }) => name) };
@@ -65,8 +62,7 @@ export function MailReader({
   const textOwner = useTextOwner();
   const putBackCount = usePutBackCount();
   const { data, error, refetch } = useMail(mailId);
-  // A mail that was moved or deleted elsewhere is not shown any longer, except a draft: its text
-  // is on the screen to be written on and is saved as a new one.
+  // A mail gone elsewhere is shown no longer, except a draft: its text is saved as a new draft.
   const isGone = isMailGone(error) && data?.data?.folder !== MailFolder.drafts;
   const mail = isGone ? undefined : data?.data;
 
@@ -83,7 +79,7 @@ export function MailReader({
         key={`compose-${textOwner}-${unsentId}-${putBackCount}`}
         unsentId={unsentId}
         initial={initial}
-        draftId={source?.folder === MailFolder.drafts ? source.id : null}
+        draftId={source?.folder === MailFolder.drafts && !isMailGone(error) ? source.id : null}
         {...filesOf(source)}
         onClose={onClose}
         onReopen={onReopen}

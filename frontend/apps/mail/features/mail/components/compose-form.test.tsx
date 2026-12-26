@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { makeQueryClient } from "@oba/shared/providers/query-client";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import {
   DraftsWithNewMail,
@@ -15,6 +16,7 @@ import {
   TwoPages,
   undo,
 } from "../__tests__/harness";
+import { changeMails, findMails } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
 
@@ -114,6 +116,27 @@ describe("writing a mail", () => {
     expect(mailRows(screen)).toEqual([]);
     expect(field(screen, "text").value).toBe("Half a thought");
   });
+
+  test.each(["Save as draft", "Close"])(
+    "%s keeps the text of a draft that was replaced elsewhere as a new draft",
+    async (action) => {
+      const client = makeQueryClient();
+      const screen = await renderMail(<MailView view="drafts" />, "?compose=new", client);
+      await field(screen, "text").change("Half a thought");
+      await press(screen, "Save as draft");
+      const [draft] = findMails("drafts", "");
+      if (!draft) throw new Error("The draft was not saved");
+      await press(screen, "No recipient");
+      changeMails([], [draft.id]);
+      await screen.act(() => void client.invalidateQueries());
+      await screen.settle();
+
+      await field(screen, "text").change("A whole thought");
+      await press(screen, action);
+      expect(toasts.map((toast) => toast.text)).toEqual(["Draft saved"]);
+      expect(findMails("drafts", "").map(({ text }) => text)).toEqual(["A whole thought"]);
+    }
+  );
 
   test("closing a changed draft keeps the change, and Undo keeps both", async () => {
     const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
