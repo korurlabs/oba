@@ -156,6 +156,7 @@
       "back": "Terug naar de lijst",
       "notice": "Geblokkeerd voordat hij in je Postvak IN kwam",
       "reasons": "Waarom hij is geblokkeerd",
+      "deletedLater": "Geblokkeerde mail wordt na 30 dagen verwijderd.",
       "release": "Hij is veilig, naar Postvak IN",
       "delete": "Verwijderen",
       "toBlocked": "Naar Geblokkeerd"
