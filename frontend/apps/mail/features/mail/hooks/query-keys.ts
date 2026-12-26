@@ -17,4 +17,7 @@ export const MAIL_KEYS = {
   /** Files saved in Drive from this page; the mail itself does not know it. */
   savedFile: (owner: string, mailId: string, fileId: string) =>
     ["mail-saved-files", owner, mailId, fileId] as const,
+  /** Apart from the mail, so no change of mail reads the file again: a received mail never changes. */
+  calendarState: (owner: string, mailId: string, fileId: string) =>
+    ["mail-calendar-state", owner, mailId, fileId] as const,
 };

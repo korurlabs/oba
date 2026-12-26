@@ -9,8 +9,9 @@ import { TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
 import { isMailGone } from "../lib/change-error";
 import { useDownloadFile, useSaveToDrive } from "../hooks/use-mail-changes";
-import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
+import { useCancelledEvent, useIsSavedToDrive, useMail } from "../hooks/use-mails";
 import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
+import { shownFileName } from "../lib/calendar-file";
 import { contactLabel } from "../lib/contact";
 import {
   isDangerous,
@@ -170,6 +171,7 @@ function MailContent({ mail }: { mail: Mail }) {
       )}
     >
       <h2 className="text-[23px] leading-[1.3]">{mail.subject || t("noSubject")}</h2>
+      <CancelledEvent mail={mail} />
       <div className="mt-4 flex items-center gap-3">
         <MailAvatar name={mail.contact.name} className="size-10 rounded-[13px] text-[13px]" />
         <p className="min-w-0 flex-1 text-sm leading-[1.45]">
@@ -212,9 +214,40 @@ function MailContent({ mail }: { mail: Mail }) {
   );
 }
 
+/** Says that the event of the mail was taken back, which its subject and text need not say. */
+function CancelledEvent({ mail }: { mail: Mail }) {
+  const t = useTranslations("mail.invitation");
+  const tProblem = useTranslations("problems");
+  const { isCancelled, error, retry } = useCancelledEvent(mail);
+  if (error) {
+    return (
+      <p role="status" className="text-muted-foreground mt-2 text-sm">
+        {t("unreadable")}{" "}
+        <button
+          type="button"
+          onClick={retry}
+          className="text-link underline underline-offset-[3px]"
+        >
+          {tProblem("retry")}
+        </button>
+      </p>
+    );
+  }
+  if (!isCancelled) return null;
+  return (
+    <p
+      role="status"
+      className="bg-secondary mt-3 inline-block rounded-[10px] px-3 py-1.5 text-sm font-medium"
+    >
+      {t("cancelled")}
+    </p>
+  );
+}
+
 /** The attached file: its name downloads it, and one press keeps it in the company library. */
-function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
+function AttachedFile({ mailId, file: received }: { mailId: string; file: Attachment }) {
   const t = useTranslations("mail");
+  const file = { ...received, name: shownFileName(received, t("files.invitationFile")) };
   const save = useSaveToDrive(mailId, file.id);
   const download = useDownloadFile(mailId, file);
   const isSaved = useIsSavedToDrive(mailId, file.id);

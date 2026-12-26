@@ -90,7 +90,7 @@ describe("answering a mail", () => {
     expect(screen.text()).toContain("Your calendar is free at this time.");
     expect(screen.byTag("textarea")).toEqual([]);
     await press(screen, "Accept");
-    expect(toasts.map((toast) => toast.text)).toEqual(["Invitation accepted"]);
+    expect(toasts.map((toast) => toast.text)).toEqual(["Accepted. The event is in your calendar."]);
     expect(screen.text()).toContain("You accepted this invitation");
   });
 

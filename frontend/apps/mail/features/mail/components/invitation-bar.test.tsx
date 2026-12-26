@@ -32,3 +32,37 @@ describe("InvitationBar", () => {
     expect(screen.byText("Accept")?.disabled).toBe(false);
   });
 });
+
+describe("a whole-day invitation", () => {
+  test("names its day as an invitation with hours does", async () => {
+    const screen = await renderMail(
+      <InvitationBar
+        mailId="access-review"
+        invitation={{
+          isAllDay: true,
+          startDate: "2026-12-29",
+          endDate: "2026-12-29",
+          isFree: null,
+        }}
+        onAnswered={() => {}}
+      />
+    );
+    expect(screen.text()).toContain("Tuesday, December 29, 2026, All day");
+  });
+
+  test("names its first and last day the same way", async () => {
+    const screen = await renderMail(
+      <InvitationBar
+        mailId="access-review"
+        invitation={{
+          isAllDay: true,
+          startDate: "2026-12-29",
+          endDate: "2026-12-30",
+          isFree: null,
+        }}
+        onAnswered={() => {}}
+      />
+    );
+    expect(screen.text()).toContain("Tuesday, December 29, 2026 to Wednesday, December 30, 2026");
+  });
+});
