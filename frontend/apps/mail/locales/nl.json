@@ -183,6 +183,7 @@
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
       "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van één mail mogen samen maximaal 25 MB zijn.",
       "quotaUsed": "{name} is niet bijgevoegd. Je hebt voorlopig zoveel geüpload als de mailserver toelaat. Probeer het later opnieuw.",
+      "busy": "{name} is niet bijgevoegd. Je postbus is even bezet. Probeer het over een paar seconden opnieuw.",
       "noFile": "{name} is niet bijgevoegd. Het bestand kon niet worden gelezen. Kies het opnieuw.",
       "tooLargeForServer": "{name} is niet bijgevoegd. De mailserver neemt maximaal {limit, number} MB aan.",
       "failed": "{name} is niet bijgevoegd. {reason}",
