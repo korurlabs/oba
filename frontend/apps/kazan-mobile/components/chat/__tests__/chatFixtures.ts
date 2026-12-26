@@ -68,6 +68,7 @@ export function chatChannel(overrides: Partial<ChatChannelResponse> = {}): ChatC
     member: true,
     memberCount: 3,
     createdAt: "2026-01-01T00:00:00Z",
+    version: 3,
     ...overrides,
   };
 }

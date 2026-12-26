@@ -2,6 +2,7 @@ import { isSameDay, subDays } from "date-fns";
 import { RTM_SEC_002 } from "@oba/shared/realtime";
 
 import { chatMessageSnippet } from "@/components/chat/chatDisplay";
+import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import { chatLinkHref, type ChatLinkHref } from "@/lib/kazanLinks";
 import type { RealtimeSnapshot } from "@/lib/realtime";
 import {
@@ -9,6 +10,8 @@ import {
   type ChatChannelResponse,
   type ChatConversationUnreadResponse,
   type ChatMessageResponse,
+  type ChatSpace,
+  type ChatSpaceGroup,
   type ChatUnread,
 } from "@/lib/schemas/chat";
 
@@ -82,6 +85,72 @@ export function chatSwitcherChannels(
   return chatHomeSections(ordered).chats.filter(
     (channel) => !text || channel.name.toLowerCase().includes(text)
   );
+}
+
+/** What decides whether a reader can read a channel. */
+export type ChatChannelAccess = Pick<ChatChannelResponse, "member">;
+
+/**
+ * True when the reader can read this channel: a member of it, or an owner or admin, who reads
+ * every space.
+ */
+export function chatChannelReadable(channel: ChatChannelAccess, role: string | null): boolean {
+  return channel.member || chatCanModerate(role);
+}
+
+// ── Spaces ──────────────────────────────────────────────────────────
+
+/** One block of a space's channel list: the channels outside a group (`group` null), or one group. */
+export interface ChatSpaceSection {
+  group: ChatSpaceGroup | null;
+  channels: ChatChannelResponse[];
+}
+
+/** The space shown first: the first one the reader reads, else the first listed, else none. */
+export function chatDefaultSpace(spaces: readonly ChatSpace[]): ChatSpace | null {
+  return spaces.find((space) => space.member) ?? spaces[0] ?? null;
+}
+
+/**
+ * The general channels of one space in server order: the ungrouped ones first, then each group. A
+ * channel whose group the space no longer lists counts as ungrouped, and an empty group is left
+ * out. Without a space (a member without Chat) every general channel forms one block.
+ */
+export function chatSpaceSections(
+  channels: readonly ChatChannelResponse[],
+  space: ChatSpace | null
+): ChatSpaceSection[] {
+  const general: ChatChannelResponse[] = chatHomeSections(channels).chats;
+  if (!space) return general.length > 0 ? [{ group: null, channels: general }] : [];
+  const inSpace: ChatChannelResponse[] = general.filter((channel) => channel.spaceId === space.id);
+  const groupIds = new Set<string>(space.groups.map((group) => group.id));
+  const sections: ChatSpaceSection[] = [
+    {
+      group: null,
+      channels: inSpace.filter(
+        (channel) => !channel.spaceGroupId || !groupIds.has(channel.spaceGroupId)
+      ),
+    },
+    ...space.groups.map((group) => ({
+      group,
+      channels: inSpace.filter((channel) => channel.spaceGroupId === group.id),
+    })),
+  ];
+  return sections.filter((section) => section.channels.length > 0);
+}
+
+/** Unread messages of a space's channels and of the reader's threads in them, for its picker chip. */
+export function chatSpaceUnread(
+  channels: readonly ChatChannelResponse[],
+  spaceId: string,
+  unread: ChatUnread | undefined
+): number {
+  const ids = new Set<string>(
+    channels.filter((channel) => channel.spaceId === spaceId).map((channel) => channel.id)
+  );
+  return [...(unread?.channels ?? []), ...(unread?.threads ?? [])]
+    .filter((entry) => ids.has(entry.channelId))
+    .reduce((total, entry) => total + entry.unread, 0);
 }
 
 /** The reader's unread entry of one channel itself (not its threads). */
