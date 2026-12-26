@@ -81,10 +81,6 @@ export function MailAppShell({
       >
         <AccountSessionSync />
         <OrganizationGate>{children}</OrganizationGate>
-        {/* Stays until a mail server is connected, because the messages say "Mail sent" as if it were. */}
-        <p className="text-muted-foreground shrink-0 px-4 pb-2.5 text-center text-xs">
-          {t("preview")}
-        </p>
       </SkyAppShell>
     </OrganizationIdProvider>
   );

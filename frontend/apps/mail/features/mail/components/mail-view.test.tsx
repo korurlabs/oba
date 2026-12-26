@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, type Screen } from "@oba/shared/testing/live-render";
-import { mailRows, press, renderMail, restore } from "../__tests__/harness";
+import { makeQueryClient } from "@oba/shared/providers/query-client";
+import { mailRows, press, renderMail, restore, signInAs, toasts } from "../__tests__/harness";
+import { changeMails, findMail } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
 
@@ -50,6 +52,42 @@ describe("MailView", () => {
     const [open, ...others] = screen.byAttribute("aria-current", "true");
     expect(open?.text).toContain("Burak Öztürk, Marmara Tekstil");
     expect(others).toEqual([]);
+  });
+
+  test("a newer mail does not replace the mail the user is answering", async () => {
+    const client = makeQueryClient();
+    const screen = await renderMail(<MailView view="inbox" />, "", client);
+    const heading = () => screen.byTag("h2").at(-1)?.text;
+    const opened = heading();
+    await screen.byTag("textarea")[0]?.change("Half a reply");
+    const mail = findMail("atlas-sla");
+    if (!mail) throw new Error("The sample has no first mail");
+    changeMails([{ ...mail, id: "newer", date: "2099-01-01T08:00:00Z", subject: "Newer" }]);
+    await screen.act(() => client.invalidateQueries());
+    await screen.settle();
+    expect(mailRows(screen)[0]).toContain("Newer");
+    expect(heading()).toBe(opened);
+    expect(screen.byTag("textarea")[0]?.value).toBe("Half a reply");
+
+    // Once it has left the list, the first one stands open again.
+    await press(screen, "Archive");
+    expect(heading()).toBe("Newer");
+  });
+
+  test("another person who signs in sees nothing of the one before", async () => {
+    const client = makeQueryClient();
+    const screen = await renderMail(<MailView view="inbox" />, "?compose=new", client);
+    await screen.byAttribute("name", "to")[0]?.change("mert@korur.example");
+    await signInAs(screen, null);
+    expect(screen.byAttribute("name", "to")[0]?.value).toBe("mert@korur.example");
+    await signInAs(screen, "u-2");
+    expect(screen.byAttribute("name", "to")[0]?.value).toBe("");
+    expect(toasts.map(({ text }) => text)).toEqual(["Another person is signed in now"]);
+    const owners = client
+      .getQueryCache()
+      .getAll()
+      .map(({ queryKey }) => queryKey[1]);
+    expect(new Set(owners)).toEqual(new Set(["u-2/org-1"]));
   });
 
   test("searches with the text of the URL and says when nothing matches", async () => {

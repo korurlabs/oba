@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
 import type { Screen } from "@oba/shared/testing/live-render";
-import { failRequests, Refusal } from "@/features/mail/__tests__/fake-api";
+import { failRequests, Refusal, requests } from "@/features/mail/__tests__/fake-api";
+import { changeMails, findMail } from "@/features/mail/__tests__/mail-store";
 import { press, renderMail, restore, toasts, undo } from "@/features/mail/__tests__/harness";
 import { extraEvents, timedEvent, wholeDayEvent } from "../__tests__/sample-events";
 
@@ -77,6 +78,21 @@ describe("CalendarView", () => {
     expect(inbox.text()).toContain("You accepted this invitation");
   });
 
+  test("accepting an invitation of a mail from the server sends the answer to the API", async () => {
+    const mail = findMail("access-review");
+    if (!mail) throw new Error("The sample has no invitation");
+    changeMails([{ ...mail, id: "own.eaaaaab" }]);
+    const event = timedEvent("z", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
+    extraEvents.push({ ...event, invitation: { answer: null, mailId: "own.eaaaaab" } });
+    const screen = await calendar("?event=z");
+    await press(screen, "Accept");
+    expect(toasts.map((toast) => toast.text)).toEqual(["Invitation accepted"]);
+    const answer = requests.find(
+      ({ line }) => line === "post /mail/messages/own.eaaaaab/invitation-answer"
+    );
+    expect(answer?.body).toEqual({ answer: "accepted" });
+  });
+
   test("a declined event leaves the calendar and Undo brings it back", async () => {
     const screen = await calendar("?event=access-review");
     await press(screen, "Decline");
@@ -117,15 +133,6 @@ describe("CalendarView", () => {
     const screen = await calendar("?event=x");
     expect(panel(screen)).toContain("Answer this invitation in the mail that brought it.");
     expect(screen.byText("Accept")).toBeNull();
-  });
-
-  test("an invitation of a mail from the server says to answer it in that mail", async () => {
-    const event = timedEvent("y", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
-    extraEvents.push({ ...event, invitation: { answer: null, mailId: "own.eaaaaab" } });
-    const screen = await calendar("?event=y");
-    expect(panel(screen)).toContain("Answer this invitation in the mail that brought it.");
-    expect(screen.byText("Accept")).toBeNull();
-    expect(screen.byText("Decline")).toBeNull();
   });
 
   test("a calendar that cannot be loaded says why and not that nothing is planned", async () => {

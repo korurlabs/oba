@@ -23,8 +23,6 @@ const version = async (screen: Screen, label: string) => {
   await screen.settle();
 };
 
-const FILE = "SLA appendix 2027, signed.pdf";
-
 describe("answering a mail", () => {
   test("offers the prepared reply, and a shorter and a Turkish one", async () => {
     const screen = await renderMail(<MailView view="inbox" />);
@@ -74,34 +72,6 @@ describe("answering a mail", () => {
     expect(screen.byTag("textarea")).toEqual([]);
     await press(screen, "Go to inbox");
     expect(reply(screen).value).toBe("My own words");
-  });
-
-  test("the prepared attachment goes only with a reply that shows it", async () => {
-    const screen = await renderMail(<MailView view="inbox" />);
-    expect(screen.text()).toContain(FILE);
-    await press(screen, `Remove ${FILE}`);
-    await version(screen, "Shorter");
-    expect(screen.byTag("form")[0]?.text).not.toContain(FILE);
-    await version(screen, "Normal");
-    await press(screen, "Clear");
-    await reply(screen).change("My own words");
-    expect(screen.byTag("form")[0]?.text).not.toContain(FILE);
-    await send(screen);
-
-    const sent = await renderMail(<MailView view="sent" />);
-    expect(sent.text()).toContain("My own words");
-    expect(sent.text()).not.toContain(FILE);
-  });
-
-  test("the prepared reply comes back with its attachment", async () => {
-    const screen = await renderMail(<MailView view="inbox" />);
-    await press(screen, "Clear");
-    expect(screen.byTag("form")[0]?.text).not.toContain(FILE);
-    await version(screen, "Normal");
-    expect(screen.byTag("form")[0]?.text).toContain(FILE);
-    await send(screen);
-    const sent = await renderMail(<MailView view="sent" />);
-    expect(sent.text()).toContain(FILE);
   });
 
   test("an empty reply cannot be sent", async () => {

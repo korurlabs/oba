@@ -8,6 +8,8 @@ import {
   browserResponseHeaders,
   isFromMail,
 } from "@/lib/api/oba-forward";
+import { PAGE_USER_HEADER, USER_CHANGED } from "@/lib/api/page-user";
+import { readRequestUser } from "@/lib/api/request-user";
 
 /**
  * Mail's way to the Oba API. The access token opens the user's mailbox, so it
@@ -15,6 +17,8 @@ import {
  * cookie, and the token is added here. Bodies are streamed in both directions.
  */
 
+/** These change nothing, so they may come without the user of their page: a link to a file cannot name one. */
+const READING_METHODS = ["GET", "HEAD"];
 const NO_BODY_STATUSES = [204, 205, 304];
 /** The browser has gone, so nobody reads this answer; nginx names the case the same way. */
 const CLIENT_CLOSED_REQUEST = 499;
@@ -32,8 +36,14 @@ async function forward(request: NextRequest): Promise<Response> {
 
   const token = await readRequestToken(request);
   if (!token) return refuse(401, "UNAUTHORIZED", "Unauthorized");
-
-  const response = await callApi(request, target, token.accessToken);
+  const pageUser = request.headers.get(PAGE_USER_HEADER);
+  const isRefused = pageUser
+    ? pageUser !== (await readRequestUser(request))
+    : !READING_METHODS.includes(request.method);
+  const response = isRefused
+    ? refuse(409, USER_CHANGED, "Another user is signed in")
+    : await callApi(request, target, token.accessToken);
+  // A renewed session is stored on a refusal too, or the next renewal uses a spent token.
   for (const cookie of token.setCookies) response.headers.append("Set-Cookie", cookie);
   return response;
 }

@@ -26,8 +26,10 @@ import { auth } from "@oba/shared/libs/auth";
 import { AuthError } from "@oba/shared/libs/auth/types";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
+import { PageUserProvider } from "@/features/mail/hooks/use-mail-owner";
 import { UnsentProvider } from "@/features/mail/hooks/use-unsent";
-import { prefetchMailCounts } from "@/features/mail/lib/prefetch";
+import { mailOwner } from "@/features/mail/lib/mail-owner";
+import { prefetchMailMenu } from "@/features/mail/lib/prefetch";
 import { MailAppShell } from "@/components/layout/app-shell";
 import { onboardingPath } from "@/lib/routes";
 
@@ -56,16 +58,19 @@ export default async function DashboardLayout({
   const queryClient = makeQueryClient();
   // Best-effort: on a failed prefetch the client fetches through the hooks.
   const organizationId = session.user.defaultOrganizationId ?? null;
+  const owner = mailOwner(session.sub, organizationId);
   await Promise.all([
     prefetchMe(queryClient, session.accessToken, "dashboard-layout"),
-    organizationId ? prefetchMailCounts(queryClient, organizationId) : undefined,
+    owner ? prefetchMailMenu(queryClient, owner) : undefined,
   ]);
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <UnsentProvider>
-        <MailAppShell organizationId={organizationId}>{children}</MailAppShell>
-      </UnsentProvider>
+      <PageUserProvider renderedFor={session.sub ?? null}>
+        <UnsentProvider>
+          <MailAppShell organizationId={organizationId}>{children}</MailAppShell>
+        </UnsentProvider>
+      </PageUserProvider>
     </HydrationBoundary>
   );
 }

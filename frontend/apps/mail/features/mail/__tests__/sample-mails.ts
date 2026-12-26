@@ -1,4 +1,4 @@
-import { MailFolder, SharedMailbox, type DraftProposal, type Mail } from "../schemas";
+import { MailFolder, SharedMailbox, type Mail } from "../schemas";
 
 /** The parts most sample mails do without. */
 const PLAIN_MAIL = {
@@ -9,24 +9,17 @@ const PLAIN_MAIL = {
   needsAnswer: false,
   answer: null,
   isAutomatic: false,
+  isCut: false,
+  from: "own",
   summary: null,
-  attachment: null,
+  attachments: [],
   preparedReply: null,
   invitation: null,
   block: null,
-  hasTicket: false,
 } satisfies Partial<Mail>;
 
-/** The mail AI writes in the sample. */
-export const SAMPLE_PROPOSAL: DraftProposal = {
-  to: "mert@korur.example",
-  subject: "Proposal for Ege Medikal",
-  text: "Hi Mert,\n\nThanks for the notes on Ege Medikal. Can you send me the proposal with the yearly invoice by Thursday?\n\nKind regards,\nAyla",
-};
-
 /**
- * The mail Mail shows until it is connected to a mail server. The people,
- * companies and addresses are invented; `.example` never reaches anyone.
+ * The mail of the tests. The people, companies and addresses are invented; `.example` never reaches anyone.
  */
 export const SAMPLE_MAILS: readonly Mail[] = [
   {
@@ -41,7 +34,6 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     subject: "SLA appendix before go-live",
     preview: "Wants the signed appendix by Wednesday",
     needsAnswer: true,
-    hasTicket: true,
     text: "Hi Ayla,\n\nThank you for the new terms. Our board approved them this morning, so we are ready to sign for 2027.\n\nCould you send the signed SLA appendix by Wednesday? Our legal team wants it on file before we go live. Can you also confirm that 4 January still works on your side?\n\nBest regards, Selin",
     summary: {
       text: "Selin wants the signed SLA appendix by Wednesday, and asks if the go-live on 4 January still stands.",
@@ -50,7 +42,9 @@ export const SAMPLE_MAILS: readonly Mail[] = [
         { label: "KAZ-212 Atlas go-live", app: "kazan" },
       ],
     },
-    attachment: { name: "Board approval.pdf", isSavedToDrive: false },
+    attachments: [
+      { id: "file-1", name: "Board approval.pdf", contentType: "application/pdf", size: 84_000 },
+    ],
     preparedReply: {
       texts: {
         normal:
@@ -60,7 +54,6 @@ export const SAMPLE_MAILS: readonly Mail[] = [
         turkish:
           "Merhaba Selin,\nİmzalı SLA eki ektedir. 4 Ocak Pazartesi geçerli. Kerem ağ kontrolünü bugün tamamlıyor, yarın size teyit edeceğim.\nSaygılarımla, Ayla",
       },
-      attachment: "SLA appendix 2027, signed.pdf",
     },
   },
   {
@@ -74,6 +67,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     needsAnswer: true,
     text: "Hi all,\n\nI planned the access review for Thursday at 10:00. We go through the admin roles and the devices that failed a check this quarter.\n\nPlease look at your own list before the meeting.\n\nDeniz",
     invitation: {
+      isAllDay: false,
       startsAt: "2026-12-24T10:00:00+03:00",
       endsAt: "2026-12-24T11:00:00+03:00",
       isFree: true,
@@ -83,6 +77,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "marmara-vpn",
     mailbox: SharedMailbox.info,
+    from: SharedMailbox.info,
     contact: {
       name: "Burak Öztürk",
       organization: "Marmara Tekstil",
@@ -106,7 +101,6 @@ export const SAMPLE_MAILS: readonly Mail[] = [
         turkish:
           "Merhaba Burak,\nBildiriminiz için teşekkürler. VPN kesintilerini inceliyoruz, ilk bulguyu bugün size ileteceğim.\nSaygılarımla, Ayla",
       },
-      attachment: null,
     },
   },
   {
@@ -130,7 +124,6 @@ export const SAMPLE_MAILS: readonly Mail[] = [
         turkish:
           "Merhaba Elif,\nİki değişiklik de uygun. Sürüm notlarını bugün öğleden sonra yayınlayabilirsin.\nAyla",
       },
-      attachment: null,
     },
   },
   {
@@ -146,6 +139,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "contracts-ending",
     mailbox: SharedMailbox.sales,
+    from: SharedMailbox.sales,
     contact: { name: "Relations", organization: null, address: "noreply@korur.example" },
     date: "2026-12-22T08:00:00+03:00",
     subject: "Two contracts end in January",
@@ -157,6 +151,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "ege-call",
     mailbox: SharedMailbox.sales,
+    from: SharedMailbox.sales,
     contact: { name: "Mert Yıldız", organization: null, address: "mert@korur.example" },
     date: "2026-12-21T15:20:00+03:00",
     subject: "Call with Ege Medikal",

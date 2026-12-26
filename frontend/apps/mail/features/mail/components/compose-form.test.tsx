@@ -1,16 +1,22 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { makeQueryClient } from "@oba/shared/providers/query-client";
 import type { Handle, Screen } from "@oba/shared/testing/live-render";
 import {
   DraftsWithNewMail,
+  leavePage,
   mailRows,
+  nextUser,
   press,
   renderMail,
   restore,
+  signInAs,
+  tabHolds,
   toasts,
   TwoOrganizations,
   TwoPages,
   undo,
 } from "../__tests__/harness";
+import { changeMails, findMails } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
 
@@ -21,18 +27,18 @@ const field = (screen: Screen, name: string): Handle => {
   if (!handle) throw new Error(`The form has no field "${name}"`);
   return handle;
 };
-const submit = async (screen: Screen, form: "mail" | "ai") => {
-  await screen.byTag("form")[form === "mail" ? 0 : 1]?.submit();
+const submit = async (screen: Screen) => {
+  await screen.byTag("form")[0]?.submit();
   await screen.settle();
 };
 
 describe("writing a mail", () => {
   test("a mail without a full address is not sent", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
-    await submit(screen, "mail");
+    await submit(screen);
     expect(screen.text()).toContain("Add who the mail is for.");
     await field(screen, "to").change("mert");
-    await submit(screen, "mail");
+    await submit(screen);
     expect(screen.text()).toContain("This is not a full mail address.");
     expect(toasts).toEqual([]);
   });
@@ -42,7 +48,7 @@ describe("writing a mail", () => {
     await field(screen, "to").change("selin@atlaslojistik.example");
     await field(screen, "subject").change("Go-live");
     await field(screen, "text").change("See you on 4 January.");
-    await submit(screen, "mail");
+    await submit(screen);
     expect(toasts.map((toast) => toast.text)).toEqual(["Mail sent"]);
     expect(mailRows(screen)[0]).toContain("To Selin Aksoy, Atlas Lojistik");
     await undo(screen);
@@ -52,33 +58,12 @@ describe("writing a mail", () => {
     expect(field(drafts, "text").value).toBe("See you on 4 January.");
   });
 
-  test("AI fills what is empty and keeps what the user wrote", async () => {
-    const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
-    await field(screen, "subject").change("My subject");
-    await field(screen, "text").change("My words");
-    await screen.byAttribute("placeholder", "Tell AI what to write")[0]?.change("Ask Mert");
-    await submit(screen, "ai");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
-    expect(field(screen, "subject").value).toBe("My subject");
-    expect(field(screen, "text").value).toMatch(/^Hi Mert,[^]*My words$/);
-  });
-
-  test("a recipient AI fills in clears the error of a refused send", async () => {
-    const screen = await renderMail(<MailView view="inbox" />, "?compose=new");
-    await submit(screen, "mail");
-    expect(screen.text()).toContain("Add who the mail is for.");
-    await screen.byAttribute("placeholder", "Tell AI what to write")[0]?.change("Ask Mert");
-    await submit(screen, "ai");
-    expect(field(screen, "to").value).toBe("mert@korur.example");
-    expect(screen.text()).not.toContain("Add who the mail is for.");
-  });
-
   test("a forwarded mail that is forwarded again keeps one Fwd", async () => {
     const screen = await renderMail(<TwoPages views={["inbox", "sent"]} />);
     await press(screen, "Forward");
     await field(screen, "to").change("mert@korur.example");
     await field(screen, "text").change("For your file");
-    await submit(screen, "mail");
+    await submit(screen);
     await press(screen, "Go to sent");
     await press(screen, "Fwd: SLA appendix before go-live");
     await press(screen, "Forward");
@@ -131,6 +116,27 @@ describe("writing a mail", () => {
     expect(mailRows(screen)).toEqual([]);
     expect(field(screen, "text").value).toBe("Half a thought");
   });
+
+  test.each(["Save as draft", "Close"])(
+    "%s keeps the text of a draft that was replaced elsewhere as a new draft",
+    async (action) => {
+      const client = makeQueryClient();
+      const screen = await renderMail(<MailView view="drafts" />, "?compose=new", client);
+      await field(screen, "text").change("Half a thought");
+      await press(screen, "Save as draft");
+      const [draft] = findMails("drafts", "");
+      if (!draft) throw new Error("The draft was not saved");
+      await press(screen, "No recipient");
+      changeMails([], [draft.id]);
+      await screen.act(() => void client.invalidateQueries());
+      await screen.settle();
+
+      await field(screen, "text").change("A whole thought");
+      await press(screen, action);
+      expect(toasts.map((toast) => toast.text)).toEqual(["Draft saved"]);
+      expect(findMails("drafts", "").map(({ text }) => text)).toEqual(["A whole thought"]);
+    }
+  );
 
   test("closing a changed draft keeps the change, and Undo keeps both", async () => {
     const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
@@ -198,7 +204,7 @@ describe("writing a mail", () => {
       const screen = await renderMail(<MailView view="drafts" />, "?compose=new");
       await field(screen, "to").change("mert@korur.example");
       await press(screen, "Close");
-      await (action === "Send" ? submit(screen, "mail") : press(screen, action));
+      await (action === "Send" ? submit(screen) : press(screen, action));
       expect(toasts.map((toast) => toast.text)).not.toContain("Draft saved");
       expect(mailRows(screen)).toEqual([]);
     }
@@ -237,7 +243,7 @@ describe("writing a mail", () => {
     const screen = await renderMail(<MailView view="inbox" />);
     await press(screen, "Forward");
     await field(screen, "to").change("mert@korur.example");
-    await submit(screen, "mail");
+    await submit(screen);
     await press(screen, "Forward");
     expect(field(screen, "to").value).toBe("");
   });
@@ -260,5 +266,70 @@ describe("writing a mail", () => {
     await press(screen, "SLA appendix before go-live");
     await press(screen, "Forward");
     expect(field(screen, "to").value).toBe("mert@korur.example");
+  });
+});
+
+test("Undo brings a sent reply's text back, and a sent one leaves none behind", async () => {
+  const screen = await renderMail(<MailView view="inbox" />);
+  const reply = async () => {
+    await press(screen, "VPN drops every afternoon");
+    return screen.byTag("textarea")[0];
+  };
+  await (await reply())?.change("Thank you");
+  await submit(screen);
+  await undo(screen);
+  expect((await reply())?.value).toBe("Thank you");
+  await submit(screen);
+  await leavePage();
+  expect(tabHolds("Thank you")).toBe(false);
+});
+
+describe("a new load of the page", () => {
+  const load = () => renderMail(<MailView view="inbox" />, "?compose=new");
+  const write = async (text: string) => {
+    const screen = await load();
+    await field(screen, "text").change(text);
+    return screen;
+  };
+
+  test("gives the same user the unsent mail and reply back, and keeps no copy", async () => {
+    const inbox = await renderMail(<MailView view="inbox" />);
+    await inbox.byTag("textarea")[0]?.change("Half a reply");
+    await press(inbox, "Forward");
+    await field(inbox, "text").change("Half a mail");
+    await leavePage();
+    expect(tabHolds("Half a reply")).toBe(true);
+
+    const again = await renderMail(<MailView view="inbox" />);
+    expect(tabHolds("Half a")).toBe(false);
+    expect(again.byTag("textarea")[0]?.value).toBe("Half a reply");
+    await press(again, "Forward");
+    expect(field(again, "text").value).toBe("Half a mail");
+  });
+
+  test("keeps the text on screen while the session is lost", async () => {
+    const screen = await write("Half a mail");
+    await signInAs(screen, null);
+    expect(field(screen, "text").value).toBe("Half a mail");
+    await leavePage();
+    expect(tabHolds("Half a mail")).toBe(true);
+  });
+
+  test("gives another person nothing, and drops the text", async () => {
+    await write("Half a mail");
+    await leavePage();
+    nextUser("u-2");
+    expect(field(await load(), "text").value).toBe("");
+    // Nor does this person's page keep it for a third one.
+    await leavePage();
+    expect(tabHolds("Half a mail")).toBe(false);
+  });
+
+  test("does not bring a sent mail back", async () => {
+    const screen = await write("A whole mail");
+    await field(screen, "to").change("mert@korur.example");
+    await submit(screen);
+    await leavePage();
+    expect(tabHolds("A whole mail")).toBe(false);
   });
 });

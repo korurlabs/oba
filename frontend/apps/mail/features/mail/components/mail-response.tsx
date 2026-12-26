@@ -28,7 +28,8 @@ export function MailResponse({ mail, onAnswered }: MailResponseProps) {
     );
   }
   if (mail.folder !== MailFolder.inbox || mail.isAutomatic || mail.isOutgoing) return null;
-  if (mail.invitation) {
+  // An invitation is answered in the calendar of the user, which a shared mailbox has no part in.
+  if (mail.invitation && !mail.mailbox) {
     return <InvitationBar mailId={mail.id} invitation={mail.invitation} onAnswered={onAnswered} />;
   }
   return <ReplyBox mail={mail} onSent={onAnswered} />;

@@ -32,8 +32,7 @@
     "shared": "Ortak posta kutuları",
     "planning": "Planlama",
     "calendar": "Takvim",
-    "language": "Dil",
-    "preview": "Bu, örnek postalarla hazırlanmış bir ön izlemedir. Hiçbir şey gönderilmez veya başka bir uygulamaya kaydedilmez."
+    "language": "Dil"
   },
   "organizationGate": {
     "title": "Henüz bir organizasyon yok",
@@ -63,13 +62,14 @@
     },
     "empty": {
       "inbox": "Gelen kutunuz boş.",
-      "later": "Sonra ile ertelediğiniz postalar yarın sabah gelen kutunuza döner.",
+      "later": "Sonra ile ayırdığınız postalar burada görünür.",
       "drafts": "Taslak olarak kaydettiğiniz postalar burada görünür.",
       "sent": "Gönderdiğiniz postalar burada görünür.",
       "archive": "Arşivlediğiniz postalar burada görünür.",
       "blocked": "Tehlikeli posta engellenmedi.",
       "unread": "Okunmamış postanız yok.",
-      "search": "Aramanızla eşleşen posta yok."
+      "search": "Aramanızla eşleşen posta yok.",
+      "unreadSoFar": "Şimdiye kadar yüklenen postalar arasında okunmamış yok."
     },
     "todayAt": "Bugün, {time}",
     "summary": "Yapay zekâ özeti",
@@ -81,7 +81,6 @@
       "archive": "Arşivle",
       "later": "Sonra",
       "toInbox": "Gelen kutusuna taşı",
-      "createTicket": "Bilet oluştur",
       "forward": "İlet"
     },
     "changes": {
@@ -89,10 +88,9 @@
       "error": "Bu işlem yapılamadı. Tekrar deneyin.",
       "moved": {
         "inbox": "Gelen kutusuna taşındı",
-        "later": "Yarın gelen kutunuzda",
+        "later": "Sonra klasörüne taşındı",
         "archive": "Posta arşivlendi"
       },
-      "ticketCreated": "Operate'te bilet oluşturuldu",
       "attachmentSaved": "Drive'a kaydedildi",
       "replySent": "Yanıt gönderildi",
       "invitation": {
@@ -101,7 +99,25 @@
       },
       "deleted": "Posta silindi",
       "mailSent": "Posta gönderildi",
-      "draftSaved": "Taslak kaydedildi"
+      "draftSaved": "Taslak kaydedildi",
+      "errors": {
+        "undoTooLate": "Bunu geri almak için artık çok geç.",
+        "notPutBack": "Bu posta gönderilmedi, ancak eski hâline getirilemedi. Bu arada taşınmış veya silinmiş.",
+        "noDrive": "Drive'a erişiminiz yok. Yöneticinizden erişim isteyin.",
+        "driveBusy": "Dosya Drive'a kaydedilmedi. Şu anda çok sayıda dosya aktarılıyor. Birkaç saniye sonra tekrar deneyin.",
+        "driveNotKept": "Dosya Drive'a kaydedilemedi. Daha sonra tekrar deneyin.",
+        "senderRefused": "Artık bu adresten posta gönderemezsiniz, bu yüzden bu posta gönderilmedi. Metniniz duruyor.",
+        "recipientInvalid": "Bu tam bir posta adresi değil.",
+        "notSent": "Posta sunucusu bu postayı kabul etmedi. Gönderilmedi.",
+        "sendUnclear": "Bu postanın gönderildiğini doğrulayamadık. Tekrar denemeden önce Gönderilenler klasörüne bakın.",
+        "recipientOutside": "Bu posta gönderilmedi. Korur dışındaki adreslere henüz posta gönderilemiyor: {addresses}",
+        "recipientRefused": "Bu posta kimseye gönderilmedi. Şu adresler posta alamıyor: {addresses}",
+        "partlyRefused": "Posta gönderildi, ancak şu adreslere ulaşmadı: {addresses}",
+        "filesTooLarge": "Bu postanın dosyaları toplam 25 MB'ı aşıyor. Bir dosyayı kaldırıp tekrar deneyin.",
+        "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin.",
+        "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin.",
+        "mailTooLarge": "Bu posta, en çok {limit, number} MB kabul eden posta sunucusu için çok büyük. Metniniz duruyor."
+      }
     },
     "response": {
       "title": "Yanıtınız",
@@ -115,12 +131,10 @@
         "turkish": "Türkçe"
       },
       "clear": "Temizle",
-      "removeAttachment": "{name} dosyasını kaldır",
       "send": "Gönder"
     },
     "invitation": {
       "label": "Davet",
-      "when": "{day}, {start} - {end}",
       "free": "Takviminiz bu saatte boş.",
       "busy": "Bu saatte başka bir işiniz var.",
       "accept": "Kabul et",
@@ -151,15 +165,36 @@
       "subjectPlaceholder": "Ne hakkında?",
       "text": "Mesaj",
       "textPlaceholder": "Postanızı yazın",
-      "ai": {
-        "label": "Yapay zekâya ne yazacağını söyleyin",
-        "write": "Taslak yaz",
-        "writing": "Yazılıyor"
-      },
       "save": "Taslak olarak kaydet",
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",
-      "forwardedTo": "{name} alıcısına gönderilen posta:"
+      "forwardedTo": "{name} alıcısına gönderilen posta:",
+      "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}",
+      "isCut": "Bu posta çok uzun, bu yüzden metninin yalnızca ilk kısmı burada. Kaydetmek veya göndermek yalnızca bu kısmı tutar."
+    },
+    "showOlder": "Eski postaları göster",
+    "olderError": "Eski postalar yüklenemedi.",
+    "isCut": "Bu posta çok uzun. Yalnızca ilk bölümü gösteriliyor.",
+    "files": {
+      "label": "Ekli dosyalar",
+      "attach": "Dosya ekle",
+      "limit": "En çok 20 dosya, toplam 25 MB",
+      "remove": "{name} dosyasını kaldır",
+      "uploading": "{name} yükleniyor",
+      "attachAgain": "Şu dosyaları tekrar ekleyin: {files}",
+      "tooLarge": "{name} eklenmedi. Bir dosya en çok 25 MB olabilir.",
+      "tooMany": "Bir postada en çok {count} dosya olabilir.",
+      "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
+      "quotaUsed": "{name} eklenmedi. Posta sunucusunun şimdilik izin verdiği kadar dosya yüklediniz. Daha sonra tekrar deneyin.",
+      "busy": "{name} eklenmedi. Posta kutunuz şu anda meşgul. Birkaç saniye sonra tekrar deneyin.",
+      "noFile": "{name} eklenmedi. Dosya okunamadı. Dosyayı yeniden seçin.",
+      "tooLargeForServer": "{name} eklenmedi. Posta sunucusu en çok {limit, number} MB kabul ediyor.",
+      "failed": "{name} eklenmedi. {reason}",
+      "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin.",
+      "download": "{name} dosyasını indir",
+      "gone": "{name} artık yok.",
+      "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
+      "blockedFile": "Bu posta engellendiği için {name} indirilemiyor."
     }
   },
   "calendar": {
@@ -189,10 +224,17 @@
   "problems": {
     "retry": "Tekrar dene",
     "signIn": "Tekrar giriş yap",
+    "signInAnyway": "Yine de oturum aç",
+    "unsentNotKept": "Bu sekme, gönderilmemiş metninizi yeni bir oturum açma boyunca saklayamıyor. Önce metni kopyalayın.",
+    "unsentNotBack": "Gönderilmemiş metniniz yeni oturum açıldıktan sonra geri getirilemedi.",
     "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",
       "hint": "Postalarınızı ve takviminizi görmek için tekrar giriş yapın."
+    },
+    "userChanged": {
+      "title": "Şu anda başka biri oturum açtı",
+      "hint": "Mail artık o kişinin posta kutusunu açıyor."
     },
     "noAccess": {
       "title": "Mail bu organizasyonda size açık değil",

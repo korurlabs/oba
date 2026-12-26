@@ -1,10 +1,19 @@
 import { mock } from "bun:test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
+import * as nextAuth from "next-auth/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import * as sonner from "sonner";
 import * as organizationId from "@oba/shared/features/organizations/hooks/use-organization-id";
+import * as auth from "@oba/shared/libs/auth";
 import * as clientSession from "@oba/shared/libs/auth/client-session";
 import shared from "@oba/shared/locales/en.json";
 import { RuntimeConfigProvider } from "@oba/shared/providers";
@@ -13,10 +22,11 @@ import { cleanup, renderLive, type Handle, type Screen } from "@oba/shared/testi
 import en from "@/locales/en.json";
 import { MailView } from "../components/mail-view";
 import { useMailParams } from "../hooks/use-mail-params";
+import { PageUserProvider } from "../hooks/use-mail-owner";
 import { UnsentProvider } from "../hooks/use-unsent";
 import type { MailView as View } from "../schemas";
 import { extraEvents } from "@/features/calendar/__tests__/sample-events";
-import { resetMails } from "../sample/mail-store";
+import { resetMails } from "./mail-store";
 import { connectFakeApi, resetFakeApi } from "./fake-api";
 
 // This file must not await anything at its top level: `bun test --isolate` then
@@ -29,11 +39,48 @@ mock.module("@oba/shared/features/organizations/hooks/use-organization-id", () =
   useOrganizationId: () => useContext(OrganizationContext),
 }));
 
+const SESSION = { user: { defaultOrganizationId: "org-1" } };
+/** Who the browser's session belongs to; null when it is lost. */
+let signedInUser: string | null = "u-1";
+const sessionReaders = new Set<() => void>();
+const actualNextAuth = { ...nextAuth };
+mock.module("next-auth/react", () => ({
+  ...actualNextAuth,
+  getSession: async () => null,
+  useSession: () => {
+    const user = useSyncExternalStore(
+      (reader) => {
+        sessionReaders.add(reader);
+        return () => sessionReaders.delete(reader);
+      },
+      () => signedInUser
+    );
+    return user ? { data: { sub: user }, status: "authenticated" } : { data: null };
+  },
+}));
+
+/** The person the next page is loaded for. */
+export function nextUser(userId: string): void {
+  signedInUser = userId;
+}
+
+/** Another person signs in to this browser, as in a second window. */
+export async function signInAs(screen: Screen, userId: string | null): Promise<void> {
+  await screen.act(() => {
+    signedInUser = userId;
+    for (const reader of sessionReaders) reader();
+  });
+  await screen.settle();
+}
+
 const actualSession = { ...clientSession };
 mock.module("@oba/shared/libs/auth/client-session", () => ({
   ...actualSession,
-  getClientSession: async () => ({ user: { defaultOrganizationId: "org-1" } }),
+  getClientSession: async () => SESSION,
 }));
+// A request without a page, as the server's prefetch, reads the session here.
+const actualAuth = { ...auth };
+mock.module("@oba/shared/libs/auth", () => ({ ...actualAuth, auth: async () => SESSION }));
 connectFakeApi();
 
 const APPS = [
@@ -63,7 +110,8 @@ type Toast = { id?: string; text: string; action?: { label: string; onClick: () 
 export const toasts: Toast[] = [];
 
 const actualSonner = { ...sonner };
-const dismiss = (id: string) => {
+const dismiss = (id?: string) => {
+  if (id === undefined) toasts.length = 0;
   const index = toasts.findIndex((toast) => toast.id === id);
   if (index > -1) toasts.splice(index, 1);
 };
@@ -73,8 +121,25 @@ const record = (text: string, options?: Omit<Toast, "text">) => {
 };
 mock.module("sonner", () => ({
   ...actualSonner,
-  toast: { success: record, error: record, dismiss },
+  toast: { success: record, error: record, info: record, dismiss },
 }));
+
+/** What the browser tab keeps over a new load of the page. */
+const tabStorage = new Map<string, string>();
+Object.assign(globalThis, {
+  sessionStorage: {
+    getItem: (key: string) => tabStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => void tabStorage.set(key, value),
+    removeItem: (key: string) => void tabStorage.delete(key),
+  },
+});
+export const tabHolds = (text: string) => [...tabStorage.values()].join().includes(text);
+
+/** The browser leaves the page, as it does for a sign-in; the test then renders it again. */
+export async function leavePage(): Promise<void> {
+  window.dispatchEvent(new Event("pagehide"));
+  await cleanup();
+}
 
 /** Two pages of the app, of which one is open; "Go to" opens the other as a new page. */
 export function TwoPages({ views }: { views: readonly [View, View] }) {
@@ -116,7 +181,9 @@ export function TwoOrganizations({ children }: { children: ReactNode }) {
 /** Takes back what a test left behind; every test file runs it after each test. */
 export async function restore(): Promise<void> {
   await cleanup();
+  tabStorage.clear();
   toasts.length = 0;
+  signedInUser = "u-1";
   resetMails();
   extraEvents.length = 0;
   resetFakeApi();
@@ -141,7 +208,9 @@ export async function renderMail(
       >
         <NuqsTestingAdapter searchParams={searchParams} hasMemory>
           <QueryClientProvider client={client}>
-            <UnsentProvider>{element}</UnsentProvider>
+            <PageUserProvider renderedFor={signedInUser}>
+              <UnsentProvider>{element}</UnsentProvider>
+            </PageUserProvider>
           </QueryClientProvider>
         </NuqsTestingAdapter>
       </NextIntlClientProvider>

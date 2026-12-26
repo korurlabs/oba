@@ -1,23 +1,25 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Paperclip, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FormProvider, useForm, type ControllerRenderProps } from "react-hook-form";
 import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
 import { cn } from "@/lib/utils";
-import {
-  dropDraftUndo,
-  useDeleteMail,
-  useSaveDraft,
-  useSendMail,
-  useWriteDraft,
-} from "../hooks/use-mail-changes";
+import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
+import { useSharedMailboxes } from "../hooks/use-mails";
 import { useUnsentMail } from "../hooks/use-unsent";
-import { composeFormSchema, MailSenderSchema, type ComposeValues } from "../schemas";
+import { useUploads } from "../hooks/use-uploads";
+import {
+  composeFormSchema,
+  LONGEST,
+  MailSenderSchema,
+  type ComposeValues,
+  type Attachment,
+} from "../schemas";
+import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
 
 const FIELD =
   "placeholder:text-muted-foreground h-11 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
@@ -32,74 +34,93 @@ export type ComposeFormProps = {
   initial: ComposeValues;
   /** The draft being continued; null for a mail that is not saved yet. */
   draftId: string | null;
-  /** The file that goes with the mail. */
-  attachment: string | null;
+  /** Names of files the original mail has and this one cannot take along. */
+  leftOut: string[];
+  /** The text holds only the first part of the mail it comes from, so saving or sending drops the rest. */
+  isCut: boolean;
   /** The mail was sent, saved, deleted or left as it was, so the form can go. */
   onClose: () => void;
   onReopen: () => void;
 };
 
 /**
- * Writes one mail. AI can write a first version from a few words; it fills
- * only what is still empty and keeps what the user already wrote. Sending
- * needs a recipient, saving a draft needs nothing. Closing a form with changes
- * saves them as a draft, so no text is lost without the user asking for it.
+ * Writes one mail. Sending needs a recipient, saving a draft needs nothing.
+ * Closing a form with changes saves them as a draft, so no text is lost without
+ * the user asking for it.
  */
 export function ComposeForm({
   unsentId,
   initial,
   draftId,
-  attachment,
+  leftOut,
+  isCut,
   onClose,
   onReopen,
 }: ComposeFormProps) {
   const t = useTranslations("mail.compose");
   const formId = useId();
-  const [brief, setBrief] = useState("");
-  const { unsent, setUnsent, putBack } = useUnsentMail(unsentId);
+  const { textKey, doneCount, unsent, setUnsent, putBack } = useUnsentMail(unsentId);
+  // Files the original mail or the draft has are on the server, so they are not lost.
+  const { lostFiles: lostBefore, ...written } = unsent ?? { ...initial, lostFiles: [] };
+  const isOwn = ({ id }: Attachment) => initial.attachments.some((file) => file.id === id);
+  const ownFiles = lostBefore.filter(isOwn);
+  const [lostFiles, setLostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
+  const latestLost = useRef(lostFiles);
   const form = useForm<ComposeValues>({
     resolver: zodResolver(composeFormSchema(t)),
-    defaultValues: unsent ?? initial,
+    defaultValues: { ...written, attachments: [...ownFiles, ...written.attachments] },
   });
   const forget = () => setUnsent(undefined);
-  const send = useSendMail(forget);
-  const save = useSaveDraft(forget, ({ from, to, subject, text }) => {
-    putBack({ from, to, subject, text });
+  const send = useSendMail(textKey, forget);
+  const save = useSaveDraft(textKey, forget, ({ from, to, subject, text, attachments }) => {
+    putBack({ from, to, subject, text, attachments });
     onReopen();
   });
-  const remove = useDeleteMail();
-  const write = useWriteDraft();
-  const isBusy = send.isPending || save.isPending || remove.isPending;
+  const remove = useDeleteMail(textKey);
+  // A mailbox the user left stays readable as the sender of an older draft.
+  const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
+  const { watch, getValues, setValue } = form;
+  const attachments = watch("attachments");
+  const { uploads, isUploading, pick } = useUploads(
+    attachments,
+    (file) => setValue("attachments", [...getValues("attachments"), file]),
+    (change) => {
+      latestLost.current = change(latestLost.current);
+      setLostFiles(latestLost.current);
+      setUnsent({ ...getValues(), lostFiles: latestLost.current });
+      dropDraftUndo();
+    }
+  );
+  const isOnItsWay = send.isPending || save.isPending || remove.isPending;
+  const isBusy = isOnItsWay || isUploading;
 
-  const { watch, getValues } = form;
+  // The form that started the change may be gone, so any open form with this text closes.
+  const doneBefore = useRef(doneCount);
+  useEffect(() => {
+    if (doneCount === doneBefore.current) return;
+    doneBefore.current = doneCount;
+    onClose();
+  }, [doneCount, onClose]);
+
   useEffect(() => {
     const subscription = watch(() => {
-      setUnsent(getValues());
+      setUnsent({ ...getValues(), lostFiles: latestLost.current });
       dropDraftUndo();
     });
     return () => subscription.unsubscribe();
   }, [watch, getValues, setUnsent]);
 
-  const saveAndClose = () =>
-    save.mutate({ ...getValues(), draftId, attachment }, { onSuccess: onClose });
+  const saveAndClose = () => save.mutate({ ...getValues(), draftId });
   const close = () => {
     const values = getValues();
     const names = ["from", "to", "subject", "text"] as const;
-    if (names.some((name) => values[name] !== initial[name])) return saveAndClose();
+    const fileIds = ({ attachments }: ComposeValues) => attachments.map(({ id }) => id).join();
+    const isChanged =
+      names.some((name) => values[name] !== initial[name]) || fileIds(values) !== fileIds(initial);
+    if (isChanged) return saveAndClose();
     forget();
     onClose();
   };
-
-  const writeDraft = () =>
-    write.mutate(brief, {
-      onSuccess: ({ data }) => {
-        if (!data) return;
-        const { to, subject, text } = form.getValues();
-        form.setValue("to", to || data.to, { shouldValidate: form.getFieldState("to").invalid });
-        form.setValue("subject", subject || data.subject);
-        form.setValue("text", text.trim() ? `${data.text}\n\n${text.trimStart()}` : data.text);
-      },
-    });
 
   return (
     <FormProvider {...form}>
@@ -111,7 +132,7 @@ export function ComposeForm({
             disabled={isBusy}
             onClick={() => {
               dropDraftUndo();
-              remove.mutate(draftId, { onSuccess: onClose });
+              remove.mutate(draftId);
             }}
           >
             {t("delete")}
@@ -127,85 +148,93 @@ export function ComposeForm({
         noValidate
         onSubmit={form.handleSubmit((values) => {
           dropDraftUndo();
-          send.mutate({ ...values, draftId, attachment }, { onSuccess: onClose });
+          send.mutate({ ...values, draftId });
         })}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="px-5 sm:px-7">
-          <ComposeRow name="from" label={t("from")}>
-            {(field) => (
-              <NativeSelect {...field} className={FIELD}>
-                {MailSenderSchema.options.map((sender) => (
-                  <option key={sender} value={sender} className="bg-popover">
-                    {sender === "own" ? t("ownAddress") : sender}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </ComposeRow>
-          <ComposeRow name="to" label={t("to")}>
-            {(field) => (
-              <Input {...field} type="email" placeholder={t("toPlaceholder")} className={FIELD} />
-            )}
-          </ComposeRow>
-          <ComposeRow name="subject" label={t("subject")}>
-            {(field) => (
-              <Input
+        {/* What is typed while the mail is on its way would be lost with it. */}
+        <fieldset disabled={isOnItsWay} className="contents">
+          <div className="px-5 sm:px-7">
+            <ComposeRow name="from" label={t("from")}>
+              {(field) => (
+                <NativeSelect {...field} className={FIELD}>
+                  {MailSenderSchema.options
+                    .filter((sender) => senders.has(sender))
+                    .map((sender) => (
+                      <option key={sender} value={sender} className="bg-popover">
+                        {sender === "own" ? t("ownAddress") : sender}
+                      </option>
+                    ))}
+                </NativeSelect>
+              )}
+            </ComposeRow>
+            <ComposeRow name="to" label={t("to")}>
+              {(field) => (
+                <Input
+                  {...field}
+                  type="email"
+                  maxLength={LONGEST.to}
+                  placeholder={t("toPlaceholder")}
+                  className={FIELD}
+                />
+              )}
+            </ComposeRow>
+            <ComposeRow name="subject" label={t("subject")}>
+              {(field) => (
+                <Input
+                  {...field}
+                  type="text"
+                  maxLength={LONGEST.subject}
+                  placeholder={t("subjectPlaceholder")}
+                  className={FIELD}
+                />
+              )}
+            </ComposeRow>
+          </div>
+          {/* The shared text area field is a bordered box of fixed height; this text fills the pane. */}
+          <FormField
+            control={form.control}
+            name="text"
+            render={({ field }) => (
+              <Textarea
                 {...field}
-                type="text"
-                placeholder={t("subjectPlaceholder")}
-                className={FIELD}
+                aria-label={t("text")}
+                placeholder={t("textPlaceholder")}
+                maxLength={LONGEST.text}
+                className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 w-auto flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
               />
             )}
-          </ComposeRow>
-        </div>
-        {/* The shared text area field is a bordered box of fixed height; this text fills the pane. */}
-        <FormField
-          control={form.control}
-          name="text"
-          render={({ field }) => (
-            <Textarea
-              {...field}
-              aria-label={t("text")}
-              placeholder={t("textPlaceholder")}
-              className="placeholder:text-muted-foreground focus-visible:border-ring mx-2 my-2 min-h-32 w-auto flex-1 resize-none rounded-[14px] border border-transparent bg-transparent px-3 py-2 text-base leading-[1.6] shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:mx-4"
-            />
+          />
+          <AttachedFiles
+            files={attachments}
+            uploads={uploads}
+            onRemove={(fileId) =>
+              setValue(
+                "attachments",
+                getValues("attachments").filter(({ id }) => id !== fileId)
+              )
+            }
+            className="mb-3 shrink-0 px-5 sm:px-7"
+          />
+          <LostFiles
+            files={lostFiles}
+            attached={[...attachments, ...uploads]}
+            className="mb-3 px-5 sm:px-7"
+          />
+          {leftOut.length > 0 && (
+            <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
+              {t("leftOut", { files: leftOut.join(", ") })}
+            </p>
           )}
-        />
-        {attachment && (
-          <p className="mb-3 flex items-center gap-2 px-5 text-[13.5px] sm:px-7">
-            <Paperclip aria-hidden className="text-muted-foreground size-4 shrink-0" />
-            <span className="truncate">{attachment}</span>
-          </p>
-        )}
+          {isCut && (
+            <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">{t("isCut")}</p>
+          )}
+        </fieldset>
       </form>
-      <form
-        aria-label={t("ai.label")}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (brief.trim()) writeDraft();
-        }}
-        className="bg-summary focus-within:border-ring mx-4 mb-2.5 flex shrink-0 items-center gap-2.5 rounded-[18px] border border-transparent py-2.5 pr-2.5 pl-4"
-      >
-        <Sparkles aria-hidden className="text-link size-[17px] shrink-0" />
-        <Input
-          type="text"
-          value={brief}
-          onChange={(event) => setBrief(event.target.value)}
-          aria-label={t("ai.label")}
-          placeholder={t("ai.label")}
-          className={FIELD}
-        />
-        <Button
-          type="submit"
-          variant="outline"
-          disabled={!brief.trim() || write.isPending}
-          className="bg-card"
-        >
-          {write.isPending ? t("ai.writing") : t("ai.write")}
-        </Button>
-      </form>
-      <div className="flex shrink-0 justify-end gap-2 px-4 pb-4">
+      <div className="flex shrink-0 flex-wrap justify-end gap-2 px-4 pb-4">
+        <div className="mr-auto">
+          <AttachButton onPick={pick} disabled={isOnItsWay} />
+        </div>
         <Button variant="secondary" size="lg" disabled={isBusy} onClick={saveAndClose}>
           {t("save")}
         </Button>
@@ -217,18 +246,20 @@ export function ComposeForm({
   );
 }
 
+type RowName = Exclude<keyof ComposeValues, "text" | "attachments">;
+
 /** The label beside its field, which the shared form fields cannot do: they put it above a box. */
 function ComposeRow({
   name,
   label,
   children,
 }: {
-  name: keyof ComposeValues;
+  name: RowName;
   label: string;
-  children: (field: ControllerRenderProps<ComposeValues>) => ReactNode;
+  children: (field: ControllerRenderProps<ComposeValues, RowName>) => ReactNode;
 }) {
   return (
-    <FormField<ComposeValues>
+    <FormField<ComposeValues, RowName>
       name={name}
       render={({ field }) => (
         <FormItem className={cn("gap-0 border-b", FOCUSED_ROW)}>

@@ -2,16 +2,22 @@
 
 import { ArrowLeft, FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
-import { useSaveAttachment } from "../hooks/use-mail-changes";
-import { useMail } from "../hooks/use-mails";
-import { usePutBackCount } from "../hooks/use-unsent";
+import { isMailGone } from "../lib/change-error";
+import { useDownloadFile, useSaveToDrive } from "../hooks/use-mail-changes";
+import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
+import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
 import { contactLabel } from "../lib/contact";
-import { MailFolder, type ComposeValues, type Mail } from "../schemas";
+import {
+  LONGEST,
+  MailFolder,
+  type Attachment,
+  type ComposeValues,
+  type Mail,
+} from "../schemas";
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
@@ -34,6 +40,12 @@ export type MailReaderProps = {
   className?: string;
 };
 
+/** The files a continued or forwarded mail takes along; the server refuses a shared mailbox's. */
+function filesOf({ mailbox, attachments }: Mail): Attachment[] {
+  if (mailbox) return [];
+  return attachments;
+}
+
 /** The pane beside the list: the open mail, or why there is none. */
 export function MailReader({
   mailId,
@@ -45,30 +57,41 @@ export function MailReader({
   className,
 }: MailReaderProps) {
   const t = useTranslations("mail");
-  const organizationId = useOrganizationId();
+  const textOwner = useTextOwner();
   const putBackCount = usePutBackCount();
   const { data, error, refetch } = useMail(mailId);
-  const mail = data?.data;
+  // A mail gone elsewhere is shown no longer, except a draft: its text is saved as a new draft.
+  const isGone = isMailGone(error) && data?.data?.folder !== MailFolder.drafts;
+  const mail = isGone ? undefined : data?.data;
 
   // The contact of a sent mail is who received it, not who wrote it.
   const forwardedLine = ({ isOutgoing, contact }: Mail) =>
     t(isOutgoing ? "compose.forwardedTo" : "compose.forwarded", { name: contactLabel(contact) });
 
-  const composeForm = (initial: ComposeValues, source: Mail | null) => {
+  const composeForm = (initial: ComposeValues, source: Mail | null, isCut = false) => {
     const unsentId = source?.id ?? "new";
     return (
       <ComposeForm
-        // The form reads its text once, so another organization and a text that an Undo put
+        // The form reads its text once, so another owner and a text that an Undo put
         // back each need a form of their own.
-        key={`compose-${organizationId}-${unsentId}-${putBackCount}`}
+        key={`compose-${textOwner}-${unsentId}-${putBackCount}`}
         unsentId={unsentId}
         initial={initial}
-        draftId={source?.folder === MailFolder.drafts ? source.id : null}
-        attachment={source?.attachment?.name ?? null}
+        draftId={source?.folder === MailFolder.drafts && !isMailGone(error) ? source.id : null}
+        leftOut={source?.mailbox ? source.attachments.map(({ name }) => name) : []}
+        isCut={isCut || source?.isCut === true}
         onClose={onClose}
         onReopen={onReopen}
       />
     );
+  };
+
+  const forwardForm = (mail: Mail) => {
+    const quoted = `\n\n${forwardedLine(mail)}\n\n${mail.text}`;
+    const subject = mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`;
+    const text = quoted.slice(0, LONGEST.text);
+    const values = { from: mail.from, to: "", subject, text, attachments: filesOf(mail) };
+    return composeForm(values, mail, quoted.length > LONGEST.text);
   };
 
   return (
@@ -77,31 +100,24 @@ export function MailReader({
       className={cn("bg-card flex min-h-0 flex-col overflow-hidden rounded-[20px]", className)}
     >
       {compose === "new" ? (
-        composeForm({ from: "own", to: "", subject: "", text: "" }, null)
+        composeForm({ from: "own", to: "", subject: "", text: "", attachments: [] }, null)
       ) : !mailId ? (
         <p className="text-muted-foreground m-auto text-sm">{t("chooseMail")}</p>
-      ) : mail?.block && mail.folder === MailFolder.blocked ? (
-        <BlockedMail key={mail.id} mailId={mail.id} block={mail.block} onClose={onClose} />
+      ) : mail && mail.folder === MailFolder.blocked ? (
+        <BlockedMail key={mail.id} mail={mail} onClose={onClose} />
       ) : mail?.folder === MailFolder.drafts ? (
         composeForm(
           {
-            from: mail.mailbox ?? "own",
+            from: mail.from,
             to: mail.contact.address,
             subject: mail.subject,
             text: mail.text,
+            attachments: filesOf(mail),
           },
           mail
         )
       ) : mail && compose === "forward" ? (
-        composeForm(
-          {
-            from: mail.mailbox ?? "own",
-            to: "",
-            subject: mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`,
-            text: `\n\n${forwardedLine(mail)}\n\n${mail.text}`,
-          },
-          mail
-        )
+        forwardForm(mail)
       ) : mail ? (
         <>
           <MailToolbar mail={mail} onForward={() => onForward(mail.id)} onClose={onClose} />
@@ -159,34 +175,46 @@ function MailContent({ mail }: { mail: Mail }) {
           </p>
         ))}
       </div>
-      {mail.attachment && <Attachment mailId={mail.id} attachment={mail.attachment} />}
+      {mail.isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}
+      {mail.attachments.length > 0 && (
+        <ul className="mt-3.5 flex flex-wrap gap-2">
+          {mail.attachments.map((file) => (
+            <li key={file.id} className="max-w-full">
+              <AttachedFile mailId={mail.id} file={file} />
+            </li>
+          ))}
+        </ul>
+      )}
     </article>
   );
 }
 
-/** The attached file, which can be kept in the company library with one press. */
-function Attachment({
-  mailId,
-  attachment,
-}: {
-  mailId: string;
-  attachment: NonNullable<Mail["attachment"]>;
-}) {
+/** The attached file: its name downloads it, and one press keeps it in the company library. */
+function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
   const t = useTranslations("mail");
-  const save = useSaveAttachment();
-  const { name, isSavedToDrive } = attachment;
+  const save = useSaveToDrive(mailId, file.id);
+  const download = useDownloadFile(mailId, file);
+  const isSaved = useIsSavedToDrive(mailId, file.id);
   return (
-    <div className="mt-3.5 inline-flex max-w-full items-center gap-3 rounded-[13px] border py-[5px] pr-1.5 pl-3.5 text-sm">
+    <div className="inline-flex max-w-full items-center gap-3 rounded-[13px] border py-[5px] pr-1.5 pl-3.5 text-sm">
       <FileText aria-hidden className="text-muted-foreground size-[17px] shrink-0" />
-      <span className="truncate">{name}</span>
+      <button
+        type="button"
+        disabled={download.isPending}
+        aria-label={t("files.download", { name: file.name })}
+        onClick={() => download.mutate()}
+        className="focus-visible:ring-ring truncate rounded-sm outline-none hover:underline focus-visible:ring-2"
+      >
+        {file.name}
+      </button>
       <Button
         variant="secondary"
         size="sm"
-        disabled={isSavedToDrive || save.isPending}
-        onClick={() => save.mutate(mailId)}
+        disabled={isSaved || save.isPending}
+        onClick={() => save.mutate()}
         className="rounded-[9px]"
       >
-        {isSavedToDrive ? t("savedToDrive") : t("saveToDrive")}
+        {isSaved ? t("savedToDrive") : t("saveToDrive")}
       </Button>
     </div>
   );

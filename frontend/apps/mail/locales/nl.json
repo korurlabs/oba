@@ -32,8 +32,7 @@
     "shared": "Gedeelde postbussen",
     "planning": "Planning",
     "calendar": "Agenda",
-    "language": "Taal",
-    "preview": "Dit is een preview met voorbeeldmail. Er wordt niets verstuurd of in een andere app bewaard."
+    "language": "Taal"
   },
   "organizationGate": {
     "title": "Nog geen organisatie",
@@ -63,13 +62,14 @@
     },
     "empty": {
       "inbox": "Je Postvak IN is leeg.",
-      "later": "Mail die je met Later opzijzet, staat morgenochtend weer in je Postvak IN.",
+      "later": "Mail die je met Later opzijzet, verschijnt hier.",
       "drafts": "Mail die je als concept bewaart, verschijnt hier.",
       "sent": "Mail die je verstuurt, verschijnt hier.",
       "archive": "Mail die je archiveert, verschijnt hier.",
       "blocked": "Er is geen gevaarlijke mail geblokkeerd.",
       "unread": "Je hebt geen ongelezen mail.",
-      "search": "Geen mail gevonden voor deze zoekopdracht."
+      "search": "Geen mail gevonden voor deze zoekopdracht.",
+      "unreadSoFar": "Van de mail die tot nu toe is geladen, is niets ongelezen."
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
@@ -81,7 +81,6 @@
       "archive": "Archiveren",
       "later": "Later",
       "toInbox": "Naar Postvak IN",
-      "createTicket": "Ticket maken",
       "forward": "Doorsturen"
     },
     "changes": {
@@ -89,10 +88,9 @@
       "error": "Dat is niet gelukt. Probeer het opnieuw.",
       "moved": {
         "inbox": "Verplaatst naar Postvak IN",
-        "later": "Morgen weer in je Postvak IN",
+        "later": "Verplaatst naar Later",
         "archive": "Mail gearchiveerd"
       },
-      "ticketCreated": "Ticket gemaakt in Operate",
       "attachmentSaved": "Bewaard in Drive",
       "replySent": "Antwoord verzonden",
       "invitation": {
@@ -101,7 +99,25 @@
       },
       "deleted": "Mail verwijderd",
       "mailSent": "Mail verzonden",
-      "draftSaved": "Concept bewaard"
+      "draftSaved": "Concept bewaard",
+      "errors": {
+        "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
+        "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
+        "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
+        "driveBusy": "Het bestand is niet in Drive bewaard. Er zijn nu veel bestanden onderweg. Probeer het over een paar seconden opnieuw.",
+        "driveNotKept": "Het bestand kon niet in Drive worden bewaard. Probeer het later opnieuw.",
+        "senderRefused": "Je kunt niet meer vanaf dit adres versturen, dus deze mail is niet verzonden. Je tekst staat er nog.",
+        "recipientInvalid": "Dit is geen volledig mailadres.",
+        "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",
+        "sendUnclear": "We konden niet bevestigen dat deze mail is verzonden. Kijk in Verzonden voordat je het opnieuw probeert.",
+        "recipientOutside": "Deze mail is niet verzonden. Mail naar adressen buiten Korur kan nog niet worden verstuurd: {addresses}",
+        "recipientRefused": "Deze mail is naar niemand verzonden. Deze adressen kunnen geen mail ontvangen: {addresses}",
+        "partlyRefused": "De mail is verzonden, maar deze adressen hebben hem niet gekregen: {addresses}",
+        "filesTooLarge": "De bestanden van deze mail zijn samen groter dan 25 MB. Verwijder een bestand en probeer het opnieuw.",
+        "fileGone": "Een bestand van deze mail is niet meer opgeslagen. Verwijder het en voeg het opnieuw toe.",
+        "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail.",
+        "mailTooLarge": "Deze mail is te groot voor de mailserver, die maximaal {limit, number} MB aanneemt. Je tekst staat er nog."
+      }
     },
     "response": {
       "title": "Je antwoord",
@@ -115,12 +131,10 @@
         "turkish": "Turks"
       },
       "clear": "Wissen",
-      "removeAttachment": "{name} verwijderen",
       "send": "Versturen"
     },
     "invitation": {
       "label": "Uitnodiging",
-      "when": "{day}, {start} tot {end}",
       "free": "Je agenda is vrij op dit moment.",
       "busy": "Je hebt al iets op dit moment.",
       "accept": "Accepteren",
@@ -151,15 +165,36 @@
       "subjectPlaceholder": "Waar gaat het over?",
       "text": "Bericht",
       "textPlaceholder": "Schrijf je mail",
-      "ai": {
-        "label": "Vertel AI wat het moet schrijven",
-        "write": "Concept schrijven",
-        "writing": "Bezig met schrijven"
-      },
       "save": "Bewaren als concept",
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
-      "forwardedTo": "Doorgestuurde mail aan {name}:"
+      "forwardedTo": "Doorgestuurde mail aan {name}:",
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}",
+      "isCut": "Deze mail is erg lang, dus alleen het eerste deel van de tekst staat hier. Opslaan of verzenden bewaart alleen dit deel."
+    },
+    "showOlder": "Oudere mail tonen",
+    "olderError": "Oudere mail kon niet worden geladen.",
+    "isCut": "Deze mail is erg lang. Alleen het eerste deel wordt getoond.",
+    "files": {
+      "label": "Bijgevoegde bestanden",
+      "attach": "Bestanden bijvoegen",
+      "limit": "Tot 20 bestanden, samen 25 MB",
+      "remove": "{name} verwijderen",
+      "uploading": "{name} wordt geüpload",
+      "attachAgain": "Voeg deze bestanden nog een keer toe: {files}",
+      "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 25 MB zijn.",
+      "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
+      "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van één mail mogen samen maximaal 25 MB zijn.",
+      "quotaUsed": "{name} is niet bijgevoegd. Je hebt voorlopig zoveel geüpload als de mailserver toelaat. Probeer het later opnieuw.",
+      "busy": "{name} is niet bijgevoegd. Je postbus is even bezet. Probeer het over een paar seconden opnieuw.",
+      "noFile": "{name} is niet bijgevoegd. Het bestand kon niet worden gelezen. Kies het opnieuw.",
+      "tooLargeForServer": "{name} is niet bijgevoegd. De mailserver neemt maximaal {limit, number} MB aan.",
+      "failed": "{name} is niet bijgevoegd. {reason}",
+      "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe.",
+      "download": "{name} downloaden",
+      "gone": "{name} is er niet meer.",
+      "tooLargeToOpen": "{name} is te groot om hier te downloaden.",
+      "blockedFile": "{name} kan niet worden gedownload, omdat deze mail is geblokkeerd."
     }
   },
   "calendar": {
@@ -189,10 +224,17 @@
   "problems": {
     "retry": "Opnieuw proberen",
     "signIn": "Opnieuw inloggen",
+    "signInAnyway": "Toch aanmelden",
+    "unsentNotKept": "Dit tabblad kan wat je nog niet hebt verzonden niet bewaren tijdens een nieuwe aanmelding. Kopieer het eerst.",
+    "unsentNotBack": "Wat je nog niet had verzonden, kon na de nieuwe aanmelding niet worden teruggezet.",
     "notRefreshed": "Dit is misschien niet actueel: het bijwerken is niet gelukt.",
     "sessionEnded": {
       "title": "Je sessie is verlopen",
       "hint": "Log opnieuw in om je mail en agenda te zien."
+    },
+    "userChanged": {
+      "title": "Er is nu iemand anders ingelogd",
+      "hint": "Mail opent nu het postvak van die persoon."
     },
     "noAccess": {
       "title": "Mail is niet voor je open in deze organisatie",

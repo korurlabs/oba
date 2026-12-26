@@ -1,8 +1,10 @@
 import { isApiError } from "@oba/shared/api/axios";
+import { USER_CHANGED } from "@/lib/api/page-user";
 
 /** Why mail could not be shown, as far as the user can do something different about it. */
 export type MailProblem =
   | "sessionEnded"
+  | "userChanged"
   | "signInRefused"
   | "noAccess"
   | "noMailbox"
@@ -28,6 +30,7 @@ const PROBLEM_OF_CODE: Partial<Record<string, MailProblem>> = {
   [MAILBOX_NOT_FOUND]: "noMailbox",
   [NO_OWN_MAILBOX]: "noMailbox",
   [MAIL_NOT_FOUND]: "mailGone",
+  [USER_CHANGED]: "userChanged",
   // The session was refreshed before this reached the page, so it is Mail that refuses it.
   GEN_AUT_001: "signInRefused",
   // The organization does not grant Mail, or the mail server refuses the user.

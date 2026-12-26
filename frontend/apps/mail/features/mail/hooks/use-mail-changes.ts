@@ -1,82 +1,204 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useId } from "react";
+import {
+  useMutation,
+  useQueryClient,
+  type InfiniteData,
+  type MutateOptions,
+} from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
-  createTicket,
   deleteMail,
+  downloadFile,
   markMailRead,
   moveMail,
   replyToMail,
-  saveAttachment,
   saveDraft,
+  saveToDrive,
   sendMail,
   undoMailChange,
-  writeDraft,
 } from "../api";
-import type { MailChange, MailFolder, MailSummary, WrittenMail } from "../schemas";
+import { changeErrorKey, isMailGone, isNotPutBack, MailNotSentError } from "../lib/change-error";
+import { mailProblemOf } from "../lib/mail-problem";
+import { saveFile } from "../lib/save-file";
+import { limitOf } from "../lib/size-limit";
+import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
+import { useMailOwner } from "./use-mail-owner";
+import { mailTextKey, useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
   const queryClient = useQueryClient();
-  const organizationId = useOrganizationId();
-  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(organizationId ?? "") });
+  const owner = useMailOwner();
+  return () => queryClient.invalidateQueries({ queryKey: MAIL_KEYS.all(owner ?? "") });
 }
 
-function useChangeError() {
-  const t = useTranslations("mail.changes");
-  return (error: Error) => {
-    console.error("[mail] change failed:", error);
-    toast.error(t("error"));
+/** Changes what the page holds of one mail, so the user need not wait for the lists to load again. */
+function useMailCache() {
+  const queryClient = useQueryClient();
+  const owner = useMailOwner() ?? "";
+  const changeLists = (change: (items: MailPage["items"]) => MailPage["items"]) =>
+    queryClient.setQueriesData<InfiniteData<ApiResponse<MailPage>>>(
+      { queryKey: MAIL_KEYS.lists(owner) },
+      (list) =>
+        list && {
+          ...list,
+          pages: list.pages.map((page) => ({
+            ...page,
+            data: page.data && { ...page.data, items: change(page.data.items) },
+          })),
+        }
+    );
+  return {
+    /** The mail left the list it stood in; a list it moved to shows it after the reload. */
+    leaveLists: (mailId: string) =>
+      changeLists((items) => items.filter((mail) => mail.id !== mailId)),
+    /** The mail is gone. Its old text must not come back with the browser's Back button. */
+    forget: (mailId: string) =>
+      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(owner, mailId) }),
+    markRead: (mailId: string) => {
+      changeLists((items) =>
+        items.map((mail) => (mail.id === mailId ? { ...mail, isUnread: false } : mail))
+      );
+      queryClient.setQueryData<ApiResponse<Mail>>(
+        MAIL_KEYS.detail(owner, mailId),
+        (mail) => mail && { ...mail, data: mail.data && { ...mail.data, isUnread: false } }
+      );
+    },
   };
 }
+
+/** The mail a change is about: a delete names it alone, the other changes in `mailId`. */
+function mailIdOf(request: unknown): string | undefined {
+  if (typeof request === "string") return request;
+  const mailId = request instanceof Object && "mailId" in request ? request.mailId : undefined;
+  return typeof mailId === "string" ? mailId : undefined;
+}
+
+/** Says why a change failed. A mail that is gone also leaves the screen. */
+function useChangeError() {
+  const t = useTranslations("mail.changes");
+  const tProblem = useTranslations("problems");
+  const reload = useReloadMail();
+  const drop = useDropMail();
+  return (error: Error, mailId?: string) => {
+    console.error("[mail] change failed:", error);
+    const key = changeErrorKey(error);
+    const problem = mailProblemOf(error);
+    toast.error(
+      key
+        ? t(`errors.${key}`, { limit: limitOf(error) })
+        : problem === "failed"
+          ? t("error")
+          : tProblem(`${problem}.title`)
+    );
+    if (!isMailGone(error)) return;
+    if (mailId) drop(mailId);
+    else void reload();
+  };
+}
+
+/** A message about a mail that may not have reached anybody stays until the user closes it. */
+const UNTIL_CLOSED = { duration: Infinity };
+
+/**
+ * A failed send says whether the mail can still have gone out, and keeps saying
+ * it until a later try succeeds or the server tells that nobody got it.
+ */
+function useSendError(textKey: string) {
+  const sendIds = useSendIds();
+  const t = useTranslations("mail.changes.errors");
+  const onError = useChangeError();
+  return (error: Error, mailId?: string) => {
+    const key = sendIds.mayBeSent(textKey, error) ? "sendUnclear" : changeErrorKey(error);
+    const id = sendIds.known.get(textKey)?.messageId;
+    // The reason of an earlier try no longer holds for this one.
+    if (!key && id) toast.dismiss(id);
+    if (!key) return onError(error, mailId);
+    console.error("[mail] send failed:", error);
+    const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
+    toast.error(t(key, { addresses, limit: limitOf(error) }), { id, ...UNTIL_CLOSED });
+  };
+}
+
+type ChangeOptions<Request, Answer> = {
+  /** Brings the screen up to date, when loading everything again is not enough. */
+  refresh?: (request: Request) => void | Promise<void>;
+  afterUndo?: (request: Request, answer: Answer) => void;
+  onError?: (error: Error, mailId?: string) => void;
+  /** The text this change is about. One change of a text at a time, whichever form started it. */
+  textKey?: string;
+  /** Messages with the same id replace each other, and can be taken away by it. */
+  messageId?: string;
+};
 
 /**
  * A change that says what it did, with an Undo in the message: mail is moved
- * and answered with one press, so a wrong press must be easy to take back.
+ * and answered with one press, so a wrong press must be easy to take back. A
+ * second press while the first is on its way does nothing.
  */
-export function useUndoableChange<Request>(
-  change: (request: Request) => Promise<ApiResponse<MailChange>>,
+export function useUndoableChange<Request, Answer extends MailChange = MailChange>(
+  change: (request: Request) => Promise<ApiResponse<Answer>>,
   done: (request: Request) => string,
-  {
-    refresh,
-    beforeUndo,
-    messageId,
-  }: {
-    /** Brings the screen up to date, when loading everything again is not enough. */
-    refresh?: (request: Request) => void | Promise<void>;
-    beforeUndo?: (request: Request) => void;
-    /** Messages with the same id replace each other, and can be taken away by it. */
-    messageId?: string;
-  } = {}
+  { refresh, afterUndo, onError, textKey, messageId }: ChangeOptions<Request, Answer> = {}
 ) {
   const t = useTranslations("mail.changes");
   const reload = useReloadMail();
-  const onError = useChangeError();
-  const undo = useMutation({ mutationFn: undoMailChange, onSuccess: reload, onError });
-  const takeBack = (undoToken: string, request: Request) => {
-    beforeUndo?.(request);
-    undo.mutate(undoToken);
-  };
-  return useMutation({
+  const showError = useChangeError();
+  const onItsWay = useOnItsWay();
+  const ownKey = useId();
+  const key = textKey ?? ownKey;
+
+  const undo = useMutation({
+    mutationFn: ({ undoToken }: { undoToken: string; request: Request; answer: Answer }) =>
+      undoMailChange(undoToken),
+    onSuccess: (_, { request, answer }) => {
+      afterUndo?.(request, answer);
+      return reload();
+    },
+    onError: (error, { request, answer }) => {
+      if (!isNotPutBack(error)) return showError(error);
+      console.error("[mail] undo stopped the mail, but could not put it back:", error);
+      toast.error(t("errors.notPutBack"), UNTIL_CLOSED);
+      // Nobody got the reply, so its text must not be lost with it.
+      afterUndo?.(request, answer);
+      return reload();
+    },
+  });
+  const mutation = useMutation({
     mutationFn: change,
     onSuccess: (response, request) => {
-      const undoToken = response.data?.undoToken;
-      toast.success(done(request), {
+      const answer = response.data;
+      const { undoToken, refusedRecipients = [] } = answer ?? {};
+      // No button to send it again: that would give the mail twice to those who have it.
+      const isRefused = refusedRecipients.length > 0;
+      const addresses = refusedRecipients.join(", ");
+      const show = isRefused ? toast.error : toast.success;
+      show(isRefused ? t("errors.partlyRefused", { addresses }) : done(request), {
         id: messageId,
-        action: undoToken
-          ? { label: t("undo"), onClick: () => takeBack(undoToken, request) }
-          : undefined,
+        ...(isRefused && UNTIL_CLOSED),
+        action:
+          answer && undoToken
+            ? { label: t("undo"), onClick: () => undo.mutate({ undoToken, request, answer }) }
+            : undefined,
       });
       return refresh ? refresh(request) : reload();
     },
-    onError,
+    onError: (error, request) => (onError ?? showError)(error, mailIdOf(request)),
+    onSettled: (_, error) => onItsWay.end(key, !error),
   });
+
+  type Options = MutateOptions<ApiResponse<Answer>, Error, Request>;
+  const mutate = (request: Request, options?: Options) => {
+    if (onItsWay.start(key)) mutation.mutate(request, options);
+  };
+  return { mutate, isPending: onItsWay.keys.has(key) };
 }
 
 /** The folders a mail is moved to by hand. */
@@ -84,45 +206,75 @@ type MoveTarget = Extract<MailFolder, "inbox" | "later" | "archive">;
 
 export function useMoveMail() {
   const t = useTranslations("mail.changes");
+  const cache = useMailCache();
+  const reload = useReloadMail();
   return useUndoableChange(
     (request: { mailId: string; folder: MoveTarget }) => moveMail(request),
-    ({ folder }) => t(`moved.${folder}`)
+    ({ folder }) => t(`moved.${folder}`),
+    {
+      refresh: ({ mailId }) => {
+        cache.leaveLists(mailId);
+        void reload();
+      },
+    }
   );
 }
 
-export function useDeleteMail() {
-  const t = useTranslations("mail.changes");
-  const queryClient = useQueryClient();
-  const organizationId = useOrganizationId() ?? "";
+/** Takes a mail that no longer exists off the screen before anything asks for it again. */
+function useDropMail() {
+  const cache = useMailCache();
   const reload = useReloadMail();
-  return useUndoableChange(deleteMail, () => t("deleted"), {
-    // Loading a deleted mail again fails and keeps its old text, so the browser's Back button
-    // would show it with buttons that only fail. It leaves the lists at once and the reload is
-    // not waited for, so the pane closes before anything asks for the mail again.
-    refresh: (mailId) => {
-      queryClient.setQueriesData<ApiResponse<MailSummary[]>>(
-        { queryKey: MAIL_KEYS.lists(organizationId) },
-        (list) => list && { ...list, data: list.data?.filter((mail) => mail.id !== mailId) }
-      );
-      queryClient.removeQueries({ queryKey: MAIL_KEYS.detail(organizationId, mailId) });
-      void reload();
-    },
-  });
+  return (mailId: string | null) => {
+    if (mailId) {
+      cache.leaveLists(mailId);
+      cache.forget(mailId);
+    }
+    void reload();
+  };
 }
 
-export function useCreateTicket() {
+export function useDeleteMail(textKey?: string) {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(createTicket, () => t("ticketCreated"));
+  return useUndoableChange(deleteMail, () => t("deleted"), { refresh: useDropMail(), textKey });
 }
 
-export function useSaveAttachment() {
-  const t = useTranslations("mail.changes");
-  return useUndoableChange(saveAttachment, () => t("attachmentSaved"));
+/**
+ * The mail was sent, so the same text again is a new mail and the message of its failed try goes.
+ * Each text has its own message, which only its own success dismisses: never another mail's.
+ */
+function useSent(textKey: string) {
+  const sendIds = useSendIds();
+  return () => {
+    const messageId = sendIds.known.get(textKey)?.messageId;
+    if (messageId) toast.dismiss(messageId);
+    sendIds.forget(textKey);
+  };
 }
 
-export function useReplyToMail() {
+/** The text goes when the reply is sent, and comes back when that is undone. */
+export function useReplyToMail(mailId: string) {
   const t = useTranslations("mail.changes");
-  return useUndoableChange(replyToMail, () => t("replySent"));
+  const reload = useReloadMail();
+  const sendIds = useSendIds();
+  const textKey = `${useTextOwner()}/reply/${mailId}`;
+  const [, change, forget] = useUnsentReply(mailId);
+  const onError = useSendError(textKey);
+  const sent = useSent(textKey);
+  return useUndoableChange(
+    (reply: Omit<Parameters<typeof replyToMail>[0], "mailId" | "sendId">) =>
+      replyToMail({ mailId, ...reply, sendId: sendIds.startTry(textKey, reply) }),
+    () => t("replySent"),
+    {
+      refresh: () => {
+        sent();
+        forget();
+        return reload();
+      },
+      afterUndo: change,
+      onError: (error) => onError(error, mailId),
+      textKey,
+    }
+  );
 }
 
 export function useAnswerInvitation() {
@@ -131,31 +283,67 @@ export function useAnswerInvitation() {
 }
 
 /** `onSent` runs even when the form is gone by then, so a sent text never waits to be sent again. */
-export function useSendMail(onSent: () => void) {
+export function useSendMail(textKey: string, onSent: () => void) {
   const t = useTranslations("mail.changes");
-  const reload = useReloadMail();
-  return useUndoableChange(sendMail, () => t("mailSent"), {
-    refresh: () => {
-      onSent();
-      return reload();
-    },
-  });
+  const drop = useDropMail();
+  const sendIds = useSendIds();
+  const sent = useSent(textKey);
+  return useUndoableChange(
+    ({ draftId, ...mail }: WrittenMail) =>
+      // A draft saved on the way takes the id along (see useSaveDraft), so it stays the same mail.
+      sendMail({ ...mail, draftId, sendId: sendIds.startTry(textKey, mail) }),
+    () => t("mailSent"),
+    {
+      refresh: ({ draftId }) => {
+        sent();
+        onSent();
+        drop(draftId);
+      },
+      onError: useSendError(textKey),
+      textKey,
+    }
+  );
 }
 
 const DRAFT_SAVED = "draft-saved";
 
-/**
- * Undo takes the draft away again, so `putBack` first gives the written text back to the form.
- */
-export function useSaveDraft(onSaved: () => void, putBack: (written: WrittenMail) => void) {
+/** Saves the text as a new draft when the one it continues was sent or deleted elsewhere. */
+async function saveDraftAnyway(written: WrittenMail) {
+  try {
+    return await saveDraft(written);
+  } catch (error) {
+    if (!written.draftId || !isMailGone(error)) throw error;
+    return saveDraft({ ...written, draftId: null });
+  }
+}
+
+/** Undo takes the draft away again, so `putBack` then gives the written text back to the form. */
+export function useSaveDraft(
+  textKey: string,
+  onSaved: () => void,
+  putBack: (written: WrittenMail) => void
+) {
   const t = useTranslations("mail.changes");
-  const reload = useReloadMail();
-  return useUndoableChange(saveDraft, () => t("draftSaved"), {
-    refresh: () => {
+  const drop = useDropMail();
+  const sendIds = useSendIds();
+  const owner = useTextOwner();
+  const save = async (written: WrittenMail) => {
+    const saved = await saveDraftAnyway(written);
+    // A send from Drafts after an unclear one is another try of the same mail, and keeps its id.
+    if (saved.data) sendIds.move(textKey, mailTextKey(owner, saved.data.draftId));
+    return saved;
+  };
+  return useUndoableChange(save, () => t("draftSaved"), {
+    refresh: ({ draftId }) => {
       onSaved();
-      return reload();
+      drop(draftId);
     },
-    beforeUndo: putBack,
+    afterUndo: (written, { draftId }) => {
+      // The text is the unsaved form's again, and so is the id of its unclear send.
+      sendIds.move(mailTextKey(owner, draftId), textKey);
+      putBack(written);
+    },
+    textKey,
     messageId: DRAFT_SAVED,
   });
 }
@@ -168,14 +356,76 @@ export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
 }
 
-/** Asks AI for a first version; it goes to the form and changes no mail. */
-export function useWriteDraft() {
-  return useMutation({ mutationFn: writeDraft, onError: useChangeError() });
+/** The texts under `mail.changes.errors` for a refused save to Drive, by the code of the refusal. */
+const DRIVE_REFUSAL_OF_CODE: Partial<Record<string, "noDrive" | "driveBusy" | "driveNotKept">> = {
+  // The API refuses a user without the app; here that app is Drive, since the mail itself is open.
+  APP_SEC_001: "noDrive",
+  // Too many files are on their way; nothing was kept, so the same save may be tried again soon.
+  MAIL_API_001: "driveBusy",
+  // The API could not keep the file for Drive to read.
+  MAIL_INT_002: "driveNotKept",
+};
+
+/** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
+export function useSaveToDrive(mailId: string, fileId: string) {
+  const t = useTranslations("mail.changes");
+  const queryClient = useQueryClient();
+  const owner = useMailOwner() ?? "";
+  const onError = useChangeError();
+  return useMutation({
+    mutationFn: () => saveToDrive({ mailId, fileId }),
+    onSuccess: () => {
+      queryClient.setQueryData(MAIL_KEYS.savedFile(owner, mailId, fileId), true);
+      toast.success(t("attachmentSaved"));
+    },
+    onError: (error) => {
+      const refusal = isApiError(error) ? DRIVE_REFUSAL_OF_CODE[error.code ?? ""] : undefined;
+      if (!refusal) return onError(error);
+      console.error("[mail] save to Drive refused:", error);
+      toast.error(t(`errors.${refusal}`));
+    },
+  });
+}
+
+/** The texts under `mail.files` for a refused download, by the code of the refusal. */
+const DOWNLOAD_REFUSAL_OF_CODE: Partial<Record<string, "gone" | "tooLargeToOpen" | "blockedFile">> =
+  {
+    MAIL_NOT_001: "gone",
+    MAIL_NOT_003: "gone",
+    STW_NOT_003: "gone",
+    MAIL_VAL_001: "tooLargeToOpen",
+    // The mail was blocked after it was opened, so its files stay closed.
+    MAIL_VAL_011: "blockedFile",
+  };
+
+/** Gives an attached file to the browser to keep. */
+export function useDownloadFile(mailId: string, { id, name }: MailFile) {
+  const t = useTranslations("mail.files");
+  const onError = useChangeError();
+  return useMutation({
+    mutationFn: () => downloadFile({ mailId, fileId: id }),
+    onSuccess: (content) => saveFile(name, content),
+    onError: (error) => {
+      const refusal = isApiError(error) ? DOWNLOAD_REFUSAL_OF_CODE[error.code ?? ""] : undefined;
+      if (!refusal) return onError(error);
+      console.error("[mail] download failed:", error);
+      toast.error(t(refusal, { name }));
+    },
+  });
 }
 
 /** Marks a mail read without a message, since opening it is the whole action. */
 export function useMarkMailRead() {
-  const reload = useReloadMail();
+  const cache = useMailCache();
+  const queryClient = useQueryClient();
+  const owner = useMailOwner() ?? "";
   const onError = useChangeError();
-  return useMutation({ mutationFn: markMailRead, onSuccess: reload, onError });
+  return useMutation({
+    mutationFn: markMailRead,
+    onSuccess: (_, mailId) => {
+      cache.markRead(mailId);
+      return queryClient.invalidateQueries({ queryKey: MAIL_KEYS.counts(owner) });
+    },
+    onError,
+  });
 }

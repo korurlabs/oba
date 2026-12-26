@@ -1,212 +1,184 @@
+import axios from "axios";
+import { ApiError, isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
-import { ApiError } from "@oba/shared/api/axios";
-import {
-  changeMails,
-  findContact,
-  findMail,
-  findMails,
-  newMailId,
-  undoChange,
-} from "../sample/mail-store";
+import { API_ROUTES } from "@/lib/api-routes";
+import { api } from "@/lib/api/client";
+import { withData } from "@/lib/api/envelope";
+import { ensureSent } from "../lib/change-error";
 import { MAIL_NOT_FOUND } from "../lib/mail-problem";
-import { SAMPLE_PROPOSAL } from "../sample/sample-mails";
 import {
-  MailAnswer,
-  MailFolder,
-  SharedMailboxSchema,
-  mailSummarySchema,
-  type DraftProposal,
+  mailChangeSchema,
+  mailCountsSchema,
+  attachmentSchema,
+  mailPageSchema,
+  mailSchema,
+  savedDraftSchema,
   type Mail,
-  type MailChange,
+  type MailAnswer,
   type MailCounts,
+  type Attachment,
+  type MailFile,
+  type MailFolder,
   type MailListRequest,
-  type MailSummary,
+  type MailPage,
+  type SentMail,
+  type SentReply,
   type WrittenMail,
 } from "../schemas";
 
-/*
- * Mail has no server yet: these functions answer from the sample mail in the
- * envelope of the Oba API. They are the only code that knows, so connecting a
- * server changes this file and no hook or component.
+/** The longest search the API takes; what stands after it would only be refused. */
+const LONGEST_SEARCH = 200;
+
+/**
+ * The mail of a folder or shared mailbox, newest first, narrowed by a search
+ * in names and text. One page: the next one starts `before` the last mail of
+ * this one, and answers `STW_NOT_002` when that mail has left the list.
  */
-
-/** The code of an undo that comes too late or twice. */
-export const CHANGE_NOT_FOUND = "MAIL_NOT_002";
-
-function answer<T>(data: T): ApiResponse<T> {
-  return { success: true, message: "", data };
+export async function listMails({ view, search, before, limit }: MailListRequest) {
+  const res = await api.get<ApiResponse<unknown>>(API_ROUTES.mails.list, {
+    params: { view, search: search?.slice(0, LONGEST_SEARCH), before, limit },
+  });
+  return withData<MailPage>(mailPageSchema, res.data);
 }
 
-/** The sample mail with this id, or the refusal a server would give. */
-function requireMail(mailId: string): Mail {
-  const mail = findMail(mailId);
-  if (!mail) throw new ApiError("Mail not found", { status: 404, code: MAIL_NOT_FOUND });
-  return mail;
-}
-
-/** Whether an invitation can be answered here: the answer reaches only the sample mail. */
-export const canAnswerInvitation = (mailId: string) => findMail(mailId) !== undefined;
-
-/** The mail of a folder or shared mailbox, newest first, narrowed by a search in names and text. */
-export async function listMails({
-  view,
-  search = "",
-}: MailListRequest): Promise<ApiResponse<MailSummary[]>> {
-  return answer(findMails(view, search).map((mail) => mailSummarySchema.parse(mail)));
-}
-
-/** One whole mail. */
+/** One whole mail. The time zone says whether the user is free on the day of an invitation. */
 export async function getMail(mailId: string): Promise<ApiResponse<Mail>> {
-  return answer(requireMail(mailId));
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const path = API_ROUTES.mails.detail(mailId);
+  const res = await api.get<ApiResponse<unknown>>(path, { params: { timeZone } });
+  if ((res.data.data as { folder?: unknown } | null)?.folder === "trash") {
+    throw new ApiError("The mail is in the bin", { status: 404, code: MAIL_NOT_FOUND });
+  }
+  return withData(mailSchema, res.data);
 }
 
 /** The numbers beside the menu's folders. */
 export async function getMailCounts(): Promise<ApiResponse<MailCounts>> {
-  return answer({
-    inbox: findMails(MailFolder.inbox, "").filter((mail) => mail.isUnread).length,
-    later: findMails(MailFolder.later, "").length,
-    drafts: findMails(MailFolder.drafts, "").length,
-    blocked: findMails(MailFolder.blocked, "").length,
-  });
-}
-
-/** Changes one mail and answers with the token that undoes it. */
-function changeMail(
-  mailId: string,
-  change: (mail: Mail) => Partial<Mail>
-): ApiResponse<MailChange> {
-  const mail = requireMail(mailId);
-  return answer({ undoToken: changeMails([{ ...mail, ...change(mail) }]) });
+  const res = await api.get<ApiResponse<unknown>>(API_ROUTES.mails.counts);
+  return withData(mailCountsSchema, res.data);
 }
 
 /** Moves a mail to another folder. */
-export async function moveMail(request: { mailId: string; folder: MailFolder }) {
-  return changeMail(request.mailId, () => ({ folder: request.folder }));
+export async function moveMail({ mailId, folder }: { mailId: string; folder: MailFolder }) {
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.move(mailId), { folder });
+  return withData(mailChangeSchema, res.data);
 }
 
-/** Deletes a mail; only the undo of this change can bring it back. */
-export async function deleteMail(mailId: string): Promise<ApiResponse<MailChange>> {
-  requireMail(mailId);
-  return answer({ undoToken: changeMails([], [mailId]) });
+/** Moves a mail to the bin of its mailbox; the answer carries the token that undoes it. */
+export async function deleteMail(mailId: string) {
+  const res = await api.delete<ApiResponse<unknown>>(API_ROUTES.mails.detail(mailId));
+  return withData(mailChangeSchema, res.data);
 }
 
 export async function markMailRead(mailId: string) {
-  return changeMail(mailId, () => ({ isUnread: false }));
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.read(mailId));
+  return withData(mailChangeSchema, res.data);
 }
 
-/** Creates a Kazan ticket from a mail and links it in the summary. */
-export async function createTicket(mailId: string) {
-  return changeMail(mailId, ({ summary }) => ({
-    hasTicket: true,
-    summary: summary && {
-      ...summary,
-      links: [...summary.links, { label: "New ticket in Operate", app: "kazan" }],
-    },
-  }));
+/** Undoes one earlier change by its token; one that is too late answers `MAIL_NOT_002`. */
+export async function undoMailChange(undoToken: string): Promise<void> {
+  await api.post(API_ROUTES.mails.undo, { undoToken });
 }
 
-/** Saves the attachment of a mail in the Drive library. */
-export async function saveAttachment(mailId: string) {
-  return changeMail(mailId, ({ attachment }) => ({
-    attachment: attachment && { ...attachment, isSavedToDrive: true },
-  }));
-}
-
-/** Undoes one earlier change by its token. */
-export async function undoMailChange(undoToken: string): Promise<ApiResponse<null>> {
-  if (!undoChange(undoToken)) {
-    throw new ApiError("Nothing to undo", { status: 404, code: CHANGE_NOT_FOUND });
-  }
-  return answer(null);
-}
-
-/** One line for the list: the first line that says something, so a greeting ("Hi Ayla,") is skipped. */
-function previewOf(text: string): string {
-  const [first = "", second] = text.split("\n").filter((line) => line.trim() !== "");
-  const isGreeting = first.trimEnd().endsWith(",");
-  return (isGreeting && second !== undefined ? second : first).slice(0, 80);
-}
+/** The API takes a file by its id and name; the size is only the page's own. */
+const toFiles = (files: readonly Attachment[]): MailFile[] =>
+  files.map(({ id, name, contentType }) => ({ id, name, contentType }));
 
 /** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
-export async function replyToMail({
-  mailId,
-  text,
-  hasAttachment,
-}: {
-  mailId: string;
-  text: string;
-  /** Whether the prepared attachment goes with it. */
-  hasAttachment: boolean;
-}): Promise<ApiResponse<MailChange>> {
-  const mail = requireMail(mailId);
-  const reply: Mail = {
-    ...mail,
-    id: newMailId(),
-    folder: MailFolder.sent,
-    mailbox: null,
-    isOutgoing: true,
-    isUnread: false,
-    needsAnswer: false,
-    date: new Date().toISOString(),
-    subject: mail.subject.startsWith("Re: ") ? mail.subject : `Re: ${mail.subject}`,
-    preview: previewOf(text),
-    text,
-    summary: null,
-    attachment:
-      hasAttachment && mail.preparedReply?.attachment
-        ? { name: mail.preparedReply.attachment, isSavedToDrive: true }
-        : null,
-    preparedReply: null,
-  };
-  const answered: Mail = { ...mail, answer: MailAnswer.replied, needsAnswer: false };
-  return answer({ undoToken: changeMails([answered, reply]) });
+export async function replyToMail({ mailId, ...reply }: SentReply) {
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.reply(mailId), {
+    ...reply,
+    attachments: toFiles(reply.attachments),
+  });
+  return ensureSent(res.data);
 }
 
 /** Accepts or declines the invitation in a mail. */
-export async function answerInvitation(request: {
+export async function answerInvitation({
+  mailId,
+  answer,
+}: {
   mailId: string;
   answer: Exclude<MailAnswer, "replied">;
 }) {
-  return changeMail(request.mailId, () => ({ answer: request.answer, needsAnswer: false }));
+  const path = API_ROUTES.mails.invitationAnswer(mailId);
+  const res = await api.post<ApiResponse<unknown>>(path, { answer });
+  return withData(mailChangeSchema, res.data);
 }
 
-/** A written mail as a draft, in place of the one it continues. */
-function toDraft({ draftId, from, to, subject, text, attachment }: WrittenMail): Mail {
-  return {
-    id: draftId ?? newMailId(),
-    folder: MailFolder.drafts,
-    mailbox: SharedMailboxSchema.safeParse(from).data ?? null,
-    contact: findContact(to) ?? { name: to, organization: null, address: to },
-    isOutgoing: true,
-    date: new Date().toISOString(),
-    subject,
-    preview: previewOf(text),
-    isUnread: false,
-    needsAnswer: false,
-    answer: null,
-    text,
-    isAutomatic: false,
-    summary: null,
-    attachment: attachment === null ? null : { name: attachment, isSavedToDrive: false },
-    preparedReply: null,
-    invitation: null,
-    block: null,
-    hasTicket: false,
-  };
+/** Saves a mail in Drafts, in place of the draft it continues. Every save makes a draft with a new id. */
+export async function saveDraft(written: WrittenMail) {
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.drafts, {
+    ...written,
+    attachments: toFiles(written.attachments),
+    sendId: null,
+  });
+  return withData(savedDraftSchema, res.data);
 }
 
-export async function saveDraft(written: WrittenMail): Promise<ApiResponse<MailChange>> {
-  return answer({ undoToken: changeMails([toDraft(written)]) });
+/** Sends a written mail. The undo stops it and gives the text back as a draft. */
+export async function sendMail(mail: SentMail) {
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.send, {
+    ...mail,
+    attachments: toFiles(mail.attachments),
+  });
+  return ensureSent(res.data);
 }
 
-/** Sends a written mail. It is a draft first, so the undo gives the text back. */
-export async function sendMail(written: WrittenMail): Promise<ApiResponse<MailChange>> {
-  const draft = toDraft(written);
-  changeMails([draft]);
-  return answer({ undoToken: changeMails([{ ...draft, folder: MailFolder.sent }]) });
+/** A large file on a slow line needs longer than the answer to a press. */
+const FILE_TIMEOUT_MS = 5 * 60_000;
+
+/** Stores a file for a mail that is being written; `signal` stops it. */
+export async function uploadFile(
+  file: File,
+  signal: AbortSignal
+): Promise<ApiResponse<Attachment>> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await api.post<ApiResponse<unknown>>(API_ROUTES.attachments.upload, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: FILE_TIMEOUT_MS,
+    signal,
+  });
+  return withData(attachmentSchema, res.data);
 }
 
-/** Writes a mail from a few words. The sample knows one mail, whatever the words are. */
-export async function writeDraft(_brief: string): Promise<ApiResponse<DraftProposal>> {
-  return answer(SAMPLE_PROPOSAL);
+/** The content of an attached file. */
+export async function downloadFile({ mailId, fileId }: { mailId: string; fileId: string }) {
+  try {
+    const res = await api.get<Blob>(API_ROUTES.attachments.download(mailId, fileId), {
+      responseType: "blob",
+      timeout: FILE_TIMEOUT_MS,
+    });
+    return res.data;
+  } catch (error) {
+    throw await withCodeOfFile(error);
+  }
+}
+
+/** A refused download brings its error as a file; its code tells a blocked mail from a large file. */
+async function withCodeOfFile(error: unknown): Promise<unknown> {
+  const cause = isApiError(error) && axios.isAxiosError(error.cause) ? error.cause : undefined;
+  const body: unknown = cause?.response?.data;
+  if (!cause?.response || !(body instanceof Blob)) return error;
+  try {
+    const refusal = (JSON.parse(await body.text()) as Partial<ApiResponse>).error;
+    const errorValues = refusal?.errorValues ?? undefined;
+    return new ApiError(cause.message, {
+      status: cause.response.status,
+      code: refusal?.code,
+      errorValues,
+      cause,
+    });
+  } catch (parseError) {
+    // A proxy answers with a page of its own; then the status is all the user is told about.
+    console.error("[mail] the refusal of a download could not be read:", parseError);
+    return error;
+  }
+}
+
+/** Saves an attached file in the Drive of the organization, outside every folder. */
+export async function saveToDrive({ mailId, fileId }: { mailId: string; fileId: string }) {
+  const path = API_ROUTES.attachments.saveToDrive(mailId, fileId);
+  await api.post(path, { folderId: null });
 }

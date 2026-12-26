@@ -1,17 +1,20 @@
-import type { MailListRequest } from "../schemas";
+import type { SharedMailbox } from "../schemas";
+import type { MailListFilter } from "../lib/mail-queries";
 
 /**
- * Query keys of the mail. Every key starts with the organization, so the
- * mailboxes of one organization never show under another. Kept out of the
- * "use client" hook file so a server page can prefetch under the exact keys
- * the hooks read.
+ * Query keys of the mail. Every key starts with the owner, a user in an
+ * organization, so nobody sees the mail of another person or organization.
  */
 export const MAIL_KEYS = {
-  all: (organizationId: string) => ["mails", organizationId] as const,
-  lists: (organizationId: string) => [...MAIL_KEYS.all(organizationId), "list"] as const,
-  list: (organizationId: string, request: MailListRequest) =>
-    [...MAIL_KEYS.lists(organizationId), request] as const,
-  counts: (organizationId: string) => [...MAIL_KEYS.all(organizationId), "counts"] as const,
-  detail: (organizationId: string, mailId: string) =>
-    [...MAIL_KEYS.all(organizationId), "detail", mailId] as const,
+  all: (owner: string) => ["mails", owner] as const,
+  lists: (owner: string) => [...MAIL_KEYS.all(owner), "list"] as const,
+  list: (owner: string, filter: MailListFilter) => [...MAIL_KEYS.lists(owner), filter] as const,
+  counts: (owner: string) => [...MAIL_KEYS.all(owner), "counts"] as const,
+  detail: (owner: string, mailId: string) => [...MAIL_KEYS.all(owner), "detail", mailId] as const,
+  /** Apart from the mail, because no change of a mail changes who is in a mailbox. */
+  membership: (owner: string, mailbox: SharedMailbox) =>
+    ["mailbox-membership", owner, mailbox] as const,
+  /** Files saved in Drive from this page; the mail itself does not know it. */
+  savedFile: (owner: string, mailId: string, fileId: string) =>
+    ["mail-saved-files", owner, mailId, fileId] as const,
 };

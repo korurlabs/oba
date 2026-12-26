@@ -1,27 +1,26 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { dehydrate, HydrationBoundary, type DehydratedState } from "@tanstack/react-query";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { mailRows, press, renderMail, restore } from "../__tests__/harness";
+import { failRequests } from "../__tests__/fake-api";
 import type { MailView as View } from "../schemas";
-import { prefetchMailCounts, prefetchMails } from "./prefetch";
+import { mailQuery } from "./mail-queries";
+import { prefetchMailMenu, prefetchMails } from "./prefetch";
 
 const { MailMenu } = await import("../components/mail-menu");
 const { MailView } = await import("../components/mail-view");
 
-afterEach(async () => {
-  setSystemTime();
-  await restore();
-});
+afterEach(restore);
 
-/** What the server sends for a page opened a little later, from the sample nobody changed. */
+const OWNER = "u-1/org-1";
+
+/** What the server sends for a page. */
 async function serverState(view: View): Promise<DehydratedState> {
-  setSystemTime(new Date(Date.now() + 10_000));
   const queryClient = makeQueryClient();
-  await prefetchMailCounts(queryClient, "org-1");
-  await prefetchMails(queryClient, "org-1", { view, search: undefined }, null);
-  setSystemTime();
+  await prefetchMailMenu(queryClient, OWNER);
+  await prefetchMails(queryClient, OWNER, { view, search: undefined }, null);
   return dehydrate(queryClient);
 }
 
@@ -42,9 +41,9 @@ function Page({ view, state }: { view: View; state: DehydratedState }) {
 const INVITATION = "Invitation: quarterly access review";
 const isListed = (screen: Screen) => mailRows(screen).some((row) => row.includes(INVITATION));
 
-describe("the prefetched sample", () => {
-  test("never takes back what the user changed, in a new folder or in one seen before", async () => {
-    const [inbox, archive] = [await serverState("inbox"), await serverState("archive")];
+describe("the prefetched mail", () => {
+  test("shows a change in the folder opened after it, and an older page does not take it back", async () => {
+    const inbox = await serverState("inbox");
     const browser = makeQueryClient();
 
     const first = await renderMail(<Page view="inbox" state={inbox} />, "", browser);
@@ -54,7 +53,11 @@ describe("the prefetched sample", () => {
     expect(isListed(first)).toBe(false);
     await first.unmount();
 
-    const second = await renderMail(<Page view="archive" state={archive} />, "", browser);
+    const second = await renderMail(
+      <Page view="archive" state={await serverState("archive")} />,
+      "",
+      browser
+    );
     expect(isListed(second)).toBe(true);
     await second.unmount();
 
@@ -66,10 +69,29 @@ describe("the prefetched sample", () => {
 
   test("is there before the browser has asked for anything", async () => {
     const state = await serverState("inbox");
-    expect(state.queries.map((query) => query.state.status)).toEqual([
-      "success",
-      "success",
-      "success",
-    ]);
+    // The counts, the two shared mailboxes, the list and its first mail.
+    expect(state.queries.map((query) => query.state.status)).toEqual(
+      Array.from({ length: 5 }, () => "success")
+    );
+  });
+
+  test("leaves an invitation to the browser, which knows the user's time zone", async () => {
+    const filter = { view: "inbox", search: undefined } as const;
+    const isSent = async (mailId: string) => {
+      const queryClient = makeQueryClient();
+      await prefetchMails(queryClient, OWNER, filter, mailId);
+      return queryClient.getQueryData(mailQuery(OWNER, mailId).queryKey) !== undefined;
+    };
+    expect(await isSent("release-notes")).toBe(true);
+    expect(await isSent("access-review")).toBe(false);
+  });
+
+  test("fails without breaking the page, and logs no request", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    failRequests("get /mail", "offline");
+    expect((await serverState("inbox")).queries).toEqual([]);
+    for (const [, reason] of log.mock.calls) expect(typeof reason).toBe("string");
+    expect(log).toHaveBeenCalledTimes(4);
+    log.mockRestore();
   });
 });

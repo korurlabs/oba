@@ -32,8 +32,7 @@
     "shared": "Shared mailboxes",
     "planning": "Planning",
     "calendar": "Calendar",
-    "language": "Language",
-    "preview": "This is a preview with sample mail. Nothing is sent or saved in another app."
+    "language": "Language"
   },
   "organizationGate": {
     "title": "No organization yet",
@@ -63,13 +62,14 @@
     },
     "empty": {
       "inbox": "Your inbox is empty.",
-      "later": "Mail you put aside with Later comes back to your inbox tomorrow morning.",
+      "later": "Mail you put aside with Later appears here.",
       "drafts": "Mail you save as a draft appears here.",
       "sent": "Mail you send appears here.",
       "archive": "Mail you archive appears here.",
       "blocked": "No dangerous mail has been blocked.",
       "unread": "You have no unread mail.",
-      "search": "No mail matches your search."
+      "search": "No mail matches your search.",
+      "unreadSoFar": "None of the mail loaded so far is unread."
     },
     "todayAt": "Today, {time}",
     "summary": "Summary by AI",
@@ -81,7 +81,6 @@
       "archive": "Archive",
       "later": "Later",
       "toInbox": "Move to inbox",
-      "createTicket": "Create ticket",
       "forward": "Forward"
     },
     "changes": {
@@ -89,10 +88,9 @@
       "error": "That did not work. Try again.",
       "moved": {
         "inbox": "Moved to inbox",
-        "later": "Back in your inbox tomorrow",
+        "later": "Moved to Later",
         "archive": "Mail archived"
       },
-      "ticketCreated": "Ticket created in Operate",
       "attachmentSaved": "Saved in Drive",
       "replySent": "Reply sent",
       "invitation": {
@@ -101,7 +99,25 @@
       },
       "deleted": "Mail deleted",
       "mailSent": "Mail sent",
-      "draftSaved": "Draft saved"
+      "draftSaved": "Draft saved",
+      "errors": {
+        "undoTooLate": "It is too late to undo this.",
+        "notPutBack": "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime.",
+        "noDrive": "You have no access to Drive. Ask your administrator for it.",
+        "driveBusy": "The file was not saved in Drive. Many files are on their way right now. Try again in a few seconds.",
+        "driveNotKept": "The file could not be saved in Drive. Try again later.",
+        "senderRefused": "You can no longer send from this address, so this mail was not sent. Your text is still here.",
+        "recipientInvalid": "This is not a full mail address.",
+        "notSent": "The mail server did not accept this mail. It was not sent.",
+        "sendUnclear": "We could not confirm that this mail was sent. Check Sent before you try again.",
+        "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
+        "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}",
+        "partlyRefused": "The mail was sent, but these addresses did not get it: {addresses}",
+        "filesTooLarge": "The files of this mail are over 25 MB together. Remove a file and try again.",
+        "fileGone": "A file of this mail is no longer stored. Remove it and attach it again.",
+        "mailboxFull": "Your mailbox is full. Delete some mail first.",
+        "mailTooLarge": "This mail is too large for the mail server, which takes at most {limit, number} MB. Your text is still here."
+      }
     },
     "response": {
       "title": "Your reply",
@@ -115,12 +131,10 @@
         "turkish": "Turkish"
       },
       "clear": "Clear",
-      "removeAttachment": "Remove {name}",
       "send": "Send"
     },
     "invitation": {
       "label": "Invitation",
-      "when": "{day}, {start} to {end}",
       "free": "Your calendar is free at this time.",
       "busy": "You already have something at this time.",
       "accept": "Accept",
@@ -151,15 +165,36 @@
       "subjectPlaceholder": "What is it about?",
       "text": "Message",
       "textPlaceholder": "Write your mail",
-      "ai": {
-        "label": "Tell AI what to write",
-        "write": "Write draft",
-        "writing": "Writing"
-      },
       "save": "Save as draft",
       "send": "Send",
       "forwarded": "Forwarded mail from {name}:",
-      "forwardedTo": "Forwarded mail to {name}:"
+      "forwardedTo": "Forwarded mail to {name}:",
+      "leftOut": "Not sent along, because they are in a shared mailbox: {files}",
+      "isCut": "This mail is very long, so only the first part of its text is here. Saving or sending keeps only this part."
+    },
+    "showOlder": "Show older mail",
+    "olderError": "Older mail could not be loaded.",
+    "isCut": "This mail is very long. Only the first part is shown.",
+    "files": {
+      "label": "Attached files",
+      "attach": "Attach files",
+      "limit": "Up to 20 files, 25 MB together",
+      "remove": "Remove {name}",
+      "uploading": "Uploading {name}",
+      "attachAgain": "Attach these files once more: {files}",
+      "tooLarge": "{name} was not attached. A file can be at most 25 MB.",
+      "tooMany": "A mail can have at most {count} files.",
+      "tooLargeTogether": "{name} was not attached. The files of one mail can be at most 25 MB together.",
+      "quotaUsed": "{name} was not attached. You have uploaded as much as the mail server allows for now. Try again later.",
+      "busy": "{name} was not attached. Your mailbox is busy. Try again in a few seconds.",
+      "noFile": "{name} was not attached. The file could not be read. Pick it again.",
+      "tooLargeForServer": "{name} was not attached. The mail server takes at most {limit, number} MB.",
+      "failed": "{name} was not attached. {reason}",
+      "stopped": "The upload stopped because you left the mail. Attach the file again.",
+      "download": "Download {name}",
+      "gone": "{name} is no longer there.",
+      "tooLargeToOpen": "{name} is too large to download here.",
+      "blockedFile": "{name} cannot be downloaded, because this mail is blocked."
     }
   },
   "calendar": {
@@ -189,10 +224,17 @@
   "problems": {
     "retry": "Try again",
     "signIn": "Sign in again",
+    "signInAnyway": "Sign in anyway",
+    "unsentNotKept": "This browser tab cannot keep what you have not sent over a new sign-in. Copy it first.",
+    "unsentNotBack": "What you had not sent could not be brought back after the new sign-in.",
     "notRefreshed": "This may be out of date: the last update failed.",
     "sessionEnded": {
       "title": "Your session has ended",
       "hint": "Sign in again to see your mail and calendar."
+    },
+    "userChanged": {
+      "title": "Another person is signed in now",
+      "hint": "Mail now opens the mailbox of that person."
     },
     "noAccess": {
       "title": "Mail is not open to you in this organization",

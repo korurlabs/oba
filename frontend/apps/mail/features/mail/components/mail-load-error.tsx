@@ -1,10 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { submitLogout } from "@oba/shared/libs/auth/logout-client";
 import { LoadError } from "@oba/ui/sky/page-states";
 import { loginPath } from "@/lib/routes";
+import { canKeepUnsent, keepOverSignOut } from "../lib/kept-unsent";
 import { MAILBOX_NOT_FOUND, mailProblemOf } from "../lib/mail-problem";
 
 export type MailLoadErrorProps = {
@@ -21,6 +23,16 @@ function signInAgain(): void {
 }
 
 /**
+ * Ends the session first: a sign-in that Mail refuses still has a healthy one,
+ * and the sign-in page sends that straight back here. What the user is writing
+ * waits in the tab until they are back.
+ */
+function signInAfresh(): void {
+  keepOverSignOut();
+  submitLogout();
+}
+
+/**
  * Says why mail or the calendar could not be loaded and what helps. It stands
  * where the content would be, so a failure never looks like an empty mailbox.
  */
@@ -28,14 +40,23 @@ export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailL
   const t = useTranslations("problems");
   const problem = mailProblemOf(error);
   const text = isSharedMailbox && isApiError(error, MAILBOX_NOT_FOUND) ? "notInMailbox" : problem;
-  // A refused sign-in still has a healthy session, and the sign-in page sends
-  // that straight back here. Only without the session a new sign-in follows.
-  const signIn =
+  const leave =
     problem === "sessionEnded"
       ? signInAgain
       : problem === "signInRefused"
-        ? submitLogout
+        ? signInAfresh
         : undefined;
+  // The sign-in loads the page again. Where the tab cannot keep unsent text,
+  // the user hears it while the text is still on the screen to copy.
+  const signIn =
+    leave &&
+    (() => {
+      if (canKeepUnsent()) return leave();
+      toast.error(t("unsentNotKept"), {
+        duration: Infinity,
+        action: { label: t("signInAnyway"), onClick: leave },
+      });
+    });
 
   return (
     <LoadError

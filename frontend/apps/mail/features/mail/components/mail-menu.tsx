@@ -26,8 +26,8 @@ import {
   useSidebar,
 } from "@oba/ui/sky/sidebar";
 import { CALENDAR_PATH, mailViewPath, newMailPath } from "@/lib/routes";
-import { useMailCounts } from "../hooks/use-mails";
-import { MailFolderSchema, SharedMailboxSchema, type MailFolder } from "../schemas";
+import { useMailCounts, useSharedMailboxes } from "../hooks/use-mails";
+import { MailFolderSchema, type MailFolder } from "../schemas";
 
 type Icon = ComponentType<{ className?: string }>;
 
@@ -57,6 +57,7 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
   const { setOpenMobile } = useSidebar();
   // While the counts load or fail the folders show without a number.
   const counts: Partial<Record<string, number>> = useMailCounts().data?.data ?? {};
+  const sharedMailboxes = useSharedMailboxes();
   const closeSheet = () => setOpenMobile(false);
 
   const entry = (href: string, label: string, EntryIcon: Icon, count = 0) => {
@@ -102,16 +103,16 @@ export function MailMenu({ pathname, link: Link }: MailMenuProps) {
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
-      <SidebarGroup className="py-0">
-        <SidebarGroupLabel>{t("shared")}</SidebarGroupLabel>
-        <SidebarGroupContent>
-          <SidebarMenu className="gap-0.5">
-            {SharedMailboxSchema.options.map((mailbox) =>
-              entry(mailViewPath(mailbox), mailbox, Users)
-            )}
-          </SidebarMenu>
-        </SidebarGroupContent>
-      </SidebarGroup>
+      {sharedMailboxes.length > 0 && (
+        <SidebarGroup className="py-0">
+          <SidebarGroupLabel>{t("shared")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-0.5">
+              {sharedMailboxes.map((mailbox) => entry(mailViewPath(mailbox), mailbox, Users))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      )}
       <SidebarGroup className="py-0">
         <SidebarGroupLabel>{t("planning")}</SidebarGroupLabel>
         <SidebarGroupContent>

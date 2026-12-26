@@ -8,18 +8,19 @@ import { useDeleteMail, useMoveMail } from "../hooks/use-mail-changes";
 import type { Lookalike, Mail } from "../schemas";
 
 export type BlockedMailProps = {
-  mailId: string;
-  block: NonNullable<Mail["block"]>;
+  mail: Mail;
   onClose: () => void;
 };
 
 /**
- * Why a dangerous mail was kept out of the inbox. It shows the evidence and
- * never the mail itself, so nothing in it can be opened by accident. Deleting
- * is the main action; letting it through is the exception.
+ * Why a dangerous mail was kept out of the inbox. It shows the evidence, or
+ * without any the sender and the plain text, and never the mail as it was
+ * made, so nothing in it can be opened by accident. Deleting is the main
+ * action; letting it through is the exception.
  */
-export function BlockedMail({ mailId, block, onClose }: BlockedMailProps) {
+export function BlockedMail({ mail, onClose }: BlockedMailProps) {
   const t = useTranslations("mail.blocked");
+  const { id: mailId, block } = mail;
   const move = useMoveMail();
   const remove = useDeleteMail();
   const isBusy = move.isPending || remove.isPending;
@@ -35,20 +36,7 @@ export function BlockedMail({ mailId, block, onClose }: BlockedMailProps) {
           <ShieldX aria-hidden className="size-[17px]" />
           {t("notice")}
         </p>
-        <h2 className="mt-2.5 text-[23px] leading-[1.35]">{block.title}</h2>
-        <p className="mt-2 max-w-[620px] text-[15px] leading-[1.6]">{block.text}</p>
-        <dl className="bg-secondary mt-5 rounded-[18px] px-5 py-3">
-          <LookalikeRow lookalike={block.trusted} markClassName="bg-success-light text-success" />
-          <LookalikeRow lookalike={block.received} markClassName="bg-error-light text-error" />
-        </dl>
-        <h3 className="mt-6 text-[15px]">{t("reasons")}</h3>
-        <ul>
-          {block.reasons.map((reason) => (
-            <li key={reason} className="border-b py-3 text-sm leading-normal last:border-b-0">
-              {reason}
-            </li>
-          ))}
-        </ul>
+        {block ? <Evidence block={block} /> : <PlainMail mail={mail} />}
       </article>
       <div className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[18px] py-3.5 pr-3.5 pl-5">
         <p className="text-muted-foreground min-w-52 flex-1 text-[13.5px]">{t("deletedLater")}</p>
@@ -70,6 +58,47 @@ export function BlockedMail({ mailId, block, onClose }: BlockedMailProps) {
           {t("delete")}
         </Button>
       </div>
+    </>
+  );
+}
+
+/** What gave the mail away. */
+function Evidence({ block }: { block: NonNullable<Mail["block"]> }) {
+  const t = useTranslations("mail.blocked");
+  return (
+    <>
+      <h2 className="mt-2.5 text-[23px] leading-[1.35]">{block.title}</h2>
+      <p className="mt-2 max-w-[620px] text-[15px] leading-[1.6]">{block.text}</p>
+      <dl className="bg-secondary mt-5 rounded-[18px] px-5 py-3">
+        <LookalikeRow lookalike={block.trusted} markClassName="bg-success-light text-success" />
+        <LookalikeRow lookalike={block.received} markClassName="bg-error-light text-error" />
+      </dl>
+      <h3 className="mt-6 text-[15px]">{t("reasons")}</h3>
+      <ul>
+        {block.reasons.map((reason) => (
+          <li key={reason} className="border-b py-3 text-sm leading-normal last:border-b-0">
+            {reason}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Who sent it and what it says, as text without a link or a picture. */
+function PlainMail({ mail: { subject, contact, text, isCut } }: { mail: Mail }) {
+  const t = useTranslations("mail");
+  return (
+    <>
+      <h2 className="mt-2.5 text-[23px] leading-[1.35] break-words">{subject || t("noSubject")}</h2>
+      <p className="text-muted-foreground mt-2 text-[13.5px] break-all">
+        {contact.name === contact.address ? contact.name : `${contact.name}, ${contact.address}`}
+      </p>
+      <p className="bg-secondary mt-5 max-w-[670px] rounded-[18px] px-5 py-3 text-[15px] leading-[1.6] break-words whitespace-pre-line">
+        {text}
+      </p>
+      {/* The user judges from this text whether to let the mail in, so a cut one must say so. */}
+      {isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}
     </>
   );
 }

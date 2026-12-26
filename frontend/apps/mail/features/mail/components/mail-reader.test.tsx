@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
 import { mailRows, press, renderMail, restore, toasts, undo } from "../__tests__/harness";
+import { changeMails } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
 
@@ -30,14 +31,16 @@ describe("reading a mail", () => {
     expect(mailRows(screen)[0]).not.toContain("Unread");
   });
 
-  test("archiving opens the next mail, and Undo brings the mail back", async () => {
+  test("archiving opens the next mail, and Undo brings the mail back into the list", async () => {
     const screen = await renderMail(<MailView view="inbox" />);
     await press(screen, "Archive");
     expect(toasts.map((toast) => toast.text)).toEqual(["Mail archived"]);
     expect(openSubject(screen)).toBe("Invitation: quarterly access review");
     expect(mailRows(screen)).toHaveLength(7);
     await undo(screen);
-    expect(openSubject(screen)).toBe("SLA appendix before go-live");
+    expect(mailRows(screen)[0]).toContain("SLA appendix before go-live");
+    // The user may be answering the next mail already, so that one stays open.
+    expect(openSubject(screen)).toBe("Invitation: quarterly access review");
     expect(mailRows(screen)).toHaveLength(8);
   });
 
@@ -48,17 +51,6 @@ describe("reading a mail", () => {
     const archive = await renderMail(<MailView view="archive" />);
     await press(archive, "Move to inbox");
     expect(archive.text()).toContain("Mail you archive appears here.");
-  });
-
-  test("a ticket is offered once, and only for mail a person wrote", async () => {
-    const screen = await renderMail(<MailView view="inbox" />);
-    expect(hasButton(screen, "Create ticket")).toBe(false);
-    await press(screen, "VPN drops every afternoon");
-    await press(screen, "Create ticket");
-    expect(screen.text()).toContain("New ticket in Operate");
-    expect(hasButton(screen, "Create ticket")).toBe(false);
-    await press(screen, "Your Mac needs an update");
-    expect(hasButton(screen, "Create ticket")).toBe(false);
   });
 
   test("the attachment is saved to Drive once", async () => {
@@ -76,13 +68,24 @@ describe("reading a mail", () => {
     expect(openSubject(screen)).toBe("SLA appendix before go-live");
   });
 
-  test("a change that fails says so and changes nothing", async () => {
+  test("a picked mail that is gone by the time it is changed leaves the screen", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
+    changeMails([], ["atlas-sla"]);
+    await press(screen, "Archive");
+    expect(toasts.map((toast) => toast.text)).toEqual(["This mail is no longer there"]);
+    expect(screen.text()).not.toContain("Our legal team wants it on file");
+    expect(mailRows(screen)).toHaveLength(7);
+    log.mockRestore();
+  });
+
+  test("an undo that comes too late says so and changes nothing", async () => {
     const log = spyOn(console, "error").mockImplementation(() => undefined);
     const screen = await renderMail(<MailView view="inbox" />);
     await press(screen, "Archive");
     await undo(screen);
     await undo(screen);
-    expect(toasts[toasts.length - 1]?.text).toBe("That did not work. Try again.");
+    expect(toasts[toasts.length - 1]?.text).toBe("It is too late to undo this.");
     expect(mailRows(screen)).toHaveLength(8);
     log.mockRestore();
   });
