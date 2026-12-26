@@ -36,10 +36,10 @@ const SENT_BY_SERVER = {
 };
 
 describe("mail api", () => {
-  test("a mail needs only what the server fills, and a nameless sender is known by the address", () => {
+  test("a mail needs only what the server fills", () => {
     const mail = mailSchema.parse(SENT_BY_SERVER);
     expect(mail.contact).toEqual({
-      name: "deniz@korur.example",
+      name: "",
       organization: null,
       address: "deniz@korur.example",
     });

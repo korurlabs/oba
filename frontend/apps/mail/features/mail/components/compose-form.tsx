@@ -10,7 +10,6 @@ import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
 import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
-import { useSharedMailboxes } from "../hooks/use-mails";
 import { useUnsentMail } from "../hooks/use-unsent";
 import {
   composeFormSchema,
@@ -70,8 +69,6 @@ export function ComposeForm({
     onReopen();
   });
   const remove = useDeleteMail(textKey);
-  // A mailbox the user left stays readable as the sender of an older draft.
-  const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const isBusy = send.isPending || save.isPending || remove.isPending;
 
   // The form that started the change may be gone, so any open form with this text closes.
@@ -136,13 +133,11 @@ export function ComposeForm({
             <ComposeRow name="from" label={t("from")}>
               {(field) => (
                 <NativeSelect {...field} className={FIELD}>
-                  {MailSenderSchema.options
-                    .filter((sender) => senders.has(sender))
-                    .map((sender) => (
-                      <option key={sender} value={sender} className="bg-popover">
-                        {sender === "own" ? t("ownAddress") : sender}
-                      </option>
-                    ))}
+                  {MailSenderSchema.options.map((sender) => (
+                    <option key={sender} value={sender} className="bg-popover">
+                      {sender === "own" ? t("ownAddress") : sender}
+                    </option>
+                  ))}
                 </NativeSelect>
               )}
             </ComposeRow>

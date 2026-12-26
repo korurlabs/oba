@@ -214,13 +214,10 @@ export function useUnsentReply(mailId: string) {
   return [reply, change, forget] as const;
 }
 
-/** Names the text of a mail the user is writing, by the mail it is about or "new". */
-export const mailTextKey = (owner: string, id: string) => `${owner}/mail/${id}`;
-
 /** A mail the user is writing, by the mail it is about or "new"; undefined until the first change. */
 export function useUnsentMail(id: string) {
   const mails = useOwnTexts(useContext(MailsContext));
-  const textKey = mailTextKey(useTextOwner(), id);
+  const textKey = `${useTextOwner()}/mail/${id}`;
   return {
     /** Names the text for the changes of it that are on their way. */
     textKey,

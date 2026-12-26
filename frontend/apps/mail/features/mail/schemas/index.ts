@@ -17,15 +17,12 @@ export const MailViewSchema = z.enum([...MailFolderSchema.options, ...SharedMail
 export type MailView = z.infer<typeof MailViewSchema>;
 
 /** The person or system on the other side of a mail: its sender, or the recipient of a sent mail. */
-export const mailContactSchema = z
-  .object({
-    name: z.string(),
-    /** The customer or supplier the person belongs to; null for a colleague or an unknown sender. */
-    organization: z.string().nullable().default(null),
-    address: z.string(),
-  })
-  // A sender without a name is known by the address.
-  .transform((contact) => ({ ...contact, name: contact.name || contact.address }));
+export const mailContactSchema = z.object({
+  name: z.string(),
+  /** The customer or supplier the person belongs to; null for a colleague or an unknown sender. */
+  organization: z.string().nullable().default(null),
+  address: z.string(),
+});
 export type MailContact = z.infer<typeof mailContactSchema>;
 
 /** How the user answered a mail; it stays in the inbox and no longer asks for an answer. */

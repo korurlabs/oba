@@ -26,7 +26,7 @@ import { mailProblemOf } from "../lib/mail-problem";
 import type { Mail, MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
-import { mailTextKey, useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
+import { useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
@@ -273,12 +273,11 @@ export function useSaveDraft(
   const drop = useDropMail();
   const sendIds = useSendIds();
   const owner = useTextOwner();
-  // The key of the draft this form saved last; its Undo offers no other.
   const savedKey = useRef(textKey);
   const save = async (written: WrittenMail) => {
     const saved = await saveDraft(written);
     // A send from Drafts after an unclear one is another try of the same mail, and keeps its id.
-    savedKey.current = mailTextKey(owner, saved.data?.draftId ?? "");
+    savedKey.current = `${owner}/mail/${saved.data?.draftId}`;
     sendIds.move(textKey, savedKey.current);
     return saved;
   };
