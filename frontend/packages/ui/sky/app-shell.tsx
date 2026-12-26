@@ -11,6 +11,7 @@ import {
   type SkyMenuState,
   type SkyMenuVariant,
 } from "./menu-state";
+import { ScrollArea } from "./scroll-area";
 import {
   Sidebar,
   SidebarContent,
@@ -196,6 +197,17 @@ export function SkySidebar({
   const routerPathname = usePathname();
   const current = pathname ?? routerPathname;
 
+  const content = (
+    <>
+      <SkyMenuSections
+        sections={sections}
+        pathname={current}
+        link={linkComponent}
+        onNavClick={onNavClick}
+      />
+      {children}
+    </>
+  );
   return (
     <Sidebar
       variant={variant}
@@ -204,15 +216,17 @@ export function SkySidebar({
       // starts at the top of that span (see `styles.css`).
       style={{ top: "3.5rem", bottom: 0, height: "auto" }}
     >
-      <SidebarContent className="gap-4 pt-4 pb-2">
-        <SkyMenuSections
-          sections={sections}
-          pathname={current}
-          link={linkComponent}
-          onNavClick={onNavClick}
-        />
-        {children}
-      </SidebarContent>
+      {variant === "sidebar" ? (
+        <ScrollArea
+          data-slot="sidebar-content"
+          data-sidebar="content"
+          className="sky-menu-scroll min-h-0 flex-1"
+        >
+          {content}
+        </ScrollArea>
+      ) : (
+        <SidebarContent className="gap-4 pt-4 pb-2">{content}</SidebarContent>
+      )}
       {footerItems.length > 0 && (
         <>
           <SidebarSeparator className="sky-lattice mx-3" />
