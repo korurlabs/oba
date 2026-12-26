@@ -222,7 +222,7 @@ describe("KazanAppShell top bar", () => {
 });
 
 describe("KazanAppShell menu panel", () => {
-  test("shows the Kazan menu and only Settings in the foot", () => {
+  test("shows the Kazan menu and Settings with the collapse button in the foot", () => {
     const html = markup();
     expect(html).toContain("data-menu");
     const footer = footerOf(html);
@@ -230,7 +230,7 @@ describe("KazanAppShell menu panel", () => {
     expect(footer).toContain('href="/settings/columns"');
     expect(footer).not.toContain(en.sidebar.downloads);
     expect(html).not.toContain("/settings/cli");
-    expect(footer.match(/data-sidebar="menu-item"/g)).toHaveLength(1);
+    expect(footer.match(/data-sidebar="menu-item"/g)).toHaveLength(2);
   });
 
   test("marks Settings on /settings/alerts, whose path is not its href", () => {

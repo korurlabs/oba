@@ -18,11 +18,12 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from "@oba/ui/sky/sidebar";
 import { pageHref } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import type { DropZone } from "../lib/page-drop";
-import { childrenOf, depthOf, pageTitle } from "../lib/page-tree";
+import { ancestorIds, childrenOf, depthOf, pageIdFromPathname, pageTitle } from "../lib/page-tree";
 import { PAGE_LIMITS, type PageListItem } from "../schemas";
 import { NewChildPageField } from "./new-child-page-field";
 
@@ -52,7 +53,7 @@ export const PAGE_DROP_ROW_ATTRIBUTE = "data-page-drop-row";
 const DROP_ZONE_CLASS: Record<DropZone, string> = {
   before: "before:bg-primary before:absolute before:inset-x-0 before:-top-px before:h-0.5",
   after: "after:bg-primary after:absolute after:inset-x-0 after:-bottom-px after:h-0.5",
-  inside: "bg-primary/10 ring-primary/40 rounded-md ring-1",
+  inside: "bg-primary/10 ring-primary/40 rounded-[2px] ring-1",
 };
 
 /** The drag state of the menu's tree, shared by every row. */
@@ -87,16 +88,6 @@ export type PageTreeNodeProps = {
 };
 
 /**
- * A long page title wraps onto the next lines instead of being cut off, so
- * the whole name stays readable in a narrow menu. It wraps between words; only
- * a word longer than the whole line breaks. The row grows with it, and its
- * actions stay on the first line.
- */
-// Important, as it overrides the `truncate` the sky menu button gives its last span.
-const WRAP_LABEL_CLASS =
-  "leading-snug [&>span:last-child]:min-w-0 [&>span:last-child]:whitespace-normal! [&>span:last-child]:[overflow-wrap:break-word]";
-
-/**
  * One page of the menu's tree with the pages under it, to any depth. A
  * chevron folds the children open and shut, and a "+" opens a name field
  * under the row that adds a child page. The "+" shows only to a reader who
@@ -117,6 +108,7 @@ export function PageTreeNode({
 }: PageTreeNodeProps) {
   const t = useTranslations("sidebar");
   const locale = useLocale();
+  const { state, isMobile } = useSidebar();
   const [adding, setAdding] = useState(false);
   const addRef = useRef<HTMLButtonElement>(null);
 
@@ -155,21 +147,20 @@ export function PageTreeNode({
   };
 
   // The actions sit at the row's right end: the chevron outermost, the "+"
-  // beside it. Each takes a 20px square with a 4px gap. The "+" shows on hover
-  // only and lies over the title, so the title keeps room for the chevron alone.
-  const addRight = hasChildren ? "right-7" : "right-1";
-  const actionTop = section ? "peer-data-[size=default]/menu-button:top-2" : "top-1";
+  // beside it. The "+" shows on hover only and lies over the title, so the
+  // title keeps room for the chevron alone. Important, as the menu's own rules
+  // keep room for every action.
+  const titleRoom = hasChildren ? "pr-[30px]!" : "pr-2.5!";
 
   const actions = (
     <>
       {hasChildren && (
         <SidebarMenuAction
-          className={cn(actionTop, "right-1")}
           aria-expanded={expanded}
           aria-label={t(expanded ? "collapse" : "expand", { name: label })}
           onClick={() => onToggle(page.id, !expanded)}
         >
-          <ChevronRight className={cn("transition-transform", expanded && "rotate-90")} />
+          <ChevronRight className={cn(expanded && "rotate-90")} />
         </SidebarMenuAction>
       )}
       {canAdd && (
@@ -177,8 +168,7 @@ export function PageTreeNode({
           ref={addRef}
           className={cn(
             ADD_ACTION_CLASS,
-            actionTop,
-            addRight,
+            hasChildren && "sky-menu-action-first",
             adding && "pointer-events-auto opacity-100"
           )}
           aria-label={t("addChild", { name: label })}
@@ -202,7 +192,7 @@ export function PageTreeNode({
   );
 
   const subtree = expanded && (
-    <SidebarMenuSub className={cn("mr-0 pr-0 pl-2", !section && "ml-1")}>
+    <SidebarMenuSub>
       {children.map((child) => (
         <PageTreeNode
           key={child.id}
@@ -220,24 +210,22 @@ export function PageTreeNode({
   );
 
   if (section) {
+    // A page of the space in view colours the space's row. The menu of icons
+    // shows no pages, so there the row stands for its page in view.
+    const holdsPageInView = ancestorIds(pages, pageIdFromPathname(pathname)).includes(page.id);
+    const isCollapsed = state === "collapsed" && !isMobile;
     return (
       <SidebarMenuItem>
         <div {...rowProps}>
           <SidebarMenuButton
             asChild
-            isActive={isActive}
+            isActive={isActive || (isCollapsed && holdsPageInView)}
+            data-child-active={holdsPageInView}
             tooltip={label}
-            className={cn(
-              // The icon-only menu keeps its square buttons.
-              "h-auto min-h-9 gap-3 px-3 py-2 group-data-[collapsible=icon]:min-h-0",
-              WRAP_LABEL_CLASS,
-              hasChildren
-                ? "group-has-data-[sidebar=menu-action]/menu-item:pr-8"
-                : "group-has-data-[sidebar=menu-action]/menu-item:pr-3"
-            )}
+            className={cn(!isCollapsed && titleRoom)}
           >
             <Link href={href} draggable={false}>
-              <section.icon className="mt-0.5 shrink-0 self-start group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:self-center" />
+              <section.icon className="mt-[1.5px] self-start" />
               <span>{label}</span>
             </Link>
           </SidebarMenuButton>
@@ -252,11 +240,7 @@ export function PageTreeNode({
   return (
     <SidebarMenuSubItem>
       <div {...rowProps}>
-        <SidebarMenuSubButton
-          asChild
-          isActive={isActive}
-          className={cn("h-auto min-h-7 py-1", WRAP_LABEL_CLASS, hasChildren ? "pr-7" : "pr-2")}
-        >
+        <SidebarMenuSubButton asChild isActive={isActive} className={titleRoom}>
           <Link href={href} draggable={false}>
             <span>{label}</span>
           </Link>

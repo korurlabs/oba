@@ -181,6 +181,11 @@
     scrollbar-gutter: stable;
   }
 
+  /* The app frame scrolls inside itself, so the window never needs room for a scrollbar beside it. */
+  html:has([data-slot="app-shell"]) {
+    scrollbar-gutter: auto;
+  }
+
   body {
     background: linear-gradient(180deg, #f8fbff 0%, #eaf5ff 100%);
     background-attachment: fixed;

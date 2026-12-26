@@ -2,12 +2,14 @@
 
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { ComponentPropsWithRef, ComponentType, MouseEvent, ReactNode } from "react";
 
+import { useSkyLabels } from "./labels";
 import type { SkyMenuState } from "./menu-state";
+import { ScrollArea } from "./scroll-area";
 import {
   Sidebar,
-  SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
@@ -17,7 +19,6 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarRail,
-  SidebarSeparator,
   SidebarTrigger,
   useSidebar,
 } from "./sidebar";
@@ -88,8 +89,8 @@ export type SkyNavEntryProps = {
 };
 
 /**
- * One menu link. Its look (the fill of the page in view, the hover glow)
- * lives in `styles.css` with the rest of the menu panel. An app that draws
+ * One menu link. Its size and look (the fill and marks of the page in view)
+ * live in `styles.css` with the rest of the menu panel. An app that draws
  * its own menu content uses it for its plain links, so they match the
  * sections' links. A click closes the menu sheet on a narrow window.
  */
@@ -97,19 +98,14 @@ export function SkyNavEntry({ item, pathname, link: Link, onNavClick }: SkyNavEn
   const { setOpenMobile } = useSidebar();
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton
-        asChild
-        isActive={isNavItemActive(pathname, item)}
-        tooltip={item.label}
-        className="h-9 gap-3 px-3"
-      >
+      <SidebarMenuButton asChild isActive={isNavItemActive(pathname, item)} tooltip={item.label}>
         <Link
           href={item.href}
           onClick={(event: MouseEvent<HTMLAnchorElement>) =>
             handleNavClick(event, onNavClick, () => setOpenMobile(false))
           }
         >
-          <item.icon className="shrink-0" />
+          <item.icon />
           <span>{item.label}</span>
         </Link>
       </SidebarMenuButton>
@@ -127,10 +123,10 @@ export type SkyMenuSectionsProps = {
 /** The labelled groups of links, each a menu of `SkyNavEntry` links. */
 export function SkyMenuSections({ sections, pathname, link, onNavClick }: SkyMenuSectionsProps) {
   return sections.map((section: SkyNavSection) => (
-    <SidebarGroup key={section.label} className="py-0">
+    <SidebarGroup key={section.label}>
       <SidebarGroupLabel>{section.label}</SidebarGroupLabel>
       <SidebarGroupContent>
-        <SidebarMenu className="gap-0.5">
+        <SidebarMenu>
           {section.items.map((item: SkyNavItem) => (
             <SkyNavEntry
               key={item.href}
@@ -151,7 +147,7 @@ export type SkySidebarProps = {
   sections?: readonly SkyNavSection[];
   /** Menu content the app draws itself, such as a page tree, placed after the sections. */
   children?: ReactNode;
-  /** Links set apart below the menu, above a lattice divider, such as Settings. */
+  /** Links set apart at the foot of the menu, below a line, such as Settings. */
   footerItems?: readonly SkyNavItem[];
   /** The current path; defaults to the router's. */
   pathname?: string;
@@ -165,12 +161,37 @@ export type SkySidebarProps = {
 };
 
 /**
+ * The button at the menu's foot that shrinks the menu to icons and widens it
+ * again. A narrow window shows the menu as a sheet, which has nothing to shrink.
+ */
+function CollapseEntry() {
+  const { isMobile, open, toggleSidebar } = useSidebar();
+  const { collapse, collapseMenu, expandMenu } = useSkyLabels();
+  if (isMobile) return null;
+  const name = open ? collapseMenu : expandMenu;
+  const Icon = open ? PanelLeftClose : PanelLeftOpen;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        type="button"
+        aria-label={name}
+        tooltip={name}
+        onClick={toggleSidebar}
+        className="sky-menu-collapse"
+      >
+        <Icon />
+        <span>{collapse}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+/**
  * The left menu: the app's pages in sections and any menu content of its
- * own, then the footer links, on a sky-blue HUD panel that floats beside the
- * page, starting just below the top bar and only as tall as its links. On a
- * window too short for it, the links scroll inside the panel and the footer
- * stays in view. It collapses to icons. The panel's surface and placement are
- * styled in `styles.css`.
+ * own, then the footer links and the button that collapses the menu to icons.
+ * It is attached to the left edge of the window, from the top bar to the
+ * bottom, with one line between it and the page. The links scroll when they
+ * do not fit, and the foot stays in view. Its look is set in `styles.css`.
  */
 export function SkySidebar({
   sections = [],
@@ -183,15 +204,19 @@ export function SkySidebar({
 }: SkySidebarProps) {
   const routerPathname = usePathname();
   const current = pathname ?? routerPathname;
+  const { isMobile } = useSidebar();
   return (
     <Sidebar
-      variant="floating"
+      variant="sidebar"
       collapsible="icon"
-      // The container spans from the top bar to the window's foot; the panel
-      // starts at the top of that span (see `styles.css`).
+      // The panel spans from the top bar to the window's foot.
       style={{ top: "3.5rem", bottom: 0, height: "auto" }}
     >
-      <SidebarContent className="gap-4 pt-4 pb-2">
+      <ScrollArea
+        data-slot="sidebar-content"
+        data-sidebar="content"
+        className="sky-menu-scroll min-h-0 flex-1"
+      >
         <SkyMenuSections
           sections={sections}
           pathname={current}
@@ -199,24 +224,22 @@ export function SkySidebar({
           onNavClick={onNavClick}
         />
         {children}
-      </SidebarContent>
-      {footerItems.length > 0 && (
-        <>
-          <SidebarSeparator className="sky-lattice mx-3" />
-          <SidebarFooter className="relative pt-2 pb-3">
-            <SidebarMenu className="gap-0.5">
-              {footerItems.map((item: SkyNavItem) => (
-                <SkyNavEntry
-                  key={item.href}
-                  item={item}
-                  pathname={current}
-                  link={linkComponent}
-                  onNavClick={onNavClick}
-                />
-              ))}
-            </SidebarMenu>
-          </SidebarFooter>
-        </>
+      </ScrollArea>
+      {(footerItems.length > 0 || !isMobile) && (
+        <SidebarFooter>
+          <SidebarMenu>
+            {footerItems.map((item: SkyNavItem) => (
+              <SkyNavEntry
+                key={item.href}
+                item={item}
+                pathname={current}
+                link={linkComponent}
+                onNavClick={onNavClick}
+              />
+            ))}
+            <CollapseEntry />
+          </SidebarMenu>
+        </SidebarFooter>
       )}
       {edge ?? <SidebarRail />}
     </Sidebar>
@@ -237,8 +260,7 @@ export type SkyTopBarProps = {
 /**
  * The bar across the top: the wordmark and the app's actions. The menu toggle
  * shows only on narrow windows, where the menu is a sheet that has no other
- * way to open; on wider windows the menu floats beside the page, and the 12px
- * side padding puts the wordmark level with the panel's left edge.
+ * way to open; on wider windows the menu stands beside the page.
  *
  * The toggle hides at 768px, the `MOBILE_BREAKPOINT` of `./use-mobile` where the
  * menu stops being a sheet, and not at `md:`: apps may set their own `md`
@@ -298,7 +320,7 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
   };
 
 /**
- * Page frame: the top bar across the window, the floating menu on the left
+ * Page frame: the top bar across the window, the menu on the left
  * below it, and the page scrolling on its own beside the menu, in a centred
  * column of at most 80rem unless `fill` is set. It is a client component, so an app passes its
  * menu from a client module: the icons are components and cannot cross from
@@ -348,7 +370,10 @@ function SkyFrame({
   const { providerStyle, providerClassName } = useSidebarWidthContext();
   return (
     <SidebarProvider defaultOpen={defaultOpen} style={providerStyle} className={providerClassName}>
-      <div className="flex h-svh w-full flex-col overflow-hidden">
+      <div
+        data-slot="app-shell"
+        className="bg-background flex h-svh w-full flex-col overflow-hidden"
+      >
         <SkyTopBar
           logo={logo}
           homeLabel={homeLabel}

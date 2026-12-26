@@ -23,12 +23,14 @@ interface Channel {
 }
 
 let pathname: string;
+let params: { boardSlug?: string };
 let access: Access;
 let channels: Channel[] | undefined;
 let meId: string | undefined;
 let meRole: string | undefined;
 
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
+const actualNextNavigation = { ...(await import("next/navigation")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualAccess = { ...(await import("./use-kazan-access")) };
 const actualChannels = { ...(await import("@/features/chat/hooks/use-chat-channels")) };
@@ -61,6 +63,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
     </a>
   ),
 }));
+mock.module("next/navigation", () => ({ ...actualNextNavigation, useParams: () => params }));
 // The collapsible animates through frames and computed styles the stand-in
 // DOM lacks, so it passes its children through, always open.
 mock.module("@oba/ui/components/collapsible", () => ({
@@ -93,6 +96,7 @@ mock.module("@/features/boards/components/create-board-dialog", () => ({
 
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
+  mock.module("next/navigation", () => actualNextNavigation);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/ui/components/collapsible", () => actualCollapsible);
   mock.module("./use-kazan-access", () => actualAccess);
@@ -130,6 +134,7 @@ const channel = (purpose: string, id = purpose): Channel => ({ id, slug: id, pur
 
 beforeEach(() => {
   pathname = "/home";
+  params = {};
   access = { status: "open" };
   channels = [];
   meId = "me-1";

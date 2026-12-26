@@ -81,11 +81,20 @@ describe("SkySidebar", () => {
     expect(html.indexOf('data-active="true"')).toBeGreaterThan(html.indexOf('href="/recent"'));
   });
 
-  test("draws no footer, divider or mark without footer entries", () => {
-    const html = markup({ footerItems: [] });
-    expect(html).not.toContain('data-sidebar="footer"');
-    expect(html).not.toContain('data-mark=""');
-    expect(html).not.toContain("sky-lattice");
+  test("keeps the button that collapses the menu below the footer entries, named by what it does", () => {
+    const html = markup({ footerItems: [item("Settings", "/settings")] });
+    const footer = html.slice(html.indexOf('data-sidebar="footer"'));
+    expect(footer).toContain('aria-label="Collapse menu"');
+    expect(footer.indexOf('aria-label="Collapse menu"')).toBeGreaterThan(
+      footer.indexOf('href="/settings"')
+    );
+    expect(markup({})).toContain('aria-label="Collapse menu"');
+  });
+
+  test("attaches the menu to the window instead of floating it", () => {
+    const html = markup({});
+    expect(html).toContain('data-variant="sidebar"');
+    expect(html).not.toContain('data-variant="floating"');
   });
 
   test("renders without sections, children or footer entries", () => {
@@ -164,6 +173,7 @@ describe("SkyAppShell", () => {
     const html = shell({ menuState: { open: false, width: 320 } });
     expect(html).toContain("--sidebar-width:320px");
     expect(html).toContain('data-state="collapsed"');
+    expect(html).toContain('aria-label="Expand menu"');
     expect(shell({})).toContain('data-state="expanded"');
   });
 

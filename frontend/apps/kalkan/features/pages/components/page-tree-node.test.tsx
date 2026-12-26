@@ -269,27 +269,36 @@ describe("PageTreeNode row", () => {
     expect(screen.text()).toContain("Policy");
   });
 
+  test("colours the space's row while one of its pages is in view, and fills only the page", async () => {
+    const screen = await show({
+      pages: [ROOT, CHILD],
+      open: ["root"],
+      pathname: "/pages/child",
+    });
+    const space = screen.byAttribute("href", "/policies")[0];
+    expect(space?.attribute("data-child-active")).toBe("true");
+    expect(space?.attribute("data-active")).toBe("false");
+    expect(screen.byAttribute("href", "/pages/child")[0]?.attribute("data-active")).toBe("true");
+  });
+
   test("a page below the root links to its own page route", async () => {
     const screen = await show({ pages: [ROOT, CHILD], open: ["root"] });
     expect(screen.byAttribute("href", "/pages/child")).not.toHaveLength(0);
   });
 
-  test("shows a long title in full and wraps it between words", async () => {
+  test("shows a long title in full", async () => {
     const title = "Spec: Ulak device management (Apple MDM for Macs)";
     const long = { ...CHILD, titles: { EN: title } };
     const screen = await show({ pages: [ROOT, long], open: ["root"] });
     expect(screen.text()).toContain(title);
-    const className = screen.byAttribute("href", "/pages/child")[0]?.attribute("className") ?? "";
-    expect(className).toContain("[&>span:last-child]:whitespace-normal!");
-    expect(className).toContain("[&>span:last-child]:[overflow-wrap:break-word]");
   });
 
   test("keeps no room for the plus, and shows none on a phone", async () => {
     const screen = await show({ pages: [ROOT, CHILD, GRANDCHILD], open: ["root", "child"] });
     const link = (id: string) =>
       (screen.byAttribute("href", `/pages/${id}`)[0]?.attribute("className") ?? "").split(" ");
-    expect(link("child")).toContain("pr-7");
-    expect(link("grand")).toContain("pr-2");
+    expect(link("child")).toContain("pr-[30px]!");
+    expect(link("grand")).toContain("pr-2.5!");
     const plusClasses = (plus(screen, "Review")?.attribute("className") ?? "").split(" ");
     expect(plusClasses).toEqual(expect.arrayContaining(["max-md:hidden", "pointer-events-none"]));
   });
