@@ -21,16 +21,16 @@ import {
   DropdownMenuTrigger,
 } from "@oba/ui/components/dropdown-menu";
 import {
-  OPS_GRID_ACCENT,
-  OPS_GRID_CHOSEN,
-  OPS_GRID_HAIRLINE,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_NO_INDICATOR,
-  OPS_GRID_OPEN,
-  OPS_GRID_ROW,
-  OPS_GRID_SHADOW,
-  OPS_GRID_SURFACE,
-} from "@oba/ui/components/ops-grid";
+  MENU_ACCENT,
+  MENU_MUTED,
+  MENU_PANEL,
+  MENU_PANEL_PADDING,
+  MENU_ROW,
+  MENU_ROW_CHOSEN,
+  MENU_ROW_HIGHLIGHT,
+  MENU_ROW_NO_INDICATOR,
+  MENU_ROW_OPEN,
+} from "@oba/ui/components/menu-panel";
 import { useIsMobile } from "@oba/ui/hooks/use-mobile";
 import { cn } from "@oba/ui/lib/utils";
 
@@ -159,20 +159,18 @@ function getFlagEmoji(countryCode?: string): string {
   return String.fromCodePoint(...codePoints);
 }
 
-/** The submenu row and panel in the ops grid look of the header's account menu. */
-const GRID_SUB_TRIGGER = cn(OPS_GRID_ROW, OPS_GRID_HIGHLIGHT, OPS_GRID_OPEN, "cursor-pointer");
-const GRID_SUB_PANEL = cn(OPS_GRID_SURFACE, OPS_GRID_SHADOW, "min-w-[200px] px-2 py-1.5");
+/** The submenu row and panel in the look of the header's account menu. */
+const SUB_TRIGGER = cn(MENU_ROW, MENU_ROW_HIGHLIGHT, MENU_ROW_OPEN, "cursor-pointer");
+const SUB_PANEL = cn(MENU_PANEL, MENU_PANEL_PADDING, "min-w-[200px]");
 /** The least width of the panel and the height of its row, in pixels. */
 const SUB_PANEL_WIDTH = 200;
 const SUB_TRIGGER_HEIGHT = 44;
 
-const GRID_LANGUAGE_ROW = cn(
-  OPS_GRID_ROW,
-  OPS_GRID_NO_INDICATOR,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_HAIRLINE,
-  "last:border-b-0",
-  OPS_GRID_CHOSEN,
+const LANGUAGE_ROW = cn(
+  MENU_ROW,
+  MENU_ROW_NO_INDICATOR,
+  MENU_ROW_HIGHLIGHT,
+  MENU_ROW_CHOSEN,
   "cursor-pointer"
 );
 
@@ -187,7 +185,7 @@ interface LanguageSwitcherSubMenuProps {
  * The same locale list as `LanguageSwitcher`, presented as a submenu row so it
  * can live INSIDE another dropdown (every app nests it in the header's account
  * menu). It renders no menu root of its own -- it must be a child of a
- * `DropdownMenuContent`. It takes the ops grid look of the header's account
+ * `DropdownMenuContent`. It takes the look of the header's account
  * menu it sits in.
  *
  * Routing is the shared `useLanguageSwitch` hook, so switching here behaves
@@ -201,12 +199,10 @@ export function LanguageSwitcherSubMenu({ supportedLocales, label }: LanguageSwi
 
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger className={GRID_SUB_TRIGGER}>
-        <Globe className={cn("size-4", OPS_GRID_ACCENT)} />
+      <DropdownMenuSubTrigger className={SUB_TRIGGER}>
+        <Globe className={cn("size-4", MENU_ACCENT)} />
         <span className="flex-1">{label}</span>
-        <span className="text-muted-foreground text-xs font-normal">
-          {currentLanguage?.nativeName}
-        </span>
+        <span className={cn(MENU_MUTED, "text-xs font-normal")}>{currentLanguage?.nativeName}</span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
         // Radix shifts a submenu to keep it on screen, but with the default
@@ -217,7 +213,7 @@ export function LanguageSwitcherSubMenu({ supportedLocales, label }: LanguageSwi
         // the menu it would run off the window.
         sideOffset={isMobile ? -SUB_PANEL_WIDTH : 6}
         alignOffset={isMobile ? SUB_TRIGGER_HEIGHT : 0}
-        className={GRID_SUB_PANEL}
+        className={SUB_PANEL}
       >
         {/* A radio group, so the current language is the checked item and
             carries the same mark as the current organization. */}
@@ -226,14 +222,14 @@ export function LanguageSwitcherSubMenu({ supportedLocales, label }: LanguageSwi
             <DropdownMenuRadioItem
               key={language.code}
               value={language.code}
-              className={GRID_LANGUAGE_ROW}
+              className={LANGUAGE_ROW}
             >
               <span className="text-base" aria-hidden="true">
                 {getFlagEmoji(language.flag)}
               </span>
               <span className="flex-1">{language.nativeName}</span>
               {language.code === locale && (
-                <Check className={cn("size-4", OPS_GRID_ACCENT)} aria-hidden />
+                <Check className={cn("size-4", MENU_ACCENT)} aria-hidden />
               )}
             </DropdownMenuRadioItem>
           ))}

@@ -4,21 +4,22 @@ import { LayoutGrid } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Button } from "@oba/ui/components/button";
+import { MENU_HEADING, MENU_PANEL } from "@oba/ui/components/menu-panel";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/components/popover";
 import { cn } from "@oba/ui/lib/utils";
 import type { ObaAppId } from "../../constants/apps";
 import { useMenuApps } from "../../hooks/use-menu-apps";
 
 /**
- * The panel of the app menu. It is a place to choose an app, not a list of
- * settings, so it does not take the ops grid look of the header's other
- * panels: a plain surface with rounded tiles lets the marks stand out
- * and shows the current app by its tint alone. It scrolls inside a window that
+ * The panel of the app menu: the surface of the header's other panels, with
+ * tiles that let the marks stand out and show the current app by its tint
+ * alone. Its corners are a little rounder, as the panel is larger. It scrolls inside a window that
  * is too short for it, such as a phone's.
  */
 const PANEL = cn(
   "max-h-(--radix-popover-content-available-height) w-[min(520px,calc(100vw-40px))] overflow-y-auto",
-  "rounded-[10px] border-app-menu-border bg-popover px-3 pt-3.5 pb-3 text-app-menu-foreground shadow-(--app-menu-shadow)"
+  MENU_PANEL,
+  "rounded-[10px] px-3 pt-3.5 pb-3"
 );
 const TILE = "flex min-w-0 flex-col items-start gap-[9px] rounded-lg px-[13px] pt-[13px] pb-3";
 /** A tile that opens an app: a lighter tint under the pointer and an outline on keyboard focus. */
@@ -73,10 +74,7 @@ export function AppSwitcher({ currentAppId, className }: AppSwitcherProps) {
         aria-labelledby={headingId}
         className={PANEL}
       >
-        <h2
-          id={headingId}
-          className="mb-2 px-3 text-[15px] leading-[22px] font-semibold tracking-normal text-inherit"
-        >
+        <h2 id={headingId} className={cn(MENU_HEADING, "mb-2")}>
           {t("yourApps")}
         </h2>
         <div

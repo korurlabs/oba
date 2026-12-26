@@ -4,7 +4,7 @@ import { Bell } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Button } from "@oba/ui/components/button";
-import { OPS_GRID_SHADOW, OPS_GRID_SURFACE } from "@oba/ui/components/ops-grid";
+import { MENU_PANEL } from "@oba/ui/components/menu-panel";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/components/popover";
 import { cn } from "@oba/ui/lib/utils";
 
@@ -78,7 +78,7 @@ function InboxBellMenu({
         align="end"
         sideOffset={8}
         aria-labelledby={headingId}
-        className={cn(OPS_GRID_SURFACE, OPS_GRID_SHADOW, "w-[min(24rem,calc(100vw-2rem))] p-0")}
+        className={cn(MENU_PANEL, "w-[min(24rem,calc(100vw-2rem))] p-0")}
       >
         <InboxPanel
           organizationId={organizationId}

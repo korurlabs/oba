@@ -3,11 +3,11 @@
 import { useFormatter, useTranslations } from "next-intl";
 import type { MouseEvent } from "react";
 import {
-  OPS_GRID_ACCENT,
-  OPS_GRID_HAIRLINE,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_ROW,
-} from "@oba/ui/components/ops-grid";
+  MENU_ACCENT,
+  MENU_MUTED,
+  MENU_ROW,
+  MENU_ROW_HIGHLIGHT,
+} from "@oba/ui/components/menu-panel";
 import { cn } from "@oba/ui/lib/utils";
 
 import { parseInstant } from "../../../lib/format-instant";
@@ -16,11 +16,7 @@ import { appPathUrl } from "../lib/app-path-url";
 import { notificationMessage } from "../lib/notification-message";
 import type { InboxNotification } from "../schemas";
 
-/** The outline is drawn inside the row, because the scrolling list cuts off anything outside it. */
-const ROW = cn(
-  OPS_GRID_ROW,
-  "flex w-full items-start text-start text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-);
+const ROW = cn(MENU_ROW, "flex w-full items-start text-start");
 
 /** The middle button, as `MouseEvent.button` numbers it. */
 const MIDDLE_BUTTON = 1;
@@ -56,7 +52,7 @@ export function InboxItem({ notification, now, onOpen, onMarkRead }: InboxItemPr
         <time
           dateTime={createdAt}
           title={createdText}
-          className="text-muted-foreground text-xs font-normal"
+          className={cn(MENU_MUTED, "text-xs font-normal")}
           suppressHydrationWarning
         >
           {/* The server's clock may run ahead; a past event never shows as in the future. */}
@@ -68,7 +64,7 @@ export function InboxItem({ notification, now, onOpen, onMarkRead }: InboxItemPr
       {isUnread && (
         <span
           aria-hidden
-          className={cn(OPS_GRID_ACCENT, "mt-1.5 size-2 shrink-0 rounded-full bg-current")}
+          className={cn(MENU_ACCENT, "mt-1.5 size-2 shrink-0 rounded-full bg-current")}
         />
       )}
     </>
@@ -76,11 +72,11 @@ export function InboxItem({ notification, now, onOpen, onMarkRead }: InboxItemPr
 
   if (url === null) {
     return (
-      <li className={OPS_GRID_HAIRLINE}>
+      <li>
         {isUnread ? (
           <button
             type="button"
-            className={cn(ROW, OPS_GRID_HIGHLIGHT, "cursor-pointer")}
+            className={cn(ROW, MENU_ROW_HIGHLIGHT, "cursor-pointer")}
             onClick={() => onMarkRead(id)}
           >
             {content}
@@ -108,10 +104,10 @@ export function InboxItem({ notification, now, onOpen, onMarkRead }: InboxItemPr
   };
 
   return (
-    <li className={OPS_GRID_HAIRLINE}>
+    <li>
       <a
         href={url}
-        className={cn(ROW, OPS_GRID_HIGHLIGHT)}
+        className={cn(ROW, MENU_ROW_HIGHLIGHT)}
         onClick={isUnread ? handleClick : undefined}
         onAuxClick={isUnread ? handleAuxClick : undefined}
       >

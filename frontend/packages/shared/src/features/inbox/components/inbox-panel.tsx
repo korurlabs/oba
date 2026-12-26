@@ -3,7 +3,7 @@
 import { useNow, useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import { Button } from "@oba/ui/components/button";
-import { OPS_GRID_HEADING } from "@oba/ui/components/ops-grid";
+import { MENU_HEADING } from "@oba/ui/components/menu-panel";
 import { Skeleton } from "@oba/ui/components/skeleton";
 
 import { isApiError } from "../../../api/axios";
@@ -69,8 +69,8 @@ export function InboxPanel({
 
   return (
     <div ref={panelRef} tabIndex={-1} className="outline-none">
-      <div className="flex min-h-10 items-center justify-between gap-2 pe-2">
-        <h2 id={headingId} className={OPS_GRID_HEADING}>
+      <div className="flex min-h-12 items-center justify-between gap-2 border-b px-1.5">
+        <h2 id={headingId} className={MENU_HEADING}>
           {t("title")}
         </h2>
         {canMarkAll && (
@@ -121,7 +121,7 @@ export function InboxPanel({
           <p className="text-muted-foreground p-6 text-center text-sm">{t("empty")}</p>
         )}
         {rows.length > 0 && (
-          <ul role="list">
+          <ul role="list" className="flex flex-col gap-0.5 p-1.5">
             {rows.map((row) => (
               <InboxItem
                 key={row.id}
@@ -135,7 +135,7 @@ export function InboxPanel({
         )}
       </div>
 
-      <div className="flex justify-center p-1">
+      <div className="flex justify-center border-t p-1">
         <Button variant="link" size="sm" asChild>
           <a href={ACCOUNT_LINKS.notifications}>{t("viewAll")}</a>
         </Button>

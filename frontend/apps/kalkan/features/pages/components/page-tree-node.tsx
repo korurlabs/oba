@@ -4,7 +4,7 @@ import { useRef, useState, type ComponentType } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { ChevronRight, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { OPS_GRID_ACCENT, OPS_GRID_HIGHLIGHT, OPS_GRID_SURFACE } from "@oba/ui/components/ops-grid";
+import { MENU_ACCENT } from "@oba/ui/components/menu-panel";
 import {
   isNavItemActive,
   matchesPath,
@@ -28,8 +28,16 @@ import { PAGE_LIMITS, type PageListItem } from "../schemas";
 import { NewChildPageField } from "./new-child-page-field";
 
 /**
- * The "+" in the look of the organization selector's grid panel, at row size.
- * It shows while its own row is hovered or holds the focus. Below `md` there is
+ * The "+" of a tree: a small plain button in the accent colour. Its fill keeps
+ * it readable where it lies over the end of a long title.
+ */
+export const TREE_ADD_CLASS = cn(
+  MENU_ACCENT,
+  "bg-popover hover:bg-app-menu-current hover:text-app-menu-link rounded-[4px] [&>svg]:size-3.5"
+);
+
+/**
+ * The "+" of a row. It shows while its own row is hovered or holds the focus. Below `md` there is
  * none: without hover it would stand on every row, and a page's own menu and
  * the space's page add pages there. The row group is the row's own line, not the list
  * item, because a list item also holds the rows below it: hovering a child
@@ -37,10 +45,7 @@ import { NewChildPageField } from "./new-child-page-field";
  * lies over the end of the title.
  */
 const ADD_ACTION_CLASS = cn(
-  OPS_GRID_SURFACE,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_ACCENT,
-  "focus-visible:ring-2 [&>svg]:size-3.5",
+  TREE_ADD_CLASS,
   "pointer-events-none opacity-0 max-md:hidden",
   "group-focus-within/tree-row:pointer-events-auto group-focus-within/tree-row:opacity-100",
   "group-hover/tree-row:pointer-events-auto group-hover/tree-row:opacity-100"

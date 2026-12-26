@@ -195,30 +195,28 @@ const withLanguage = <LanguageSwitcherSubMenu supportedLocales={["en", "nl"]} la
 describe("ProfileDropdown", () => {
   const html = renderToStaticMarkup(<ProfileDropdown extraMenuContent={withLanguage} />);
 
-  test("draws the menu in the square grid panel", () => {
+  test("draws the menu as a plain rounded panel, without a grid", () => {
     const [content] = classesOf(html, "content");
-    for (const name of ["rounded-none", "border-[#1a64b8]", "bg-size-[16px_16px]"]) {
+    for (const name of ["rounded-[8px]", "border-app-menu-border", "bg-popover"]) {
       expect(content).toContain(name);
     }
+    expect(html).not.toContain("linear-gradient");
   });
 
-  test("gives every row the grid row and highlight, and parts them by hairlines", () => {
+  test("highlights every working row, and parts only the groups", () => {
     const items = classesOf(html, "item");
     // Profile, Dark mode, Log out; Language is a submenu.
     expect(items).toHaveLength(3);
     for (const item of items) {
-      expect(item).toContain("rounded-none");
+      expect(item).toContain("rounded-[6px]");
     }
     // Dark mode does nothing yet, so only the working rows take the highlight.
     for (const item of [items[0], items[2]]) {
-      expect(item).toContain("focus:bg-[rgb(47_143_233/0.08)]");
+      expect(item).toContain("focus:bg-app-menu-hover");
     }
     const separators = classesOf(html, "separator");
-    // Label | Profile | Dark mode | Language | Log out.
-    expect(separators).toHaveLength(4);
-    for (const separator of separators) {
-      expect(separator).toContain("border-[rgb(47_143_233/0.22)]");
-    }
+    // Name and email | Profile, Dark mode, Language | Log out.
+    expect(separators).toHaveLength(2);
   });
 
   test("lists Profile, Dark mode, Language and Log out, and no Settings", () => {
@@ -254,7 +252,7 @@ describe("ProfileDropdown", () => {
     expect(row).toMatch(/<button[^>]*role="switch"[^>]*tabindex="-1"/);
     const [, darkModeClasses] = classesOf(html, "item");
     expect(darkModeClasses).not.toContain("cursor-pointer");
-    expect(darkModeClasses).not.toContain("focus:bg-[rgb(47_143_233/0.08)]");
+    expect(darkModeClasses).not.toContain("focus:bg-app-menu-hover");
   });
 
   test("keeps the full name and email readable instead of cutting them", () => {
@@ -263,16 +261,16 @@ describe("ProfileDropdown", () => {
     expect(html).toContain("break-all");
   });
 
-  test("draws the language submenu in the grid look, the current language checked", () => {
+  test("draws the language submenu in the look of the menu, the current language checked", () => {
     const [subTrigger] = classesOf(html, "sub-trigger");
-    expect(subTrigger).toContain("data-[state=open]:bg-[rgb(47_143_233/0.08)]");
+    expect(subTrigger).toContain("data-[state=open]:bg-app-menu-hover");
     const [subContent] = classesOf(html, "sub-content");
-    expect(subContent).toContain("border-[#1a64b8]");
+    expect(subContent).toContain("border-app-menu-border");
 
     expect(html).toContain('data-value="nl" data-state="checked"');
     expect(html).toContain('data-value="en" data-state="unchecked"');
     const current = html.match(/data-value="nl" data-state="checked" class="([^"]*)"/)?.[1];
-    expect(current).toContain("data-[state=checked]:bg-[rgb(26_100_184/0.10)]");
+    expect(current).toContain("data-[state=checked]:bg-app-menu-current");
     expect(current).not.toContain("before:");
     expect(html.match(/lucide-check/g)).toHaveLength(1);
   });
@@ -295,7 +293,7 @@ describe("ProfileDropdown with a working Dark mode", () => {
     expect(row).not.toContain("soon");
     expect(row).toContain("lucide-moon");
     expect(row).toContain('role="menuitemcheckbox"');
-    expect(row).toContain("focus:bg-[rgb(47_143_233/0.08)]");
+    expect(row).toContain("focus:bg-app-menu-hover");
     expect(row).not.toMatch(/<button[^>]*role="switch"[^>]*disabled=""/);
   });
 
@@ -355,7 +353,7 @@ describe("ProfileDropdown with organizations", () => {
     expect(html).toContain('data-value="org-2" data-state="unchecked"');
     expect(html.match(/lucide-check/g)).toHaveLength(1);
     const [row] = classesOf(html, "radio-item");
-    expect(row).toContain("data-[state=checked]:bg-[rgb(26_100_184/0.10)]");
+    expect(row).toContain("data-[state=checked]:bg-app-menu-current");
     expect(row).not.toContain("before:");
   });
 

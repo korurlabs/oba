@@ -4,7 +4,6 @@ import { useCallback, useRef, useState, type ComponentType } from "react";
 import { Folder, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
-import { OPS_GRID_ACCENT, OPS_GRID_HIGHLIGHT, OPS_GRID_SURFACE } from "@oba/ui/components/ops-grid";
 import { Button } from "@oba/ui/sky/button";
 import {
   SidebarGroup,
@@ -15,7 +14,7 @@ import {
   SidebarMenuItem,
 } from "@oba/ui/sky/sidebar";
 import { NewChildPageField } from "@/features/pages/components/new-child-page-field";
-import { PageTreeNode } from "@/features/pages/components/page-tree-node";
+import { PageTreeNode, TREE_ADD_CLASS } from "@/features/pages/components/page-tree-node";
 import { usePageTree } from "@/features/pages/hooks/use-pages";
 import {
   ancestorIds,
@@ -35,10 +34,7 @@ import { PageTreeDnd } from "./page-tree-dnd";
  * below `md`.
  */
 const ADD_SPACE_CLASS = cn(
-  OPS_GRID_SURFACE,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_ACCENT,
-  "[&>svg]:size-3.5",
+  TREE_ADD_CLASS,
   "group-focus-within/spaces-label:opacity-100 group-hover/spaces-label:opacity-100 md:opacity-0"
 );
 

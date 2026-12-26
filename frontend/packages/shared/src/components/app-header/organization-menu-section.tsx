@@ -10,25 +10,23 @@ import {
   DropdownMenuRadioItem,
 } from "@oba/ui/components/dropdown-menu";
 import {
-  OPS_GRID_ACCENT,
-  OPS_GRID_CHOSEN,
-  OPS_GRID_HAIRLINE,
-  OPS_GRID_HEADING,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_NO_INDICATOR,
-  OPS_GRID_ROW,
-} from "@oba/ui/components/ops-grid";
+  MENU_ACCENT,
+  MENU_HEADING,
+  MENU_ROW,
+  MENU_ROW_CHOSEN,
+  MENU_ROW_HIGHLIGHT,
+  MENU_ROW_NO_INDICATOR,
+} from "@oba/ui/components/menu-panel";
 import { cn } from "@oba/ui/lib/utils";
 import type { OrganizationSwitch } from "@oba/shared/features/organizations/hooks/use-organization-switch";
 
 /** The current organization is marked by a check mark, a light tint and its weight, so never by colour alone. */
 const ORGANIZATION_ROW = cn(
-  OPS_GRID_ROW,
-  OPS_GRID_NO_INDICATOR,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_HAIRLINE,
-  OPS_GRID_CHOSEN,
-  "cursor-pointer last:border-b-0"
+  MENU_ROW,
+  MENU_ROW_NO_INDICATOR,
+  MENU_ROW_HIGHLIGHT,
+  MENU_ROW_CHOSEN,
+  "cursor-pointer"
 );
 
 /**
@@ -61,7 +59,7 @@ export function OrganizationMenuSection({
     <>
       {organizations.length > 0 && (
         <>
-          <DropdownMenuLabel id={headingId} className={OPS_GRID_HEADING}>
+          <DropdownMenuLabel id={headingId} className={cn(MENU_HEADING, "py-1.5")}>
             {t("yourOrganizations")}
           </DropdownMenuLabel>
           <DropdownMenuRadioGroup
@@ -69,10 +67,7 @@ export function OrganizationMenuSection({
             aria-labelledby={headingId}
             value={currentOrganizationId ?? ""}
             onValueChange={(organizationId) => void switchTo(organizationId)}
-            className={cn(
-              "relative max-h-[min(17.5rem,40vh)] [scrollbar-width:thin] overflow-y-auto overscroll-contain",
-              OPS_GRID_HAIRLINE
-            )}
+            className="relative max-h-[min(17.5rem,40vh)] [scrollbar-width:thin] overflow-y-auto overscroll-contain"
           >
             {organizations.map((organization) => (
               <DropdownMenuRadioItem
@@ -83,7 +78,7 @@ export function OrganizationMenuSection({
               >
                 <span className="min-w-0 flex-1">{organization.name}</span>
                 {organization.id === currentOrganizationId && (
-                  <Check className={cn("size-4", OPS_GRID_ACCENT)} aria-hidden />
+                  <Check className={cn("size-4", MENU_ACCENT)} aria-hidden />
                 )}
               </DropdownMenuRadioItem>
             ))}
@@ -92,9 +87,9 @@ export function OrganizationMenuSection({
       )}
       <DropdownMenuItem
         onSelect={createOrganization}
-        className={cn(OPS_GRID_ROW, OPS_GRID_HIGHLIGHT, "cursor-pointer")}
+        className={cn(MENU_ROW, MENU_ROW_HIGHLIGHT, "cursor-pointer")}
       >
-        <Plus className={cn("size-4", OPS_GRID_ACCENT)} aria-hidden />
+        <Plus className={cn("size-4", MENU_ACCENT)} aria-hidden />
         <span>{t("createOrganization")}</span>
       </DropdownMenuItem>
     </>
