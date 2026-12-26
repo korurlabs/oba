@@ -71,7 +71,7 @@ export function MailAppShell({
           homeLabel={tApps("mail.name")}
           actions={
             <>
-              <MailInboxBell />
+              <OrganizationInboxBell />
               <AppSwitcher currentAppId="mail" />
               <ProfileDropdown
                 organizations={{ app: GrantedApp.MAIL }}
@@ -102,7 +102,7 @@ export function MailAppShell({
  * organization through the provider, so it renders inside the shell, never in
  * `MailAppShell` itself.
  */
-function MailInboxBell() {
+function OrganizationInboxBell() {
   return <InboxBell organizationId={useOrganizationId()} />;
 }
 

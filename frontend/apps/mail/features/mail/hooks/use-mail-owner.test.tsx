@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { AxiosError, type AxiosAdapter } from "axios";
+import { api as sharedApi } from "@oba/shared/api/client";
+import { markInboxRead } from "@oba/shared/features/inbox/api";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { useUpdateMe } from "@oba/shared/features/users/hooks/use-update-me";
 import { press, renderMail, restore, toasts } from "../__tests__/harness";
@@ -65,4 +68,23 @@ test("a save refused because somebody else signed in makes the page ask who it i
   await press(await renderMail(<AccountMenu />), "Dark mode");
   expect(sessionReads).toBe(1);
   expect(toasts).toHaveLength(1);
+});
+
+test("a mark as read of the bell refused because somebody else signed in makes the page ask who it is", async () => {
+  const error = { code: "USER_CHANGED", message: "Another user", errorValues: {} };
+  const adapter: AxiosAdapter = async (config) => {
+    const data = { success: false, message: "", error };
+    const response = { status: 409, statusText: "", headers: {}, config, data };
+    throw new AxiosError("Conflict", AxiosError.ERR_BAD_REQUEST, config, null, response);
+  };
+  const before = sharedApi.defaults.adapter;
+  sharedApi.defaults.adapter = adapter;
+  try {
+    await renderMail(<AccountMenu />);
+    const read = markInboxRead("org-1", "11111111-1111-4111-8111-111111111111");
+    expect(await read.catch((refusal: unknown) => refusal)).toMatchObject({ code: "USER_CHANGED" });
+  } finally {
+    sharedApi.defaults.adapter = before;
+  }
+  expect(sessionReads).toBe(1);
 });

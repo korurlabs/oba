@@ -10,12 +10,14 @@ import en from "@/locales/en.json";
 
 // The shell, the organization provider and the hook that reads it are real, so
 // the bell shows which organization reaches the top bar. The session is a fixed
-// value; the menu, the search, its width, the other top bar actions, the gate
+// value; the menu, the search, its width, the app switcher, the profile menu, the gate
 // and the session sync are stand-ins.
 let session: {
   data: SessionOrganizationState["session"];
   status: SessionOrganizationState["status"];
 };
+// Which organizations the profile menu is told to offer.
+let offeredOrganizations: unknown;
 
 const actualAuth = { ...(await import("next-auth/react")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
@@ -46,11 +48,14 @@ mock.module("@oba/shared/features/inbox", () => ({
 }));
 mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
-  AppSwitcher: () => null,
+  AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
 }));
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: () => null,
+  ProfileDropdown: ({ organizations }: { organizations?: unknown }) => {
+    offeredOrganizations = organizations;
+    return null;
+  },
 }));
 mock.module("@/features/mail/components/mail-menu", () => ({
   ...actualMenu,
@@ -130,5 +135,16 @@ describe("MailAppShell notification bell", () => {
     // React leaves out an attribute that is null, so the stand-in shows no id.
     expect(markup).not.toContain("data-bell=");
     expect(markup).toContain("<div></div>");
+  });
+
+  test("offers the organizations that grant the app", () => {
+    renderToStaticMarkup(shell("org-server"));
+    expect(offeredOrganizations).toEqual({ app: "MAIL" });
+  });
+
+  test("sits directly before the app switcher", () => {
+    expect(renderToStaticMarkup(shell("org-server"))).toContain(
+      '<div data-bell="org-server"></div><div data-switcher="mail"></div>'
+    );
   });
 });
