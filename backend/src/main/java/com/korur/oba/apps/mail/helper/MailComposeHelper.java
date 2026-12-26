@@ -30,6 +30,7 @@ import com.korur.oba.apps.mail.util.MailFileNameUtil;
 import com.korur.oba.apps.mail.util.MailHeaderTextUtil;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
+import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -204,7 +205,7 @@ public class MailComposeHelper {
         }
         return StalwartNewEmail.builder()
                 .mailboxIds(Map.of(draftsFolderId, true))
-                .keywords(Map.of(MailboxConstant.KEYWORD_DRAFT, true, MailboxConstant.KEYWORD_SEEN, true))
+                .keywords(Map.of(StalwartMailConstant.KEYWORD_DRAFT, true, StalwartMailConstant.KEYWORD_SEEN, true))
                 .from(List.of(new StalwartEmailAddress(sender.name(), sender.email())))
                 .textBody(List.of(Map.of(FIELD_PART_ID, TEXT_PART, FIELD_TYPE, MailboxConstant.TYPE_TEXT)))
                 .bodyValues(Map.of(TEXT_PART, Map.of(FIELD_VALUE, text)))

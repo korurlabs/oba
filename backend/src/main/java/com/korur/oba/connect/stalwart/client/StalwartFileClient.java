@@ -20,6 +20,7 @@ import java.io.InputStream;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
+import com.korur.oba.connect.stalwart.util.StalwartLimitUtil;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
@@ -96,7 +97,8 @@ public class StalwartFileClient {
      * @return the server's id of the file
      * @throws UnauthorizedException    when the server does not accept the token
      * @throws ForbiddenException       when the user may not upload to the mailbox
-     * @throws TooManyRequestsException when the user has uploaded too much for now
+     * @throws TooManyRequestsException when the user has uploaded too much for now, or another file of theirs
+     *                                  is still on its way
      * @throws BadGatewayException      when the server does not take the file
      */
     public String uploadFile(String accessToken, String accountId, MediaType contentType, Resource file) {
@@ -128,6 +130,17 @@ public class StalwartFileClient {
             loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
                     exception.getClass().getSimpleName());
             throw new ForbiddenException(ExceptionDomainStalwartError.SEC_ACCESS_REFUSED);
+        } catch (HttpClientErrorException.BadRequest exception) {
+            // The server takes one file of a person at a time, and the next one soon after
+            if (StalwartLimitUtil.isLimitReached(exception.getResponseBodyAsString(),
+                    StalwartConstant.LIMIT_UPLOADS)) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_RUNNING, accountId);
+                throw new TooManyRequestsException(ExceptionDomainStalwartError.API_UPLOAD_RUNNING,
+                        StalwartConstant.UPLOAD_RETRY_AFTER);
+            }
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_REFUSED, accountId,
+                    exception.getClass().getSimpleName());
+            throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
         } catch (HttpClientErrorException.TooManyRequests exception) {
             // The user can do something about this one, which is to wait
             loggingService.info(LOG_PREFIX, LogLayer.CLIENT, UPLOAD_LIMIT_REACHED, accountId);

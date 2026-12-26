@@ -83,6 +83,7 @@ class MailboxMessageMapperUnitTest {
             assertThat(row.subject()).isEqualTo("Offer");
             assertThat(row.preview()).isEqualTo("Hello");
             assertThat(row.isUnread()).isTrue();
+            assertThat(row.isBlocked()).isFalse();
             assertThat(row.answer()).isEqualTo(MailboxAnswer.REPLIED);
         }
 
@@ -120,9 +121,10 @@ class MailboxMessageMapperUnitTest {
         }
 
         @ParameterizedTest(name = "{0} from {1}: {2}")
-        @CsvSource({"ARCHIVE,ayla@example.test,true", "ARCHIVE,selin@out.test,false", "SENT,ayla@example.test,true",
-                "DRAFTS,ayla@example.test,true"})
-        @DisplayName("What the user's side wrote is outgoing in Sent, in Drafts and once it is archived")
+        @CsvSource({"ARCHIVE,ayla@example.test,true", "ARCHIVE,selin@out.test,false",
+                "TRASH,ayla@example.test,true", "TRASH,selin@out.test,false",
+                "SENT,ayla@example.test,true", "DRAFTS,ayla@example.test,true"})
+        @DisplayName("What the user's side wrote is outgoing in Sent, in Drafts and once it is archived or deleted")
         void writtenByTheUser_isOutgoing(MailboxFolder folder, String sender, boolean isOutgoing) {
             // Arrange: a mail to Berk that was never marked as read.
             StalwartEmail email = email("m1", List.of(new StalwartEmailAddress(null, sender)),
@@ -166,6 +168,22 @@ class MailboxMessageMapperUnitTest {
 
             // Assert: its answer, or none.
             assertThat(row.answer()).isEqualTo(answer);
+        }
+
+        @Test
+        @DisplayName("A deleted mail that was blocked says so, and was received")
+        void blockedMailInTheBin_isBlocked() {
+            // Arrange: it forges the user's own address.
+            StalwartEmail email = email("m1", List.of(new StalwartEmailAddress("Ayla", "ayla@example.test")),
+                    List.of(), Map.of("oba-blocked", true));
+
+            // Act: map it.
+            MailboxMessageSummaryResponse row = mapper.toSummaryResponse(MailboxKey.OWN, MAILBOXES,
+                    MailboxFolder.TRASH, email);
+
+            // Assert: dangerous, and not the user's own.
+            assertThat(row.isBlocked()).isTrue();
+            assertThat(row.isOutgoing()).isFalse();
         }
     }
 

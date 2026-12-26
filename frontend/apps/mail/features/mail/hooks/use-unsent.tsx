@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { isSendUnclear, MailNotSentError } from "../lib/change-error";
 import { keepUnsent, takeUnsent } from "../lib/kept-unsent";
@@ -21,7 +23,7 @@ export type UnsentReply = {
 
 /** A mail as the user left it. */
 export type UnsentMail = ComposeValues & {
-  /** Files that went with it before the page was loaded again, which keeps text only. */
+  /** Files that are not stored, or were lost when the page was loaded again, which keeps text only. */
   lostFiles: Attachment[];
 };
 
@@ -75,12 +77,13 @@ const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
 /**
  * A mail by the names and types of its files, the same in a draft that holds them under new ids.
- * The server keeps a draft's text and address without the white space around them, so a forward
- * that starts with empty lines is still the same mail when it comes back from Drafts.
+ * The server keeps a draft's text, address and subject without the white space around them, so a
+ * forward that starts with empty lines, or one of a mail without a subject ("Fwd: "), is still the
+ * same mail when it comes back from Drafts.
  */
 const namedContent = ({ attachments, ...rest }: SentContent) => {
   const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
-  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim() };
+  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim(), subject: rest.subject?.trim() };
   return JSON.stringify({ ...rest, ...trimmed, attachments: files });
 };
 
@@ -94,7 +97,7 @@ type SentId = {
   openTries: number;
 };
 
-type SentContent = { attachments: Attachment[]; text?: string; to?: string };
+type SentContent = { attachments: Attachment[]; text?: string; to?: string; subject?: string };
 
 type SendIds = {
   known: Map<string, SentId>;
@@ -195,7 +198,19 @@ type KeptTexts = {
  * page is gone as soon as the user looks something up in another one. Text
  * also survives a new load of the page, such as a sign-in brings.
  */
+/** The text kept over a new sign-in; Mail opens without it when it cannot be read. */
+function takeKept(userId: string, onLost: () => void): KeptTexts | null {
+  try {
+    return takeUnsent<KeptTexts>(userId);
+  } catch (error) {
+    console.error("[mail] kept unsent text could not be read:", error);
+    onLost();
+    return null;
+  }
+}
+
 export function UnsentProvider({ children }: { children: ReactNode }) {
+  const t = useTranslations("problems");
   const userId = usePageUser();
   const organizationId = useOrganizationId();
   const [lastOrganizationId, setLastOrganizationId] = useState(organizationId);
@@ -212,7 +227,7 @@ export function UnsentProvider({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     if (!userId) return;
-    const kept = takeUnsent<KeptTexts>(userId);
+    const kept = takeKept(userId, () => toast.error(t("unsentNotBack")));
     if (kept) {
       latest.current.replies.putAllBack(loseFiles(kept.replies));
       latest.current.mails.putAllBack(loseFiles(kept.mails));
@@ -229,7 +244,7 @@ export function UnsentProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("pagehide", keep);
     return () => window.removeEventListener("pagehide", keep);
-  }, [userId, sendIds]);
+  }, [userId, sendIds, t]);
 
   return (
     <LastOrganizationContext value={lastOrganizationId}>

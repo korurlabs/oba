@@ -82,11 +82,11 @@ export async function undoMailChange(undoToken: string): Promise<void> {
   await api.post(API_ROUTES.mails.undo, { undoToken });
 }
 
-/** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
 /** The API takes a file by its id and name; the size is only the page's own. */
 const toFiles = (files: readonly Attachment[]): MailFile[] =>
   files.map(({ id, name, contentType }) => ({ id, name, contentType }));
 
+/** Sends a reply: it appears in Sent, and the mail no longer asks for an answer. */
 export async function replyToMail({ mailId, ...reply }: SentReply) {
   const res = await api.post<ApiResponse<unknown>>(API_ROUTES.mails.reply(mailId), {
     ...reply,

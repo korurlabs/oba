@@ -10,6 +10,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+// 2. Third-party
+import tools.jackson.databind.JsonNode;
+
 // 3. Java SDK
 import java.io.IOException;
 import java.util.List;
@@ -172,6 +175,67 @@ class MailChangeHelperUnitTest {
             // Act and Assert: a failure, and no folder changes its role.
             assertThatThrownBy(() -> moveTo("archive")).isInstanceOf(BadGatewayException.class);
             assertThat(bench.stalwart.callsOf("Mailbox/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A blocked mail is marked in the change that deletes it")
+        void deletedBlockedMail_isMarked() {
+            // Arrange: a mail in Blocked.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-junk"));
+
+            // Act: delete it.
+            moveTo("trash");
+
+            // Assert: folder and mark together, so it is never in the bin without the mark.
+            assertThat(change("mailboxIds").toString()).isEqualTo("{\"f-trash\":true}");
+            assertThat(change("keywords/oba-blocked").asBoolean()).isTrue();
+        }
+
+        @Test
+        @DisplayName("The undo of that takes the mark away again")
+        void deletedBlockedMail_answersAnUndoWithoutTheMark() {
+            // Arrange: a mail in Blocked.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-junk"));
+            OpenMailboxes mailboxes = bench.accessHelper.open();
+
+            // Act: delete it.
+            MailRestore restore = helper.move(mailboxes, bench.mailLocator.find(mailboxes, "own.m1"), "trash");
+
+            // Assert: it had no mark before.
+            assertThat(restore).isEqualTo(new MailRestore("own.m1", List.of("f-junk"), "f-trash",
+                    Map.of("oba-blocked", false)));
+        }
+
+        @Test
+        @DisplayName("A blocked mail that leaves the bin loses the mark")
+        void restoredBlockedMail_losesTheMark() {
+            // Arrange: a blocked mail in the bin.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-trash\":true},"
+                    + "\"keywords\":{\"oba-blocked\":true}}]}");
+
+            // Act: move it back to Blocked.
+            moveTo("junk");
+
+            // Assert: there the folder says it.
+            assertThat(change("keywords/oba-blocked").isNull()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A mail the user let through is deleted without the mark, also when the server took it for spam")
+        void deletedMail_isNotMarked() {
+            // Arrange: the server's own mark says nothing about where the mail is.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-inbox\":true},"
+                    + "\"keywords\":{\"$junk\":true}}]}");
+
+            // Act: delete it.
+            moveTo("trash");
+
+            // Assert: only the folder changes.
+            assertThat(lastChange()).isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
+        }
+
+        private JsonNode change(String field) {
+            return bench.stalwart.callsOf("Email/set").getLast().path("update").path("m1").path(field);
         }
 
         private void refuseFolder(String reason) {

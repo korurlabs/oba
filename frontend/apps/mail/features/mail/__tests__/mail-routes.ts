@@ -75,10 +75,17 @@ const toAttachments = (files: { id: string; name: string; contentType: string }[
 const asParts = (draftId: string, files: { id: string; name: string; contentType: string }[]) =>
   toAttachments(files.map((file, index) => ({ ...file, id: `${draftId}-part-${index + 1}` })));
 
-/** Like the server, a draft keeps its text and address without the white space around them. */
-function toDraft({ from, to: written, subject, text: typed, attachments }: WrittenMail): Mail {
+/** Like the server, a draft keeps its text, address and subject without the white space around them. */
+function toDraft({
+  from,
+  to: written,
+  subject: titled,
+  text: typed,
+  attachments,
+}: WrittenMail): Mail {
   const id = newMailId();
   const to = written.trim();
+  const subject = titled.trim();
   const text = typed.trim();
   return {
     id,
