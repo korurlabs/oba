@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -62,24 +64,42 @@ class MailInvitationMailHelperUnitTest {
         }
 
         @Test
-        @DisplayName("What is in the bin is not looked at, so an older copy elsewhere is found")
-        void bin_isLeftOut() {
-            // Arrange: a mailbox with a bin.
-            bench.stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f-bin\",\"role\":\"trash\"}]}");
+        @DisplayName("The bin and Blocked are not looked at, so an older copy that can be answered is found")
+        void binAndBlocked_areLeftOut() {
+            // Arrange: a mailbox with both.
+            bench.stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f-junk\",\"role\":\"junk\"},"
+                    + "{\"id\":\"f-bin\",\"role\":\"trash\"},{\"id\":\"f-in\",\"role\":\"inbox\"}]}");
             haveMails();
 
             // Act: look for the mail of an event.
             findMails(event("u1", "Planning"));
 
-            // Assert: the server leaves the folder out, before it counts the newest ones.
+            // Assert: the server leaves both out, before it counts the newest ones.
             assertThat(bench.stalwart.callsOf("Email/query").getFirst().path("filter").toString())
-                    .contains("{\"inMailboxOtherThan\":[\"f-bin\"]}");
+                    .contains("{\"inMailboxOtherThan\":[\"f-bin\",\"f-junk\"]}");
+        }
+
+        @ParameterizedTest(name = "only {0}")
+        @ValueSource(strings = {"trash", "junk"})
+        @DisplayName("With only one of the two that one is left out")
+        void oneFolder_isLeftOut(String role) {
+            // Arrange: the other one was never made.
+            bench.stalwart.answerMethod("Mailbox/get", "{\"list\":[{\"id\":\"f-one\",\"role\":\"%s\"}]}"
+                    .formatted(role));
+            haveMails();
+
+            // Act: look for the mail of an event.
+            findMails(event("u1", "Planning"));
+
+            // Assert: just the one that is there.
+            assertThat(bench.stalwart.callsOf("Email/query").getFirst().path("filter").toString())
+                    .contains("{\"inMailboxOtherThan\":[\"f-one\"]}");
         }
 
         @Test
-        @DisplayName("Without a bin nothing is left out")
-        void noBin_leavesNothingOut() {
-            // Arrange: nothing was deleted yet.
+        @DisplayName("Without a bin and Blocked nothing is left out")
+        void neitherFolder_leavesNothingOut() {
+            // Arrange: nothing was deleted or blocked yet.
             bench.stalwart.answerMethod("Mailbox/get", "{\"list\":[]}");
             haveMails();
 

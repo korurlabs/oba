@@ -267,7 +267,7 @@ class MailboxQueryServiceImplUnitTest {
 
             // Assert: an ordinary mail in the bin.
             assertThat(mail.row().folder()).isEqualTo(MailboxFolder.TRASH);
-            assertThat(mail.row().blocked()).isFalse();
+            assertThat(mail.row().isBlocked()).isFalse();
             assertThat(mail.attachments()).hasSize(1);
         }
 
@@ -287,7 +287,7 @@ class MailboxQueryServiceImplUnitTest {
             MailboxMessageResponse mail = service.getMail("own.m1", true, ZoneOffset.UTC);
 
             // Assert: what it says, and nothing to click on.
-            assertThat(mail.row().blocked()).isTrue();
+            assertThat(mail.row().isBlocked()).isTrue();
             assertThat(mail.text()).isEqualTo("Pay");
             assertThat(mail.html()).isNull();
             assertThat(mail.hasBlockedImages()).isFalse();
@@ -636,7 +636,7 @@ class MailboxQueryServiceImplUnitTest {
                     .items();
 
             // Assert: each by its own mark.
-            assertThat(mails).extracting(MailboxMessageSummaryResponse::blocked).containsExactly(true, false);
+            assertThat(mails).extracting(MailboxMessageSummaryResponse::isBlocked).containsExactly(true, false);
         }
     }
 

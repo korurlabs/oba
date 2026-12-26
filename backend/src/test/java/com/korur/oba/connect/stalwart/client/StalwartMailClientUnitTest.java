@@ -313,14 +313,15 @@ class StalwartMailClientUnitTest {
     class FindEmailsBySubject {
 
         @Test
-        @DisplayName("One of the subjects is enough, outside the folder that is left out, and the newest comes first")
+        @DisplayName("One of the subjects is enough, outside the folders that are left out, and the newest comes first")
         void mails_areFoundByOneOfTheSubjects() {
             // Arrange: the read returns them the other way round.
             stalwart.answerMethod("Email/query", "{\"ids\":[\"m2\",\"m1\"]}");
             stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\"},{\"id\":\"m2\"}]}");
 
             // Act: look for two subjects.
-            List<StalwartEmail> emails = client.findEmailsBySubject(TOKEN, ACCOUNT, List.of("Budget", "Plan"), "f-trash", 20);
+            List<StalwartEmail> emails = client.findEmailsBySubject(TOKEN, ACCOUNT, List.of("Budget", "Plan"),
+                    List.of("f-trash", "f-junk"), 20);
 
             // Assert: in the order of the query, which asked for either and for no more than wanted.
             assertThat(emails).extracting(StalwartEmail::id).containsExactly("m2", "m1");
@@ -330,7 +331,7 @@ class StalwartMailClientUnitTest {
             assertThat(conditions.path(0).path("operator").asString()).isEqualTo("OR");
             assertThat(conditions.path(0).path("conditions").toString())
                     .isEqualTo("[{\"subject\":\"Budget\"},{\"subject\":\"Plan\"}]");
-            assertThat(conditions.path(1).toString()).isEqualTo("{\"inMailboxOtherThan\":[\"f-trash\"]}");
+            assertThat(conditions.path(1).toString()).isEqualTo("{\"inMailboxOtherThan\":[\"f-trash\",\"f-junk\"]}");
             assertThat(query.path("limit").asInt()).isEqualTo(20);
         }
     }
