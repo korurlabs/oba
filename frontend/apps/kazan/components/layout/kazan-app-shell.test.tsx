@@ -17,9 +17,6 @@ let role: Role;
 
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
-const actualSelector = {
-  ...(await import("@oba/shared/components/app-header/organization-selector")),
-};
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualLanguage = { ...(await import("@oba/shared/components/language-switcher")) };
@@ -27,11 +24,6 @@ const actualMenu = { ...(await import("./kazan-menu")) };
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualGate = { ...(await import("./app-access-gate")) };
 const actualSync = { ...(await import("./account-session-sync")) };
-const actualTitle = { ...(await import("./chat-unread-title")) };
-const actualBubble = { ...(await import("@/features/chat/components/direct/chat-direct-bubble")) };
-const actualToolbar = {
-  ...(await import("@/features/chat/components/direct/chat-direct-toolbar-button")),
-};
 const actualWatcher = {
   ...(await import("@/features/incidents/components/incident-alert-watcher")),
 };
@@ -58,10 +50,6 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
     </a>
   ),
 }));
-mock.module("@oba/shared/components/app-header/organization-selector", () => ({
-  ...actualSelector,
-  OrganizationSelector: ({ app }: { app?: string }) => <div data-selector={app} />,
-}));
 mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
   AppSwitcher: ({ currentAppId }: { currentAppId?: string }) => (
@@ -74,14 +62,17 @@ mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
     profileHref,
     darkMode,
     extraMenuContent,
+    organizations,
   }: {
     profileHref?: string;
     darkMode?: { isDark: boolean };
     extraMenuContent?: ReactNode;
+    organizations?: { app?: string };
   }) => (
     <div
       data-profile-menu=""
       data-profile-href={profileHref}
+      data-organizations-of={organizations?.app}
       data-dark-mode={darkMode ? String(darkMode.isDark) : undefined}
     >
       {extraMenuContent}
@@ -104,18 +95,6 @@ mock.module("./app-access-gate", () => ({
 mock.module("./account-session-sync", () => ({
   ...actualSync,
   AccountSessionSync: () => <i data-effect="session-sync" />,
-}));
-mock.module("./chat-unread-title", () => ({
-  ...actualTitle,
-  ChatUnreadTitle: () => <i data-effect="unread-title" />,
-}));
-mock.module("@/features/chat/components/direct/chat-direct-bubble", () => ({
-  ...actualBubble,
-  ChatDirectBubble: () => <i data-effect="direct-bubble" />,
-}));
-mock.module("@/features/chat/components/direct/chat-direct-toolbar-button", () => ({
-  ...actualToolbar,
-  ChatDirectToolbarButton: () => <i data-effect="direct-toolbar" />,
 }));
 mock.module("@/features/incidents/components/incident-alert-watcher", () => ({
   ...actualWatcher,
@@ -140,7 +119,6 @@ mock.module("@/features/inbox/components/inbox-realtime-sync", () => ({
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
-  mock.module("@oba/shared/components/app-header/organization-selector", () => actualSelector);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("@oba/shared/components/language-switcher", () => actualLanguage);
@@ -148,9 +126,6 @@ afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("./app-access-gate", () => actualGate);
   mock.module("./account-session-sync", () => actualSync);
-  mock.module("./chat-unread-title", () => actualTitle);
-  mock.module("@/features/chat/components/direct/chat-direct-bubble", () => actualBubble);
-  mock.module("@/features/chat/components/direct/chat-direct-toolbar-button", () => actualToolbar);
   mock.module("@/features/incidents/components/incident-alert-watcher", () => actualWatcher);
   mock.module("@oba/shared/features/inbox", () => actualInbox);
   mock.module(
@@ -205,16 +180,15 @@ describe("KazanAppShell top bar", () => {
     expect(toggle).not.toMatch(/[" ]md:hidden/);
   });
 
-  test("holds the selector for Kazan, the bell of the organization in use, the switcher marking Kazan and the profile menu, in order", () => {
+  test("holds the bell of the organization in use, the switcher marking Kazan and the profile menu with the organizations that grant Kazan, in order", () => {
     const header = between(markup(), "<header", "</header>");
-    const selector = header.indexOf('data-selector="KAZAN"');
     const bell = header.indexOf('data-bell="org-1"');
     const switcher = header.indexOf('data-switcher="kazan"');
     const profile = header.indexOf("data-profile-menu");
-    expect(selector).toBeGreaterThan(-1);
-    expect(bell).toBeGreaterThan(selector);
+    expect(bell).toBeGreaterThan(-1);
     expect(switcher).toBeGreaterThan(bell);
     expect(profile).toBeGreaterThan(switcher);
+    expect(header).toContain('data-organizations-of="KAZAN"');
     expect(header).toContain('<div data-bell="org-1"></div><div data-switcher="kazan"></div>');
   });
 
@@ -304,10 +278,17 @@ describe("KazanAppShell page area", () => {
   test("mounts the session effects outside the gate, so every page runs them", () => {
     const html = markup();
     const gate = html.indexOf("data-gate");
-    for (const effect of ["session-sync", "incident-alert", "unread-title", "inbox-sync"]) {
+    for (const effect of ["session-sync", "incident-alert", "inbox-sync"]) {
       const at = html.indexOf(`data-effect="${effect}"`);
       expect(at).toBeGreaterThan(-1);
       expect(at).toBeLessThan(gate);
     }
+  });
+
+  test("holds no chat: no unread title, direct message bubble or toolbar button", () => {
+    const html = markup();
+    expect(html).not.toContain("unread-title");
+    expect(html).not.toContain("direct-bubble");
+    expect(html).not.toContain("direct-toolbar");
   });
 });

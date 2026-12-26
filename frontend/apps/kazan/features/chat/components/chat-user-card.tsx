@@ -2,16 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2, Mail, MessageCircle, Send } from "lucide-react";
+import { Mail } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { Button } from "@oba/ui/sky/button";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@oba/ui/sky/popover";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { useQuickChatDirectMessage } from "../hooks/use-chat-direct";
 import { useChatMeId, useChatMembers } from "../hooks/use-chat-messages";
-import { chatUserName } from "../lib/chat-direct";
-import { CHAT_MESSAGE_MAX_LENGTH } from "../schemas";
+import { chatUserName } from "../lib/chat-names";
 
 interface ChatUserCardProps {
   userId: string | null | undefined;
@@ -27,10 +23,8 @@ interface ChatUserCardProps {
 /**
  * A person's card, opened from their avatar or name on a message, a daily
  * update or a pull request share, as in Teams: who they are, whether they are
- * online, their role and email, and a quick message. Sending it, or Message,
- * opens the direct message with them in the panel at its newest message.
- * Nobody can message themself, an agent or a guest, or a member without
- * Chat, so the card leaves the message out for them.
+ * online, their role and email. Direct messages live in the Chat app, so the
+ * card offers none.
  */
 export function ChatUserCard({ userId, children, fallbackName, className, side = "bottom" }: ChatUserCardProps) {
   const [open, setOpen] = useState(false);
@@ -55,33 +49,20 @@ export function ChatUserCard({ userId, children, fallbackName, className, side =
         className="w-80 p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        {open && <CardBody userId={userId} fallbackName={fallbackName} onDone={() => setOpen(false)} />}
+        {open && <CardBody userId={userId} fallbackName={fallbackName} />}
       </PopoverContent>
     </Popover>
   );
 }
 
-function CardBody({
-  userId,
-  fallbackName,
-  onDone,
-}: {
-  userId: string;
-  fallbackName: string | undefined;
-  onDone: () => void;
-}) {
+function CardBody({ userId, fallbackName }: { userId: string; fallbackName: string | undefined }) {
   const t = useTranslations("chat.userCard");
   const meId = useChatMeId();
   const { data: members } = useChatMembers();
-  const quick = useQuickChatDirectMessage();
-  const [text, setText] = useState("");
 
   const member = members?.find((candidate) => candidate.userId === userId);
   const name = chatUserName(member ?? undefined) || fallbackName || t("unknown");
   const me = userId === meId;
-  // The member list holds people only, so an agent is never in it.
-  const messageable = !!member && !me && member.role !== "GUEST" && member.chatAccess === true;
-  const send = () => quick.mutate({ userId, text }, { onSuccess: () => onDone() });
 
   return (
     <div className="flex flex-col">
@@ -106,48 +87,7 @@ function CardBody({
             {member?.role && <> · {t(`role.${member.role}`)}</>}
           </p>
         </div>
-        {messageable && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => quick.mutate({ userId, text: "" }, { onSuccess: () => onDone() })}
-            disabled={quick.isPending}
-            aria-label={t("message", { name })}
-            title={t("message", { name })}
-          >
-            <MessageCircle />
-          </Button>
-        )}
       </div>
-      {messageable && (
-        <form
-          className="border-border flex items-center gap-2 border-t px-4 py-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (text.trim()) send();
-          }}
-        >
-          <Input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            maxLength={CHAT_MESSAGE_MAX_LENGTH}
-            placeholder={t("quickMessage")}
-            aria-label={t("quickMessage")}
-            className="h-9 text-sm"
-            autoFocus
-          />
-          <Button
-            type="submit"
-            variant="ghost"
-            size="icon-sm"
-            disabled={!text.trim() || quick.isPending}
-            aria-label={t("send")}
-            title={t("send")}
-          >
-            {quick.isPending ? <Loader2 className="animate-spin" /> : <Send />}
-          </Button>
-        </form>
-      )}
       {member?.email && (
         <a
           href={`mailto:${member.email}`}
