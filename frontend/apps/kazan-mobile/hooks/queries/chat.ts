@@ -11,6 +11,7 @@ import {
   listChatChannels,
   listChatMembers,
   listChatPins,
+  listChatSpaces,
   listChatThreads,
   listThreadMessages,
   searchChatMessages,
@@ -32,6 +33,7 @@ import { useChatOutbox } from "@/hooks/queries/chatOutbox";
 import { keepPreviousWithin } from "@/hooks/queries/placeholder";
 import { BADGE_REFETCH_MS } from "@/hooks/queries/tickets";
 import { toApiError } from "@/lib/api";
+import { chatOrganizationIds } from "@/lib/chatSurface";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
   CHAT_SEARCH_MIN,
@@ -41,6 +43,7 @@ import {
   type ChatMessageCursor,
   type ChatMessagePage,
   type ChatMessageResponse,
+  type ChatSpace,
   type ChatThreadPage,
   type ChatThreadResponse,
   type ChatThreadStatus,
@@ -61,7 +64,7 @@ export function useChatMeId(): string | undefined {
 }
 
 /**
- * `GET /kazan/chat/unread`: the reader's unread state. The tab badge reads
+ * `GET /chat/unread`: the reader's unread state. The tab badge reads
  * `total`; the channel list reads the per-channel counts. Realtime keeps it
  * current, and the interval covers a closed realtime session. Only the tab
  * bar, mounted for as long as the tabs show, passes `poll`: every reader that
@@ -90,8 +93,8 @@ export function chatChannelUnreadById(
 }
 
 /**
- * `GET /kazan/chat/channels`: every channel the reader sees, private ones
- * included. `enabled` false only reads what is cached.
+ * `GET /chat/channels`: the channels of the reader's spaces (of every space for owners and
+ * admins), with Updates and Pull Requests. `enabled` false only reads what is cached.
  */
 export function useChatChannels(enabled: boolean = true) {
   const orgId: string | null = useActiveOrganizationId();
@@ -103,7 +106,28 @@ export function useChatChannels(enabled: boolean = true) {
 }
 
 /**
- * `GET /kazan/chat/members`: the organization's active members, online
+ * True when the active organization grants Chat: spaces and direct messages
+ * exist only there. A Kazan-only member sees Updates and Pull Requests.
+ */
+export function useChatGranted(): boolean {
+  const orgId: string | null = useActiveOrganizationId();
+  const me = useMe(true).data;
+  return orgId !== null && chatOrganizationIds(me).includes(orgId);
+}
+
+/** `GET /chat/spaces`: the reader's spaces in the organization's order, with their groups. */
+export function useChatSpaces() {
+  const orgId: string | null = useActiveOrganizationId();
+  const granted: boolean = useChatGranted();
+  return useQuery<ChatSpace[]>({
+    queryKey: chatKeys.spaces(orgId ?? ""),
+    queryFn: listChatSpaces,
+    enabled: granted && !!orgId,
+  });
+}
+
+/**
+ * `GET /chat/members`: the organization's active members, online
  * first. `enabled` false only reads what is cached.
  */
 export function useChatMembers(enabled: boolean = true) {
@@ -132,22 +156,8 @@ export function useChatPresence(): (userId: string | null | undefined) => boolea
 }
 
 /**
- * `GET /kazan/chat/members?channelId&authorsOnly=true`: everyone who wrote
- * in the channel, preselected when a public channel is made private. Read
- * only while `enabled`, so the change sheet asks once it switches to private.
- */
-export function useChatChannelAuthors(channelId: string | null, enabled: boolean) {
-  const orgId: string | null = useActiveOrganizationId();
-  return useQuery<ChatMemberResponse[]>({
-    queryKey: chatKeys.channelAuthors(orgId ?? "", channelId ?? ""),
-    queryFn: () => listChatMembers(channelId as string, true),
-    enabled: enabled && !!orgId && !!channelId,
-  });
-}
-
-/**
- * The members who can be mentioned in a channel: the organization's active
- * members in a public channel, only the channel's members in a private one,
+ * The members who can be mentioned in a channel: the readers of its space plus
+ * owners and admins, or every active member for Updates and Pull Requests,
  * because the server refuses a mention of anyone else. Every channel sends its
  * id, because the server marks each member's access by the channel's own app
  * (Kazan for a purpose channel such as Updates, Chat for a general one). Waits
@@ -163,7 +173,7 @@ export function useChatChannelMembers(
   const channelId: string = channel?.id ?? "";
   return useQuery<ChatMemberResponse[]>({
     queryKey: chatKeys.channelMembers(orgId ?? "", channelId, includeAgents),
-    queryFn: () => listChatMembers(channelId, false, includeAgents),
+    queryFn: () => listChatMembers(channelId, includeAgents),
     enabled: !!orgId && !!channel,
   });
 }
@@ -238,7 +248,7 @@ export function useChatChannelPreviews(
 const CHAT_MESSAGE_PREVIEW_RETRIES = 2;
 
 /**
- * `GET /kazan/chat/messages/{id}`: one message as the reader sees it, for
+ * `GET /chat/messages/{id}`: one message as the reader sees it, for
  * the preview of a link to it; every link to one message shares the request.
  * A message the reader cannot see (404, 403) is null, an answer cached like
  * a message, so it is neither retried nor toasted. Any other failure is the
@@ -262,7 +272,7 @@ export function useChatMessage(messageId: string | null) {
   });
 }
 
-/** `GET /kazan/chat/threads/{id}`: one thread with its root message, members and the reader's rights. */
+/** `GET /chat/threads/{id}`: one thread with its root message, members and the reader's rights. */
 export function useChatThread(threadId: string | null) {
   const orgId: string | null = useActiveOrganizationId();
   return useQuery<ChatThreadResponse>({
@@ -273,7 +283,7 @@ export function useChatThread(threadId: string | null) {
 }
 
 /**
- * `GET /kazan/chat/threads`: the threads of a channel whose effective status
+ * `GET /chat/threads`: the threads of a channel whose effective status
  * is `status`, most recent activity first, a keyset page at a time. Realtime
  * marks the lists stale on thread changes and new replies; a list behind
  * another screen (`subscribed` false) only refetches once it shows again.
@@ -319,7 +329,7 @@ export function useChatTicketSuggestions(search: string | null) {
 }
 
 /**
- * `GET /kazan/chat/pins`: the pinned messages of a channel and its threads,
+ * `GET /chat/pins`: the pinned messages of a channel and its threads,
  * most recently pinned first. PIN_CHANGED signals of the channel refresh it.
  */
 export function useChatPins(channelId: string | null) {
@@ -335,7 +345,7 @@ export function useChatPins(channelId: string | null) {
 }
 
 /**
- * `GET /kazan/chat/search`: messages matching the text, newest first, a
+ * `GET /chat/search`: messages matching the text, newest first, a
  * page at a time. Runs from `CHAT_SEARCH_MIN` characters; the caller
  * passes the debounced, trimmed text.
  */

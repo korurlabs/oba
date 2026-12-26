@@ -111,14 +111,14 @@ public class ChatSpaceMapper {
     }
 
     /**
-     * Maps a request to a new group (section) of an organization's space. The
+     * Maps a request to a new group of an organization's space. The
      * service sets the space, the position and the creator, which the request
      * does not carry.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-23
-     * @updated 2026-12-24
+     * @updated 2026-12-26
      * @param organizationId the organization of the space
      * @param request        the create request
      * @return the new group, without its space, position and creator

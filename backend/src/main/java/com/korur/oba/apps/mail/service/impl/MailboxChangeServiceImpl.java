@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -14,13 +15,17 @@ import java.util.Map;
 import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxChangeServiceLogConstant;
+import com.korur.oba.apps.mail.dto.internal.EventAnswer;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
+import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.MailRestore;
 import com.korur.oba.apps.mail.dto.internal.MailUndo;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxChangeResponse;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
+import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.helper.MailChangeHelper;
+import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailUndoTokenHelper;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
@@ -29,6 +34,7 @@ import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -53,6 +59,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     private final MailboxAccessHelper mailboxAccessHelper;
     private final MailLocator mailLocator;
     private final MailChangeHelper mailChangeHelper;
+    private final MailInvitationHelper mailInvitationHelper;
     private final MailUndoTokenHelper mailUndoTokenHelper;
     private final StalwartSubmissionClient stalwartSubmissionClient;
     private final MailboxValidator mailboxValidator;
@@ -108,16 +115,42 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     }
 
     @Override
+    public MailboxChangeResponse answerInvitation(String mailId, MailboxInvitationAnswer answer) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERING,
+                mailId, answer);
+        // The mailboxes this user's sign-in opens
+        OpenMailboxes mailboxes = mailboxAccessHelper.open();
+        // The mail, in one of them
+        FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // The invitation in it, which must be one to this user
+        MailInvitation invitation = mailboxValidator.ensureInvitation(mailInvitationHelper.find(mailboxes, mail),
+                mail);
+        // Answer it in the calendar, which tells the organizer
+        EventAnswer earlierAnswer = mailInvitationHelper.answer(mailboxes, invitation, answer.getValue());
+        // The mark of this answer, and the end of the other one
+        Map<String, Boolean> marks = selectMarks(answer);
+        // The mail shows the answer and no longer asks
+        List<MailRestore> restores = markInvitation(mailboxes, mail, marks);
+        // The undo gives the earlier answer again and takes the mark away
+        String undoToken = mailUndoTokenHelper.write(new MailUndo(null, earlierAnswer, restores));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.INVITATION_ANSWERED,
+                mailId, answer);
+        return mailboxMapper.toChangeResponse(undoToken);
+    }
+
+    @Override
     public void undoChange(String undoToken) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDOING);
         // What the change was
         MailUndo undo = mailUndoTokenHelper.read(undoToken);
         // Undoing needs the same mailboxes open as the change did
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
-        // A refused undo must leave a sending as it was, so this comes before the cancel
+        // A refused undo must leave a sending and an answer as they were, so this comes first
         ensureRestorable(mailboxes, undo);
         // A mail that was sent is called back first; once it has left there is nothing to undo
         cancelSending(mailboxes, undo);
+        // The organizer hears the answer the user gave before
+        restoreAnswer(mailboxes, undo);
         // Each mail goes back to where it was, also when another one cannot
         boolean isAllRestored = restoreMails(mailboxes, undo);
         // The user learns that a mail stayed behind, and whether it was sent
@@ -127,12 +160,12 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     }
 
     private MailboxChangeResponse toResponse(MailRestore restore) {
-        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, List.of(restore))));
+        return mailboxMapper.toChangeResponse(mailUndoTokenHelper.write(new MailUndo(null, null, List.of(restore))));
     }
 
     private void ensureRestorable(OpenMailboxes mailboxes, MailUndo undo) {
-        // Without a sending nothing happens before the mails go back, and that checks each of them itself
-        if (undo.submissionId() == null) {
+        // Otherwise nothing happens before the mails go back, and that checks each of them itself
+        if (undo.submissionId() == null && undo.earlierAnswer() == null) {
             return;
         }
         // One that cannot go back keeps the whole undo from starting
@@ -151,6 +184,39 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         mailboxValidator.ensureCanceled(isInTime, undo.submissionId());
     }
 
+    private List<MailRestore> markInvitation(OpenMailboxes mailboxes, FoundMail mail, Map<String, Boolean> marks) {
+        try {
+            return List.of(mailChangeHelper.mark(mailboxes, mail, marks));
+        } catch (NotFoundException exception) {
+            // rule-10-no-op -- reason: somebody deleted the mail meanwhile, so nothing is left to mark or to undo.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.ANSWERED_MAIL_GONE,
+                    mail.location().toMailId());
+            return List.of();
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: the organizer has the answer, and an error here would tell the user otherwise.
+            // The user sees that the mail still asks, and the undo still takes the answer back.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.ANSWERED_MAIL_NOT_MARKED,
+                    mail.location().toMailId(), exception.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+    private Map<String, Boolean> selectMarks(MailboxInvitationAnswer answer) {
+        Map<String, Boolean> marks = new HashMap<>();
+        // The mark of the other answer goes, so the mail shows one
+        for (MailboxInvitationAnswer possible : MailboxInvitationAnswer.values()) {
+            marks.put(possible.getKeyword(), possible == answer);
+        }
+        return marks;
+    }
+
+    private void restoreAnswer(OpenMailboxes mailboxes, MailUndo undo) {
+        // Most changes answered nothing
+        if (undo.earlierAnswer() != null) {
+            mailInvitationHelper.restore(mailboxes, undo.earlierAnswer());
+        }
+    }
+
     private boolean restoreMails(OpenMailboxes mailboxes, MailUndo undo) {
         boolean isAllRestored = true;
         // A change may have touched more than one mail. A failure of the server ends it at once: the next mail would
@@ -162,7 +228,8 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
                 // Somebody moved or deleted this one meanwhile, which is no reason to leave the others where they are
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.MAIL_NOT_RESTORED,
                         restore.mailId(), undo.submissionId());
-                isAllRestored = false;
+                // The organizer has the earlier answer again, and a mail that is gone has no mark to lose
+                isAllRestored = isAllRestored && undo.earlierAnswer() != null;
             }
         }
         return isAllRestored;
