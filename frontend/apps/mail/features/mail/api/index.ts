@@ -42,6 +42,9 @@ function requireMail(mailId: string): Mail {
   return mail;
 }
 
+/** Whether an invitation can be answered here: the answer reaches only the sample mail. */
+export const canAnswerInvitation = (mailId: string) => findMail(mailId) !== undefined;
+
 /**
  * The mail of a folder or shared mailbox, newest first, narrowed by a search
  * in names and text. The sample fits one page.

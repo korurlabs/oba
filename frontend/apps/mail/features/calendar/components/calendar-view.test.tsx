@@ -119,6 +119,15 @@ describe("CalendarView", () => {
     expect(screen.byText("Accept")).toBeNull();
   });
 
+  test("an invitation of a mail from the server says to answer it in that mail", async () => {
+    const event = timedEvent("y", "Audit", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z");
+    extraEvents.push({ ...event, invitation: { answer: null, mailId: "own.eaaaaab" } });
+    const screen = await calendar("?event=y");
+    expect(panel(screen)).toContain("Answer this invitation in the mail that brought it.");
+    expect(screen.byText("Accept")).toBeNull();
+    expect(screen.byText("Decline")).toBeNull();
+  });
+
   test("a calendar that cannot be loaded says why and not that nothing is planned", async () => {
     failRequests("get /mail/calendar", new Refusal(404, "STW_NOT_001"));
     const screen = await calendar();
