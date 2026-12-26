@@ -7,7 +7,7 @@ import en from "@/locales/en.json";
 import nl from "@/locales/nl.json";
 import tr from "@/locales/tr.json";
 import { CHAT_LAYOUT_TOP, chatLayoutGroupId } from "../lib/chat-space-layout";
-import type { ChatChannelResponse, ChatSpaceResponse } from "../schemas";
+import type { ChatChannelResponse, ChatSpaceGroup, ChatSpaceResponse, ChatUnreadResponse } from "../schemas";
 
 // Dragging needs a browser, so the test drops through the props the drag
 // context gets; the layout, its announcements and the handles are real.
@@ -17,10 +17,14 @@ const actualMutations = { ...(await import("../hooks/use-chat-space-mutations"))
 const actualSpaces = { ...(await import("../hooks/use-chat-spaces")) };
 const actualUnread = { ...(await import("../hooks/use-mark-read")) };
 const actualVoice = { ...(await import("@/features/voice/components/voice-session-provider")) };
+const actualPeople = { ...(await import("@/features/voice/components/voice-participant-list")) };
 const actualLink = { ...(await import("@/components/layout/hover-prefetch-link")) };
 
 let dnd: DndContextProps;
 let saving: boolean;
+let openId: string | undefined;
+let collapsed: Set<string>;
+let unread: ChatUnreadResponse | undefined;
 let saves: unknown[];
 
 mock.module("@dnd-kit/core", () => ({
@@ -30,7 +34,7 @@ mock.module("@dnd-kit/core", () => ({
     return <>{props.children}</>;
   },
 }));
-mock.module("../hooks/use-chat-channels", () => ({ ...actualChannels, useChatOpenChannelId: () => undefined }));
+mock.module("../hooks/use-chat-channels", () => ({ ...actualChannels, useChatOpenChannelId: () => openId }));
 mock.module("../hooks/use-chat-space-mutations", () => ({
   ...actualMutations,
   useUpdateChatSpaceLayout: () => ({
@@ -41,12 +45,17 @@ mock.module("../hooks/use-chat-space-mutations", () => ({
 }));
 mock.module("../hooks/use-chat-spaces", () => ({
   ...actualSpaces,
-  useChatCollapsedSpaceGroups: () => ({ collapsed: new Set(), toggle: () => undefined }),
+  useChatCollapsedSpaceGroups: () => ({ collapsed, toggle: () => undefined }),
 }));
-mock.module("../hooks/use-mark-read", () => ({ ...actualUnread, useChatUnread: () => ({ data: undefined }) }));
+mock.module("../hooks/use-mark-read", () => ({ ...actualUnread, useChatUnread: () => ({ data: unread }) }));
 mock.module("@/features/voice/components/voice-session-provider", () => ({
   ...actualVoice,
   useVoiceSession: () => ({ channel: null, join: () => undefined }),
+}));
+mock.module("@/features/voice/components/voice-participant-list", () => ({
+  ...actualPeople,
+  VoiceLiveMark: () => null,
+  VoiceParticipantList: () => <p>people in the call</p>,
 }));
 mock.module("@/components/layout/hover-prefetch-link", () => ({
   ...actualLink,
@@ -59,10 +68,14 @@ afterAll(() => {
   mock.module("../hooks/use-chat-spaces", () => actualSpaces);
   mock.module("../hooks/use-mark-read", () => actualUnread);
   mock.module("@/features/voice/components/voice-session-provider", () => actualVoice);
+  mock.module("@/features/voice/components/voice-participant-list", () => actualPeople);
   mock.module("@/components/layout/hover-prefetch-link", () => actualLink);
 });
 beforeEach(() => {
   saving = false;
+  openId = undefined;
+  collapsed = new Set();
+  unread = undefined;
   saves = [];
 });
 afterEach(cleanup);
@@ -121,6 +134,58 @@ describe("ChatSpaceGroups", () => {
     expect(handles(await render())).toEqual(["true", "true"]);
     expect(drop("c-1", group)).toBe("general was not moved.");
     expect(saves).toEqual([]);
+  });
+
+  describe("a group", () => {
+    const grouped = { ...channel, spaceGroupId: "g-1" } as ChatChannelResponse;
+    const lounge = { ...grouped, id: "v-1", name: "lounge", type: "VOICE", position: 1 } as ChatChannelResponse;
+    const show = (onCreateChannel?: (group: ChatSpaceGroup) => void): Promise<Screen> =>
+      renderLive(
+        <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+          <ChatSpaceGroups
+            space={space}
+            channels={[grouped, lounge]}
+            onNavigate={() => undefined}
+            onCreateChannel={onCreateChannel}
+          />
+        </NextIntlClientProvider>,
+      );
+    const label = (screen: Screen) => screen.byAttribute("aria-expanded", collapsed.size > 0 ? "false" : "true")[0];
+
+    test("is marked bright only while it is closed over an unread channel", async () => {
+      collapsed = new Set(["g-1"]);
+      expect(label(await show())?.attribute("className")).toContain("text-chat-label");
+      await cleanup();
+
+      unread = { channels: [{ id: "c-1", unread: 2, mentionCount: 0 }] } as unknown as ChatUnreadResponse;
+      expect(label(await show())?.attribute("className")).toContain("text-chat-strong");
+      await cleanup();
+
+      collapsed = new Set();
+      expect(label(await show())?.attribute("className")).toContain("text-chat-label");
+    });
+
+    test("shows the people in a call while it is open, and its open voice channel alone once it is closed", async () => {
+      openId = "v-1";
+      expect((await show()).text()).toContain("people in the call");
+      await cleanup();
+
+      collapsed = new Set(["g-1"]);
+      const closed = (await show()).text();
+      expect(closed).toContain("lounge");
+      expect(closed).not.toContain("general");
+      expect(closed).not.toContain("people in the call");
+    });
+
+    test("creates a channel in itself, only for a reader who may", async () => {
+      expect((await show()).byAttribute("aria-label", "New channel in Projects")).toHaveLength(0);
+      await cleanup();
+
+      const created: string[] = [];
+      const screen = await show((target) => created.push(target.id));
+      await screen.byAttribute("aria-label", "New channel in Projects")[0]?.click();
+      expect(created).toEqual(["g-1"]);
+    });
   });
 
   for (const [locale, messages] of Object.entries({ en, nl, tr })) {

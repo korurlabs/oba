@@ -30,6 +30,10 @@ interface UserAvatarProps {
   /** Merged over the name's default color, weight and size. */
   nameClassName?: string;
   className?: string;
+  /** Merged over the avatar's own size, for a place that needs another one than `size` gives. */
+  avatarClassName?: string;
+  /** Merged over the initials' colours and size, such as a person's own colour. */
+  fallbackClassName?: string;
   /**
    * Whether the user is online: a green or grey dot on the avatar, and the
    * state in the tooltip. Undefined or null shows no dot, for a user whose
@@ -143,6 +147,8 @@ export function UserAvatar({
   name,
   nameClassName,
   className,
+  avatarClassName,
+  fallbackClassName,
   online,
 }: UserAvatarProps) {
   const t = useTranslations("agents");
@@ -158,13 +164,14 @@ export function UserAvatar({
     : null;
 
   const avatar = (
-    <Avatar className={cn(sizeClasses[size], "rounded-full")} aria-hidden={showName || undefined}>
+    <Avatar className={cn(sizeClasses[size], "rounded-full", avatarClassName)} aria-hidden={showName || undefined}>
       {imageUrl && !isAgent && <AvatarImage src={imageUrl} />}
       <AvatarFallback
         className={cn(
           "bg-korur-blue-light text-korur-blue-strong rounded-full font-semibold",
           isAgent && "border-primary/50 border border-dashed",
-          textClasses[size]
+          textClasses[size],
+          !isAgent && fallbackClassName
         )}
       >
         {isAgent ? <Bot className={iconClasses[size]} aria-hidden /> : getInitials(user)}
@@ -181,9 +188,9 @@ export function UserAvatar({
         {avatar}
         <span
           className={cn(
-            "ring-background absolute -right-px -bottom-px rounded-full",
+            "absolute -right-0.5 -bottom-0.5 rounded-full ring-(--chat-surface)",
             presenceClasses[size],
-            presence ? "bg-emerald-500" : "bg-muted-foreground/50"
+            presence ? "bg-chat-online" : "bg-chat-label"
           )}
           aria-hidden
         />

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useSyncExternalStore } from "react";
+import { Fragment } from "react";
 import { useTranslations } from "next-intl";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@oba/ui/sky/dialog";
 import {
@@ -8,14 +8,9 @@ import {
   CHAT_COMPOSER_SHORTCUTS,
   CHAT_MESSAGE_SHORTCUTS,
   chatBindingParts,
-  isApplePlatform,
   type ChatKeyBinding,
 } from "../lib/chat-shortcuts";
-
-/** The platform never changes while the page is open. */
-const subscribeNever = () => () => undefined;
-/** The server renders Ctrl; the browser corrects it to ⌘ on Apple devices. */
-const serverIsApple = () => false;
+import { useIsApplePlatform } from "../hooks/use-is-apple-platform";
 
 interface ShortcutItem {
   id: string;
@@ -75,7 +70,7 @@ interface ChatShortcutsDialogProps {
  */
 export function ChatShortcutsDialog({ open, onOpenChange }: ChatShortcutsDialogProps) {
   const t = useTranslations("chat.shortcuts");
-  const isMac = useSyncExternalStore(subscribeNever, isApplePlatform, serverIsApple);
+  const isMac = useIsApplePlatform();
 
   const composer = CHAT_COMPOSER_SHORTCUTS.map((shortcut) => ({
     id: shortcut.id,

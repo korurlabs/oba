@@ -27,6 +27,7 @@ interface FakePublication {
 
 class FakeParticipant {
   publications = new Map<Track.Source, FakePublication>();
+  isMicrophoneEnabled = false;
   constructor(
     readonly identity: string,
     readonly name: string
@@ -61,6 +62,7 @@ class FakeLocalParticipant extends FakeParticipant {
   async setMicrophoneEnabled(enabled: boolean) {
     this.room.micCalls.push(enabled);
     if (this.room.micError) throw this.room.micError;
+    this.isMicrophoneEnabled = enabled;
   }
 
   async setCameraEnabled(enabled: boolean) {
@@ -320,6 +322,34 @@ describe("VoiceSession", () => {
     FakeRoom.created[0]!.emit(RoomEvent.ActiveSpeakersChanged, [{ identity: "ada" }]);
 
     expect([...session.getSnapshot().activeSpeakerIds]).toEqual(["ada"]);
+  });
+
+  test("the muted are the people without a microphone on, followed as they mute and unmute", async () => {
+    const ada = new FakeParticipant("ada", "Ada Lovelace");
+    const grace = new FakeParticipant("grace", "Grace Hopper");
+    ada.isMicrophoneEnabled = true;
+    const { session } = setup({
+      prepare: (room) => {
+        room.remoteParticipants.set("ada", ada).set("grace", grace);
+      },
+    });
+    const muted = () => [...session.getSnapshot().mutedIds];
+    await session.join(lounge);
+    const room = FakeRoom.created[0]!;
+    room.emit(RoomEvent.LocalTrackPublished);
+    expect(muted()).toEqual(["grace"]);
+
+    grace.isMicrophoneEnabled = true;
+    room.emit(RoomEvent.TrackUnmuted);
+    expect(muted()).toEqual([]);
+
+    ada.isMicrophoneEnabled = false;
+    room.emit(RoomEvent.TrackMuted);
+    expect(muted()).toEqual(["ada"]);
+
+    await session.toggleMic();
+    room.emit(RoomEvent.TrackMuted);
+    expect(muted()).toEqual(["me", "ada"]);
   });
 
   test("a join in another tab drops this one and says it is connected elsewhere", async () => {
