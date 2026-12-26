@@ -55,10 +55,12 @@ class StalwartAccountUtilUnitTest {
         }
 
         @Test
-        @DisplayName("It is open")
-        void newAccount_isOpen() {
-            // Act and Assert: the person can sign in at once.
-            assertThat(StalwartAccountUtil.isBlocked(account.path("permissions"))).isFalse();
+        @DisplayName("It is shut, and mail for it is kept")
+        void newAccount_isShut() {
+            // Act and Assert: nobody signs in until it is known whose it is.
+            assertThat(StalwartAccountUtil.isBlocked(account.path("permissions"))).isTrue();
+            assertThat(account.path("permissions").path("enabledPermissions").path("emailReceive").asBoolean(false))
+                    .isTrue();
         }
     }
 
