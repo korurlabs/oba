@@ -55,9 +55,8 @@ export interface OrganizationSelectorProps extends OrganizationSwitchOptions {
 }
 
 /**
- * The organizations of the user as a select of its own, for a screen that asks
- * for a choice. The top bar offers the same choice inside the profile menu
- * (see `ProfileDropdown`).
+ * The organizations of the user as a select, for an app's top bar and for a
+ * screen that asks for a choice.
  */
 export function OrganizationSelector({ className, ...options }: OrganizationSelectorProps = {}) {
   const {
