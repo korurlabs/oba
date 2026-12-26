@@ -241,6 +241,7 @@
       "office": "Kantoor",
       "private": "Privé"
     },
+    "joinOnline": "Online deelnemen · {host}",
     "accept": "Accepteren",
     "decline": "Afwijzen",
     "allDay": "Hele dag",

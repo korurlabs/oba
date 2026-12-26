@@ -241,6 +241,7 @@
       "office": "Ofis",
       "private": "Özel"
     },
+    "joinOnline": "Çevrimiçi katıl · {host}",
     "accept": "Kabul et",
     "decline": "Reddet",
     "allDay": "Tüm gün",

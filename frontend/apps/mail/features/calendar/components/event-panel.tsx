@@ -30,7 +30,23 @@ export function EventPanel({ event }: { event: CalendarEvent }) {
           </>
         )}
         {t(`places.${event.place}`)}
+        {event.placeName && (
+          <>
+            <br />
+            <span className="break-words">{event.placeName}</span>
+          </>
+        )}
       </p>
+      {event.joinUrl && (
+        <a
+          href={event.joinUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-link mt-2 max-w-full self-start text-sm break-words underline underline-offset-[3px]"
+        >
+          {t("joinOnline", { host: new URL(event.joinUrl).hostname })}
+        </a>
+      )}
       {event.people.length > 0 && (
         <>
           <h3 className={label}>{t("people")}</h3>
