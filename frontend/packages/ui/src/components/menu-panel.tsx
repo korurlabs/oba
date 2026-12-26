@@ -16,9 +16,12 @@
  * fill, text colour).
  */
 
-/** The panel surface. */
+/**
+ * The panel surface. An open panel takes the focus itself until a row does; the
+ * page's focus ring around the whole panel would say nothing, so it has none.
+ */
 export const MENU_PANEL =
-  "rounded-[8px] border border-app-menu-border bg-popover text-app-menu-foreground shadow-(--app-menu-shadow)";
+  "rounded-[8px] border border-app-menu-border bg-popover text-app-menu-foreground shadow-(--app-menu-shadow) focus-visible:ring-0 focus-visible:ring-offset-0";
 
 /** The room between the edge of a menu's panel and its rows. */
 export const MENU_PANEL_PADDING = "p-1.5";
@@ -37,9 +40,10 @@ export const MENU_ACCENT = "text-app-menu-link";
  * A row of a panel. It wraps a long label instead of cutting it, and keeps the
  * panel's text colour when highlighted. The outline of the keyboard focus is
  * drawn inside the row, because a scrolling list cuts off anything outside it.
+ * A menu also focuses the row under the pointer, where the tint is enough.
  */
 export const MENU_ROW =
-  "min-h-10 gap-3 rounded-[6px] px-3 py-2 text-sm font-medium leading-snug whitespace-normal break-words focus:text-inherit transition-[background-color] duration-150 motion-reduce:transition-none focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-app-mark max-md:min-h-11";
+  "min-h-10 gap-3 rounded-[6px] px-3 py-2.5 text-sm font-medium leading-snug whitespace-normal break-words focus:text-inherit transition-[background-color] duration-150 motion-reduce:transition-none focus-visible:ring-0 focus-visible:ring-offset-0 [&:focus-visible:not(:hover)]:outline-2 [&:focus-visible:not(:hover)]:-outline-offset-2 [&:focus-visible:not(:hover)]:outline-solid [&:focus-visible:not(:hover)]:outline-app-mark max-md:min-h-11";
 
 /**
  * The tint of the row under the pointer or with the focus. Tailwind's `hover:`
