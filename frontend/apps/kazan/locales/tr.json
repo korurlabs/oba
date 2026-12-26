@@ -3397,8 +3397,7 @@
       "copyLink": "Mesaj bağlantısını kopyala",
       "edit": "Mesajı düzenle",
       "delete": "Mesajı sil",
-      "sheetTitle": "Mesaj işlemleri",
-      "forward": "İlet"
+      "sheetTitle": "Mesaj işlemleri"
     },
     "deleteMessage": {
       "title": "Mesajı sil",
@@ -3493,45 +3492,7 @@
       "lost": {
         "title": "Bu kanala artık erişiminiz yok",
         "description": "Kanal silindi veya özel yapıldı ya da kanaldan çıkarıldınız.",
-        "notice": "{name} kanalına artık erişiminiz yok. Şimdi başka bir kanal açık.",
-        "dismiss": "Kapat"
-      },
-      "none": {
-        "title": "Kanal yok",
-        "description": "Okuyabileceğiniz bir kanal yok. Kuruluşun bir sahibi veya yöneticisi kanal oluşturabilir ya da sizi bir kanala ekleyebilir."
-      },
-      "dialog": {
-        "createTitle": "Yeni kanal",
-        "createDescription": "Herkese açık bir kanalı kuruluştaki herkes okur. Özel bir kanalı yalnızca üyeleri okur.",
-        "changeTitle": "Kanalı değiştir",
-        "changeDescription": "Adı, kanalı kimin okuyabileceğini ve amacını değiştirin.",
-        "name": "Ad",
-        "namePlaceholder": "Örneğin: tasarım",
-        "type": "Tür",
-        "typeText": "Metin: mesajlar ve konular",
-        "typeVoice": "Ses: konuşma, kamera ve ekran paylaşımı",
-        "visibility": "Görünürlük",
-        "visibilityPublic": "Herkese açık: kuruluştaki herkes",
-        "visibilityPrivate": "Özel: yalnızca üyeleri",
-        "makesPublicWarning": "Bu kanalın geçmişteki tüm mesajları kuruluşun tamamına görünür olur.",
-        "members": "Üyeler",
-        "membersHint": "Siz kendiniz üye olarak eklenirsiniz.",
-        "membersAuthorsHint": "Bu kanala yazan herkes seçili. Siz kendiniz üye olarak eklenirsiniz.",
-        "membersPlaceholder": "Üye seçin",
-        "membersSearch": "Üye ara",
-        "purpose": "Amaç",
-        "purposeGeneral": "Genel",
-        "purposeDailyUpdates": "Günlük güncellemeler",
-        "purposePullRequests": "Pull request'ler",
-        "autoPostPrivate": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın veya Genel'i seçin.",
-        "autoPostPrivateChange": "Bu amaç yalnızca herkese açık bir kanala verilebilir. Kanalı herkese açık yapın.",
-        "dailyUpdatesTaken": "Günlük güncellemeleri {name} kanalı alıyor.",
-        "pullRequestsTaken": "Pull request kanalı {name}.",
-        "dailyUpdatesTakenDelete": "Burada Günlük güncellemeler seçmek için önce o kanalı silin.",
-        "pullRequestsTakenDelete": "Burada Pull request'ler seçmek için önce o kanalı silin.",
-        "saving": "Kaydediliyor…",
-        "save": "Kaydet",
-        "create": "Oluştur"
+        "notice": "{name} kanalına artık erişiminiz yok."
       },
       "delete": {
         "title": "{name} silinsin mi?",
@@ -3566,45 +3527,7 @@
         "removed": "{name} kanaldan çıkarıldı.",
         "notOnList": "Bu özel kanalın üyesi olmadığınız için üyeleri size gizli.",
         "addMe": "Beni ekle"
-      },
-      "errors": {
-        "membersNotExpected": "Üyeler yalnızca bir kanal özel yapılırken seçilebilir.",
-        "notPrivate": "Üyeler yalnızca özel bir kanalda yönetilir.",
-        "purposePrivate": "Bu kanalı özel yapmadan önce Genel olarak ayarlayın.",
-        "purposeTaken": "Bu amaç zaten başka bir kanala ait. Önce o kanalı silin.",
-        "memberNotActive": "Eklediğiniz herkes kuruluşun aktif bir üyesi olmalıdır.",
-        "notFound": "Bu kanal artık yok veya artık erişiminiz yok.",
-        "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
-        "noChatAccess": "Eklediğiniz herkesin Chat erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Chat erişimini Admin uygulamasından verebilir."
       }
-    },
-    "forward": {
-      "title": "Mesajı ilet",
-      "description": "En fazla {max} sohbete bir kopya gönder. Gönderen olarak sen görünürsün ve nereden geldiği yazmaz.",
-      "search": "Sohbet ara",
-      "loading": "Sohbetler yükleniyor…",
-      "empty": "Eşleşen sohbet yok.",
-      "listLabel": "Sohbetler",
-      "selected": "{max} sohbetten {count} seçildi",
-      "send": "İlet",
-      "sent": "{count, plural, one {# sohbete iletildi} other {# sohbete iletildi}}"
-    },
-    "system": {
-      "you": "seni",
-      "groupCreated": "{actor} grubu oluşturdu",
-      "groupCreatedByMe": "Grubu oluşturdun",
-      "membersAdded": "{actor}, {names} kişisini ekledi",
-      "membersAddedByMe": "{names} kişisini ekledin",
-      "memberRemoved": "{actor}, {names} kişisini çıkardı",
-      "memberRemovedByMe": "{names} kişisini çıkardın",
-      "memberLeft": "{actor} gruptan ayrıldı",
-      "meLeft": "Gruptan ayrıldın",
-      "groupRenamed": "{actor} grubun adını “{name}” olarak değiştirdi",
-      "groupRenamedByMe": "Grubun adını “{name}” olarak değiştirdin",
-      "groupNameRemoved": "{actor} grubun adını kaldırdı",
-      "groupNameRemovedByMe": "Grubun adını kaldırdın",
-      "ownerChanged": "Grubun sahibi artık {names}",
-      "meOwner": "Grubun sahibi artık sensin"
     },
     "direct": {
       "bubble": "Mesajlar",
