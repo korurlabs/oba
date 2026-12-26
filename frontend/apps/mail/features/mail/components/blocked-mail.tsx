@@ -41,7 +41,7 @@ export function BlockedMail({ mail, onClose }: BlockedMailProps) {
         {block ? <Evidence block={block} /> : <PlainMail mail={mail} />}
       </article>
       <div className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-[18px] py-3.5 pr-3.5 pl-5">
-        <p className="text-muted-foreground min-w-48 flex-1 text-[13.5px]">{t("emptied")}</p>
+        <p className="text-muted-foreground min-w-48 flex-1 text-[13.5px]">{t("deletedLater")}</p>
         {mail.folder === MailFolder.trash ? (
           <Button
             size="lg"
