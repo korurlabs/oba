@@ -21,11 +21,13 @@ import java.util.Map;
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
+import com.korur.oba.connect.stalwart.constant.client.StalwartJmapClientLogConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
 import com.korur.oba.connect.stalwart.dto.StalwartSession;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.connect.stalwart.exception.StalwartConflictException;
 import com.korur.oba.connect.stalwart.exception.StalwartOutcomeUnknownException;
 import com.korur.oba.connect.stalwart.properties.StalwartProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
@@ -34,12 +36,16 @@ import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 @DisplayName("Speaking JMAP with Stalwart")
 class StalwartJmapClientUnitTest {
@@ -299,6 +305,23 @@ class StalwartJmapClientUnitTest {
             // Act and Assert: nobody knows.
             assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
                     .isInstanceOf(StalwartOutcomeUnknownException.class);
+        }
+
+        @Test
+        @DisplayName("A method the server refuses for the moment is not sent again, and the log says why it failed")
+        void refusedForTheMoment_failsAtOnce() {
+            // Arrange: the server asks to try it later.
+            stalwart.refuseMethod("Email/get", "serverUnavailable");
+
+            // Act and Assert: a failure for this caller, which may not do everything twice.
+            assertThatThrownBy(() -> client.call(AYLA, StalwartConstant.USING_MAIL, List.of(READ_AYLAS_MAIL)))
+                    .isInstanceOf(StalwartOutcomeUnknownException.class)
+                    .isNotInstanceOf(StalwartConflictException.class);
+
+            // Assert: sent once, and an error with the call and the reason.
+            assertThat(stalwart.callsOf("Email/get")).hasSize(1);
+            verify(loggingService).error(any(), eq(LogLayer.CLIENT), eq(StalwartJmapClientLogConstant.METHOD_FAILED),
+                    eq(READ_AYLAS_MAIL.callId()), eq("serverUnavailable"));
         }
 
         @Test

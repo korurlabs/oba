@@ -218,7 +218,8 @@ public class StalwartManagementClient {
         for (int attempt = 1; ; attempt++) {
             try {
                 // Always with Oba's own key, never with one of a user
-                return jmapClient.call(properties.getManagementApiKey(), USING_MANAGEMENT, calls).find(CALL_ANSWER);
+                return jmapClient.callRepeatable(properties.getManagementApiKey(), USING_MANAGEMENT, calls)
+                        .find(CALL_ANSWER);
             } catch (UnauthorizedException | ForbiddenException | NotFoundException exception) {
                 // These speak to a user about their sign-in; here Oba's own key is wrong or may do too little
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, KEY_REFUSED, exception.getClass().getSimpleName());
