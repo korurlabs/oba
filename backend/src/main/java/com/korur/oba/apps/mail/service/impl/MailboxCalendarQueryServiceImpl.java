@@ -108,7 +108,7 @@ public class MailboxCalendarQueryServiceImpl implements MailboxCalendarQueryServ
         } catch (ApplicationException exception) {
             // rule-10-no-op -- reason: the events are worth showing without the way to the mails
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_MAILS_UNREAD,
-                    exception.getClass().getSimpleName());
+                    exception);
             return new HashMap<>();
         }
     }
