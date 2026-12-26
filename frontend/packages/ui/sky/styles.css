@@ -720,13 +720,17 @@
   --text-lg: calc(1.125rem * var(--sky-sidebar-scale));
 }
 
-/* The panel keeps its distance to the top bar and the window; in a low window its links scroll. */
+/*
+ * The panel keeps its distance to the top bar and the window; in a low window
+ * its links scroll. The edge that resizes it takes its place from the panel.
+ */
 [data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"] {
   flex-direction: column;
   padding: var(--sky-sidebar-inset);
 }
 
 [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
+  position: relative;
   flex: 0 1 auto;
   height: auto;
   max-height: 100%;
