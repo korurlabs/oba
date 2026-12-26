@@ -219,33 +219,47 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
         }
 
         @Test
-        @DisplayName("Blocking stops the still valid token and keeps the mail that comes; unblocking shows it")
-        void endedMembership_blocksAndKeepsTheMail() throws IOException {
-            // Arrange: somebody with mail and a token that stays valid.
+        @DisplayName("When the membership ends, neither the still valid token nor a new one opens the mailbox")
+        void endedMembership_shutsTheMailbox() {
+            // Arrange: somebody with a mailbox and a token that stays valid.
             String dave = "dave@" + RealStalwartServer.DOMAIN;
             sync("dave", OrganizationMemberStatus.ACTIVE);
             String token = server.issuer.token(dave);
             bench.signIn(token, dave, dave);
-            receive(MailboxView.INBOX, dave, "Before", "\nHi\n");
+            assertThat(bench.list(MailboxView.INBOX, null)).isEmpty();
 
-            // Act: the membership ends.
+            // Act: the membership ends, and the outbox says so twice.
             sync("dave", OrganizationMemberStatus.DISABLED);
             sync("dave", OrganizationMemberStatus.DISABLED);
 
-            // Assert: neither the old token nor a new one opens anything, and mail that comes is kept.
+            // Assert: shut, at the server and in the app.
             assertThat(account("dave").isBlocked()).isTrue();
             assertThatThrownBy(() -> bench.jmapClient.findSession(token)).isInstanceOf(ApplicationException.class);
-            assertThatThrownBy(() -> bench.list(MailboxView.INBOX, null))
-                    .isInstanceOf(ApplicationException.class);
+            assertThatThrownBy(() -> bench.list(MailboxView.INBOX, null)).isInstanceOf(ApplicationException.class);
             assertThatThrownBy(() -> bench.jmapClient.findSession(server.issuer.token(dave)))
                     .isInstanceOf(ApplicationException.class);
-            server.deliver("sam@outside.example", dave, source(dave, "While away", "\nHi\n"));
-            sync("dave", OrganizationMemberStatus.ACTIVE);
-            assertThat(account("dave").isBlocked()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A mailbox that was shut and opened again has its old mail, what came meanwhile, and new mail")
+        void reopenedMailbox_hasItsMail() throws IOException {
+            // Arrange: somebody with a mail, whose membership ended, and a mail that came after that.
+            String olga = "olga@" + RealStalwartServer.DOMAIN;
+            sync("olga", OrganizationMemberStatus.ACTIVE);
+            bench.signIn(server.issuer.token(olga), olga, olga);
+            receive(MailboxView.INBOX, olga, "Before", "\nHi\n");
+            sync("olga", OrganizationMemberStatus.DISABLED);
+            server.deliver("sam@outside.example", olga, source(olga, "While away", "\nHi\n"));
+
+            // Act: the membership goes on.
+            sync("olga", OrganizationMemberStatus.ACTIVE);
+
+            // Assert: all of it is there, and the sender got nothing back.
+            assertThat(account("olga").isBlocked()).isFalse();
             assertThat(find(MailboxView.INBOX, "Before")).hasSize(1);
-            receive(MailboxView.INBOX, dave, "After", "\nHi\n");
+            receive(MailboxView.INBOX, olga, "After", "\nHi\n");
             assertThat(await(MailboxView.INBOX, "While away").subject()).isEqualTo("While away");
-            assertThat(isBounced(dave)).isFalse();
+            assertThat(isBounced(olga)).isFalse();
         }
 
         @Test
@@ -375,9 +389,18 @@ class RealStalwartAccountIT extends AbstractRealStalwartIT {
             // Act: make it.
             StalwartUserAccount account = bench.managementClient.createAccount(domainId, "hana", "Hana");
 
-            // Assert: the one that is there; an address of a group is never answered.
+            // Assert: the one that is there.
             assertThat(account.id()).isEqualTo(account("hana").id());
             assertThat(account.isBlocked()).isTrue();
+        }
+
+        @Test
+        @DisplayName("An account at the address of a shared mailbox is refused, and the shared mailbox is not answered")
+        void addressOfASharedMailbox_isRefused() {
+            // Arrange: the domain, in which info is a shared mailbox.
+            String domainId = bench.managementClient.findDomainId(RealStalwartServer.DOMAIN);
+
+            // Act and Assert: nobody gets info as their own account.
             assertThatThrownBy(() -> bench.managementClient.createAccount(domainId, "info", "Info"))
                     .isInstanceOf(ApplicationException.class);
         }

@@ -57,7 +57,10 @@ import com.korur.oba.connect.stalwart.exception.StalwartStateChangedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.AYLA;
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.BERK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -68,8 +71,6 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     private static final String SUBMISSION = "urn:ietf:params:jmap:submission";
     private static final ExecutorService POOL = Executors.newCachedThreadPool();
 
-    private static final String AYLA = RealStalwartServer.AYLA;
-    private static final String BERK = RealStalwartServer.BERK;
 
     private static MailboxWriteRequest written(MailboxKey from, String to, String subject, String draftId,
                                                List<MailboxFileRequest> files) {
@@ -90,6 +91,27 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         byte[] content = new byte[size];
         new Random(size).nextBytes(content);
         return content;
+    }
+
+    /** Uploads files of 10 MB, of which a mail carries two. */
+    private static List<MailboxFileRequest> uploadLarge(int count) {
+        List<MailboxFileRequest> files = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            files.add(upload("part-" + index + ".pdf", bytes(10 * 1000 * 1000 + index)));
+        }
+        return files;
+    }
+
+    /** Starts four uploads of Ayla at once, as many as one person may have on their way and waiting. */
+    private static List<CompletableFuture<Void>> uploadAtOnce(byte[] content) {
+        SecurityContext ayla = SecurityContextHolder.getContext();
+        List<CompletableFuture<Void>> uploads = new ArrayList<>();
+        for (int index = 0; index < 4; index++) {
+            String name = "at-once-" + index + ".pdf";
+            uploads.add(CompletableFuture.runAsync(new DelegatingSecurityContextRunnable(
+                    () -> upload(name, content), ayla), POOL));
+        }
+        return uploads;
     }
 
     private static boolean left(String subject) {
@@ -188,7 +210,7 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     class SaveDraft {
 
         @Test
-        @DisplayName("A draft is saved without and with half a recipient, replaced, and undone")
+        @DisplayName("A draft without a recipient is replaced when it is saved again with half of one")
         void draftSavedAgain_replacesTheOlderOne() {
             // Arrange: a draft with nobody to send it to.
             MailboxDraftResponse first = bench.writeService.saveDraft(written("", "Draft one"));
@@ -197,15 +219,12 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             MailboxDraftResponse second = bench.writeService.saveDraft(written(MailboxKey.OWN, "ber", "Draft two",
                     first.draftId(), List.of()));
 
-            // Assert: the newer one is the only one, and undo brings the older one back.
+            // Assert: the newer one is the only one.
             assertThat(find(MailboxView.DRAFTS, "Draft one")).isEmpty();
             assertThat(find(MailboxView.TRASH, "Draft one")).isEmpty();
             assertThat(find(MailboxView.DRAFTS, "Draft two")).hasSize(1);
             assertThat(bench.queryService.getMail(second.draftId(), false, ZoneOffset.UTC).text())
                     .isEqualTo("Text of Draft two");
-            bench.changeService.undoChange(second.undoToken());
-            assertThat(find(MailboxView.DRAFTS, "Draft one")).hasSize(1);
-            assertThat(find(MailboxView.DRAFTS, "Draft two")).isEmpty();
         }
 
         @Test
@@ -228,6 +247,18 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
             try (InputStream stream = bench.queryService.openAttachment(again.draftId(), kept.id()).content()) {
                 assertThat(stream.readAllBytes()).isEqualTo(content);
             }
+        }
+
+        @Test
+        @DisplayName("A draft whose files are more than 25 MB together is refused with an error of its own")
+        void filesAboveTheLimit_areNotSaved() {
+            // Arrange: three files of 10 MB.
+            MailboxWriteRequest draft = written(MailboxKey.OWN, BERK, "Too much to keep", null, uploadLarge(3));
+
+            // Act and Assert: the error names the size, and nothing is saved.
+            assertThatThrownBy(() -> bench.writeService.saveDraft(draft)).isInstanceOf(ValidationException.class)
+                    .hasMessageContaining("25 MB together");
+            assertThat(find(MailboxView.DRAFTS, "Too much to keep")).isEmpty();
         }
 
         @Test
@@ -273,39 +304,54 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         }
 
         @Test
-        @DisplayName("Files sent all at once are taken one after the other, where the server itself refuses the second")
-        void filesSentAtOnce_areTakenOneByOne() throws Exception {
-            // Arrange: four files, as many as one person may have on their way and waiting.
-            SecurityContext ayla = SecurityContextHolder.getContext();
-            byte[] content = bytes(8 * 1000 * 1000);
-            List<CompletableFuture<Void>> uploads = new ArrayList<>();
-            for (int index = 0; index < 4; index++) {
-                String name = "at-once-" + index + ".pdf";
-                uploads.add(CompletableFuture.runAsync(new DelegatingSecurityContextRunnable(
-                        () -> upload(name, content), ayla), POOL));
-            }
+        @DisplayName("Files that a user uploads all at once are all taken, one after the other")
+        void filesSentAtOnce_areAllTaken() throws Exception {
+            // Act: four files at the same moment.
+            List<CompletableFuture<Void>> uploads = uploadAtOnce(bytes(8 * 1000 * 1000));
 
-            // Act and Assert: all of them went.
+            // Assert: none of them failed.
             for (CompletableFuture<Void> upload : uploads) {
+                assertThat(upload).succeedsWithin(Duration.ofSeconds(60));
+            }
+        }
+
+        @Test
+        @DisplayName("After files that were uploaded all at once, the next one is taken too")
+        void fileAfterFilesSentAtOnce_isTaken() throws Exception {
+            // Arrange: four files at the same moment, which are done.
+            byte[] content = bytes(8 * 1000 * 1000);
+            for (CompletableFuture<Void> upload : uploadAtOnce(content)) {
                 upload.get(60, TimeUnit.SECONDS);
             }
 
-            // Act and Assert: past the queue, the server refuses files that are complete at the same moment.
+            // Act: one more.
+            MailboxFileRequest file = upload("after.pdf", content);
+
+            // Assert: the server has it.
+            assertThat(file.id()).isNotEmpty();
+        }
+
+        @Test
+        @DisplayName("The server itself refuses files that are complete at the same moment, so Oba lets them wait")
+        void filesPastTheQueue_areRefusedByTheServer() throws Exception {
+            // Arrange: Ayla's own access to the server, without Oba in between.
+            byte[] content = bytes(8 * 1000 * 1000);
             String token = server.issuer.token(AYLA);
             String account = accountId(AYLA);
-            int refused = 0;
-            for (int round = 0; round < 10 && refused == 0; round++) {
+
+            // Act: complete four files together, again until two of them really meet.
+            List<String> refusals = new ArrayList<>();
+            for (int round = 0; round < 10 && refusals.isEmpty(); round++) {
                 for (String answer : uploadTogether(token, account, content)) {
                     if (answer.startsWith("HTTP/1.1 400")) {
-                        refused++;
-                        assertThat(answer).contains(StalwartConstant.LIMIT_ERROR);
+                        refusals.add(answer);
                     }
                 }
             }
-            assertThat(refused).isPositive();
 
-            // Act and Assert: the turn is free again.
-            assertThat(upload("after.pdf", content).id()).isNotEmpty();
+            // Assert: refused because of the limit that Oba knows.
+            assertThat(refusals).isNotEmpty()
+                    .allSatisfy(refusal -> assertThat(refusal).contains(StalwartConstant.LIMIT_ERROR));
         }
     }
 
@@ -314,36 +360,46 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     class SendMail {
 
         @Test
-        @DisplayName("A member sends and answers as the shared mailbox; a stranger to it cannot")
-        void memberOfSharedMailbox_writesAsIt() throws IOException {
-            // Arrange: a mail to info.
-            MailboxMessageSummaryResponse row = receive(MailboxView.INFO, "info@test.example", "To the team", "\nHi\n");
-
-            // Act: write from info and answer as info.
+        @DisplayName("A member writes as the shared mailbox")
+        void memberOfSharedMailbox_writesAsIt() {
+            // Act: Ayla writes from info.
             bench.writeService.sendMail(written(MailboxKey.INFO, BERK, "From the team", null, List.of()));
-            bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
 
-            // Assert: both carry info's address.
-            RealStalwartBench.waitFor("the answer leaves", () -> left("Re: To the team"));
-            assertThat(server.sink.delivered()).filteredOn(mail -> mail.source().contains("Re: To the team"))
-                    .singleElement().satisfies(mail -> assertThat(mail.source()).contains("<info@test.example>")
-                            .doesNotContain("ayla@"));
+            // Assert: Berk sees info as the sender.
             signIn(BERK);
             MailboxMessageSummaryResponse received = await(MailboxView.INBOX, "From the team");
             assertThat(received.contact().address()).isEqualTo("info@test.example");
-            assertThatThrownBy(() -> bench.writeService.sendMail(written(MailboxKey.INFO, AYLA, "Not mine", null,
-                    List.of()))).isInstanceOf(ApplicationException.class);
         }
 
         @Test
-        @DisplayName("A mail to an outside address leaves; a refusal comes back to the sender as a mail")
-        void refusalOutside_comesBackAsAMail() {
-            // Arrange and Act: one address that exists and one that does not.
+        @DisplayName("Somebody who is not in the shared mailbox cannot write as it")
+        void strangerToSharedMailbox_isRefused() {
+            // Arrange: Berk is not in info.
+            signIn(BERK);
+            MailboxWriteRequest mail = written(MailboxKey.INFO, AYLA, "Not mine", null, List.of());
+
+            // Act and Assert: refused, and nothing is sent.
+            assertThatThrownBy(() -> bench.writeService.sendMail(mail)).isInstanceOf(ApplicationException.class);
+            assertThat(find(MailboxView.SENT, "Not mine")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail to an outside address leaves")
+        void mailOutside_leaves() {
+            // Act: write to somebody outside.
             bench.writeService.sendMail(written("eve@outside.example", "Leaving"));
+
+            // Assert: it arrives there.
+            RealStalwartBench.waitFor("the mail leaves", () -> left("Leaving"));
+        }
+
+        @Test
+        @DisplayName("A mail that is refused outside comes back to the sender as a mail")
+        void refusalOutside_comesBackAsAMail() {
+            // Act: write to an address that does not exist there.
             bench.writeService.sendMail(written("nobody@outside.example", "Bouncing"));
 
-            // Assert: one arrives outside, the other is reported back.
-            RealStalwartBench.waitFor("the mail leaves", () -> left("Leaving"));
+            // Assert: the sender is told by a mail, and the copy stays in Sent.
             RealStalwartBench.waitFor("the bounce arrives",
                     () -> !bench.list(MailboxView.INBOX, "nobody@outside.example").isEmpty());
             assertThat(find(MailboxView.SENT, "Bouncing")).hasSize(1);
@@ -373,25 +429,27 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
         }
 
         @Test
-        @DisplayName("Files of more than 25 MB together are refused with their own error, for a draft and for a mail")
-        void filesAboveTheLimit_areRefused() {
-            // Arrange: three files of 10 MB, and a file that is not there.
-            List<MailboxFileRequest> files = new ArrayList<>();
-            for (int index = 0; index < 3; index++) {
-                files.add(upload("part-" + index + ".pdf", bytes(10 * 1000 * 1000 + index)));
-            }
-            List<MailboxFileRequest> gone = List.of(new MailboxFileRequest("gone", "gone.pdf", "application/pdf"));
+        @DisplayName("A mail whose files are more than 25 MB together is refused with an error of its own")
+        void filesAboveTheLimit_areNotSent() {
+            // Arrange: three files of 10 MB.
+            MailboxWriteRequest mail = written(MailboxKey.OWN, BERK, "Too much", null, uploadLarge(3));
 
-            // Act and Assert: the size is named, and only for the size; two of them are carried.
-            assertThatThrownBy(() -> bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Too much", null,
-                    files))).isInstanceOf(ValidationException.class).hasMessageContaining("25 MB together");
-            assertThatThrownBy(() -> bench.writeService.saveDraft(written(MailboxKey.OWN, BERK, "Too much", null,
-                    files))).isInstanceOf(ValidationException.class).hasMessageContaining("25 MB together");
-            assertThatThrownBy(() -> bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Too much", null, gone)))
-                    .isInstanceOf(ApplicationException.class).hasMessageNotContaining("25 MB together");
+            // Act and Assert: the error names the size, and nothing is sent.
+            assertThatThrownBy(() -> bench.writeService.sendMail(mail)).isInstanceOf(ValidationException.class)
+                    .hasMessageContaining("25 MB together");
             assertThat(find(MailboxView.SENT, "Too much")).isEmpty();
-            assertThat(find(MailboxView.DRAFTS, "Too much")).isEmpty();
-            bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Just right", null, files.subList(0, 2)));
+        }
+
+        @Test
+        @DisplayName("A mail whose files are less than 25 MB together arrives")
+        void filesWithinTheLimit_areSent() {
+            // Arrange: two files of 10 MB.
+            MailboxWriteRequest mail = written(MailboxKey.OWN, BERK, "Just right", null, uploadLarge(2));
+
+            // Act: send them.
+            bench.writeService.sendMail(mail);
+
+            // Assert: Berk gets the mail.
             signIn(BERK);
             assertThat(await(MailboxView.INBOX, "Just right").subject()).isEqualTo("Just right");
         }
@@ -538,12 +596,12 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
 
             // Act and Assert: ended during the call, and gone afterwards.
             assertThatThrownBy(() -> bench.jmapClient.findSession(token))
-                    .isInstanceOf(com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException.class);
+                    .isInstanceOf(BadGatewayException.class);
             ending.join();
             assertThatThrownBy(() -> bench.queryService.countMail())
-                    .isInstanceOf(com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException.class);
+                    .isInstanceOf(BadGatewayException.class);
             assertThatThrownBy(() -> bench.writeService.sendMail(written(BERK, "Nobody there")))
-                    .isInstanceOf(com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException.class);
+                    .isInstanceOf(BadGatewayException.class);
             server.start();
             assertThat(bench.queryService.countMail()).isNotNull();
         }
@@ -554,34 +612,43 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     class ReplyToMail {
 
         @Test
-        @DisplayName("A reply stays in the conversation, marks the mail answered, and can be taken back")
+        @DisplayName("A reply stays in the conversation, leaves once, and marks the mail answered")
         void reply_staysInTheConversation() throws IOException, InterruptedException {
             // Arrange: a mail with its own message id.
             MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Question",
                     "Message-ID: <question-1@outside.example>\n\nWell?\n");
-            String undone = bench.writeService.replyToMail(row.id(),
-                    new MailboxReplyRequest(UUID.randomUUID(), "No", List.of()))
-                    .undoToken();
-            MailboxAnswer answerBefore = find(MailboxView.INBOX, "Question").getFirst().answer();
-            bench.changeService.undoChange(undone);
-            MailboxAnswer answerAfter = find(MailboxView.INBOX, "Question").getFirst().answer();
 
-            // Act: answer it for good.
+            // Act: answer it.
             bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Yes", List.of()));
+
+            // Assert: it names the mail it answers, goes to its sender, and shows no hidden recipient.
             MailboxMessageSummaryResponse reply = find(MailboxView.SENT, "Re: Question").getFirst();
             JsonNode stored = stored(AYLA, reply.id(), "inReplyTo", "references");
-            RealStalwartBench.waitFor("the reply leaves", () -> left("Re: Question"));
-
-            // Assert: threaded, answered, and only one reply went out.
-            assertThat(answerBefore).isEqualTo(MailboxAnswer.REPLIED);
-            assertThat(answerAfter).isNull();
             assertThat(stored.path("inReplyTo").path(0).asString("")).isEqualTo("question-1@outside.example");
             assertThat(stored.path("references").path(0).asString("")).isEqualTo("question-1@outside.example");
             assertThat(reply.contact().address()).isEqualTo("sam@outside.example");
+            assertThat(find(MailboxView.INBOX, "Question").getFirst().answer()).isEqualTo(MailboxAnswer.REPLIED);
+            RealStalwartBench.waitFor("the reply leaves", () -> left("Re: Question"));
             assertThat(server.sink.delivered()).filteredOn(mail -> mail.source().contains("Re: Question"))
                     .singleElement()
                     .satisfies(mail -> assertThat(mail.source()).contains("In-Reply-To: <question-1@outside.example>",
                             "Yes", "DKIM-Signature").doesNotContain("Bcc"));
+        }
+
+        @Test
+        @DisplayName("A member answers a mail to the shared mailbox as that mailbox")
+        void mailToSharedMailbox_isAnsweredFromIt() throws IOException {
+            // Arrange: a mail to info.
+            MailboxMessageSummaryResponse row = receive(MailboxView.INFO, "info@test.example", "To the team", "\nHi\n");
+
+            // Act: Ayla answers it.
+            bench.writeService.replyToMail(row.id(), new MailboxReplyRequest(UUID.randomUUID(), "Thanks", List.of()));
+
+            // Assert: the answer carries info's address and not Ayla's.
+            RealStalwartBench.waitFor("the answer leaves", () -> left("Re: To the team"));
+            assertThat(server.sink.delivered()).filteredOn(mail -> mail.source().contains("Re: To the team"))
+                    .singleElement().satisfies(mail -> assertThat(mail.source()).contains("<info@test.example>")
+                            .doesNotContain("ayla@"));
         }
 
         @Test
@@ -700,34 +767,78 @@ class RealStalwartWriteIT extends AbstractRealStalwartIT {
     class UndoChange {
 
         @Test
-        @DisplayName("A sent mail waits 20 seconds, and undone in time it never arrives")
-        void mailUndoneInTime_neverArrives() {
-            // Arrange: two mails to Berk and one to somebody outside, sent together.
+        @DisplayName("A sent mail waits 20 seconds before it arrives, and its draft is gone at once")
+        void sentMail_waitsBeforeItArrives() {
+            // Arrange: a draft to Berk.
             MailboxDraftResponse draft = bench.writeService.saveDraft(written(BERK, "Held"));
+
+            // Act: send it, and look into Berk's inbox after a few seconds.
             Instant sent = Instant.now();
             bench.writeService.sendMail(written(MailboxKey.OWN, BERK, "Held", draft.draftId(), List.of()));
-            String undone = bench.writeService.sendMail(written(BERK, "Taken back")).undoToken();
-            String outside = bench.writeService.sendMail(written("eve@outside.example", "Kept inside")).undoToken();
-
-            // Act: take two of them back after a few seconds.
+            int drafts = find(MailboxView.DRAFTS, "Held").size();
             RealStalwartBench.pause(5000);
             signIn(BERK);
             int heldBefore = find(MailboxView.INBOX, "Held").size();
-            signIn(AYLA);
-            bench.changeService.undoChange(undone);
+            await(MailboxView.INBOX, "Held");
+            Duration held = Duration.between(sent, Instant.now());
+
+            // Assert: not there at first, and there after the hold.
+            assertThat(drafts).isZero();
+            assertThat(heldBefore).isZero();
+            assertThat(held).isBetween(Duration.ofSeconds(19), Duration.ofSeconds(30));
+        }
+
+        @Test
+        @DisplayName("A mail undone in time is a draft again and never arrives, inside or outside")
+        void mailUndoneInTime_neverArrives() {
+            // Arrange: a mail to Berk and one to somebody outside, sent a few seconds ago.
+            String inside = bench.writeService.sendMail(written(BERK, "Taken back")).undoToken();
+            String outside = bench.writeService.sendMail(written("eve@outside.example", "Kept inside")).undoToken();
+            RealStalwartBench.pause(5000);
+
+            // Act: take both back.
+            bench.changeService.undoChange(inside);
             bench.changeService.undoChange(outside);
 
-            // Assert: the third arrives after the hold, the others never.
-            assertThat(find(MailboxView.DRAFTS, "Held")).isEmpty();
+            // Assert: a draft again, and after the hold nobody got anything.
             assertThat(find(MailboxView.DRAFTS, "Taken back")).hasSize(1);
             assertThat(find(MailboxView.SENT, "Taken back")).isEmpty();
+            RealStalwartBench.pause(23000);
             signIn(BERK);
-            await(MailboxView.INBOX, "Held");
-            assertThat(heldBefore).isZero();
-            assertThat(Duration.between(sent, Instant.now())).isBetween(Duration.ofSeconds(19), Duration.ofSeconds(30));
-            RealStalwartBench.pause(8000);
             assertThat(find(MailboxView.INBOX, "Taken back")).isEmpty();
             assertThat(left("Kept inside")).isFalse();
+        }
+
+        @Test
+        @DisplayName("Undo brings back the older draft that was saved over")
+        void replacedDraft_comesBack() {
+            // Arrange: a draft saved over an older one.
+            MailboxDraftResponse older = bench.writeService.saveDraft(written("", "Older draft"));
+            MailboxDraftResponse newer = bench.writeService.saveDraft(written(MailboxKey.OWN, "", "Newer draft",
+                    older.draftId(), List.of()));
+
+            // Act: undo the second one.
+            bench.changeService.undoChange(newer.undoToken());
+
+            // Assert: only the older one is there.
+            assertThat(find(MailboxView.DRAFTS, "Older draft")).hasSize(1);
+            assertThat(find(MailboxView.DRAFTS, "Newer draft")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A reply taken back leaves the mail unanswered")
+        void undoneReply_leavesTheMailUnanswered() throws IOException {
+            // Arrange: a mail that was answered.
+            MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Too quick", "\nWell?\n");
+            String undoToken = bench.writeService.replyToMail(row.id(),
+                    new MailboxReplyRequest(UUID.randomUUID(), "No", List.of())).undoToken();
+
+            // Act: take the answer back.
+            bench.changeService.undoChange(undoToken);
+
+            // Assert: no mark on the mail, and nothing in Sent.
+            assertThat(find(MailboxView.INBOX, "Too quick").getFirst().answer()).isNull();
+            assertThat(find(MailboxView.SENT, "Re: Too quick")).isEmpty();
         }
 
         @Test

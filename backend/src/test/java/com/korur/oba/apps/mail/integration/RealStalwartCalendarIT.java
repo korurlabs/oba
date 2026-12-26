@@ -35,6 +35,7 @@ import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.AYLA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -42,7 +43,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Calendar and invitations on a real Stalwart")
 class RealStalwartCalendarIT extends AbstractRealStalwartIT {
 
-    private static final String AYLA = RealStalwartServer.AYLA;
 
     /** Puts an event in Ayla's calendar, which the app itself cannot do. */
     private static void put(String title, String start, String duration, Map<String, Object> more)
@@ -185,18 +185,16 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         @Test
         @DisplayName("Events carry their instants, whatever zone they were written in, and their place")
         void otherZones_keepTheirInstants() throws IOException, InterruptedException {
-            // Arrange: in Amsterdam at an address, in New York online, and one for a whole day.
+            // Arrange: one in Amsterdam at an address, and one in New York online.
             put("Amsterdam", "2026-12-29T10:00:00", "PT1H", Map.of("timeZone", "Europe/Amsterdam",
                     "locations", Map.of("l", Map.of("@type", "Location", "name", "Room 1"))));
             put("New York", "2026-12-29T10:00:00", "PT30M", Map.of("timeZone", "America/New_York",
                     "virtualLocations", Map.of("v", Map.of("@type", "VirtualLocation", "uri",
                             "https://meet.example/x"))));
-            put("Whole day", "2026-12-30T00:00:00", "P1D", Map.of("showWithoutTime", true));
 
             // Act: list the week.
             MailboxEventResponse amsterdam = events("2026-12-28", "Amsterdam").getFirst();
             MailboxEventResponse newYork = events("2026-12-28", "New York").getFirst();
-            MailboxEventResponse wholeDay = events("2026-12-28", "Whole day").getFirst();
 
             // Assert: the instants and the places.
             assertThat(amsterdam.startsAt()).isEqualTo(Instant.parse("2026-12-29T09:00:00Z"));
@@ -204,6 +202,18 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
             assertThat(amsterdam.place()).isEqualTo(MailboxEventPlace.OFFICE);
             assertThat(newYork.startsAt()).isEqualTo(Instant.parse("2026-12-29T15:00:00Z"));
             assertThat(newYork.place()).isEqualTo(MailboxEventPlace.CHAT);
+        }
+
+        @Test
+        @DisplayName("An event for a whole day carries its date and no instant")
+        void wholeDayEvent_carriesItsDate() throws IOException, InterruptedException {
+            // Arrange: one for a whole day, without a place.
+            put("Whole day", "2026-12-30T00:00:00", "P1D", Map.of("showWithoutTime", true));
+
+            // Act: list the week.
+            MailboxEventResponse wholeDay = events("2026-12-28", "Whole day").getFirst();
+
+            // Assert: it starts and ends on that day.
             assertThat(wholeDay.isAllDay()).isTrue();
             assertThat(wholeDay.startsAt()).isNull();
             assertThat(wholeDay.startDate()).isEqualTo(LocalDate.parse("2026-12-30"));
@@ -286,18 +296,17 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         }
 
         @Test
-        @DisplayName("An invitation is shown, accepted, heard by the organizer, and taken back")
-        void acceptedInvitation_isHeardAndTakenBack() throws IOException {
-            // Arrange: the invitation.
+        @DisplayName("An invitation is shown with its time, accepted, and the organizer hears it")
+        void acceptedInvitation_isHeardByTheOrganizer() throws IOException {
+            // Arrange: the invitation, opened.
             MailboxMessageSummaryResponse row = invite("inv-accept", "Review",
                     "DTSTART:20270111T090000Z\nDTEND:20270111T100000Z");
             MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
             // Act: accept it.
-            String undoToken = bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED)
-                    .undoToken();
+            bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED);
 
-            // Assert: shown before, marked after, the organizer told, and all of it undone.
+            // Assert: shown before, marked in the list and in the calendar after, and the organizer told.
             assertThat(mail.invitation()).isNotNull();
             assertThat(mail.invitation().startsAt()).isEqualTo(Instant.parse("2027-01-11T09:00:00Z"));
             assertThat(mail.invitation().isFree()).isTrue();
@@ -306,11 +315,26 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
                     .satisfies(event -> assertThat(event.invitation().answer())
                             .isEqualTo(MailboxInvitationAnswer.ACCEPTED));
             RealStalwartBench.waitFor("the organizer hears of it", () -> repliesOf("inv-accept") == 1);
+        }
+
+        @Test
+        @DisplayName("An answer that is taken back leaves the invitation open, and the organizer hears that too")
+        void undoneAnswer_isHeardByTheOrganizer() throws IOException {
+            // Arrange: an accepted invitation, of which the organizer knows.
+            MailboxMessageSummaryResponse row = invite("inv-undone", "Retrospective",
+                    "DTSTART:20270113T090000Z\nDTEND:20270113T100000Z");
+            String undoToken = bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED)
+                    .undoToken();
+            RealStalwartBench.waitFor("the organizer hears of it", () -> repliesOf("inv-undone") == 1);
+
+            // Act: take it back.
             bench.changeService.undoChange(undoToken);
-            assertThat(find(MailboxView.INBOX, "Review").getFirst().answer()).isNull();
-            assertThat(events("2027-01-11", "Review")).singleElement()
+
+            // Assert: no answer in the list or in the calendar, and the organizer told.
+            assertThat(find(MailboxView.INBOX, "Retrospective").getFirst().answer()).isNull();
+            assertThat(events("2027-01-11", "Retrospective")).singleElement()
                     .satisfies(event -> assertThat(event.invitation().answer()).isNull());
-            RealStalwartBench.waitFor("the organizer hears of the undo", () -> repliesOf("inv-accept") == 2);
+            RealStalwartBench.waitFor("the organizer hears of the undo", () -> repliesOf("inv-undone") == 2);
         }
 
         @Test
@@ -332,26 +356,36 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         }
 
         @Test
-        @DisplayName("An invitation for whole days, and one that repeats, can be read and accepted")
-        void wholeDayAndRepeating_areAccepted() throws IOException {
-            // Arrange: a whole day, and three Fridays.
-            MailboxMessageSummaryResponse wholeDay = invite("inv-day", "Offsite",
+        @DisplayName("An invitation for a whole day is read with its date and can be accepted")
+        void wholeDay_isAccepted() throws IOException {
+            // Arrange: a whole day, which has no hour.
+            MailboxMessageSummaryResponse row = invite("inv-day", "Offsite",
                     "DTSTART;VALUE=DATE:20270127\nDTEND;VALUE=DATE:20270128");
-            MailboxMessageSummaryResponse repeating = invite("inv-weekly", "Demo",
+
+            // Act: open and accept it.
+            MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
+            bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED);
+
+            // Assert: it starts and ends on that day, and is in the calendar.
+            assertThat(mail.invitation().isAllDay()).isTrue();
+            assertThat(mail.invitation().startDate()).isEqualTo(LocalDate.parse("2027-01-27"));
+            assertThat(mail.invitation().endDate()).isEqualTo(LocalDate.parse("2027-01-27"));
+            assertThat(events("2027-01-25", "Offsite")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("An invitation that repeats is accepted for every time")
+        void repeatingInvitation_isAcceptedForEveryTime() throws IOException {
+            // Arrange: three Fridays.
+            MailboxMessageSummaryResponse row = invite("inv-weekly", "Demo",
                     "DTSTART:20270205T150000Z\nDTEND:20270205T160000Z\nRRULE:FREQ=WEEKLY;COUNT=3");
 
-            // Act: open and accept both.
-            MailboxMessageResponse day = bench.queryService.getMail(wholeDay.id(), false, ZoneOffset.UTC);
-            MailboxMessageResponse weekly = bench.queryService.getMail(repeating.id(), false, ZoneOffset.UTC);
-            bench.changeService.answerInvitation(wholeDay.id(), MailboxInvitationAnswer.ACCEPTED);
-            bench.changeService.answerInvitation(repeating.id(), MailboxInvitationAnswer.ACCEPTED);
+            // Act: open and accept it.
+            MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
+            bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED);
 
-            // Assert: in the calendar, the series every time.
-            assertThat(day.invitation().isAllDay()).isTrue();
-            assertThat(day.invitation().startDate()).isEqualTo(LocalDate.parse("2027-01-27"));
-            assertThat(day.invitation().endDate()).isEqualTo(LocalDate.parse("2027-01-27"));
-            assertThat(weekly.invitation().startsAt()).isEqualTo(Instant.parse("2027-02-05T15:00:00Z"));
-            assertThat(events("2027-01-25", "Offsite")).hasSize(1);
+            // Assert: the mail shows the first Friday, and the third one is accepted too.
+            assertThat(mail.invitation().startsAt()).isEqualTo(Instant.parse("2027-02-05T15:00:00Z"));
             assertThat(events("2027-02-15", "Demo")).singleElement()
                     .satisfies(event -> assertThat(event.invitation().answer())
                             .isEqualTo(MailboxInvitationAnswer.ACCEPTED));
@@ -360,7 +394,7 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         @Test
         @DisplayName("An invitation without an id of its own can be read as a mail and not answered")
         void invitationWithoutId_isRefused() throws IOException {
-            // Arrange
+            // Arrange: an invitation whose event has no id.
             MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "No id", """
                     MIME-Version: 1.0
                     Content-Type: text/calendar; charset=utf-8; method=REQUEST
@@ -369,7 +403,7 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
                     """.formatted(invitation("gone", "No id",
                     "DTSTART:20270212T090000Z\nDTEND:20270212T100000Z").replace("UID:gone\n", "")));
 
-            // Act and Assert
+            // Act and Assert: the mail opens without an invitation, and there is nothing to answer.
             assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).invitation()).isNull();
             assertThatThrownBy(() -> bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED))
                     .isInstanceOf(NotFoundException.class);
@@ -397,10 +431,10 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
         void wholeDay_dependsOnTheUsersZone() throws IOException, InterruptedException {
             // Arrange: a meeting at one at night in Istanbul, which is still the evening before in UTC.
             put("Night call", "2027-02-10T01:00:00", "PT1H", Map.of("timeZone", "Europe/Istanbul"));
-            MailboxMessageSummaryResponse row = invite("inv-day-zone", "Offsite",
+            MailboxMessageSummaryResponse row = invite("inv-day-zone", "Away day",
                     "DTSTART;VALUE=DATE:20270210\nDTEND;VALUE=DATE:20270211");
 
-            // Act and Assert
+            // Act and Assert: the call is on that day in Istanbul, and on the day before in UTC.
             assertThat(bench.queryService.getMail(row.id(), false, ZoneId.of("Europe/Istanbul")).invitation().isFree())
                     .isFalse();
             assertThat(bench.queryService.getMail(row.id(), false, ZoneOffset.UTC).invitation().isFree()).isTrue();

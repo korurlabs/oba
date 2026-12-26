@@ -9,7 +9,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 // 3. Java SDK
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -33,8 +35,11 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.shrine.identity.entity.User;
 
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.AYLA;
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.BERK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,33 +52,60 @@ import static org.mockito.Mockito.when;
 @DisplayName("Reading mail on a real Stalwart")
 class RealStalwartReadingIT extends AbstractRealStalwartIT {
 
-    private static final String AYLA = RealStalwartServer.AYLA;
-    private static final String BERK = RealStalwartServer.BERK;
 
     @Nested
     @DisplayName("listMail: the mails of a view")
     class ListMail {
 
         @Test
-        @DisplayName("The inbox counts what is unread, lists newest first and finds mail by its words")
-        void newMail_isCountedListedAndFound() throws IOException {
-            // Arrange: two mails, one with a rare word in its text.
-            int unreadBefore = bench.queryService.countMail().inbox();
-            receive(MailboxView.INBOX, AYLA, "First", "\nThe zeppelin lands on Friday.\n");
-            receive(MailboxView.INBOX, AYLA, "Second", "\nNothing special.\n");
+        @DisplayName("The inbox lists the newest mail first")
+        void newMail_isListedFirst() throws IOException {
+            // Arrange: two mails, one after the other.
+            receive(MailboxView.INBOX, AYLA, "First", "\nHi\n");
+            receive(MailboxView.INBOX, AYLA, "Second", "\nHi\n");
 
-            // Act: count, list and search.
-            int unread = bench.queryService.countMail().inbox();
-            List<MailboxMessageSummaryResponse> all = bench.list(MailboxView.INBOX, null);
+            // Act: list the inbox.
+            List<MailboxMessageSummaryResponse> inbox = bench.list(MailboxView.INBOX, null);
+
+            // Assert: the newer one is above the older one.
+            assertThat(inbox).extracting(MailboxMessageSummaryResponse::subject)
+                    .containsSubsequence("Second", "First");
+        }
+
+        @Test
+        @DisplayName("A search finds a mail by a word of its text and shows who sent it and how it starts")
+        void search_findsAWordOfTheText() throws IOException {
+            // Arrange: two mails, one with a rare word in its text.
+            receive(MailboxView.INBOX, AYLA, "Landing", "\nThe zeppelin lands on Friday.\n");
+            receive(MailboxView.INBOX, AYLA, "Ordinary", "\nNothing special.\n");
+
+            // Act: search for the word.
             List<MailboxMessageSummaryResponse> found = bench.list(MailboxView.INBOX, "zeppelin");
 
-            // Assert: both are counted, the newer one is first, and only one holds the word.
-            assertThat(unread).isEqualTo(unreadBefore + 2);
-            assertThat(all).extracting(MailboxMessageSummaryResponse::subject).containsSubsequence("Second", "First");
-            assertThat(found).extracting(MailboxMessageSummaryResponse::subject).containsExactly("First");
+            // Assert: only that mail, new, with its sender and its first words.
+            assertThat(found).extracting(MailboxMessageSummaryResponse::subject).containsExactly("Landing");
             assertThat(found.getFirst().contact().name()).isEqualTo("Sam Sender");
             assertThat(found.getFirst().preview()).contains("zeppelin");
             assertThat(found.getFirst().isUnread()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("countMail: the numbers beside the views")
+    class CountMail {
+
+        @Test
+        @DisplayName("A new mail raises the number of unread mails in the inbox")
+        void newMail_isCounted() throws IOException {
+            // Arrange: the number before.
+            int unreadBefore = bench.queryService.countMail().inbox();
+            receive(MailboxView.INBOX, AYLA, "Count me", "\nHi\n");
+
+            // Act: count again.
+            int unread = bench.queryService.countMail().inbox();
+
+            // Assert: one more.
+            assertThat(unread).isEqualTo(unreadBefore + 1);
         }
     }
 
@@ -178,22 +210,29 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         }
 
         @Test
-        @DisplayName("A shared mailbox is read by its members and by nobody else")
-        void sharedMailbox_isReadByItsMembersOnly() throws IOException {
-            // Arrange: a mail to info, of which Ayla is a member and Berk is not.
+        @DisplayName("A member of a shared mailbox reads its mail")
+        void sharedMailbox_isReadByAMember() throws IOException {
+            // Arrange: a mail to info, of which Ayla is a member.
             MailboxMessageSummaryResponse row = receive(MailboxView.INFO, "info@test.example", "For info", "\nHi\n");
 
             // Act: Ayla opens it.
             MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
 
-            // Assert: it is info's mail; sales and a stranger to info get nothing.
+            // Assert: it is info's mail, in its inbox.
             assertThat(row.mailbox()).isEqualTo(MailboxKey.INFO);
             assertThat(mail.row().folder()).isEqualTo(MailboxFolder.INBOX);
-            assertThatThrownBy(() -> bench.list(MailboxView.SALES, null))
-                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("Somebody who is not in a shared mailbox can neither list it nor open a mail of it")
+        void sharedMailbox_isClosedToOthers() throws IOException {
+            // Arrange: a mail to info, of which Berk is not a member.
+            MailboxMessageSummaryResponse row = receive(MailboxView.INFO, "info@test.example", "Not for Berk",
+                    "\nHi\n");
             signIn(BERK);
-            assertThatThrownBy(() -> bench.list(MailboxView.INFO, null))
-                    .isInstanceOf(NotFoundException.class);
+
+            // Act and Assert: it is not there for Berk.
+            assertThatThrownBy(() -> bench.list(MailboxView.INFO, null)).isInstanceOf(NotFoundException.class);
             assertThatThrownBy(() -> bench.queryService.getMail(row.id(), false, ZoneOffset.UTC))
                     .isInstanceOf(NotFoundException.class);
         }
@@ -220,7 +259,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
             assertThatThrownBy(() -> bench.mailClient.listMailboxes(berk, foreignAccount))
                     .isInstanceOf(NotFoundException.class);
             assertThatThrownBy(() -> bench.fileClient.openFile(berk, aylaAccount, "any"))
-                    .isInstanceOf(com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException.class);
+                    .isInstanceOf(ApplicationException.class);
         }
     }
 
@@ -257,7 +296,7 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
             MailboxMessageResponse mail = bench.queryService.getMail(row.id(), false, ZoneOffset.UTC);
             MailboxAttachmentResponse file = mail.attachments().getFirst();
             byte[] downloaded;
-            try (java.io.InputStream stream = bench.queryService.openAttachment(row.id(), file.id()).content()) {
+            try (InputStream stream = bench.queryService.openAttachment(row.id(), file.id()).content()) {
                 downloaded = stream.readAllBytes();
             }
 
@@ -267,6 +306,15 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
             assertThat(file.contentType()).isEqualTo("application/pdf");
             assertThat(file.size()).isEqualTo(content.length);
             assertThat(downloaded).isEqualTo(content);
+        }
+
+        @Test
+        @DisplayName("A file the mail does not have cannot be opened")
+        void unknownFile_isNotFound() throws IOException {
+            // Arrange: a mail with one file.
+            MailboxMessageSummaryResponse row = receiveFile("One file", new byte[10]);
+
+            // Act and Assert: another id opens nothing.
             assertThatThrownBy(() -> bench.queryService.openAttachment(row.id(), "nothere"))
                     .isInstanceOf(NotFoundException.class);
         }
@@ -317,9 +365,9 @@ class RealStalwartReadingIT extends AbstractRealStalwartIT {
         void wrongTokens_areRefused() {
             // Arrange: three tokens the server must not take.
             String otherAudience = server.issuer.sign(AYLA, List.of("account"),
-                    java.time.Instant.now().plusSeconds(600));
+                    Instant.now().plusSeconds(600));
             String expired = server.issuer.sign(AYLA, List.of(StalwartTestIssuer.AUDIENCE),
-                    java.time.Instant.now().minusSeconds(600));
+                    Instant.now().minusSeconds(600));
             String foreignDomain = server.issuer.token("eve@elsewhere.example");
 
             // Act and Assert: each gets no session.

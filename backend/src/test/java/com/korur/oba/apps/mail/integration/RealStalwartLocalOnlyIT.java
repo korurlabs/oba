@@ -1,6 +1,8 @@
 package com.korur.oba.apps.mail.integration;
 
 // 1. Framework-level
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -16,11 +18,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.mail.dto.request.MailboxWriteRequest;
+import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxSentResponse;
 import com.korur.oba.apps.mail.enums.MailSendOutcome;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
 
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.AYLA;
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.BERK;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -29,6 +34,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfSystemProperty(named = "stalwart.binary", matches = ".+")
 @DisplayName("Mail against a real server that sends nothing outside")
 class RealStalwartLocalOnlyIT {
+
+    private RealStalwartServer server;
+    private RealStalwartBench bench;
+
+    @BeforeEach
+    void startServer() throws IOException, InterruptedException, JOSEException {
+        server = new RealStalwartServer(true);
+        bench = new RealStalwartBench(server);
+        bench.signIn(server.issuer.token(AYLA), AYLA, AYLA);
+    }
+
+    @AfterEach
+    void stopServer() throws IOException, InterruptedException {
+        // A server that failed to start has stopped itself
+        if (server != null) {
+            server.close();
+        }
+    }
 
     private static MailboxWriteRequest written(String to, String subject) {
         return new MailboxWriteRequest(UUID.randomUUID(), MailboxKey.OWN, to, subject, "Text", null, List.of());
@@ -39,27 +62,29 @@ class RealStalwartLocalOnlyIT {
     class SendMail {
 
         @Test
-        @DisplayName("An address outside is named at once, and a mail to a colleague arrives")
-        void addressOutside_isNamedAndNotSent() throws IOException, InterruptedException, JOSEException {
-            try (RealStalwartServer server = new RealStalwartServer(true)) {
-                // Arrange: Ayla is signed in.
-                RealStalwartBench bench = new RealStalwartBench(server);
-                String ayla = RealStalwartServer.AYLA;
-                String berk = RealStalwartServer.BERK;
-                bench.signIn(server.issuer.token(ayla), ayla, ayla);
+        @DisplayName("An address outside is named at once, and nothing is sent")
+        void addressOutside_isNamedAndNotSent() {
+            // Act: write to somebody outside.
+            MailboxSentResponse outside = bench.writeService.sendMail(written("eve@outside.example", "Outside"));
 
-                // Act: write to somebody outside, and to Berk.
-                MailboxSentResponse outside = bench.writeService.sendMail(written("eve@outside.example", "Outside"));
-                bench.writeService.sendMail(written(berk, "Inside"));
+            // Assert: the address is named, no copy says it was sent, and nothing left.
+            assertThat(outside).isEqualTo(new MailboxSentResponse(null, MailSendOutcome.RECIPIENT_OUTSIDE,
+                    List.of("eve@outside.example")));
+            assertThat(bench.list(MailboxView.SENT, null)).isEmpty();
+            assertThat(server.sink.delivered()).isEmpty();
+        }
 
-                // Assert: nothing of the first is left behind as sent, and the second arrives.
-                assertThat(outside).isEqualTo(new MailboxSentResponse(null, MailSendOutcome.RECIPIENT_OUTSIDE,
-                        List.of("eve@outside.example")));
-                assertThat(bench.list(MailboxView.SENT, null)).hasSize(1);
-                bench.signIn(server.issuer.token(berk), berk, berk);
-                RealStalwartBench.waitFor("Inside arrives", () -> !bench.list(MailboxView.INBOX, null).isEmpty());
-                assertThat(server.sink.delivered()).isEmpty();
-            }
+        @Test
+        @DisplayName("A mail to a colleague arrives")
+        void mailToAColleague_arrives() {
+            // Act: write to Berk.
+            bench.writeService.sendMail(written(BERK, "Inside"));
+
+            // Assert: it is in Berk's inbox.
+            bench.signIn(server.issuer.token(BERK), BERK, BERK);
+            RealStalwartBench.waitFor("Inside arrives", () -> !bench.list(MailboxView.INBOX, null).isEmpty());
+            assertThat(bench.list(MailboxView.INBOX, null)).extracting(MailboxMessageSummaryResponse::subject)
+                    .containsExactly("Inside");
         }
     }
 }

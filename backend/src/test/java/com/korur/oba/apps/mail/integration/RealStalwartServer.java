@@ -1,9 +1,11 @@
 package com.korur.oba.apps.mail.integration;
 
+// 1. Framework-level
+import org.springframework.util.FileSystemUtils;
+
 // 2. Third-party
 import com.nimbusds.jose.JOSEException;
 import org.awaitility.Awaitility;
-import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 

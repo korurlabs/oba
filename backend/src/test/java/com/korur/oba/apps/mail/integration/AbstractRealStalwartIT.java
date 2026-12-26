@@ -60,11 +60,32 @@ abstract class AbstractRealStalwartIT {
         return "From: Sam Sender <sam@outside.example>\nTo: " + to + "\nSubject: " + subject + "\n" + rest;
     }
 
-    /** Delivers a mail from outside and waits until it shows in the view of whoever is signed in. */
+    /**
+     * Delivers a mail from outside and waits until it shows in the view of whoever is signed in. A mail with the same
+     * subject that was there before is not taken for it.
+     */
     static MailboxMessageSummaryResponse receive(MailboxView view, String to, String subject, String rest)
             throws IOException {
+        // What is there already
+        List<String> known = new ArrayList<>();
+        for (MailboxMessageSummaryResponse mail : find(view, subject)) {
+            known.add(mail.id());
+        }
         server.deliver("sam@outside.example", to, source(to, subject, rest));
-        return await(view, subject);
+        // The one that was not
+        RealStalwartBench.waitFor("new " + subject + " in " + view, () -> !findOthers(view, subject, known).isEmpty());
+        return findOthers(view, subject, known).getFirst();
+    }
+
+    private static List<MailboxMessageSummaryResponse> findOthers(MailboxView view, String subject,
+                                                                  List<String> known) {
+        List<MailboxMessageSummaryResponse> others = new ArrayList<>();
+        for (MailboxMessageSummaryResponse mail : find(view, subject)) {
+            if (!known.contains(mail.id())) {
+                others.add(mail);
+            }
+        }
+        return others;
     }
 
     static MailboxMessageSummaryResponse await(MailboxView view, String subject) {

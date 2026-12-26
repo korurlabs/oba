@@ -28,6 +28,7 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
+import static com.korur.oba.apps.mail.integration.RealStalwartServer.AYLA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -35,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Changing mail on a real Stalwart")
 class RealStalwartChangeIT extends AbstractRealStalwartIT {
 
-    private static final String AYLA = RealStalwartServer.AYLA;
 
     private static int countUnread(String subject) {
         MailboxMessageQueryRequest query = new MailboxMessageQueryRequest();
@@ -105,23 +105,17 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
 
         @ParameterizedTest
         @EnumSource(value = MailboxFolder.class, names = {"LATER", "ARCHIVE", "BLOCKED"})
-        @DisplayName("A mail moves to a folder, also one the mailbox did not have yet, and back on undo")
-        void movedMail_isInTheFolderAndComesBack(MailboxFolder folder) throws IOException {
+        @DisplayName("A mail moves to a folder, also to one the mailbox did not have yet")
+        void movedMail_isInTheFolder(MailboxFolder folder) throws IOException {
             // Arrange: a mail in the inbox.
             MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Move to " + folder, "\nHi\n");
 
             // Act: move it.
-            String undoToken = bench.changeService.moveMail(row.id(), folder).undoToken();
-            int inFolder = find(MailboxView.valueOf(folder.name()), row.subject()).size();
-            int inInbox = find(MailboxView.INBOX, row.subject()).size();
-            bench.changeService.undoChange(undoToken);
+            bench.changeService.moveMail(row.id(), folder);
 
-            // Assert: there, then back, and the same undo again changes nothing.
-            assertThat(inFolder).isEqualTo(1);
-            assertThat(inInbox).isZero();
-            assertThat(find(MailboxView.INBOX, row.subject())).hasSize(1);
-            bench.changeService.undoChange(undoToken);
-            assertThat(find(MailboxView.INBOX, row.subject())).hasSize(1);
+            // Assert: there, and not in the inbox any more.
+            assertThat(find(MailboxView.valueOf(folder.name()), row.subject())).hasSize(1);
+            assertThat(find(MailboxView.INBOX, row.subject())).isEmpty();
         }
 
         @Test
@@ -284,10 +278,10 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
             server.jmap(server.issuer.token(AYLA), MAIL, "Email/set", Map.of("accountId", accountId(AYLA), "update",
                     Map.of(row.id().substring(row.id().indexOf('.') + 1), Map.of("keywords/$junk", true))));
 
-            // Act
+            // Act: delete it.
             bench.changeService.deleteMail(row.id());
 
-            // Assert
+            // Assert: the bin does not show it as a mail the user blocked.
             assertThat(find(MailboxView.TRASH, "Fine after all").getFirst().isBlocked()).isFalse();
         }
     }
@@ -297,32 +291,58 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
     class MarkRead {
 
         @Test
-        @DisplayName("Reading marks a mail, lowers the count, and undo takes both back")
-        void readMail_lowersTheCountUntilTheUndo() throws IOException {
+        @DisplayName("Reading marks a mail and lowers the count")
+        void readMail_lowersTheCount() throws IOException {
             // Arrange: an unread mail.
             MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Read me", "\nHi\n");
             int unread = bench.queryService.countMail().inbox();
 
             // Act: mark it read.
-            String undoToken = bench.changeService.markRead(row.id()).undoToken();
-            int after = bench.queryService.countMail().inbox();
-            boolean isUnread = find(MailboxView.INBOX, "Read me").getFirst().isUnread();
-            int unreadWhileRead = countUnread("Read me");
-            bench.changeService.undoChange(undoToken);
+            bench.changeService.markRead(row.id());
 
-            // Assert: read, then unread again.
-            assertThat(after).isEqualTo(unread - 1);
-            assertThat(isUnread).isFalse();
-            assertThat(unreadWhileRead).isZero();
-            assertThat(countUnread("Read me")).isEqualTo(1);
-            assertThat(bench.queryService.countMail().inbox()).isEqualTo(unread);
-            assertThat(find(MailboxView.INBOX, "Read me").getFirst().isUnread()).isTrue();
+            // Assert: read, not among the unread ones, and counted no more.
+            assertThat(find(MailboxView.INBOX, "Read me").getFirst().isUnread()).isFalse();
+            assertThat(countUnread("Read me")).isZero();
+            assertThat(bench.queryService.countMail().inbox()).isEqualTo(unread - 1);
         }
     }
 
     @Nested
     @DisplayName("undoChange: back to what it was")
     class UndoChange {
+
+        @Test
+        @DisplayName("Undo brings a moved mail back to the inbox, and the same undo again changes nothing")
+        void movedMail_comesBack() throws IOException {
+            // Arrange: an archived mail.
+            MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Back from the archive", "\nHi\n");
+            String undoToken = bench.changeService.moveMail(row.id(), MailboxFolder.ARCHIVE).undoToken();
+
+            // Act: undo it twice, because an answer can get lost.
+            bench.changeService.undoChange(undoToken);
+            bench.changeService.undoChange(undoToken);
+
+            // Assert: in the inbox only.
+            assertThat(find(MailboxView.INBOX, "Back from the archive")).hasSize(1);
+            assertThat(find(MailboxView.ARCHIVE, "Back from the archive")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Undo makes a mail that was read unread again, and counts it")
+        void readMail_isUnreadAgain() throws IOException {
+            // Arrange: a mail that was read.
+            MailboxMessageSummaryResponse row = receive(MailboxView.INBOX, AYLA, "Unread me", "\nHi\n");
+            int unread = bench.queryService.countMail().inbox();
+            String undoToken = bench.changeService.markRead(row.id()).undoToken();
+
+            // Act: undo it.
+            bench.changeService.undoChange(undoToken);
+
+            // Assert: unread, and counted as before.
+            assertThat(find(MailboxView.INBOX, "Unread me").getFirst().isUnread()).isTrue();
+            assertThat(countUnread("Unread me")).isEqualTo(1);
+            assertThat(bench.queryService.countMail().inbox()).isEqualTo(unread);
+        }
 
         @Test
         @DisplayName("Undo brings a deleted mail back to where it was")
