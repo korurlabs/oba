@@ -173,10 +173,6 @@ export const API_ROUTES = {
   },
   chat: {
     channels: "/kazan/chat/channels",
-    channel: (channelId: string) => `/kazan/chat/channels/${channelId}`,
-    channelMembers: (channelId: string) => `/kazan/chat/channels/${channelId}/members`,
-    channelMember: (channelId: string, userId: string) =>
-      `/kazan/chat/channels/${channelId}/members/${userId}`,
     messages: "/kazan/chat/messages",
     message: (messageId: string) => `/kazan/chat/messages/${messageId}`,
     reactions: (messageId: string) => `/kazan/chat/messages/${messageId}/reactions`,
@@ -186,22 +182,12 @@ export const API_ROUTES = {
     members: "/kazan/chat/members",
     unread: "/kazan/chat/unread",
     readState: "/kazan/chat/read-state",
-    direct: "/kazan/chat/direct",
-    directConversation: (channelId: string) => `/kazan/chat/direct/${channelId}`,
-    directGroups: "/kazan/chat/direct/groups",
-    directMembers: (channelId: string) => `/kazan/chat/direct/${channelId}/members`,
-    directMember: (channelId: string, userId: string) =>
-      `/kazan/chat/direct/${channelId}/members/${userId}`,
-    directMembership: (channelId: string) => `/kazan/chat/direct/${channelId}/membership`,
-    forward: (messageId: string) => `/kazan/chat/messages/${messageId}/forward`,
     readReceipts: "/kazan/chat/read-receipts",
     threads: "/kazan/chat/threads",
     thread: (threadId: string) => `/kazan/chat/threads/${threadId}`,
     threadMessages: (threadId: string) => `/kazan/chat/threads/${threadId}/messages`,
     threadMembership: (threadId: string) => `/kazan/chat/threads/${threadId}/membership`,
     threadStatus: (threadId: string) => `/kazan/chat/threads/${threadId}/status`,
-    voiceToken: (channelId: string) => `/kazan/chat/voice/channels/${channelId}/token`,
-    voiceParticipants: "/kazan/chat/voice/participants",
   },
   users: {
     list: "/users",

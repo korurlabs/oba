@@ -51,8 +51,8 @@ import { UpdatePreview } from "./update-preview";
 
 /**
  * Where "Back to updates" leads: the daily updates channel, where the update
- * appears as a card. An organization without one is sent on to `/chats` by
- * that page.
+ * appears as a card. An organization without one is sent on to Kazan's home
+ * page by that page.
  */
 const UPDATES_FEED_PATH = DAILY_UPDATES_PATH;
 
