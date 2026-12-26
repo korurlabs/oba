@@ -123,6 +123,7 @@ const CASES: [callbackUrl: string, expected: string][] = [
   [`${BASE}/files`, `${BASE}/files`],
   ["https://mail.korur.com/later", "https://mail.korur.com/later"],
   ["http://localhost:3002/home", "http://localhost:3002/home"],
+  ["http://mail.korur.com/later", BASE],
   ["https://example.com/", BASE],
   ["//example.com/", BASE],
   ["/\t/example.com/", BASE],

@@ -44,6 +44,10 @@ describe("sanitizeCallbackUrl", () => {
     "https://ulak.korur.com@evil.example/",
     "javascript://localhost/%0aalert(1)",
     "ftp://localhost/file",
+    "http://korur.com/",
+    "http://kazan.korur.com/home",
+    "http://sensey.io/",
+    "http://app.sensey.io/x",
     "not a url",
   ])("refuses the absolute value %s", (url) => {
     expect(sanitizeCallbackUrl(url)).toBeUndefined();
@@ -87,6 +91,7 @@ describe("resolveCallbackUrl", () => {
 
   test("keeps the app's own origin on any host", () => {
     expect(resolveCallbackUrl("https://oba.example.org/x", "https://oba.example.org")).toBe("https://oba.example.org/x");
+    expect(resolveCallbackUrl("http://oba.example.org/x", "http://oba.example.org")).toBe("http://oba.example.org/x");
     expect(resolveCallbackUrl("http://oba.example.org/x", "https://oba.example.org")).toBe("https://oba.example.org");
     expect(resolveCallbackUrl("https://oba.example.org:8443/x", "https://oba.example.org")).toBe("https://oba.example.org");
   });
@@ -107,6 +112,8 @@ describe("resolveCallbackUrl", () => {
     "/\\example.com",
     "/\t/example.com",
     "https://example.com/",
+    "http://drive.korur.com/files",
+    "http://mail.korur.com/later",
     "https://korur.com@example.com/",
     "https://drive.korur.com:443@example.com/",
     "http://localhost:1@example.com/",
