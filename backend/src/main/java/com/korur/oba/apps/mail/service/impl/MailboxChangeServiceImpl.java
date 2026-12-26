@@ -33,6 +33,7 @@ import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
+import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -108,7 +109,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Mark it, and remember whether it was read before
-        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_SEEN, true));
+        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(StalwartMailConstant.KEYWORD_SEEN, true));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKED_READ, mailId);
         // What puts it back goes along with the answer
         return toResponse(restore);
