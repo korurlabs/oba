@@ -1,8 +1,10 @@
+import { ApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import { API_ROUTES } from "@/lib/api-routes";
 import { api } from "@/lib/api/client";
 import { withData } from "@/lib/api/envelope";
 import { ensureSent } from "../lib/change-error";
+import { MAIL_NOT_FOUND } from "../lib/mail-problem";
 import {
   mailChangeSchema,
   mailCountsSchema,
@@ -43,6 +45,9 @@ export async function getMail(mailId: string): Promise<ApiResponse<Mail>> {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
   const path = API_ROUTES.mails.detail(mailId);
   const res = await api.get<ApiResponse<unknown>>(path, { params: { timeZone } });
+  if ((res.data.data as { folder?: unknown } | null)?.folder === "trash") {
+    throw new ApiError("The mail is in the bin", { status: 404, code: MAIL_NOT_FOUND });
+  }
   return withData(mailSchema, res.data);
 }
 
@@ -66,7 +71,7 @@ export async function moveMail({ mailId, folder }: { mailId: string; folder: Mai
   return withData(mailChangeSchema, res.data);
 }
 
-/** Deletes a mail; only the undo of this change can bring it back. */
+/** Moves a mail to the bin of its mailbox; the answer carries the token that undoes it. */
 export async function deleteMail(mailId: string) {
   const res = await api.delete<ApiResponse<unknown>>(API_ROUTES.mails.detail(mailId));
   return withData(mailChangeSchema, res.data);
