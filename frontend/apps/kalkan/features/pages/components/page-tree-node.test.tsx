@@ -1,7 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
-import { OPS_GRID_SURFACE } from "@oba/ui/components/ops-grid";
 import { SidebarMenu, SidebarProvider } from "@oba/ui/sky/sidebar";
 import en from "@/locales/en.json";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
@@ -202,26 +201,23 @@ describe("PageTreeNode plus", () => {
     expect(plus(ten, "Depth 10")).toBeUndefined();
   });
 
-  test("carries the selector panel's grid surface classes", async () => {
+  test("is a plain button in the accent colour, without an outline or a grid", async () => {
     const screen = await show({ pages: [ROOT] });
     const className = plus(screen, "Policy")?.attribute("className") ?? "";
-    // The accent colour replaces the surface's ink colour on purpose, so the
-    // plus draws in the azure of the selector's marks.
-    for (const token of ["rounded-none", "border-[#1a64b8]", "bg-[#f6fbff]", "text-[#1a64b8]"]) {
+    for (const token of ["bg-popover", "text-app-menu-link"]) {
       expect(className).toContain(token);
     }
-    expect(OPS_GRID_SURFACE).toContain("bg-[#f6fbff]");
+    expect(className).not.toMatch(/linear-gradient|(^| )border/);
   });
 
-  test("opens a name field under the row, which carries the grid surface classes too", async () => {
+  test("opens a name field under the row, with the edge of every text field", async () => {
     const screen = await show({ pages: [ROOT] });
     await plus(screen, "Policy")?.click();
     const field = screen.byAttribute("aria-label", en.sidebar.newChildName)[0];
     expect(field).toBeDefined();
     const className = field?.attribute("className") ?? "";
-    for (const token of ["rounded-none", "border-[#1a64b8]", "bg-[#f6fbff]", "text-[#0b2a47]"]) {
-      expect(className).toContain(token);
-    }
+    expect(className).toContain("border-input");
+    expect(className).not.toContain("linear-gradient");
     expect(plus(screen, "Policy")?.attribute("aria-expanded")).toBe("true");
   });
 

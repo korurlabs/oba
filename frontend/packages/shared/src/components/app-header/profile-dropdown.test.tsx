@@ -50,6 +50,7 @@ const initialSwitch: OrganizationSwitch = {
     { id: "org-2", name: "Blue Fen Logistics" },
   ],
   currentOrganizationId: "org-1",
+  currentName: "Meridian Works",
   currentLabel: "Meridian Works",
   isBusy: false,
   switchTo: async (organizationId) => {
@@ -88,23 +89,27 @@ mock.module("@oba/ui/components/dropdown-menu", () => ({
     <hr data-slot="separator" className={className} />
   ),
   DropdownMenuSub: part("sub"),
-  DropdownMenuSubTrigger: part("sub-trigger"),
+  DropdownMenuSubTrigger: ({
+    children,
+    className,
+    "aria-label": label,
+  }: PartProps & { "aria-label"?: string }) => (
+    <div data-slot="sub-trigger" aria-label={label} className={className}>
+      {children}
+    </div>
+  ),
   DropdownMenuSubContent: part("sub-content"),
   DropdownMenuRadioGroup: (
     props: PartProps & {
       value?: string;
       onValueChange?: (value: string) => void;
-      "aria-labelledby"?: string;
+      "aria-label"?: string;
     }
   ) => {
     radioValue = props.value;
     onRadioChange = props.onValueChange;
     return (
-      <div
-        data-slot="radio-group"
-        aria-labelledby={props["aria-labelledby"]}
-        className={props.className}
-      >
+      <div data-slot="radio-group" aria-label={props["aria-label"]} className={props.className}>
         {props.children}
       </div>
     );
@@ -195,30 +200,28 @@ const withLanguage = <LanguageSwitcherSubMenu supportedLocales={["en", "nl"]} la
 describe("ProfileDropdown", () => {
   const html = renderToStaticMarkup(<ProfileDropdown extraMenuContent={withLanguage} />);
 
-  test("draws the menu in the square grid panel", () => {
+  test("draws the menu as a plain rounded panel, without a grid", () => {
     const [content] = classesOf(html, "content");
-    for (const name of ["rounded-none", "border-[#1a64b8]", "bg-size-[16px_16px]"]) {
+    for (const name of ["rounded-[8px]", "border-app-menu-border", "bg-popover"]) {
       expect(content).toContain(name);
     }
+    expect(html).not.toContain("linear-gradient");
   });
 
-  test("gives every row the grid row and highlight, and parts them by hairlines", () => {
+  test("highlights every working row, and parts only the groups", () => {
     const items = classesOf(html, "item");
     // Profile, Dark mode, Log out; Language is a submenu.
     expect(items).toHaveLength(3);
     for (const item of items) {
-      expect(item).toContain("rounded-none");
+      expect(item).toContain("rounded-[6px]");
     }
     // Dark mode does nothing yet, so only the working rows take the highlight.
     for (const item of [items[0], items[2]]) {
-      expect(item).toContain("focus:bg-[rgb(47_143_233/0.08)]");
+      expect(item).toContain("focus:bg-app-menu-hover");
     }
     const separators = classesOf(html, "separator");
-    // Label | Profile | Dark mode | Language | Log out.
-    expect(separators).toHaveLength(4);
-    for (const separator of separators) {
-      expect(separator).toContain("border-[rgb(47_143_233/0.22)]");
-    }
+    // Name and email | Profile, Dark mode, Language | Log out.
+    expect(separators).toHaveLength(2);
   });
 
   test("lists Profile, Dark mode, Language and Log out, and no Settings", () => {
@@ -254,7 +257,7 @@ describe("ProfileDropdown", () => {
     expect(row).toMatch(/<button[^>]*role="switch"[^>]*tabindex="-1"/);
     const [, darkModeClasses] = classesOf(html, "item");
     expect(darkModeClasses).not.toContain("cursor-pointer");
-    expect(darkModeClasses).not.toContain("focus:bg-[rgb(47_143_233/0.08)]");
+    expect(darkModeClasses).not.toContain("focus:bg-app-menu-hover");
   });
 
   test("keeps the full name and email readable instead of cutting them", () => {
@@ -263,16 +266,16 @@ describe("ProfileDropdown", () => {
     expect(html).toContain("break-all");
   });
 
-  test("draws the language submenu in the grid look, the current language checked", () => {
+  test("draws the language submenu in the look of the menu, the current language checked", () => {
     const [subTrigger] = classesOf(html, "sub-trigger");
-    expect(subTrigger).toContain("data-[state=open]:bg-[rgb(47_143_233/0.08)]");
+    expect(subTrigger).toContain("data-[state=open]:bg-app-menu-hover");
     const [subContent] = classesOf(html, "sub-content");
-    expect(subContent).toContain("border-[#1a64b8]");
+    expect(subContent).toContain("border-app-menu-border");
 
     expect(html).toContain('data-value="nl" data-state="checked"');
     expect(html).toContain('data-value="en" data-state="unchecked"');
     const current = html.match(/data-value="nl" data-state="checked" class="([^"]*)"/)?.[1];
-    expect(current).toContain("data-[state=checked]:bg-[rgb(26_100_184/0.10)]");
+    expect(current).toContain("data-[state=checked]:bg-app-menu-current");
     expect(current).not.toContain("before:");
     expect(html.match(/lucide-check/g)).toHaveLength(1);
   });
@@ -295,7 +298,7 @@ describe("ProfileDropdown with a working Dark mode", () => {
     expect(row).not.toContain("soon");
     expect(row).toContain("lucide-moon");
     expect(row).toContain('role="menuitemcheckbox"');
-    expect(row).toContain("focus:bg-[rgb(47_143_233/0.08)]");
+    expect(row).toContain("focus:bg-app-menu-hover");
     expect(row).not.toMatch(/<button[^>]*role="switch"[^>]*disabled=""/);
   });
 
@@ -334,19 +337,20 @@ describe("ProfileDropdown with organizations", () => {
     expect(switchOptions).toEqual({ managedOnly: true });
   });
 
-  test("lists them in a named group between the email and Profile, Create organization last", () => {
+  test("names the current one in a row below the email, with the others and Create organization in its submenu", () => {
     const html = render();
     expect(rows(html)).toEqual(["org-1", "org-2"]);
     const order = [
       "ada@example.test",
-      ">yourOrganizations<",
+      'aria-label="currentOrganization Meridian Works"',
+      'data-slot="sub-content"',
+      'data-slot="radio-group" aria-label="yourOrganizations"',
       ">Blue Fen Logistics<",
       ">createOrganization<",
       ">profile<",
     ].map((text) => html.indexOf(text));
     expect(order[0]).toBeGreaterThan(-1);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toMatch(/data-slot="radio-group" aria-labelledby="[^"]+"/);
   });
 
   test("marks only the current one, with a check mark and a tint and no line at its edge", () => {
@@ -355,7 +359,7 @@ describe("ProfileDropdown with organizations", () => {
     expect(html).toContain('data-value="org-2" data-state="unchecked"');
     expect(html.match(/lucide-check/g)).toHaveLength(1);
     const [row] = classesOf(html, "radio-item");
-    expect(row).toContain("data-[state=checked]:bg-[rgb(26_100_184/0.10)]");
+    expect(row).toContain("data-[state=checked]:bg-app-menu-current");
     expect(row).not.toContain("before:");
   });
 
@@ -392,18 +396,30 @@ describe("ProfileDropdown with organizations", () => {
     organizationSwitch = {
       ...organizationSwitch,
       currentOrganizationId: null,
+      currentName: null,
       currentLabel: "selectOrganization",
     };
     const html = render();
+    const row = html.match(/<div data-slot="sub-trigger".*?<\/div>/)?.[0];
+    expect(row).toContain(">selectOrganization<");
+    expect(row).not.toContain("aria-label");
     expect(triggerOf(html)).toContain(">selectOrganization</span>");
     expect(html).not.toContain('data-state="checked"');
     expect(html).not.toContain("lucide-check");
   });
 
-  test("offers only Create organization to a user without one", () => {
+  test("offers Create organization in the menu itself to a user without one", () => {
     organizationSwitch = { ...organizationSwitch, organizations: [], currentOrganizationId: null };
     const html = render();
-    expect(html).not.toContain("yourOrganizations");
+    expect(html).not.toContain('data-slot="sub"');
+    expect(html).toContain(">createOrganization<");
+  });
+
+  test("keeps the row for an organization that is not offered, with only Create organization in it", () => {
+    organizationSwitch = { ...organizationSwitch, organizations: [] };
+    const html = render();
+    expect(html).toContain('aria-label="currentOrganization Meridian Works"');
+    expect(html).not.toContain('data-slot="radio-group"');
     expect(html).toContain(">createOrganization<");
   });
 

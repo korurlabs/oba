@@ -53,6 +53,8 @@ export interface OrganizationSwitch {
   organizations: readonly SwitchableOrganization[];
   /** Null while no organization is chosen. */
   currentOrganizationId: string | null;
+  /** Null while no organization is chosen or its name is not loaded yet. */
+  currentName: string | null;
   /** The current organization's name, or the request to choose one while none is chosen or its name is not loaded yet. */
   currentLabel: string;
   /** Whether the list is loading or a switch is under way. */
@@ -125,12 +127,15 @@ export function useOrganizationSwitch({
     }
   };
 
+  const currentName =
+    allOrganizations.find((organization) => organization.id === currentOrganizationId)?.name ??
+    null;
+
   return {
     organizations,
     currentOrganizationId,
-    currentLabel:
-      allOrganizations.find((organization) => organization.id === currentOrganizationId)?.name ??
-      t("selectOrganization"),
+    currentName,
+    currentLabel: currentName ?? t("selectOrganization"),
     // A controlled host does not wait for the current user: its list is its own.
     isBusy: controlled ? isSwitching : isFetching || isSwitching,
     switchTo,

@@ -20,13 +20,14 @@ import {
 } from "@oba/shared/features/organizations/hooks/use-organization-switch";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import {
-  OPS_GRID_ACCENT,
-  OPS_GRID_HAIRLINE,
-  OPS_GRID_HIGHLIGHT,
-  OPS_GRID_ROW,
-  OPS_GRID_SHADOW,
-  OPS_GRID_SURFACE,
-} from "@oba/ui/components/ops-grid";
+  MENU_ACCENT,
+  MENU_DIVIDER,
+  MENU_MUTED,
+  MENU_PANEL,
+  MENU_PANEL_PADDING,
+  MENU_ROW,
+  MENU_ROW_HIGHLIGHT,
+} from "@oba/ui/components/menu-panel";
 import { cn } from "@oba/ui/lib/utils";
 import { submitLogout } from "@oba/shared/libs/auth/logout-client";
 import { OrganizationMenuSection } from "./organization-menu-section";
@@ -41,8 +42,8 @@ export interface ProfileDropdownDarkMode {
 
 export interface ProfileDropdownProps {
   /**
-   * Lists the user's organizations in the menu, to switch between them, and
-   * names the current one in the trigger; the options say which organizations
+   * Adds the current organization to the menu, with a submenu to switch to
+   * another, and names it in the trigger; the options say which organizations
    * the app offers (`{}` for every one). Without it the menu has no
    * organizations.
    */
@@ -71,36 +72,22 @@ export interface ProfileDropdownProps {
 
 const DEFAULT_PROFILE_HREF = "/profile";
 
-/*
- * The menu is drawn in the square ops grid panel: hairlines part every row, a
- * row is tinted while highlighted, and icons take the accent colour.
- */
-const GRID_PANEL = cn(
-  OPS_GRID_SURFACE,
-  OPS_GRID_SHADOW,
-  "w-[min(18rem,calc(100vw-2rem))] min-w-[220px] px-2 py-1.5"
-);
+const PANEL = cn(MENU_PANEL, MENU_PANEL_PADDING, "w-[min(18rem,calc(100vw-2rem))] min-w-[220px]");
 /** A row of the menu. */
-const PROFILE_MENU_GRID_ITEM = cn(OPS_GRID_ROW, OPS_GRID_HIGHLIGHT, "cursor-pointer");
+const ROW = cn(MENU_ROW, MENU_ROW_HIGHLIGHT, "cursor-pointer");
 /**
- * The Dark mode row: drawn as a grid row, but not highlighted, not pointer-led
- * and not dimmed as a whole, since its own "Soon" and the disabled switch say
- * that it does not work yet.
+ * The Dark mode row while it does not work yet: not highlighted, not
+ * pointer-led and not dimmed as a whole, since its own "Soon" and the disabled
+ * switch say so.
  */
-const DARK_MODE_ROW = cn(OPS_GRID_ROW, "cursor-default data-[disabled]:opacity-100");
-/**
- * The switch of the Dark mode row, its off track drawn in the grid's hairline
- * blue so it stays visible on the pale panel, where the theme's input fill is
- * almost white.
- */
-const DARK_MODE_SWITCH =
-  "border-[rgb(47_143_233/0.35)] data-[state=unchecked]:bg-[rgb(47_143_233/0.14)] disabled:opacity-70";
-/** A separator drawn as the row hairline: no height or fill of its own, and full width. */
-const GRID_SEPARATOR = cn("mx-0 my-0 h-0 bg-transparent", OPS_GRID_HAIRLINE);
+const DARK_MODE_ROW = cn(MENU_ROW, "cursor-default data-[disabled]:opacity-100");
+/** The dark theme's off track is half transparent, which is too faint on the panel. */
+const DARK_MODE_SWITCH = "dark:data-[state=unchecked]:bg-input";
 
 /**
- * The user menu: name and email, the organizations the user can switch to,
- * Profile, Dark mode, optional extra content (the language submenu), Log out.
+ * The user menu: name and email, the current organization with a submenu to
+ * switch to another, Profile, Dark mode, optional extra content (the language
+ * submenu), Log out.
  * The trigger names the current organization below the first name, so the user
  * always sees where they are; on a narrow window it is the avatar alone and
  * its accessible name tells the organization.
@@ -157,7 +144,7 @@ export function ProfileDropdown({
 
   const organizationName = organizations && organizationSwitch.currentLabel;
   const isSwitchBusy = organizations !== undefined && organizationSwitch.isBusy;
-  const iconClassName = cn("size-4", OPS_GRID_ACCENT);
+  const iconClassName = cn("size-4", MENU_ACCENT);
 
   return (
     <DropdownMenu>
@@ -198,29 +185,23 @@ export function ProfileDropdown({
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className={GRID_PANEL}>
-        <DropdownMenuLabel className="px-3 py-2.5">
+      <DropdownMenuContent align="end" sideOffset={8} className={PANEL}>
+        <DropdownMenuLabel className="px-3 py-2">
           <div className="flex flex-col space-y-1">
             <p className="text-[15px] leading-snug font-semibold break-words">
               {firstName} {lastName}
             </p>
-            {email && <p className="text-muted-foreground text-xs break-all">{email}</p>}
+            {email && <p className={cn(MENU_MUTED, "text-xs break-all")}>{email}</p>}
           </div>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator className={GRID_SEPARATOR} />
-        {organizations && (
-          <>
-            <OrganizationMenuSection {...organizationSwitch} />
-            <DropdownMenuSeparator className={GRID_SEPARATOR} />
-          </>
-        )}
-        <DropdownMenuItem asChild className={PROFILE_MENU_GRID_ITEM}>
+        {organizations && <OrganizationMenuSection {...organizationSwitch} />}
+        <DropdownMenuSeparator className={MENU_DIVIDER} />
+        <DropdownMenuItem asChild className={ROW}>
           <Link href={profileHref}>
             <User className={iconClassName} />
             <span>{t("profile")}</span>
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuSeparator className={GRID_SEPARATOR} />
         {darkMode ? (
           <DropdownMenuItem
             role="menuitemcheckbox"
@@ -229,7 +210,7 @@ export function ProfileDropdown({
               event.preventDefault();
               darkMode.onChange(!darkMode.isDark);
             }}
-            className={PROFILE_MENU_GRID_ITEM}
+            className={ROW}
           >
             <Moon className={iconClassName} />
             <span>{t("darkMode")}</span>
@@ -245,9 +226,7 @@ export function ProfileDropdown({
           <DropdownMenuItem disabled className={DARK_MODE_ROW}>
             <Moon className={iconClassName} />
             <span>{t("darkMode")}</span>
-            <span className="text-muted-foreground ms-auto font-mono text-[10px] tracking-[0.14em] uppercase">
-              {t("soon")}
-            </span>
+            <span className={cn(MENU_MUTED, "ms-auto text-xs font-normal")}>{t("soon")}</span>
             <Switch
               checked={false}
               disabled
@@ -257,14 +236,9 @@ export function ProfileDropdown({
             />
           </DropdownMenuItem>
         )}
-        {extraMenuContent && (
-          <>
-            <DropdownMenuSeparator className={GRID_SEPARATOR} />
-            {extraMenuContent}
-          </>
-        )}
-        <DropdownMenuSeparator className={GRID_SEPARATOR} />
-        <DropdownMenuItem onClick={handleLogout} className={PROFILE_MENU_GRID_ITEM}>
+        {extraMenuContent}
+        <DropdownMenuSeparator className={MENU_DIVIDER} />
+        <DropdownMenuItem onClick={handleLogout} className={ROW}>
           <LogOut className={iconClassName} />
           <span>{t("logOut")}</span>
         </DropdownMenuItem>

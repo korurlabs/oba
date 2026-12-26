@@ -3,10 +3,8 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
-import { OPS_GRID_HIGHLIGHT, OPS_GRID_SURFACE } from "@oba/ui/components/ops-grid";
 import { Input } from "@oba/ui/sky/field";
 import { pageHref } from "@/lib/routes";
-import { cn } from "@/lib/utils";
 import { useCreatePage } from "../hooks/use-pages";
 import { contentLocaleOf } from "../lib/page-tree";
 import type { PageCreateRequest } from "../schemas";
@@ -104,7 +102,7 @@ export function NewChildPageField<Parent extends string | null>({
         placeholder={fieldLabel}
         aria-label={fieldLabel}
         aria-invalid={error !== null}
-        className={cn(OPS_GRID_SURFACE, OPS_GRID_HIGHLIGHT, "h-7 text-[13px]")}
+        className="h-7 text-[13px]"
       />
       {error !== null && (
         <p role="alert" className="text-destructive mt-1 px-1 text-xs">

@@ -415,7 +415,7 @@ describe("OrganizationSelector", () => {
     const current = html.match(/<div data-value="org-1" data-state="checked" class="([^"]*)"/);
     expect(current).not.toBeNull();
     for (const mark of [
-      "data-[state=checked]:bg-[rgb(26_100_184/0.10)]",
+      "data-[state=checked]:bg-app-menu-current",
       "data-[state=checked]:font-semibold",
     ]) {
       expect(current?.[1]).toContain(mark);
