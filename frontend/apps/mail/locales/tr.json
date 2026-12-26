@@ -108,6 +108,7 @@
       "errors": {
         "undoTooLate": "Bunu geri almak için artık çok geç.",
         "notPutBack": "Bu posta gönderilmedi, ancak eski hâline getirilemedi. Bu arada taşınmış veya silinmiş.",
+        "alreadyInBin": "Bu posta zaten çöp kutusunda.",
         "noDrive": "Drive'a erişiminiz yok. Yöneticinizden erişim isteyin.",
         "driveBusy": "Dosya Drive'a kaydedilmedi. Şu anda çok sayıda dosya aktarılıyor. Birkaç saniye sonra tekrar deneyin.",
         "driveNotKept": "Dosya Drive'a kaydedilemedi. Daha sonra tekrar deneyin.",
@@ -121,7 +122,6 @@
         "filesTooLarge": "Bu postanın dosyaları toplam 25 MB'ı aşıyor. Bir dosyayı kaldırıp tekrar deneyin.",
         "fileGone": "Bu postanın bir dosyası artık saklanmıyor. Dosyayı kaldırıp yeniden ekleyin.",
         "mailboxFull": "Posta kutunuz dolu. Önce biraz posta silin.",
-        "alreadyInBin": "Bu posta zaten çöp kutusunda.",
         "busy": "Posta kutunuz şu anda meşgul, bu yüzden işlem henüz yapılmadı. {seconds} saniye sonra tekrar deneyin.",
         "busySend": "Posta kutunuz şu anda meşgul, bu yüzden bu posta henüz gönderilmedi. Metniniz ve dosyalarınız duruyor. {seconds} saniye sonra tekrar deneyin.",
         "mailTooLarge": "Bu posta, en çok {limit, number} MB kabul eden posta sunucusu için çok büyük. Metniniz duruyor."
@@ -179,7 +179,8 @@
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:",
       "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}",
-      "kept": "Metniniz bu sekmede duruyor, ancak henüz taslak olarak kaydedilmedi. Devam etmek için postayı yeniden açın."
+      "kept": "Metniniz bu sekmede duruyor, ancak henüz taslak olarak kaydedilmedi. Devam etmek için postayı yeniden açın.",
+      "isCut": "Bu posta çok uzun, bu yüzden metninin yalnızca ilk kısmı burada. Kaydetmek veya göndermek yalnızca bu kısmı tutar."
     },
     "showOlder": "Eski postaları göster",
     "olderError": "Eski postalar yüklenemedi.",
@@ -244,6 +245,7 @@
     "signIn": "Tekrar giriş yap",
     "signInAnyway": "Yine de oturum aç",
     "unsentNotKept": "Bu sekme, gönderilmemiş metninizi yeni bir oturum açma boyunca saklayamıyor. Önce metni kopyalayın.",
+    "unsentNotBack": "Gönderilmemiş metniniz yeni oturum açıldıktan sonra geri getirilemedi.",
     "notRefreshed": "Bu bilgiler güncel olmayabilir: son güncelleme yapılamadı.",
     "sessionEnded": {
       "title": "Oturumunuz sona erdi",

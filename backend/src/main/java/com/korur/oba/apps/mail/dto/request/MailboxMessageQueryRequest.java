@@ -38,6 +38,10 @@ public class MailboxMessageQueryRequest {
     @Size(max = MailboxConstant.SEARCH_MAX_LENGTH, message = "A search has at most 200 characters")
     private String search;
 
+    @Schema(description = "Whether to leave out the mail that was read; before then has to be a mail that is unread",
+            example = "false", defaultValue = "false", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+    private boolean unreadOnly;
+
     @Schema(description = "The mail the page goes on after; without it the newest mails", nullable = true,
             example = "own.eaaaaab")
     @Pattern(regexp = MailboxConstant.MAIL_ID_PATTERN, message = MailboxConstant.MAIL_ID_REFUSED)

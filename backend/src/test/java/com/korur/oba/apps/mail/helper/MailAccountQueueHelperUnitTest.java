@@ -20,6 +20,7 @@ import com.korur.oba.connect.outbox.service.OutboxEventService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -76,9 +77,10 @@ class MailAccountQueueHelperUnitTest {
         @DisplayName("Without an organization the member is queued for each with a mail domain")
         void noOrganization_meansEveryOne() {
             // Act: somebody was disabled.
-            helper.queue(userId, null);
+            int queued = helper.queue(userId, null);
 
-            // Assert: both.
+            // Assert: both, and the caller is told.
+            assertThat(queued).isEqualTo(2);
             verify(outboxEventService).create(sync(organizationId, userId));
             verify(outboxEventService).create(sync(sisterId, userId));
         }

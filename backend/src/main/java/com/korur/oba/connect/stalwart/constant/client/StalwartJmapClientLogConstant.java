@@ -31,4 +31,7 @@ public final class StalwartJmapClientLogConstant {
     public static final String STATUS_REFUSED = "Stalwart answered an error status: path={}, status={}";
     public static final String NO_JSON_OBJECT = "Stalwart answered no JSON object: path={}";
     public static final String UNREACHABLE = "Stalwart could not be reached or understood: path={}, cause={}";
+    public static final String TURN_AWAITED = "Stalwart has too many requests of the user at once: path={}, attempt={}";
+    public static final String TURN_GIVEN_UP = "Stalwart stayed busy with the user's requests: path={}, attempts={}";
+    public static final String TURN_WAIT_INTERRUPTED = "The wait for Stalwart was interrupted: path={}";
 }

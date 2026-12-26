@@ -108,6 +108,7 @@
       "errors": {
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
         "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
+        "alreadyInBin": "Deze mail ligt al in de prullenbak.",
         "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
         "driveBusy": "Het bestand is niet in Drive bewaard. Er zijn nu veel bestanden onderweg. Probeer het over een paar seconden opnieuw.",
         "driveNotKept": "Het bestand kon niet in Drive worden bewaard. Probeer het later opnieuw.",
@@ -121,7 +122,6 @@
         "filesTooLarge": "De bestanden van deze mail zijn samen groter dan 25 MB. Verwijder een bestand en probeer het opnieuw.",
         "fileGone": "Een bestand van deze mail is niet meer opgeslagen. Verwijder het en voeg het opnieuw toe.",
         "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail.",
-        "alreadyInBin": "Deze mail ligt al in de prullenbak.",
         "busy": "Je postbus is even bezet, dus dit is nog niet gedaan. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
         "busySend": "Je postbus is even bezet, dus deze mail is nog niet verstuurd. Je tekst en bestanden staan er nog. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
         "mailTooLarge": "Deze mail is te groot voor de mailserver, die maximaal {limit, number} MB aanneemt. Je tekst staat er nog."
@@ -179,7 +179,8 @@
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
       "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}",
-      "kept": "Je tekst blijft in dit tabblad staan, maar is nog niet als concept bewaard. Open de mail opnieuw om verder te gaan."
+      "kept": "Je tekst blijft in dit tabblad staan, maar is nog niet als concept bewaard. Open de mail opnieuw om verder te gaan.",
+      "isCut": "Deze mail is erg lang, dus alleen het eerste deel van de tekst staat hier. Opslaan of verzenden bewaart alleen dit deel."
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",
@@ -244,6 +245,7 @@
     "signIn": "Opnieuw inloggen",
     "signInAnyway": "Toch aanmelden",
     "unsentNotKept": "Dit tabblad kan wat je nog niet hebt verzonden niet bewaren tijdens een nieuwe aanmelding. Kopieer het eerst.",
+    "unsentNotBack": "Wat je nog niet had verzonden, kon na de nieuwe aanmelding niet worden teruggezet.",
     "notRefreshed": "Dit is misschien niet actueel: het bijwerken is niet gelukt.",
     "sessionEnded": {
       "title": "Je sessie is verlopen",
