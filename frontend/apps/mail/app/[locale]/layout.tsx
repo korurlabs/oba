@@ -27,13 +27,15 @@ const inter = Inter({
   display: "swap",
 });
 
-/** For addresses to compare letter by letter; few pages show one, so it is not loaded ahead. */
-const jetbrains = JetBrains_Mono({
+/**
+ * Mail's `font-mono`: addresses compared letter by letter, and the headings in the top bar of
+ * every page (400 body, 500 and 600 headings), so each weight has a real face.
+ */
+const jetBrainsMono = JetBrains_Mono({
   subsets: ["latin", "latin-ext"],
-  weight: ["400"],
-  variable: "--font-jetbrains",
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains-mono",
   display: "swap",
-  preload: false,
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -67,7 +69,7 @@ export default async function LocaleLayout({
   return (
     <html lang={locale} suppressHydrationWarning>
       <body
-        className={`${alexandria.variable} ${inter.variable} ${jetbrains.variable} font-sans antialiased`}
+        className={`${alexandria.variable} ${inter.variable} ${jetBrainsMono.variable} font-sans antialiased`}
       >
         <Providers locale={locale} runtimeConfig={runtimeConfig} nonce={nonce}>
           {children}

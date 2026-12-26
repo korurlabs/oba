@@ -1,3 +1,6 @@
+import { getSession } from "next-auth/react";
+import { isApiError } from "@oba/shared/api/axios";
+import { api as sharedApi } from "@oba/shared/api/client";
 import { setUserUpdateHeaders } from "@oba/shared/features/users/api/update-headers";
 
 /** Names the user a page belongs to on its requests to Mail's own route; it is not sent to the API. */
@@ -20,3 +23,16 @@ export function setPageUser(userId: string | null): void {
 export function getPageUser(): string | null {
   return pageUser;
 }
+
+// The shared parts of the top bar, such as the notifications bell, go through Mail's route as
+// well, which refuses a change that does not name the user of its page.
+sharedApi.interceptors.request.use((request) => {
+  if (pageUser && !request.headers.has(PAGE_USER_HEADER))
+    request.headers.set(PAGE_USER_HEADER, pageUser);
+  return request;
+});
+// Their refusal after another person signed in changes the page to that person, as Mail's own does.
+sharedApi.interceptors.response.use(undefined, (error: unknown) => {
+  if (isApiError(error, USER_CHANGED)) void getSession();
+  return Promise.reject(error);
+});

@@ -274,6 +274,39 @@ describe("where a request may go", () => {
     expect(seen).toEqual([]);
   });
 
+  const NOTIFICATION = "11111111-1111-4111-8111-111111111111";
+
+  test.each([
+    ["GET", "/inbox/notifications?unreadOnly=false&page=0"],
+    ["GET", "/inbox/notifications/unread-count"],
+    ["PUT", "/inbox/notifications/read-all"],
+    ["PUT", `/inbox/notifications/${NOTIFICATION}/read`],
+  ])("lets the bell's %s %s through", async (method, path) => {
+    expect((await call(path, { method })).status).toBe(200);
+    expect(seen.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `${method} /v1${path}`,
+    ]);
+  });
+
+  test.each([
+    ["POST", "/inbox/notifications"],
+    ["DELETE", "/inbox/notifications"],
+    ["PUT", "/inbox/notifications/unread-count"],
+    ["GET", "/inbox/notifications/read-all"],
+    ["GET", `/inbox/notifications/${NOTIFICATION}/read`],
+    ["DELETE", `/inbox/notifications/${NOTIFICATION}`],
+    ["PUT", "/inbox/notifications/not-a-guid/read"],
+    ["PUT", "/inbox/notifications/../../users/me/read"],
+    ["PUT", `/inbox/notifications/${NOTIFICATION}%2f..%2f/read`],
+    ["PUT", `/inbox/notifications/${NOTIFICATION}/read/`],
+    ["PUT", `/inbox/notifications/${NOTIFICATION}/read/more`],
+    ["GET", "/inbox/notifications/"],
+    ["GET", "/inbox"],
+  ])("refuses %s %s, which the bell does not send", async (method, path) => {
+    expect((await call(path, { method })).status).toBe(404);
+    expect(seen).toEqual([]);
+  });
+
   test.each(["GET", "POST", "PUT", "PATCH", "DELETE"])(
     "lets %s through to the mail endpoints",
     async (method) => {

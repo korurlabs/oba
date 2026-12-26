@@ -4,11 +4,14 @@ import { forwardRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
-import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import { InboxBell } from "@oba/shared/features/inbox";
+import {
+  OrganizationIdProvider,
+  useOrganizationId,
+} from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
@@ -68,9 +71,10 @@ export function MailAppShell({
           homeLabel={tApps("mail.name")}
           actions={
             <>
-              <OrganizationSelector app={GrantedApp.MAIL} />
+              <OrganizationInboxBell />
               <AppSwitcher currentAppId="mail" />
               <ProfileDropdown
+                organizations={{ app: GrantedApp.MAIL }}
                 // Read on render, because the account origin arrives with the run-time config.
                 profileHref={ACCOUNT_LINKS.profile}
                 darkMode={darkMode}
@@ -91,6 +95,15 @@ export function MailAppShell({
       </SidebarWidthProvider>
     </OrganizationIdProvider>
   );
+}
+
+/**
+ * The notifications bell for the organization the user works in. It reads the
+ * organization through the provider, so it renders inside the shell, never in
+ * `MailAppShell` itself.
+ */
+function OrganizationInboxBell() {
+  return <InboxBell organizationId={useOrganizationId()} />;
 }
 
 /**
