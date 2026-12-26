@@ -104,6 +104,8 @@
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
         "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
         "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
+        "driveBusy": "Het bestand is niet in Drive bewaard. Er zijn nu veel bestanden onderweg. Probeer het over een paar seconden opnieuw.",
+        "driveNotKept": "Het bestand kon niet in Drive worden bewaard. Probeer het later opnieuw.",
         "senderRefused": "Je kunt niet meer vanaf dit adres versturen, dus deze mail is niet verzonden. Je tekst staat er nog.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",

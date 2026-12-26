@@ -348,8 +348,15 @@ export function dropDraftUndo(): void {
   toast.dismiss(DRAFT_SAVED);
 }
 
-/** The API refuses a user without the app; here that app is Drive, since the mail itself is open. */
-const NO_ACCESS = "APP_SEC_001";
+/** The texts under `mail.changes.errors` for a refused save to Drive, by the code of the refusal. */
+const DRIVE_REFUSAL_OF_CODE: Partial<Record<string, "noDrive" | "driveBusy" | "driveNotKept">> = {
+  // The API refuses a user without the app; here that app is Drive, since the mail itself is open.
+  APP_SEC_001: "noDrive",
+  // Too many files are on their way; nothing was kept, so the same save may be tried again soon.
+  MAIL_API_001: "driveBusy",
+  // The API could not keep the file for Drive to read.
+  MAIL_INT_002: "driveNotKept",
+};
 
 /** Saves an attached file in Drive. Drive keeps it, so there is no undo. */
 export function useSaveToDrive(mailId: string, fileId: string) {
@@ -364,9 +371,10 @@ export function useSaveToDrive(mailId: string, fileId: string) {
       toast.success(t("attachmentSaved"));
     },
     onError: (error) => {
-      if (!isApiError(error, NO_ACCESS)) return onError(error);
+      const refusal = isApiError(error) ? DRIVE_REFUSAL_OF_CODE[error.code ?? ""] : undefined;
+      if (!refusal) return onError(error);
       console.error("[mail] save to Drive refused:", error);
-      toast.error(t("errors.noDrive"));
+      toast.error(t(`errors.${refusal}`));
     },
   });
 }
