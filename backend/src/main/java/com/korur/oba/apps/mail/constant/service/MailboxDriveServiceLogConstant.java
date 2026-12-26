@@ -15,5 +15,7 @@ public final class MailboxDriveServiceLogConstant {
     }
 
     public static final String FILE_SAVING = "Saving a file of mail {} in Drive";
+    public static final String FILE_COPYING = "Copying a file of a mail to the disk";
+    public static final String FILE_COPIED = "Copied a file of a mail to the disk: size={}";
     public static final String FILE_SAVED = "Saved a file of mail {} in Drive as document {}";
 }
