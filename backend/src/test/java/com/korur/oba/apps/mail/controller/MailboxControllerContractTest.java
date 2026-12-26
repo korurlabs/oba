@@ -88,11 +88,11 @@ class MailboxControllerContractTest {
                             {"success":true,"data":{"items":[{"id":"own.m1","folder":"inbox","mailbox":null,
                               "contact":{"name":"Selin","address":"selin@out.test"},"isOutgoing":false,
                               "date":"2026-12-24T09:00:00Z","subject":"Offer","preview":"Hello",
-                              "isUnread":false,"answer":"replied"}],"hasOlder":false}}"""));
+                              "isUnread":false,"isBlocked":false,"answer":"replied"}],"hasOlder":false}}"""));
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"limit=50", "view=trash", "view=inbox&limit=0", "view=inbox&limit=101",
+        @ValueSource(strings = {"limit=50", "view=outbox", "view=inbox&limit=0", "view=inbox&limit=101",
                 "view=inbox&before=own"})
         @DisplayName("An unknown or missing view, a start that is no mail id and a wrong size are refused")
         void wrongQuery_answers422(String query) throws Exception {

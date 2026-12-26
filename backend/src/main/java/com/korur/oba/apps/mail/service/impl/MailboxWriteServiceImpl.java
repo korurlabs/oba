@@ -47,6 +47,7 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
+import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -141,7 +142,7 @@ public class MailboxWriteServiceImpl implements MailboxWriteService {
         discardDraft(mailboxes, sent, request.draftId());
         // The undo makes it a draft again
         MailRestore backToDrafts = new MailRestore(buildOwnMailId(mailboxes, sent.emailId()), List.of(draftsId), sentId,
-                Map.of(MailboxConstant.KEYWORD_DRAFT, true));
+                Map.of(StalwartMailConstant.KEYWORD_DRAFT, true));
         // The token that calls it back first
         String undoToken = writeUndo(sent, List.of(backToDrafts));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxWriteServiceLogConstant.MAIL_SENT, sent.emailId(),
