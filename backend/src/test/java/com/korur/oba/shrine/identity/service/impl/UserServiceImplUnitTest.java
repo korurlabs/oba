@@ -146,6 +146,28 @@ class UserServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A disabled account stays disabled, and loses its default organization all the same")
+        void disabledAccountWithoutOtherMembership_staysDisabled() {
+            // Arrange
+            UUID userId = UUID.randomUUID();
+            Organization deleted = organization();
+            User user = stubUser(userId);
+            user.setStatus(UserStatus.DISABLED);
+            user.setDefaultOrganization(deleted);
+            addMembership(user, deleted, OrganizationMemberStatus.ACTIVE);
+
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+            // Act
+            userServiceImpl.applyOrganizationDeletion(userId, deleted.getId());
+
+            // Assert
+            assertNull(user.getDefaultOrganization());
+            assertEquals(UserStatus.DISABLED, user.getStatus());
+            verify(userRepository).save(user);
+        }
+
+        @Test
         void defaultIsDeletedAndOnlyDisabledOther_clearsDefaultAndKeepsStatus() {
             // Arrange
             UUID userId = UUID.randomUUID();

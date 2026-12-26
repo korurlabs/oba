@@ -122,7 +122,8 @@ public class UserServiceImpl implements UserService {
             user.setDefaultOrganization(nextDefault);
         }
 
-        if (otherMemberships.isEmpty()) {
+        // Only an active account goes back to onboarding, so one that was disabled stays disabled.
+        if (otherMemberships.isEmpty() && user.getStatus() == UserStatus.ACTIVE) {
             user.setStatus(UserStatus.PENDING_ONBOARDING);
         }
 
