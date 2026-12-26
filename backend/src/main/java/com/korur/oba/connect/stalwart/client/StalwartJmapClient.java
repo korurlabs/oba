@@ -150,8 +150,9 @@ public class StalwartJmapClient {
         try {
             return request.get();
         } catch (TooManyRequestsException refusal) {
-            // The last refusal goes to the caller, with when to come back
-            loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TURN_GIVEN_UP, path, StalwartConstant.REQUEST_ATTEMPTS);
+            // Given up, so it is an error now; the caller gets the refusal, with when to come back
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, TURN_GIVEN_UP, refusal, path,
+                    StalwartConstant.REQUEST_ATTEMPTS);
             throw refusal;
         }
     }
