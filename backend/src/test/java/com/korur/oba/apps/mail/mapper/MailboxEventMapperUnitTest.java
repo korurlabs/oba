@@ -85,11 +85,6 @@ class MailboxEventMapperUnitTest {
             assertThat(response.notes()).isEmpty();
             assertThat(response.people()).isEmpty();
         }
-    }
-
-    @Nested
-    @DisplayName("Its invitation")
-    class ToInvitationResponse {
 
         @ParameterizedTest(name = "{0}: {1}")
         @CsvSource({"accepted,ACCEPTED", "declined,DECLINED", "needs-action,", "tentative,"})
@@ -106,11 +101,6 @@ class MailboxEventMapperUnitTest {
             // Act and Assert: Berk made this event.
             assertThat(mapper.toResponse(event("accepted", ""), "berk@example.test", null).invitation()).isNull();
         }
-    }
-
-    @Nested
-    @DisplayName("Its place")
-    class ToPlace {
 
         @ParameterizedTest(name = "{1}")
         @CsvSource(delimiter = '|', textBlock = """
@@ -122,19 +112,14 @@ class MailboxEventMapperUnitTest {
         @DisplayName("A link to join comes before a room")
         void place_isNamed(String more, MailboxEventPlace place) {
             // Act and Assert: one of three.
-            assertThat(mapper.toPlace(event("accepted", more))).isEqualTo(place);
+            assertThat(mapper.toResponse(event("accepted", more), AYLA, null).place()).isEqualTo(place);
         }
-    }
-
-    @Nested
-    @DisplayName("The others who take part")
-    class ToPeople {
 
         @Test
         @DisplayName("Somebody without a name is shown by address")
         void unnamedPerson_isShownByAddress() {
             // Act and Assert: seen by Berk, Ayla has no name.
-            assertThat(mapper.toPeople(event("accepted", ""), "berk@example.test")).hasSize(1)
+            assertThat(mapper.toResponse(event("accepted", ""), "berk@example.test", null).people()).hasSize(1)
                     .first().asString().isEqualToIgnoringCase(AYLA);
         }
     }

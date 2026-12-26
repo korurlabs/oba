@@ -1,21 +1,30 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const actualNavigation = { ...(await import("next/navigation")) };
+const actualParams = { ...(await import("../../hooks/use-chat-params")) };
 const actualRouter = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualConversation = { ...(await import("./chat-direct-conversation")) };
 
-mock.module("next/navigation", () => ({ ...actualNavigation, useSearchParams: () => new URLSearchParams() }));
+let jump: string | null = null;
+const changes: unknown[] = [];
+let shown: { jumpTo?: string | null; onJumpConsumed?: () => void };
+mock.module("../../hooks/use-chat-params", () => ({
+  ...actualParams,
+  useChatParams: () => [{ jump }, (change: unknown) => changes.push(change)],
+}));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualRouter,
   useRouter: () => ({ push: () => undefined }),
 }));
 mock.module("./chat-direct-conversation", () => ({
   ...actualConversation,
-  ChatDirectConversation: () => <p>conversation</p>,
+  ChatDirectConversation: (props: typeof shown) => {
+    shown = props;
+    return <p>conversation</p>;
+  },
 }));
 afterAll(() => {
-  mock.module("next/navigation", () => actualNavigation);
+  mock.module("../../hooks/use-chat-params", () => actualParams);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualRouter);
   mock.module("./chat-direct-conversation", () => actualConversation);
 });
@@ -30,5 +39,15 @@ describe("ChatDirectRoute", () => {
 
     expect(root?.split(" ")).toEqual(expect.arrayContaining(["flex", "h-full", "flex-col"]));
     expect(root?.split(" ")).not.toContain("flex-1");
+  });
+
+  test("takes a shown message out of the URL, so the same search result can be opened again", () => {
+    jump = "m-1";
+    renderToStaticMarkup(<ChatDirectRoute channelId="d1" />);
+    expect(shown.jumpTo).toBe("m-1");
+    expect(changes).toEqual([]);
+
+    shown.onJumpConsumed?.();
+    expect(changes).toEqual([{ jump: null }]);
   });
 });

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Copy, Hash, Link, Lock, Share, Share2, type LucideIcon } from "lucide-react-native";
+import { Copy, Hash, Link, Share, Share2, type LucideIcon } from "lucide-react-native";
 import * as React from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 
@@ -17,10 +17,10 @@ import { useTicketLinks } from "@/components/ticket/useTicketLinks";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
-import { useChatChannelOrder } from "@/hooks/queries/chatChannelOrder";
+import { useChatChannels } from "@/hooks/queries/chat";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useTranslation } from "@/i18n";
-import { ChatChannelVisibility, type ChatChannelResponse } from "@/lib/schemas/chat";
+import type { ChatChannelResponse } from "@/lib/schemas/chat";
 
 /** Placeholder tiles while the channels load: two rows of the grid. */
 const LOADING_TILES: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -96,7 +96,8 @@ export default function ShareTicketSheet() {
 function ShareChannelGrid({ ticket }: { ticket: ChatSharedTicket }) {
   const { t } = useTranslation();
   const router = useRouter();
-  const { query, channels } = useChatChannelOrder();
+  const query = useChatChannels();
+  const channels: ChatChannelResponse[] = React.useMemo(() => query.data ?? [], [query.data]);
   const [search, setSearch] = React.useState<string>("");
 
   const targets: ChatChannelResponse[] = React.useMemo(
@@ -163,7 +164,6 @@ type ShareChannelTileProps = {
 /** One channel of the grid: its round icon and its name under it. */
 function ShareChannelTile({ channel, onPress }: ShareChannelTileProps) {
   const { t } = useTranslation();
-  const isPrivate: boolean = channel.visibility === ChatChannelVisibility.PRIVATE;
   return (
     <Pressable
       accessibilityRole="button"
@@ -173,7 +173,7 @@ function ShareChannelTile({ channel, onPress }: ShareChannelTileProps) {
       className="w-1/4 items-center px-1 pb-5 active:opacity-60"
     >
       <View className="size-16 items-center justify-center rounded-full bg-primary-light">
-        <Icon as={isPrivate ? Lock : Hash} size={26} className="text-link" />
+        <Icon as={Hash} size={26} className="text-link" />
       </View>
       <Text variant="caption" numberOfLines={2} className="mt-1.5 text-center text-foreground">
         {channel.name}

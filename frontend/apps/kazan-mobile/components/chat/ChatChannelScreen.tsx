@@ -24,7 +24,11 @@ import {
 } from "@/components/chat/ChatMessageList";
 import { chatShareTicketDraft, type ChatSharedTicket } from "@/components/chat/chatShare";
 import { ChatThreadsButton } from "@/components/chat/ChatThreadsButton";
-import { chatChannelScreenFollow, type ChatShownChannel } from "@/components/chat/chatScreenModel";
+import {
+  chatChannelReadable,
+  chatChannelScreenFollow,
+  type ChatShownChannel,
+} from "@/components/chat/chatScreenModel";
 import {
   clearChatScreenRequest,
   useChatScreenRequest,
@@ -59,7 +63,6 @@ import type { ChatLinkHref } from "@/lib/kazanLinks";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
   ChatChannelPurpose,
-  ChatChannelVisibility,
   type ChatAttachmentResponse,
   type ChatChannelResponse,
   type ChatLocalFile,
@@ -86,7 +89,6 @@ function ChannelTitle({
   const { t } = useTranslation();
   const router = useRouter();
   if (!channel) return null;
-  const prefix: string = channel.visibility === ChatChannelVisibility.PRIVATE ? "" : "# ";
   const switchable: boolean = canSwitch && channel.purpose === ChatChannelPurpose.GENERAL;
   const online: number | null = chatOnlineCount(members);
   return (
@@ -100,7 +102,7 @@ function ChannelTitle({
     >
       <View className="flex-row items-center gap-1">
         <Text maxFontSizeMultiplier={BAR_TITLE_MAX_FONT_SCALE} variant="headline" numberOfLines={1}>
-          {`${prefix}${channel.name}`}
+          {`# ${channel.name}`}
         </Text>
         {switchable ? <Icon as={ChevronDown} size={14} className="text-muted-foreground" /> : null}
       </View>
@@ -253,7 +255,6 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
       request.kind === "openThread" ||
       request.kind === "newThread" ||
       request.kind === "newChannel" ||
-      request.kind === "manageMembers" ||
       request.kind === "jump";
     if (navigates && !focused) return;
     clearChatScreenRequest(request);
@@ -281,12 +282,6 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
         return;
       case "newChannel":
         router.push({ pathname: "/chat/new-channel", params: { channelId } });
-        return;
-      case "manageMembers":
-        router.push({
-          pathname: "/chat/channel-members",
-          params: { channelId: request.membersChannelId },
-        });
         return;
       case "reply":
       case "edit":
@@ -392,6 +387,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     [editMessage]
   );
 
+  const readable: boolean = !!channel && chatChannelReadable(channel, role);
   const menuActions: ActionSheetAction[] = channel
     ? channelMenu.rows(channel, chatChannelMenuActions(channel, role))
     : [];
@@ -403,7 +399,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
           <ChannelTitle channel={shownChannel} members={people} canSwitch={!share && !hidden} />
         ),
         headerRight: () =>
-          channel?.member && !share && !hidden ? (
+          readable && !share && !hidden ? (
             <View className="flex-row items-center">
               <ChatThreadsButton channelId={channelId} />
               <IconButton
@@ -426,7 +422,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     return <View className="flex-1 bg-screen">{header}</View>;
   }
 
-  if (channel && !channel.member) {
+  if (channel && !readable) {
     return (
       <View className="flex-1 justify-center bg-screen">
         {header}

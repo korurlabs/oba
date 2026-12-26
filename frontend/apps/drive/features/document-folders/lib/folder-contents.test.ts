@@ -16,12 +16,12 @@ describe("folderContentsText", () => {
   });
 
   test("a folder that holds only documents counts its documents", () => {
-    expect(text(0, 5)).toBe("5 documents");
-    expect(text(0, 1)).toBe("1 document");
+    expect(text(0, 5)).toBe("5 files");
+    expect(text(0, 1)).toBe("1 file");
   });
 
   test("a folder that holds both names both", () => {
-    expect(text(3, 5)).toBe("3 folders, 5 documents");
+    expect(text(3, 5)).toBe("3 folders, 5 files");
   });
 
   test("only a folder without folders or documents reads as empty", () => {
