@@ -169,7 +169,8 @@
       "send": "Gönder",
       "forwarded": "{name} tarafından gönderilen posta:",
       "forwardedTo": "{name} alıcısına gönderilen posta:",
-      "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}"
+      "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}",
+      "isCut": "Bu posta çok uzun, bu yüzden metninin yalnızca ilk kısmı burada. Kaydetmek veya göndermek yalnızca bu kısmı tutar."
     },
     "showOlder": "Eski postaları göster",
     "olderError": "Eski postalar yüklenemedi.",

@@ -169,7 +169,8 @@
       "send": "Versturen",
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
-      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}"
+      "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}",
+      "isCut": "Deze mail is erg lang, dus alleen het eerste deel van de tekst staat hier. Opslaan of verzenden bewaart alleen dit deel."
     },
     "showOlder": "Oudere mail tonen",
     "olderError": "Oudere mail kon niet worden geladen.",

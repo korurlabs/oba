@@ -530,6 +530,22 @@ describe("a draft", () => {
     expect(others).toEqual([]);
   });
 
+  test.each([
+    ["the server cut its text", { isCut: true }],
+    ["its text is longer than a mail can be", { text: "a".repeat(200_001) }],
+  ])("of a mail of which %s says that only the first part is there", async (_, cut) => {
+    const mail = findMail("atlas-sla");
+    if (!mail) throw new Error("The sample has no mail to forward");
+    changeMails([{ ...mail, ...cut }]);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
+    expect(screen.text()).toContain("only the first part of its text is here");
+  });
+
+  test("of a whole mail does not say that a part is missing", async () => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
+    expect(screen.text()).not.toContain("only the first part of its text is here");
+  });
+
   test("of a forwarded mail takes the files along", async () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla&compose=forward");
     await field(screen, "to").change("mert@korur.example");

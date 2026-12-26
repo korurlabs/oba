@@ -36,6 +36,8 @@ export type ComposeFormProps = {
   draftId: string | null;
   /** Names of files the original mail has and this one cannot take along. */
   leftOut: string[];
+  /** The text holds only the first part of the mail it comes from, so saving or sending drops the rest. */
+  isCut: boolean;
   /** The mail was sent, saved, deleted or left as it was, so the form can go. */
   onClose: () => void;
   onReopen: () => void;
@@ -51,6 +53,7 @@ export function ComposeForm({
   initial,
   draftId,
   leftOut,
+  isCut,
   onClose,
   onReopen,
 }: ComposeFormProps) {
@@ -222,6 +225,9 @@ export function ComposeForm({
             <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">
               {t("leftOut", { files: leftOut.join(", ") })}
             </p>
+          )}
+          {isCut && (
+            <p className="text-muted-foreground mb-3 px-5 text-[13.5px] sm:px-7">{t("isCut")}</p>
           )}
         </fieldset>
       </form>

@@ -169,7 +169,8 @@
       "send": "Send",
       "forwarded": "Forwarded mail from {name}:",
       "forwardedTo": "Forwarded mail to {name}:",
-      "leftOut": "Not sent along, because they are in a shared mailbox: {files}"
+      "leftOut": "Not sent along, because they are in a shared mailbox: {files}",
+      "isCut": "This mail is very long, so only the first part of its text is here. Saving or sending keeps only this part."
     },
     "showOlder": "Show older mail",
     "olderError": "Older mail could not be loaded.",
