@@ -193,7 +193,8 @@
       "stopped": "The upload stopped because you left the mail. Attach the file again.",
       "download": "Download {name}",
       "gone": "{name} is no longer there.",
-      "tooLargeToOpen": "{name} is too large to download here."
+      "tooLargeToOpen": "{name} is too large to download here.",
+      "blockedFile": "{name} cannot be downloaded, because this mail is blocked."
     },
     "html": {
       "title": "Text of the mail",

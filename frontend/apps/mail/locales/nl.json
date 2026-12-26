@@ -193,7 +193,8 @@
       "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe.",
       "download": "{name} downloaden",
       "gone": "{name} is er niet meer.",
-      "tooLargeToOpen": "{name} is te groot om hier te downloaden."
+      "tooLargeToOpen": "{name} is te groot om hier te downloaden.",
+      "blockedFile": "{name} kan niet worden gedownload, omdat deze mail is geblokkeerd."
     },
     "html": {
       "title": "Tekst van de mail",
