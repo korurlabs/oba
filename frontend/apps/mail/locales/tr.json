@@ -195,6 +195,12 @@
       "gone": "{name} artık yok.",
       "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
       "blockedFile": "Bu posta engellendiği için {name} indirilemiyor."
+    },
+    "html": {
+      "title": "Postanın metni",
+      "picturesHidden": "Bu postadaki resimler gizlendi, çünkü yüklenmeleri göndericiye postayı açtığınızı bildirir.",
+      "showPictures": "Resimleri göster",
+      "picturesFailed": "Resimler gösterilemiyor."
     }
   },
   "calendar": {

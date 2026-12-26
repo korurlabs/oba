@@ -195,6 +195,12 @@
       "gone": "{name} is no longer there.",
       "tooLargeToOpen": "{name} is too large to download here.",
       "blockedFile": "{name} cannot be downloaded, because this mail is blocked."
+    },
+    "html": {
+      "title": "Text of the mail",
+      "picturesHidden": "Pictures in this mail are hidden, because loading them tells the sender that you opened it.",
+      "showPictures": "Show pictures",
+      "picturesFailed": "The pictures cannot be shown."
     }
   },
   "calendar": {

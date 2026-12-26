@@ -21,6 +21,7 @@ import {
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
 import { MailAvatar } from "./mail-avatar";
+import { MailHtml } from "./mail-html";
 import { MailLoadError } from "./mail-load-error";
 import { MailResponse } from "./mail-response";
 import { MailSummary } from "./mail-summary";
@@ -152,7 +153,12 @@ function MailContent({ mail }: { mail: Mail }) {
   const isToday = relativeDay(dayKey(mail.date)) === "today";
 
   return (
-    <article className="min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7">
+    <article
+      className={cn(
+        "min-h-0 flex-1 overflow-auto px-5 pt-[18px] pb-4 sm:px-7",
+        mail.html && "flex flex-col"
+      )}
+    >
       <h2 className="text-[23px] leading-[1.3]">{mail.subject || t("noSubject")}</h2>
       <div className="mt-4 flex items-center gap-3">
         <MailAvatar name={mail.contact.name} className="size-10 rounded-[13px] text-[13px]" />
@@ -168,13 +174,17 @@ function MailContent({ mail }: { mail: Mail }) {
         </time>
       </div>
       {mail.summary && <MailSummary summary={mail.summary} />}
-      <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
-        {mail.text.split(/\n{2,}/).map((paragraph, index) => (
-          <p key={index} className="text-pretty whitespace-pre-line">
-            {paragraph}
-          </p>
-        ))}
-      </div>
+      {mail.html ? (
+        <MailHtml mail={mail} html={mail.html} />
+      ) : (
+        <div className="mt-[18px] flex max-w-[670px] flex-col gap-2.5 text-base leading-[1.6]">
+          {mail.text.split(/\n{2,}/).map((paragraph, index) => (
+            <p key={index} className="text-pretty whitespace-pre-line">
+              {paragraph}
+            </p>
+          ))}
+        </div>
+      )}
       {mail.isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}
       {mail.attachments.length > 0 && (
         <ul className="mt-3.5 flex flex-wrap gap-2">

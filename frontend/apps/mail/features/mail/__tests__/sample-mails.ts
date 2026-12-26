@@ -10,6 +10,8 @@ const PLAIN_MAIL = {
   answer: null,
   isAutomatic: false,
   isCut: false,
+  html: null,
+  hasBlockedImages: false,
   from: "own",
   summary: null,
   attachments: [],

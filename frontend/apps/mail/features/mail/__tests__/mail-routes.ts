@@ -31,11 +31,15 @@ export function resetMailRoutes(): void {
   pageSize.current = 50;
   closedMailboxes.clear();
   sent.clear();
+  withPictures.clear();
   lateRefusals.length = 0;
   uploaded.clear();
 }
 
 const GONE = new Refusal(404, "MAIL_NOT_001");
+
+/** What the layout of a mail is with its pictures, by the id of the mail; null when it cannot be shown. */
+export const withPictures = new Map<string, string | null>();
 
 /** The server's folder of deleted mail, which the page has no view of. */
 const IN_BIN = "trash" as MailFolder;
@@ -101,6 +105,8 @@ function toDraft({
     answer: null,
     text,
     isCut: false,
+    html: null,
+    hasBlockedImages: false,
     isAutomatic: false,
     summary: null,
     attachments: asParts(id, attachments),
@@ -201,7 +207,15 @@ function answerCounts() {
 export const MAIL_ROUTES: Route[] = [
   ["get", /^\/mail\/counts$/, answerCounts],
   ["get", /^\/mail\/messages$/, ({ params }) => answerList(params)],
-  ["get", /^\/mail\/messages\/([^/]+)$/, ({ ids }) => withMail(ids[0], (mail) => mail)],
+  [
+    "get",
+    /^\/mail\/messages\/([^/]+)$/,
+    ({ ids, params }) =>
+      withMail(ids[0], (mail) => {
+        const html = params.showRemoteImages ? withPictures.get(mail.id) : undefined;
+        return html === undefined ? mail : { ...mail, html, hasBlockedImages: false };
+      }),
+  ],
   [
     "delete",
     /^\/mail\/messages\/([^/]+)$/,

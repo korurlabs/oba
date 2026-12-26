@@ -52,6 +52,14 @@ export async function getMail(mailId: string): Promise<ApiResponse<Mail>> {
   return withData(mailSchema, res.data);
 }
 
+/** One mail with its pictures from other servers, whose owners learn by it that the mail was opened. */
+export async function getMailWithPictures(mailId: string): Promise<ApiResponse<Mail>> {
+  const res = await api.get<ApiResponse<unknown>>(API_ROUTES.mails.detail(mailId), {
+    params: { showRemoteImages: true },
+  });
+  return withData(mailSchema, res.data);
+}
+
 /** The numbers beside the menu's folders. */
 export async function getMailCounts(): Promise<ApiResponse<MailCounts>> {
   const res = await api.get<ApiResponse<unknown>>(API_ROUTES.mails.counts);
