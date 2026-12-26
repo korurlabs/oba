@@ -178,10 +178,7 @@
       "tooLargeTogether": "{name} eklenmedi. Bir postanın dosyaları toplam en çok 25 MB olabilir.",
       "quotaUsed": "{name} eklenmedi. Posta sunucusunun şimdilik izin verdiği kadar dosya yüklediniz. Daha sonra tekrar deneyin.",
       "failed": "{name} eklenmedi. {reason}",
-      "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin.",
-      "download": "{name} dosyasını indir",
-      "gone": "{name} artık yok.",
-      "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük."
+      "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin."
     }
   },
   "calendar": {

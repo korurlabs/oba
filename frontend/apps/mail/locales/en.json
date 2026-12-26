@@ -178,10 +178,7 @@
       "tooLargeTogether": "{name} was not attached. The files of one mail can be at most 25 MB together.",
       "quotaUsed": "{name} was not attached. You have uploaded as much as the mail server allows for now. Try again later.",
       "failed": "{name} was not attached. {reason}",
-      "stopped": "The upload stopped because you left the mail. Attach the file again.",
-      "download": "Download {name}",
-      "gone": "{name} is no longer there.",
-      "tooLargeToOpen": "{name} is too large to download here."
+      "stopped": "The upload stopped because you left the mail. Attach the file again."
     }
   },
   "calendar": {

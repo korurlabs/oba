@@ -178,10 +178,7 @@
       "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van één mail mogen samen maximaal 25 MB zijn.",
       "quotaUsed": "{name} is niet bijgevoegd. Je hebt voorlopig zoveel geüpload als de mailserver toelaat. Probeer het later opnieuw.",
       "failed": "{name} is niet bijgevoegd. {reason}",
-      "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe.",
-      "download": "{name} downloaden",
-      "gone": "{name} is er niet meer.",
-      "tooLargeToOpen": "{name} is te groot om hier te downloaden."
+      "stopped": "Het uploaden is gestopt omdat je de mail verliet. Voeg het bestand opnieuw toe."
     }
   },
   "calendar": {

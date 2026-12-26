@@ -22,10 +22,6 @@ mock.module("./attached-files", () => ({
     </button>
   ),
 }));
-const saved: { name: string; content: Blob }[] = [];
-mock.module("../lib/save-file", () => ({
-  saveFile: (name: string, content: Blob) => saved.push({ name, content }),
-}));
 const { MailView } = await import("./mail-view");
 
 let log: Mock<typeof console.error>;
@@ -35,7 +31,6 @@ beforeEach(() => {
 afterEach(async () => {
   log.mockRestore();
   await restore();
-  saved.length = 0;
 });
 
 const UPLOAD = "post /mail/attachments";
@@ -193,29 +188,6 @@ describe("files of a reply", () => {
       "upload-a.txt",
       "upload-b.txt",
     ]);
-  });
-});
-
-describe("a received file", () => {
-  const NAME = "Download Board approval.pdf";
-
-  test("is downloaded under its name", async () => {
-    const screen = await renderMail(<MailView view="inbox" />);
-    await press(screen, NAME);
-    expect(saved.map(({ name }) => name)).toEqual(["Board approval.pdf"]);
-    expect(await saved[0]?.content.text()).toBe("content of file-1");
-  });
-
-  test.each([
-    [new Refusal(404), "Board approval.pdf is no longer there."],
-    [new Refusal(422), "Board approval.pdf is too large to download here."],
-    [new Refusal(502), "The mail server does not answer"],
-  ])("says why it could not be downloaded after %o", async (failure, text) => {
-    const screen = await renderMail(<MailView view="inbox" />);
-    failRequests("get /mail/messages/atlas-sla/attachments", failure);
-    await press(screen, NAME);
-    expect(texts()).toEqual([text]);
-    expect(saved).toEqual([]);
   });
 });
 

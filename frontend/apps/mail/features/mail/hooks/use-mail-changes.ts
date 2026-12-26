@@ -9,12 +9,10 @@ import {
 } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { isApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import {
   answerInvitation,
   deleteMail,
-  downloadFile,
   markMailRead,
   moveMail,
   replyToMail,
@@ -25,8 +23,7 @@ import {
 } from "../api";
 import { changeErrorKey, isMailGone, MailNotSentError } from "../lib/change-error";
 import { mailProblemOf } from "../lib/mail-problem";
-import { saveFile } from "../lib/save-file";
-import type { Mail, MailChange, MailFile, MailFolder, MailPage, WrittenMail } from "../schemas";
+import type { Mail, MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
 import { useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
@@ -320,23 +317,6 @@ export function useSaveToDrive(mailId: string, fileId: string) {
       toast.success(t("attachmentSaved"));
     },
     onError,
-  });
-}
-
-/** Gives an attached file to the browser to keep. */
-export function useDownloadFile(mailId: string, { id, name }: MailFile) {
-  const t = useTranslations("mail.files");
-  const onError = useChangeError();
-  return useMutation({
-    mutationFn: () => downloadFile({ mailId, fileId: id }),
-    onSuccess: (content) => saveFile(name, content),
-    onError: (error) => {
-      // The refusal of a file comes as a file too, so only its status can be read.
-      const status = isApiError(error) ? error.status : undefined;
-      if (status !== 404 && status !== 422) return onError(error);
-      console.error("[mail] download failed:", error);
-      toast.error(t(status === 404 ? "gone" : "tooLargeToOpen", { name }));
-    },
   });
 }
 

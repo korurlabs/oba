@@ -122,15 +122,6 @@ export async function uploadFile(file: File, signal: AbortSignal): Promise<ApiRe
   return withData(mailFileSchema, res.data);
 }
 
-/** The content of an attached file. */
-export async function downloadFile({ mailId, fileId }: { mailId: string; fileId: string }) {
-  const res = await api.get<Blob>(API_ROUTES.attachments.download(mailId, fileId), {
-    responseType: "blob",
-    timeout: FILE_TIMEOUT_MS,
-  });
-  return res.data;
-}
-
 /** Saves an attached file in the Drive of the organization, outside every folder. */
 export async function saveToDrive({ mailId, fileId }: { mailId: string; fileId: string }) {
   const path = API_ROUTES.attachments.saveToDrive(mailId, fileId);
