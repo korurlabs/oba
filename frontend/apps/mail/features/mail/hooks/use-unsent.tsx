@@ -196,12 +196,6 @@ type KeptTexts = {
   sendIds: { [key: string]: SentId };
 };
 
-/**
- * Keeps what the user wrote and did not send. It stands above the pages,
- * because every folder and the calendar is a page of its own: text kept in a
- * page is gone as soon as the user looks something up in another one. Text
- * also survives a new load of the page, such as a sign-in brings.
- */
 /** The text kept over a new sign-in; Mail opens without it when it cannot be read. */
 function takeKept(userId: string, onLost: () => void): KeptTexts | null {
   try {
@@ -213,6 +207,12 @@ function takeKept(userId: string, onLost: () => void): KeptTexts | null {
   }
 }
 
+/**
+ * Keeps what the user wrote and did not send. It stands above the pages,
+ * because every folder and the calendar is a page of its own: text kept in a
+ * page is gone as soon as the user looks something up in another one. Text
+ * also survives a new load of the page, such as a sign-in brings.
+ */
 export function UnsentProvider({ children }: { children: ReactNode }) {
   const t = useTranslations("problems");
   const userId = usePageUser();

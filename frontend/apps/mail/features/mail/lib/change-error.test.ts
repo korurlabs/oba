@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import { changeErrorKey, ensureSent, isMailGone, isSendUnclear } from "./change-error";
+import {
+  changeErrorKey,
+  ensureSent,
+  isMailElsewhere,
+  isMailGone,
+  isSendUnclear,
+} from "./change-error";
 
 const refusal = (status?: number, code?: string) => new ApiError("refused", { status, code });
 
@@ -8,6 +14,7 @@ describe("a refused change", () => {
   test.each([
     ["MAIL_NOT_002", "undoTooLate"],
     ["MAIL_STA_001", "notPutBack"],
+    ["MAIL_NOT_004", "noInvitation"],
     ["MAIL_VAL_003", "senderRefused"],
     ["MAIL_VAL_004", "recipientInvalid"],
     ["MAIL_VAL_005", "notSent"],
@@ -19,6 +26,15 @@ describe("a refused change", () => {
     ["GEN_VAL_001", null],
   ] as const)("%s is told as %s", (code, key) => {
     expect(changeErrorKey(refusal(422, code))).toBe(key);
+  });
+
+  test.each([
+    ["MAIL_NOT_001", true],
+    ["MAIL_VAL_010", true],
+    ["MAIL_NOT_004", true],
+    ["MAIL_NOT_002", false],
+  ] as const)("after %s the page reloads what it shows of the mail: %o", (code, isOld) => {
+    expect(isMailElsewhere(refusal(404, code))).toBe(isOld);
   });
 
   test("a bug in the page has no text of its own", () => {

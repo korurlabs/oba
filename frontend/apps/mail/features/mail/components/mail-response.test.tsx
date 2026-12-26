@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { Screen } from "@oba/shared/testing/live-render";
+import { failRequests, Refusal } from "../__tests__/fake-api";
 import { mailRows, press, renderMail, restore, toasts, TwoPages, undo } from "../__tests__/harness";
+import { changeMails, findMail } from "../__tests__/mail-store";
 
 const { MailView } = await import("./mail-view");
 
@@ -90,6 +92,21 @@ describe("answering a mail", () => {
     await press(screen, "Accept");
     expect(toasts.map((toast) => toast.text)).toEqual(["Invitation accepted"]);
     expect(screen.text()).toContain("You accepted this invitation");
+  });
+
+  test("an invitation that was taken back says so, and the mail loads again without it", async () => {
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=access-review");
+    const mail = findMail("access-review");
+    if (!mail) throw new Error("The sample has no invitation");
+    changeMails([{ ...mail, invitation: null }]);
+    failRequests("post /mail/messages/access-review", new Refusal(404, "MAIL_NOT_004"));
+    await press(screen, "Accept");
+    expect(toasts.map((toast) => toast.text)).toEqual([
+      "There is no invitation to answer any more. It was taken back, or the event was deleted.",
+    ]);
+    expect(screen.byText("Accept")).toBeNull();
+    log.mockRestore();
   });
 
   test("mail a system sent and mail outside the inbox take no reply", async () => {
