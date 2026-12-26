@@ -48,8 +48,9 @@ public class MailAccountQueueHelper {
      *
      * @param userId         the member, or null for every active member
      * @param organizationId the organization, or null for every one with a mail domain
+     * @return how many were queued
      */
-    public void queue(UUID userId, UUID organizationId) {
+    public int queue(UUID userId, UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.QUEUEING, userId, organizationId);
         // Only these have mailboxes
         List<UUID> organizations = selectOrganizations(organizationId);
@@ -59,6 +60,7 @@ public class MailAccountQueueHelper {
         createEvents(accounts);
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, MailAccountLogConstant.QUEUED, accounts.size(), userId,
                 organizationId);
+        return accounts.size();
     }
 
     private List<UUID> selectOrganizations(UUID organizationId) {

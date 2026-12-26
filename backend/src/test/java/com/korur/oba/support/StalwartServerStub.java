@@ -45,7 +45,10 @@ public final class StalwartServerStub implements AutoCloseable {
     private final List<ReceivedRequest> requests = new CopyOnWriteArrayList<>();
     private final List<JsonNode> calls = new CopyOnWriteArrayList<>();
     private int failureStatus;
+    private int downloadFailureStatus;
     private String uploadAnswer = "{\"accountId\":\"a\",\"blobId\":\"blob-new\",\"type\":\"x/y\",\"size\":3}";
+    private int failuresLeft = Integer.MAX_VALUE;
+    private String failureBody;
     private boolean isBroken;
 
     public StalwartServerStub() throws IOException {
@@ -118,9 +121,26 @@ public final class StalwartServerStub implements AutoCloseable {
         blobs.put(accountId + "/" + blobId, blob);
     }
 
+    /** Answers every download with this status from now on, and the rest as usual. */
+    public void failDownloadsWith(int status) {
+        downloadFailureStatus = status;
+    }
+
     /** Answers everything with this status from now on; one that redirects names another address of this server. */
     public void failWith(int status) {
+        failWith(status, "{\"detail\":\"secret subject\"}");
+    }
+
+    /** Answers the next requests with this status and body, and the ones after them as always. */
+    public void failWith(int status, String body, int times) {
+        failuresLeft = times;
+        failWith(status, body);
+    }
+
+    /** Answers everything with this status and body. */
+    public void failWith(int status, String body) {
         failureStatus = status;
+        failureBody = body;
     }
 
     /** Drops every connection from now on, after the request came in. */
@@ -163,9 +183,10 @@ public final class StalwartServerStub implements AutoCloseable {
             exchange.close();
             return;
         }
-        if (failureStatus != 0) {
+        if (failureStatus != 0 && failuresLeft > 0) {
+            failuresLeft--;
             exchange.getResponseHeaders().set("Location", url() + "/elsewhere");
-            write(exchange, failureStatus, "application/json", "{\"detail\":\"secret subject\"}");
+            write(exchange, failureStatus, "application/json", failureBody);
             return;
         }
         if (!sessionsByToken.containsKey(token)) {
@@ -232,6 +253,10 @@ public final class StalwartServerStub implements AutoCloseable {
 
     private void download(HttpExchange exchange, String token, String path) throws IOException {
         String[] parts = path.substring("/jmap/download/".length()).split("/");
+        if (downloadFailureStatus != 0) {
+            write(exchange, downloadFailureStatus, "application/json", "{}");
+            return;
+        }
         StoredBlob blob = blobs.get(parts[0] + "/" + parts[1]);
         if (blob == null || !accountsByToken.get(token).contains(parts[0])) {
             write(exchange, 404, "application/json", "{\"status\":404}");

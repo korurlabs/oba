@@ -56,7 +56,8 @@ public class MailChangeHelper {
     private final LoggingService loggingService;
 
     /**
-     * Moves a mail to the folder with a role, which is created when the mailbox has none yet.
+     * Moves a mail to the folder with a role, which is created when the mailbox has none yet. A blocked mail is marked
+     * on its way to the trash, in the same change, and loses the mark when it leaves.
      *
      * @param mailboxes the mailboxes the user's sign-in opened
      * @param mail      the mail
@@ -68,11 +69,15 @@ public class MailChangeHelper {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGING, mail);
         // The folder to put it in
         String folderId = selectOrCreateFolder(mailboxes, mail.location().accountId(), mail.folders(), role);
+        // The trash holds mail from every folder, so there a mark says that it was blocked
+        Map<String, Boolean> marks = selectBlockMark(mail, role);
+        // What the mark was, before it changes
+        Map<String, Boolean> earlier = selectMarks(mail.email(), marks.keySet());
         // It leaves every folder it was in
-        update(mailboxes, mail.location(), toPatch(List.of(folderId), Map.of()));
+        update(mailboxes, mail.location(), toPatch(List.of(folderId), marks));
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_CHANGED, mail);
         return new MailRestore(mail.location().toMailId(), List.copyOf(mail.email().mailboxIds().keySet()), folderId,
-                Map.of());
+                earlier);
     }
 
     /**
@@ -176,11 +181,23 @@ public class MailChangeHelper {
                 restore.mailId());
     }
 
+    private Map<String, Boolean> selectBlockMark(FoundMail mail, String role) {
+        // Deleting it must not make it safe to open
+        if (MailboxConstant.ROLE_TRASH.equals(role) && mail.isBlocked()) {
+            return Map.of(MailboxConstant.KEYWORD_BLOCKED, true);
+        }
+        // Outside the trash the folder says it, so an old mark would only mislead
+        if (mail.email().hasKeyword(MailboxConstant.KEYWORD_BLOCKED)) {
+            return Map.of(MailboxConstant.KEYWORD_BLOCKED, false);
+        }
+        return Map.of();
+    }
+
     private Map<String, Boolean> selectMarks(StalwartEmail email, Set<String> keywords) {
         Map<String, Boolean> marks = new HashMap<>();
         // A mark the mail does not have is remembered too, so putting it back takes the mark away
         for (String keyword : keywords) {
-            marks.put(keyword, email.keywords().containsKey(keyword));
+            marks.put(keyword, email.hasKeyword(keyword));
         }
         return marks;
     }

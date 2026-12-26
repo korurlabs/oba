@@ -41,8 +41,10 @@ public final class MailDirectionUtil {
                                      StalwartEmail email) {
         // Whether the sender is the user, or a shared address they wrote from
         boolean isFromUsersSide = isFromUsersSide(mailboxes, key, email);
-        // The folder says whether that counts
-        return isWrittenByUsersSide(folder, isFromUsersSide);
+        // Only received mail gets into Blocked, and it stays that in the bin
+        boolean isBlocked = MailBlockUtil.isBlocked(folder, email);
+        // The folder says whether the sender counts
+        return isWrittenByUsersSide(folder, isBlocked, isFromUsersSide);
     }
 
     /**
@@ -63,16 +65,20 @@ public final class MailDirectionUtil {
         return selectSender(key, isOutgoing, author);
     }
 
-    private static boolean isWrittenByUsersSide(MailboxFolder folder, boolean isFromUsersSide) {
+    private static boolean isWrittenByUsersSide(MailboxFolder folder, boolean isBlocked, boolean isFromUsersSide) {
         // Drafts and Sent hold only what the user's side wrote
         if (folder == MailboxFolder.DRAFTS || folder == MailboxFolder.SENT) {
             return true;
         }
-        // Anybody can write the user's address as the sender, so what arrived in another folder was received
-        if (folder != MailboxFolder.ARCHIVE) {
+        // Somebody else sent it, whatever address it names
+        if (isBlocked) {
             return false;
         }
-        // The archive holds both, and a sent mail that was archived is still the user's own
+        // Anybody can write the user's address as the sender, so what arrived in another folder was received
+        if (folder != MailboxFolder.ARCHIVE && folder != MailboxFolder.TRASH) {
+            return false;
+        }
+        // The archive and the bin hold both, and a sent mail in them is still the user's own
         return isFromUsersSide;
     }
 
