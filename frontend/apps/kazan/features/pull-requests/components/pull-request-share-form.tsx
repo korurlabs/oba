@@ -7,7 +7,7 @@ import { AlertCircle } from "lucide-react";
 import { SelectField as MultiSelectField } from "@oba/shared/features/form/components";
 import { SelectField, TextareaField } from "@/components/ui/form-fields";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { memberDisplayName } from "@/features/chat/components/chat-channel-dialog";
+import { memberDisplayName } from "@/features/chat/lib/chat-names";
 import { useChatMeId, useChatMembers } from "@/features/chat/hooks/use-chat-messages";
 import { hasKazanAccess } from "@/lib/kazan-member-access";
 import {
