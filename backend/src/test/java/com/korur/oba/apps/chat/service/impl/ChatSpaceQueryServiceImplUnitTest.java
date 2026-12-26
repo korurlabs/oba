@@ -247,7 +247,7 @@ class ChatSpaceQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("getGroupEntityById: loading a section of the organization's spaces")
+    @DisplayName("getGroupEntityById: loading a group of the organization's spaces")
     class GetGroupEntityById {
 
         @Test
