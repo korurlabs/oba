@@ -28,7 +28,7 @@ interface ChatUserCardProps {
  * A person's card, opened from their avatar or name on a message, a daily
  * update or a pull request share, as in Teams: who they are, whether they are
  * online, their role and email, and a quick message. Sending it, or Message,
- * opens the direct message with them in the panel at its newest message.
+ * opens the page of the direct message with them at its newest message.
  * Nobody can message themself, an agent or a guest, or a member without
  * Chat, so the card leaves the message out for them.
  */

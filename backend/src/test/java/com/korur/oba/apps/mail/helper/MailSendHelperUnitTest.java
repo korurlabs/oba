@@ -27,18 +27,27 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
 import com.korur.oba.connect.stalwart.dto.StalwartIdentity;
 import com.korur.oba.connect.stalwart.dto.StalwartNewEmail;
 import com.korur.oba.connect.stalwart.exception.ExceptionDomainStalwartError;
+import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 @DisplayName("Sending a mail once, to all or to none")
 class MailSendHelperUnitTest {
 
     private static final StalwartIdentity AYLA = new StalwartIdentity("i-own", "Ayla", "ayla@example.test");
     private static final String MESSAGE_ID = "send-1@example.test";
+    private static final List<Map<String, String>> ONE_FILE = List.of(Map.of("blobId", "b1"));
     private static final String TRASH = "{\"mailboxIds\":{\"f-trash\":true}}";
 
     private MailTestBench bench;
@@ -62,12 +71,16 @@ class MailSendHelperUnitTest {
     }
 
     private SentMail send(String... recipients) {
+        return sendWith(null, recipients);
+    }
+
+    private SentMail sendWith(List<Map<String, String>> files, String... recipients) {
         List<StalwartEmailAddress> to = new ArrayList<>();
         for (String recipient : recipients) {
             to.add(new StalwartEmailAddress(null, recipient));
         }
         StalwartNewEmail email = StalwartNewEmail.builder().messageId(List.of(MESSAGE_ID))
-                .mailboxIds(Map.of("f-drafts", true)).to(to).build();
+                .mailboxIds(Map.of("f-drafts", true)).to(to).attachments(files).build();
         return bench.sendHelper.send(mailboxes, folders, email, AYLA, "f-sent");
     }
 
@@ -81,6 +94,11 @@ class MailSendHelperUnitTest {
     private void refusedAddresses(String undoStatus, String deliveryStatus) {
         bench.stalwart.answerMethod("EmailSubmission/get", "{\"list\":[{\"id\":\"s1\",\"undoStatus\":\""
                 + undoStatus + "\",\"deliveryStatus\":{" + deliveryStatus + "}}]}");
+    }
+
+    private static TooManyRequestsException noTurn() {
+        return new TooManyRequestsException(ExceptionDomainMailError.API_TRANSFERS_BUSY,
+                MailboxConstant.TRANSFER_RETRY_AFTER);
     }
 
     private void refuseSending(String reason) {
@@ -99,7 +117,8 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
 
             // Act and Assert: the same mail, still to be undone, and nothing new was sent.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", "s5", true, MailSendOutcome.SENT, List.of()));
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 
@@ -110,7 +129,8 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "");
 
             // Act and Assert: sent, and too late to be undone.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", null, MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", null, true, MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -132,7 +152,8 @@ class MailSendHelperUnitTest {
                     "{\"created\":{\"mail\":{\"id\":\"m9\"}}}");
 
             // Act and Assert: a new mail, and the first one is in the trash.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m9", "s1", false, MailSendOutcome.SENT, List.of()));
             assertThat(bench.stalwart.callsOf("Email/set").getFirst().path("update").path("m5").toString())
                     .isEqualTo(TRASH);
         }
@@ -246,7 +267,8 @@ class MailSendHelperUnitTest {
             });
 
             // Act and Assert: the first one's mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", "s5", true, MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -308,6 +330,74 @@ class MailSendHelperUnitTest {
         }
 
         @Test
+        @DisplayName("A mail with a file waits for its turn, and gives it back")
+        void mailWithFile_givesItsTurnBack() {
+            // Arrange: its turn.
+            MailTransferLimiter.Turn turn = mock(MailTransferLimiter.Turn.class);
+            doReturn(turn).when(bench.transferLimiter).enterMail(eq(MailTestBench.AYLA_ACCOUNT),
+                    argThat(StalwartNewEmail::hasFiles));
+
+            // Act: send it.
+            sendWith(ONE_FILE, "berk@example.test");
+
+            // Assert: the next one can go.
+            verify(turn).close();
+        }
+
+        @Test
+        @DisplayName("A mail with a file that is not sent gives its turn back too")
+        void failedMailWithFile_givesItsTurnBack() {
+            // Arrange: its turn, and a mail server that sends nothing from this address.
+            MailTransferLimiter.Turn turn = mock(MailTransferLimiter.Turn.class);
+            doReturn(turn).when(bench.transferLimiter).enterMail(any(), any());
+            refuseSending("not yours");
+
+            // Act and Assert: it failed, and the next one can go.
+            assertThatThrownBy(() -> sendWith(ONE_FILE, "berk@example.test"))
+                    .isInstanceOf(ValidationException.class);
+            verify(turn).close();
+        }
+
+        @Test
+        @DisplayName("A mail with a file and no turn is refused before it reaches the mail server")
+        void mailWithoutATurn_isRefused() {
+            // Arrange: no turn came free in time.
+            doThrow(noTurn()).when(bench.transferLimiter).enterMail(any(), any());
+
+            // Act and Assert: told to try again, and nothing is saved or sent.
+            assertThatThrownBy(() -> sendWith(ONE_FILE, "berk@example.test"))
+                    .isExactlyInstanceOf(TooManyRequestsException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail that got no turn can be sent again with the same id")
+        void mailWithoutATurn_canBeSentAgain() {
+            // Arrange: the first request got no turn.
+            doThrow(noTurn()).doCallRealMethod().when(bench.transferLimiter).enterMail(any(), any());
+            assertThatThrownBy(() -> sendWith(ONE_FILE, "berk@example.test"))
+                    .isInstanceOf(TooManyRequestsException.class);
+
+            // Act and Assert: the second one goes, and is not taken for one that is still on its way.
+            assertThat(sendWith(ONE_FILE, "berk@example.test").emailId()).isEqualTo("m9");
+            assertThat(bench.stalwart.callsOf("EmailSubmission/set")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("A mail with files that failed leaves room for the next one")
+        void failedMailWithFiles_givesItsTurnBack() {
+            // Arrange: one goes at a time, and this one fails on its way.
+            List<Map<String, String>> files = List.of(Map.of("blobId", "b1"));
+            bench.stalwart.refuseMethod("Email/query", "serverFail");
+            assertThatThrownBy(() -> sendWith(files, "berk@example.test")).isInstanceOf(BadGatewayException.class);
+            bench.stalwart.answerMethod("Email/query", "{\"ids\":[]}");
+
+            // Act and Assert: the next one goes at once.
+            assertThat(sendWith(files, "berk@example.test").emailId()).isEqualTo("m9");
+        }
+
+        @Test
         @DisplayName("After a request without an answer a second one finds the mail that was sent")
         void requestWithoutAnswer_isFoundLater() {
             // Arrange: the server finished it in the meantime.
@@ -316,7 +406,8 @@ class MailSendHelperUnitTest {
             earlierMailIn("f-sent", "{\"id\":\"s5\",\"undoStatus\":\"pending\"}");
 
             // Act and Assert: the same mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m5", "s5", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m5", "s5", true, MailSendOutcome.SENT, List.of()));
         }
 
         @Test
@@ -344,7 +435,7 @@ class MailSendHelperUnitTest {
 
             // Assert: not sent to anybody, and the copy is in the trash.
             assertThat(sent).isEqualTo(
-                    new SentMail("m9", null, MailSendOutcome.RECIPIENT_OUTSIDE, List.of("Selin@Out.test")));
+                    new SentMail("m9", null, false, MailSendOutcome.RECIPIENT_OUTSIDE, List.of("Selin@Out.test")));
             assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
                     .isEqualTo(TRASH);
         }
@@ -373,7 +464,7 @@ class MailSendHelperUnitTest {
 
             // Assert: named, and the copy does not stay in Sent.
             assertThat(sent).isEqualTo(
-                    new SentMail("m9", null, MailSendOutcome.RECIPIENT_REFUSED, List.of("nobody@example.test")));
+                    new SentMail("m9", null, false, MailSendOutcome.RECIPIENT_REFUSED, List.of("nobody@example.test")));
             assertThat(bench.stalwart.callsOf("Email/set").getLast().path("update").path("m9").toString())
                     .isEqualTo(TRASH);
         }
@@ -401,7 +492,7 @@ class MailSendHelperUnitTest {
 
             // Act and Assert: sent, but not to everybody.
             assertThat(send("berk@example.test", "nobody@example.test"))
-                    .isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of("nobody@example.test")));
+                    .isEqualTo(new SentMail("m9", "s1", false, MailSendOutcome.SENT, List.of("nobody@example.test")));
         }
 
         @Test
@@ -411,7 +502,8 @@ class MailSendHelperUnitTest {
             bench.stalwart.refuseMethod("EmailSubmission/query", "serverFail");
 
             // Act and Assert: the answer is that of a sent mail.
-            assertThat(send("berk@example.test")).isEqualTo(new SentMail("m9", "s1", MailSendOutcome.SENT, List.of()));
+            assertThat(send("berk@example.test"))
+                    .isEqualTo(new SentMail("m9", "s1", false, MailSendOutcome.SENT, List.of()));
         }
     }
 }
