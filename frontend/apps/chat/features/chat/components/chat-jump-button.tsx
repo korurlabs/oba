@@ -12,7 +12,7 @@ interface ChatJumpButtonProps {
 }
 
 /**
- * The pill at the bottom of a message list that takes the reader to the
+ * The button at the bottom of a message list that takes the reader to the
  * newest message, as in Discord and Teams. It names the unseen messages below
  * when there are any, so the reader knows why it is there.
  */
@@ -32,7 +32,7 @@ export function ChatJumpButton({ newCount, onClick }: ChatJumpButtonProps) {
       size="sm"
       onClick={onClick}
       aria-label={label}
-      className="absolute bottom-3 left-1/2 z-10 h-8 -translate-x-1/2 gap-1.5 shadow-md"
+      className="absolute bottom-3 left-1/2 z-10 h-7 -translate-x-1/2 gap-1.5 rounded-[2px] border border-chat-border bg-chat-menu px-2.5 text-xs text-chat-link shadow-chat-menu hover:bg-chat-menu hover:text-chat-foreground"
     >
       <ArrowDown className="h-3.5 w-3.5" aria-hidden />
       {text}

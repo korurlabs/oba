@@ -342,11 +342,9 @@ export function ChatMessageList({
         type: "day",
         key: `day-${day}`,
         label:
-          relative === "today"
-            ? t("list.today")
-            : relative === "yesterday"
-              ? t("list.yesterday")
-              : dates.formatDay(createdAt),
+          relative === null
+            ? dates.formatDay(createdAt)
+            : `${relative === "today" ? t("list.today") : t("list.yesterday")} · ${dates.formatDate(createdAt, "monthDay")}`,
       });
       return true;
     };
@@ -912,7 +910,7 @@ export function ChatMessageList({
     );
   } else {
     body = (
-      <div ref={setLogElement} role="log" aria-live="polite" aria-label={label} className="w-full py-4">
+      <div ref={setLogElement} role="log" aria-live="polite" aria-label={label} className="w-full pt-4 pb-1.5">
         <div ref={olderSentinelRef} className="flex min-h-8 items-center justify-center gap-2 px-4 text-xs">
           {isFetchPreviousPageError ? (
             <>
@@ -936,15 +934,17 @@ export function ChatMessageList({
           switch (row.type) {
             case "day":
               return (
-                <div key={row.key} role="separator" className="my-4 flex items-center gap-3 px-4 lg:px-6">
-                  <div className="border-border flex-1 border-t border-dashed" />
-                  <span
-                    className="text-muted-foreground text-xs font-medium"
-                    suppressHydrationWarning
-                  >
-                    {row.label}
-                  </span>
-                  <div className="border-border flex-1 border-t border-dashed" />
+                <div
+                  key={row.key}
+                  role="separator"
+                  aria-label={row.label}
+                  className="flex items-center gap-2.5 px-[18px] py-2.5 font-mono text-[9.5px] tracking-[0.16em] text-chat-label uppercase"
+                >
+                  <span className="h-px flex-1 bg-chat-border" />
+                  <span className="size-1.5 border border-chat-label" />
+                  <span suppressHydrationWarning>{row.label}</span>
+                  <span className="size-1.5 border border-chat-label" />
+                  <span className="h-px flex-1 bg-chat-border" />
                 </div>
               );
             case "divider":
@@ -953,11 +953,12 @@ export function ChatMessageList({
                   key={row.key}
                   {...{ [CHAT_ROW_ATTRIBUTE]: DIVIDER_ROW_ID }}
                   role="separator"
-                  className="my-2 flex scroll-mt-3 items-center gap-2 px-4 lg:px-6"
+                  aria-label={t("list.newMessagesDivider")}
+                  className="flex scroll-mt-3 items-center gap-2 px-[18px] pt-2 pb-0.5"
                 >
-                  <div className="border-destructive flex-1 border-t border-dashed" />
-                  <span className="text-destructive font-mono text-[11px] font-semibold tracking-[0.14em] uppercase">
-                    {t("list.newMessagesDivider")}
+                  <span className="h-px flex-1 bg-linear-to-r from-transparent to-chat-alert" />
+                  <span className="rounded-[2px] border border-chat-alert px-1.5 py-px font-mono text-[9px] tracking-[0.16em] text-chat-alert-text uppercase">
+                    {t("list.new")}
                   </span>
                 </div>
               );
@@ -1018,7 +1019,7 @@ export function ChatMessageList({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {showUnreadBar && marker && (
-        <div className="bg-primary text-primary-foreground flex items-center gap-2 px-4 py-1 text-xs lg:px-6">
+        <div className="flex items-center gap-2 border-b border-chat-border bg-chat-active px-[18px] py-1.5 text-xs text-chat-link">
           <span className="min-w-0 flex-1 truncate" suppressHydrationWarning>
             {marker.count >= CHAT_UNREAD_CAP
               ? t("list.unreadBarCapped", { count: CHAT_UNREAD_CAP })
@@ -1046,7 +1047,7 @@ export function ChatMessageList({
       {isRefetchError && (
         <div
           role="alert"
-          className="border-border bg-destructive/5 flex items-center gap-2 border-b px-4 py-2 text-sm lg:px-6"
+          className="border-border bg-destructive/5 flex items-center gap-2 border-b px-[18px] py-2 text-sm"
         >
           <AlertCircle className="text-destructive h-4 w-4 shrink-0" />
           <span className="text-foreground min-w-0 flex-1">
@@ -1067,7 +1068,7 @@ export function ChatMessageList({
         // No sideways overscroll: a horizontal swipe over a message is a reply, not a page gesture.
         // No focus ring: a click focuses the list too, and some browsers count that as visible focus;
         // keyboard focus moves on to the newest message, which shows its own.
-        className="bg-card flex flex-1 flex-col-reverse overflow-y-auto overscroll-x-none outline-none [overflow-anchor:none] focus-visible:ring-0 focus-visible:ring-offset-0"
+        className="flex flex-1 flex-col-reverse overflow-y-auto overscroll-x-none outline-none [overflow-anchor:none] focus-visible:ring-0 focus-visible:ring-offset-0"
       >
         {body}
       </div>

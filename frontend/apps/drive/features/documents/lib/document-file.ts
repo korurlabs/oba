@@ -48,7 +48,7 @@ const ICON_BY_EXTENSION: Partial<Record<string, LucideIcon>> = {
 };
 
 /** The extension of a file name, lower case; empty without one. */
-function fileExtension(fileName: string): string {
+export function fileExtension(fileName: string): string {
   const dot = fileName.lastIndexOf(".");
   return dot <= 0 ? "" : fileName.slice(dot + 1).toLowerCase();
 }
@@ -56,6 +56,31 @@ function fileExtension(fileName: string): string {
 /** The icon of a stored file by its extension; a plain file icon for an unknown or missing one. */
 export function fileIconFor(fileName: string | null): LucideIcon {
   return ICON_BY_EXTENSION[fileExtension(fileName ?? "")] ?? File;
+}
+
+/**
+ * The page a click on a document opens: the office editor for a Word or Excel
+ * file, the document's own page for one written in the app. Null for any other
+ * stored file, which has no page to open and downloads instead.
+ */
+export function documentPageHref(
+  document: Pick<DocumentListItem, "id" | "kind" | "fileName" | "fileSize">
+): string | null {
+  if (isEditableInOffice(document)) return `/documents/${document.id}/edit`;
+  return document.kind === DocumentKind.FILE ? null : `/documents/${document.id}`;
+}
+
+/** The families of files the library tells apart by colour; anything else stays neutral. */
+export type FileFamily = "text" | "pdf" | "sheet" | "other";
+
+/** The family of a document: one written in the app counts as text, a stored file by its extension. */
+export function fileFamily(document: Pick<DocumentListItem, "kind" | "fileName">): FileFamily {
+  if (document.kind !== DocumentKind.FILE) return "text";
+  const extension = fileExtension(document.fileName ?? "");
+  if (extension === "pdf") return "pdf";
+  const icon = ICON_BY_EXTENSION[extension];
+  if (icon === FileText) return "text";
+  return icon === FileSpreadsheet ? "sheet" : "other";
 }
 
 const SIZE_UNITS = ["B", "KB", "MB", "GB"] as const;

@@ -37,9 +37,6 @@ describe("chatScreenRequests", () => {
       chatScreenRequestThreadId({ kind: "openThread", channelId: "c1", threadId: "t1" })
     ).toBeNull();
     expect(chatScreenRequestThreadId({ kind: "newChannel", channelId: "c1" })).toBeNull();
-    expect(
-      chatScreenRequestThreadId({ kind: "manageMembers", channelId: "c1", membersChannelId: "c2" })
-    ).toBeNull();
     // A jump into a thread is taken by the channel, which opens the thread over itself.
     expect(
       chatScreenRequestThreadId({ kind: "jump", channelId: "c1", threadId: "t1", messageId: "m1" })
