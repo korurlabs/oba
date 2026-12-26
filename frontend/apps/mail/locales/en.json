@@ -211,7 +211,8 @@
         "failed": "{name} was not attached, your mailbox is busy."
       },
       "retry": "Try again",
-      "retryFile": "Try again to attach {name}"
+      "retryFile": "Try again to attach {name}",
+      "blockedFile": "{name} cannot be downloaded, because this mail is blocked."
     },
     "html": {
       "title": "Text of the mail",
