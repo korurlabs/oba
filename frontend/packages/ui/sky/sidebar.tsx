@@ -9,21 +9,15 @@ import { useIsMobile } from "./use-mobile";
 import { cn } from "../src/lib/utils";
 import { Button } from "./button";
 import { useSkyLabels } from "./labels";
+import { SIDEBAR_WIDTH_DEFAULT_PX, writeMenuStateCookie } from "./menu-state";
 import { Separator } from "./separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
-const SIDEBAR_COOKIE_NAME = "sidebar_state";
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
-/**
- * The menu panel is drawn at this share of the base sky size on a desktop,
- * as `--sky-sidebar-scale` in styles.css scales its text, icons and spacing.
- */
-const SIDEBAR_SCALE = 0.92;
-/** The base 16rem panel at the menu scale (236px). */
-const SIDEBAR_WIDTH = `${16 * SIDEBAR_SCALE}rem`;
+const SIDEBAR_WIDTH = `${SIDEBAR_WIDTH_DEFAULT_PX}px`;
 const SIDEBAR_WIDTH_MOBILE = "18rem";
-const SIDEBAR_WIDTH_ICON = "3rem";
+/** The collapsed menu: a 17px icon with room on both sides, and the 1px line at the right. */
+const SIDEBAR_WIDTH_ICON = "68px";
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed";
@@ -75,8 +69,7 @@ function SidebarProvider({
         _setOpen(openState);
       }
 
-      // This sets the cookie to keep the sidebar state.
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
+      writeMenuStateCookie(openState);
     },
     [setOpenProp, open]
   );
@@ -165,6 +158,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          data-variant={variant}
           className="bg-sidebar text-sidebar-foreground w-(--sidebar-width) p-0 [&>button]:hidden"
           style={
             {
@@ -430,7 +424,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
+  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -494,7 +488,9 @@ function SidebarMenuButton({
       <TooltipContent
         side="right"
         align="center"
+        sideOffset={7}
         hidden={state !== "collapsed" || isMobile}
+        className="sky-menu-tip"
         {...tooltip}
       />
     </Tooltip>
@@ -611,8 +607,6 @@ function SidebarMenuSubButton({
 }
 
 export {
-  SIDEBAR_SCALE,
-  SIDEBAR_WIDTH,
   Sidebar,
   SidebarContent,
   SidebarFooter,

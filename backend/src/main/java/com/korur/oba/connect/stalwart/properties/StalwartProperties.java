@@ -21,6 +21,19 @@ public class StalwartProperties {
     // The address Oba reaches the mail server at, inside the cluster. Its public address is never used here.
     private String internalUrl = "";
 
+    // The key Oba manages accounts with. It is never used for a person's mail. Never logged; the class has no
+    // toString on purpose.
+    private String managementApiKey = "";
+
+    /**
+     * Tells whether Oba can create and block accounts.
+     *
+     * @return true when the address and the key are set
+     */
+    public boolean canManageAccounts() {
+        return hasKey(isConfigured());
+    }
+
     /**
      * Tells whether there is a mail server to call.
      *
@@ -39,5 +52,10 @@ public class StalwartProperties {
     public String buildAddress(String path) {
         // Setting the address with or without a slash at the end makes no difference
         return internalUrl.trim().replaceFirst("/$", "") + path;
+    }
+
+    private boolean hasKey(boolean isConfigured) {
+        // A key alone is of no use without a server
+        return isConfigured && managementApiKey != null && !managementApiKey.isBlank();
     }
 }

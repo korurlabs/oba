@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { cookies } from "next/headers";
 import { redirect as nextRedirect } from "next/navigation";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { auth, sanitizeCallbackUrl, signOut } from "@oba/shared/libs/auth";
@@ -11,6 +12,7 @@ import { AuthError } from "@oba/shared/libs/auth/types";
 import { redirect } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
 import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
+import { readSkyMenuState } from "@oba/ui/sky/menu-state";
 import { AccountShell } from "@/components/layout/account-shell";
 import { ProfileView } from "@/features/profile/components/profile-view";
 
@@ -147,7 +149,7 @@ export default async function ProfilePage({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <AccountShell>
+      <AccountShell menuState={readSkyMenuState(await cookies())}>
         <ProfileView />
       </AccountShell>
     </HydrationBoundary>

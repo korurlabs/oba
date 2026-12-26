@@ -10,7 +10,7 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
 import { CARD_SURFACE_CLASS } from "@/lib/card-surface";
 import { Button } from "@oba/ui/sky/button";
-import { useCanManageChatChannels } from "@/features/chat/components/chat-channel-dialog";
+import { useCanManageChatChannels } from "@/features/chat/hooks/use-chat-channels";
 import { useChatCopy } from "@/features/chat/hooks/use-chat-copy";
 import { patchChatMessage, useChatOrganizationId } from "@/features/chat/hooks/use-chat-messages";
 import { pullRequestApprovalPath } from "@/features/pull-request-approvals/lib/pull-request-reference";

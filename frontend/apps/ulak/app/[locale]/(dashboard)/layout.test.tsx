@@ -24,12 +24,15 @@ let session: SessionState;
 let prefetched: number;
 // The organizationId the layout handed the shell on its last render.
 let shellOrganizationId: string | null | undefined;
+// The menu state the layout handed the shell on its last render.
+let shellMenuState: unknown;
 // The organizations the prefetched current user holds; undefined means the prefetch failed.
 let prefetchedMe: Membership[] | undefined;
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
+const actualHeaders = { ...(await import("next/headers")) };
 const actualNavigation = { ...(await import("next/navigation")) };
 const actualI18nNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualPrefetch = { ...(await import("@oba/shared/features/users/api/prefetch-me")) };
@@ -38,6 +41,10 @@ const actualShell = { ...(await import("@/components/layout/ulak-shell")) };
 mock.module("@oba/shared/libs/auth", () => ({
   ...actualAuth,
   auth: async () => session,
+}));
+mock.module("next/headers", () => ({
+  ...actualHeaders,
+  cookies: async () => new Map([["sidebar_width", { value: "320" }]]),
 }));
 mock.module("next/navigation", () => ({
   ...actualNavigation,
@@ -72,18 +79,22 @@ mock.module("@/components/layout/ulak-shell", () => ({
   ...actualShell,
   UlakShell: ({
     organizationId,
+    menuState,
     children,
   }: {
     organizationId: string | null;
+    menuState?: unknown;
     children: React.ReactNode;
   }) => {
     shellOrganizationId = organizationId;
+    shellMenuState = menuState;
     return <main>{children}</main>;
   },
 }));
 
 afterAll(() => {
   mock.module("@oba/shared/libs/auth", () => actualAuth);
+  mock.module("next/headers", () => actualHeaders);
   mock.module("next/navigation", () => actualNavigation);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualI18nNavigation);
   mock.module("@oba/shared/features/users/api/prefetch-me", () => actualPrefetch);
@@ -115,6 +126,7 @@ beforeEach(() => {
   session = ACTIVE;
   prefetched = 0;
   shellOrganizationId = undefined;
+  shellMenuState = undefined;
   prefetchedMe = [{ id: "org-1", name: "Korur", role: "OWNER", organizationStatus: "ACTIVE" }];
 });
 
@@ -125,6 +137,7 @@ describe("dashboard layout", () => {
     );
 
     expect(html).toContain("the page");
+    expect(shellMenuState).toMatchObject({ width: 320 });
     expect(prefetched).toBe(1);
   });
 
