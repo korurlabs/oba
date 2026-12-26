@@ -38,7 +38,7 @@ The variables with the secrets the settings refer to, as a list of env entries.
 {{- $env := list }}
 {{- with .Values.stalwart }}
 {{- if .postgresql.host }}
-{{- $env = append $env (list "POSTGRESQL_PASSWORD" (required "stalwart.postgresql.host needs stalwart.postgresql.existingSecret" .postgresql.existingSecret) "password") }}
+{{- $env = append $env (list "POSTGRESQL_PASSWORD" (required "stalwart.postgresql.host needs stalwart.postgresql.existingSecret" .postgresql.existingSecret) (required "stalwart.postgresql.existingSecretPasswordKey is empty" .postgresql.existingSecretPasswordKey)) }}
 {{- end }}
 {{- if and (eq .blobStore.type "azure") .blobStore.existingSecret }}
 {{- $env = append $env (list "AZURE_ACCOUNT_KEY" .blobStore.existingSecret "accountKey") }}

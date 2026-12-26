@@ -74,6 +74,14 @@ test("a PostgreSQL database takes the place of the volume", () => {
   assert.equal(plan(values)["guard Domain"].reference, "db.test/mail");
 });
 
+test("the setup and the server read the database password from the key that is named", () => {
+  const values = ["host=db.test", "existingSecret=s"].map((value) => `stalwart.postgresql.${value}`);
+  const keys = (text) => [...text.matchAll(/name: POSTGRESQL_PASSWORD\n\s+valueFrom:\n\s+secretKeyRef:\n\s+name: s\n\s+key: (\S+)\n/g)].map(([, key]) => key);
+  assert.deepEqual(keys(manifest(values)), ["password", "password"]);
+  const named = manifest([...values, "stalwart.postgresql.existingSecretPasswordKey=DB_PASSWORD"]);
+  assert.deepEqual(keys(named), ["DB_PASSWORD", "DB_PASSWORD"]);
+});
+
 test("Azure Blob Storage takes the messages", () => {
   const steps = plan(["type=azure", "azure.storageAccount=account", "azure.container=mail"].map((value) => `stalwart.blobStore.${value}`));
   const place = { "@type": "Azure", storageAccount: "account", container: "mail" };

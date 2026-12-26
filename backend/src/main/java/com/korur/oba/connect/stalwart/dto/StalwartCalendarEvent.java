@@ -47,8 +47,8 @@ public record StalwartCalendarEvent(
         Boolean showWithoutTime,
         String status,
         String freeBusyStatus,
-        Map<String, Object> locations,
-        Map<String, Object> virtualLocations,
+        Map<String, StalwartEventLocation> locations,
+        Map<String, StalwartEventLocation> virtualLocations,
         Map<String, StalwartParticipant> participants
 ) {
 
