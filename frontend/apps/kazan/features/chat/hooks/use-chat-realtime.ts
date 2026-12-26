@@ -83,7 +83,7 @@ async function resyncAfterUnreadableSignal(
 /**
  * The open channel was changed, deleted, or its member list changed: its
  * content is refetched. A channel the reader can no longer read answers 404
- * `KAZ_NOT_015`, and the chat view switches to another channel on that error.
+ * `KAZ_NOT_015`, and the chat view goes to the home page on that error.
  * The channel list, the member lists and the counts are refetched by
  * `useChatChannelListRealtime`.
  */

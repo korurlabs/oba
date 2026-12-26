@@ -12,5 +12,6 @@ public enum ConnectOutboxSystem {
     AZURE_BLOB_STORAGE,
     KUBERNETES,
     INTELLIGENCE,
-    APPLE
+    APPLE,
+    STALWART
 }
