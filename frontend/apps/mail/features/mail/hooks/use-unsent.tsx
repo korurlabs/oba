@@ -53,6 +53,8 @@ type SendIds = {
   of: (key: string, content: unknown) => string;
   /** The mail was sent, so writing the same again is a new one. */
   forget: (key: string) => void;
+  /** The text is now under another key, such as a draft's after a save, and is still the same mail. */
+  move: (from: string, to: string) => void;
 };
 
 function createSendIds(): SendIds {
@@ -68,6 +70,12 @@ function createSendIds(): SendIds {
       return sendId;
     },
     forget: (key) => void known.delete(key),
+    move: (from, to) => {
+      const sent = known.get(from);
+      if (!sent) return;
+      known.delete(from);
+      known.set(to, sent);
+    },
   };
 }
 
@@ -206,10 +214,13 @@ export function useUnsentReply(mailId: string) {
   return [reply, change, forget] as const;
 }
 
+/** Names the text of a mail the user is writing, by the mail it is about or "new". */
+export const mailTextKey = (owner: string, id: string) => `${owner}/mail/${id}`;
+
 /** A mail the user is writing, by the mail it is about or "new"; undefined until the first change. */
 export function useUnsentMail(id: string) {
   const mails = useOwnTexts(useContext(MailsContext));
-  const textKey = `${useTextOwner()}/mail/${id}`;
+  const textKey = mailTextKey(useTextOwner(), id);
   return {
     /** Names the text for the changes of it that are on their way. */
     textKey,

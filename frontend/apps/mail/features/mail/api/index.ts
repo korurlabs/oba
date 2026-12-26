@@ -8,6 +8,7 @@ import {
   mailCountsSchema,
   mailPageSchema,
   mailSchema,
+  savedDraftSchema,
   type Mail,
   type MailAnswer,
   type MailCounts,
@@ -95,7 +96,7 @@ export async function saveDraft(written: WrittenMail) {
     ...written,
     sendId: null,
   });
-  return withData(mailChangeSchema, res.data);
+  return withData(savedDraftSchema, res.data);
 }
 
 /** Sends a written mail. The undo stops it and gives the text back as a draft. */

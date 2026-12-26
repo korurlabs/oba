@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef } from "react";
 import {
   useMutation,
   useQueryClient,
@@ -26,7 +26,7 @@ import { mailProblemOf } from "../lib/mail-problem";
 import type { Mail, MailChange, MailFolder, MailPage, WrittenMail } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
-import { useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
+import { mailTextKey, useOnItsWay, useSendIds, useTextOwner, useUnsentReply } from "./use-unsent";
 
 /** Reloads every list, the open mail and the counts, because a change of one mail can show in all. */
 function useReloadMail() {
@@ -246,7 +246,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   const sendIds = useSendIds();
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
-      // Saving a draft on the way does not make it another mail.
+      // A draft saved on the way takes the id along (see useSaveDraft), so it stays the same mail.
       sendMail({ ...mail, draftId, sendId: sendIds.of(textKey, mail) }),
     () => t("mailSent"),
     {
@@ -271,12 +271,27 @@ export function useSaveDraft(
 ) {
   const t = useTranslations("mail.changes");
   const drop = useDropMail();
-  return useUndoableChange(saveDraft, () => t("draftSaved"), {
+  const sendIds = useSendIds();
+  const owner = useTextOwner();
+  // The key of the draft this form saved last; its Undo offers no other.
+  const savedKey = useRef(textKey);
+  const save = async (written: WrittenMail) => {
+    const saved = await saveDraft(written);
+    // A send from Drafts after an unclear one is another try of the same mail, and keeps its id.
+    savedKey.current = mailTextKey(owner, saved.data?.draftId ?? "");
+    sendIds.move(textKey, savedKey.current);
+    return saved;
+  };
+  return useUndoableChange(save, () => t("draftSaved"), {
     refresh: ({ draftId }) => {
       onSaved();
       drop(draftId);
     },
-    afterUndo: putBack,
+    afterUndo: (written) => {
+      // The text is the unsaved form's again, and so is the id of its unclear send.
+      sendIds.move(savedKey.current, textKey);
+      putBack(written);
+    },
     textKey,
     messageId: DRAFT_SAVED,
   });

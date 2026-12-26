@@ -180,6 +180,9 @@ export type SentReply = z.infer<typeof sentReplySchema>;
 export const mailChangeSchema = z.object({ undoToken: z.string().nullable().default(null) });
 export type MailChange = z.infer<typeof mailChangeSchema>;
 
+/** A new draft id after every save: a mail on the server never changes. */
+export const savedDraftSchema = mailChangeSchema.extend({ draftId: z.string() });
+
 /** What became of a send. Unless it is "sent", nobody got the mail. */
 export const SendOutcomeSchema = z.enum(["sent", "recipientOutside", "recipientRefused"]);
 export type SendOutcome = z.infer<typeof SendOutcomeSchema>;
