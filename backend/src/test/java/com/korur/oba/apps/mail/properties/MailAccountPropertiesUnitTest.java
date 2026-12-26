@@ -111,4 +111,22 @@ class MailAccountPropertiesUnitTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Nested
+    @DisplayName("Listing organizations that share a domain")
+    class ListOrganizations {
+
+        @Test
+        @DisplayName("Only those with the same two domains are listed")
+        void sharedDomain_listsBoth() {
+            // Arrange: two share their mailboxes, a third has its own.
+            UUID sister = UUID.randomUUID();
+            MailAccountProperties properties = bind(ORGANIZATION + ":a.test," + sister + ":a.test,"
+                    + UUID.randomUUID() + ":b.test");
+
+            // Act and Assert: the two.
+            assertThat(properties.listOrganizations(new MailAccountDomain("a.test", "a.test")))
+                    .containsExactly(ORGANIZATION, sister);
+        }
+    }
 }
