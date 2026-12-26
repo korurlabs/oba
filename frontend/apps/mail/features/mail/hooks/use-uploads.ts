@@ -4,23 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
-import { QUOTA_USED } from "@/lib/api/busy";
+import { NOT_PASSED_ON, QUOTA_USED } from "@/lib/api/busy";
 import { uploadFile } from "../api";
 import { mailProblemOf } from "../lib/mail-problem";
 import { limitOf } from "../lib/size-limit";
 import { MAX_FILES, MAX_MAIL_BYTES, type Attachment } from "../schemas";
 
 type Upload = { id: string; name: string };
-type Running = { size: number; controller: AbortController };
+type Job = Upload & { file: File; controller: AbortController; isRunning: boolean };
 
 const sizeOf = (files: Iterable<{ size: number }>) =>
   [...files].reduce((total, { size }) => total + size, 0);
 
-type Refusal = "tooLargeForServer" | "quotaUsed" | "noFile";
+type Refusal = "tooLargeForServer" | "quotaUsed" | "busy" | "noFile";
 
 /** The texts under `mail.files` for a file the server refused, by the code of the refusal. */
 const REFUSAL_OF_CODE: Partial<Record<string, Refusal>> = {
   [QUOTA_USED]: "quotaUsed",
+  [NOT_PASSED_ON]: "busy",
   // The request arrived without the file, so the browser could not read it from the disk.
   MAIL_VAL_006: "noFile",
   GEN_API_008: "tooLargeForServer",
@@ -33,9 +34,10 @@ function refusalOf(error: unknown): Refusal | null {
 }
 
 /**
- * Uploads the files the user picks and hands each on when it is stored. A file
- * the server would refuse is refused here before anything is sent. Leaving the
- * page stops what is still on its way and says so.
+ * Uploads the files the user picks, one after the other, and hands each on when
+ * it is stored: the API takes one file at a time from a person and refuses more.
+ * A file the server would refuse is refused here before anything is sent.
+ * Leaving the page stops what is not stored yet and says so.
  */
 export function useUploads(
   attached: readonly Attachment[],
@@ -44,22 +46,23 @@ export function useUploads(
   const t = useTranslations("mail.files");
   const tProblem = useTranslations("problems");
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const running = useRef(new Map<string, Running>());
+  // The files that are not stored yet, in the order they were picked; the first is on its way.
+  const jobs = useRef<Job[]>([]);
 
   useEffect(() => {
-    const all = running.current;
+    const all = jobs.current;
     return () => {
-      if (all.size > 0) toast.error(t("stopped"));
-      for (const { controller } of all.values()) controller.abort();
-      all.clear();
+      if (all.length > 0) toast.error(t("stopped"));
+      for (const { controller } of all) controller.abort();
+      all.length = 0;
     };
   }, [t]);
 
-  const upload = async (file: File) => {
-    const id = crypto.randomUUID();
-    const controller = new AbortController();
-    running.current.set(id, { size: file.size, controller });
-    setUploads((before) => [...before, { id, name: file.name }]);
+  const uploadNext = async () => {
+    const job = jobs.current[0];
+    if (!job || job.isRunning) return;
+    job.isRunning = true;
+    const { id, file, controller } = job;
     try {
       const { data } = await uploadFile(file, controller.signal);
       // The total of a mail is counted in the sizes the page picked, the same as before the upload.
@@ -73,22 +76,29 @@ export function useUploads(
       const reason = problem === "failed" ? "" : tProblem(`${problem}.title`);
       toast.error(t(refusal ?? "failed", { name: file.name, reason, limit: limitOf(error) }));
     } finally {
-      running.current.delete(id);
       if (!controller.signal.aborted) {
+        jobs.current.shift();
         setUploads((before) => before.filter((it) => it.id !== id));
+        void uploadNext();
       }
     }
   };
 
   const pick = (files: readonly File[]) => {
-    const room = MAX_FILES - attached.length - running.current.size;
+    const room = MAX_FILES - attached.length - jobs.current.length;
     if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
     for (const file of files.slice(0, Math.max(room, 0))) {
-      const total = sizeOf(attached) + sizeOf(running.current.values()) + file.size;
+      const waiting = jobs.current.map((job) => job.file);
+      const total = sizeOf(attached) + sizeOf(waiting) + file.size;
       if (file.size > MAX_MAIL_BYTES) toast.error(t("tooLarge", { name: file.name }));
       else if (total > MAX_MAIL_BYTES) toast.error(t("tooLargeTogether", { name: file.name }));
-      else void upload(file);
+      else {
+        const job = { id: crypto.randomUUID(), name: file.name, file, isRunning: false };
+        jobs.current.push({ ...job, controller: new AbortController() });
+      }
     }
+    setUploads(jobs.current.map(({ id, name }) => ({ id, name })));
+    void uploadNext();
   };
 
   return { uploads, isUploading: uploads.length > 0, pick };
