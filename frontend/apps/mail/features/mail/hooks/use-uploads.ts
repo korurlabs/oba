@@ -92,6 +92,7 @@ export function useUploads(
     const room = MAX_FILES - attached.length - jobs.current.length;
     if (files.length > room) toast.error(t("tooMany", { count: MAX_FILES }));
     for (const file of files.slice(0, Math.max(room, 0))) {
+      // The attached files keep their sizes in the text above the pages, so a new form counts them too.
       const waiting = jobs.current.map((job) => job.file);
       const total = sizeOf(attached) + sizeOf(waiting) + file.size;
       if (file.size > MAX_MAIL_BYTES) toast.error(t("tooLarge", { name: file.name }));
