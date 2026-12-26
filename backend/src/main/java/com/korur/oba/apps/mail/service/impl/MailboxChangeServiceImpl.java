@@ -33,6 +33,7 @@ import com.korur.oba.apps.mail.mapper.MailboxMapper;
 import com.korur.oba.apps.mail.service.MailboxChangeService;
 import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartSubmissionClient;
+import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -70,16 +71,18 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
     public MailboxChangeResponse moveMail(String mailId, MailboxFolder folder) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVING, mailId,
                 folder);
-        // Drafts and Sent take no mail
+        // Drafts, Sent and the trash take no mail
         mailboxValidator.ensureMoveTarget(folder);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // A blocked mail in the trash goes back to Blocked first
+        MailboxFolder target = selectTarget(mail, folder);
         // Move it, and remember where it was
-        MailRestore restore = mailChangeHelper.move(mailboxes, mail, folder.getRole());
+        MailRestore restore = mailChangeHelper.move(mailboxes, mail, target.getRole());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
-                folder);
+                target);
         // What puts it back goes along with the answer
         return toResponse(restore);
     }
@@ -92,6 +95,8 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
         // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
+        // One that is in the trash stays there
+        mailboxValidator.ensureNotDeleted(mail);
         // Only the trash can be undone; the server never brings back a mail it destroyed
         MailRestore restore = mailChangeHelper.move(mailboxes, mail, MailboxConstant.ROLE_TRASH);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MOVED, mailId,
@@ -108,7 +113,7 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         // The mail, in one of them
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Mark it, and remember whether it was read before
-        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(MailboxConstant.KEYWORD_SEEN, true));
+        MailRestore restore = mailChangeHelper.mark(mailboxes, mail, Map.of(StalwartMailConstant.KEYWORD_SEEN, true));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.MAIL_MARKED_READ, mailId);
         // What puts it back goes along with the answer
         return toResponse(restore);
@@ -157,6 +162,14 @@ public class MailboxChangeServiceImpl implements MailboxChangeService {
         mailboxValidator.ensureAllRestored(isAllRestored, undo.submissionId());
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxChangeServiceLogConstant.CHANGE_UNDONE,
                 undo.restores().size());
+    }
+
+    private MailboxFolder selectTarget(FoundMail mail, MailboxFolder folder) {
+        // Only in Blocked the user can decide to let it through
+        if (mail.folder() == MailboxFolder.TRASH && mail.isBlocked()) {
+            return MailboxFolder.BLOCKED;
+        }
+        return folder;
     }
 
     private MailboxChangeResponse toResponse(MailRestore restore) {

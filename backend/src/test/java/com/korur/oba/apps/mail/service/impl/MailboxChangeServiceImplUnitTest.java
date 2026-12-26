@@ -106,9 +106,9 @@ class MailboxChangeServiceImplUnitTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT"})
-        @DisplayName("Nothing is moved into Drafts or Sent")
-        void draftsAndSent_areRefused(MailboxFolder folder) {
+        @EnumSource(value = MailboxFolder.class, names = {"DRAFTS", "SENT", "TRASH"})
+        @DisplayName("Nothing is moved into Drafts, Sent or the bin")
+        void foldersWithAMeaning_areRefused(MailboxFolder folder) {
             // Act and Assert: refused before the server is asked.
             assertThatThrownBy(() -> service.moveMail("own.m1", folder)).isInstanceOf(ValidationException.class);
             assertThat(bench.stalwart.requests()).isEmpty();
@@ -137,6 +137,46 @@ class MailboxChangeServiceImplUnitTest {
             assertThatThrownBy(() -> service.moveMail("own.m1", MailboxFolder.BLOCKED))
                     .isInstanceOf(BadGatewayException.class);
         }
+
+        @Test
+        @DisplayName("A deleted mail can be moved out of the bin")
+        void deletedMail_comesBack() {
+            // Arrange: a mail that was deleted before.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", ""));
+
+            // Act: move it to the inbox.
+            service.moveMail("own.m1", MailboxFolder.INBOX);
+
+            // Assert: it is there, and nowhere else.
+            assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-inbox\":true}}");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = MailboxFolder.class, names = {"INBOX", "LATER", "ARCHIVE", "BLOCKED"})
+        @DisplayName("A blocked mail in the bin goes back to Blocked, whichever folder was asked for")
+        void blockedMail_goesBackToBlocked(MailboxFolder folder) {
+            // Arrange: it was deleted in Blocked.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", "\"oba-blocked\":true"));
+
+            // Act: move it.
+            service.moveMail("own.m1", folder);
+
+            // Assert: only there the user can let it through.
+            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
+        }
+
+        @Test
+        @DisplayName("A mail in the bin whose marks the server does not tell goes to Blocked as well")
+        void unknownMarks_countAsBlocked() {
+            // Arrange: no marks at all in the answer.
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"mailboxIds\":{\"f-trash\":true}}]}");
+
+            // Act: move it to the inbox.
+            service.moveMail("own.m1", MailboxFolder.INBOX);
+
+            // Assert: the safe place.
+            assertThat(changeOfMail(0).path("mailboxIds").toString()).isEqualTo("{\"f-junk\":true}");
+        }
     }
 
     @Nested
@@ -156,6 +196,17 @@ class MailboxChangeServiceImplUnitTest {
             assertThat(changeOfMail(0).toString()).isEqualTo("{\"mailboxIds\":{\"f-trash\":true}}");
             assertThat(changeOfMail(1).toString()).isEqualTo("{\"mailboxIds\":{\"f-inbox\":true}}");
             assertThat(bench.stalwart.callsOf("Email/set")).noneMatch(call -> call.has("destroy"));
+        }
+
+        @Test
+        @DisplayName("A mail in the bin is not deleted again, because that would destroy it")
+        void mailInTheBin_isRefused() {
+            // Arrange: a mail that was deleted before.
+            bench.stalwart.answerMethod("Email/get", mailIn("f-trash", ""));
+
+            // Act and Assert: refused, and nothing changed.
+            assertThatThrownBy(() -> service.deleteMail("own.m1")).isInstanceOf(ValidationException.class);
+            assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
     }
 

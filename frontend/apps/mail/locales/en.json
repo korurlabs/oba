@@ -107,6 +107,7 @@
       "errors": {
         "undoTooLate": "It is too late to undo this.",
         "notPutBack": "This mail was not sent, but we could not put it back as it was. It was moved or deleted in the meantime.",
+        "alreadyInBin": "This mail is in the bin already.",
         "noDrive": "You have no access to Drive. Ask your administrator for it.",
         "driveBusy": "The file was not saved in Drive. Many files are on their way right now. Try again in a few seconds.",
         "driveNotKept": "The file could not be saved in Drive. Try again later.",
@@ -120,7 +121,6 @@
         "filesTooLarge": "The files of this mail are over 25 MB together. Remove a file and try again.",
         "fileGone": "A file of this mail is no longer stored. Remove it and attach it again.",
         "mailboxFull": "Your mailbox is full. Delete some mail first.",
-        "alreadyInBin": "This mail is in the bin already.",
         "busy": "Your mailbox is busy, so this was not done yet. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "busySend": "Your mailbox is busy, so this mail was not sent yet. Your text and files are still here. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "mailTooLarge": "This mail is too large for the mail server, which takes at most {limit, number} MB. Your text is still here."
@@ -177,7 +177,8 @@
       "forwarded": "Forwarded mail from {name}:",
       "forwardedTo": "Forwarded mail to {name}:",
       "leftOut": "Not sent along, because they are in a shared mailbox: {files}",
-      "kept": "Your text is kept in this tab, but not saved as a draft yet. Open the mail again to go on."
+      "kept": "Your text is kept in this tab, but not saved as a draft yet. Open the mail again to go on.",
+      "isCut": "This mail is very long, so only the first part of its text is here. Saving or sending keeps only this part."
     },
     "showOlder": "Show older mail",
     "olderError": "Older mail could not be loaded.",
@@ -242,6 +243,7 @@
     "signIn": "Sign in again",
     "signInAnyway": "Sign in anyway",
     "unsentNotKept": "This browser tab cannot keep what you have not sent over a new sign-in. Copy it first.",
+    "unsentNotBack": "What you had not sent could not be brought back after the new sign-in.",
     "notRefreshed": "This may be out of date: the last update failed.",
     "sessionEnded": {
       "title": "Your session has ended",

@@ -134,18 +134,17 @@ export function AttachedFiles({
 export function LostFiles({
   files,
   attached,
-  uploads,
   className,
 }: {
   files: readonly Attachment[];
-  attached: readonly Attachment[];
-  uploads: readonly Upload[];
+  /** The files that are there or on their way, which need no word. */
+  attached: readonly { name: string }[];
   className?: string;
 }) {
   const t = useTranslations("mail.files");
   const names = files
     .map(({ name }) => name)
-    .filter((it) => ![...attached, ...uploads].some((file) => file.name === it));
+    .filter((it) => !attached.some((file) => file.name === it));
   if (names.length === 0) return null;
   return (
     <p className={cn("text-[13.5px]", className)}>

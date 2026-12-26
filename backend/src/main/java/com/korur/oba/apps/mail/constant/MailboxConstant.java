@@ -59,6 +59,9 @@ public final class MailboxConstant {
     public static final int FILE_EXTENSION_MAX_LENGTH = 16;
     // The largest file that is passed on (25 MiB), which is also about the most other mail servers accept.
     public static final long FILE_MAX_BYTES = 25L * 1024 * 1024;
+    // The copy of a file on its way to Drive.
+    public static final String TEMPORARY_FILE_PREFIX = "oba-mail-";
+    public static final int COPY_PIECE_BYTES = 64 * 1024;
     // The part of an upload that holds the file.
     public static final String PART_FILE = "file";
     // What a refused upload names its limit by.
@@ -107,14 +110,15 @@ public final class MailboxConstant {
     // What the mail server says when it only delivers within the organization, with the domain it was asked for.
     public static final Pattern OUTSIDE_REFUSAL = Pattern.compile("own domains, and (\\S{1,255}) is not one of them");
 
-    // The JMAP marks every mail program knows.
-    public static final String KEYWORD_SEEN = "$seen";
-    public static final String KEYWORD_DRAFT = "$draft";
+    // The JMAP mark for a mail that was answered, which every mail program knows.
     public static final String KEYWORD_ANSWERED = "$answered";
 
     // Oba's own marks: how the user answered an invitation. They live on the mail, so Oba stores nothing.
     public static final String KEYWORD_ACCEPTED = "oba-accepted";
     public static final String KEYWORD_DECLINED = "oba-declined";
+    // A deleted mail that lay in Blocked. Not $junk: the server puts that on suspicious mail itself, leaves it there
+    // when the user lets the mail through, and teaches its spam filter whenever somebody changes it.
+    public static final String KEYWORD_BLOCKED = "oba-blocked";
 
     // Longer than any token Oba writes, which names four mails at most.
     public static final int UNDO_TOKEN_MAX_LENGTH = 8000;
@@ -130,6 +134,8 @@ public final class MailboxConstant {
     public static final String TYPE_CALENDAR = "text/calendar";
     // More events than anybody has in a week.
     public static final int EVENT_LIMIT = 500;
+    // The newest mails that are looked through for the invitations of a week.
+    public static final int INVITATION_MAIL_LIMIT = 50;
     // A week, and room for the hour it gains when the clocks change.
     public static final Duration EVENT_PERIOD_MAX = Duration.ofDays(8);
     // The words the mail server uses in a calendar.
