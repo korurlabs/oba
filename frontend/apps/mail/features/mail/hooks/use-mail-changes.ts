@@ -118,13 +118,13 @@ function useSendError(textKey: string) {
   const onError = useChangeError();
   return (error: Error, mailId?: string) => {
     const key = sendIds.mayBeSent(textKey, error) ? "sendUnclear" : changeErrorKey(error);
+    const id = sendIds.known.get(textKey)?.messageId;
+    // The reason of an earlier try no longer holds for this one.
+    if (!key && id) toast.dismiss(id);
     if (!key) return onError(error, mailId);
     console.error("[mail] send failed:", error);
     const addresses = error instanceof MailNotSentError ? error.addresses.join(", ") : "";
-    toast.error(t(key, { addresses, limit: limitOf(error) }), {
-      id: sendIds.known.get(textKey)?.messageId,
-      ...UNTIL_CLOSED,
-    });
+    toast.error(t(key, { addresses, limit: limitOf(error) }), { id, ...UNTIL_CLOSED });
   };
 }
 
@@ -393,6 +393,7 @@ const DOWNLOAD_REFUSAL_OF_CODE: Partial<Record<string, "gone" | "tooLargeToOpen"
   {
     MAIL_NOT_001: "gone",
     MAIL_NOT_003: "gone",
+    STW_NOT_003: "gone",
     MAIL_VAL_001: "tooLargeToOpen",
     // The mail was blocked after it was opened, so its files stay closed.
     MAIL_VAL_011: "blockedFile",

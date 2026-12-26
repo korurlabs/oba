@@ -70,6 +70,15 @@ test("a try that succeeds takes the message of the failed one away", async () =>
   expect(toasts.map(({ text }) => text)).toEqual(["Mail sent"]);
 });
 
+test("a new failure without its own reason takes the old reason away", async () => {
+  const screen = await written("someone@outside.example");
+  await submit(screen);
+  await field(screen, "to").change("mert@korur.example");
+  failRequests(SEND, new Refusal(502, "STW_UPS_001"));
+  await submit(screen);
+  expect(toasts.map(({ text }) => text)).toEqual(["The mail server does not answer"]);
+});
+
 describe("sending once", () => {
   test("two presses before the page can react make one mail, one reply and one move", async () => {
     function TwoPresses() {
