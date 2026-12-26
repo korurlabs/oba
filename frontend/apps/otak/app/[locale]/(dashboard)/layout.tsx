@@ -19,6 +19,7 @@
  */
 
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { cookies } from "next/headers";
 import { redirect as nextRedirect } from "next/navigation";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
@@ -27,6 +28,7 @@ import { AuthError } from "@oba/shared/libs/auth/types";
 import { accountOnboardingUrl, appUrl } from "@oba/shared/constants/apps";
 import { redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
+import { readSkyMenuState } from "@oba/ui/sky/menu-state";
 import { OtakAppShell } from "@/components/layout/app-shell";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +58,10 @@ export default async function DashboardLayout({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <OtakAppShell organizationId={session.user.defaultOrganizationId ?? null}>
+      <OtakAppShell
+        organizationId={session.user.defaultOrganizationId ?? null}
+        menuState={readSkyMenuState(await cookies())}
+      >
         {children}
       </OtakAppShell>
     </HydrationBoundary>

@@ -279,6 +279,10 @@ The rename also changes the chart. Take these steps before the upgrade:
 
 The release also adds the `chat` component, which is on by default, and a Chat tile in the app switcher. CHAT notifications open the Chat app instead of Kazan. Before the upgrade, give `chat` its environment and an Ingress, and set `CHAT_URL` in the environment of every web app: without it, the tile and the notifications lead to `https://chat.korur.com`.
 
+### Upgrade to the release after v0.49.1
+
+Kazan no longer shows channels or direct messages; they live in the Chat app. Kazan sends its old `/chats` addresses to `CHAT_URL` with a temporary redirect, and without that value to `https://chat.korur.com`. Before the upgrade, make sure that `chat` runs and that `CHAT_URL` is set in the environment of `kazan`.
+
 ## License
 
 AGPL-3.0-only. Source: https://github.com/korurlabs/oba

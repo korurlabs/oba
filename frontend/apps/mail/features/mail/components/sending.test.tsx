@@ -62,7 +62,11 @@ describe("sending once", () => {
         reply.mutate({ text: "Hi", attachments: [] });
         move.mutate({ mailId: "atlas-sla", folder: "archive" });
       };
-      return <button onClick={() => [press(), press()]}>Twice</button>;
+      const pressTwice = () => {
+        press();
+        press();
+      };
+      return <button onClick={pressTwice}>Twice</button>;
     }
     const screen = await renderMail(<TwoPresses />);
     await press(screen, "Twice");
