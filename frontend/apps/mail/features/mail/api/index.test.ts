@@ -93,12 +93,20 @@ describe("mail api", () => {
   test("a file goes up in the part the API reads", async () => {
     const file = new File(["12345"], "a.txt", { type: "text/plain" });
     const { data } = await uploadFile(file, new AbortController().signal);
-    expect(data).toEqual({ id: "upload-a.txt", name: "a.txt", contentType: file.type });
+    expect(data).toEqual({ id: "upload-a.txt", name: "a.txt", contentType: file.type, size: 5 });
   });
 
   test("a draft says that it is not sent", async () => {
     const values = { from: "own", to: "", subject: "", text: "Half" } as const;
     await saveDraft({ ...values, draftId: null, attachments: [] });
     expect(requests[0]?.body).toMatchObject({ sendId: null, text: "Half" });
+  });
+
+  test("a file goes along by its id and name, without the size the page counts in", async () => {
+    const values = { from: "own", to: "", subject: "", text: "Half" } as const;
+    const file = { id: "upload-a.txt", name: "a.txt", contentType: "text/plain", size: 5 };
+    await saveDraft({ ...values, draftId: null, attachments: [file] });
+    const sent = { id: "upload-a.txt", name: "a.txt", contentType: "text/plain" };
+    expect((requests[0]?.body as { attachments: unknown[] }).attachments).toEqual([sent]);
   });
 });

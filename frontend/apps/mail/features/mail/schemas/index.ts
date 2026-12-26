@@ -143,7 +143,7 @@ export const composeValuesSchema = z.object({
   to: z.string(),
   subject: z.string(),
   text: z.string(),
-  attachments: mailFileSchema.array(),
+  attachments: attachmentSchema.array(),
 });
 export type ComposeValues = z.infer<typeof composeValuesSchema>;
 

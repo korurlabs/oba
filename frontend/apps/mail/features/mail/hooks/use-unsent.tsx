@@ -5,7 +5,7 @@ import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-
 import { isSendUnclear, MailNotSentError } from "../lib/change-error";
 import { keepUnsent, takeUnsent } from "../lib/kept-unsent";
 import { mailOwner } from "../lib/mail-owner";
-import { ReplyVersion, type ComposeValues, type MailFile } from "../schemas";
+import { ReplyVersion, type ComposeValues, type Attachment } from "../schemas";
 import { useMailOwner, usePageUser } from "./use-mail-owner";
 
 /** The reply to one mail as the user left it. */
@@ -15,17 +15,17 @@ export type UnsentReply = {
   /** What the user typed; undefined while the prepared reply stands. */
   text: string | undefined;
   /** The files that go with it. */
-  attachments: MailFile[];
-  lostFiles: MailFile[];
+  attachments: Attachment[];
+  lostFiles: Attachment[];
 };
 
 /** A mail as the user left it. */
 export type UnsentMail = ComposeValues & {
   /** Files that went with it before the page was loaded again, which keeps text only. */
-  lostFiles: MailFile[];
+  lostFiles: Attachment[];
 };
 
-function loseFiles<T extends { attachments: MailFile[]; lostFiles: MailFile[] }>(
+function loseFiles<T extends { attachments: Attachment[]; lostFiles: Attachment[] }>(
   texts: Texts<T>["all"]
 ): Texts<T>["all"] {
   const lose = (text: T) => ({
@@ -73,10 +73,15 @@ function useTexts<T>(): Texts<T> {
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
 const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
-/** A mail by the names and types of its files, the same in a draft that holds them under new ids. */
-const namedContent = ({ attachments, ...rest }: { attachments: MailFile[] }) => {
+/**
+ * A mail by the names and types of its files, the same in a draft that holds them under new ids.
+ * The server keeps a draft's text and address without the white space around them, so a forward
+ * that starts with empty lines is still the same mail when it comes back from Drafts.
+ */
+const namedContent = ({ attachments, ...rest }: SentContent) => {
   const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
-  return JSON.stringify({ ...rest, attachments: files });
+  const trimmed = { text: rest.text?.trim(), to: rest.to?.trim() };
+  return JSON.stringify({ ...rest, ...trimmed, attachments: files });
 };
 
 /** A mail as it was last tried, by its files' ids and by their names; see `move`. */
@@ -89,10 +94,12 @@ type SentId = {
   openTries: number;
 };
 
+type SentContent = { attachments: Attachment[]; text?: string; to?: string };
+
 type SendIds = {
   known: Map<string, SentId>;
   /** The id for one more try of this mail or reply as it is written now; a changed text or file is another mail. */
-  startTry: (key: string, content: { attachments: MailFile[] }) => string;
+  startTry: (key: string, content: SentContent) => string;
   /**
    * Whether the mail may be sent after a try that failed. A refusal speaks for its own try only,
    * so an unclear one before it keeps the mail unclear until the server tells the outcome.

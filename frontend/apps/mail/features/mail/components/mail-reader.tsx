@@ -17,7 +17,6 @@ import {
   type Attachment,
   type ComposeValues,
   type Mail,
-  type MailFile,
 } from "../schemas";
 import { BlockedMail } from "./blocked-mail";
 import { ComposeForm } from "./compose-form";
@@ -45,9 +44,9 @@ export type MailReaderProps = {
  * The files that go along with a mail that is continued or forwarded. Those of
  * a shared mailbox stay behind, because the server refuses them.
  */
-function filesOf({ mailbox, attachments }: Mail): MailFile[] {
+function filesOf({ mailbox, attachments }: Mail): Attachment[] {
   if (mailbox) return [];
-  return attachments.map(({ id, name, contentType }) => ({ id, name, contentType }));
+  return attachments;
 }
 
 /** The pane beside the list: the open mail, or why there is none. */
