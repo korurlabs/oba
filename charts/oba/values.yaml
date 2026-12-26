@@ -1188,8 +1188,10 @@ stalwart:
     database: stalwart
     username: stalwart
     tls: true
-    # A Secret with the key password.
+    # A Secret with the password.
     existingSecret: ""
+    # The key in that Secret that holds the password.
+    existingSecretPasswordKey: password
   # Object storage for message contents. Set it before the first mail too.
   blobStore:
     # Empty, azure or s3.

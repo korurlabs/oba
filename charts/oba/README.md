@@ -127,7 +127,7 @@ The install succeeds without them, and the notes Helm prints say what is missing
 | `stalwart.relay.host`, `port`, `username`, `existingSecret` | empty, `587`, empty, empty | Server that takes all outgoing mail with `outgoing: relay`, with a Secret that holds `password`. Its certificate must be valid, or nothing is sent. |
 | `stalwart.smtp.service.type`, `externalTrafficPolicy`, `annotations` | `LoadBalancer`, `Local`, `{}` | Service for port 25. `Local` keeps the sender's address, which the spam checks need. |
 | `stalwart.persistence.size`, `storageClass`, `existingClaim` | `20Gi`, the cluster's default, empty | Volume with all mail. |
-| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret` | empty, `5432`, `stalwart`, `stalwart`, `true`, empty | A database instead of the volume, with a Secret that holds `password`. The user must own the database. |
+| `stalwart.postgresql.host`, `port`, `database`, `username`, `tls`, `existingSecret`, `existingSecretPasswordKey` | empty, `5432`, `stalwart`, `stalwart`, `true`, empty, `password` | A database instead of the volume, with a Secret that holds the password under the key `existingSecretPasswordKey`. The user must own the database. |
 | `stalwart.newStore` | `volume` | The one data store that may start empty: `volume`, the name of your `existingClaim`, or `host/database` of PostgreSQL. |
 | `stalwart.blobStore.type`, `existingSecret`, `azure.*`, `s3.*` | empty | `azure` or `s3` for message contents. The container or bucket must exist. The Secret holds `accessKeyId` and `secretKey` for S3, or `accountKey` for Azure, where workload identity works without one. |
 | `stalwart.serviceAccount.annotations` | `{}` | For the ServiceAccount `<fullname>-stalwart`. |

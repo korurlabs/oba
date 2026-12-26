@@ -28,6 +28,7 @@ const refused = [
   [without(postgresql, "host"), "stalwart.postgresql.host is empty"],
   [[...postgresql, "stalwart.postgresql.database="], "stalwart.postgresql.database is empty"],
   [[...postgresql, "stalwart.postgresql.username="], "stalwart.postgresql.username is empty"],
+  [[...postgresql, "stalwart.postgresql.existingSecretPasswordKey="], "stalwart.postgresql.existingSecretPasswordKey is empty"],
   [without(azure, "storageAccount"), "needs stalwart.blobStore.azure.storageAccount"],
   [without(azure, "container"), "needs stalwart.blobStore.azure.container"],
   [without(s3, "existingSecret"), "needs stalwart.blobStore.existingSecret"],
