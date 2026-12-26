@@ -18,7 +18,8 @@ export const calendarEventSchema = eventTimeSchema.and(
     /** How the user answered the invitation; null for an event of their own. */
     invitation: z
       .object({
-        answer: MailAnswerSchema.nullable(),
+        /** An invitation is accepted or declined, never replied to. */
+        answer: MailAnswerSchema.exclude(["replied"]).nullable(),
         /** The mail that can be answered; null when the server does not know it. */
         mailId: z.string().nullable().default(null),
       })

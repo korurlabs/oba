@@ -8,25 +8,31 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.io.InputStream;
+import java.time.DateTimeException;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.constant.service.MailboxServiceLogConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
+import com.korur.oba.apps.mail.dto.internal.MailInvitation;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.request.MailboxMessageQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.helper.MailContentReader;
+import com.korur.oba.apps.mail.helper.MailInvitationHelper;
 import com.korur.oba.apps.mail.helper.MailLocator;
 import com.korur.oba.apps.mail.helper.MailboxAccessHelper;
 import com.korur.oba.apps.mail.mapper.MailboxMapper;
@@ -38,10 +44,12 @@ import com.korur.oba.apps.mail.validator.MailboxValidator;
 import com.korur.oba.connect.stalwart.client.StalwartFileClient;
 import com.korur.oba.connect.stalwart.client.StalwartMailClient;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
+import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailPart;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailText;
 import com.korur.oba.connect.stalwart.dto.StalwartMailbox;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -66,6 +74,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     private final MailboxAccessHelper mailboxAccessHelper;
     private final MailLocator mailLocator;
     private final MailContentReader mailContentReader;
+    private final MailInvitationHelper mailInvitationHelper;
     private final MailboxValidator mailboxValidator;
     private final MailboxMapper mailboxMapper;
     private final MailboxMessageMapper mailboxMessageMapper;
@@ -93,7 +102,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         // One mail more than the page holds tells whether there are older ones
         List<StalwartEmail> emails = listFolder(mailboxes.accessToken(), account, folder, request);
         // The rows the web app shows
-        MailboxMessagePageResponse page = mailboxMessageMapper.toPageResponse(view, account, emails,
+        MailboxMessagePageResponse page = mailboxMessageMapper.toPageResponse(view, mailboxes, emails,
                 request.getLimit());
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAILS_LISTED, view,
                 page.items().size());
@@ -101,7 +110,7 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
     }
 
     @Override
-    public MailboxMessageResponse getMail(String mailId, boolean showRemoteImages) {
+    public MailboxMessageResponse getMail(String mailId, boolean showRemoteImages, ZoneId timeZone) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READING, mailId);
         // The mailboxes this user's sign-in opens
         OpenMailboxes mailboxes = mailboxAccessHelper.open();
@@ -109,8 +118,13 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
         FoundMail mail = mailLocator.find(mailboxes, mailId);
         // Its text, and its HTML without anything that could harm the reader
         MailContent content = readContent(mailboxes, mail, showRemoteImages);
+        // The invitation in it, which most mails do not have
+        Optional<MailInvitation> found = findInvitation(mailboxes, mail);
+        // What is shown of it, with whether the user is free then
+        MailboxInvitationResponse invitation = buildInvitation(mailboxes, mail, found, timeZone);
         // What the web app shows of it
-        MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content);
+        MailboxMessageResponse response = mailboxMessageMapper.toMessageResponse(mail, mailboxes, content,
+                invitation);
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, MailboxServiceLogConstant.MAIL_READ, mailId,
                 response.attachments().size());
         return response;
@@ -158,6 +172,45 @@ public class MailboxQueryServiceImpl implements MailboxQueryService {
                     mail.location().emailId(), MailboxConstant.TEXT_MAX_BYTES);
         }
         return mailContentReader.read(mail.email(), texts, showRemoteImages);
+    }
+
+    private Optional<MailInvitation> findInvitation(OpenMailboxes mailboxes, FoundMail mail) {
+        try {
+            return mailInvitationHelper.find(mailboxes, mail);
+        } catch (DateTimeException exception) {
+            // rule-10-no-op -- reason: the sender wrote its times, which can lie beyond every calendar.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+            return Optional.empty();
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: a broken invitation must not keep the user from reading the mail it came in.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private MailboxInvitationResponse buildInvitation(OpenMailboxes mailboxes, FoundMail mail,
+                                                      Optional<MailInvitation> found, ZoneId timeZone) {
+        // Most mails bring none
+        if (found.isEmpty()) {
+            return null;
+        }
+        Boolean isFree = null;
+        try {
+            isFree = mailInvitationHelper.isFree(mailboxes, found.get().event(), timeZone);
+        } catch (DateTimeException exception) {
+            // rule-10-no-op -- reason: the sender wrote its times, which can lie beyond every calendar.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.INVITATION_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+            return null;
+        } catch (ApplicationException exception) {
+            // rule-10-no-op -- reason: the invitation was read and can be answered. The user sees that Oba does not
+            // know whether they are free.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, MailboxExceptionLogConstant.CALENDAR_UNREADABLE,
+                    mail, exception.getClass().getSimpleName());
+        }
+        return mailboxMessageMapper.toInvitationResponse(found.get().event(), isFree);
     }
 
     private Optional<StalwartEmailPart> findAttachment(FoundMail mail, String attachmentId) {
