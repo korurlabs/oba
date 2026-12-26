@@ -1,0 +1,19 @@
+package com.korur.oba.apps.mail.constant.service;
+
+/**
+ * Log messages of the service that reads the calendar.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-24
+ * @updated 2026-12-24
+ */
+public final class MailboxCalendarServiceLogConstant {
+
+    private MailboxCalendarServiceLogConstant() {
+        throw new UnsupportedOperationException("Constant class should not be instantiated");
+    }
+
+    public static final String EVENTS_LISTING = "Listing the events from {} to {}";
+    public static final String EVENTS_LISTED = "Listed {} events from {} to {}";
+}
