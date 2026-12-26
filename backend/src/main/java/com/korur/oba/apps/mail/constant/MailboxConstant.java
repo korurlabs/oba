@@ -7,9 +7,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-// 4. Internal
-import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
-
 /**
  * Settings of the Mail app: how much of a mailbox is shown at once, and the marks Oba reads and sets on a mail.
  *
@@ -114,7 +111,6 @@ public final class MailboxConstant {
     public static final Pattern OUTSIDE_REFUSAL = Pattern.compile("own domains, and (\\S{1,255}) is not one of them");
 
     // The JMAP marks every mail program knows.
-    public static final String KEYWORD_SEEN = StalwartMailConstant.KEYWORD_SEEN;
     public static final String KEYWORD_DRAFT = "$draft";
     public static final String KEYWORD_ANSWERED = "$answered";
 

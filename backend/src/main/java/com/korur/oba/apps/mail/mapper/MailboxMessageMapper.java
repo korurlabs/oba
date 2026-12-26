@@ -29,6 +29,7 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
+import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -205,7 +206,7 @@ public class MailboxMessageMapper {
 
     private boolean isUnread(StalwartEmail email, boolean isOutgoing) {
         // What the user wrote themselves is never new to them
-        return !isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN);
+        return !isOutgoing && !email.keywords().containsKey(StalwartMailConstant.KEYWORD_SEEN);
     }
 
     private MailboxKey selectSharedMailbox(MailboxKey key) {

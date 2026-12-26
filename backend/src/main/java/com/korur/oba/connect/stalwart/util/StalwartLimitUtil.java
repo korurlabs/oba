@@ -7,6 +7,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 // 4. Internal
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
+import com.korur.oba.connect.stalwart.constant.StalwartJmapConstant;
 
 /**
  * Reads which limit of the mail server a refused request broke.
@@ -45,7 +46,7 @@ public final class StalwartLimitUtil {
 
     private static boolean isNamed(JsonNode problem, String limit) {
         // Other refusals can name a limit too
-        return StalwartConstant.LIMIT_ERROR.equals(problem.path("type").asString(""))
-                && limit.equals(problem.path("limit").asString(""));
+        return StalwartConstant.LIMIT_ERROR.equals(problem.path(StalwartJmapConstant.FIELD_TYPE).asString(""))
+                && limit.equals(problem.path(StalwartJmapConstant.FIELD_LIMIT).asString(""));
     }
 }
