@@ -21,9 +21,6 @@ const actualId = { ...(await import("@/hooks/use-organization-id")) };
 const actualAuth = { ...(await import("next-auth/react")) };
 const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
-const actualSelector = {
-  ...(await import("@oba/shared/components/app-header/organization-selector")),
-};
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualLanguage = { ...(await import("@oba/shared/components/language-switcher")) };
@@ -51,16 +48,17 @@ mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
   AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
 }));
-mock.module("@oba/shared/components/app-header/organization-selector", () => ({
-  ...actualSelector,
-  OrganizationSelector: (props: { managedOnly?: boolean }) => (
-    <div data-selector="" data-managed-only={String(props.managedOnly === true)} />
-  ),
-}));
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: ({ darkMode }: { darkMode?: { isDark: boolean } }) => (
-    <div data-profile="" data-dark-mode={darkMode ? String(darkMode.isDark) : undefined} />
+  ProfileDropdown: (props: {
+    darkMode?: { isDark: boolean };
+    organizations?: { managedOnly?: boolean };
+  }) => (
+    <div
+      data-profile=""
+      data-dark-mode={props.darkMode ? String(props.darkMode.isDark) : undefined}
+      data-managed-only={String(props.organizations?.managedOnly === true)}
+    />
   ),
 }));
 mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => ({
@@ -87,7 +85,6 @@ afterAll(() => {
   mock.module("next/navigation", () => actualNext);
   mock.module("@oba/shared/features/inbox", () => actualInbox);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
-  mock.module("@oba/shared/components/app-header/organization-selector", () => actualSelector);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("@oba/shared/components/language-switcher", () => actualLanguage);
@@ -130,7 +127,15 @@ beforeEach(() => {
 describe("UlakShell menu", () => {
   test("lists Agents first, then the other pages of the organization in order", () => {
     const html = render();
-    const labels = ["Agents", "Humans", "Groups", "Legal entities", "Devices", "Access", "Invitations"];
+    const labels = [
+      "Agents",
+      "Humans",
+      "Groups",
+      "Legal entities",
+      "Devices",
+      "Access",
+      "Invitations",
+    ];
     const positions = labels.map((label) => html.indexOf(`<span>${label}</span>`));
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);

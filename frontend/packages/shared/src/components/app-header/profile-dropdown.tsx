@@ -11,9 +11,13 @@ import {
   DropdownMenuTrigger,
 } from "@oba/ui/components/dropdown-menu";
 import { Switch } from "@oba/ui/components/switch";
-import { ChevronDown, LogOut, Moon, User } from "lucide-react";
+import { ChevronDown, Loader2, LogOut, Moon, User } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
+import {
+  useOrganizationSwitch,
+  type OrganizationSwitchOptions,
+} from "@oba/shared/features/organizations/hooks/use-organization-switch";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import {
   OPS_GRID_ACCENT,
@@ -25,6 +29,7 @@ import {
 } from "@oba/ui/components/ops-grid";
 import { cn } from "@oba/ui/lib/utils";
 import { submitLogout } from "@oba/shared/libs/auth/logout-client";
+import { OrganizationMenuSection } from "./organization-menu-section";
 
 /** The theme an app lets the Dark mode row switch. */
 export interface ProfileDropdownDarkMode {
@@ -35,6 +40,13 @@ export interface ProfileDropdownDarkMode {
 }
 
 export interface ProfileDropdownProps {
+  /**
+   * Lists the user's organizations in the menu, to switch between them, and
+   * names the current one in the trigger; the options say which organizations
+   * the app offers (`{}` for every one). Without it the menu has no
+   * organizations.
+   */
+  organizations?: OrganizationSwitchOptions;
   /**
    * Makes the Dark mode row a working switch between light and dark. The app
    * owns the theme: it says which one is in use and saves the change. Without
@@ -60,9 +72,8 @@ export interface ProfileDropdownProps {
 const DEFAULT_PROFILE_HREF = "/profile";
 
 /*
- * The menu is drawn in the square ops grid panel of the organization selector
- * beside it: hairlines part every row, a row is tinted while highlighted, and
- * icons take the accent colour.
+ * The menu is drawn in the square ops grid panel: hairlines part every row, a
+ * row is tinted while highlighted, and icons take the accent colour.
  */
 const GRID_PANEL = cn(
   OPS_GRID_SURFACE,
@@ -88,8 +99,11 @@ const DARK_MODE_SWITCH =
 const GRID_SEPARATOR = cn("mx-0 my-0 h-0 bg-transparent", OPS_GRID_HAIRLINE);
 
 /**
- * The user menu: name and email, Profile, Dark mode, optional extra content
- * (the language submenu), Log out.
+ * The user menu: name and email, the organizations the user can switch to,
+ * Profile, Dark mode, optional extra content (the language submenu), Log out.
+ * The trigger names the current organization below the first name, so the user
+ * always sees where they are; on a narrow window it is the avatar alone and
+ * its accessible name tells the organization.
  *
  * Dark mode is not available yet in most apps, so its row is disabled by
  * default: the menu skips it when moving by keyboard, it has no action, and
@@ -102,6 +116,7 @@ const GRID_SEPARATOR = cn("mx-0 my-0 h-0 bg-transparent", OPS_GRID_HAIRLINE);
  * from a place that is mounted on every page and at every viewport width.
  */
 export function ProfileDropdown({
+  organizations,
   darkMode,
   className,
   extraMenuContent,
@@ -110,6 +125,8 @@ export function ProfileDropdown({
   const { data: session } = useSession();
   const { data: user } = useGetMe();
   const t = useTranslations("common");
+  const tRoot = useTranslations();
+  const organizationSwitch = useOrganizationSwitch(organizations ?? {});
 
   // Derive display values from useGetMe data, falling back to session data
   const firstName = user?.data?.profile?.firstName ?? session?.user?.name?.split(" ")[0];
@@ -138,12 +155,23 @@ export function ProfileDropdown({
     return null;
   }
 
+  const organizationName = organizations && organizationSwitch.currentLabel;
+  const isSwitchBusy = organizations !== undefined && organizationSwitch.isBusy;
   const iconClassName = cn("size-4", OPS_GRID_ACCENT);
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
+          aria-label={
+            organizationName &&
+            tRoot("accountMenu", {
+              name: firstName || email || userInitials,
+              organization: organizationName,
+            })
+          }
+          title={organizationName}
+          aria-busy={isSwitchBusy || undefined}
           className={cn(
             "hover:bg-muted data-[state=open]:bg-muted flex items-center gap-1 rounded-lg px-1 py-0.5 transition-colors duration-150 md:gap-3 md:rounded-xl md:px-3 md:py-1.5",
             className
@@ -155,8 +183,19 @@ export function ProfileDropdown({
               {userInitials}
             </AvatarFallback>
           </Avatar>
-          <span className="text-foreground hidden text-sm font-medium md:block">{firstName}</span>
-          <ChevronDown className="hidden h-4 w-4 md:block" />
+          <span className="text-foreground hidden min-w-0 text-start text-sm font-medium md:block">
+            <span className="block max-w-40 truncate leading-tight">{firstName}</span>
+            {organizationName && (
+              <span className="text-muted-foreground block max-w-40 truncate text-xs leading-tight font-normal">
+                {organizationName}
+              </span>
+            )}
+          </span>
+          {isSwitchBusy ? (
+            <Loader2 className="hidden h-4 w-4 animate-spin md:block" />
+          ) : (
+            <ChevronDown className="hidden h-4 w-4 md:block" />
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className={GRID_PANEL}>
@@ -169,6 +208,12 @@ export function ProfileDropdown({
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator className={GRID_SEPARATOR} />
+        {organizations && (
+          <>
+            <OrganizationMenuSection {...organizationSwitch} />
+            <DropdownMenuSeparator className={GRID_SEPARATOR} />
+          </>
+        )}
         <DropdownMenuItem asChild className={PROFILE_MENU_GRID_ITEM}>
           <Link href={profileHref}>
             <User className={iconClassName} />

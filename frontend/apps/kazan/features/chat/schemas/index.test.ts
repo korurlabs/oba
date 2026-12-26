@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
-  chatChannelCreateRequestSchema,
   chatChannelResponseSchema,
-  chatChannelUpdateRequestSchema,
   chatComposerSchema,
   chatSignalSchema,
   chatUserSignalSchema,
@@ -31,20 +29,6 @@ describe("chatChannelResponseSchema", () => {
     const result = chatChannelResponseSchema.safeParse({ ...channel, type: "VIDEO" });
 
     expect(result.success).toBe(false);
-  });
-});
-
-describe("channel requests", () => {
-  const request = { name: "Lounge", visibility: "PUBLIC", purpose: "GENERAL" };
-
-  it("sends the type on create", () => {
-    expect(chatChannelCreateRequestSchema.parse({ ...request, type: "VOICE" }).type).toBe("VOICE");
-  });
-
-  it("leaves the type out of an update, since it never changes", () => {
-    expect(chatChannelUpdateRequestSchema.parse({ ...request, type: "VOICE" })).not.toHaveProperty(
-      "type"
-    );
   });
 });
 

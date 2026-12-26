@@ -1,6 +1,5 @@
 "use client";
 
-import { BoardDot } from "@/components/ui/board-dot";
 import { cn } from "@/lib/utils";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
 
@@ -31,16 +30,16 @@ export function SidebarBoardDropGhost({ board, variant, targetId }: SidebarBoard
       aria-hidden="true"
       {...(isPreview && targetId ? { [TREE_GHOST_ATTRIBUTE]: targetId } : {})}
       className={cn(
-        // The left padding is one pixel short of a row's pl-2, giving that pixel to the 1px border
-        "mx-1 flex min-h-9 items-center gap-1 rounded-md pr-1 pl-[7px] text-sm select-none",
+        "flex items-center select-none",
         isPreview
-          ? "text-muted-foreground border border-dashed opacity-60"
-          : "bg-background text-foreground border shadow-lg"
+          ? "sky-tree-item text-muted-foreground opacity-60"
+          : "bg-background rounded-sm border px-2 shadow-lg"
       )}
     >
-      {/* The same colour dot, slot and gap as a row, so the dot and name line up with real rows */}
-      <BoardDot color={board.color} />
-      <span className="min-w-0 flex-1 truncate">{board.name}</span>
+      {/* Built as a row is, so the name lines up with real rows */}
+      <span className="sky-tree-row flex min-w-0 flex-1 items-center">
+        <span className="min-w-0 flex-1 wrap-break-word">{board.name}</span>
+      </span>
     </div>
   );
 }
