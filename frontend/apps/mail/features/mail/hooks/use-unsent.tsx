@@ -93,6 +93,8 @@ type SentId = {
   named: string;
   isMoved?: boolean;
   sendId: string;
+  /** The message about a failed try of this text, which goes along when the text moves. */
+  messageId?: string;
   /** Tries that may have sent the mail: without an answer, with an unclear one, or on their way. */
   openTries: number;
 };
@@ -123,7 +125,9 @@ function createSendIds(): SendIds {
       const isSame =
         before && (before.isMoved ? before.named === named : before.content === content);
       const sendId = isSame ? before.sendId : crypto.randomUUID();
-      known.set(key, { content, named, sendId, openTries: (isSame ? before.openTries : 0) + 1 });
+      const messageId = before?.messageId ?? crypto.randomUUID();
+      const openTries = (isSame ? before.openTries : 0) + 1;
+      known.set(key, { content, named, sendId, messageId, openTries });
       return sendId;
     },
     mayBeSent: (key, error) => {

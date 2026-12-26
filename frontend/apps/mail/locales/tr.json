@@ -193,7 +193,8 @@
       "stopped": "Postadan ayrıldığınız için yükleme durdu. Dosyayı yeniden ekleyin.",
       "download": "{name} dosyasını indir",
       "gone": "{name} artık yok.",
-      "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük."
+      "tooLargeToOpen": "{name} buradan indirilemeyecek kadar büyük.",
+      "blockedFile": "Bu posta engellendiği için {name} indirilemiyor."
     }
   },
   "calendar": {
