@@ -68,4 +68,12 @@ public final class MailboxServiceLogConstant {
     public static final String MAIL_READ = "Read mail {}: attachments={}";
     public static final String FILE_OPENING = "Opening a file of mail {}";
     public static final String FILE_OPENED = "Opened a file of mail {}: size={}";
+    public static final String INVITATION_READING = "Looking for an invitation in mail {}";
+    public static final String INVITATION_READ = "Looked for an invitation in mail {}: found={}";
+    public static final String TIME_CHECKING = "Checking whether the user is free from {} to {}";
+    public static final String TIME_CHECKED = "Checked whether the user is free: isFree={}";
+    public static final String EVENT_ANSWERING = "Answering the event of an invitation: {}";
+    public static final String EVENT_ANSWERED = "Answered event {}: status={}";
+    public static final String ANSWER_RESTORING = "Giving an earlier answer to an event again";
+    public static final String ANSWER_RESTORED = "Gave an earlier answer to event {} again: status={}";
 }

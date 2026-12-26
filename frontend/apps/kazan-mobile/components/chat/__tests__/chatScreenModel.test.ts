@@ -1,21 +1,25 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  chatChannelReadable,
   chatChannelScreenFollow,
   chatChannelUnread,
   chatThreadUnread,
   chatConnectionBanner,
   chatDayKind,
+  chatDefaultSpace,
   chatHomeSections,
   chatPreviewLine,
   chatPurposeScreenFollow,
+  chatSpaceSections,
+  chatSpaceUnread,
   chatSwitcherChannels,
   chatTypingLine,
   CHAT_PREVIEW_MAX,
   shouldMarkChatRead,
   type ChatMarkReadInput,
 } from "@/components/chat/chatScreenModel";
-import { ChatChannelPurpose, type ChatMessageResponse } from "@/lib/schemas/chat";
+import { ChatChannelPurpose, type ChatMessageResponse, type ChatSpace } from "@/lib/schemas/chat";
 
 import { ALICE, ME, chatChannel, chatMessage } from "./chatFixtures";
 
@@ -323,5 +327,86 @@ describe("chatChannelScreenFollow", () => {
     expect(
       chatChannelScreenFollow(shown, { ...general, purpose: "PULL_REQUESTS" }, "m1")
     ).toBeNull();
+  });
+});
+
+describe("chat spaces", () => {
+  const space: ChatSpace = {
+    id: "s1",
+    name: "Engineering",
+    position: 0,
+    member: true,
+    memberCount: 4,
+    groups: [
+      { id: "g1", name: "Releases", position: 0 },
+      { id: "g2", name: "Empty", position: 1 },
+    ],
+  };
+  const top = chatChannel({ id: "top", spaceId: "s1", spaceGroupId: null });
+  const grouped = chatChannel({ id: "grouped", spaceId: "s1", spaceGroupId: "g1" });
+  const orphan = chatChannel({ id: "orphan", spaceId: "s1", spaceGroupId: "gone" });
+  const other = chatChannel({ id: "other", spaceId: "s2", spaceGroupId: null });
+  const daily = chatChannel({
+    id: "daily",
+    purpose: ChatChannelPurpose.DAILY_UPDATES,
+    spaceId: null,
+  });
+
+  it("lays out the ungrouped channels first, then each group with channels", () => {
+    const sections = chatSpaceSections([grouped, top, orphan, other, daily], space);
+    expect(sections.map((section) => section.group?.id ?? null)).toEqual([null, "g1"]);
+    expect(sections[0]?.channels.map((channel) => channel.id)).toEqual(["top", "orphan"]);
+    expect(sections[1]?.channels.map((channel) => channel.id)).toEqual(["grouped"]);
+  });
+
+  it("lists every general channel in one block without a space", () => {
+    const sections = chatSpaceSections([top, other, daily], null);
+    expect(sections).toHaveLength(1);
+    expect(sections[0]?.channels.map((channel) => channel.id)).toEqual(["top", "other"]);
+    expect(chatSpaceSections([daily], null)).toEqual([]);
+  });
+
+  it("shows the first space the reader reads by default", () => {
+    const listed: ChatSpace = { ...space, id: "s0", member: false };
+    expect(chatDefaultSpace([listed, space])?.id).toBe("s1");
+    expect(chatDefaultSpace([listed])?.id).toBe("s0");
+    expect(chatDefaultSpace([])).toBeNull();
+  });
+
+  it("adds up the unread messages of a space's channels and of the threads in them", () => {
+    const entry = (id: string, channelId: string, count: number) => ({
+      id,
+      channelId,
+      unread: count,
+      mentionCount: 0,
+      lastReadMessageId: null,
+      lastReadAt: null,
+    });
+    const unread = {
+      channels: [
+        entry("top", "top", 2),
+        entry("grouped", "grouped", 3),
+        entry("other", "other", 7),
+      ],
+      threads: [entry("t1", "top", 4), entry("t2", "other", 5)],
+      total: 21,
+      mentionTotal: 0,
+    };
+    expect(chatSpaceUnread([top, grouped, other], "s1", unread)).toBe(9);
+    expect(chatSpaceUnread([top], "s1", undefined)).toBe(0);
+  });
+});
+
+describe("chatChannelReadable", () => {
+  const roles: readonly (string | null)[] = ["OWNER", "ADMIN", "MEMBER", "GUEST", null];
+
+  it("is true for a reader of the space, whatever the role", () => {
+    const channel = chatChannel({ member: true });
+    expect(roles.every((role) => chatChannelReadable(channel, role))).toBe(true);
+  });
+
+  it("is true for an owner or admin in a space they are not on", () => {
+    const channel = chatChannel({ member: false });
+    expect(roles.filter((role) => chatChannelReadable(channel, role))).toEqual(["OWNER", "ADMIN"]);
   });
 });

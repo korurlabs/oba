@@ -11,7 +11,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,6 +24,11 @@ class StalwartCalendarEventUnitTest {
     private StalwartCalendarEvent event(LocalDateTime start, String duration, Boolean showWithoutTime) {
         return new StalwartCalendarEvent("e1", "u1", "Demo", null, null, null, null, start,
                 StalwartDuration.parse(duration), showWithoutTime, null, null, null, null, null);
+    }
+
+    private StalwartCalendarEvent timedEvent() {
+        return new StalwartCalendarEvent("e1", "u1", "Demo", null, null, Instant.parse("2027-01-11T09:00:00Z"),
+                Instant.parse("2027-01-11T10:00:00Z"), null, null, null, null, null, null, null, null);
     }
 
     @Nested
@@ -82,6 +89,46 @@ class StalwartCalendarEventUnitTest {
             // Act and Assert: from the eleventh on.
             assertThat(event(LocalDateTime.parse("2027-01-11T00:00:00"), duration, true).lastDay())
                     .isEqualTo(lastDay);
+        }
+    }
+
+    @Nested
+    @DisplayName("When it starts for somebody")
+    class StartsAt {
+
+        @Test
+        @DisplayName("A whole day starts at their own midnight")
+        void wholeDay_startsAtMidnight() {
+            // Act and Assert: three hours before midnight in UTC.
+            assertThat(event(LocalDateTime.parse("2027-01-11T00:00:00"), "P1D", true)
+                    .startsAt(ZoneId.of("Europe/Istanbul"))).isEqualTo("2027-01-10T21:00:00Z");
+        }
+
+        @Test
+        @DisplayName("An event with a time starts at the same instant for everybody")
+        void timedEvent_startsAtItsInstant() {
+            // Act and Assert: whatever the zone.
+            assertThat(timedEvent().startsAt(ZoneId.of("Europe/Istanbul"))).isEqualTo("2027-01-11T09:00:00Z");
+        }
+    }
+
+    @Nested
+    @DisplayName("When it ends for somebody")
+    class EndsAt {
+
+        @Test
+        @DisplayName("A whole day ends at their midnight after its last day")
+        void wholeDay_endsAtMidnight() {
+            // Act and Assert: two days, three hours before midnight in UTC.
+            assertThat(event(LocalDateTime.parse("2027-01-11T00:00:00"), "P2D", true)
+                    .endsAt(ZoneId.of("Europe/Istanbul"))).isEqualTo("2027-01-12T21:00:00Z");
+        }
+
+        @Test
+        @DisplayName("An event with a time ends at the same instant for everybody")
+        void timedEvent_endsAtItsInstant() {
+            // Act and Assert: whatever the zone.
+            assertThat(timedEvent().endsAt(ZoneId.of("Europe/Istanbul"))).isEqualTo("2027-01-11T10:00:00Z");
         }
     }
 }
