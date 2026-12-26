@@ -51,7 +51,7 @@ class MailboxEventMapperUnitTest {
             assertThat(mapper.toResponse(event("accepted", ",\"description\":\"Room 4\""), AYLA, "own.m1"))
                     .isEqualTo(new MailboxEventResponse("e1", "Planning", false,
                             Instant.parse("2026-12-28T08:00:00Z"), Instant.parse("2026-12-28T09:00:00Z"), null, null,
-                            MailboxEventPlace.PRIVATE, "", null, List.of("Berk"), "Room 4",
+                            MailboxEventPlace.PRIVATE, null, null, List.of("Berk"), "Room 4",
                             new MailboxEventInvitationResponse(MailboxInvitationAnswer.ACCEPTED, "own.m1")));
         }
 
@@ -119,7 +119,7 @@ class MailboxEventMapperUnitTest {
         @CsvSource(delimiter = '|', textBlock = """
                 {"l":{"name":" Room 4\\nMain street 1 "}}            | Room 4 Main street 1
                 {"l":{},"m":{"name":" "},"n":{"name":"Room 5"}}     | Room 5
-                {"l":{}}                                            | ''
+                {"l":{}}                                            |
                 """)
         @DisplayName("A room or an address has its name on one line")
         void location_isNamed(String locations, String name) {

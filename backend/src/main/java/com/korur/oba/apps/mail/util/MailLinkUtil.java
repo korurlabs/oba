@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.util;
 // 3. Java SDK
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.apps.mail.constant.MailboxConstant;
@@ -31,18 +32,31 @@ public final class MailLinkUtil {
      * @return whether it does
      */
     public static boolean isWebAddress(String link) {
+        // What the link says, when it is an address at all
+        Optional<URI> address = readAddress(link);
+        // Where it leads
+        return isSafe(address);
+    }
+
+    private static Optional<URI> readAddress(String link) {
         // Far longer than any real one
         if (link == null || link.length() > MailboxConstant.LINK_MAX_LENGTH) {
-            return false;
+            return Optional.empty();
         }
         try {
-            URI address = new URI(link);
-            // A name before the host is only there to pass for another site, as in https://bank.example@evil.example
-            return SAFE_SCHEME.equalsIgnoreCase(address.getScheme()) && address.getHost() != null
-                    && address.getRawUserInfo() == null;
+            return Optional.of(new URI(link));
         } catch (URISyntaxException exception) {
             // rule-10-no-op -- reason: a text that is no address is no link, which is the answer itself.
+            return Optional.empty();
+        }
+    }
+
+    private static boolean isSafe(Optional<URI> address) {
+        if (address.isEmpty()) {
             return false;
         }
+        // A name before the host is only there to pass for another site, as in https://bank.example@evil.example
+        return SAFE_SCHEME.equalsIgnoreCase(address.get().getScheme()) && address.get().getHost() != null
+                && address.get().getRawUserInfo() == null;
     }
 }

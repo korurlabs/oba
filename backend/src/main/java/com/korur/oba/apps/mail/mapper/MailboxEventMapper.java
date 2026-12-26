@@ -139,7 +139,7 @@ public class MailboxEventMapper {
                 return name;
             }
         }
-        return "";
+        return null;
     }
 
     private String selectJoinUrl(StalwartCalendarEvent event) {

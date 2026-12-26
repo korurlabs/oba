@@ -204,7 +204,7 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
             assertThat(amsterdam.joinUrl()).isNull();
             assertThat(newYork.startsAt()).isEqualTo(Instant.parse("2026-12-29T15:00:00Z"));
             assertThat(newYork.place()).isEqualTo(MailboxEventPlace.CHAT);
-            assertThat(newYork.placeName()).isEmpty();
+            assertThat(newYork.placeName()).isNull();
             assertThat(newYork.joinUrl()).isEqualTo("https://meet.example/x");
         }
 
