@@ -26,6 +26,8 @@ class Redirected extends Error {
 let session: SessionState;
 let signOutCalls: unknown[];
 let prefetched: number;
+// The menu state the page handed the shell on its last render.
+let shellMenuState: unknown;
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
@@ -45,7 +47,10 @@ mock.module("@oba/shared/libs/auth", () => ({
     signOutCalls.push(options);
   },
 }));
-mock.module("next/headers", () => ({ ...actualHeaders, cookies: async () => new Map() }));
+mock.module("next/headers", () => ({
+  ...actualHeaders,
+  cookies: async () => new Map([["sidebar_width", { value: "320" }]]),
+}));
 mock.module("next/navigation", () => ({
   ...actualNavigation,
   redirect: (target: string) => {
@@ -70,7 +75,10 @@ mock.module("next-intl/server", () => ({
 }));
 mock.module("@/components/layout/account-shell", () => ({
   ...actualShell,
-  AccountShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  AccountShell: ({ menuState, children }: { menuState?: unknown; children: React.ReactNode }) => {
+    shellMenuState = menuState;
+    return <main>{children}</main>;
+  },
 }));
 mock.module("@/features/profile/components/profile-view", () => ({
   ...actualProfile,
@@ -226,6 +234,7 @@ describe("root page redirects", () => {
     const page = await visit({ callbackUrl: "https://evil.example/" });
 
     expect(markupOf(page)).toContain("profile-view");
+    expect(shellMenuState).toMatchObject({ width: 320 });
   });
 });
 

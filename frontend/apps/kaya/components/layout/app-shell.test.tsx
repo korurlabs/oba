@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import type { OrganizationSwitchOptions } from "@oba/shared/features/organizations/hooks/use-organization-switch";
 
 // The header's real part is Kaya's shell. The identity, the session and the
@@ -126,9 +127,9 @@ afterAll(() => {
 
 const { AppShell } = await import("./app-shell");
 
-function render(): string {
+function render(menuState?: SkyMenuState): string {
   return renderToStaticMarkup(
-    <AppShell>
+    <AppShell menuState={menuState}>
       <p>page</p>
     </AppShell>
   );
@@ -142,6 +143,12 @@ beforeEach(() => {
   offered = undefined;
   storedThemeCalls = 0;
   switched.length = 0;
+});
+
+describe("Kaya menu", () => {
+  test("starts at the width the server read", () => {
+    expect(render({ width: 320 })).toContain("--sidebar-width:320px");
+  });
 });
 
 describe("Kaya header", () => {

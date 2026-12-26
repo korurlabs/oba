@@ -8,7 +8,7 @@
  */
 
 /** Holds the width in px the viewer dragged the menu to; every app has its own host, so its own value. */
-export const MENU_WIDTH_COOKIE = "sidebar_width";
+const MENU_WIDTH_COOKIE = "sidebar_width";
 
 /** A year, as long as the browser may keep a cookie; every visit renews it. */
 const MENU_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;

@@ -406,7 +406,9 @@
   gap: calc(0.5rem * var(--sky-sidebar-scale));
   padding-inline: calc(0.75rem * var(--sky-sidebar-scale));
   color: var(--muted-foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-family:
+    var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+    monospace;
   font-size: calc(12px * var(--sky-sidebar-scale));
   font-weight: 500;
   letter-spacing: 0.16em;

@@ -43,6 +43,13 @@ describe("SidebarResizeHandle", () => {
     expect(storage.store.get(STORAGE_KEY)).toBe("232");
   });
 
+  test("a key press tells the server the new width", async () => {
+    const { separator } = await handle();
+    expect(document.cookie).toBeUndefined();
+    await separator().keyDown("ArrowLeft");
+    expect(document.cookie).toBe("sidebar_width=220; path=/; max-age=31536000; samesite=lax");
+  });
+
   test("ArrowRight widens by 16, up to 480", async () => {
     const { screen, separator } = await handle("240");
     await separator().keyDown("ArrowRight");
@@ -93,9 +100,6 @@ describe("SidebarResizeHandle", () => {
           menu: "Menu",
           menuDescription: "De pagina's en onderdelen van de app",
           resizeMenu: "Zijbalk vergroten of verkleinen",
-          collapse: "Inklappen",
-          collapseMenu: "Menu inklappen",
-          expandMenu: "Menu uitklappen",
         }}
       >
         {tree(<SidebarResizeHandle />)}
