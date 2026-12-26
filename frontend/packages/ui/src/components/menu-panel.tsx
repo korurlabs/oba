@@ -5,9 +5,10 @@
  * of them read as one family: a plain surface with a soft border and shadow,
  * rows that take a light blue tint, and quiet dividers between groups only.
  *
- * Each constant is a complete class list, never built from parts: Tailwind
- * finds classes by scanning source text, and this folder is one every app's
- * `@source` already scans. The colours are the sky stylesheet's app menu
+ * Every class name is written out whole, never assembled from parts, because
+ * Tailwind finds classes by scanning source text, and this folder is one every
+ * app's `@source` already scans. A constant may include another whole constant.
+ * The colours are the sky stylesheet's app menu
  * tokens, which hold a light and a dark value and keep every text at 4.5:1 or
  * more, also on the tint of a row.
  *
