@@ -58,7 +58,7 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
     private static void assertTextOnly(String mailId, MailboxFolder folder, String attachmentId) {
         MailboxMessageResponse mail = open(mailId);
         assertThat(mail.row().folder()).isEqualTo(folder);
-        assertThat(mail.row().blocked()).isTrue();
+        assertThat(mail.row().isBlocked()).isTrue();
         assertThat(mail.text()).isEqualTo("Pay now");
         assertThat(mail.html()).isNull();
         assertThat(mail.attachments()).isEmpty();
@@ -211,7 +211,7 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
 
             // Assert: with its HTML and its file.
             assertThat(shown.html()).contains("Pay");
-            assertThat(deleted.row().blocked()).isFalse();
+            assertThat(deleted.row().isBlocked()).isFalse();
             assertThat(deleted.attachments()).hasSize(1);
         }
     }
@@ -257,7 +257,7 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
             bench.changeService.deleteMail(mail.mailId());
 
             // Assert: marked in the list, and text only.
-            assertThat(find(MailboxView.TRASH, "Binned invoice").getFirst().blocked()).isTrue();
+            assertThat(find(MailboxView.TRASH, "Binned invoice").getFirst().isBlocked()).isTrue();
             assertTextOnly(mail.mailId(), MailboxFolder.TRASH, mail.attachmentId());
         }
 
@@ -288,7 +288,7 @@ class RealStalwartChangeIT extends AbstractRealStalwartIT {
             bench.changeService.deleteMail(row.id());
 
             // Assert
-            assertThat(find(MailboxView.TRASH, "Fine after all").getFirst().blocked()).isFalse();
+            assertThat(find(MailboxView.TRASH, "Fine after all").getFirst().isBlocked()).isFalse();
         }
     }
 

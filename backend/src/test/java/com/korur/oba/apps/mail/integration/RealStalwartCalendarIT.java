@@ -26,6 +26,7 @@ import com.korur.oba.apps.mail.dto.request.MailboxEventQueryRequest;
 import com.korur.oba.apps.mail.dto.response.MailboxEventResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxEventPlace;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
@@ -160,6 +161,24 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
 
             // Assert: the event is still there, without a mail.
             assertThat(events("2027-01-18", "Binned round")).singleElement()
+                    .satisfies(event -> assertThat(event.invitation().mailId()).isNull());
+        }
+
+        @Test
+        @DisplayName("An event does not name the mail that invited the user once that mail is in Blocked")
+        void blockedMail_isNotNamed() throws IOException {
+            // Arrange: an accepted invitation, whose mail the search knows.
+            MailboxMessageSummaryResponse row = invite("inv-blocked", "Blocked round",
+                    "DTSTART:20270126T090000Z\nDTEND:20270126T100000Z");
+            bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED);
+            RealStalwartBench.waitFor("the mail of the event", () -> events("2027-01-25", "Blocked round").getFirst()
+                    .invitation().mailId() != null);
+
+            // Act: block the mail.
+            bench.changeService.moveMail(row.id(), MailboxFolder.BLOCKED);
+
+            // Assert: the event is still there, without a mail to answer it in.
+            assertThat(events("2027-01-25", "Blocked round")).singleElement()
                     .satisfies(event -> assertThat(event.invitation().mailId()).isNull());
         }
 
