@@ -123,10 +123,10 @@
 }
 
 /*
- * The menu is a quiet list on the page ground: the shared panel's glass,
- * grid and corner brackets would compete with the mail beside it. These
- * rules sit outside any layer and start at `:root`, so they win over the
- * shared panel's own rules in light and dark mode alike.
+ * The menu is a quiet list without a surface of its own, on the page ground,
+ * so it does not compete with the mail beside it. These rules sit outside any
+ * layer, so they win over the component's own utility classes, and start at
+ * `:root`, so they win over the shared menu rules in light and dark mode alike.
  */
 :root [data-slot="sidebar"] {
   --sidebar: var(--card);
@@ -154,17 +154,10 @@
   border: 0;
   background: none;
   box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 :root [data-slot="sidebar"][data-mobile="true"] {
   background: var(--card);
-}
-
-/* No corner brackets. */
-:root [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"]::before {
-  content: none;
 }
 
 :root [data-slot="sidebar"] [data-slot="sidebar-group-label"] {
@@ -185,7 +178,6 @@
 
 :root [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
   background: var(--accent);
-  box-shadow: none;
   color: var(--foreground);
 }
 
@@ -194,8 +186,4 @@
   background: var(--selected);
   color: var(--foreground);
   font-weight: 500;
-}
-
-:root [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {
-  filter: none;
 }
