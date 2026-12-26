@@ -106,4 +106,12 @@ describe("mail api", () => {
     await saveDraft({ ...values, draftId: null, attachments: [] });
     expect(requests[0]?.body).toMatchObject({ sendId: null, text: "Half" });
   });
+
+  test("a file goes along by its id and name, without the size the page counts in", async () => {
+    const values = { from: "own", to: "", subject: "", text: "Half" } as const;
+    const file = { id: "upload-a.txt", name: "a.txt", contentType: "text/plain", size: 5 };
+    await saveDraft({ ...values, draftId: null, attachments: [file] });
+    const sent = { id: "upload-a.txt", name: "a.txt", contentType: "text/plain" };
+    expect((requests[0]?.body as { attachments: unknown[] }).attachments).toEqual([sent]);
+  });
 });
