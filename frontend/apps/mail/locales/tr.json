@@ -163,8 +163,7 @@
       "leftOut": "Ortak posta kutusunda oldukları için eklenmedi: {files}"
     },
     "showOlder": "Eski postaları göster",
-    "olderError": "Eski postalar yüklenemedi.",
-    "isCut": "Bu posta çok uzun. Yalnızca ilk bölümü gösteriliyor."
+    "olderError": "Eski postalar yüklenemedi."
   },
   "calendar": {
     "week": "{number}. hafta",

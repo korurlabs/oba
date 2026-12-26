@@ -180,7 +180,6 @@ function MailContent({ mail }: { mail: Mail }) {
           </p>
         ))}
       </div>
-      {mail.isCut && <p className="text-muted-foreground mt-3 text-sm">{t("isCut")}</p>}
       {mail.attachments.length > 0 && (
         <ul className="mt-3.5 flex flex-wrap gap-2">
           {mail.attachments.map((file) => (

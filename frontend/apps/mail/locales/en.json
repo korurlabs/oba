@@ -163,8 +163,7 @@
       "leftOut": "Not sent along, because they are in a shared mailbox: {files}"
     },
     "showOlder": "Show older mail",
-    "olderError": "Older mail could not be loaded.",
-    "isCut": "This mail is very long. Only the first part is shown."
+    "olderError": "Older mail could not be loaded."
   },
   "calendar": {
     "week": "Week {number}",

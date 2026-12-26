@@ -30,7 +30,6 @@ const SENT_BY_SERVER = {
   text: "Hello",
   html: "<p>Hello</p>",
   hasBlockedImages: false,
-  isCut: false,
   isAutomatic: false,
   attachments: [],
 };

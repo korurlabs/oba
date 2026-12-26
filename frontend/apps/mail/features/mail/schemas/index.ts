@@ -96,8 +96,6 @@ export type Attachment = z.infer<typeof attachmentSchema>;
 export const mailSchema = mailSummarySchema.extend({
   /** Plain text; an empty line parts two paragraphs. */
   text: z.string(),
-  /** Whether only the first part of a very long mail is in `text`. */
-  isCut: z.boolean(),
   /** The user's address it was sent from or arrived at. */
   from: MailSenderSchema,
   /** Sent by a system, so nobody reads an answer to it. */

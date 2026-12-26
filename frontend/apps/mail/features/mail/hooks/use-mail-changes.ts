@@ -246,7 +246,7 @@ export function useSendMail(textKey: string, onSent: () => void) {
   const sendIds = useSendIds();
   return useUndoableChange(
     ({ draftId, ...mail }: WrittenMail) =>
-      // A draft saved on the way takes the id along (see useSaveDraft), so it stays the same mail.
+      // Saving a draft on the way does not make it another mail.
       sendMail({ ...mail, draftId, sendId: sendIds.of(textKey, mail) }),
     () => t("mailSent"),
     {
@@ -276,7 +276,7 @@ export function useSaveDraft(
   const savedKey = useRef(textKey);
   const save = async (written: WrittenMail) => {
     const saved = await saveDraft(written);
-    // A send from Drafts after an unclear one is another try of the same mail, and keeps its id.
+    // A send from Drafts after an unclear one is the same mail and keeps its id, until an Undo.
     savedKey.current = `${owner}/mail/${saved.data?.draftId}`;
     sendIds.move(textKey, savedKey.current);
     return saved;
@@ -287,7 +287,6 @@ export function useSaveDraft(
       drop(draftId);
     },
     afterUndo: (written) => {
-      // The text is the unsaved form's again, and so is the id of its unclear send.
       sendIds.move(savedKey.current, textKey);
       putBack(written);
     },
