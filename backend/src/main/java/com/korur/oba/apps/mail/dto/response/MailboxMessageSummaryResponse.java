@@ -59,6 +59,11 @@ public record MailboxMessageSummaryResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         boolean isUnread,
 
+        @Schema(description = "Whether it is dangerous: it is in Blocked, or it was when it was deleted. Such a mail "
+                + "comes without HTML, files and invitation", example = "false",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        boolean isBlocked,
+
         @Schema(description = "How the user answered it; null when they did not", example = "replied",
                 nullable = true)
         MailboxAnswer answer

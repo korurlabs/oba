@@ -151,6 +151,39 @@ class StalwartFileClientUnitTest {
         }
 
         @Test
+        @DisplayName("A second file of the same person at the same time can be tried again soon")
+        void secondFileAtOnce_saysWhenToTryAgain() {
+            // Arrange: the server's word for one request too many.
+            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\",\"status\":400,"
+                    + "\"limit\":\"maxConcurrentUpload\"}");
+
+            // Act and Assert: with a time to come back.
+            assertThatThrownBy(this::upload).isInstanceOfSatisfying(TooManyRequestsException.class,
+                    refusal -> assertThat(refusal.getRetryAfter()).isPositive());
+        }
+
+        @Test
+        @DisplayName("A file over the server's own size limit is not worth a second try")
+        void tooLargeForTheServer_fails() {
+            // Arrange: another limit under the same word.
+            stalwart.failWith(400, "{\"type\":\"urn:ietf:params:jmap:error:limit\",\"status\":400,"
+                    + "\"limit\":\"maxSizeUpload\"}");
+
+            // Act and Assert: nobody is told to wait.
+            assertThatThrownBy(this::upload).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
+        @DisplayName("Any other request the server finds wrong is a failure")
+        void otherBadRequest_fails() {
+            // Arrange: the same status with another reason.
+            stalwart.failWith(400);
+
+            // Act and Assert: trying again would not help.
+            assertThatThrownBy(this::upload).isInstanceOf(BadGatewayException.class);
+        }
+
+        @Test
         @DisplayName("A token the server does not accept lets the user sign in again")
         void refusedToken_throwsUnauthorized() {
             // Arrange: it answers 401.

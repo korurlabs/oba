@@ -67,7 +67,8 @@ public class MailboxChangeController {
     @PostMapping("/messages/{mailId}/move")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Move a mail",
-            description = "To inbox, later, archive or blocked. Moving to or from blocked also teaches the spam filter")
+            description = "To inbox, later, archive or blocked. Moving to or from blocked also teaches the spam "
+                    + "filter. A blocked mail in the trash goes back to blocked, whichever folder is named")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
@@ -76,6 +77,7 @@ public class MailboxChangeController {
                     + "no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "No folder to move mail to (MAIL_VAL_002, GEN_VAL_001), "
                     + "or the id has not the form of a mail's id (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -97,14 +99,17 @@ public class MailboxChangeController {
     @DeleteMapping("/messages/{mailId}")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Delete a mail",
-            description = "Puts the mail in the trash of its mailbox, from where only the undo brings it back")
+            description = "Puts the mail in the trash of its mailbox, from where the undo or a move brings it back. "
+                    + "The mail server destroys it there after 30 days")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
-            @ApiResponse(responseCode = "422", description = "The id has not the form of a mail's id (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "In the trash already; it stays there (MAIL_VAL_010), or "
+                    + "the id has not the form of a mail's id (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -132,6 +137,7 @@ public class MailboxChangeController {
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "The id has not the form of a mail's id (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -163,6 +169,7 @@ public class MailboxChangeController {
             @ApiResponse(responseCode = "422",
                     description = "No answer or no id of a mail (GEN_VAL_001), or a full mailbox "
                             + "(STW_VAL_003)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -194,6 +201,7 @@ public class MailboxChangeController {
             @ApiResponse(responseCode = "409", description = "The mail was called back and is not sent, but could "
                     + "not be put back (MAIL_STA_001)"),
             @ApiResponse(responseCode = "422", description = "No token, or one over 8000 characters (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })

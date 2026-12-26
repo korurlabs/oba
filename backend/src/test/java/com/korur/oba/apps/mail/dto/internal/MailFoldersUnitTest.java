@@ -71,11 +71,11 @@ class MailFoldersUnitTest {
     class FindFolderOf {
 
         @ParameterizedTest(name = "{0} is shown in {1}")
-        @CsvSource({"f-inbox,INBOX", "f-sent,SENT", "f-own,ARCHIVE"})
+        @CsvSource({"f-inbox,INBOX", "f-sent,SENT", "f-trash,TRASH", "f-own,ARCHIVE"})
         @DisplayName("A mail is shown in its folder, and in the archive when the user made that folder elsewhere")
         void mailInAFolder_isShownThere(String folderId, MailboxFolder shown) {
             // Act and Assert: the folder of the Mail app.
-            assertThat(folders.findFolderOf(email(Map.of(folderId, true)))).contains(shown);
+            assertThat(folders.findFolderOf(email(Map.of(folderId, true)))).isEqualTo(shown);
         }
 
         @Test
@@ -83,14 +83,7 @@ class MailFoldersUnitTest {
         void mailInTwoFolders_isShownInTheFirst() {
             // Act and Assert: the inbox comes before Sent.
             assertThat(folders.findFolderOf(email(Map.of("f-sent", true, "f-inbox", true))))
-                    .contains(MailboxFolder.INBOX);
-        }
-
-        @Test
-        @DisplayName("A deleted mail is in no folder")
-        void deletedMail_isInNoFolder() {
-            // Act and Assert: the bin is not shown.
-            assertThat(folders.findFolderOf(email(Map.of("f-trash", true)))).isEmpty();
+                    .isEqualTo(MailboxFolder.INBOX);
         }
     }
 

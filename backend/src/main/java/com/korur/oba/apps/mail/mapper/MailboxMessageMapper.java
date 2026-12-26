@@ -26,9 +26,11 @@ import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.enums.MailboxView;
+import com.korur.oba.apps.mail.util.MailBlockUtil;
 import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
+import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
 import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
@@ -87,6 +89,7 @@ public class MailboxMessageMapper {
                 .subject(Objects.requireNonNullElse(email.subject(), ""))
                 .preview(Objects.requireNonNullElse(email.preview(), ""))
                 .isUnread(isUnread(email, isOutgoing))
+                .isBlocked(MailBlockUtil.isBlocked(folder, email))
                 .answer(selectAnswer(email))
                 .build();
     }
@@ -116,7 +119,7 @@ public class MailboxMessageMapper {
                 .hasBlockedImages(content.hasBlockedImages())
                 .isCut(content.isCut())
                 .isAutomatic(isAutomatic(mail.email()))
-                .attachments(toAttachmentResponses(mail.email()))
+                .attachments(toAttachmentResponses(mail))
                 .invitation(invitation)
                 .build();
     }
@@ -171,10 +174,14 @@ public class MailboxMessageMapper {
         return false;
     }
 
-    private List<MailboxAttachmentResponse> toAttachmentResponses(StalwartEmail email) {
+    private List<MailboxAttachmentResponse> toAttachmentResponses(FoundMail mail) {
         List<MailboxAttachmentResponse> attachments = new ArrayList<>();
+        // The files of a blocked mail are what could do the harm
+        if (mail.isBlocked()) {
+            return attachments;
+        }
         // Each file under a name that is safe to save it with
-        for (StalwartEmailPart file : MailFileListUtil.list(email)) {
+        for (StalwartEmailPart file : MailFileListUtil.list(mail.email())) {
             attachments.add(MailboxAttachmentResponse.builder()
                     .id(file.blobId())
                     .name(MailFileNameUtil.clean(file.name()))
@@ -205,7 +212,7 @@ public class MailboxMessageMapper {
 
     private boolean isUnread(StalwartEmail email, boolean isOutgoing) {
         // What the user wrote themselves is never new to them
-        return !isOutgoing && !email.keywords().containsKey(MailboxConstant.KEYWORD_SEEN);
+        return !isOutgoing && !email.hasKeyword(StalwartMailConstant.KEYWORD_SEEN);
     }
 
     private MailboxKey selectSharedMailbox(MailboxKey key) {
@@ -237,15 +244,15 @@ public class MailboxMessageMapper {
 
     private MailboxAnswer selectAnswer(StalwartEmail email) {
         // An invitation is answered with a mark on its mail
-        if (email.keywords().containsKey(MailboxConstant.KEYWORD_ACCEPTED)) {
+        if (email.hasKeyword(MailboxConstant.KEYWORD_ACCEPTED)) {
             return MailboxAnswer.ACCEPTED;
         }
         // A refused invitation has a mark of its own
-        if (email.keywords().containsKey(MailboxConstant.KEYWORD_DECLINED)) {
+        if (email.hasKeyword(MailboxConstant.KEYWORD_DECLINED)) {
             return MailboxAnswer.DECLINED;
         }
         // The mail server marks a mail that was replied to by itself
-        if (email.keywords().containsKey(MailboxConstant.KEYWORD_ANSWERED)) {
+        if (email.hasKeyword(MailboxConstant.KEYWORD_ANSWERED)) {
             return MailboxAnswer.REPLIED;
         }
         return null;

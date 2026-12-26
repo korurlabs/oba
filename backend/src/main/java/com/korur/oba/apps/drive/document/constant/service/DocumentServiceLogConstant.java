@@ -12,6 +12,8 @@ public final class DocumentServiceLogConstant {
 
     public static final String DOCUMENT_CREATED =
             "Document created: id={}, organizationId={}, templateId={}, createdBy={}";
+    public static final String VERIFYING_UPLOAD_ACCESS = "Verifying upload access: folderId={}";
+    public static final String UPLOAD_ACCESS_VERIFIED = "Upload access verified: folderId={}";
     public static final String UPLOADING_FILE_DOCUMENT = "Uploading file document: organizationId={}, folderId={}";
     public static final String FILE_DOCUMENT_UPLOADED =
             "File document uploaded: id={}, organizationId={}, folderId={}, size={}, createdBy={}";

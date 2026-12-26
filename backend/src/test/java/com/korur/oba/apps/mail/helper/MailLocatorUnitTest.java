@@ -78,20 +78,20 @@ class MailLocatorUnitTest {
             // Arrange: the server has none.
             bench.stalwart.answerMethod("Email/get", "{\"list\":[],\"notFound\":[\"m1\"]}");
 
-            // Act and Assert: the same answer as for a deleted one.
+            // Act and Assert: the same answer as for one that is gone.
             assertThatThrownBy(() -> bench.mailLocator.find(bench.accessHelper.open(), "own.m1"))
                     .isInstanceOf(NotFoundException.class);
         }
 
         @Test
-        @DisplayName("A deleted mail is not found")
-        void deletedMail_isNotFound() {
+        @DisplayName("A deleted mail is found in the bin")
+        void deletedMail_isInTheBin() {
             // Arrange: in the bin.
             mailIn("f-trash");
 
-            // Act and Assert: gone for the web app.
-            assertThatThrownBy(() -> bench.mailLocator.find(bench.accessHelper.open(), "own.m1"))
-                    .isInstanceOf(NotFoundException.class);
+            // Act and Assert: with that folder.
+            assertThat(bench.mailLocator.find(bench.accessHelper.open(), "own.m1").folder())
+                    .isEqualTo(MailboxFolder.TRASH);
         }
     }
 
