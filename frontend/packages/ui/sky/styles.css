@@ -305,7 +305,7 @@
   --sky-sidebar-inset: calc(0.75rem * var(--sky-sidebar-scale));
 }
 
-[data-slot="sidebar"]:not([data-mobile]) {
+[data-slot="sidebar"]:where([data-variant="floating"]):not([data-mobile]) {
   --sky-sidebar-scale: 0.92;
   --spacing: calc(0.25rem * var(--sky-sidebar-scale));
   --text-xs: calc(0.75rem * var(--sky-sidebar-scale));
@@ -373,7 +373,7 @@
 }
 
 /* The mobile sheet gets the same sky, without the floating chrome. */
-[data-slot="sidebar"][data-mobile="true"] {
+[data-slot="sidebar"]:where([data-variant="floating"])[data-mobile="true"] {
   background: linear-gradient(180deg, #d9ebff 0%, #e7f3ff 45%, #f4faff 100%);
 }
 
@@ -398,7 +398,7 @@
 }
 
 /* Section labels: small monospace HUD captions with a trailing lattice line. */
-[data-slot="sidebar"] [data-slot="sidebar-group-label"] {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"] {
   gap: calc(0.5rem * var(--sky-sidebar-scale));
   padding-inline: calc(0.75rem * var(--sky-sidebar-scale));
   color: var(--muted-foreground);
@@ -409,7 +409,7 @@
   text-transform: uppercase;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-group-label"]::before {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"]::before {
   content: "";
   flex: none;
   width: 5px;
@@ -418,7 +418,7 @@
   box-shadow: 0 0 4px rgb(47 143 233 / 0.6);
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-group-label"]::after {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"]::after {
   content: "";
   flex: 1;
   height: 1px;
@@ -426,7 +426,7 @@
 }
 
 /* The divider above the footer links: the same lattice, fading at both ends. */
-[data-slot="sidebar"] .sky-lattice {
+[data-slot="sidebar"]:where([data-variant="floating"]) .sky-lattice {
   width: auto;
   height: 7px;
   opacity: 0.7;
@@ -435,7 +435,7 @@
 }
 
 /* Menu links. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"] {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] {
   position: relative;
   border-radius: 4px;
   color: var(--sidebar-foreground);
@@ -445,14 +445,14 @@
     box-shadow 150ms ease;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"] > svg {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] > svg {
   color: var(--muted-foreground);
   transition:
     color 150ms ease,
     filter 150ms ease;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"]:hover {
   background-color: rgb(255 255 255 / 0.45);
   color: #0b2a47;
   box-shadow:
@@ -460,32 +460,469 @@
     0 0 14px -4px var(--sky-hover-glow);
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover > svg {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"]:hover
+  > svg {
   color: var(--sky-azure-deep);
 }
 
 /* The page in view: a clear fill and a heavier title, as in a tree below a link. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"] {
   background: rgb(47 143 233 / 0.24);
   color: #0b2a47;
   font-weight: 600;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"]
+  > svg {
   color: var(--sky-azure-deep);
   filter: drop-shadow(0 0 3px rgb(47 143 233 / 0.6));
 }
 
 /* The page in view in a tree below a menu link: a clear fill and a heavier title. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-sub-button"][data-active="true"] {
   background: rgb(47 143 233 / 0.24);
   color: var(--sidebar-accent-foreground);
   font-weight: 600;
 }
 
 /* The Korur horse archer as a faint mark at the foot of the panel. */
-[data-slot="sidebar"] .sky-watermark {
+[data-slot="sidebar"]:where([data-variant="floating"]) .sky-watermark {
   opacity: 0.7;
+}
+
+/*
+ * The menu: a plain panel attached to the left edge of the window, with one
+ * line between it and the page. The tokens are scoped to the menu (desktop
+ * panel, phone sheet and the row that follows a dragged page or board). The
+ * shadcn sidebar draws its surface on inner elements its props do not reach,
+ * so the menu is styled here on its data attributes, outside any layer, so
+ * the rules win over the component's own utility classes and hold for the
+ * rows an app draws itself. Links and their controls go by `data-sidebar`: a
+ * link that also opens a tree or a tooltip loses its own slot name to that one.
+ */
+[data-slot="sidebar"][data-variant="sidebar"] {
+  --sidebar: #fbfdff;
+  --sidebar-foreground: #2a4a64;
+  --sidebar-accent: #f0f6fd;
+  --sidebar-accent-foreground: #2a4a64;
+  --sidebar-border: #e2ecf7;
+  --sidebar-ring: #2f8fe9;
+  --muted-foreground: #5a768f;
+  /* The focus ring's offset takes the panel colour, not the page's white. */
+  --background: #fbfdff;
+  --ring: #2f8fe9;
+  /* The page in view, and the lines of a tree below a link. */
+  --sky-menu-active: #eaf4ff;
+  --sky-menu-active-foreground: #1662b5;
+  --sky-menu-label: #5a768f;
+  --sky-menu-tree: #cfe0f2;
+}
+
+[data-slot="sidebar"] > [data-slot="sidebar-container"] {
+  border-color: var(--sidebar-border);
+}
+
+/*
+ * The links scroll, the foot stays. The scrolling area reaches 8px past the
+ * line at the panel's right edge, since the mark of the page in view sits on
+ * that line and glows over it, and a scrolling area cuts off what lies outside
+ * it. The scrollbar floats in the padding, so the rows keep their width when
+ * it shows.
+ */
+.sky-menu-scroll {
+  margin-right: -9px;
+}
+
+.sky-menu-scroll > [data-slot="scroll-area-viewport"] > div {
+  /* Radix lays its content out as a table, which grows with a long title instead of wrapping it. */
+  display: block !important;
+  padding: 4px 21px 12px 12px;
+}
+
+.sky-menu-scroll > [data-slot="scroll-area-scrollbar"] {
+  width: 4px;
+  margin-right: 17px;
+  padding: 0;
+  border: 0;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group"] {
+  padding: 18px 0 0;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-menu"] {
+  gap: 1px;
+}
+
+/* Section labels: a small square, the name in monospace capitals and a line to the panel's edge. */
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-label"] {
+  height: auto;
+  gap: 8px;
+  padding: 0 10px 8px;
+  color: var(--sky-menu-label);
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: none;
+}
+
+/* The label leaves room for a control over its right end, such as a "+". */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :has(> [data-slot="sidebar-group-action"])
+  > [data-slot="sidebar-group-label"] {
+  padding-right: 34px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-action"] {
+  top: -3px;
+  right: 7px;
+  border-radius: 2px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-label"]::before {
+  content: "";
+  flex: none;
+  box-sizing: content-box;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--korur-blue);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-label"]::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--sidebar-border);
+}
+
+/* Without room for its name a section starts with a line; the name stays for screen readers. */
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-slot="sidebar-group-label"] {
+  overflow: hidden;
+  height: 1px;
+  margin: 0 8px 10px;
+  padding: 0;
+  opacity: 1;
+  color: transparent;
+  background: var(--sidebar-border);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-slot="sidebar-group-label"]::before,
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-slot="sidebar-group-label"]::after {
+  content: none;
+}
+
+/* Menu links. A row grows with its title. */
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"] {
+  position: relative;
+  overflow: visible;
+  height: auto;
+  min-height: 36px;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 2px;
+  color: var(--sidebar-foreground);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: normal;
+  transition: none;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"] > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted-foreground);
+  stroke-width: 1.6;
+}
+
+/* A title always shows in full: a long one takes more lines instead of being cut off. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"])
+  > span {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* The chevron or "+" at a row's end, inside the row or beside it. */
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"] > span ~ svg,
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-action"] > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+  stroke-width: 2;
+  transition: rotate 150ms;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-action"] {
+  top: 8px;
+  right: 7px;
+  border-radius: 2px;
+}
+
+/* The first of two controls beside a row, such as the "+" before the chevron. */
+[data-slot="sidebar"][data-variant="sidebar"] .sky-menu-action-first {
+  right: 34px;
+}
+
+/* Beside a tree's row, which is lower than a menu link. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-sub-button"]
+  ~ [data-sidebar="menu-action"] {
+  top: 5px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-menu-badge"] {
+  top: 8px;
+  right: 10px;
+}
+
+/* A row keeps its title clear of the controls or the count beside it. */
+[data-slot="sidebar"][data-variant="sidebar"]:not([data-collapsible="icon"])
+  :has(> [data-sidebar="menu-action"])
+  > [data-sidebar="menu-button"] {
+  padding-right: 34px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]:not([data-collapsible="icon"])
+  :has(> .sky-menu-action-first)
+  > [data-sidebar="menu-button"] {
+  padding-right: 64px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]:not([data-collapsible="icon"])
+  :has(> [data-slot="sidebar-menu-badge"])
+  > [data-sidebar="menu-button"] {
+  padding-right: 40px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"]:hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-foreground);
+}
+
+/* The page in view, and a row whose page in view is one of its children. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"]:is([data-active="true"], [data-child-active="true"]) {
+  color: var(--sky-menu-active-foreground);
+  font-weight: 600;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"]:is([data-active="true"], [data-child-active="true"])
+  > svg:first-child {
+  color: var(--sky-menu-active-foreground);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"][data-active="true"] {
+  background: var(--sky-menu-active);
+}
+
+/* Small marks in the four corners of the page in view: a frame that shows only at its corners. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"][data-active="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--korur-blue);
+  pointer-events: none;
+  mask:
+    linear-gradient(#000 0 0) top left / 7px 7px,
+    linear-gradient(#000 0 0) top right / 7px 7px,
+    linear-gradient(#000 0 0) bottom left / 7px 7px,
+    linear-gradient(#000 0 0) bottom right / 7px 7px;
+  mask-repeat: no-repeat;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-slot="sidebar-footer"]
+  [data-sidebar="menu-button"][data-active="true"]::before {
+  content: none;
+}
+
+/* The page in view also marks the line at the panel's right edge. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"][data-active="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  right: -13px;
+  width: 2px;
+  background: var(--korur-blue);
+  box-shadow: 0 0 8px rgb(74 163 255 / 0.7);
+  pointer-events: none;
+}
+
+/* The collapsed menu centres each icon; the row's name stays for screen readers. */
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-sidebar="menu-button"] {
+  justify-content: center;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-sidebar="menu-button"]
+  > span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+/* The name of a collapsed row, beside its icon. */
+.sky-menu-tip[data-slot="tooltip-content"] {
+  padding: 5px 9px;
+  border-radius: 3px;
+  background: #08121d;
+  color: #dbe8f5;
+  font-size: 12.5px;
+  line-height: normal;
+}
+
+.sky-menu-tip[data-slot="tooltip-content"] svg {
+  /* Important, as the arrow sets its own display. */
+  display: none !important;
+}
+
+/*
+ * The tree below a menu link: rows that hang on a thin line, each with a short
+ * branch. Every row draws its own part of the line, so the line ends at the
+ * last branch however deep or tall the rows are. An app that builds its tree
+ * from other elements than the sidebar's own uses the `sky-tree` classes.
+ */
+[data-slot="sidebar"][data-variant="sidebar"] :is(.sky-tree, [data-slot="sidebar-menu-sub"]) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 2px 0 6px 18px;
+  border: 0;
+  translate: none;
+}
+
+/* Icons alone have no room for a tree. */
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"]) {
+  display: none;
+}
+
+/* A tree inside a tree needs no room of its own below its last row. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"])
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"]) {
+  padding-block: 0;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]) {
+  position: relative;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"])::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--sky-menu-tree);
+  pointer-events: none;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"])
+  > :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]):first-child::before {
+  top: -2px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]):last-child::before {
+  bottom: auto;
+  height: 15px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"])
+  > :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]):first-child:last-child::before {
+  height: 17px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] :is(.sky-tree-row, [data-sidebar="menu-sub-button"]) {
+  overflow: visible;
+  height: auto;
+  min-height: 30px;
+  gap: 8px;
+  padding: 5px 10px 5px 0;
+  border-radius: 2px;
+  color: var(--sidebar-foreground);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  translate: none;
+}
+
+/* The branch, level with the first line of the row's title. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"])::before {
+  content: "";
+  flex: none;
+  align-self: flex-start;
+  width: 10px;
+  height: 1px;
+  margin-top: 9px;
+  background: var(--sky-menu-tree);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"]):hover {
+  background: var(--sidebar-accent);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"])[data-active="true"] {
+  background: var(--sky-menu-active);
+  color: var(--sky-menu-active-foreground);
+  font-weight: 600;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"])[data-active="true"]::before {
+  background: var(--korur-blue);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-footer"] {
+  gap: 2px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--sidebar-border);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-slot="sidebar-footer"]
+  [data-slot="sidebar-menu"] {
+  gap: 2px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"].sky-menu-collapse {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"].sky-menu-collapse:hover {
+  background: none;
+  color: var(--sidebar-foreground);
 }
 
 /*
@@ -697,22 +1134,50 @@
     0 18px 36px -18px rgb(0 0 0 / 0.6);
 }
 
-.dark [data-slot="sidebar"][data-mobile="true"] {
+.dark [data-slot="sidebar"]:where([data-variant="floating"])[data-mobile="true"] {
   background: linear-gradient(180deg, #14304c 0%, #0e2134 55%, #0b1622 100%);
 }
 
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
+.dark
+  [data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"]:hover {
   background: rgb(74 163 255 / 0.14);
   color: #ffffff;
 }
 
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
+.dark
+  [data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"] {
   background: rgb(74 163 255 / 0.28);
   color: #ffffff;
 }
 
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
+.dark
+  [data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-sub-button"][data-active="true"] {
   background: rgb(74 163 255 / 0.28);
+}
+
+/* The menu in dark mode. */
+.dark [data-slot="sidebar"][data-variant="sidebar"] {
+  --sidebar: #0c1824;
+  --sidebar-foreground: #dbe8f5;
+  --sidebar-accent: #112233;
+  --sidebar-accent-foreground: #dbe8f5;
+  --sidebar-border: #1a2c40;
+  --sidebar-ring: #4aa3ff;
+  --muted-foreground: #8ea8c0;
+  --background: #0c1824;
+  --ring: #4aa3ff;
+  --sky-menu-active: #10243a;
+  --sky-menu-active-foreground: #9fd0ff;
+  --sky-menu-label: #7d97b0;
+  --sky-menu-tree: #24405c;
+}
+
+.dark .sky-menu-tip[data-slot="tooltip-content"] {
+  background: #dbe8f5;
+  color: #08121d;
 }
 
 /* The glass panel in dark mode: night glass with the same azure halo, and rows that light up in azure instead of white. */
