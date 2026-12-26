@@ -28,6 +28,8 @@
   --color-link: var(--link);
   --color-summary: var(--summary);
   --color-selected: var(--selected);
+  --color-account: var(--account);
+  --color-account-foreground: var(--account-foreground);
 }
 
 /*
@@ -61,6 +63,9 @@
   --link: #125aa6;
   --summary: #e8f3fe;
   --selected: #dcebfa;
+  /* The user's own initials in the account menu, the same light blue in both themes. */
+  --account: #7fb2e0;
+  --account-foreground: #0d1c2a;
 }
 
 :root.dark {
@@ -88,6 +93,8 @@
   --link: #8ec8ff;
   --summary: #142d47;
   --selected: #1d3b59;
+  --account: #7fb2e0;
+  --account-foreground: #0d1c2a;
 }
 
 @layer base {
