@@ -421,6 +421,24 @@ describe("files", () => {
     expect(screen.byText("Save to Drive")?.disabled).toBe(false);
   });
 
+  test.each([
+    [
+      new Refusal(422, "MAIL_VAL_001"),
+      "The file was not saved in Drive. It is too large to save from here.",
+    ],
+    [new Refusal(404, "MAIL_NOT_003"), "The file was not saved in Drive. It is no longer there."],
+    [new Refusal(404, "STW_NOT_003"), "The file was not saved in Drive. It is no longer there."],
+    [
+      new Refusal(422, "MAIL_VAL_011"),
+      "The file was not saved in Drive, because this mail is blocked.",
+    ],
+  ])("refused for Drive with %o say why trying again does not help", async (refusal, text) => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
+    failRequests("post /mail/messages/atlas-sla/attachments", refusal);
+    await press(screen, "Save to Drive");
+    expect(toasts.map(({ text }) => text)).toEqual([text]);
+  });
+
   test("of a shared mailbox stay behind, and the form names them", async () => {
     const mail = findMail("atlas-sla");
     if (!mail) throw new Error("The sample has no mail with a file");
