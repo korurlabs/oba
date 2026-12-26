@@ -53,6 +53,14 @@ public record MailboxEventResponse(
         @Schema(description = "Where it takes place", example = "chat", requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxEventPlace place,
 
+        @Schema(description = "The room or address on one line, as the organizer wrote it; null when there is none",
+                example = "Room 4", nullable = true)
+        String placeName,
+
+        @Schema(description = "Where to join online, always an https address; null when there is no such address",
+                example = "https://meet.example.com/planning", nullable = true)
+        String joinUrl,
+
         @Schema(description = "The others who take part, by name or else by address", example = "[\"Berk Demir\"]",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<String> people,

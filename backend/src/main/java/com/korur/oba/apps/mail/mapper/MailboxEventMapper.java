@@ -13,12 +13,16 @@ import java.util.Objects;
 import java.util.Optional;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.response.MailboxEventInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxEventResponse;
 import com.korur.oba.apps.mail.enums.MailboxEventPlace;
 import com.korur.oba.apps.mail.enums.MailboxInvitationAnswer;
 import com.korur.oba.apps.mail.util.MailEventUtil;
+import com.korur.oba.apps.mail.util.MailHeaderTextUtil;
+import com.korur.oba.apps.mail.util.MailLinkUtil;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
+import com.korur.oba.connect.stalwart.dto.StalwartEventLocation;
 import com.korur.oba.connect.stalwart.dto.StalwartParticipant;
 
 /**
@@ -53,6 +57,8 @@ public class MailboxEventMapper {
                 .startDate(selectFirstDay(event))
                 .endDate(selectLastDay(event))
                 .place(selectPlace(event))
+                .placeName(selectPlaceName(event))
+                .joinUrl(selectJoinUrl(event))
                 .people(selectOthers(event, ownAddress))
                 .notes(Objects.requireNonNullElse(event.description(), ""))
                 .invitation(buildInvitation(user, mailId))
@@ -122,6 +128,29 @@ public class MailboxEventMapper {
             return MailboxEventPlace.OFFICE;
         }
         return MailboxEventPlace.PRIVATE;
+    }
+
+    private String selectPlaceName(StalwartCalendarEvent event) {
+        // Almost always one: a room or an address
+        for (StalwartEventLocation location : event.locations().values()) {
+            String name = MailHeaderTextUtil.clean(location.name(), MailboxConstant.PLACE_NAME_MAX_LENGTH);
+            // One without a name says nothing to the user
+            if (name != null && !name.isEmpty()) {
+                return name;
+            }
+        }
+        return null;
+    }
+
+    private String selectJoinUrl(StalwartCalendarEvent event) {
+        // The first one the user can safely follow
+        for (StalwartEventLocation meeting : event.virtualLocations().values()) {
+            // Anybody can send an invitation, so its link is unchecked until here
+            if (MailLinkUtil.isWebAddress(meeting.uri())) {
+                return meeting.uri();
+            }
+        }
+        return null;
     }
 
     private List<String> selectOthers(StalwartCalendarEvent event, String ownAddress) {

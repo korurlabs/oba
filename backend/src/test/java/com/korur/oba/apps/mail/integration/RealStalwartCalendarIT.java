@@ -200,8 +200,30 @@ class RealStalwartCalendarIT extends AbstractRealStalwartIT {
             assertThat(amsterdam.startsAt()).isEqualTo(Instant.parse("2026-12-29T09:00:00Z"));
             assertThat(amsterdam.endsAt()).isEqualTo(Instant.parse("2026-12-29T10:00:00Z"));
             assertThat(amsterdam.place()).isEqualTo(MailboxEventPlace.OFFICE);
+            assertThat(amsterdam.placeName()).isEqualTo("Room 1");
+            assertThat(amsterdam.joinUrl()).isNull();
             assertThat(newYork.startsAt()).isEqualTo(Instant.parse("2026-12-29T15:00:00Z"));
             assertThat(newYork.place()).isEqualTo(MailboxEventPlace.CHAT);
+            assertThat(newYork.placeName()).isNull();
+            assertThat(newYork.joinUrl()).isEqualTo("https://meet.example/x");
+        }
+
+        @Test
+        @DisplayName("An accepted invitation shows the room and the link that came in its calendar file")
+        void acceptedInvitation_hasItsRoomAndLink() throws IOException {
+            // Arrange: a file with both, as other calendars write them.
+            MailboxMessageSummaryResponse row = invite("inv-place", "Placed round",
+                    "DTSTART:20270202T090000Z\nDTEND:20270202T100000Z\nLOCATION:Room 7\\, second floor\n"
+                            + "CONFERENCE;VALUE=URI;FEATURE=VIDEO;LABEL=Join:https://meet.example/placed");
+
+            // Act: accept it.
+            bench.changeService.answerInvitation(row.id(), MailboxInvitationAnswer.ACCEPTED);
+
+            // Assert: both are in the calendar.
+            assertThat(events("2027-02-01", "Placed round")).singleElement().satisfies(event -> {
+                assertThat(event.placeName()).isEqualTo("Room 7, second floor");
+                assertThat(event.joinUrl()).isEqualTo("https://meet.example/placed");
+            });
         }
 
         @Test
