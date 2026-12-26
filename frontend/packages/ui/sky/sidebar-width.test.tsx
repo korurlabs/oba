@@ -44,13 +44,6 @@ describe("SidebarWidthProvider", () => {
     expect(await widthAfterRestore("100")).toBe("224");
   });
 
-  test("lets the floating menu go down to its own narrower limit", async () => {
-    storage.store = new Map([[STORAGE_KEY, "100"]]);
-    const screen = await renderLive(tree(<Probe />, undefined, undefined, 206));
-    await screen.settle();
-    expect(probe(screen).attribute("data-width")).toBe("206");
-  });
-
   test("clamps a stored width to 480 at the high end", async () => {
     expect(await widthAfterRestore("999")).toBe("480");
   });

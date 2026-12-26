@@ -56,7 +56,8 @@ export function readSkyMenuState(cookies: {
 }): SkyMenuState {
   return {
     open: cookies.get(MENU_STATE_COOKIE)?.value !== "false",
-    width: parseSidebarWidth(cookies.get(MENU_WIDTH_COOKIE)?.value),
+    // The lower of the two limits; the menu that takes the width holds it at its own.
+    width: parseSidebarWidth(cookies.get(MENU_WIDTH_COOKIE)?.value, FLOATING_WIDTH_MIN_PX),
   };
 }
 

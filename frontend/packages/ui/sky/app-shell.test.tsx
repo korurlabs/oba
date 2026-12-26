@@ -195,6 +195,12 @@ describe("SkyAppShell", () => {
     );
   });
 
+  test("holds a width the viewer chose at the limit of the variant", () => {
+    const menuState = { open: true, width: 100 };
+    expect(shell({ variant: "sidebar", menuState })).toContain("--sidebar-width:224px");
+    expect(shell({ variant: "floating", menuState })).toContain("--sidebar-width:206px");
+  });
+
   test("draws the resize edge in place of the rail by default", () => {
     const html = shell({});
     const edge = html.match(/<div[^>]*role="separator"[^>]*>/)?.[0] ?? "";
