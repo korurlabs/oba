@@ -60,5 +60,15 @@ class MailAccountUtilUnitTest {
             // Act and Assert: never empty.
             assertThat(MailAccountUtil.buildDisplayName(user, "ayla")).isEqualTo(displayName);
         }
+
+        @Test
+        @DisplayName("A user without a profile is named by the address")
+        void noProfile_usesTheAddress() {
+            // Arrange: the database gives no profile when all of its columns are empty.
+            User user = User.builder().profile(null).build();
+
+            // Act and Assert: the account still gets a name.
+            assertThat(MailAccountUtil.buildDisplayName(user, "ayla")).isEqualTo("ayla");
+        }
     }
 }

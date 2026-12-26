@@ -170,11 +170,11 @@ public class MailAccountSyncHelper {
         Optional<MailAccount> stored = mailAccountRepository.findByAccountId(account.id());
         // An address can go to somebody else, but the mail that came to its first owner must not
         validator.ensureAccountOwner(stored, owner.user().getId());
-        // It is written down as theirs before it opens, so that it can always be blocked
+        // It is written down as theirs before it opens, so that it can always be blocked; a new one is shut too
         if (stored.isEmpty()) {
             mailAccountRecorder.record(owner.user().getId(), owner.domain().mailDomain(), account.id());
         }
-        // Shut by Oba earlier, or made by a sign-in before Oba knew of the person
+        // New, shut by Oba earlier, or made by a sign-in before Oba knew of the person
         if (account.isBlocked()) {
             stalwartManagementClient.changeAccess(account, false);
         }
