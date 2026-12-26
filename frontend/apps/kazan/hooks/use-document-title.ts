@@ -30,14 +30,6 @@
  * When the last caller with a title leaves, the remembered title comes back,
  * but only when the tab still shows the value set here: if the next route's
  * metadata has already replaced it, that newer title wins and stays.
- *
- * `useDocumentTitleCount` puts a count in front of the title, "(4) Create
- * Ticket | Korur", on top of whichever title owns the tab. While a count is
- * shown and no caller holds a title, the route's metadata title is the owner:
- * the shared watcher takes each incoming metadata title as the new one to
- * give back and shows it with the count. The count is written by the same
- * writer, so the tab still has one writer and one watcher, and it changes
- * only when the count or the owner's title changes.
  */
 
 import { useLayoutEffect, useState } from "react";
@@ -51,8 +43,6 @@ interface TitleClaim {
 /** Mounted callers, ordered by rank; the last one with a title owns the tab. */
 const claims: TitleClaim[] = [];
 let lastRank = 0;
-/** "(4) " while a count is shown in front of the title, otherwise empty. */
-let countPrefix = "";
 let watcher: MutationObserver | null = null;
 /** The title last written to the tab, as assigned. */
 let shownSource: string | null = null;
@@ -62,11 +52,7 @@ let shownSource: string | null = null;
  * assigned, and comparing with that string would rewrite the tab endlessly.
  */
 let shownTitle: string | null = null;
-/**
- * The title the tab had before it was held here, or route metadata since,
- * without the count: given back when the tab is released, and shown with the
- * count while no caller holds a title.
- */
+/** The title the tab had before it was held here, or route metadata since: given back when the tab is released. */
 let givenBackTitle: string | null = null;
 
 function findOwner(): TitleClaim | null {
@@ -97,10 +83,10 @@ function releaseTab(): void {
   givenBackTitle = null;
 }
 
-/** Brings the tab in line with the current owner and count; writes only on a change. */
+/** Brings the tab in line with the current owner; writes only on a change. */
 function syncTab(): void {
   const owner = findOwner();
-  if ((owner === null || owner.title === null) && countPrefix === "") {
+  if (owner === null || owner.title === null) {
     releaseTab();
     return;
   }
@@ -121,9 +107,7 @@ function syncTab(): void {
     givenBackTitle = document.title;
   }
 
-  const ownerTitle =
-    owner !== null && owner.title !== null ? formatPageTitle(owner.title) : (givenBackTitle ?? "");
-  const wanted = `${countPrefix}${ownerTitle}`;
+  const wanted = formatPageTitle(owner.title);
   if (wanted === shownSource && document.title === shownTitle) return;
   if (document.title !== wanted) {
     document.title = wanted;
@@ -158,27 +142,4 @@ export function useDocumentTitle(title: string | null): void {
     claim.title = title;
     syncTab();
   }, [claim, title]);
-}
-
-/**
- * Shows `shownCount` in front of the tab title, "(4) Create Ticket | Korur",
- * on every page while the calling component is mounted; `null` shows none.
- * Pass the count as displayed elsewhere ("99+"), so the tab and the badge
- * agree. Mount one caller at a time: the count is not ranked like titles.
- */
-export function useDocumentTitleCount(shownCount: string | null): void {
-  useLayoutEffect(() => {
-    countPrefix = shownCount === null ? "" : `(${shownCount}) `;
-    syncTab();
-  }, [shownCount]);
-
-  // Cleared only on unmount: a cleanup on every change would show the bare
-  // title for a moment between two counts, one extra write each time.
-  useLayoutEffect(
-    () => () => {
-      countPrefix = "";
-      syncTab();
-    },
-    []
-  );
 }

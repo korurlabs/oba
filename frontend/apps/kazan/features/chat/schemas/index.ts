@@ -49,30 +49,12 @@ export const CHAT_ERROR_CODES = {
   messageInvalid: "KAZ_VAL_043",
   /** A mentioned user cannot read the conversation: no active member, or not on a private channel's list (422). */
   mentionNotMember: "KAZ_VAL_044",
-  /**
-   * A private channel member, or a person a direct message or group chat is
-   * opened with or extended by, who cannot open Chat in the organization
-   * (422). Purpose channels carry no member list, so Kazan is never the app
-   * refused here.
-   */
-  memberWithoutChatAccess: "APP_VAL_002",
-  /** `memberIds` sent in a channel update that does not make the channel private (422). */
-  channelMembersNotExpected: "KAZ_VAL_051",
-  /** Members added to or removed from a public channel (422). */
-  channelNotPrivate: "KAZ_VAL_052",
-  /** A channel with a purpose other than GENERAL made private, or a private channel given such a purpose (422). */
-  channelPurposePrivate: "KAZ_VAL_053",
   /** A daily update entry sent to a channel that is not the daily updates channel (422). */
   dailyUpdateWrongChannel: "KAZ_VAL_054",
   /** A daily update entry for another user's update (403). */
   dailyUpdateNotAuthor: "KAZ_SEC_008",
   /** The daily update already has its entry in the chat (409). */
   dailyUpdateAlreadyPosted: "KAZ_STA_015",
-  /**
-   * A purpose other than GENERAL asked for while another live channel of the
-   * organization holds it (409); `errorValues.purpose` names the purpose.
-   */
-  channelPurposeTaken: "KAZ_STA_016",
   /** Channel absent, deleted, of another organization, or private without the reader on its list (404). */
   channelNotFound: "KAZ_NOT_015",
   /** A reply targets another conversation (422). */
@@ -87,8 +69,6 @@ export const CHAT_ERROR_CODES = {
   threadExists: "KAZ_STA_013",
   /** A delete by a reader who is neither the author nor an organization OWNER or ADMIN (403). */
   deleteRefused: "KAZ_SEC_007",
-  /** Removal of another member from a private channel by a reader who is not an organization OWNER or ADMIN (403). */
-  channelMemberRemoveRefused: "KAZ_SEC_011",
   /** Message absent, deleted or of another organization (404). */
   messageNotFound: "KAZ_NOT_013",
   /** Thread absent or of another organization (404). */
@@ -98,10 +78,6 @@ export const CHAT_ERROR_CODES = {
    * is refused until it is reopened.
    */
   threadClosed: "KAZ_STA_014",
-  /** A voice token asked for a channel that is not a voice channel (422). */
-  voiceChannelNotVoice: "KAZ_VAL_114",
-  /** Voice calls are not set up on the server (503). */
-  voiceUnavailable: "KAZ_UPS_003",
 } as const;
 
 // ── Tokens ──────────────────────────────────────────────────────────
@@ -174,8 +150,6 @@ export const ChatSystemEventSchema = z.enum([
   "GROUP_RENAMED",
   "OWNER_CHANGED",
 ]);
-export type ChatSystemEvent = z.infer<typeof ChatSystemEventSchema>;
-export const ChatSystemEvent = ChatSystemEventSchema.enum;
 
 /**
  * The effective status of a thread. `ARCHIVED` covers an archive by hand and
@@ -255,8 +229,6 @@ export const chatReadStateRequestSchema = z.object({
 export const chatSearchParamsSchema = z.object({
   q: z.string().min(CHAT_SEARCH_MIN).max(CHAT_SEARCH_MAX),
   channelId: z.string().optional(),
-  /** Search the reader's direct messages and group chats instead of the channels. */
-  direct: z.boolean().optional(),
   authorId: z.string().optional(),
   before: z.string().optional(),
   limit: z.number().int().min(1).max(CHAT_PAGE_SIZE).optional(),

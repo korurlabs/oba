@@ -1,5 +1,5 @@
 /**
- * Paths of the chat pages and the choice of the channel a chat URL opens.
+ * Paths of the chat pages.
  *
  * Kazan shows the one channel of each non-GENERAL purpose an organization
  * holds, at the fixed `/daily-updates` and `/pull-requests`. A GENERAL
@@ -11,7 +11,9 @@
  */
 import { ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
 
-/** The GENERAL channels, served by the Chat app. */
+/** Kazan's start page, where a reader without the channel of a page lands. */
+export const HOME_PATH = "/home";
+/** The GENERAL channels, served by the Chat app; Kazan answers only a link by channel ID here. */
 export const CHATS_PATH = "/chats";
 /** The daily updates channel. */
 export const DAILY_UPDATES_PATH = "/daily-updates";
@@ -21,7 +23,7 @@ export const PULL_REQUESTS_PATH = "/pull-requests";
 /**
  * The query parameter that named the open channel by ID before channels had
  * slugs. Old links in notifications, bookmarks and message text still carry
- * it; the Chat app turns it into the channel's URL.
+ * it; `/chats` sends them to the channel's own page or to Chat.
  */
 export const LEGACY_CHANNEL_ID_PARAM = "channelId";
 
@@ -53,4 +55,28 @@ export function chatRouteChannel(
     return channels.find((channel) => channel.purpose === ChatChannelPurpose.PULL_REQUESTS);
   }
   return undefined;
+}
+
+/**
+ * `path` with a query string, less the `drop` parameters: the request's
+ * query on the server, the URL's search parameters in the browser. Used by
+ * the redirects and URL replacements of the chat, so they keep a search, a
+ * jump target or an open thread. Only the query is copied, and the path is
+ * one of the fixed chat paths or a resolved channel's, so a request cannot
+ * choose the target.
+ */
+export function chatRouteHref(
+  path: string,
+  query: URLSearchParams | Record<string, string | string[] | undefined>,
+  drop: readonly string[] = [],
+): string {
+  const search = new URLSearchParams();
+  const entries: [string, string | string[] | undefined][] =
+    query instanceof URLSearchParams ? Array.from(query.entries()) : Object.entries(query);
+  for (const [name, value] of entries) {
+    if (value === undefined || drop.includes(name)) continue;
+    for (const item of Array.isArray(value) ? value : [value]) search.append(name, item);
+  }
+  const queryString = search.toString();
+  return queryString ? `${path}?${queryString}` : path;
 }

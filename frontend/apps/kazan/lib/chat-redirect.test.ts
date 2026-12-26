@@ -12,7 +12,13 @@ describe("movedToChatUrl", () => {
 
   test("keeps the locale prefix and the query", () => {
     expect(moved("/nl/chats/general")).toBe(`${CHAT}/nl/chats/general`);
-    expect(moved("/tr/chats?channelId=c-1&jump=m-1")).toBe(`${CHAT}/tr/chats?channelId=c-1&jump=m-1`);
+    expect(moved("/tr/chats?tab=a&jump=m-1")).toBe(`${CHAT}/tr/chats?tab=a&jump=m-1`);
+  });
+
+  test("leaves a link that names a channel by ID to Kazan's own page", () => {
+    expect(moved("/chats?channelId=c-1&jump=m-1")).toBeNull();
+    expect(moved("/nl/chats?channelId=c-1")).toBeNull();
+    expect(moved("/chats/general?channelId=c-1")).toBe(`${CHAT}/chats/general?channelId=c-1`);
   });
 
   test("leaves the screens Kazan still serves", () => {
