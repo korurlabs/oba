@@ -139,6 +139,19 @@ describe("a mail with a calendar file", () => {
     "BEGIN:VCALENDAR\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
   const REPLY =
     "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+  const SERIES_WITH_ONE_CANCELLED = [
+    "BEGIN:VCALENDAR",
+    "METHOD:REQUEST",
+    "BEGIN:VEVENT",
+    "RRULE:FREQ=WEEKLY",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "RECURRENCE-ID:20261229T140000Z",
+    "STATUS:CANCELLED",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
 
   test("says that the event is cancelled, and names the file as an invitation", async () => {
     calendarMail("cancelled", CANCEL);
@@ -153,6 +166,29 @@ describe("a mail with a calendar file", () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=answered");
     expect(screen.text()).toContain("You are invited.");
     expect(screen.text()).not.toContain("cancelled");
+  });
+
+  test("says nothing of a cancel when only one occurrence of a running series is cancelled", async () => {
+    calendarMail("moved", SERIES_WITH_ONE_CANCELLED);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=moved");
+    expect(screen.text()).toContain("You are invited.");
+    expect(screen.text()).not.toContain("This event is cancelled.");
+  });
+
+  test("forwards the file under the name the reader shows", async () => {
+    calendarMail("forwarded", REPLY);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=forwarded");
+    await press(screen, "Forward");
+    const [form] = screen.byTag("form");
+    expect(form?.text).toContain("Invitation.ics");
+    expect(form?.text).not.toContain("attachment");
+    await screen.byAttribute("name", "to")[0]?.change("mert@korur.example");
+    await form?.submit();
+    await screen.settle();
+    const sent = requests.find(({ line }) => line === "post /mail/messages")?.body;
+    expect(sent).toMatchObject({
+      attachments: [{ id: "forwarded-part-1", name: "Invitation.ics" }],
+    });
   });
 
   test("says that the file could not be read, and reads it again on request", async () => {

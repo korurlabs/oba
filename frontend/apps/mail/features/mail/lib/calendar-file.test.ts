@@ -41,11 +41,36 @@ describe("a calendar file", () => {
     expect(calendarFileOf([large])).toBeNull();
   });
 
+  const calendar = (method: string, ...events: string[]) =>
+    [
+      "BEGIN:VCALENDAR",
+      `METHOD:${method}`,
+      ...events.map((event) => `BEGIN:VEVENT\r\nUID:call-1\r\n${event}END:VEVENT`),
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+  const occurrence = "RECURRENCE-ID;TZID=Europe/Amsterdam:20261229T150000\r\n";
+
   test.each([
-    ["a cancel of the organizer", "BEGIN:VCALENDAR\r\nMETHOD:CANCEL\r\nEND:VCALENDAR", true],
+    ["a cancel of the organizer", calendar("CANCEL", "SEQUENCE:2\r\n"), true],
     ["a cancelled event", "BEGIN:VEVENT\nstatus:cancelled\nEND:VEVENT", true],
-    ["an invitation", "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nSTATUS:CONFIRMED\r\n", false],
-    ["a word in the notes", "DESCRIPTION:METHOD:CANCEL is not this line\r\n", false],
+    ["an invitation", calendar("REQUEST", "STATUS:CONFIRMED\r\n"), false],
+    ["a word in the notes", calendar("REQUEST", "DESCRIPTION:a\r\n METHOD:CANCEL\r\n"), false],
+    ["a cancel of one occurrence", calendar("CANCEL", occurrence + "STATUS:CANCELLED\r\n"), false],
+    [
+      "a series that goes on with one occurrence cancelled",
+      calendar(
+        "REQUEST",
+        "RRULE:FREQ=WEEKLY\r\nSTATUS:CONFIRMED\r\n",
+        occurrence + "STATUS:CANCELLED\r\n"
+      ),
+      false,
+    ],
+    [
+      "a series cancelled as a whole beside its occurrences",
+      calendar("REQUEST", "RRULE:FREQ=WEEKLY\r\nSTATUS:CANCELLED\r\n", occurrence),
+      true,
+    ],
   ] as const)("tells %s", (_, text, expected) => {
     expect(isCancelledCalendar(text)).toBe(expected);
   });
