@@ -2,15 +2,15 @@
 
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  useEffect,
-  type ComponentPropsWithRef,
-  type ComponentType,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import type { ComponentPropsWithRef, ComponentType, MouseEvent, ReactNode } from "react";
 
-import { renewMenuStateCookie, type SkyMenuState } from "./menu-state";
+import { cn } from "../src/lib/utils";
+import {
+  FLOATING_WIDTH_DEFAULT_PX,
+  FLOATING_WIDTH_MIN_PX,
+  type SkyMenuState,
+  type SkyMenuVariant,
+} from "./menu-state";
 import {
   Sidebar,
   SidebarContent,
@@ -153,6 +153,11 @@ export function SkyMenuSections({ sections, pathname, link, onNavClick }: SkyMen
 }
 
 export type SkySidebarProps = {
+  /**
+   * `floating`, the default, is a panel beside the page that is as tall as its
+   * links. `sidebar` attaches the menu to the window's edge.
+   */
+  variant?: SkyMenuVariant;
   /** The app's pages in labelled groups; an app that draws its whole menu passes none. */
   sections?: readonly SkyNavSection[];
   /** Menu content the app draws itself, such as a page tree, placed after the sections. */
@@ -179,6 +184,7 @@ export type SkySidebarProps = {
  * styled in `styles.css`.
  */
 export function SkySidebar({
+  variant = "floating",
   sections = [],
   children,
   footerItems = [],
@@ -190,11 +196,9 @@ export function SkySidebar({
   const routerPathname = usePathname();
   const current = pathname ?? routerPathname;
 
-  useEffect(() => renewMenuStateCookie(), []);
-
   return (
     <Sidebar
-      variant="floating"
+      variant={variant}
       collapsible="icon"
       // The container spans from the top bar to the window's foot; the panel
       // starts at the top of that span (see `styles.css`).
@@ -299,9 +303,9 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
     /** Menu width in px until the viewer drags it; the shared default when left out. */
     menuDefaultWidth?: number;
     /**
-     * The menu as the viewer left it, read on the server with `readSkyMenuState`,
-     * so the page does not jump when it loads. Without it the menu starts
-     * expanded at the default width.
+     * The menu's width as the viewer left it, read on the server with
+     * `readSkyMenuState`, so the page does not jump when it loads. Without it
+     * the menu starts at the default width.
      */
     menuState?: SkyMenuState;
   };
@@ -323,13 +327,15 @@ export function SkyAppShell({
   menuState,
   ...props
 }: SkyAppShellProps) {
+  const isFloating = props.variant !== "sidebar";
   return (
     <SidebarWidthProvider
       storageKey={menuWidthKey}
-      defaultWidth={menuDefaultWidth}
+      defaultWidth={menuDefaultWidth ?? (isFloating ? FLOATING_WIDTH_DEFAULT_PX : undefined)}
+      minWidth={isFloating ? FLOATING_WIDTH_MIN_PX : undefined}
       initialWidth={menuState?.width}
     >
-      <SkyFrame {...props} defaultOpen={menuState?.open} />
+      <SkyFrame {...props} />
     </SidebarWidthProvider>
   );
 }
@@ -342,6 +348,7 @@ function SkyFrame({
   homeLabel,
   homeHref,
   actions,
+  variant = "floating",
   sections,
   menu,
   footerItems,
@@ -350,14 +357,17 @@ function SkyFrame({
   onNavClick,
   edge,
   fill = false,
-  defaultOpen,
-}: Omit<SkyAppShellProps, "menuWidthKey" | "menuDefaultWidth" | "menuState"> & {
-  defaultOpen?: boolean;
-}) {
+}: Omit<SkyAppShellProps, "menuWidthKey" | "menuDefaultWidth" | "menuState">) {
   const { providerStyle, providerClassName } = useSidebarWidthContext();
   return (
-    <SidebarProvider defaultOpen={defaultOpen} style={providerStyle} className={providerClassName}>
-      <div className="flex h-svh w-full flex-col overflow-hidden">
+    <SidebarProvider style={providerStyle} className={providerClassName}>
+      <div
+        data-slot={variant === "sidebar" ? "app-shell" : undefined}
+        className={cn(
+          "flex h-svh w-full flex-col overflow-hidden",
+          variant === "sidebar" && "bg-background"
+        )}
+      >
         <SkyTopBar
           logo={logo}
           homeLabel={homeLabel}
@@ -367,6 +377,7 @@ function SkyFrame({
         />
         <div className="flex min-h-0 flex-1">
           <SkySidebar
+            variant={variant}
             sections={sections}
             footerItems={footerItems}
             pathname={pathname}

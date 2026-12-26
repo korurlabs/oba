@@ -39,8 +39,8 @@ describe("SidebarResizeHandle", () => {
   test("ArrowLeft narrows by 16 and remembers it", async () => {
     const { screen, separator } = await handle();
     await separator().keyDown("ArrowLeft");
-    expect(probe(screen).attribute("data-width")).toBe("220");
-    expect(storage.store.get(STORAGE_KEY)).toBe("220");
+    expect(probe(screen).attribute("data-width")).toBe("232");
+    expect(storage.store.get(STORAGE_KEY)).toBe("232");
   });
 
   test("ArrowRight widens by 16, up to 480", async () => {
@@ -55,25 +55,25 @@ describe("SidebarResizeHandle", () => {
   test("Home and End jump to the narrowest and widest panel", async () => {
     const { screen, separator } = await handle("272");
     await separator().keyDown("Home");
-    expect(probe(screen).attribute("data-width")).toBe("206");
-    expect(storage.store.get(STORAGE_KEY)).toBe("206");
+    expect(probe(screen).attribute("data-width")).toBe("224");
+    expect(storage.store.get(STORAGE_KEY)).toBe("224");
     await separator().keyDown("End");
     expect(probe(screen).attribute("data-width")).toBe("480");
   });
 
   test("ArrowLeft at the narrowest width keeps the panel expanded at that width", async () => {
-    const { screen, separator } = await handle("206");
+    const { screen, separator } = await handle("224");
     await separator().keyDown("ArrowLeft");
     expect(probe(screen).attribute("data-open")).toBe("true");
-    expect(probe(screen).attribute("data-width")).toBe("206");
-    expect(separator().attribute("aria-valuenow")).toBe("206");
+    expect(probe(screen).attribute("data-width")).toBe("224");
+    expect(separator().attribute("aria-valuenow")).toBe("224");
   });
 
   test("Enter does not collapse the panel", async () => {
     const { screen, separator } = await handle();
     await separator().keyDown("Enter");
     expect(probe(screen).attribute("data-open")).toBe("true");
-    expect(separator().attribute("aria-valuemin")).toBe("206");
+    expect(separator().attribute("aria-valuemin")).toBe("224");
   });
 
   test("ignores other keys", async () => {
