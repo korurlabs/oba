@@ -38,7 +38,7 @@ const ADD_SPACE_CLASS = cn(
   OPS_GRID_SURFACE,
   OPS_GRID_HIGHLIGHT,
   OPS_GRID_ACCENT,
-  "top-1.5 right-1 [&>svg]:size-3.5",
+  "[&>svg]:size-3.5",
   "group-focus-within/spaces-label:opacity-100 group-hover/spaces-label:opacity-100 md:opacity-0"
 );
 
@@ -49,13 +49,13 @@ export type KalkanMenuProps = {
 };
 
 /**
- * Kalkan's menu inside the sky shell's floating panel: every space the
+ * Kalkan's menu inside the sky shell: every space the
  * reader can see as a page tree. A space is a root page, so the list is exactly the roots the cached
  * page tree holds, in their root order, each named by its own title and
  * drawn with the same icon: no space is known to the code. The spaces are
  * the only way to a page, so while the tree loads the menu shows skeleton
  * rows, when it fails it says so with a retry, and without a visible space
- * it says that too, instead of leaving an empty panel. A tree already loaded
+ * it says that too, instead of leaving an empty menu. A tree already loaded
  * stays in view when a later refetch fails. The trees start folded: on each navigation only
  * the rows above the page in view open by themselves, and a row the user
  * opened stays open until closed. A page can be dragged before, after or into
@@ -126,7 +126,7 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
   );
 
   return (
-    <SidebarGroup className="py-0">
+    <SidebarGroup>
       <div className="group/spaces-label relative">
         <SidebarGroupLabel>{t("spaces")}</SidebarGroupLabel>
         {canAddSpace && (
@@ -145,7 +145,7 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
         {pages ? (
           roots.length === 0 ? (
             <>
-              <p className="text-muted-foreground px-2 py-1.5 text-sm">{t("spacesEmpty")}</p>
+              <p className="text-muted-foreground px-2.5 py-1.5 text-[13px]">{t("spacesEmpty")}</p>
               {spaceField}
             </>
           ) : (
@@ -157,7 +157,7 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
               isAdmin={isAdmin}
             >
               {(drag) => (
-                <SidebarMenu className="gap-0.5">
+                <SidebarMenu>
                   {roots.map((root) => (
                     <PageTreeNode
                       drag={drag}
@@ -182,17 +182,17 @@ export function KalkanMenu({ pathname, link }: KalkanMenuProps) {
             </PageTreeDnd>
           )
         ) : tree.isError ? (
-          <div role="alert" className="flex flex-col items-start gap-1.5 px-2 py-1.5">
+          <div role="alert" className="flex flex-col items-start gap-1.5 px-2.5 py-1.5">
             <p className="text-error text-sm">{t("spacesLoadError")}</p>
             <Button variant="outline" size="xs" onClick={() => void tree.refetch()}>
               {tErrors("tryAgain")}
             </Button>
           </div>
         ) : (
-          <SidebarMenu className="gap-0.5" aria-busy="true" aria-label={t("spacesLoading")}>
+          <SidebarMenu aria-busy="true" aria-label={t("spacesLoading")}>
             {Array.from({ length: 3 }, (_, index: number) => (
               <SidebarMenuItem key={index}>
-                <div className="bg-muted h-8 animate-pulse rounded-md" />
+                <div className="bg-muted h-9 animate-pulse rounded-[2px]" />
               </SidebarMenuItem>
             ))}
           </SidebarMenu>

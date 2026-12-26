@@ -2,31 +2,19 @@ package com.korur.oba.shrine.organization.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.Nested;
-import org.mockito.InOrder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.context.ApplicationEventPublisher;
+
+// 2. Third-party
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -52,6 +40,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
+import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
 import com.korur.oba.shrine.organization.event.OrganizationCreatedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
@@ -59,6 +48,19 @@ import com.korur.oba.shrine.organization.mapper.OrganizationMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.repository.OrganizationRepository;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrganizationServiceImplUnitTest {
@@ -77,7 +79,6 @@ class OrganizationServiceImplUnitTest {
 
     @Mock
     private OrganizationMapper organizationMapper;
-
 
     @Mock
     private AnonymizationHelper anonymizationHelper;
@@ -433,7 +434,7 @@ class OrganizationServiceImplUnitTest {
             verify(organizationValidator).ensureUserIsOwner(organizationId, user.getId());
             verify(organizationRepository).save(organization);
             verify(auditService).log(any(AuditLogRequest.class));
-            verify(applicationEventPublisher, never()).publishEvent(any());
+            verify(applicationEventPublisher).publishEvent(AccessGrantedEvent.organization(organizationId));
         }
 
         @Test
@@ -505,6 +506,11 @@ class OrganizationServiceImplUnitTest {
             inOrder.verify(userService).applyOrganizationDeletion(firstMember.getId(), organizationId);
             inOrder.verify(userService).applyOrganizationDeletion(secondMember.getId(), organizationId);
             inOrder.verify(organizationRepository).delete(organization);
+            // Whose access ended is told while the memberships can still be listed.
+            verify(applicationEventPublisher).publishEvent(
+                    AccessRevokedEvent.member(firstMember.getId(), organizationId));
+            verify(applicationEventPublisher).publishEvent(
+                    AccessRevokedEvent.member(secondMember.getId(), organizationId));
         }
 
         @Test

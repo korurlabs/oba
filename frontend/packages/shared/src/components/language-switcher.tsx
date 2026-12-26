@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe } from "lucide-react";
+import { Check, Globe } from "lucide-react";
 import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -22,7 +22,7 @@ import {
 } from "@oba/ui/components/dropdown-menu";
 import {
   OPS_GRID_ACCENT,
-  OPS_GRID_CURRENT,
+  OPS_GRID_CHOSEN,
   OPS_GRID_HAIRLINE,
   OPS_GRID_HIGHLIGHT,
   OPS_GRID_NO_INDICATOR,
@@ -31,6 +31,7 @@ import {
   OPS_GRID_SHADOW,
   OPS_GRID_SURFACE,
 } from "@oba/ui/components/ops-grid";
+import { useIsMobile } from "@oba/ui/hooks/use-mobile";
 import { cn } from "@oba/ui/lib/utils";
 
 export interface Language {
@@ -161,13 +162,17 @@ function getFlagEmoji(countryCode?: string): string {
 /** The submenu row and panel in the ops grid look of the header's account menu. */
 const GRID_SUB_TRIGGER = cn(OPS_GRID_ROW, OPS_GRID_HIGHLIGHT, OPS_GRID_OPEN, "cursor-pointer");
 const GRID_SUB_PANEL = cn(OPS_GRID_SURFACE, OPS_GRID_SHADOW, "min-w-[200px] px-2 py-1.5");
+/** The least width of the panel and the height of its row, in pixels. */
+const SUB_PANEL_WIDTH = 200;
+const SUB_TRIGGER_HEIGHT = 44;
+
 const GRID_LANGUAGE_ROW = cn(
   OPS_GRID_ROW,
   OPS_GRID_NO_INDICATOR,
   OPS_GRID_HIGHLIGHT,
   OPS_GRID_HAIRLINE,
   "last:border-b-0",
-  OPS_GRID_CURRENT,
+  OPS_GRID_CHOSEN,
   "cursor-pointer"
 );
 
@@ -191,6 +196,8 @@ interface LanguageSwitcherSubMenuProps {
 export function LanguageSwitcherSubMenu({ supportedLocales, label }: LanguageSwitcherSubMenuProps) {
   const { locale, availableLanguages, currentLanguage, handleLanguageChange } =
     useLanguageSwitch(supportedLocales);
+  // A phone has no room for the panel beside the menu, on either side.
+  const isMobile = useIsMobile();
 
   return (
     <DropdownMenuSub>
@@ -206,7 +213,10 @@ export function LanguageSwitcherSubMenu({ supportedLocales, label }: LanguageSwi
         // collisionPadding of 0 it lands flush against the window edge. The
         // 16px inset the parent menu keeps lets it flip cleanly instead.
         collisionPadding={16}
-        sideOffset={6}
+        // On a phone the panel lies over the menu, below its own row: beside
+        // the menu it would run off the window.
+        sideOffset={isMobile ? -SUB_PANEL_WIDTH : 6}
+        alignOffset={isMobile ? SUB_TRIGGER_HEIGHT : 0}
         className={GRID_SUB_PANEL}
       >
         {/* A radio group, so the current language is the checked item and
@@ -222,6 +232,9 @@ export function LanguageSwitcherSubMenu({ supportedLocales, label }: LanguageSwi
                 {getFlagEmoji(language.flag)}
               </span>
               <span className="flex-1">{language.nativeName}</span>
+              {language.code === locale && (
+                <Check className={cn("size-4", OPS_GRID_ACCENT)} aria-hidden />
+              )}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

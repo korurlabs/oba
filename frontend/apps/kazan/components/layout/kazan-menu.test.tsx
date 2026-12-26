@@ -1,15 +1,15 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { cloneElement, createContext, useContext, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import { SidebarProvider, useSidebar } from "@oba/ui/sky/sidebar";
 import en from "@/locales/en.json";
 
-// The user, the chat channels, the router, the access answer and the two
-// heavy lists (board tree, channel list) are stand-ins. The menu, its row
-// components, the sky sidebar primitives and the messages are real. The two
-// lists render a marker, so a test sees whether the menu mounts them.
+// The user, the chat channels, the router, the access answer and the board
+// tree are stand-ins. The menu, its row components, the sky sidebar
+// primitives and the messages are real. The tree renders a marker, so a test
+// sees whether the menu mounts it.
 type Access =
   | { status: "pending" }
   | { status: "open" }
@@ -23,22 +23,21 @@ interface Channel {
 }
 
 let pathname: string;
+let params: { boardSlug?: string };
 let access: Access;
 let channels: Channel[] | undefined;
 let meId: string | undefined;
 let meRole: string | undefined;
 
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
+const actualNextNavigation = { ...(await import("next/navigation")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualAccess = { ...(await import("./use-kazan-access")) };
 const actualChannels = { ...(await import("@/features/chat/hooks/use-chat-channels")) };
-const actualOrder = { ...(await import("@/features/chat/hooks/use-chat-channel-order")) };
 const actualRealtime = { ...(await import("@/features/chat/hooks/use-chat-realtime")) };
 const actualRead = { ...(await import("@/features/chat/hooks/use-mark-read")) };
 const actualCollapsible = { ...(await import("@oba/ui/components/collapsible")) };
-const actualChannelList = { ...(await import("@/features/chat/components/chat-channel-list")) };
 const actualTree = { ...(await import("./sidebar-board-tree")) };
-const actualVoiceBar = { ...(await import("@/features/voice/components/voice-connected-bar")) };
 const actualDialog = { ...(await import("@/features/boards/components/create-board-dialog")) };
 
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
@@ -64,22 +63,34 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
     </a>
   ),
 }));
+mock.module("next/navigation", () => ({ ...actualNextNavigation, useParams: () => params }));
 // The collapsible animates through frames and computed styles the stand-in
-// DOM lacks, so it passes its children through, always open.
+// DOM lacks. This one keeps its content on the page and lets the tree say
+// whether it is open; a click on a trigger asks for the opposite, as the real one does.
+const CollapsibleState = createContext<{ open?: boolean; onOpenChange?: (open: boolean) => void }>(
+  {}
+);
 mock.module("@oba/ui/components/collapsible", () => ({
   ...actualCollapsible,
-  Collapsible: ({ children }: { children?: ReactNode }) => children,
-  CollapsibleTrigger: ({ children }: { children?: ReactNode }) => children,
+  Collapsible: ({
+    open,
+    onOpenChange,
+    children,
+  }: {
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    children?: ReactNode;
+  }) => <CollapsibleState value={{ open, onOpenChange }}>{children}</CollapsibleState>,
+  CollapsibleTrigger: ({ children }: { children: ReactElement<{ onClick?: () => void }> }) => {
+    const { open, onOpenChange } = useContext(CollapsibleState);
+    return cloneElement(children, { onClick: () => onOpenChange?.(!open) });
+  },
   CollapsibleContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 mock.module("./use-kazan-access", () => ({ ...actualAccess, useKazanAccess: () => access }));
 mock.module("@/features/chat/hooks/use-chat-channels", () => ({
   ...actualChannels,
   useChatChannels: () => ({ data: channels }),
-}));
-mock.module("@/features/chat/hooks/use-chat-channel-order", () => ({
-  ...actualOrder,
-  useChatChannelOrder: () => ({ listedChannels: [] }),
 }));
 mock.module("@/features/chat/hooks/use-chat-realtime", () => ({
   ...actualRealtime,
@@ -89,44 +100,36 @@ mock.module("@/features/chat/hooks/use-mark-read", () => ({
   ...actualRead,
   useChatUnread: () => ({ data: undefined }),
 }));
-mock.module("@/features/chat/components/chat-channel-list", () => ({
-  ...actualChannelList,
-  ChatChannelList: () => <div data-marker="channel-list" />,
-}));
 mock.module("./sidebar-board-tree", () => ({
   ...actualTree,
-  SidebarBoardTree: () => <div data-marker="board-tree" />,
+  SidebarBoardTree: () => (
+    <div data-marker="board-tree" data-shown={String(useContext(CollapsibleState).open)} />
+  ),
 }));
 mock.module("@/features/boards/components/create-board-dialog", () => ({
   ...actualDialog,
   CreateBoardDialog: () => null,
 }));
-mock.module("@/features/voice/components/voice-connected-bar", () => ({
-  ...actualVoiceBar,
-  VoiceConnectedBar: () => <div data-marker="voice-bar" />,
-}));
 
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
+  mock.module("next/navigation", () => actualNextNavigation);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/ui/components/collapsible", () => actualCollapsible);
   mock.module("./use-kazan-access", () => actualAccess);
   mock.module("@/features/chat/hooks/use-chat-channels", () => actualChannels);
-  mock.module("@/features/chat/hooks/use-chat-channel-order", () => actualOrder);
   mock.module("@/features/chat/hooks/use-chat-realtime", () => actualRealtime);
   mock.module("@/features/chat/hooks/use-mark-read", () => actualRead);
-  mock.module("@/features/chat/components/chat-channel-list", () => actualChannelList);
   mock.module("./sidebar-board-tree", () => actualTree);
   mock.module("@/features/boards/components/create-board-dialog", () => actualDialog);
-  mock.module("@/features/voice/components/voice-connected-bar", () => actualVoiceBar);
 });
 
 const { KazanMenu } = await import("./kazan-menu");
 
-function wrap(children: ReactNode) {
+function wrap(children: ReactNode, defaultOpen = true) {
   return (
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <SidebarProvider>{children}</SidebarProvider>
+      <SidebarProvider defaultOpen={defaultOpen}>{children}</SidebarProvider>
     </NextIntlClientProvider>
   );
 }
@@ -143,11 +146,17 @@ function SheetProbe() {
   );
 }
 
+/** Shows whether the menu is collapsed to icons. */
+function MenuProbe() {
+  return <i data-probe="menu" data-state={useSidebar().state} />;
+}
+
 const sidebar = en.sidebar;
 const channel = (purpose: string, id = purpose): Channel => ({ id, slug: id, purpose });
 
 beforeEach(() => {
   pathname = "/home";
+  params = {};
   access = { status: "open" };
   channels = [];
   meId = "me-1";
@@ -175,7 +184,6 @@ describe("KazanMenu", () => {
       `<span>${sidebar.tickets}</span>`,
       `<span>${sidebar.dailyUpdates}</span>`,
       `<span>${sidebar.pullRequests}</span>`,
-      `<span>${sidebar.chats}</span>`,
       `<span>${sidebar.boards}</span>`,
     ];
     const positions = entries.map((entry) => html.indexOf(entry));
@@ -191,7 +199,7 @@ describe("KazanMenu", () => {
     expect(sidebar).not.toHaveProperty("navigation");
   });
 
-  test("links Field, Incidents, Vulnerabilities, Drills, Runbooks, Playbooks, Backup Runs, Score and Chats to their pages", () => {
+  test("links Field, Incidents, Vulnerabilities, Drills, Runbooks, Playbooks, Backup Runs and Score to their pages", () => {
     const html = markup();
     expect(html).toContain('href="/home"');
     expect(html).toContain(`<span>${sidebar.home}</span>`);
@@ -206,7 +214,6 @@ describe("KazanMenu", () => {
     expect(html).not.toContain("/disaster-recovery");
     expect(html).not.toContain("/disaster-drills");
     expect(html).not.toContain("Chaos");
-    expect(html).toContain('href="/chats"');
   });
 
   test("links Tickets to the tickets assigned to the signed-in user", () => {
@@ -450,6 +457,13 @@ describe("KazanMenu", () => {
     });
   });
 
+  test("has no Chats row and no voice call bar; chat lives in the Chat app", () => {
+    const html = markup();
+    expect(html).not.toContain('href="/chats"');
+    expect(html).not.toContain("<span>Chats</span>");
+    expect(html).not.toContain("voice");
+  });
+
   describe("the Updates and PR rows", () => {
     test("show only once their channel exists", () => {
       channels = [];
@@ -478,36 +492,82 @@ describe("KazanMenu", () => {
     });
   });
 
-  describe("the board tree and the channel list", () => {
-    test("show with their plus while Kazan is open", () => {
+  describe("the board tree", () => {
+    test("shows with its plus while Kazan is open", () => {
       const html = markup();
       expect(html).toContain('data-marker="board-tree"');
-      expect(html).toContain('data-marker="channel-list"');
       expect(html).toContain(`title="${sidebar.newBoard}"`);
     });
 
-    test("show while the access answer is pending", () => {
+    test("shows while the access answer is pending", () => {
       access = { status: "pending" };
-      const html = markup();
-      expect(html).toContain('data-marker="board-tree"');
-      expect(html).toContain('data-marker="channel-list"');
+      expect(markup()).toContain('data-marker="board-tree"');
     });
 
     for (const shut of [
       { status: "noOrganization" } as const,
       { status: "closed", organization: { id: "org-2", name: "Kalkan only" } } as const,
     ]) {
-      test(`are left out, with the plus, when access is ${shut.status}`, () => {
+      test(`is left out, with the plus, when access is ${shut.status}`, () => {
         access = shut;
         const html = markup();
         expect(html).not.toContain('data-marker="board-tree"');
-        expect(html).not.toContain('data-marker="channel-list"');
         expect(html).not.toContain(`title="${sidebar.newBoard}"`);
-        // The rows themselves stay, so the menu keeps its shape.
+        // The row itself stays, so the menu keeps its shape.
         expect(html).toContain(`<span>${sidebar.boards}</span>`);
-        expect(html).toContain(`<span>${sidebar.chats}</span>`);
       });
     }
+  });
+
+  describe("the Boards row of the collapsed menu", () => {
+    /** The reader closed the tree before collapsing the menu. */
+    function TreeClosed() {
+      Object.assign(window, { localStorage: { getItem: () => "false", setItem: () => undefined } });
+      return null;
+    }
+
+    async function collapsedMenu() {
+      const screen = await renderLive(
+        wrap(
+          <>
+            <TreeClosed />
+            <MenuProbe />
+            <KazanMenu />
+          </>,
+          false
+        )
+      );
+      const row = () =>
+        screen
+          .byAttribute("data-sidebar", "menu-button")
+          .find((button) => button.text === sidebar.boards);
+      const treeOpen = () =>
+        screen.byAttribute("data-marker", "board-tree")[0]?.attribute("data-shown") === "true";
+      const menu = () => screen.byAttribute("data-probe", "menu")[0]?.attribute("data-state");
+      return { row, treeOpen, menu };
+    }
+
+    test("widens the menu on a click and shows the tree, also when the reader had closed it", async () => {
+      const { row, treeOpen, menu } = await collapsedMenu();
+      expect(menu()).toBe("collapsed");
+      expect(treeOpen()).toBe(false);
+      await row()?.click();
+      expect(menu()).toBe("expanded");
+      expect(treeOpen()).toBe(true);
+    });
+
+    test("is marked while a board is open", async () => {
+      const closed = await collapsedMenu();
+      expect(closed.row()?.attribute("data-active")).toBe("false");
+      await cleanup();
+      params = { boardSlug: "platform" };
+      const open = await collapsedMenu();
+      expect(open.row()?.attribute("data-active")).toBe("true");
+      await open.row()?.click();
+      // The tree marks the board itself, so the row only takes the colour.
+      expect(open.row()?.attribute("data-active")).toBe("false");
+      expect(open.row()?.attribute("data-child-active")).toBe("true");
+    });
   });
 
   describe("a click on a row", () => {
@@ -534,10 +594,6 @@ describe("KazanMenu", () => {
 
     test("on Tickets closes the mobile sheet", async () => {
       expect(await clickRow(sidebar.tickets, "/tickets?assigneeIds=me-1")).toBe("false");
-    });
-
-    test("on Chats closes the mobile sheet", async () => {
-      expect(await clickRow(sidebar.chats, "/chats")).toBe("false");
     });
 
     test("on a channel row closes the mobile sheet", async () => {
