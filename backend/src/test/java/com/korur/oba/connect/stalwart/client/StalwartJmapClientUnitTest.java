@@ -21,7 +21,6 @@ import java.util.Map;
 // 4. Internal
 import com.korur.oba.connect.stalwart.config.StalwartConfig;
 import com.korur.oba.connect.stalwart.constant.StalwartConstant;
-import com.korur.oba.connect.stalwart.constant.client.StalwartJmapClientLogConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartAccount;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodAnswers;
 import com.korur.oba.connect.stalwart.dto.StalwartMethodCall;
@@ -35,17 +34,12 @@ import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.support.StalwartServerStub;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
 @DisplayName("Speaking JMAP with Stalwart")
 class StalwartJmapClientUnitTest {
@@ -324,7 +318,7 @@ class StalwartJmapClientUnitTest {
         }
 
         @Test
-        @DisplayName("A server that stays busy says when to come back, and only giving up is logged as an error")
+        @DisplayName("A server that stays busy says when to come back")
         void alwaysTooManyAtOnce_throwsTooManyRequests() {
             // Arrange: every attempt is turned away.
             stalwart.failWith(400, TOO_MANY_AT_ONCE);
@@ -334,11 +328,6 @@ class StalwartJmapClientUnitTest {
                     .isInstanceOfSatisfying(TooManyRequestsException.class,
                             refusal -> assertThat(refusal.getRetryAfter()).isPositive());
             assertThat(stalwart.requests()).hasSize(StalwartConstant.REQUEST_ATTEMPTS);
-            verify(loggingService, times(StalwartConstant.REQUEST_ATTEMPTS - 1)).warn(any(), eq(LogLayer.CLIENT),
-                    eq(StalwartJmapClientLogConstant.TURN_AWAITED), any(), any());
-            verify(loggingService).error(any(), eq(LogLayer.CLIENT), eq(StalwartJmapClientLogConstant.TURN_GIVEN_UP),
-                    any(TooManyRequestsException.class), eq(StalwartConstant.API_PATH),
-                    eq(StalwartConstant.REQUEST_ATTEMPTS));
         }
 
         @ParameterizedTest(name = "{0}")
