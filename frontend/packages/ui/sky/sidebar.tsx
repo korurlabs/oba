@@ -9,11 +9,13 @@ import { useIsMobile } from "./use-mobile";
 import { cn } from "../src/lib/utils";
 import { Button } from "./button";
 import { useSkyLabels } from "./labels";
-import { SIDEBAR_WIDTH_DEFAULT_PX, writeMenuStateCookie } from "./menu-state";
+import { SIDEBAR_WIDTH_DEFAULT_PX } from "./menu-state";
 import { Separator } from "./separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
+const SIDEBAR_COOKIE_NAME = "sidebar_state";
+const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = `${SIDEBAR_WIDTH_DEFAULT_PX}px`;
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
@@ -68,7 +70,8 @@ function SidebarProvider({
         _setOpen(openState);
       }
 
-      writeMenuStateCookie(openState);
+      // This sets the cookie to keep the sidebar state.
+      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
     },
     [setOpenProp, open]
   );

@@ -29,9 +29,9 @@ import { useSidebar } from "./sidebar";
 /** One arrow-key press on the resize handle changes the width by this much. */
 export const SIDEBAR_WIDTH_KEY_STEP_PX = 16;
 
-function readStoredWidth(storageKey: string, minWidth: number): number | null {
+function readStoredWidth(storageKey: string): number | null {
   try {
-    return parseSidebarWidth(window.localStorage.getItem(storageKey), minWidth);
+    return parseSidebarWidth(window.localStorage.getItem(storageKey));
     // eslint-disable-next-line no-empty -- reason: the sidebar width is a per-viewer convenience; the sidebar keeps the default or current width and keeps working
   } catch {}
   return null;
@@ -64,42 +64,36 @@ function writeStoredWidth(storageKey: string, width: number): void {
 export function useSidebarWidth(
   storageKey: string,
   defaultWidth: number = SIDEBAR_WIDTH_DEFAULT_PX,
-  initialWidth: number | null = null,
-  minWidth: number = SIDEBAR_WIDTH_MIN_PX
+  initialWidth: number | null = null
 ): {
   width: number;
   isRestored: boolean;
   preview: (width: number) => void;
   commit: (width: number) => void;
 } {
-  const [width, setWidth] = useState(() =>
-    clampSidebarWidth(initialWidth ?? defaultWidth, minWidth)
-  );
+  const [width, setWidth] = useState(() => clampSidebarWidth(initialWidth ?? defaultWidth));
   const [isRestored, setIsRestored] = useState(false);
 
   useEffect(() => {
-    const storedWidth = readStoredWidth(storageKey, minWidth);
+    const storedWidth = readStoredWidth(storageKey);
     // The server render has no storage, so the stored width can only replace
     // the default after mount; reading it during render would not hydrate.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reason: one render after mount applies the stored width
-    setWidth(storedWidth ?? clampSidebarWidth(defaultWidth, minWidth));
+    setWidth(storedWidth ?? clampSidebarWidth(defaultWidth));
     if (storedWidth !== null) writeWidthCookie(storedWidth);
     setIsRestored(true);
-  }, [storageKey, defaultWidth, minWidth]);
+  }, [storageKey, defaultWidth]);
 
-  const preview = useCallback(
-    (next: number) => setWidth(clampSidebarWidth(next, minWidth)),
-    [minWidth]
-  );
+  const preview = useCallback((next: number) => setWidth(clampSidebarWidth(next)), []);
 
   const commit = useCallback(
     (next: number) => {
-      const clamped = clampSidebarWidth(next, minWidth);
+      const clamped = clampSidebarWidth(next);
       setWidth(clamped);
       writeStoredWidth(storageKey, clamped);
       writeWidthCookie(clamped);
     },
-    [storageKey, minWidth]
+    [storageKey]
   );
 
   return { width, isRestored, preview, commit };
@@ -108,8 +102,6 @@ export function useSidebarWidth(
 interface SidebarWidthContextValue {
   /** Width of the expanded desktop sidebar in px. */
   width: number;
-  /** The narrowest width a viewer can drag to, in px. */
-  minWidth: number;
   /** Changes the width without remembering it. */
   preview: (width: number) => void;
   /** Changes the width and remembers it for this browser. */
@@ -140,7 +132,6 @@ export function SidebarWidthProvider({
   storageKey,
   defaultWidth,
   initialWidth,
-  minWidth = SIDEBAR_WIDTH_MIN_PX,
   children,
 }: {
   /** Where this browser remembers the width; one key per app. */
@@ -149,15 +140,12 @@ export function SidebarWidthProvider({
   defaultWidth?: number;
   /** The remembered width the server read from the request, so the first paint has it. */
   initialWidth?: number | null;
-  /** The narrowest width in px a viewer can drag to; the shared limit when left out. */
-  minWidth?: number;
   children: ReactNode;
 }) {
   const { width, isRestored, preview, commit } = useSidebarWidth(
     storageKey,
     defaultWidth,
-    initialWidth,
-    minWidth
+    initialWidth
   );
   const [isResizing, setResizing] = useState(false);
   const [isSettled, setIsSettled] = useState(false);
@@ -179,7 +167,6 @@ export function SidebarWidthProvider({
   const value = useMemo<SidebarWidthContextValue>(
     () => ({
       width,
-      minWidth,
       preview,
       commit,
       setResizing,
@@ -190,7 +177,7 @@ export function SidebarWidthProvider({
         isResizing && "cursor-col-resize select-none"
       ),
     }),
-    [width, minWidth, preview, commit, isResizing, isSettled]
+    [width, preview, commit, isResizing, isSettled]
   );
 
   return <SidebarWidthContext.Provider value={value}>{children}</SidebarWidthContext.Provider>;
@@ -229,7 +216,7 @@ interface DragState {
 export function SidebarResizeHandle() {
   const { resizeMenu } = useSkyLabels();
   const { open, isMobile } = useSidebar();
-  const { width, minWidth, preview, commit, setResizing } = useSidebarWidthContext();
+  const { width, preview, commit, setResizing } = useSidebarWidthContext();
   const dragRef = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -253,7 +240,7 @@ export function SidebarResizeHandle() {
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (drag?.pointerId !== event.pointerId) return;
-    drag.width = clampSidebarWidth(drag.startWidth + event.clientX - drag.startX, minWidth);
+    drag.width = clampSidebarWidth(drag.startWidth + event.clientX - drag.startX);
     preview(drag.width);
   };
 
@@ -275,7 +262,7 @@ export function SidebarResizeHandle() {
         commit(width + SIDEBAR_WIDTH_KEY_STEP_PX);
         break;
       case "Home":
-        commit(minWidth);
+        commit(SIDEBAR_WIDTH_MIN_PX);
         break;
       case "End":
         commit(SIDEBAR_WIDTH_MAX_PX);
@@ -291,7 +278,7 @@ export function SidebarResizeHandle() {
       role="separator"
       aria-orientation="vertical"
       aria-label={resizeMenu}
-      aria-valuemin={minWidth}
+      aria-valuemin={SIDEBAR_WIDTH_MIN_PX}
       aria-valuemax={SIDEBAR_WIDTH_MAX_PX}
       aria-valuenow={width}
       tabIndex={0}

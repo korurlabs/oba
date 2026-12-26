@@ -2,15 +2,9 @@
 
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  useEffect,
-  type ComponentPropsWithRef,
-  type ComponentType,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import type { ComponentPropsWithRef, ComponentType, MouseEvent, ReactNode } from "react";
 
-import { renewMenuStateCookie, type SkyMenuState } from "./menu-state";
+import type { SkyMenuState } from "./menu-state";
 import {
   Sidebar,
   SidebarContent,
@@ -190,8 +184,6 @@ export function SkySidebar({
   const routerPathname = usePathname();
   const current = pathname ?? routerPathname;
 
-  useEffect(() => renewMenuStateCookie(), []);
-
   return (
     <Sidebar
       variant="floating"
@@ -299,9 +291,9 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
     /** Menu width in px until the viewer drags it; the shared default when left out. */
     menuDefaultWidth?: number;
     /**
-     * The menu as the viewer left it, read on the server with `readSkyMenuState`,
-     * so the page does not jump when it loads. Without it the menu starts
-     * expanded at the default width.
+     * The menu's width as the viewer left it, read on the server with
+     * `readSkyMenuState`, so the page does not jump when it loads. Without it
+     * the menu starts at the default width.
      */
     menuState?: SkyMenuState;
   };
@@ -329,7 +321,7 @@ export function SkyAppShell({
       defaultWidth={menuDefaultWidth}
       initialWidth={menuState?.width}
     >
-      <SkyFrame {...props} defaultOpen={menuState?.open} />
+      <SkyFrame {...props} />
     </SidebarWidthProvider>
   );
 }
@@ -350,13 +342,10 @@ function SkyFrame({
   onNavClick,
   edge,
   fill = false,
-  defaultOpen,
-}: Omit<SkyAppShellProps, "menuWidthKey" | "menuDefaultWidth" | "menuState"> & {
-  defaultOpen?: boolean;
-}) {
+}: Omit<SkyAppShellProps, "menuWidthKey" | "menuDefaultWidth" | "menuState">) {
   const { providerStyle, providerClassName } = useSidebarWidthContext();
   return (
-    <SidebarProvider defaultOpen={defaultOpen} style={providerStyle} className={providerClassName}>
+    <SidebarProvider style={providerStyle} className={providerClassName}>
       <div className="flex h-svh w-full flex-col overflow-hidden">
         <SkyTopBar
           logo={logo}
