@@ -12,13 +12,16 @@ import java.util.Map;
  * A mail as the server describes it. What a request did not ask for, or the mail does not have, is an empty list
  * or map here, so a reader never meets a missing one. Everything in it comes from the sender and is unchecked.
  *
+ * Only the marks are null when the server did not say them. Unknown marks must not look like no marks, because a
+ * deleted mail then counts as blocked. Read a mark with {@link #hasKeyword(String)}.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
  * @updated 2026-12-24
  * @param id            the mail's id within its mailbox
  * @param mailboxIds    the folders it is in
- * @param keywords      its marks, such as $seen
+ * @param keywords      its marks, such as $seen, or null when the server did not say
  * @param from          who sent it
  * @param to            who it was sent to
  * @param replyTo       where answers should go, when the sender named another address
@@ -54,7 +57,6 @@ public record StalwartEmail(
 
     public StalwartEmail {
         mailboxIds = orEmpty(mailboxIds);
-        keywords = orEmpty(keywords);
         from = orEmpty(from);
         to = orEmpty(to);
         replyTo = orEmpty(replyTo);
@@ -63,6 +65,22 @@ public record StalwartEmail(
         textBody = orEmpty(textBody);
         htmlBody = orEmpty(htmlBody);
         attachments = orEmpty(attachments);
+    }
+
+    /**
+     * Tells whether the mail has a mark.
+     *
+     * @param keyword the mark
+     * @return whether it is set; false when the marks are not known
+     */
+    public boolean hasKeyword(String keyword) {
+        // By its name among the marks of the mail
+        return isMarked(keyword);
+    }
+
+    private boolean isMarked(String keyword) {
+        // A mail that was read without its marks has none that are known
+        return keywords != null && keywords.containsKey(keyword);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
