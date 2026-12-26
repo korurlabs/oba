@@ -38,6 +38,7 @@ import com.korur.oba.shrine.identity.dto.response.UserDetailResponse;
 import com.korur.oba.shrine.identity.dto.response.UserSyncResult;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
+import com.korur.oba.shrine.identity.event.UserEmailChangedEvent;
 import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 import com.korur.oba.shrine.identity.repository.UserRepository;
@@ -278,6 +279,8 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         user.setEmail(email);
         userRepository.save(user);
+        // What is named by the address, such as a mailbox, has to follow
+        applicationEventPublisher.publishEvent(new UserEmailChangedEvent(user.getId()));
 
         loggingService.info(
                 LOG_PREFIX,

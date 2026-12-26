@@ -1,17 +1,14 @@
 package com.korur.oba.shrine.organization.service.impl;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
+// 2. Third-party
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -21,7 +18,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberSummaryProjection;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrganizationMemberQueryServiceImplUnitSummariesTest {
@@ -46,6 +50,19 @@ class OrganizationMemberQueryServiceImplUnitSummariesTest {
         assertThat(result).containsExactly(summary);
         verify(organizationMemberRepository).findActiveMemberSummaries(organizationId, joinedBefore);
         verifyNoMoreInteractions(organizationMemberRepository);
+    }
+
+    @Test
+    @DisplayName("The users with an active membership come from the repository as they are")
+    void listActiveMemberUserIds_anyOrganization_asksForActiveMemberships() {
+        // Arrange: one member.
+        UUID organizationId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(organizationMemberRepository.findUserIdsByStatus(organizationId, OrganizationMemberStatus.ACTIVE))
+                .thenReturn(List.of(userId));
+
+        // Act and Assert: that one.
+        assertThat(organizationMemberQueryServiceImpl.listActiveMemberUserIds(organizationId)).containsExactly(userId);
     }
 
     @Test
