@@ -51,6 +51,13 @@ export const inboxUnreadCountSchema = z.object({
   unreadCount: z.number().int().nonnegative(),
 });
 
+// ── Realtime Schemas ────────────────────────────────────────────────
+
+/** The signal on the reader's inbox queue: their unread count after a change. */
+export const inboxUnreadChangedSignalSchema = inboxUnreadCountSchema.extend({
+  type: z.literal("INBOX_UNREAD_CHANGED"),
+});
+
 // ── Types ───────────────────────────────────────────────────────────
 
 export type InboxListFilters = z.infer<typeof inboxListParamsSchema>;

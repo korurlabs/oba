@@ -5,7 +5,6 @@ import { Bell, Building2, Mail, Settings2, ShieldCheck, User } from "lucide-reac
 import type { ReactNode } from "react";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { InboxBell } from "@oba/shared/features/inbox";
@@ -27,9 +26,9 @@ const PROFILE_HREF = "/";
  * Page frame of every signed-in Account page, shared by the gateway profile
  * page and the dashboard layout: the shared sky shell with the profile, the
  * organizations, security, notifications and invitations in the menu, Settings
- * at its foot, and the organization selector (every organization of the user,
- * as Account is open in each), the notification bell of the organization in
- * use, the app switcher and the account menu in the top bar. The links and the
+ * at its foot, and the notification bell of the organization in use, the app
+ * switcher and the account menu (with every organization of the user, as
+ * Account is open in each) in the top bar. The links and the
  * active page go through the locale-aware navigation, so a locale prefix
  * neither breaks a link nor hides the page in view. `menuState` is the menu as
  * the viewer left it, read from the request on the server.
@@ -68,10 +67,10 @@ export function AccountShell({
       menuState={menuState}
       actions={
         <>
-          <OrganizationSelector />
           <InboxBell organizationId={organizationId} />
           <AppSwitcher currentAppId="account" />
           <ProfileDropdown
+            organizations={{}}
             profileHref={PROFILE_HREF}
             darkMode={darkMode}
             extraMenuContent={

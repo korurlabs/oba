@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { InboxBell } from "@oba/shared/features/inbox";
@@ -28,24 +27,31 @@ export type AppShellProps = {
 };
 
 /**
- * The organization selector of the top bar. Kaya holds the current
- * organization itself, so the selector is controlled: it offers the
+ * The account menu with the organizations of the member. Kaya holds the
+ * current organization itself, so the switch is controlled: it offers the
  * memberships that open Kaya, saves the choice as the default organization so
  * the other apps follow, and then switches Kaya to it.
  */
-function KayaOrganizationSelector() {
+function KayaProfileDropdown() {
   const { me, organization, switchOrganization } = useIdentity();
+  const darkMode = useDarkMode();
   const organizations = me.memberships.map((membership: MembershipResponse) => ({
     id: membership.organizationId,
     name: membership.name,
   }));
 
   return (
-    <OrganizationSelector
-      controlled={{
-        organizationId: organization.organizationId,
-        organizations,
-        onSwitch: switchOrganization,
+    <ProfileDropdown
+      // Profile is Account's page; Kaya has none of its own. Read on render,
+      // because the account origin arrives with the run-time config.
+      profileHref={ACCOUNT_LINKS.profile}
+      darkMode={darkMode}
+      organizations={{
+        controlled: {
+          organizationId: organization.organizationId,
+          organizations,
+          onSwitch: switchOrganization,
+        },
       }}
     />
   );
@@ -53,8 +59,8 @@ function KayaOrganizationSelector() {
 
 /**
  * Page frame: the shared sky shell with Kaya's menu, its logo, the
- * member's change, the organization selector, the notification bell of the
- * organization in use, the app switcher and the account menu with its Dark
+ * member's change, the notification bell of the organization in use, the app
+ * switcher and the account menu with the member's organizations and its Dark
  * mode switch in the top bar, and Changes at the foot of the menu. The
  * member's open change is known to every part of it, and change mode frames
  * the whole window. A menu link asks first while a config edit is unsaved.
@@ -65,11 +71,7 @@ export function AppShell({ menuState, children }: AppShellProps) {
   const tApps = useTranslations("apps");
   const tVersions = useTranslations("versions");
   const { organization } = useIdentity();
-  const darkMode = useDarkMode();
   useStoredTheme();
-  // Profile is Account's page; Kaya has none of its own. Read on render,
-  // because the account origin arrives with the run-time config.
-  const profileHref = ACCOUNT_LINKS.profile;
 
   return (
     <OpenChangeProvider>
@@ -81,10 +83,9 @@ export function AppShell({ menuState, children }: AppShellProps) {
         actions={
           <>
             <ChangeControl />
-            <KayaOrganizationSelector />
             <InboxBell organizationId={organization.organizationId} />
             <AppSwitcher currentAppId="kaya" />
-            <ProfileDropdown profileHref={profileHref} darkMode={darkMode} />
+            <KayaProfileDropdown />
           </>
         }
         sections={kayaNavSections(t)}
