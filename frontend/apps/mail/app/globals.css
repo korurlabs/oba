@@ -31,7 +31,7 @@
   --color-separator: var(--separator);
   --color-soft-foreground: var(--soft-foreground);
   --color-danger-tint: var(--danger-tint);
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
   --color-account: var(--account);
   --color-account-foreground: var(--account-foreground);
 }
