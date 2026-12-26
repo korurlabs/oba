@@ -14,10 +14,8 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -336,25 +334,21 @@ public class MailboxValidator {
      * Ensures a mail about to be sent goes to real addresses, and at least one of them is in To.
      *
      * @param email the mail
-     * @throws ValidationException VAL_RECIPIENT_INVALID when nobody is in To, or some are no addresses. It names all
-     *                             of those, so the user corrects them at once
+     * @throws ValidationException VAL_RECIPIENT_INVALID when nobody is in To, or somebody has no address
      */
     public void ensureRecipients(StalwartNewEmail email) {
-        List<String> wrongAddresses = new ArrayList<>();
+        // Cc alone is not enough
+        boolean isValid = !email.to().isEmpty();
         // One wrong address is enough, because the mail goes to all or to none
         for (StalwartEmailAddress recipient : email.listRecipients()) {
             // A received mail can name somebody without an address
-            String address = Objects.requireNonNullElse(recipient.email(), "");
-            if (!MailboxConstant.ADDRESS.matcher(address).matches()) {
-                wrongAddresses.add(address);
-            }
+            isValid = isValid && recipient.email() != null
+                    && MailboxConstant.ADDRESS.matcher(recipient.email()).matches();
         }
         // A draft may be incomplete, a mail that is sent may not
-        if (email.to().isEmpty() || !wrongAddresses.isEmpty()) {
-            // Not the addresses, which are personal
+        if (!isValid) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENT_INVALID);
-            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_INVALID,
-                    Map.of(MailboxConstant.FIELD_RECIPIENTS, wrongAddresses));
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENT_INVALID);
         }
     }
 
@@ -369,8 +363,7 @@ public class MailboxValidator {
         if (recipientCount > MailboxConstant.RECIPIENTS_MAX_COUNT) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, MailboxExceptionLogConstant.RECIPIENTS_TOO_MANY,
                     recipientCount, MailboxConstant.RECIPIENTS_MAX_COUNT);
-            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENTS_TOO_MANY,
-                    Map.of(MailboxConstant.FIELD_LIMIT, MailboxConstant.RECIPIENTS_MAX_COUNT));
+            throw new ValidationException(ExceptionDomainMailError.VAL_RECIPIENTS_TOO_MANY);
         }
     }
 

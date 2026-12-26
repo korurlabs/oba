@@ -1,5 +1,8 @@
 package com.korur.oba.apps.mail.dto.internal;
 
+// 2. Third-party
+import lombok.Builder;
+
 // 3. Java SDK
 import java.util.List;
 
@@ -16,5 +19,6 @@ import com.korur.oba.connect.stalwart.dto.StalwartEmailAddress;
  * @param to the people it is for
  * @param cc the people who get a copy
  */
+@Builder
 public record MailRecipients(List<StalwartEmailAddress> to, List<StalwartEmailAddress> cc) {
 }

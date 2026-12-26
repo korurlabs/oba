@@ -290,7 +290,10 @@ public class MailboxMessageMapper {
         }
         MailRecipients recipients = MailRecipientUtil.findForReplyAll(mailboxes, mail.email(), isOutgoing,
                 mailboxes.accounts().get(from).name());
-        return new MailboxReplyAllResponse(toContactResponses(recipients.to()), toContactResponses(recipients.cc()));
+        return MailboxReplyAllResponse.builder()
+                .to(toContactResponses(recipients.to()))
+                .cc(toContactResponses(recipients.cc()))
+                .build();
     }
 
     private MailboxAnswer selectAnswer(StalwartEmail email) {

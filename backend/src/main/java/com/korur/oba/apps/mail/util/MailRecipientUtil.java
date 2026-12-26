@@ -43,7 +43,7 @@ public final class MailRecipientUtil {
         // Whoever waits for an answer
         List<StalwartEmailAddress> answered = selectAnswered(email, isOwnMail);
         // Nobody gets it twice, and nobody else gets a copy
-        return new MailRecipients(selectNew(answered, new HashSet<>()), List.of());
+        return MailRecipients.builder().to(selectNew(answered, new HashSet<>())).cc(List.of()).build();
     }
 
     /**
@@ -72,7 +72,7 @@ public final class MailRecipientUtil {
         // The ones who only got a copy get one again
         List<StalwartEmailAddress> cc = selectNew(selectReachable(email.cc()), known);
         // Somebody has to be in To, also in the answer to a note to oneself
-        return new MailRecipients(selectFilled(to, findForReply(email, isOwnMail).to()), cc);
+        return MailRecipients.builder().to(selectFilled(to, findForReply(email, isOwnMail).to())).cc(cc).build();
     }
 
     private static List<StalwartEmailAddress> selectAnswered(StalwartEmail email, boolean isOwnMail) {

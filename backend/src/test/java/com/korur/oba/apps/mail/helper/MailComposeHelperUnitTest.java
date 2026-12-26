@@ -47,9 +47,9 @@ class MailComposeHelperUnitTest {
     private static final StalwartIdentity AYLA = new StalwartIdentity("i1", "Ayla", "ayla@example.test");
     private static final UUID SEND_ID = UUID.fromString("0f2b6a9e-51c4-4b7e-8d2a-6a1f0e9b7c55");
 
-    private static final MailRecipients TO_CAN = new MailRecipients(
-            List.of(new StalwartEmailAddress("Can", "can@other.test")),
-            List.of(new StalwartEmailAddress(null, "dan@other.test")));
+    private static final MailRecipients TO_CAN = MailRecipients.builder()
+            .to(List.of(new StalwartEmailAddress("Can", "can@other.test")))
+            .cc(List.of(new StalwartEmailAddress(null, "dan@other.test"))).build();
 
     private MailTestBench bench;
     private MailComposeHelper helper;
@@ -213,13 +213,11 @@ class MailComposeHelperUnitTest {
             MailboxWriteRequest fifty = writtenTo(many, List.of("p1@other.test", "a@other.test"));
             MailboxWriteRequest tooMany = writtenTo(many, List.of("a@other.test", "b@other.test"));
 
-            // Act and Assert: 50 fit, and 51 are refused with the limit.
+            // Act and Assert: 50 fit, and 51 are refused.
             assertThat(helper.buildMail(fifty, null, AYLA, "f-drafts").listRecipients()).hasSize(50);
             assertThatThrownBy(() -> helper.buildMail(tooMany, null, AYLA, "f-drafts"))
-                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("MAIL_VAL_013");
-                        assertThat(exception.getErrorValues()).isEqualTo(Map.of("limit", 50));
-                    });
+                    .isInstanceOfSatisfying(ValidationException.class, exception ->
+                            assertThat(exception.getErrorCode()).isEqualTo("MAIL_VAL_013"));
         }
 
         private MailboxWriteRequest writtenTo(List<String> to, List<String> cc) {

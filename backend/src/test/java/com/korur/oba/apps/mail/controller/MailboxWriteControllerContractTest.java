@@ -100,8 +100,7 @@ class MailboxWriteControllerContractTest {
             // Act and Assert: the code the web app shows a text for.
             mockMvc.perform(send("/mail/messages", MAIL.formatted("berk")))
                     .andExpect(status().is(422))
-                    .andExpect(jsonPath("$.error.code").value("MAIL_VAL_004"))
-                    .andExpect(jsonPath("$.error.errorValues.recipients[0]").value("berk"));
+                    .andExpect(jsonPath("$.error.code").value("MAIL_VAL_004"));
         }
 
         @Test

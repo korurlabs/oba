@@ -256,7 +256,8 @@ class MailboxMessageMapperUnitTest {
             assertThat(mail.to()).containsExactly(new MailboxContactResponse("Ayla", "ayla@example.test"), berk);
             assertThat(mail.cc()).containsExactly(can);
             assertThat(mail.replyTo()).containsExactly(selin);
-            assertThat(mail.replyAll()).isEqualTo(new MailboxReplyAllResponse(List.of(selin, berk), List.of(can)));
+            assertThat(mail.replyAll()).isEqualTo(MailboxReplyAllResponse.builder()
+                    .to(List.of(selin, berk)).cc(List.of(can)).build());
         }
 
         @Test

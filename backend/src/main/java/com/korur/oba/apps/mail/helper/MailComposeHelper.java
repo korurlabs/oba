@@ -154,6 +154,8 @@ public class MailComposeHelper {
      */
     public MailRecipients findReplyRecipients(OpenMailboxes mailboxes, StalwartEmail answered, boolean isOwnMail,
                                               StalwartIdentity sender, boolean isToAll) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.REPLY_RECIPIENTS_FINDING,
+                isToAll);
         // The same people the user was shown
         MailRecipients recipients = selectAnswered(mailboxes, answered, isOwnMail, sender, isToAll);
         // The mail may have come from a system that writes to more
