@@ -12,6 +12,9 @@ import java.util.Map;
  * A mail as the server describes it. What a request did not ask for, or the mail does not have, is an empty list
  * or map here, so a reader never meets a missing one. Everything in it comes from the sender and is unchecked.
  *
+ * Only the marks are null when the server did not say them. Unknown marks must not look like no marks, because a
+ * deleted mail then counts as blocked. Read a mark with {@link #hasKeyword(String)}.
+ *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24

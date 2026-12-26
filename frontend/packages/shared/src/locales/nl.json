@@ -8,6 +8,7 @@
   "organizationSwitchFailed": "Wisselen van organisatie is mislukt. Probeer het opnieuw.",
   "yourOrganizations": "Uw organisaties",
   "createOrganization": "Organisatie aanmaken",
+  "accountMenu": "Accountmenu: {name}, {organization}",
   "noResults": "Geen resultaten gevonden.",
   "attachments": {
     "upload": {

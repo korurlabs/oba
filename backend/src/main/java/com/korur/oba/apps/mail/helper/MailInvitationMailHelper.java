@@ -22,6 +22,7 @@ import com.korur.oba.apps.mail.constant.service.MailboxCalendarServiceLogConstan
 import com.korur.oba.apps.mail.dto.internal.MailFolders;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
+import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
 import com.korur.oba.apps.mail.util.MailEventUtil;
 import com.korur.oba.connect.stalwart.client.StalwartCalendarClient;
@@ -95,16 +96,19 @@ public class MailInvitationMailHelper {
         if (titles.isEmpty()) {
             return List.of();
         }
-        // A mail in the bin is gone for the user, and an older one with the same invitation may still be there
-        Optional<StalwartMailbox> bin = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(),
-                mailboxes.ownAccountId())).find(MailboxConstant.ROLE_TRASH);
-        String binId = null;
-        // Without a bin nothing is left out
-        if (bin.isPresent()) {
-            binId = bin.get().id();
+        MailFolders folders = new MailFolders(stalwartMailClient.listMailboxes(mailboxes.accessToken(),
+                mailboxes.ownAccountId()));
+        List<String> exceptIds = new ArrayList<>();
+        // A blocked mail cannot be answered and a deleted one was put away, while an older copy may still be answered
+        for (MailboxFolder folder : List.of(MailboxFolder.TRASH, MailboxFolder.BLOCKED)) {
+            Optional<StalwartMailbox> found = folders.find(folder.getRole());
+            // A mailbox without the folder has nothing to leave out
+            if (found.isPresent()) {
+                exceptIds.add(found.get().id());
+            }
         }
         return stalwartMailClient.findEmailsBySubject(mailboxes.accessToken(), mailboxes.ownAccountId(), titles,
-                binId, MailboxConstant.INVITATION_MAIL_LIMIT);
+                exceptIds, MailboxConstant.INVITATION_MAIL_LIMIT);
     }
 
     private Map<String, String> selectFiles(List<StalwartEmail> emails) {

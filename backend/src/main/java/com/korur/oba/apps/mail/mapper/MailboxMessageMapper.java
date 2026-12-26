@@ -88,7 +88,7 @@ public class MailboxMessageMapper {
                 .subject(Objects.requireNonNullElse(email.subject(), ""))
                 .preview(Objects.requireNonNullElse(email.preview(), ""))
                 .isUnread(isUnread(email, isOutgoing))
-                .blocked(MailBlockUtil.isBlocked(folder, email))
+                .isBlocked(MailBlockUtil.isBlocked(folder, email))
                 .answer(selectAnswer(email))
                 .build();
     }

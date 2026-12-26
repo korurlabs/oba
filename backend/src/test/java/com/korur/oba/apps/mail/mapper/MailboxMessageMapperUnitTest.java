@@ -83,7 +83,7 @@ class MailboxMessageMapperUnitTest {
             assertThat(row.subject()).isEqualTo("Offer");
             assertThat(row.preview()).isEqualTo("Hello");
             assertThat(row.isUnread()).isTrue();
-            assertThat(row.blocked()).isFalse();
+            assertThat(row.isBlocked()).isFalse();
             assertThat(row.answer()).isEqualTo(MailboxAnswer.REPLIED);
         }
 
@@ -182,7 +182,7 @@ class MailboxMessageMapperUnitTest {
                     MailboxFolder.TRASH, email);
 
             // Assert: dangerous, and not the user's own.
-            assertThat(row.blocked()).isTrue();
+            assertThat(row.isBlocked()).isTrue();
             assertThat(row.isOutgoing()).isFalse();
         }
     }
