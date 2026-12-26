@@ -32,6 +32,8 @@
   --color-soft-foreground: var(--soft-foreground);
   --color-danger-tint: var(--danger-tint);
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --color-account: var(--account);
+  --color-account-foreground: var(--account-foreground);
 }
 
 /*
@@ -71,6 +73,9 @@
   --soft-foreground: #274760;
   /* Behind the initials of a sender that was found dangerous. */
   --danger-tint: #e9a49c;
+  /* The user's own initials in the account menu, the same light blue in both themes. */
+  --account: #7fb2e0;
+  --account-foreground: #0d1c2a;
 }
 
 :root.dark {
@@ -100,6 +105,8 @@
   --selected: #1d3b59;
   --separator: #294360;
   --soft-foreground: #cddbe8;
+  --account: #7fb2e0;
+  --account-foreground: #0d1c2a;
 }
 
 @layer base {
