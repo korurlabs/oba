@@ -4,6 +4,8 @@ package com.korur.oba.apps.mail.mapper;
 import org.springframework.stereotype.Component;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,43 +40,54 @@ public class MailboxEventMapper {
      * @return the event as the user sees it
      */
     public MailboxEventResponse toResponse(StalwartCalendarEvent event, String ownAddress) {
-        // Dates or instants, never both
-        return buildEvent(event, MailEventUtil.findParticipant(event, ownAddress), ownAddress);
+        // What the event says about the user, if they were invited
+        Optional<Map.Entry<String, StalwartParticipant>> user = MailEventUtil.findParticipant(event, ownAddress);
+        // Whole days have dates and other events have instants, never both
+        return MailboxEventResponse.builder()
+                .id(event.id())
+                .title(Objects.requireNonNullElse(event.title(), ""))
+                .isAllDay(event.isAllDay())
+                .startsAt(selectStart(event))
+                .endsAt(selectEnd(event))
+                .startDate(selectFirstDay(event))
+                .endDate(selectLastDay(event))
+                .place(selectPlace(event))
+                .people(selectOthers(event, ownAddress))
+                .notes(Objects.requireNonNullElse(event.description(), ""))
+                .invitation(buildInvitation(user))
+                .build();
     }
 
-    /**
-     * Maps the invitation of the user to an event.
-     *
-     * @param user what the event says about the user, or empty when they were not invited
-     * @return the invitation, or null for an event of their own
-     */
-    public MailboxEventInvitationResponse toInvitationResponse(
-            Optional<Map.Entry<String, StalwartParticipant>> user) {
-        // Only for somebody who was invited
-        return buildInvitation(user);
+    private Instant selectStart(StalwartCalendarEvent event) {
+        // A whole day starts at the midnight of whoever looks at it
+        if (event.isAllDay()) {
+            return null;
+        }
+        return event.utcStart();
     }
 
-    /**
-     * Maps where an event takes place.
-     *
-     * @param event the event
-     * @return online first, because a meeting in a room can be joined from elsewhere too
-     */
-    public MailboxEventPlace toPlace(StalwartCalendarEvent event) {
-        // The server names links and rooms apart
-        return selectPlace(event);
+    private Instant selectEnd(StalwartCalendarEvent event) {
+        // It ends at their midnight too
+        if (event.isAllDay()) {
+            return null;
+        }
+        return event.utcEnd();
     }
 
-    /**
-     * Maps the others who take part.
-     *
-     * @param event      the event
-     * @param ownAddress the user's own address
-     * @return their names, or their addresses where there is no name
-     */
-    public List<String> toPeople(StalwartCalendarEvent event, String ownAddress) {
-        // Without the user, who knows that they are in it
-        return selectOthers(event, ownAddress);
+    private LocalDate selectFirstDay(StalwartCalendarEvent event) {
+        // The date is the same in every time zone
+        if (event.isAllDay()) {
+            return event.start().toLocalDate();
+        }
+        return null;
+    }
+
+    private LocalDate selectLastDay(StalwartCalendarEvent event) {
+        // The last day is one of them
+        if (event.isAllDay()) {
+            return event.lastDay();
+        }
+        return null;
     }
 
     private MailboxEventInvitationResponse buildInvitation(Optional<Map.Entry<String, StalwartParticipant>> user) {
@@ -96,7 +109,7 @@ public class MailboxEventMapper {
     }
 
     private MailboxEventPlace selectPlace(StalwartCalendarEvent event) {
-        // A link to join
+        // A link to join comes first: a meeting in a room can be joined from elsewhere too
         if (!event.virtualLocations().isEmpty()) {
             return MailboxEventPlace.CHAT;
         }
@@ -121,22 +134,5 @@ public class MailboxEventMapper {
             }
         }
         return people;
-    }
-
-    private MailboxEventResponse buildEvent(StalwartCalendarEvent event,
-                                            Optional<Map.Entry<String, StalwartParticipant>> user, String ownAddress) {
-        MailboxEventResponse.MailboxEventResponseBuilder response = MailboxEventResponse.builder()
-                .id(event.id())
-                .title(Objects.requireNonNullElse(event.title(), ""))
-                .isAllDay(event.isAllDay())
-                .place(toPlace(event))
-                .people(toPeople(event, ownAddress))
-                .notes(Objects.requireNonNullElse(event.description(), ""))
-                .invitation(toInvitationResponse(user));
-        // Whole days have dates, which are the same in every time zone
-        if (event.isAllDay()) {
-            return response.startDate(event.start().toLocalDate()).endDate(event.lastDay()).build();
-        }
-        return response.startsAt(event.utcStart()).endsAt(event.utcEnd()).build();
     }
 }

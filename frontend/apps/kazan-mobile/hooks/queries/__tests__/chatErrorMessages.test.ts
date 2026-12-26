@@ -81,9 +81,7 @@ describe("chatChannelErrorMessage", () => {
   });
 
   it("explains another refusal the app maps in its own words", () => {
-    expect(chatChannelErrorMessage(refusal("KAZ_VAL_051"))).toBe(
-      "chatChannelErrorMembersNotExpected"
-    );
+    expect(chatChannelErrorMessage(refusal("KAZ_STA_016"))).toBe("chatChannelErrorPurposeTaken");
   });
 
   it("shows the server's message for an unmapped refusal", () => {

@@ -41,14 +41,14 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the groups (sections) of a chat space. The
+ * REST controller for the groups of a chat space. The
  * organization is the request's required X-Organization-ID header. A
  * create and a rename answer the group's space; a delete answers no data.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-23
- * @updated 2026-12-24
+ * @updated 2026-12-26
  */
 @RestController
 @RequiredArgsConstructor

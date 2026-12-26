@@ -52,6 +52,16 @@ export function ancestorsOf<T extends TreeFolder>(folders: readonly T[], folderI
   return chain;
 }
 
+/** Every folder with its full path, such as "Sales / Contracts", by path. */
+export function folderPaths(folders: readonly TreeFolder[]): { id: string; path: string }[] {
+  return folders
+    .map((folder) => ({
+      id: folder.id,
+      path: [...ancestorsOf(folders, folder.id), folder].map(({ name }) => name).join(" / "),
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
 /**
  * The ids of a folder and every folder below it, at any depth. A folder
  * cannot move into this set, as that would make a cycle.
