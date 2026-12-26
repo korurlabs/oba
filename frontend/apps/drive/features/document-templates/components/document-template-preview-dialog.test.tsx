@@ -8,13 +8,8 @@ import type { DocumentTemplateDetail } from "@oba/shared/features/document-templ
 // The dialog shell is fixed: a Radix portal needs a browser, so its parts render in
 // place, the content shows only while the dialog is open, and a close button stands
 // in for the dismiss. The template queries, the list filters, the legal entities, the
-// role and the table are stand-ins. The list view, the form dialog, the preview dialog
+// role and the links are stand-ins. The list view, the form dialog, the preview dialog
 // and the messages are real.
-type ColumnDefLike = {
-  id?: string;
-  cell?: unknown;
-};
-
 const DialogState = createContext<{ open: boolean; set: (open: boolean) => void }>({
   open: false,
   set: () => undefined,
@@ -29,7 +24,8 @@ const actualLegalEntities = {
   ...(await import("@oba/shared/features/documents/hooks/use-legal-entities")),
 };
 const actualAdmin = { ...(await import("@/hooks/use-is-organization-admin")) };
-const actualDataTable = { ...(await import("@/components/data-table")) };
+const actualRelations = { ...(await import("@/features/relations/hooks/use-can-read-relations")) };
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualFileField = { ...(await import("./document-template-file-field")) };
 
 mock.module("@oba/ui/sky/dialog", () => ({
@@ -62,6 +58,14 @@ mock.module("@oba/ui/sky/dialog", () => ({
 
 let stored: DocumentTemplateDetail;
 let loadFails: boolean;
+let folder: string | null;
+let page: number;
+const filterUpdates: unknown[][] = [];
+const recordFilters = (...update: unknown[]) => {
+  filterUpdates.push(update);
+  return Promise.resolve();
+};
+let canPickRelation: boolean;
 const refetched: string[] = [];
 const idle = { isPending: false, mutate: () => undefined };
 
@@ -69,7 +73,7 @@ mock.module("@oba/shared/features/document-templates/hooks/use-document-template
   ...actualTemplates,
   useDocumentTemplates: () => ({
     data: {
-      data: [stored],
+      data: page === 1 ? [stored] : [],
       pagination: { currentPage: 1, totalPages: 1, totalElements: 1 },
     },
     isError: false,
@@ -96,8 +100,16 @@ mock.module("@oba/shared/features/document-templates/hooks/use-document-template
 mock.module("../hooks/use-document-template-filter-params", () => ({
   ...actualFilterParams,
   useDocumentTemplateFilterParams: () => [
-    { search: null, type: null, language: null, legalEntity: null, page: 1 },
-    () => Promise.resolve(),
+    {
+      search: null,
+      type: null,
+      language: null,
+      legalEntity: null,
+      page,
+      folder,
+      relation: null,
+    },
+    recordFilters,
   ],
 }));
 mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => ({
@@ -115,23 +127,16 @@ mock.module("@/hooks/use-is-organization-admin", () => ({
   ...actualAdmin,
   useIsOrganizationAdmin: () => false,
 }));
-// The table draws each cell of each row, which is all a click on a row's action needs.
-mock.module("@/components/data-table", () => ({
-  ...actualDataTable,
-  DataTable: ({ columns, data }: { columns: ColumnDefLike[]; data: DocumentTemplateDetail[] }) => (
-    <table>
-      <tbody>
-        {data.map((row) => (
-          <tr key={row.id}>
-            {columns.map((column) => (
-              <td key={column.id}>
-                {typeof column.cell === "function" ? column.cell({ row: { original: row } }) : null}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+mock.module("@/features/relations/hooks/use-can-read-relations", () => ({
+  ...actualRelations,
+  useCanReadRelations: () => canPickRelation,
+}));
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  Link: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
   ),
 }));
 mock.module("./document-template-file-field", () => ({
@@ -148,7 +153,8 @@ afterAll(() => {
   mock.module("../hooks/use-document-template-filter-params", () => actualFilterParams);
   mock.module("@oba/shared/features/documents/hooks/use-legal-entities", () => actualLegalEntities);
   mock.module("@/hooks/use-is-organization-admin", () => actualAdmin);
-  mock.module("@/components/data-table", () => actualDataTable);
+  mock.module("@/features/relations/hooks/use-can-read-relations", () => actualRelations);
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("./document-template-file-field", () => actualFileField);
 });
 
@@ -173,6 +179,10 @@ beforeEach(() => {
     pdfUrl: SIGNED_URL,
   };
   loadFails = false;
+  folder = null;
+  page = 1;
+  filterUpdates.length = 0;
+  canPickRelation = false;
   refetched.length = 0;
 });
 
@@ -188,21 +198,23 @@ function withMessages(children: ReactNode) {
   );
 }
 
-async function openFromRow(): Promise<Screen> {
+async function openFromGallery(): Promise<Screen> {
   const screen = await renderLive(withMessages(<DocumentTemplatesView />));
-  await screen.byAttribute("aria-label", tr.preview.replace("{name}", stored.name))[0]?.click();
+  await screen.byAttribute("aria-pressed", "false").at(-1)?.click();
+  await screen.byText(tr.previewAction)?.click();
   await screen.settle();
   return screen;
 }
 
 function frameSource(screen: Screen): string | null {
-  return screen.byTag("iframe")[0]?.attribute("src") ?? null;
+  // What follows "#" only tells the viewer how to show the file.
+  return screen.byTag("iframe")[0]?.attribute("src")?.split("#")[0] ?? null;
 }
 
 describe("document template preview", () => {
   // Storage serves the signed link as an inline PDF, so the frame and the links use it as is.
-  test("the eye icon of a row opens the signed PDF inline", async () => {
-    const screen = await openFromRow();
+  test("Preview in the details of a selected card opens the signed PDF inline", async () => {
+    const screen = await openFromGallery();
 
     expect(screen.byTag("h2").map((title) => title.text)).toContain(stored.name);
     expect(frameSource(screen)).toBe(SIGNED_URL);
@@ -230,7 +242,7 @@ describe("document template preview", () => {
   });
 
   test("closing the preview removes the frame", async () => {
-    const screen = await openFromRow();
+    const screen = await openFromGallery();
     expect(frameSource(screen)).toBe(SIGNED_URL);
 
     await screen.byText("Close")?.click();
@@ -240,7 +252,7 @@ describe("document template preview", () => {
 
   test("a template that fails to load shows an error whose retry signs a fresh link", async () => {
     loadFails = true;
-    const screen = await openFromRow();
+    const screen = await openFromGallery();
 
     expect(screen.text()).toContain(tr.loadOneError);
     expect(screen.byTag("iframe")).toHaveLength(0);
@@ -254,9 +266,46 @@ describe("document template preview", () => {
 
   test("a template without files says so and shows no frame", async () => {
     stored = { ...stored, ready: false, htmlUrl: null, pdfUrl: null };
-    const screen = await openFromRow();
+    const screen = await openFromGallery();
 
     expect(screen.text()).toContain(tr.previewNoFiles);
     expect(screen.byTag("iframe")).toHaveLength(0);
   });
+});
+
+describe("document templates gallery", () => {
+  const useLinks = (screen: Screen) =>
+    screen.byAttribute("aria-label", `Use ${stored.name}`).map((link) => link.attribute("href"));
+
+  test("a document from a template goes into the folder the user came from", async () => {
+    folder = "f-sales";
+    canPickRelation = true;
+    const screen = await renderLive(withMessages(<DocumentTemplatesView />));
+    const href = "/documents/new?template=tpl-1&folder=f-sales";
+    expect(useLinks(screen)).toEqual([href]);
+
+    await screen.byAttribute("aria-pressed", "false").at(-1)?.click();
+    expect(screen.byText(tr.useTemplate)?.attribute("href")).toBe(href);
+    // The user is no admin.
+    expect(screen.byText(tr.new)).toBeNull();
+    expect(screen.byText(tr.editAction)).toBeNull();
+  });
+
+  test("a member who can not pick a relation, and a signature, get no Use", async () => {
+    expect(useLinks(await renderLive(withMessages(<DocumentTemplatesView />)))).toEqual([]);
+    await cleanup();
+
+    canPickRelation = true;
+    stored = { ...stored, type: "SIGNATURE" };
+    expect(useLinks(await renderLive(withMessages(<DocumentTemplatesView />)))).toEqual([]);
+  });
+});
+
+test("a page past the last one opens the last page and never says there are no templates", async () => {
+  page = 9;
+  const screen = await renderLive(withMessages(<DocumentTemplatesView />));
+
+  expect(filterUpdates).toEqual([[{ page: 1 }, { history: "replace" }]]);
+  expect(screen.text()).not.toContain(tr.empty);
+  expect(screen.text()).not.toContain(tr.emptyFiltered);
 });

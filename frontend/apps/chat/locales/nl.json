@@ -50,6 +50,7 @@
       "today": "Vandaag",
       "yesterday": "Gisteren",
       "newMessagesDivider": "Nieuwe berichten",
+      "new": "Nieuw",
       "unreadBar": "{count, plural, one {# nieuw bericht} other {# nieuwe berichten}}",
       "unreadBarCapped": "{count}+ nieuwe berichten",
       "unreadSince": "sinds {time}",
@@ -110,9 +111,15 @@
       "retry": "Opnieuw proberen"
     },
     "composer": {
+      "mention": "Iemand vermelden",
+      "hints": {
+        "newLine": "Nieuwe regel",
+        "send": "Verzenden"
+      },
       "placeholder": "Schrijf een bericht",
       "placeholderChannel": "Bericht in #{name}",
       "guest": "Gasten kunnen het kanaal lezen, maar er niet in schrijven.",
+      "guestDirect": "Gasten kunnen dit gesprek lezen, maar er niet in schrijven.",
       "empty": "Schrijf een bericht of voeg een bestand toe.",
       "tooLong": "Een bericht mag maximaal {max} tekens bevatten.",
       "tooManyMentions": "Een bericht mag maximaal {max} leden vermelden.",
@@ -173,8 +180,8 @@
       "toggleOther": "{emoji} {count}. Je reactie toevoegen"
     },
     "typing": {
-      "one": "{name} is aan het typen…",
-      "two": "{first} en {second} zijn aan het typen…",
+      "one": "<b>{name}</b> is aan het typen…",
+      "two": "<b>{first}</b> en <b>{second}</b> zijn aan het typen…",
       "several": "Meerdere mensen zijn aan het typen…",
       "someone": "Iemand"
     },
@@ -233,6 +240,7 @@
         "save": "Opslaan"
       },
       "summary": {
+        "last": "laatste {time}",
         "replies": "{count, plural, =0 {Nog geen reacties} one {# reactie} other {# reacties}}",
         "open": "Open de draad {title}"
       },
@@ -250,6 +258,7 @@
         "emptyActive": "Geen actieve draden",
         "emptyClosed": "Geen gesloten draden",
         "emptyArchived": "Geen gearchiveerde draden",
+        "shown": "{count, plural, one {# draad getoond} other {# draden getoond}}",
         "unread": "{count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}",
         "notifications": "{count, plural, one {# melding} other {# meldingen}}",
         "notificationsCapped": "meer dan {count} meldingen",
@@ -267,7 +276,6 @@
     "search": {
       "button": "Zoeken",
       "title": "Berichten zoeken",
-      "placeholder": "Berichten zoeken…",
       "author": "Auteur",
       "anyAuthor": "Elke auteur",
       "selectedAuthor": "Gekozen auteur",
@@ -278,6 +286,7 @@
       "retry": "Opnieuw proberen",
       "empty": "Geen berichten gevonden.",
       "results": "Zoekresultaten",
+      "resultCount": "{count, plural, one {# bericht getoond} other {# berichten getoond}}",
       "loadMore": "Meer laden",
       "loadMoreError": "Meer resultaten konden niet worden geladen."
     },
@@ -289,6 +298,7 @@
       "retry": "Opnieuw proberen",
       "emptyTitle": "Geen vastgezette berichten",
       "emptyDescription": "Zet een belangrijk bericht vast om het hier later terug te vinden.",
+      "shown": "{count, plural, one {# vastgezet bericht getoond} other {# vastgezette berichten getoond}}",
       "loadMore": "Meer laden",
       "loadMoreError": "Meer vastgezette berichten konden niet worden geladen."
     },
@@ -299,8 +309,8 @@
       "loadError": "Leden konden niet worden geladen.",
       "retry": "Opnieuw proberen",
       "empty": "Geen leden",
-      "online": "Online ({count})",
-      "offline": "Offline ({count})",
+      "online": "Online · {count}",
+      "offline": "Offline · {count}",
       "statusOnline": "online",
       "statusOffline": "offline"
     },
@@ -480,9 +490,6 @@
       "meOwner": "Je bent nu de eigenaar"
     },
     "direct": {
-      "bubble": "Berichten",
-      "bubbleUnread": "{count, plural, one {Berichten, # ongelezen} other {Berichten, # ongelezen}}",
-      "bubbleHint": "Berichten. Sleep om te verplaatsen; Alt met de pijltjestoetsen kan ook.",
       "panelLabel": "Directe berichten",
       "title": "Berichten",
       "back": "Terug",
@@ -549,8 +556,6 @@
       "start": "Begin van het gesprek",
       "noChatAccess": "Iedereen aan wie je een bericht stuurt moet toegang tot Chat hebben. Een eigenaar of beheerder kan die toegang geven in de Admin-app.",
       "composerPlaceholderGroup": "Bericht aan {name}",
-      "pin": "Vastzetten in de bovenbalk",
-      "unpin": "Losmaken uit de bovenbalk",
       "sectionConversations": "Gesprekken",
       "sectionPeople": "Personen",
       "sectionMessages": "Berichten",
@@ -586,6 +591,10 @@
     },
     "spaces": {
       "railLabel": "Ruimtes",
+      "columnLabel": "Kanalen",
+      "onlineMembers": "{online} online · {members}",
+      "unread": "{count} ongelezen",
+      "directHeading": "Direct",
       "private": "Directe berichten",
       "notMember": "geen lid",
       "members": "{count, plural, one {# lid} other {# leden}}",
@@ -599,7 +608,7 @@
       "retry": "Opnieuw proberen",
       "collapseSaveError": "Je dichtgeklapte groepen konden niet worden opgeslagen.",
       "create": "Nieuwe ruimte",
-      "newChannel": "Nieuw kanaal",
+      "newChannelIn": "Nieuw kanaal in {name}",
       "changeGroup": "Groep {name} wijzigen",
       "dialog": {
         "createTitle": "Nieuwe ruimte",
@@ -667,6 +676,9 @@
     "reconnecting": "Opnieuw verbinden…",
     "mute": "Microfoon dempen",
     "deafen": "Geluid uit",
+    "onlyInCall": "{action}: alleen tijdens een spraakgesprek",
+    "live": "Live",
+    "muted": "Gedempt",
     "leave": "Gesprek verlaten",
     "startAudio": "Geluid aanzetten",
     "join": "Deelnemen",

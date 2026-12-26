@@ -32,11 +32,16 @@ public final class StalwartConstant {
     public static final String CAPABILITY_CORE = "urn:ietf:params:jmap:core";
     public static final String CAPABILITY_MAIL = "urn:ietf:params:jmap:mail";
     public static final String CAPABILITY_SUBMISSION = "urn:ietf:params:jmap:submission";
+    public static final String CAPABILITY_CALENDARS = "urn:ietf:params:jmap:calendars";
+    public static final String CAPABILITY_CALENDARS_PARSE = "urn:ietf:params:jmap:calendars:parse";
 
     // A request may only name capabilities the token's scopes allow, so each kind of request names its own.
     public static final List<String> USING_MAIL = List.of(CAPABILITY_CORE, CAPABILITY_MAIL);
     public static final List<String> USING_SUBMISSION = List.of(CAPABILITY_CORE, CAPABILITY_MAIL,
             CAPABILITY_SUBMISSION);
+
+    public static final List<String> USING_CALENDARS = List.of(CAPABILITY_CORE, CAPABILITY_CALENDARS,
+            CAPABILITY_CALENDARS_PARSE);
 
     public static final String ANSWER_ERROR = "error";
 
