@@ -37,7 +37,7 @@ export function DocumentDropZone({
   // the zone is off, a file drag is therefore still caught, only refused.
   return (
     <div
-      className="relative flex flex-col gap-6"
+      className="@container relative flex min-h-full flex-col gap-3.5 p-4 sm:px-6 sm:pb-6"
       onDragEnter={(event) => {
         if (!isFileDrag(event.dataTransfer)) return;
         event.preventDefault();
@@ -66,8 +66,8 @@ export function DocumentDropZone({
       {active && (
         <div
           className={cn(
-            "border-primary bg-primary/5 pointer-events-none absolute inset-0 z-10",
-            "flex items-center justify-center rounded-xl border-2 border-dashed"
+            "border-primary bg-primary/5 pointer-events-none absolute inset-2 z-10",
+            "flex items-center justify-center rounded-lg border-2 border-dashed"
           )}
         >
           <p className="bg-card text-primary flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium shadow-sm">
