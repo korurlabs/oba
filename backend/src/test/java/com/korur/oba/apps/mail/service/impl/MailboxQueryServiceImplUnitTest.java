@@ -12,15 +12,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 // 3. Java SDK
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.mail.constant.MailboxExceptionLogConstant;
 import com.korur.oba.apps.mail.dto.internal.MailFile;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxCountsResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
@@ -31,10 +36,16 @@ import com.korur.oba.apps.mail.enums.MailboxView;
 import com.korur.oba.apps.mail.mock_data.MailTestBench;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.support.StalwartServerStub.StoredBlob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @DisplayName("Reading the user's mail")
 class MailboxQueryServiceImplUnitTest {
@@ -84,7 +95,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(NEWSLETTER);
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: the id it was asked for, and its folder.
             assertThat(mail.row().id()).isEqualTo("own.m1");
@@ -98,7 +109,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(NEWSLETTER);
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: the text stays, and the reader is told about the picture.
             assertThat(mail.text()).isEqualTo("Hi");
@@ -113,7 +124,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(NEWSLETTER);
 
             // Act: read it with its pictures.
-            MailboxMessageResponse mail = service.getMail("own.m1", true);
+            MailboxMessageResponse mail = service.getMail("own.m1", true, ZoneOffset.UTC);
 
             // Assert: the picture and nothing else.
             assertThat(mail.html()).contains("https://t.test/a").doesNotContain("script");
@@ -127,7 +138,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(NEWSLETTER);
 
             // Act and Assert: automatic.
-            assertThat(service.getMail("own.m1", false).isAutomatic()).isTrue();
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).isAutomatic()).isTrue();
         }
 
         @Test
@@ -137,7 +148,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(NEWSLETTER);
 
             // Act and Assert: a plain name.
-            assertThat(service.getMail("own.m1", false).attachments())
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).attachments())
                     .containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf",
                             "application/pdf", 12));
         }
@@ -149,7 +160,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(NEWSLETTER);
 
             // Act and Assert: still unread, and nothing on the server changed.
-            assertThat(service.getMail("own.m1", false).row().isUnread()).isTrue();
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).row().isUnread()).isTrue();
             assertThat(bench.stalwart.callsOf("Email/set")).isEmpty();
         }
 
@@ -160,7 +171,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(NEWSLETTER);
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("info.m1", false);
+            MailboxMessageResponse mail = service.getMail("info.m1", false, ZoneOffset.UTC);
 
             // Assert: asked for in the shared mailbox.
             assertThat(mail.row().id()).isEqualTo("info.m1");
@@ -175,7 +186,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(MAIL_WITH_PHOTO);
 
             // Act and Assert: listed once.
-            assertThat(service.getMail("own.m1", false).attachments())
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).attachments())
                     .containsExactly(new MailboxAttachmentResponse("b1", "photo.jpg",
                             "image/jpeg", 3000000));
         }
@@ -187,7 +198,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail(MAIL_WITH_PHOTO);
 
             // Act: read the mail.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: the whole text.
             assertThat(mail.text()).isEqualTo("Hi");
@@ -206,7 +217,7 @@ class MailboxQueryServiceImplUnitTest {
             answerMail("\"mailboxIds\":{\"f-inbox\":true},\"preview\":\"Hello\",\"textBody\":" + parts);
 
             // Act: read it.
-            MailboxMessageResponse mail = service.getMail("own.m1", false);
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
 
             // Assert: the server was never asked for the text.
             assertThat(mail.text()).isEqualTo("Hello");
@@ -221,7 +232,8 @@ class MailboxQueryServiceImplUnitTest {
             bench.signIn(MailTestBench.BERK);
 
             // Act and Assert: the same answer as for a mail that does not exist.
-            assertThatThrownBy(() -> service.getMail("info.m1", false)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> service.getMail("info.m1", false, ZoneOffset.UTC))
+                    .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
@@ -230,7 +242,8 @@ class MailboxQueryServiceImplUnitTest {
         @DisplayName("An id that is no id never reaches the mail server")
         void malformedId_isNotFound(String id) {
             // Act and Assert: refused before a request.
-            assertThatThrownBy(() -> service.getMail(id, false)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> service.getMail(id, false, ZoneOffset.UTC))
+                    .isInstanceOf(NotFoundException.class);
             assertThat(bench.stalwart.callsOf("Email/get")).isEmpty();
         }
 
@@ -241,7 +254,109 @@ class MailboxQueryServiceImplUnitTest {
             answerMail("\"mailboxIds\":{\"f-trash\":true}");
 
             // Act and Assert: gone for the web app.
-            assertThatThrownBy(() -> service.getMail("own.m1", false)).isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> service.getMail("own.m1", false, ZoneOffset.UTC))
+                    .isInstanceOf(NotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("An invitation in it is shown with whether the user is free then")
+        void invitation_isShown() {
+            // Arrange: a mail with one, and an empty calendar.
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse",
+                    MailTestBench.parsed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[]}");
+            bench.stalwart.answerMethod("CalendarEvent/get", "{\"list\":[]}");
+
+            // Act: read it.
+            MailboxInvitationResponse invitation = service.getMail("own.m1", false, ZoneOffset.UTC).invitation();
+
+            // Assert: when it is, and that the user can come.
+            assertThat(invitation.startsAt()).isEqualTo("2026-12-28T08:00:00Z");
+            assertThat(invitation.isFree()).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"CalendarEvent/query", "CalendarEvent/get"})
+        @DisplayName("An invitation is still shown when only the user's calendar cannot be read")
+        void refusedCalendar_leavesTheInvitation(String method) {
+            // Arrange: the file is read, and the server refuses the calendar.
+            answerInvitation();
+            bench.stalwart.refuseMethod(method, "serverFail");
+
+            // Act: read the mail.
+            MailboxInvitationResponse invitation = service.getMail("own.m1", false, ZoneOffset.UTC).invitation();
+
+            // Assert: when it is, and that Oba does not know whether the user can come.
+            assertThat(invitation.startsAt()).isEqualTo("2026-12-28T08:00:00Z");
+            assertThat(invitation.isFree()).isNull();
+            verify(bench.loggingService).error(any(), eq(LogLayer.SERVICE),
+                    eq(MailboxExceptionLogConstant.CALENDAR_UNREADABLE), any(Object[].class));
+        }
+
+        @Test
+        @DisplayName("An invitation is still shown when another event has a time nobody can read")
+        void unreadableOtherEvent_leavesTheInvitation() {
+            // Arrange: an event of the user's own that another program wrote wrong.
+            answerInvitation();
+            bench.stalwart.answerMethod("CalendarEvent/get", MailTestBench.listed(
+                    MailTestBench.event("e2", "2026-12-28", "accepted", "").replace("\"utcStart\":\"", "\"utcStart\":\"x")));
+
+            // Act: read the mail.
+            MailboxInvitationResponse invitation = service.getMail("own.m1", false, ZoneOffset.UTC).invitation();
+
+            // Assert: the invitation itself is fine.
+            assertThat(invitation.startsAt()).isEqualTo("2026-12-28T08:00:00Z");
+            assertThat(invitation.isFree()).isNull();
+        }
+
+        private void answerInvitation() {
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse",
+                    MailTestBench.parsed(MailTestBench.event("e1", "2026-12-28", "needs-action", "")));
+            bench.stalwart.answerMethod("CalendarEvent/query", "{\"ids\":[\"e2\"]}");
+        }
+
+        @Test
+        @DisplayName("A mail without an invitation says nothing about one")
+        void noInvitation_isNull() {
+            // Arrange: a mail with another file.
+            answerMail(NEWSLETTER);
+
+            // Act and Assert: null, and the calendar is not asked.
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).invitation()).isNull();
+            assertThat(bench.stalwart.callsOf("CalendarEvent/parse")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A mail can be read although the server refuses its invitation")
+        void refusedInvitation_leavesTheMail() {
+            // Arrange: the server does not read the file.
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.refuseMethod("CalendarEvent/parse", "invalidArguments");
+
+            // Act: read the mail.
+            MailboxMessageResponse mail = service.getMail("own.m1", false, ZoneOffset.UTC);
+
+            // Assert: the mail without a question.
+            assertThat(mail.row().subject()).isEqualTo("Planning");
+            assertThat(mail.invitation()).isNull();
+        }
+
+        @ParameterizedTest(name = "{0} hours before")
+        @ValueSource(longs = {0, 12})
+        @DisplayName("A mail can be read although its invitation ends on the last day there is, and that is no failure")
+        void endlessInvitation_leavesTheMail(long hoursBefore) {
+            // Arrange: the end has no date, or the day after it has none when the calendar is asked.
+            long hours = Duration.between(LocalDateTime.parse("2026-12-28T09:00:00"), LocalDateTime.MAX).toHours()
+                    - hoursBefore;
+            bench.stalwart.answerMethod("Email/get", MailTestBench.INVITING_MAIL);
+            bench.stalwart.answerMethod("CalendarEvent/parse", MailTestBench.parsed(
+                    MailTestBench.event("e1", "2026-12-28", "needs-action", "").replace("PT1H", "PT" + hours + "H")));
+
+            // Act and Assert: the mail without a question.
+            assertThat(service.getMail("own.m1", false, ZoneOffset.UTC).invitation()).isNull();
+            verify(bench.loggingService, never()).error(any(), any(), anyString(), any(Object[].class));
         }
     }
 

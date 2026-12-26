@@ -39,22 +39,11 @@ afterEach(async () => {
 });
 
 describe("useModifiedText", () => {
-  test("a change today shows the time of day in the viewer's zone", async () => {
-    expect(await modified("2026-12-17T11:32:00Z")).toBe("Today 14:32");
-  });
-
-  test("a change yesterday shows the time of day", async () => {
-    expect(await modified("2026-12-16T06:10:00Z")).toBe("Yesterday 09:10");
-  });
-
-  test("today and yesterday follow the viewer's calendar day, not the UTC day", async () => {
+  test("a change of this year shows the day and the time in the viewer's zone", async () => {
+    expect(await modified("2026-12-17T11:32:00Z")).toBe("Dec 17 14:32");
     // 22:30 UTC on Dec 16 is already 01:30 on Dec 17 in Istanbul.
-    expect(await modified("2026-12-16T22:30:00Z")).toBe("Today 01:30");
-    expect(await modified("2026-12-16T22:30:00Z", "en", "UTC")).toBe("Yesterday 22:30");
-  });
-
-  test("an older day of this year shows the month and day without the year", async () => {
-    expect(await modified("2026-12-03T10:00:00Z")).toBe("Dec 3");
+    expect(await modified("2026-12-16T22:30:00Z")).toBe("Dec 17 01:30");
+    expect(await modified("2026-12-16T22:30:00Z", "en", "UTC")).toBe("Dec 16 22:30");
   });
 
   test("a day of an earlier year shows the year", async () => {
@@ -63,14 +52,12 @@ describe("useModifiedText", () => {
 
   test("the year is the viewer's: New Year's Eve in UTC is already the new year in Istanbul", async () => {
     setSystemTime(new Date("2027-03-01T09:00:00Z"));
-    expect(await modified("2026-12-31T22:00:00Z")).toBe("Jan 1");
+    expect(await modified("2026-12-31T22:00:00Z")).toBe("Jan 1 01:00");
     expect(await modified("2026-12-31T22:00:00Z", "en", "UTC")).toBe("Dec 31, 2026");
   });
 
-  test("the words and the day follow the app language", async () => {
-    expect(await modified("2026-12-17T11:32:00Z", "nl")).toBe("Vandaag 14:32");
-    expect(await modified("2026-12-16T06:10:00Z", "tr")).toBe("Dün 09:10");
+  test("the day follows the app language", async () => {
     expect(await modified("2025-12-03T10:00:00Z", "nl")).toBe("3 dec 2025");
-    expect(await modified("2026-12-03T10:00:00Z", "tr")).toBe("3 Ara");
+    expect(await modified("2026-12-03T10:00:00Z", "tr")).toBe("3 Ara 13:00");
   });
 });
