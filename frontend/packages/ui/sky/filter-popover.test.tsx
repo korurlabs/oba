@@ -198,10 +198,13 @@ describe("FilterPopoverPanel", () => {
     expect(html).not.toContain("Search options");
   });
 
-  test("categories and options are sky glass rows, with no grid frame", () => {
+  test("categories and options are plain rows of a menu, with no glass and no coloured edge", () => {
     const html = panel([status(["DONE"]), language()], "status");
-    expect(html.match(/sky-glass-item/g)).toHaveLength(4);
-    expect(html).toContain("sky-glass-divider");
+    // Two categories, two options.
+    expect(html.match(/hover:bg-app-menu-hover/g)).toHaveLength(4);
+    expect(html).toContain("aria-selected:bg-app-menu-current");
+    expect(html).toContain("has-checked:bg-app-menu-current");
+    expect(html).not.toContain("sky-glass");
     expect(html).not.toContain("grid-frame");
   });
 

@@ -104,7 +104,7 @@ export function ChatEmojiPicker({
           emojibaseUrl={EMOJIBASE_URL}
           columns={9}
           onEmojiSelect={(emoji) => pick(emoji.emoji)}
-          className="bg-popover isolate flex h-[360px] w-fit flex-col"
+          className="bg-popover isolate flex rounded-[inherit] h-[360px] w-fit flex-col"
         >
           <EmojiPicker.Search
             aria-label={t("search")}

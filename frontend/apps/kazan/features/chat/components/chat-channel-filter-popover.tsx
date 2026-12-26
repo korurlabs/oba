@@ -87,11 +87,11 @@ function ChatChannelFilterContent({ activeCount, categories, renderOptions, onCl
                 className={cn(
                   "flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors",
                   isActive
-                    ? "bg-accent text-foreground border-primary border-l-2"
-                    : "hover:bg-muted/50 border-l-2 border-transparent",
+                    ? "bg-app-menu-current font-semibold"
+                    : "hover:bg-app-menu-hover font-medium",
                 )}
               >
-                <span className="font-medium">{category.label}</span>
+                <span>{category.label}</span>
                 {category.count > 0 && (
                   <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
                     {category.count}

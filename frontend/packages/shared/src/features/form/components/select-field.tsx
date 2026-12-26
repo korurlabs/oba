@@ -297,8 +297,8 @@ export function SelectFieldStandalone(props: SelectFieldStandaloneProps) {
       type="button"
       disabled={option.disabled}
       className={cn(
-        "hover:bg-accent hover:text-accent-foreground relative flex w-full cursor-default items-center rounded-sm py-1.5 pr-8 pl-2 text-sm transition-colors outline-none select-none",
-        isSelected(option.value) && "bg-accent/50",
+        "relative flex w-full cursor-default items-center rounded-[6px] py-1.5 pr-8 pl-2 text-sm transition-colors outline-none select-none",
+        isSelected(option.value) ? "bg-app-menu-current" : "hover:bg-app-menu-hover",
         option.disabled && "cursor-not-allowed opacity-50"
       )}
       onClick={() => !option.disabled && handleSelect(option.value)}
@@ -491,7 +491,7 @@ export function SelectFieldStandalone(props: SelectFieldStandaloneProps) {
                     type="button"
                     disabled={isCreating}
                     className={cn(
-                      "text-primary hover:bg-accent flex w-full items-center gap-2 rounded-sm py-1.5 pl-2 pr-8 text-sm transition-colors outline-none select-none",
+                      "text-primary hover:bg-app-menu-hover flex w-full items-center gap-2 rounded-[6px] py-1.5 pl-2 pr-8 text-sm transition-colors outline-none select-none",
                       isCreating && "cursor-not-allowed opacity-50"
                     )}
                     onClick={handleCreate}

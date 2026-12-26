@@ -6,6 +6,7 @@ import { ListFilter, Loader2, Search, X } from "lucide-react";
 import { Button } from "./button";
 import { Input } from "./field";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+import { MENU_MUTED, MENU_ROW_HIGHLIGHT } from "../src/components/menu-panel";
 import { cn } from "../src/lib/utils";
 
 /** How long typing pauses before a category's server search runs, so each key press costs no request. */
@@ -201,9 +202,22 @@ function choose(category: FilterCategory, value: string): void {
 const COUNT_CLASS =
   "bg-korur-blue/10 text-korur-blue-hover inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums";
 
-/** Option rows and category tabs light up like sky's menu links (`sky-glass-item` in styles.css). */
-const OPTION_ROW_CLASS =
-  "sky-glass-item flex cursor-pointer items-center gap-2.5 px-2 py-1.5 text-sm";
+/** An option row or a category tab, tinted under the pointer like a row of the header's menus. */
+const ITEM_CLASS = cn(
+  MENU_ROW_HIGHLIGHT,
+  "rounded-[6px] text-sm transition-[background-color] duration-150 motion-reduce:transition-none"
+);
+/** A ticked option keeps the deeper tint, so the chosen values stand out. */
+const OPTION_ROW_CLASS = cn(
+  ITEM_CLASS,
+  "flex cursor-pointer items-center gap-2.5 px-2 py-1.5 has-checked:bg-app-menu-current"
+);
+/** The category in view: the deeper tint and a heavier weight. */
+const CATEGORY_CLASS = cn(
+  ITEM_CLASS,
+  "flex w-full items-center justify-between gap-2 px-3 py-2 text-left aria-selected:bg-app-menu-current aria-selected:font-semibold",
+  "focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-app-mark"
+);
 
 export type FilterPopoverPanelProps = {
   categories: readonly FilterCategory[];
@@ -244,7 +258,7 @@ export function FilterPopoverPanel({
     >
       <div className="flex max-h-[320px] min-h-0 flex-1">
         <div
-          className="sky-glass-divider w-[40%] space-y-0.5 overflow-y-auto border-r p-1.5"
+          className="w-[40%] space-y-0.5 overflow-y-auto border-r p-1.5"
           role="tablist"
           aria-orientation="vertical"
         >
@@ -259,7 +273,7 @@ export function FilterPopoverPanel({
                 aria-selected={isShown}
                 data-category={category.key}
                 onClick={() => onSelectCategory(category.key)}
-                className="sky-glass-item flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm"
+                className={CATEGORY_CLASS}
               >
                 <span className="truncate">{category.label}</span>
                 {count > 0 && <span className={COUNT_CLASS}>{count}</span>}
@@ -276,7 +290,7 @@ export function FilterPopoverPanel({
           ) : (
             <>
               {hasOptionSearch(shown) && (
-                <div className="sky-glass-divider border-b px-3 py-2">
+                <div className="border-b px-3 py-2">
                   <div className="relative">
                     <Search
                       aria-hidden
@@ -288,7 +302,7 @@ export function FilterPopoverPanel({
                       onChange={(event) => onSearchChange(event.target.value)}
                       placeholder={shown.searchPlaceholder ?? labels.searchOptions}
                       aria-label={shown.searchPlaceholder ?? labels.searchOptions}
-                      className="dark:bg-background/60 h-8 bg-white/80 pl-8"
+                      className="h-8 pl-8"
                     />
                   </div>
                 </div>
@@ -307,7 +321,7 @@ export function FilterPopoverPanel({
       </div>
 
       {activeCount > 0 && (
-        <div className="sky-glass-divider shrink-0 border-t px-3 py-2">
+        <div className="shrink-0 border-t px-3 py-2">
           <Button type="button" variant="ghost" size="sm" className="w-full" onClick={onClear}>
             <X aria-hidden />
             {labels.clear}
@@ -357,7 +371,7 @@ function OptionRow({
         {option.label}
       </span>
       {option.hint && (
-        <span className="text-muted-foreground ml-auto max-w-[45%] shrink-0 truncate text-xs">
+        <span className={cn(MENU_MUTED, "ml-auto max-w-[45%] shrink-0 truncate text-xs")}>
           {option.hint}
         </span>
       )}
@@ -504,7 +518,7 @@ export function FilterPopover({ categories, onClear, labels, className }: Filter
       <PopoverContent
         align="end"
         collisionPadding={16}
-        className="sky-glass-panel flex max-h-[var(--radix-popover-content-available-height)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-hidden p-0"
+        className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-hidden p-0"
       >
         <FilterPopoverPanel
           categories={categories}

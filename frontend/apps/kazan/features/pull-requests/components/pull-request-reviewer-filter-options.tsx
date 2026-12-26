@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 /** A person the Reviewer field offers: a member of the organization, or a chosen reviewer. */
 type ReviewerOption = Pick<ChatMemberResponse, "userId" | "firstName" | "lastName" | "email">;
 
-const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors";
+const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors";
 
 function optionName(option: ReviewerOption): string {
   return getDisplayName({
@@ -119,7 +119,7 @@ function ReviewerOptionList({
           <label
             key={option.userId}
             title={option.email ?? undefined}
-            className={cn(OPTION_ROW_CLASS, "hover:bg-muted/50 cursor-pointer")}
+            className={cn(OPTION_ROW_CLASS, "hover:bg-app-menu-hover cursor-pointer")}
           >
             <Checkbox checked={chosen.includes(option.userId)} onCheckedChange={() => onToggle(option.userId)} />
             <UserAvatar

@@ -20,7 +20,7 @@ type PullRequestChannelFilterCategory = "status" | "person" | "reviewer";
 
 const STATUS_OPTIONS: readonly PullRequestShareStatus[] = PullRequestShareStatusSchema.options;
 
-const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors";
+const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors";
 
 /**
  * The Status, Person and Reviewer filters of the pull requests channel, behind
@@ -95,7 +95,7 @@ function StatusOptions({
   return (
     <div className="space-y-1">
       {STATUS_OPTIONS.map((status) => (
-        <label key={status} className={cn(OPTION_ROW_CLASS, "hover:bg-muted/50 cursor-pointer")}>
+        <label key={status} className={cn(OPTION_ROW_CLASS, "hover:bg-app-menu-hover cursor-pointer")}>
           <Checkbox checked={chosen.includes(status)} onCheckedChange={() => onToggle(status)} />
           <PullRequestShareStatusBadge status={status} />
         </label>

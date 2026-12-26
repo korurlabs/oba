@@ -173,11 +173,11 @@ function PullRequestFilterContent({
                 className={cn(
                   "flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors",
                   isActive
-                    ? "bg-accent text-foreground border-primary border-l-2"
-                    : "hover:bg-muted/50 border-l-2 border-transparent",
+                    ? "bg-app-menu-current font-semibold"
+                    : "hover:bg-app-menu-hover font-medium",
                 )}
               >
-                <span className="font-medium">{category.label}</span>
+                <span>{category.label}</span>
                 {category.count > 0 && (
                   <Badge variant="muted" className="min-w-5 px-1 tabular-nums">
                     {category.count}
@@ -283,7 +283,7 @@ function PullRequestFilterContent({
   );
 }
 
-const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors";
+const OPTION_ROW_CLASS = "flex items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-sm transition-colors";
 
 function StateOptions({
   chosen,
@@ -295,7 +295,7 @@ function StateOptions({
   return (
     <div className="space-y-1">
       {STATE_OPTIONS.map((state) => (
-        <label key={state} className={cn(OPTION_ROW_CLASS, "hover:bg-muted/50 cursor-pointer")}>
+        <label key={state} className={cn(OPTION_ROW_CLASS, "hover:bg-app-menu-hover cursor-pointer")}>
           <Checkbox checked={chosen.includes(state)} onCheckedChange={() => onToggle(state)} />
           <GithubPullRequestStateBadge state={state} />
         </label>
@@ -344,7 +344,7 @@ function AuthorOptions({
             key={login}
             className={cn(
               OPTION_ROW_CLASS,
-              isDisabled ? "cursor-not-allowed opacity-50" : "hover:bg-muted/50 cursor-pointer",
+              isDisabled ? "cursor-not-allowed opacity-50" : "hover:bg-app-menu-hover cursor-pointer",
             )}
           >
             <Checkbox checked={isChosen} disabled={isDisabled} onCheckedChange={() => onToggle(login)} />
