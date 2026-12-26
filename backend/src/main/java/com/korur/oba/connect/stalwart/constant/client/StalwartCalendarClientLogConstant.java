@@ -17,6 +17,8 @@ public final class StalwartCalendarClientLogConstant {
     public static final String EVENTS_LISTING = "Listing the events of calendar account {} from {} to {}";
     public static final String EVENTS_LISTED = "Listed {} events of calendar account {}";
     public static final String INVITATION_READING = "Reading invitation {} of mailbox {}";
+    public static final String INVITATIONS_READING = "Reading {} calendar files of mailbox {}";
+    public static final String INVITATIONS_READ = "Found {} invitations in calendar files of mailbox {}";
     public static final String INVITATION_READ = "Read invitation {}: found={}";
     public static final String EVENT_FINDING = "Finding the event of an invitation in calendar account {}";
     public static final String EVENT_FOUND = "Looked for the event of an invitation in calendar account {}: found={}";

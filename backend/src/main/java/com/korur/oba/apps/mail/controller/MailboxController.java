@@ -77,8 +77,8 @@ public class MailboxController {
     @GetMapping("/messages")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List mail", description = "Keyset page, newest first: the newest mails, or those older "
-            + "than the mail in before; view is inbox, later, drafts, sent, archive or blocked of the caller's own "
-            + "mailbox, or info or sales for that shared inbox")
+            + "than the mail in before; view is inbox, later, drafts, sent, archive, blocked or trash of the caller's "
+            + "own mailbox, or info or sales for that shared inbox")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
@@ -86,7 +86,9 @@ public class MailboxController {
             @ApiResponse(responseCode = "404", description = "The caller is not in that mailbox (STW_NOT_001), or the "
                     + "list no longer has the mail in before (STW_NOT_002)"),
             @ApiResponse(responseCode = "422", description = "No or an unknown view, a search over 200 characters, a "
-                    + "before that is no mail id, or a limit outside 1 to 100 (GEN_VAL_001)"),
+                    + "before that is no mail id, an unreadOnly that is not true or false, or a limit outside 1 to "
+                    + "100 (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -114,6 +116,7 @@ public class MailboxController {
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "no mailbox (STW_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "The id has not the form of a mail's id (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -146,8 +149,10 @@ public class MailboxController {
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no such mail (MAIL_NOT_001) or "
                     + "mailbox (STW_NOT_001), or the file is not in it (MAIL_NOT_003) or gone (STW_NOT_003)"),
-            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), or an id "
+            @ApiResponse(responseCode = "422", description = "The file is too large (MAIL_VAL_001), the mail "
+                    + "is blocked (MAIL_VAL_011), or an id "
                     + "has not the form of one (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
@@ -185,6 +190,7 @@ public class MailboxController {
             @ApiResponse(responseCode = "401", description = "Not signed in, or sign-in refused (GEN_AUT_001)"),
             @ApiResponse(responseCode = "403", description = "No access (MAIL_SEC_001, MAIL_SEC_002, STW_SEC_001)"),
             @ApiResponse(responseCode = "404", description = "The caller has no mailbox (STW_NOT_001)"),
+            @ApiResponse(responseCode = "429", description = "The user has too many requests at once (STW_API_003)"),
             @ApiResponse(responseCode = "502", description = "The mail server failed (STW_UPS_001)"),
             @ApiResponse(responseCode = "503", description = "Mail is not available (MAIL_UPS_001)")
     })
