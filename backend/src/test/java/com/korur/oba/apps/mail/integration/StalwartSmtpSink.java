@@ -46,8 +46,10 @@ final class StalwartSmtpSink implements AutoCloseable {
 
     private void accept() {
         while (!server.isClosed()) {
-            try (Socket socket = server.accept()) {
-                talk(socket);
+            try (Socket socket = server.accept();
+                 BufferedReader input = new BufferedReader(new InputStreamReader(socket.getInputStream(),
+                         StandardCharsets.UTF_8))) {
+                talk(input, socket.getOutputStream());
             } catch (IOException exception) {
                 if (!server.isClosed()) {
                     throw new IllegalStateException("The receiving side of the test failed", exception);
@@ -56,10 +58,7 @@ final class StalwartSmtpSink implements AutoCloseable {
         }
     }
 
-    private void talk(Socket socket) throws IOException {
-        BufferedReader input = new BufferedReader(new InputStreamReader(socket.getInputStream(),
-                StandardCharsets.UTF_8));
-        OutputStream output = socket.getOutputStream();
+    private void talk(BufferedReader input, OutputStream output) throws IOException {
         List<String> recipients = new ArrayList<>();
         reply(output, "220 sink.example ESMTP");
         String line = input.readLine();

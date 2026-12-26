@@ -180,9 +180,9 @@ final class RealStalwartServer implements AutoCloseable {
     void deliver(String from, String to, String source) throws IOException {
         // The server takes five connections a second from one address, and every test comes from the same one
         RealStalwartBench.pause(250);
-        try (Socket socket = new Socket("127.0.0.1", smtpPort)) {
-            BufferedReader input = new BufferedReader(new InputStreamReader(socket.getInputStream(),
-                    StandardCharsets.UTF_8));
+        try (Socket socket = new Socket("127.0.0.1", smtpPort);
+             BufferedReader input = new BufferedReader(new InputStreamReader(socket.getInputStream(),
+                     StandardCharsets.UTF_8))) {
             OutputStream output = socket.getOutputStream();
             expect(input, "220");
             send(output, input, "EHLO sender.example", "250");
