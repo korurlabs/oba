@@ -34,12 +34,12 @@ export interface BranchDropPreview {
 }
 
 /**
- * Each indented level hangs off a thin guide line, so the eye can follow a
- * branch down to its parent. Past the indent cap a level shares its parent's
- * line, since it no longer moves right.
+ * Each level hangs off a thin guide line, so the eye can follow a branch down
+ * to its parent. Past the indent cap a level lies on its parent's line, since
+ * it no longer moves right.
  */
-function indentClass(depth: number) {
-  return depth > 0 && depth <= MAX_INDENT_DEPTH ? "border-sidebar-border ml-3 border-l" : undefined;
+function treeClass(depth: number) {
+  return cn("sky-tree", depth > MAX_INDENT_DEPTH && "pl-0!");
 }
 
 interface SidebarBoardBranchProps {
@@ -117,7 +117,7 @@ export function SidebarBoardBranch({
           leadingItem={ghost}
         />
       ) : ghost ? (
-        <div className={cn("mt-0.5", indentClass(depth + 1))}>{ghost}</div>
+        <div className={treeClass(depth + 1)}>{ghost}</div>
       ) : null;
     const rowProps = {
       board,
@@ -140,9 +140,9 @@ export function SidebarBoardBranch({
         {nested}
       </SortableBoardItem>
     ) : (
-      <SidebarBoardTreeItem key={board.id} {...rowProps}>
-        {nested}
-      </SidebarBoardTreeItem>
+      <div key={board.id} className="sky-tree-item">
+        <SidebarBoardTreeItem {...rowProps}>{nested}</SidebarBoardTreeItem>
+      </div>
     );
   });
 
@@ -150,14 +150,7 @@ export function SidebarBoardBranch({
   // box (hover and active background, drag grip, drag rect) starts at its own
   // level instead of spanning the full sidebar width like a top-level row.
   const list = (
-    <div
-      role={depth > 0 ? "group" : undefined}
-      className={cn(
-        "space-y-0.5",
-        depth > 0 && "mt-0.5",
-        indentClass(depth),
-      )}
-    >
+    <div role={depth > 0 ? "group" : undefined} className={treeClass(depth)}>
       {leadingItem}
       {rows}
     </div>

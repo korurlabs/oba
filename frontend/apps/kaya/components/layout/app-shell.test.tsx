@@ -1,34 +1,23 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
+import type { OrganizationSwitchOptions } from "@oba/shared/features/organizations/hooks/use-organization-switch";
 
-// The header's real parts are Kaya's shell and the shared organization
-// selector. A static render cannot open a menu or click a row, so the Select
-// keeps the `onValueChange` the selector registers and a test calls it as Radix
-// does. The identity, the session, the current user, the save and the theme
-// are fixed values or recorders; the profile menu, notification bell and app
-// switcher are stand-ins that show only what the shell hands them.
+// The header's real part is Kaya's shell. The identity, the session and the
+// theme are fixed values or recorders; the profile menu, notification bell and
+// app switcher are stand-ins that show only what the shell hands them, and the
+// profile menu keeps the organizations it is given.
 type Membership = { organizationId: string; name: string };
 
 let memberships: Membership[];
-let onValueChange: (value: string) => Promise<void>;
-let selectValue: string | undefined;
-let updateResult: () => Promise<unknown>;
-const updatedMe: unknown[] = [];
+let offered: OrganizationSwitchOptions | undefined;
 const switched: string[] = [];
-const order: string[] = [];
-const errorToasts: string[] = [];
 let storedThemeCalls = 0;
 
-const actualSelect = { ...(await import("@oba/ui/components/select")) };
 const actualIntl = { ...(await import("next-intl")) };
 const actualAuthReact = { ...(await import("next-auth/react")) };
-const actualReactQuery = { ...(await import("@tanstack/react-query")) };
-const actualSonner = { ...(await import("sonner")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
-const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
-const actualUpdateMe = { ...(await import("@oba/shared/features/users/hooks/use-update-me")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
@@ -40,37 +29,6 @@ const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 const actualChange = { ...(await import("@/features/versions/components/change-control")) };
 const actualOpen = { ...(await import("@/features/versions/components/open-change")) };
 
-const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
-mock.module("@oba/ui/components/select", () => ({
-  ...actualSelect,
-  Select: (props: {
-    children?: ReactNode;
-    value?: string;
-    onValueChange: (value: string) => Promise<void>;
-  }) => {
-    onValueChange = props.onValueChange;
-    selectValue = props.value;
-    return <div>{props.children}</div>;
-  },
-  SelectContent: passthrough,
-  SelectGroup: passthrough,
-  SelectItem: (props: { children?: ReactNode; value: string }) => (
-    <div
-      data-value={props.value}
-      data-state={props.value === selectValue ? "checked" : "unchecked"}
-    >
-      {props.children}
-    </div>
-  ),
-  SelectLabel: passthrough,
-  SelectSeparator: () => null,
-  SelectTrigger: (props: { children?: ReactNode; title?: string }) => (
-    <div data-slot="trigger" title={props.title}>
-      {props.children}
-    </div>
-  ),
-  SelectValue: passthrough,
-}));
 mock.module("next/navigation", () => ({ ...actualNext, usePathname: () => "/" }));
 // An item draws only inside an open menu; the stand-in renders its child link.
 mock.module("@oba/ui/components/dropdown-menu", () => ({
@@ -85,37 +43,10 @@ mock.module("next-auth/react", () => ({
   ...actualAuthReact,
   useSession: () => ({ data: null, status: "authenticated", update: async () => null }),
 }));
-mock.module("@tanstack/react-query", () => ({
-  ...actualReactQuery,
-  useQueryClient: () => new QueryClient(),
-}));
-mock.module("sonner", () => ({
-  ...actualSonner,
-  toast: {
-    ...actualSonner.toast,
-    error: (message: string) => {
-      errorToasts.push(message);
-    },
-  },
-}));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
   usePathname: () => "/",
   useRouter: () => ({ push: () => undefined }),
-}));
-mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
-  ...actualGetMe,
-  useGetMe: () => ({ data: undefined, isFetching: false }),
-}));
-mock.module("@oba/shared/features/users/hooks/use-update-me", () => ({
-  ...actualUpdateMe,
-  useUpdateMe: () => ({
-    mutateAsync: async (data: unknown) => {
-      updatedMe.push(data);
-      order.push("saved");
-      return updateResult();
-    },
-  }),
 }));
 mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
@@ -132,14 +63,21 @@ mock.module("@oba/shared/features/inbox", () => ({
 // the test sees what the shell passes.
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: (props: { extraMenuContent?: ReactNode; darkMode?: { isDark: boolean } }) => (
-    <div
-      data-profile=""
-      data-dark-mode={props.darkMode ? String(props.darkMode.isDark) : undefined}
-    >
-      {props.extraMenuContent}
-    </div>
-  ),
+  ProfileDropdown: (props: {
+    extraMenuContent?: ReactNode;
+    darkMode?: { isDark: boolean };
+    organizations?: OrganizationSwitchOptions;
+  }) => {
+    offered = props.organizations;
+    return (
+      <div
+        data-profile=""
+        data-dark-mode={props.darkMode ? String(props.darkMode.isDark) : undefined}
+      >
+        {props.extraMenuContent}
+      </div>
+    );
+  },
 }));
 mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => ({
   ...actualDarkMode,
@@ -158,7 +96,6 @@ mock.module("@/lib/identity/identity-context", () => ({
     organization: { organizationId: "org-1" },
     switchOrganization: (organizationId: string) => {
       switched.push(organizationId);
-      order.push(`switched ${organizationId}`);
     },
   }),
 }));
@@ -173,16 +110,11 @@ mock.module("@/features/versions/components/open-change", () => ({
 }));
 
 afterAll(() => {
-  mock.module("@oba/ui/components/select", () => actualSelect);
   mock.module("next/navigation", () => actualNext);
   mock.module("@oba/ui/components/dropdown-menu", () => actualMenu);
   mock.module("next-intl", () => actualIntl);
   mock.module("next-auth/react", () => actualAuthReact);
-  mock.module("@tanstack/react-query", () => actualReactQuery);
-  mock.module("sonner", () => actualSonner);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
-  mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualGetMe);
-  mock.module("@oba/shared/features/users/hooks/use-update-me", () => actualUpdateMe);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("@oba/shared/features/inbox", () => actualInbox);
@@ -195,26 +127,12 @@ afterAll(() => {
 
 const { AppShell } = await import("./app-shell");
 
-function render(): string {
+function render(menuState?: SkyMenuState): string {
   return renderToStaticMarkup(
-    <AppShell>
+    <AppShell menuState={menuState}>
       <p>page</p>
     </AppShell>
   );
-}
-
-const rowValues = (html: string): string[] =>
-  [...html.matchAll(/data-value="([^"]+)"/g)].map((match) => match[1] ?? "");
-
-/** Runs `action` with `console.error` silenced, for a path that logs a failure on purpose. */
-async function withoutConsoleError(action: () => Promise<void>): Promise<void> {
-  const original = console.error;
-  console.error = () => undefined;
-  try {
-    await action();
-  } finally {
-    console.error = original;
-  }
 }
 
 beforeEach(() => {
@@ -222,44 +140,31 @@ beforeEach(() => {
     { organizationId: "org-1", name: "Korur" },
     { organizationId: "org-2", name: "Tayga" },
   ];
-  selectValue = undefined;
-  updateResult = async () => ({ success: true });
+  offered = undefined;
   storedThemeCalls = 0;
-  for (const list of [updatedMe, switched, order, errorToasts]) list.length = 0;
+  switched.length = 0;
+});
+
+describe("Kaya menu", () => {
+  test("starts at the width the server read", () => {
+    expect(render({ open: true, width: 320 })).toContain("--sidebar-width:320px");
+  });
 });
 
 describe("Kaya header", () => {
-  test("the selector lists the memberships and marks the current one", () => {
-    const html = render();
-    expect(rowValues(html)).toEqual(["org-1", "org-2"]);
-    expect(html).toContain('data-value="org-1" data-state="checked"');
-    expect(html).toContain("Tayga");
+  test("the profile menu offers the memberships, with the organization in use as the current one", () => {
+    render();
+    expect(offered?.controlled?.organizationId).toBe("org-1");
+    expect(offered?.controlled?.organizations).toEqual([
+      { id: "org-1", name: "Korur" },
+      { id: "org-2", name: "Tayga" },
+    ]);
   });
 
-  test("a switch saves the default organization, then switches Kaya to it", async () => {
+  test("a switch in the profile menu switches Kaya to that organization", () => {
     render();
-    await onValueChange("org-2");
-    expect(updatedMe).toEqual([{ defaultOrganizationId: "org-2" }]);
-    expect(order).toEqual(["saved", "switched org-2"]);
+    offered?.controlled?.onSwitch("org-2");
     expect(switched).toEqual(["org-2"]);
-  });
-
-  test("a refused switch shows the error toast and leaves Kaya where it was", async () => {
-    updateResult = async () => {
-      throw new Error("PUT /users/me was rejected");
-    };
-    render();
-    await withoutConsoleError(() => onValueChange("org-2"));
-    expect(updatedMe).toHaveLength(1);
-    expect(switched).toEqual([]);
-    expect(errorToasts).toEqual(["organizationSwitchFailed"]);
-  });
-
-  test("choosing the current organization saves nothing", async () => {
-    render();
-    await onValueChange("org-1");
-    expect(updatedMe).toEqual([]);
-    expect(switched).toEqual([]);
   });
 
   test("the bell of the organization in use sits directly before the app switcher", () => {

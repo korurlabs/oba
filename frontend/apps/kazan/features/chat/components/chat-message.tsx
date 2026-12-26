@@ -20,7 +20,6 @@ import {
 } from "../schemas";
 import { ChatAttachments, ChatPendingFiles, type ChatMessageSide } from "./chat-attachments";
 import { useChatMessageRow } from "./chat-message-actions";
-import { chatSystemText } from "../lib/chat-direct";
 import { ChatMessageContent } from "./chat-message-content";
 import { ChatReadReceiptMark } from "./chat-read-receipts";
 import {
@@ -101,12 +100,6 @@ export const ChatMessage = memo(function ChatMessage({
           </div>
         </div>
       </ChatRowFrame>
-    );
-  }
-
-  if (message.systemEvent) {
-    return (
-      <ChatSystemMessage message={message} meId={meId} dates={dates} highlighted={highlighted} />
     );
   }
 
@@ -258,41 +251,6 @@ export const ChatMessage = memo(function ChatMessage({
     </ChatRowFrame>
   );
 });
-
-// ── System message ──────────────────────────────────────────────────
-
-/**
- * A change of a group chat, centred between the messages in small muted
- * type, with its time on hover: who created the group, joined, left, was
- * removed, renamed it or owns it now. Nobody acts on it.
- */
-function ChatSystemMessage({
-  message,
-  meId,
-  dates,
-  highlighted,
-}: {
-  message: ChatMessageResponse;
-  meId: string | undefined;
-  dates: UseDateFormat;
-  highlighted: boolean;
-}) {
-  const t = useTranslations("chat.message");
-  const tSystem = useTranslations("chat.system");
-  const text = chatSystemText(message, meId, t("unknownMember"), tSystem("you"));
-  if (!text) return null;
-  return (
-    <ChatRowFrame rowId={message.id} grouped={false} highlighted={highlighted}>
-      <p
-        className="text-muted-foreground mx-auto max-w-[85%] py-0.5 text-center text-xs"
-        title={dates.formatDateTime(message.createdAt)}
-        suppressHydrationWarning
-      >
-        {tSystem(text.key, text.values)}
-      </p>
-    </ChatRowFrame>
-  );
-}
 
 // ── Unsent message ──────────────────────────────────────────────────
 
