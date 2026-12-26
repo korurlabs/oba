@@ -4,10 +4,10 @@ package com.korur.oba.apps.mail.listener;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
@@ -84,18 +84,18 @@ class MailAccountListenerWiringUnitTest {
     @DisplayName("Publishing a change of a member")
     class PublishEvent {
 
-        static List<Arguments> changes() {
+        static List<Named<Object>> changes() {
             return List.of(
-                    Arguments.of("joining", AccessGrantedEvent.member(USER_ID, ORGANIZATION_ID)),
-                    Arguments.of("leaving", AccessRevokedEvent.member(USER_ID, ORGANIZATION_ID)),
-                    Arguments.of("another role", new MemberRoleChangedEvent(USER_ID, ORGANIZATION_ID)),
-                    Arguments.of("another address", new UserEmailChangedEvent(USER_ID)));
+                    Named.of("joining", AccessGrantedEvent.member(USER_ID, ORGANIZATION_ID)),
+                    Named.of("leaving", AccessRevokedEvent.member(USER_ID, ORGANIZATION_ID)),
+                    Named.of("another role", new MemberRoleChangedEvent(USER_ID, ORGANIZATION_ID)),
+                    Named.of("another address", new UserEmailChangedEvent(USER_ID)));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("changes")
         @DisplayName("Every change of a member is stored with the member's id")
-        void change_isStored(String name, Object change) {
+        void change_isStored(Object change) {
             // Act: the change.
             context.publishEvent(change);
 
