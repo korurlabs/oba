@@ -404,6 +404,26 @@ describe("a send that fails", () => {
     ],
   ] as const;
 
+  test("a mailbox over its hourly limit is told so, offers no undo and keeps the text and the draft", async () => {
+    const before = await written("limited@korur.example");
+    await press(before, "Save as draft");
+    await before.unmount();
+    toasts.length = 0;
+    const [draft] = findMails("drafts", "");
+    const sentBefore = findMails("sent", "").length;
+    const screen = await renderMail(<MailView view="drafts" />);
+    await submit(screen);
+    expect(toasts.map(({ text, action }) => ({ text, action }))).toEqual([
+      {
+        text: "You have sent a lot of mail in the last hour. Try again later.",
+        action: undefined,
+      },
+    ]);
+    expect(recipients(screen)).toEqual(["limited@korur.example"]);
+    expect(findMail(draft?.id ?? "")).toEqual(draft);
+    expect(findMails("sent", "")).toHaveLength(sentBefore);
+  });
+
   test.each(refusals)(
     "a refusal of %s names the address, offers no undo and keeps the text and the draft",
     async (address, text) => {

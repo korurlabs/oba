@@ -133,6 +133,10 @@ export const lateRefusals: string[] = [];
 /** What keeps a mail to this address from being sent, if anything does. */
 function refusalOf(address: string): SentAnswer | null {
   const refused = { undoToken: null, refusedRecipients: [address] };
+  // The server's hourly limit belongs to the mailbox, so it names no address.
+  if (address.startsWith("limited@")) {
+    return { undoToken: null, refusedRecipients: [], outcome: "limitReached" };
+  }
   if (address.endsWith("@outside.example")) return { ...refused, outcome: "recipientOutside" };
   return address.startsWith("ghost@") ? { ...refused, outcome: "recipientRefused" } : null;
 }

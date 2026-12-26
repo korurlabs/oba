@@ -123,6 +123,7 @@
         "sendUnclear": "We could not confirm that this mail was sent. Check Sent before you try again.",
         "recipientOutside": "This mail was not sent. Mail to addresses outside Korur cannot be sent yet: {addresses}",
         "recipientRefused": "This mail was not sent to anybody. These addresses cannot receive mail: {addresses}",
+        "limitReached": "You have sent a lot of mail in the last hour. Try again later.",
         "partlyRefused": "The mail was sent, but these addresses did not get it: {addresses}",
         "filesTooLarge": "The files of this mail are over 25 MB together. Remove a file and try again.",
         "fileGone": "A file of this mail is no longer stored. Remove it and attach it again.",

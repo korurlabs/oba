@@ -7,6 +7,7 @@ import {
   isMailGone,
   isSendUnclear,
 } from "./change-error";
+import { SendOutcomeSchema } from "../schemas";
 
 const refusal = (status?: number, code?: string) => new ApiError("refused", { status, code });
 
@@ -61,6 +62,10 @@ describe("an answer without an error", () => {
     ({ success: true, data }) as Parameters<typeof ensureSent>[0];
   const ghost = ["ghost@korur.example"];
 
+  test("knows the outcome of a mailbox over its hourly limit", () => {
+    expect(SendOutcomeSchema.parse("limitReached")).toBe("limitReached");
+  });
+
   test("passes when the mail was sent, also when some addresses did not get it", () => {
     const sent = answer({ undoToken: "t", outcome: "sent", refusedRecipients: ghost });
     expect(ensureSent(sent)).toEqual(sent as ReturnType<typeof ensureSent>);
@@ -70,6 +75,7 @@ describe("an answer without an error", () => {
     [{ outcome: "recipientOutside", refusedRecipients: ghost }, "recipientOutside", ghost],
     [{ outcome: "recipientRefused", refusedRecipients: ghost }, "recipientRefused", ghost],
     [{ outcome: "recipientRefused", refusedRecipients: [] }, "notSent", []],
+    [{ outcome: "limitReached", undoToken: null, refusedRecipients: [] }, "limitReached", []],
     [{ outcome: "somethingNew", refusedRecipients: ghost }, "sendUnclear", []],
     [{ undoToken: "t" }, "sendUnclear", []],
     [null, "sendUnclear", []],
