@@ -55,3 +55,25 @@ describe.each([
     expect(contrast(tokens.input, tokens.card)).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe.each([
+  ["light", '[data-slot="sidebar"][data-variant="sidebar"]'],
+  ["dark", '.dark [data-slot="sidebar"][data-variant="sidebar"]'],
+])("the attached menu in the %s theme", (_name, selector) => {
+  const tokens = tokensOf(selector);
+
+  test("a link's text is readable on the menu, while hovered and as the page in view", () => {
+    for (const surface of [tokens.sidebar!, tokens["sidebar-accent"]!]) {
+      expect(contrast(tokens["sidebar-foreground"]!, surface)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(
+      contrast(tokens["sky-menu-active-foreground"]!, tokens["sky-menu-active"]!)
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("a section's name and the collapse button are readable on the menu", () => {
+    for (const text of ["sky-menu-label", "muted-foreground"]) {
+      expect(contrast(tokens[text]!, tokens.sidebar!)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

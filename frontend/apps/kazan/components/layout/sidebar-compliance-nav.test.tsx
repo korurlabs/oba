@@ -57,6 +57,16 @@ describe("ComplianceNavItem", () => {
     }
   );
 
+  test("fills the page in view only, and colours the row above it", () => {
+    pathname = "/compliance/controls";
+    const html = markup();
+    const row = html.match(/<button[^>]*data-sidebar="menu-button"[^>]*>/)?.[0] ?? "";
+    expect(row).toContain('data-child-active="true"');
+    expect(row).toContain('data-active="false"');
+    pathname = "/home";
+    expect(markup()).toContain('data-child-active="false"');
+  });
+
   test("lists the pages in the order of the audit chain", () => {
     pathname = "/compliance";
     const html = markup();

@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { useTranslations } from "next-intl";
-import { Bell, Building2, Mail, Settings, ShieldCheck, User } from "lucide-react";
+import { Bell, Building2, Mail, Settings2, ShieldCheck, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
@@ -13,6 +12,7 @@ import { useOrganizationId } from "@oba/shared/features/organizations/hooks/use-
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyNavSection } from "@oba/ui/sky/app-shell";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
 
@@ -30,9 +30,16 @@ const PROFILE_HREF = "/";
  * switcher and the account menu (with every organization of the user, as
  * Account is open in each) in the top bar. The links and the
  * active page go through the locale-aware navigation, so a locale prefix
- * neither breaks a link nor hides the page in view.
+ * neither breaks a link nor hides the page in view. `menuState` is the menu as
+ * the viewer left it, read from the request on the server.
  */
-export function AccountShell({ children }: { children: ReactNode }) {
+export function AccountShell({
+  menuState,
+  children,
+}: {
+  menuState?: SkyMenuState;
+  children: ReactNode;
+}) {
   const t = useTranslations("sidebar");
   const tApps = useTranslations("apps");
   const pathname = usePathname();
@@ -57,6 +64,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
       logo={<AppLogo appId="account" />}
       homeLabel={tApps("account.name")}
       menuWidthKey="account-sidebar-width"
+      menuState={menuState}
       actions={
         <>
           <InboxBell organizationId={organizationId} />
@@ -72,17 +80,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
         </>
       }
       sections={sections}
-      footerItems={[{ label: t("settings"), href: "/settings", icon: Settings }]}
-      footerMark={
-        <Image
-          src="/assets/korur-mark.png"
-          alt=""
-          aria-hidden="true"
-          width={192}
-          height={192}
-          className="sky-watermark pointer-events-none absolute top-1/2 right-4 size-9 -translate-y-1/2 object-contain group-data-[collapsible=icon]:hidden"
-        />
-      }
+      footerItems={[{ label: t("settings"), href: "/settings", icon: Settings2 }]}
       pathname={pathname}
       linkComponent={Link}
       overlay={<AccountSessionSync />}

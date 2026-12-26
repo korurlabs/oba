@@ -1,4 +1,9 @@
 {
+  "appMenu": {
+    "collapse": "Collapse",
+    "collapseMenu": "Collapse menu",
+    "expandMenu": "Expand menu"
+  },
   "logout": "Logout",
   "columns": "Columns",
   "save": "Save",

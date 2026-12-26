@@ -40,13 +40,10 @@ import { SidebarBoardTreeItem, TREE_ROW_ATTRIBUTE } from "./sidebar-board-tree-i
 import { SidebarBoardBranch, type BranchDropPreview } from "./sidebar-board-branch";
 import { SidebarBoardDropGhost, TREE_GHOST_ATTRIBUTE } from "./sidebar-board-drop-ghost";
 import type { SortableBoardData } from "./sidebar-sortable-board-item";
-import { useSidebarContext } from "./sidebar-context";
 import { useSidebarBoardPreferences, type PinnedBoardItem } from "@/hooks/use-sidebar-board-preferences";
 import { useSidebarExpandedBoards } from "@/hooks/use-sidebar-expanded-boards";
 import { cn } from "@/lib/utils";
-import { Pin, Plus } from "lucide-react";
 import type { BoardListWithChildrenResponse, BoardListResponse } from "@/features/boards/schemas";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@oba/ui/components/tooltip";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -95,7 +92,7 @@ const SIDEBAR_TOUCH_DRAG_TOLERANCE_PX = 5;
 /** Rest on a closed row with children before it opens under a dragged board. */
 const SIDEBAR_DRAG_EXPAND_DELAY_MS = 600;
 /**
- * Vertical probes around the pointer, so the 2px gap between two rows still
+ * Vertical probes around the pointer, so the space above and below a list still
  * finds the nearer row instead of dropping the indicator for a frame.
  */
 const TREE_HIT_PROBE_OFFSETS_PX = [0, -3, 3];
@@ -320,7 +317,7 @@ function TreeRootDropStrip({ isTarget }: { isTarget: boolean }) {
       aria-hidden="true"
       {...{ [TREE_ROOT_STRIP_ATTRIBUTE]: "" }}
       className={cn(
-        "text-muted-foreground mx-1 mt-1 rounded-md border border-dashed px-3 py-2 text-center text-xs transition-colors",
+        "text-muted-foreground mt-1 ml-[18px] rounded-sm border border-dashed px-3 py-2 text-center text-xs transition-colors",
         isTarget && "border-primary text-primary bg-primary/5",
       )}
     >
@@ -338,8 +335,6 @@ function readDragData(event: DragStartEvent): SortableBoardData {
 
 export function SidebarBoardTree() {
   const t = useTranslations("sidebar");
-  const { state } = useSidebarContext();
-  const collapsed = state === "collapsed";
 
   // `isPending`, not `isLoading`: the query waits, disabled, until Kazan is
   // known to be open, and the tree shows its skeleton during that wait
@@ -639,7 +634,7 @@ export function SidebarBoardTree() {
 
   if (isPending) {
     return (
-      <div className={cn("space-y-2 px-3 py-2", collapsed && "px-1")}>
+      <div className="space-y-2 py-2 pr-2.5 pl-[18px]">
         <Skeleton className="h-7 w-full rounded-md" />
         <Skeleton className="h-7 w-full rounded-md" />
         <Skeleton className="h-7 w-full rounded-md" />
@@ -650,51 +645,25 @@ export function SidebarBoardTree() {
   if (boards.length === 0) {
     return (
       <div className="px-4 py-6 text-center">
-        {!collapsed && <p className="text-muted-foreground text-sm">{t("noBoards")}</p>}
+        <p className="text-muted-foreground text-sm">{t("noBoards")}</p>
         <button
           type="button"
           onClick={() => setCreateDialogOpen(true)}
           className="text-primary hover:text-primary/80 mt-2 cursor-pointer text-sm font-medium transition-colors"
         >
-          {!collapsed ? (
-            t("createFirstBoard")
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div className="hover:bg-muted rounded-md p-1">
-                  <Plus className="h-4 w-4" />
-                </div>
-              </TooltipTrigger>
-              <TooltipContent>{t("createFirstBoard")}</TooltipContent>
-            </Tooltip>
-          )}
+          {t("createFirstBoard")}
         </button>
         <CreateBoardDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />
       </div>
     );
   }
 
-  // Collapsed icon rail: the rows the open branches show, flat, as board icons
-  if (collapsed) {
-    const rows = [
-      ...flattenVisibleRows(pinnedBoards, getPinnedChildren, isExpanded, PINNED_CONTAINER_ID),
-      ...flattenVisibleRows(unpinnedRootBoards, getTreeChildren, isExpanded, ROOT_CONTAINER_ID),
-    ];
-    return (
-      <div className="space-y-0.5 px-1" role="tree" aria-label={t("boards")}>
-        {rows.map((row) => (
-          <SidebarBoardTreeItem key={row.key} board={row.board} />
-        ))}
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-0.5" role="tree" aria-label={t("boards")}>
+    <div role="tree" aria-label={t("boards")}>
       {/* ── Pinned Section ── */}
       {pinnedBoards.length > 0 && (
         <>
-          <div className="text-muted-foreground px-3 py-1 text-xs font-medium">
+          <div className="text-muted-foreground pt-1 pl-[18px] text-xs">
             {t("pinned")}
           </div>
 
@@ -705,23 +674,21 @@ export function SidebarBoardTree() {
             onDragEnd={handlePinnedDragEnd}
             onDragCancel={handlePinnedDragCancel}
           >
-            <div className="px-1">
-              <SidebarBoardBranch
-                containerId={PINNED_CONTAINER_ID}
-                parentId={null}
-                boards={pinnedBoards}
-                depth={0}
-                sortable
-                section="pinned"
-                expanded={expanded}
-                getChildren={getPinnedChildren}
-                isPinned={isPinnedInPinnedSection}
-                onTogglePin={handlePinnedSectionTogglePin}
-              />
-            </div>
+            <SidebarBoardBranch
+              containerId={PINNED_CONTAINER_ID}
+              parentId={null}
+              boards={pinnedBoards}
+              depth={0}
+              sortable
+              section="pinned"
+              expanded={expanded}
+              getChildren={getPinnedChildren}
+              isPinned={isPinnedInPinnedSection}
+              onTogglePin={handlePinnedSectionTogglePin}
+            />
             <SidebarDragOverlay>
               {activePinnedDrag ? (
-                <div className="bg-background border-primary/50 rounded-md border shadow-lg">
+                <div className="bg-background border-primary/50 rounded-sm border px-2 shadow-lg">
                   <SidebarBoardTreeItem
                     board={activePinnedDrag.board}
                     depth={activePinnedDrag.depth}
@@ -734,12 +701,8 @@ export function SidebarBoardTree() {
             </SidebarDragOverlay>
           </DndContext>
 
-          {/* Pin separator */}
-          <div className="flex items-center gap-2 px-3 py-1">
-            <div className="bg-border h-px flex-1" />
-            <Pin className="text-muted-foreground/50 h-2.5 w-2.5" />
-            <div className="bg-border h-px flex-1" />
-          </div>
+          {/* Parts the pinned boards from the tree */}
+          <div className="bg-sidebar-border mr-2.5 mb-1 ml-[18px] h-px" />
         </>
       )}
 
@@ -752,7 +715,7 @@ export function SidebarBoardTree() {
         onDragEnd={handleTreeDragEnd}
         onDragCancel={endTreeDrag}
       >
-        <div ref={treeContainerRef} className="px-1">
+        <div ref={treeContainerRef}>
           <SidebarBoardBranch
             containerId={ROOT_CONTAINER_ID}
             parentId={null}
@@ -786,11 +749,10 @@ export function SidebarBoardTree() {
 const subscribeToNothing = () => () => {};
 
 /**
- * The row that follows the pointer while a board is dragged. The sky panel's
- * backdrop filter makes the panel the containing block of fixed elements, so
- * an overlay drawn inside it would sit offset from the pointer by the panel's
- * own position; it is drawn on the document body instead. The wrapper takes
- * the sidebar's slot so the row keeps the panel's colour tokens. The portal
+ * The row that follows the pointer while a board is dragged. The menu
+ * cuts off what lies outside its scrolling area, so the row is drawn on the
+ * document body instead. The wrapper takes the sidebar's slot so the row keeps
+ * the menu's colours. The portal
  * waits for the client, since the server has no document body.
  */
 function SidebarDragOverlay({ children }: { children: ReactNode }) {
@@ -803,7 +765,7 @@ function SidebarDragOverlay({ children }: { children: ReactNode }) {
   return createPortal(
     <DragOverlay>
       {children ? (
-        <div data-slot="sidebar" className="text-sidebar-foreground">
+        <div data-slot="sidebar" data-variant="sidebar" className="text-sidebar-foreground">
           {children}
         </div>
       ) : null}

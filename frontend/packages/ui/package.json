@@ -48,6 +48,7 @@
     "./components/*/index": "./src/components/*/index.ts",
     "./hooks/*": "./src/hooks/*.ts",
     "./sky/styles.css": "./sky/styles.css",
+    "./sky/menu-state": "./sky/menu-state.ts",
     "./sky/*": "./sky/*.tsx"
   }
 }
