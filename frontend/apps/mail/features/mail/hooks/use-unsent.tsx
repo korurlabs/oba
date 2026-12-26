@@ -93,6 +93,8 @@ type SentId = {
   named: string;
   isMoved?: boolean;
   sendId: string;
+  /** The message about a failed try of this text, which goes along when the text moves. */
+  messageId?: string;
   /** Tries that may have sent the mail: without an answer, with an unclear one, or on their way. */
   openTries: number;
 };
@@ -103,10 +105,7 @@ type SendIds = {
   known: Map<string, SentId>;
   /** The id for one more try of this mail or reply as it is written now; a changed text or file is another mail. */
   startTry: (key: string, content: SentContent) => string;
-  /**
-   * Whether the mail may be sent after a try that failed. A refusal speaks for its own try only,
-   * so an unclear one before it keeps the mail unclear until the server tells the outcome.
-   */
+  /** Whether a failed try may have sent the mail; after an unclear try it stays unclear until the server tells. */
   mayBeSent: (key: string, error: Error) => boolean;
   /** The mail was sent, so writing the same again is a new one. */
   forget: (key: string) => void;
@@ -126,7 +125,9 @@ function createSendIds(): SendIds {
       const isSame =
         before && (before.isMoved ? before.named === named : before.content === content);
       const sendId = isSame ? before.sendId : crypto.randomUUID();
-      known.set(key, { content, named, sendId, openTries: (isSame ? before.openTries : 0) + 1 });
+      const messageId = before?.messageId ?? crypto.randomUUID();
+      const openTries = (isSame ? before.openTries : 0) + 1;
+      known.set(key, { content, named, sendId, messageId, openTries });
       return sendId;
     },
     mayBeSent: (key, error) => {

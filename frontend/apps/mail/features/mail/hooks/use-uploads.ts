@@ -22,6 +22,8 @@ type Refusal = "tooLargeForServer" | "quotaUsed" | "busy" | "noFile";
 const REFUSAL_OF_CODE: Partial<Record<string, Refusal>> = {
   [QUOTA_USED]: "quotaUsed",
   [NOT_PASSED_ON]: "busy",
+  STW_API_002: "busy",
+  STW_API_003: "busy",
   // The request arrived without the file, so the browser could not read it from the disk.
   MAIL_VAL_006: "noFile",
   GEN_API_008: "tooLargeForServer",
