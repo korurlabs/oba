@@ -9,7 +9,17 @@ import { OBA_API_PATH } from "@/lib/routes";
  * also be reached at an address inside the cluster, where nothing else keeps a
  * browser away from its internal endpoints.
  */
-const API_METHODS = new Map([["/users/me", ["GET", "PUT"]]]);
+const API_METHODS = new Map([
+  ["/users/me", ["GET", "PUT"]],
+  // The notifications bell in the top bar.
+  ["/inbox/notifications", ["GET"]],
+  ["/inbox/notifications/unread-count", ["GET"]],
+  ["/inbox/notifications/read-all", ["PUT"]],
+]);
+
+/** The bell marks one notification read by its id, a GUID, so the path holds one plain segment more. */
+const NOTIFICATION_READ =
+  /^\/inbox\/notifications\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/read$/i;
 
 /**
  * A path of the mail endpoints, which are open to every method. A segment is
@@ -76,7 +86,10 @@ export function apiTarget(request: NextRequest, apiBaseUrl: string): URL | null 
   const { pathname, search } = request.nextUrl;
   if (!pathname.startsWith(`${OBA_API_PATH}/`)) return null;
   const path = pathname.slice(OBA_API_PATH.length);
-  if (!MAIL_PATH.test(path) && !API_METHODS.get(path)?.includes(request.method)) return null;
+  const isListed =
+    API_METHODS.get(path)?.includes(request.method) ||
+    (request.method === "PUT" && NOTIFICATION_READ.test(path));
+  if (!MAIL_PATH.test(path) && !isListed) return null;
   const base = new URL(apiBaseUrl);
   return new URL(`${base.origin}${base.pathname.replace(/\/+$/, "")}${path}${search}`);
 }

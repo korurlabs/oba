@@ -1,3 +1,4 @@
+import { api as sharedApi } from "@oba/shared/api/client";
 import { setUserUpdateHeaders } from "@oba/shared/features/users/api/update-headers";
 
 /** Names the user a page belongs to on its requests to Mail's own route; it is not sent to the API. */
@@ -20,3 +21,10 @@ export function setPageUser(userId: string | null): void {
 export function getPageUser(): string | null {
   return pageUser;
 }
+
+// The shared parts of the top bar, such as the notifications bell, go through Mail's route as
+// well, which refuses a change that does not name the user of its page.
+sharedApi.interceptors.request.use((request) => {
+  if (pageUser && !request.headers.has(PAGE_USER_HEADER)) request.headers.set(PAGE_USER_HEADER, pageUser);
+  return request;
+});
