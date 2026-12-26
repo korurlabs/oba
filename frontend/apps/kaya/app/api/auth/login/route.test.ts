@@ -89,6 +89,25 @@ describe("sign-in route", () => {
     expect(cookieSets).toEqual([]);
   });
 
+  test.each([
+    "//example.com",
+    "/\\example.com",
+    "/\t/example.com",
+    "/\n/example.com",
+    "/\r/example.com",
+  ])("returns to the home page when callbackUrl is %p", async (value) => {
+    const query = new URLSearchParams({ callbackUrl: value }).toString();
+    expect(location(await get(query)).href).toBe("http://localhost:3014/");
+
+    await get(`${query}&reauth=1`);
+    session = null;
+    await get(query);
+    expect(signIns).toEqual([
+      { provider: "keycloak", redirectTo: "/" },
+      { provider: "keycloak", redirectTo: "/" },
+    ]);
+  });
+
   test("starts the Keycloak sign-in for a session that can no longer be refreshed", async () => {
     session = { error: AuthError.REFRESH_TOKEN_ERROR };
     await get("callbackUrl=%2F");

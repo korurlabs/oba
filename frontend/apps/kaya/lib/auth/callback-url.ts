@@ -1,16 +1,13 @@
+import { sanitizeCallbackUrl } from "@oba/shared/libs/auth/callback-url";
+
 /**
  * The page to return to after signing in, or null when the value is not a
- * path on this site. Only same-site paths are followed, so a crafted sign-in
- * link cannot send the user elsewhere.
+ * path on this site. The other apps may also return to a trusted address of
+ * another app; Kaya only ever returns to its own pages.
  */
 export function safeCallbackPath(value: string | null): string | null {
-  if (
-    value === null ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.startsWith("/\\")
-  ) {
+  if (value === null || !value.startsWith("/")) {
     return null;
   }
-  return value;
+  return sanitizeCallbackUrl(value) ?? null;
 }
