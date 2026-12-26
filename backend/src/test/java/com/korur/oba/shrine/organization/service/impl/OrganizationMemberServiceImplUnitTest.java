@@ -1,38 +1,21 @@
 package com.korur.oba.shrine.organization.service.impl;
 
 // 1. Framework-level
-import org.springframework.context.ApplicationEventPublisher;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+
+// 2. Third-party
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.Collections;
@@ -75,12 +58,32 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberPosition;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.event.AccessGrantedEvent;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.shrine.organization.event.MemberRoleChangedEvent;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.validator.OrganizationEmailPolicyValidator;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OrganizationMemberServiceImplUnitTest {
@@ -309,6 +312,7 @@ class OrganizationMemberServiceImplUnitTest {
             order.verify(organizationMemberRepository).save(targetMember);
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
             assertEquals(OrganizationMemberRole.GUEST, targetMember.getRole());
+            verify(applicationEventPublisher).publishEvent(new MemberRoleChangedEvent(targetUserId, organizationId));
         }
 
         @Test
@@ -507,9 +511,14 @@ class OrganizationMemberServiceImplUnitTest {
     class SaveMember {
 
         @Test
-        void validMember_delegatesToRepository() {
+        @DisplayName("An active member is saved and gains access")
+        void activeMember_isSavedAndGainsAccess() {
             // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID userId = UUID.randomUUID();
             OrganizationMember member = OrganizationMember.builder()
+                    .organization(Organization.builder().id(organizationId).build())
+                    .user(User.builder().id(userId).build())
                     .role(OrganizationMemberRole.MEMBER)
                     .status(OrganizationMemberStatus.ACTIVE)
                     .build();
@@ -524,6 +533,23 @@ class OrganizationMemberServiceImplUnitTest {
             assertNotNull(result);
             assertEquals(member.getId(), result.getId());
             verify(organizationMemberRepository).save(member);
+            verify(applicationEventPublisher).publishEvent(AccessGrantedEvent.member(userId, organizationId));
+        }
+
+        @Test
+        @DisplayName("A disabled member is saved without gaining access")
+        void disabledMember_isSavedWithoutAccess() {
+            // Arrange
+            OrganizationMember member = OrganizationMember.builder()
+                    .status(OrganizationMemberStatus.DISABLED)
+                    .build();
+            when(organizationMemberRepository.save(member)).thenReturn(member);
+
+            // Act
+            organizationMemberServiceImpl.saveMember(member);
+
+            // Assert
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
     }
 
@@ -702,6 +728,8 @@ class OrganizationMemberServiceImplUnitTest {
             organizationMemberServiceImpl.restoreMemberWithoutGithubLogin(actor, organizationId, member);
 
             verify(organizationMemberRepository).restoreByIdWithoutGithubLogin(member.getId());
+            verify(applicationEventPublisher).publishEvent(
+                    AccessGrantedEvent.member(member.getUser().getId(), organizationId));
             verifyNoInteractions(auditLogMapper, auditService);
         }
     }
@@ -836,7 +864,8 @@ class OrganizationMemberServiceImplUnitTest {
             assertEquals(OrganizationMemberStatus.ACTIVE, member.getStatus());
             verify(organizationMemberRepository).save(member);
             verify(auditService).log(any(AuditLogRequest.class));
-            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+            verify(applicationEventPublisher).publishEvent(
+                    AccessGrantedEvent.member(targetUserId, organizationId));
         }
 
         @Test

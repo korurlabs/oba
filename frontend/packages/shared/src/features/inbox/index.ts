@@ -5,6 +5,7 @@ export {
   useMarkAllInboxRead,
   useMarkInboxRead,
 } from "./hooks/use-inbox";
+export { useInboxRealtime, type InboxRealtime } from "./hooks/use-inbox-realtime";
 export { useLogInboxFailure } from "./hooks/use-log-inbox-failure";
 export { useOpenNotification } from "./hooks/use-open-notification";
 export { INBOX_KEYS } from "./hooks/query-keys";

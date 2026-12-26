@@ -4,16 +4,19 @@ import { forwardRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { AppLogo } from "@oba/shared/components/app-header/app-logo";
 import { AppSwitcher } from "@oba/shared/components/app-header/app-switcher";
-import { OrganizationSelector } from "@oba/shared/components/app-header/organization-selector";
 import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropdown";
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import { InboxBell } from "@oba/shared/features/inbox";
 import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyTopBar, type SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
-import { OrganizationIdProvider } from "@oba/shared/features/organizations/hooks/use-organization-id";
+import {
+  OrganizationIdProvider,
+  useOrganizationId,
+} from "@oba/shared/features/organizations/hooks/use-organization-id";
 import { useDocumentFolders } from "@/features/document-folders/hooks/use-document-folders";
 import { DocumentLibraryDnd } from "@/features/documents/components/document-library-dnd";
 import { DocumentUploadProgress } from "@/features/documents/components/document-upload-progress";
@@ -51,9 +54,9 @@ export function fillsShell(pathname: string): boolean {
 
 /**
  * Page frame of every signed-in Drive page: the top bar across the window with
- * the organization selector (offering the organizations that grant Drive), the
- * app switcher and the account menu, the fixed left panel below it, and the
- * page beside the panel. The account session side effects run on every page,
+ * the notification bell, the app switcher and the account menu (with the
+ * organizations that grant Drive), the fixed left panel below it, and the page
+ * beside the panel. The account session side effects run on every page,
  * and a user without an organization, or in one that does not grant Drive,
  * sees the gate instead of the panel and the page: neither has anything to
  * show there. `organizationId` is the default organization of the session the
@@ -97,6 +100,7 @@ function DriveTopBar() {
   // the account origin arrives with the run-time config.
   const profileHref = ACCOUNT_LINKS.profile;
   const darkMode = useDarkMode();
+  const organizationId = useOrganizationId();
 
   return (
     // The bar has its own surface and a hairline in place of the shared bar's border.
@@ -106,9 +110,10 @@ function DriveTopBar() {
         homeLabel={tApps("drive.name")}
         actions={
           <>
-            <OrganizationSelector app={GrantedApp.DRIVE} />
+            <InboxBell organizationId={organizationId} />
             <AppSwitcher currentAppId="drive" />
             <ProfileDropdown
+              organizations={{ app: GrantedApp.DRIVE }}
               profileHref={profileHref}
               darkMode={darkMode}
               extraMenuContent={
