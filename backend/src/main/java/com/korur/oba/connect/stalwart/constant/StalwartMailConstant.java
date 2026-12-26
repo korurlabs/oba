@@ -24,10 +24,10 @@ public final class StalwartMailConstant {
     public static final String KEYWORD_DRAFT = "$draft";
 
     public static final List<String> SUMMARY_PROPERTIES = List.of("id", "mailboxIds", "keywords", "from", "to",
-            "subject", "receivedAt", "preview");
+            "cc", "subject", "receivedAt", "preview");
 
     public static final List<String> DETAIL_PROPERTIES = List.of("id", "mailboxIds", "keywords", "from", "to",
-            "replyTo", "subject", "receivedAt", "preview", "messageId", "references", "textBody", "htmlBody",
+            "cc", "replyTo", "subject", "receivedAt", "preview", "messageId", "references", "textBody", "htmlBody",
             "attachments", "header:Auto-Submitted:asText", "header:List-Id:asText");
 
     public static final List<String> TEXT_PROPERTIES = List.of("id", "bodyValues");

@@ -24,6 +24,7 @@ import java.util.Map;
  * @param keywords      its marks, such as $seen, or null when the server did not say
  * @param from          who sent it
  * @param to            who it was sent to
+ * @param cc            who got a copy
  * @param replyTo       where answers should go, when the sender named another address
  * @param subject       its subject, or null
  * @param receivedAt    when it reached the mailbox
@@ -42,6 +43,7 @@ public record StalwartEmail(
         Map<String, Boolean> keywords,
         List<StalwartEmailAddress> from,
         List<StalwartEmailAddress> to,
+        List<StalwartEmailAddress> cc,
         List<StalwartEmailAddress> replyTo,
         String subject,
         Instant receivedAt,
@@ -59,6 +61,7 @@ public record StalwartEmail(
         mailboxIds = orEmpty(mailboxIds);
         from = orEmpty(from);
         to = orEmpty(to);
+        cc = orEmpty(cc);
         replyTo = orEmpty(replyTo);
         messageId = orEmpty(messageId);
         references = orEmpty(references);

@@ -32,6 +32,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxReplyAllResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
@@ -235,6 +236,40 @@ class MailboxMessageMapperUnitTest {
             assertThat(mail.attachments()).containsExactly(new MailboxAttachmentResponse("b1", "offer.pdf",
                     "application/pdf", 12));
             assertThat(mail.invitation()).isEqualTo(INVITATION);
+        }
+
+        @Test
+        @DisplayName("Everybody the mail names is shown, with whom a plain answer and one to everybody goes to")
+        void recipients_areShown() {
+            // Arrange: to Ayla and Berk, with somebody in Cc who has no name.
+            StalwartEmail email = mail(Map.of("to", List.of(Map.of("name", "Ayla", "email", "ayla@example.test"),
+                    Map.of("name", "Berk", "email", "berk@example.test")), "cc",
+                    List.of(Map.of("email", "can@out.test"))));
+
+            // Act: map it.
+            MailboxMessageResponse mail = map(email, new MailContent("", null, false, false));
+
+            // Assert: Ayla is shown and does not answer herself.
+            MailboxContactResponse selin = new MailboxContactResponse("Selin Kaya", "selin@out.test");
+            MailboxContactResponse berk = new MailboxContactResponse("Berk", "berk@example.test");
+            MailboxContactResponse can = new MailboxContactResponse("can@out.test", "can@out.test");
+            assertThat(mail.to()).containsExactly(new MailboxContactResponse("Ayla", "ayla@example.test"), berk);
+            assertThat(mail.cc()).containsExactly(can);
+            assertThat(mail.replyTo()).containsExactly(selin);
+            assertThat(mail.replyAll()).isEqualTo(new MailboxReplyAllResponse(List.of(selin, berk), List.of(can)));
+        }
+
+        @Test
+        @DisplayName("A blocked mail shows whom it was for, and nobody to answer")
+        void blockedMail_hasNobodyToAnswer() {
+            // Act: map a mail in Blocked.
+            MailboxMessageResponse mail = mapper.toMessageResponse(found(MailboxKey.OWN, MailboxFolder.BLOCKED,
+                    "selin@out.test"), MAILBOXES, new MailContent("", null, false, false), null);
+
+            // Assert: nothing that leads to an answer.
+            assertThat(mail.to()).isEmpty();
+            assertThat(mail.replyTo()).isNull();
+            assertThat(mail.replyAll()).isNull();
         }
 
         @ParameterizedTest(name = "{0}={1}: {2}")

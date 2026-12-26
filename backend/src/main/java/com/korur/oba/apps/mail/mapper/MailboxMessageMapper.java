@@ -15,6 +15,7 @@ import com.korur.oba.apps.mail.constant.MailboxConstant;
 import com.korur.oba.apps.mail.dto.internal.FoundMail;
 import com.korur.oba.apps.mail.dto.internal.MailContent;
 import com.korur.oba.apps.mail.dto.internal.MailLocation;
+import com.korur.oba.apps.mail.dto.internal.MailRecipients;
 import com.korur.oba.apps.mail.dto.internal.OpenMailboxes;
 import com.korur.oba.apps.mail.dto.response.MailboxAttachmentResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxContactResponse;
@@ -22,6 +23,7 @@ import com.korur.oba.apps.mail.dto.response.MailboxInvitationResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessagePageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageResponse;
 import com.korur.oba.apps.mail.dto.response.MailboxMessageSummaryResponse;
+import com.korur.oba.apps.mail.dto.response.MailboxReplyAllResponse;
 import com.korur.oba.apps.mail.enums.MailboxAnswer;
 import com.korur.oba.apps.mail.enums.MailboxFolder;
 import com.korur.oba.apps.mail.enums.MailboxKey;
@@ -30,6 +32,7 @@ import com.korur.oba.apps.mail.util.MailBlockUtil;
 import com.korur.oba.apps.mail.util.MailDirectionUtil;
 import com.korur.oba.apps.mail.util.MailFileListUtil;
 import com.korur.oba.apps.mail.util.MailFileNameUtil;
+import com.korur.oba.apps.mail.util.MailRecipientUtil;
 import com.korur.oba.connect.stalwart.constant.StalwartMailConstant;
 import com.korur.oba.connect.stalwart.dto.StalwartCalendarEvent;
 import com.korur.oba.connect.stalwart.dto.StalwartEmail;
@@ -110,10 +113,15 @@ public class MailboxMessageMapper {
         MailboxMessageSummaryResponse row = toSummaryResponse(key, mailboxes, mail.folder(), mail.email());
         // The address a mail written from it starts with, by the same rule as a reply
         Optional<MailboxKey> sender = MailDirectionUtil.findSender(mailboxes, key, row.isOutgoing(), mail.email());
+        MailboxKey from = selectOfferedSender(sender);
         // What is inside it
         return MailboxMessageResponse.builder()
                 .row(row)
-                .from(selectOfferedSender(sender))
+                .from(from)
+                .to(toContactResponses(mail.email().to()))
+                .cc(toContactResponses(mail.email().cc()))
+                .replyTo(toReplyResponse(mail, row.isOutgoing()))
+                .replyAll(toReplyAllResponse(mail, mailboxes, row.isOutgoing(), from))
                 .text(content.text())
                 .html(content.html())
                 .hasBlockedImages(content.hasBlockedImages())
@@ -122,6 +130,36 @@ public class MailboxMessageMapper {
                 .attachments(toAttachmentResponses(mail))
                 .invitation(invitation)
                 .build();
+    }
+
+    /**
+     * Maps somebody a mail names.
+     *
+     * @param person the name and address, as the mail has them
+     * @return the contact, with the address for a name when there is none
+     */
+    public MailboxContactResponse toContactResponse(StalwartEmailAddress person) {
+        String address = Objects.requireNonNullElse(person.email(), "");
+        // Without a name the address is all there is to show
+        if (person.name() == null || person.name().isBlank()) {
+            return new MailboxContactResponse(address, address);
+        }
+        return new MailboxContactResponse(person.name(), address);
+    }
+
+    /**
+     * Maps the people a mail names, in its order.
+     *
+     * @param people the names and addresses
+     * @return the contacts
+     */
+    public List<MailboxContactResponse> toContactResponses(List<StalwartEmailAddress> people) {
+        List<MailboxContactResponse> contacts = new ArrayList<>();
+        // Also somebody twice, because this is what the mail says
+        for (StalwartEmailAddress person : people) {
+            contacts.add(toContactResponse(person));
+        }
+        return contacts;
     }
 
     /**
@@ -233,13 +271,26 @@ public class MailboxMessageMapper {
         if (otherSide.isEmpty()) {
             return new MailboxContactResponse("", "");
         }
-        StalwartEmailAddress contact = otherSide.getFirst();
-        String address = Objects.requireNonNullElse(contact.email(), "");
-        // Without a name the address is all there is to show
-        if (contact.name() == null || contact.name().isBlank()) {
-            return new MailboxContactResponse(address, address);
+        return toContactResponse(otherSide.getFirst());
+    }
+
+    private List<MailboxContactResponse> toReplyResponse(FoundMail mail, boolean isOutgoing) {
+        // The user is not led to answer somebody they blocked
+        if (mail.isBlocked()) {
+            return null;
         }
-        return new MailboxContactResponse(contact.name(), address);
+        return toContactResponses(MailRecipientUtil.findForReply(mail.email(), isOutgoing).to());
+    }
+
+    private MailboxReplyAllResponse toReplyAllResponse(FoundMail mail, OpenMailboxes mailboxes, boolean isOutgoing,
+                                                       MailboxKey from) {
+        // The same for everybody else that mail names
+        if (mail.isBlocked()) {
+            return null;
+        }
+        MailRecipients recipients = MailRecipientUtil.findForReplyAll(mailboxes, mail.email(), isOutgoing,
+                mailboxes.accounts().get(from).name());
+        return new MailboxReplyAllResponse(toContactResponses(recipients.to()), toContactResponses(recipients.cc()));
     }
 
     private MailboxAnswer selectAnswer(StalwartEmail email) {

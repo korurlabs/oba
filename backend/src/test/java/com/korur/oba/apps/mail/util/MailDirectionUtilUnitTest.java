@@ -79,6 +79,18 @@ class MailDirectionUtilUnitTest {
                     mail(sender, recipient))).isEqualTo(isOutgoing);
         }
 
+        @Test
+        @DisplayName("An archived mail a colleague sent from a shared address with the user in Cc was received")
+        void archivedMailWithTheUserInCc_isReceived() {
+            // Arrange: from info to a customer, and a copy to Ayla.
+            StalwartEmail mail = JSON.convertValue(Map.of("id", "m1", "from", List.of(Map.of("email",
+                    "info@example.test")), "to", List.of(Map.of("email", "can@other.test")), "cc",
+                    List.of(Map.of("email", "Ayla@example.test")), "keywords", Map.of()), StalwartEmail.class);
+
+            // Act and Assert: she did not write it.
+            assertThat(MailDirectionUtil.isOutgoing(MAILBOXES, MailboxKey.OWN, MailboxFolder.ARCHIVE, mail)).isFalse();
+        }
+
         @ParameterizedTest(name = "from {0}: {1}")
         @CsvSource({"info@example.test,true", "ayla@example.test,false"})
         @DisplayName("In the archive of a shared mailbox a mail from its member was received")

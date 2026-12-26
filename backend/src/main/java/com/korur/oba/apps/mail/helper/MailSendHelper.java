@@ -78,7 +78,7 @@ public class MailSendHelper {
         String messageId = email.messageId().getFirst();
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxServiceLogConstant.MAIL_SENDING, messageId);
         // A mail goes to real addresses only
-        mailboxValidator.ensureRecipients(email.to());
+        mailboxValidator.ensureRecipients(email);
         // Of two requests at the same moment neither would find the mail of the other
         boolean isOnly = mailSendRegister.take(messageId);
         // The second one is told to ask again
@@ -89,7 +89,7 @@ public class MailSendHelper {
         // A mail that was refused must not look like one that was sent
         discardCopy(sent.isRefused(), mailboxes, folders, sent.emailId());
         // The server sends nothing outside the organization
-        List<String> outside = selectOutside(sent, email.to());
+        List<String> outside = selectOutside(sent, email.listRecipients());
         // For any other reason the user learns only that it was not sent
         mailboxValidator.ensureTaken(sent, outside);
         // The server counts a mail as sent when it turned down some of the addresses, and even all of them

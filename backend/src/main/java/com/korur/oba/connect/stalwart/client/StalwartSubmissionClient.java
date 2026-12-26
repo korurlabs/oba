@@ -369,7 +369,7 @@ public class StalwartSubmissionClient {
     private Map<String, Object> buildEnvelope(StalwartNewEmail email, StalwartIdentity identity, int holdSeconds) {
         List<Map<String, Object>> recipients = new ArrayList<>();
         // The envelope decides who gets the mail, whatever its text says
-        for (StalwartEmailAddress recipient : email.to()) {
+        for (StalwartEmailAddress recipient : email.listRecipients()) {
             recipients.add(Map.of(FIELD_EMAIL, recipient.email()));
         }
         return Map.of(FIELD_MAIL_FROM, Map.of(FIELD_EMAIL, identity.email(),

@@ -54,7 +54,8 @@ class RealStalwartLocalOnlyIT {
     }
 
     private static MailboxWriteRequest written(String to, String subject) {
-        return new MailboxWriteRequest(UUID.randomUUID(), MailboxKey.OWN, to, subject, "Text", null, List.of());
+        return new MailboxWriteRequest(UUID.randomUUID(), MailboxKey.OWN, List.of(to), List.of(), subject, "Text", null,
+                List.of());
     }
 
     @Nested
