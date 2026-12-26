@@ -17,7 +17,7 @@ import {
   LONGEST,
   MailSenderSchema,
   type ComposeValues,
-  type MailFile,
+  type Attachment,
 } from "../schemas";
 import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
 
@@ -59,7 +59,7 @@ export function ComposeForm({
   const { textKey, doneCount, unsent, setUnsent, putBack } = useUnsentMail(unsentId);
   // Files the original mail or the draft has are on the server, so they are not lost.
   const { lostFiles: lostBefore, ...written } = unsent ?? { ...initial, lostFiles: [] };
-  const isOwn = ({ id }: MailFile) => initial.attachments.some((file) => file.id === id);
+  const isOwn = ({ id }: Attachment) => initial.attachments.some((file) => file.id === id);
   const ownFiles = lostBefore.filter(isOwn);
   const [lostFiles] = useState(lostBefore.filter((file) => !isOwn(file)));
   const form = useForm<ComposeValues>({
