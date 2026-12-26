@@ -8,43 +8,34 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
-
-// 4. Internal
-import com.korur.oba.apps.mail.service.MailboxQueryService;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
- * A file of a mail in the shape of an upload, the only one Drive takes files in. It is fetched from the mail server
- * each time it is read, so it never stands in memory as a whole and a second try starts from the beginning.
+ * A file of a mail in the shape of an upload, the only one Drive takes files in. It is read from its copy on the
+ * disk, so it never stands in memory as a whole and a second try of the storage starts from the beginning.
  *
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-24
- * @updated 2026-12-24
+ * @updated 2026-12-26
  */
 public final class MailDriveUpload implements MultipartFile {
 
-    private final MailboxQueryService mailboxQueryService;
-    private final String mailId;
-    private final String attachmentId;
+    private final Path copy;
     private final String name;
     private final long size;
 
     /**
-     * Describes the file without fetching it.
+     * Describes the file.
      *
-     * @param mailboxQueryService opens it with the user's own sign-in
-     * @param mailId              the mail
-     * @param attachmentId        the file
-     * @param name                its cleaned name
-     * @param size                its size in bytes
+     * @param copy the copy on the disk, which its creator deletes
+     * @param name its cleaned name
+     * @param size its size in bytes
      */
-    public MailDriveUpload(MailboxQueryService mailboxQueryService, String mailId, String attachmentId, String name,
-                           long size) {
-        this.mailboxQueryService = mailboxQueryService;
-        this.mailId = mailId;
-        this.attachmentId = attachmentId;
+    public MailDriveUpload(Path copy, String name, long size) {
+        this.copy = copy;
         this.name = name;
         this.size = size;
     }
@@ -77,24 +68,17 @@ public final class MailDriveUpload implements MultipartFile {
 
     @Override
     public byte[] getBytes() throws IOException {
-        // The connection to the mail server ends with the reading
-        try (InputStream content = getInputStream()) {
-            return content.readAllBytes();
-        }
+        return Files.readAllBytes(copy);
     }
 
     @Override
-    public InputStream getInputStream() {
-        // Fetched anew each time
-        return mailboxQueryService.openAttachment(mailId, attachmentId).content();
+    public InputStream getInputStream() throws IOException {
+        // From the beginning each time
+        return Files.newInputStream(copy);
     }
 
     @Override
     public void transferTo(File destination) throws IOException {
-        // Both ends are closed, also when the mail server fails halfway
-        try (InputStream content = getInputStream();
-             OutputStream output = Files.newOutputStream(destination.toPath())) {
-            content.transferTo(output);
-        }
+        Files.copy(copy, destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 }
