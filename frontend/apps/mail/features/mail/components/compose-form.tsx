@@ -164,10 +164,11 @@ export function ComposeForm({
       >
         {/* What is typed while the mail is on its way would be lost with it. */}
         <fieldset disabled={isOnItsWay} className="contents">
-          <div className="px-5 sm:px-7">
+          {/* One label column for every row, as wide as the longest label of the language. */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] px-5 sm:px-7">
             <ComposeRow name="from" label={t("from")}>
               {(field) => (
-                <NativeSelect {...field} className={cn(FIELD, "-ml-1 flex-none")}>
+                <NativeSelect {...field} className={cn(FIELD, "-ml-1 justify-self-start")}>
                   {MailSenderSchema.options
                     .filter((sender) => senders.has(sender))
                     .map((sender) => (
@@ -280,14 +281,17 @@ function ComposeRow({
     <FormField<ComposeValues, RowName>
       name={name}
       render={({ field }) => (
-        <FormItem className={cn("border-separator gap-0 border-b border-dashed", FOCUSED_ROW)}>
-          <div className="flex items-center">
-            <FormLabel className="text-muted-foreground w-[76px] shrink-0 text-sm font-normal">
-              {label}
-            </FormLabel>
-            <FormControl>{children(field)}</FormControl>
-          </div>
-          <FormMessage className="pb-2 pl-[76px]" />
+        <FormItem
+          className={cn(
+            "border-separator col-span-2 grid-cols-subgrid items-center gap-0 border-b border-dashed",
+            FOCUSED_ROW
+          )}
+        >
+          <FormLabel className="text-muted-foreground min-w-[76px] pr-3 text-sm font-normal">
+            {label}
+          </FormLabel>
+          <FormControl>{children(field)}</FormControl>
+          <FormMessage className="col-start-2 pb-2" />
         </FormItem>
       )}
     />

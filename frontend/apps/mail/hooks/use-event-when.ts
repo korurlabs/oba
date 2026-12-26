@@ -1,23 +1,24 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
-import { formatDateOnly, formatDateOnlyRange } from "@oba/shared/lib/date-only";
+import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import type { EventTime } from "@/lib/event-time";
 
 /** When an event is, in the viewer's time zone: its day or days, and its hours when they fit apart. */
 export function useEventWhen(): (time: EventTime) => { days: string; hours: string | null } {
   const t = useTranslations("calendar");
-  const locale = useLocale();
-  const { dayKey, formatDay, formatTime } = useDateFormat();
-
+  const { dayKey, formatDay, formatDateOnlyLong, formatTime } = useDateFormat();
   return (time) => {
+    // A whole day is a calendar day, not an instant, so no zone may move it.
     if (time.isAllDay) {
       const { startDate, endDate } = time;
       const days =
         startDate === endDate
-          ? formatDateOnly(startDate, locale)
-          : formatDateOnlyRange(startDate, endDate, locale);
+          ? formatDateOnlyLong(startDate)
+          : t("daysRange", {
+              startDay: formatDateOnlyLong(startDate),
+              endDay: formatDateOnlyLong(endDate),
+            });
       return { days, hours: t("allDay") };
     }
     const { startsAt, endsAt } = time;

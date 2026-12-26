@@ -9,8 +9,9 @@ import { TableLoading } from "@oba/ui/sky/page-states";
 import { cn } from "@/lib/utils";
 import { isMailGone } from "../lib/change-error";
 import { useDownloadFile, useSaveToDrive } from "../hooks/use-mail-changes";
-import { useIsSavedToDrive, useMail } from "../hooks/use-mails";
+import { useCancelledEvent, useIsSavedToDrive, useMail } from "../hooks/use-mails";
 import { usePutBackCount, useTextOwner } from "../hooks/use-unsent";
+import { shownFileName } from "../lib/calendar-file";
 import { contactLabel } from "../lib/contact";
 import {
   isDangerous,
@@ -43,9 +44,13 @@ export type MailReaderProps = {
   className?: string;
 };
 
-/** The files a continued or forwarded mail takes along; the server refuses a shared mailbox's. */
-function filesOf({ mailbox, attachments }: Mail): Attachment[] {
-  return mailbox ? [] : attachments;
+/**
+ * The files a continued or forwarded mail takes along; the server refuses a shared mailbox's.
+ * Each goes under the name the reader shows, so a calendar file without a name goes out as one.
+ */
+function filesOf({ mailbox, attachments }: Mail, invitationFileName: string): Attachment[] {
+  if (mailbox) return [];
+  return attachments.map((file) => ({ ...file, name: shownFileName(file, invitationFileName) }));
 }
 
 /** The pane beside the list: the open mail, or why there is none. */
@@ -69,6 +74,8 @@ export function MailReader({
   const isWrittenOn = mailId !== null && draftId === mailId;
   const mail = isMailGone(error) && !isWrittenOn ? undefined : data?.data;
 
+  const shownName = (file: Attachment) => shownFileName(file, t("files.invitationFile"));
+
   // The contact of a sent mail is who received it, not who wrote it.
   const forwardedLine = ({ isOutgoing, contact }: Mail) =>
     t(isOutgoing ? "compose.forwardedTo" : "compose.forwarded", { name: contactLabel(contact) });
@@ -83,7 +90,7 @@ export function MailReader({
         unsentId={unsentId}
         initial={initial}
         draftId={source?.folder === MailFolder.drafts && !isMailGone(error) ? source.id : null}
-        leftOut={source?.mailbox ? source.attachments.map(({ name }) => name) : []}
+        leftOut={source?.mailbox ? source.attachments.map(shownName) : []}
         isCut={isCut || source?.isCut === true}
         onClose={onClose}
         onReopen={onReopen}
@@ -95,7 +102,13 @@ export function MailReader({
     const quoted = `\n\n${forwardedLine(mail)}\n\n${mail.text}`;
     const subject = mail.subject.startsWith("Fwd: ") ? mail.subject : `Fwd: ${mail.subject}`;
     const text = quoted.slice(0, LONGEST.text);
-    const values = { from: mail.from, to: "", subject, text, attachments: filesOf(mail) };
+    const values = {
+      from: mail.from,
+      to: "",
+      subject,
+      text,
+      attachments: filesOf(mail, t("files.invitationFile")),
+    };
     return composeForm(values, mail, quoted.length > LONGEST.text);
   };
 
@@ -115,7 +128,7 @@ export function MailReader({
             to: mail.contact.address,
             subject: mail.subject,
             text: mail.text,
-            attachments: filesOf(mail),
+            attachments: filesOf(mail, t("files.invitationFile")),
           },
           mail
         )
@@ -170,6 +183,7 @@ function MailContent({ mail }: { mail: Mail }) {
       )}
     >
       <h2 className="text-[23px] leading-[1.3]">{mail.subject || t("noSubject")}</h2>
+      <CancelledEvent mail={mail} />
       <div className="mt-4 flex items-center gap-3">
         <MailAvatar name={mail.contact.name} className="size-10 rounded-[13px] text-[13px]" />
         <p className="min-w-0 flex-1 text-sm leading-[1.45]">
@@ -212,9 +226,40 @@ function MailContent({ mail }: { mail: Mail }) {
   );
 }
 
+/** Says that the event of the mail was taken back, which its subject and text need not say. */
+function CancelledEvent({ mail }: { mail: Mail }) {
+  const t = useTranslations("mail.invitation");
+  const tProblem = useTranslations("problems");
+  const { isCancelled, error, retry } = useCancelledEvent(mail);
+  if (error) {
+    return (
+      <p role="status" className="text-muted-foreground mt-2 text-sm">
+        {t("unreadable")}{" "}
+        <button
+          type="button"
+          onClick={retry}
+          className="text-link underline underline-offset-[3px]"
+        >
+          {tProblem("retry")}
+        </button>
+      </p>
+    );
+  }
+  if (!isCancelled) return null;
+  return (
+    <p
+      role="status"
+      className="bg-secondary mt-3 inline-block rounded-[10px] px-3 py-1.5 text-sm font-medium"
+    >
+      {t("cancelled")}
+    </p>
+  );
+}
+
 /** The attached file: its name downloads it, and one press keeps it in the company library. */
-function AttachedFile({ mailId, file }: { mailId: string; file: Attachment }) {
+function AttachedFile({ mailId, file: received }: { mailId: string; file: Attachment }) {
   const t = useTranslations("mail");
+  const file = { ...received, name: shownFileName(received, t("files.invitationFile")) };
   const save = useSaveToDrive(mailId, file.id);
   const download = useDownloadFile(mailId, file);
   const isSaved = useIsSavedToDrive(mailId, file.id);

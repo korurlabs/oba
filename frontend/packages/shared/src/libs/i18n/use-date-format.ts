@@ -3,7 +3,7 @@
 import { useLocale, useTimeZone } from "next-intl";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-import { addDaysToDateOnly } from "../../lib/date-only";
+import { addDaysToDateOnly, formatDateOnlyLong } from "../../lib/date-only";
 import { formatInstant, resolveFormatLocale, type InstantStyle } from "../../lib/format-instant";
 
 export type DateOnlyStyle = Exclude<InstantStyle, "dateTime" | "dateTimeLong">;
@@ -20,6 +20,12 @@ export interface UseDateFormat {
   relativeDay: (key: string) => "today" | "yesterday" | null;
   /** An instant's day with the weekday spelled out ("Tuesday, November 3, 2026"), for a day separator. */
   formatDay: (value: string | Date) => string;
+  /**
+   * A calendar day (`YYYY-MM-DD`) in the words of {@link UseDateFormat.formatDay}
+   * ("Tuesday, December 29, 2026"), in the same locale, so a whole-day event reads like
+   * an event with hours on that day. The day never shifts with the zone.
+   */
+  formatDateOnlyLong: (value: string) => string;
   /** An instant's time of day on the 24 hour clock ("09:05", "21:05"), for a message in a feed. */
   formatTime: (value: string | Date) => string;
   /**
@@ -214,6 +220,7 @@ export function useDateFormat(): UseDateFormat {
       relativeDay: (key: string): "today" | "yesterday" | null =>
         key === todayKey ? "today" : key === yesterdayKey ? "yesterday" : null,
       formatDay: (value: string | Date): string => formatFeedValue(feedFormats.day, value),
+      formatDateOnlyLong: (value: string): string => formatDateOnlyLong(value, locale),
       formatTime: (value: string | Date): string => formatFeedValue(feedFormats.time, value),
       hoursOfDay: (value: string | Date): number => hoursOfDay(feedFormats.clock, value),
     };

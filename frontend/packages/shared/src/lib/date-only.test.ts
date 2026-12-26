@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import {
   addMonthsToDateOnly,
   endOfLocalDayIso,
+  formatDateOnlyLong,
   formatDateOnlyRange,
   formatDateOnlyWeekday,
   isoWeekOfDateOnly,
@@ -187,6 +188,20 @@ describe("formatDateOnlyWeekday", () => {
   test("returns a value that is not a day unchanged, with a warning", () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     expect(formatDateOnlyWeekday("soon", "en")).toBe("soon");
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
+describe("formatDateOnlyLong", () => {
+  test("shows the day in full with its weekday, in the locale", () => {
+    expect(formatDateOnlyLong("2026-12-29", "en")).toBe("Tuesday, December 29, 2026");
+    expect(formatDateOnlyLong("2026-12-29", "nl")).toBe("dinsdag 29 december 2026");
+  });
+
+  test("returns a value that is not a day unchanged, with a warning", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(formatDateOnlyLong("soon", "en")).toBe("soon");
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });

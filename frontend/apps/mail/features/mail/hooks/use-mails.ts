@@ -2,9 +2,11 @@
 
 import { skipToken, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { isApiError } from "@oba/shared/api/axios";
+import { downloadFile } from "../api";
+import { calendarFileOf, isCancelledCalendar } from "../lib/calendar-file";
 import { mailCountsQuery, mailListQuery, mailQuery, membershipQuery } from "../lib/mail-queries";
 import type { MailListFilter } from "../lib/mail-queries";
-import { SharedMailboxSchema, type MailSummary } from "../schemas";
+import { SharedMailboxSchema, type Mail, type MailSummary } from "../schemas";
 import { MAIL_KEYS } from "./query-keys";
 import { useMailOwner } from "./use-mail-owner";
 
@@ -66,7 +68,14 @@ export function useMailCounts() {
   return useQuery({ ...mailCountsQuery(owner ?? ""), enabled: !!owner });
 }
 
-/** The shared mailboxes to offer: all but those the server says the user is not in. */
+/** Refusals that say the user may not open the mailbox now: no access, no organization, removed. */
+const SHUT_STATUSES = [403, 404];
+
+/**
+ * The shared mailboxes to offer: all but those the server says the user is
+ * not in or may not open. Without an organization there is none to offer, and a
+ * refusal outweighs an earlier answer that let the user in.
+ */
 export function useSharedMailboxes() {
   const owner = useMailOwner();
   const memberships = useQueries({
@@ -75,7 +84,13 @@ export function useSharedMailboxes() {
       enabled: !!owner,
     })),
   });
-  return SharedMailboxSchema.options.filter((_, index) => memberships[index]?.data !== false);
+  if (!owner) return [];
+  return SharedMailboxSchema.options.filter((_, index) => {
+    const membership = memberships[index];
+    const isShut =
+      isApiError(membership?.error) && SHUT_STATUSES.includes(membership.error.status ?? 0);
+    return membership?.data !== false && !isShut;
+  });
 }
 
 /** Whether this page saved the file in Drive; kept for as long as the page is open. */
@@ -87,4 +102,25 @@ export function useIsSavedToDrive(mailId: string, fileId: string): boolean {
     gcTime: Infinity,
   });
   return data ?? false;
+}
+
+/**
+ * Whether the event of a mail with a calendar file was cancelled. The API
+ * gives such a mail no invitation and says nothing of the cancel, so the page
+ * reads the calendar file itself. Null for a mail without one to read, or
+ * while it is read; `error` says why it could not be read.
+ */
+export function useCancelledEvent({ id, invitation, attachments }: Mail) {
+  const owner = useMailOwner() ?? "";
+  // A mail that can still be answered is no cancel.
+  const file = invitation ? null : calendarFileOf(attachments);
+  const query = useQuery({
+    queryKey: MAIL_KEYS.calendarState(owner, id, file?.id ?? ""),
+    queryFn: file
+      ? async () =>
+          isCancelledCalendar(await (await downloadFile({ mailId: id, fileId: file.id })).text())
+      : skipToken,
+    staleTime: Infinity,
+  });
+  return { isCancelled: query.data ?? null, error: query.error, retry: () => void query.refetch() };
 }

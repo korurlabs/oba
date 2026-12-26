@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { SkyLinkProps } from "@oba/ui/sky/app-shell";
 import { SidebarProvider } from "@oba/ui/sky/sidebar";
+import { failRequests, Refusal } from "../__tests__/fake-api";
 import { renderMail, restore } from "../__tests__/harness";
+import { closedMailboxes } from "../__tests__/mail-routes";
 
 const { MailMenu } = await import("./mail-menu");
 
@@ -44,5 +46,19 @@ describe("MailMenu", () => {
     const screen = await render("/inbox");
     const badges = screen.byAttribute("data-slot", "sidebar-menu-badge");
     expect(badges.map((badge) => badge.text)).toEqual(["2", "3"]);
+  });
+
+  test("leaves out a shared mailbox the user is not in", async () => {
+    closedMailboxes.add("info");
+    const links = (await render("/inbox")).byTag("a").map((link) => link.text);
+    expect(links).toContain("sales");
+    expect(links).not.toContain("info");
+  });
+
+  test("leaves out the shared mailboxes when Mail refuses the user", async () => {
+    failRequests("get /mail/messages", new Refusal(403, "APP_SEC_001"));
+    const links = (await render("/inbox")).byTag("a").map((link) => link.text);
+    expect(links).not.toContain("info");
+    expect(links).not.toContain("sales");
   });
 });
