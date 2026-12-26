@@ -171,6 +171,94 @@ export function endOfLocalDayIso(value: string): string {
   return fields ? localMoment(fields, 23, 59, 59, 999).toISOString() : "";
 }
 
+/** A range of instants for a filter on an instant field: `from` inclusive, `to` exclusive. */
+export interface InstantRange {
+  from: string;
+  to: string;
+}
+
+const HOUR_MS: number = 60 * 60 * 1000;
+
+interface WallClock extends DayFields {
+  hours: number;
+  minutes: number;
+}
+
+/** The calendar day and the time of an instant on the wall clock of an IANA zone. */
+function zoneFields(instant: Date, timeZone: string): WallClock {
+  const parts: Intl.DateTimeFormatPart[] = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((item: Intl.DateTimeFormatPart) => item.type === type)?.value);
+  return {
+    year: part("year"),
+    month: part("month"),
+    day: part("day"),
+    hours: part("hour"),
+    minutes: part("minute"),
+  };
+}
+
+/** How far a zone's wall clock is ahead of UTC at an instant on a whole minute. */
+function zoneOffsetMs(instant: Date, timeZone: string): number {
+  const wall: WallClock = zoneFields(instant, timeZone);
+  const wallAsUtc: number = utcMidnight(wall).getTime() + (wall.hours * 60 + wall.minutes) * 60_000;
+  return wallAsUtc - instant.getTime();
+}
+
+/**
+ * The first moment of a calendar day in an IANA zone. The day starts within 14
+ * hours before or 12 after its UTC midnight, and a zone changes its offset at
+ * most once in that window, so the zone's offset 14 hours before and after UTC
+ * midnight includes the one in force when the day starts. A wrong offset gives
+ * a moment on the day before or a later one, so the earliest moment that falls
+ * on the day is its start, also when a change skips local midnight.
+ */
+function startOfZoneDay(fields: DayFields, timeZone: string): Date {
+  const midnight: number = utcMidnight(fields).getTime();
+  const offsets: number[] = [
+    zoneOffsetMs(new Date(midnight - 14 * HOUR_MS), timeZone),
+    zoneOffsetMs(new Date(midnight + 14 * HOUR_MS), timeZone),
+  ];
+  const onDay: number[] = offsets
+    .map((offset: number) => midnight - offset)
+    .filter((moment: number) => {
+      const wall: DayFields = zoneFields(new Date(moment), timeZone);
+      return wall.year === fields.year && wall.month === fields.month && wall.day === fields.day;
+    });
+  return new Date(Math.min(...onDay));
+}
+
+/**
+ * The instants a range of calendar days runs between in the viewer's zone:
+ * from the start of `from` up to the start of the day after `to`, which is no
+ * part of it, as UTC with `Z`. A filter on an instant field compares with
+ * `>= from` and `< to`, so a day that a change to summer time shortens counts
+ * exactly its own hours. `timeZone` is an IANA name and defaults to the
+ * runtime's zone, the browser's in a client. Returns null when either value is
+ * not a day.
+ */
+export function localDayRange(
+  from: string,
+  to: string,
+  timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone
+): InstantRange | null {
+  const first: DayFields | null = parseDayFields(from);
+  const last: DayFields | null = parseDayFields(to);
+  if (!first || !last) return null;
+  return {
+    from: startOfZoneDay(first, timeZone).toISOString(),
+    to: startOfZoneDay(shiftDayFields(last, 1), timeZone).toISOString(),
+  };
+}
+
 /**
  * The calendar day `months` after (or before, when negative) a `YYYY-MM-DD`
  * value. A day the target month lacks becomes its last day (31 January plus
