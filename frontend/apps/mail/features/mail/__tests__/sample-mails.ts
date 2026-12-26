@@ -10,11 +10,14 @@ const PLAIN_MAIL = {
   answer: null,
   isAutomatic: false,
   isCut: false,
+  html: null,
+  hasBlockedImages: false,
   from: "own",
   summary: null,
   attachments: [],
   preparedReply: null,
   invitation: null,
+  isBlocked: false,
   block: null,
 } satisfies Partial<Mail>;
 
@@ -187,6 +190,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "fake-atlas",
     folder: MailFolder.blocked,
+    isBlocked: true,
     contact: {
       name: "Fake Atlas Lojistik",
       organization: null,
@@ -213,6 +217,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "fake-parcel",
     folder: MailFolder.blocked,
+    isBlocked: true,
     contact: { name: "Parcel notice", organization: null, address: "notice@parcel.example" },
     date: "2026-12-22T02:14:00+03:00",
     subject: "Your parcel is waiting",
@@ -234,6 +239,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
     ...PLAIN_MAIL,
     id: "fake-invoice",
     folder: MailFolder.blocked,
+    isBlocked: true,
     contact: { name: "Unknown sender", organization: null, address: "fatura@unknown.example" },
     date: "2026-12-21T11:47:00+03:00",
     subject: "Fatura",

@@ -10,7 +10,8 @@ import { MAILBOX_NOT_FOUND } from "./mail-problem";
  * prefetches exactly what the hooks read.
  */
 
-export type MailListFilter = Pick<MailListRequest, "view" | "search">;
+export type MailListFilter = Pick<MailListRequest, "view" | "search"> &
+  Required<Pick<MailListRequest, "unreadOnly">>;
 
 /** New mail is not announced to the page, so a page in view asks for it. */
 const REFRESH = { refetchInterval: 60_000, refetchOnWindowFocus: true } as const;
@@ -21,7 +22,13 @@ export function mailListQuery(owner: string, filter: MailListFilter) {
     queryKey: MAIL_KEYS.list(owner, filter),
     queryFn: ({ pageParam }) => listMails({ ...filter, before: pageParam }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: ({ data }) => (data?.hasOlder ? data.items.at(-1)?.id : undefined),
+    getNextPageParam: ({ data }) => {
+      if (!data?.hasOlder) return undefined;
+      // A mail read by now has left the unread list, so the server cannot continue after it.
+      const { items } = data;
+      const unread = filter.unreadOnly ? items.filter((mail) => mail.isUnread) : [];
+      return (unread.at(-1) ?? items.at(-1))?.id;
+    },
     ...REFRESH,
   });
 }

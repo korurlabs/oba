@@ -27,7 +27,8 @@
       "drafts": "Concepten",
       "sent": "Verzonden",
       "archive": "Archief",
-      "blocked": "Geblokkeerd"
+      "blocked": "Geblokkeerd",
+      "trash": "Prullenbak"
     },
     "shared": "Gedeelde postbussen",
     "planning": "Planning",
@@ -41,6 +42,7 @@
   },
   "mail": {
     "search": "Zoek in mail",
+    "searchHint": "Zoek op naam, onderwerp of tekst",
     "clearSearch": "Zoekopdracht wissen",
     "filter": {
       "label": "Filter",
@@ -69,7 +71,8 @@
       "blocked": "Er is geen gevaarlijke mail geblokkeerd.",
       "unread": "Je hebt geen ongelezen mail.",
       "search": "Geen mail gevonden voor deze zoekopdracht.",
-      "unreadSoFar": "Van de mail die tot nu toe is geladen, is niets ongelezen."
+      "unreadSoFar": "Van de mail die tot nu toe is geladen, is niets ongelezen.",
+      "trash": "Mail die je verwijdert, verschijnt hier."
     },
     "todayAt": "Vandaag, {time}",
     "summary": "Samenvatting door AI",
@@ -81,7 +84,8 @@
       "archive": "Archiveren",
       "later": "Later",
       "toInbox": "Naar Postvak IN",
-      "forward": "Doorsturen"
+      "forward": "Doorsturen",
+      "delete": "Verwijderen"
     },
     "changes": {
       "undo": "Ongedaan maken",
@@ -89,7 +93,8 @@
       "moved": {
         "inbox": "Verplaatst naar Postvak IN",
         "later": "Verplaatst naar Later",
-        "archive": "Mail gearchiveerd"
+        "archive": "Mail gearchiveerd",
+        "blocked": "Verplaatst naar Geblokkeerd"
       },
       "attachmentSaved": "Bewaard in Drive",
       "replySent": "Antwoord verzonden",
@@ -103,9 +108,14 @@
       "errors": {
         "undoTooLate": "Dit kan niet meer ongedaan worden gemaakt.",
         "notPutBack": "Deze mail is niet verzonden, maar we konden hem niet terugzetten zoals hij was. Hij is intussen verplaatst of verwijderd.",
+        "alreadyInBin": "Deze mail ligt al in de prullenbak.",
+        "noInvitation": "Er is geen uitnodiging meer om te beantwoorden. Ze is ingetrokken, of de afspraak is verwijderd.",
         "noDrive": "Je hebt geen toegang tot Drive. Vraag je beheerder erom.",
         "driveBusy": "Het bestand is niet in Drive bewaard. Er zijn nu veel bestanden onderweg. Probeer het over een paar seconden opnieuw.",
         "driveNotKept": "Het bestand kon niet in Drive worden bewaard. Probeer het later opnieuw.",
+        "driveTooLarge": "Het bestand is niet in Drive bewaard. Het is te groot om hiervandaan te bewaren.",
+        "driveFileGone": "Het bestand is niet in Drive bewaard. Het is er niet meer.",
+        "driveBlocked": "Het bestand is niet in Drive bewaard, omdat deze mail is geblokkeerd.",
         "senderRefused": "Je kunt niet meer vanaf dit adres versturen, dus deze mail is niet verzonden. Je tekst staat er nog.",
         "recipientInvalid": "Dit is geen volledig mailadres.",
         "notSent": "De mailserver heeft deze mail niet geaccepteerd. Hij is niet verzonden.",
@@ -116,6 +126,8 @@
         "filesTooLarge": "De bestanden van deze mail zijn samen groter dan 25 MB. Verwijder een bestand en probeer het opnieuw.",
         "fileGone": "Een bestand van deze mail is niet meer opgeslagen. Verwijder het en voeg het opnieuw toe.",
         "mailboxFull": "Je mailbox is vol. Verwijder eerst wat mail.",
+        "busy": "Je postbus is even bezet, dus dit is nog niet gedaan. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
+        "busySend": "Je postbus is even bezet, dus deze mail is nog niet verstuurd. Je tekst en bestanden staan er nog. Probeer het over {seconds, plural, one {# seconde} other {# seconden}} opnieuw.",
         "mailTooLarge": "Deze mail is te groot voor de mailserver, die maximaal {limit, number} MB aanneemt. Je tekst staat er nog."
       }
     },
@@ -146,7 +158,8 @@
       "reasons": "Waarom hij is geblokkeerd",
       "deletedLater": "Geblokkeerde mail wordt na 30 dagen verwijderd.",
       "release": "Hij is veilig, naar Postvak IN",
-      "delete": "Nu verwijderen"
+      "delete": "Verwijderen",
+      "toBlocked": "Naar Geblokkeerd"
     },
     "noRecipient": "Geen ontvanger",
     "noSubject": "Geen onderwerp",
@@ -170,6 +183,7 @@
       "forwarded": "Doorgestuurde mail van {name}:",
       "forwardedTo": "Doorgestuurde mail aan {name}:",
       "leftOut": "Niet meegestuurd, omdat ze in een gedeelde postbus staan: {files}",
+      "kept": "Je tekst blijft in dit tabblad staan, maar is nog niet als concept bewaard. Open de mail opnieuw om verder te gaan.",
       "isCut": "Deze mail is erg lang, dus alleen het eerste deel van de tekst staat hier. Opslaan of verzenden bewaart alleen dit deel."
     },
     "showOlder": "Oudere mail tonen",
@@ -178,15 +192,13 @@
     "files": {
       "label": "Bijgevoegde bestanden",
       "attach": "Bestanden bijvoegen",
-      "limit": "Tot 20 bestanden, samen 25 MB",
+      "limit": "Tot 20 bestanden, samen 25 MB. Je kunt 300 MB per uur uploaden.",
       "remove": "{name} verwijderen",
-      "uploading": "{name} wordt geüpload",
       "attachAgain": "Voeg deze bestanden nog een keer toe: {files}",
       "tooLarge": "{name} is niet bijgevoegd. Een bestand mag maximaal 25 MB zijn.",
       "tooMany": "Een mail kan maximaal {count} bestanden hebben.",
       "tooLargeTogether": "{name} is niet bijgevoegd. De bestanden van één mail mogen samen maximaal 25 MB zijn.",
-      "quotaUsed": "{name} is niet bijgevoegd. Je hebt voorlopig zoveel geüpload als de mailserver toelaat. Probeer het later opnieuw.",
-      "busy": "{name} is niet bijgevoegd. Je postbus is even bezet. Probeer het over een paar seconden opnieuw.",
+      "quotaUsed": "{name} is niet bijgevoegd. Je hebt in een uur 300 MB geüpload, en meer mag niet. Probeer het later opnieuw.",
       "noFile": "{name} is niet bijgevoegd. Het bestand kon niet worden gelezen. Kies het opnieuw.",
       "tooLargeForServer": "{name} is niet bijgevoegd. De mailserver neemt maximaal {limit, number} MB aan.",
       "failed": "{name} is niet bijgevoegd. {reason}",
@@ -194,7 +206,19 @@
       "download": "{name} downloaden",
       "gone": "{name} is er niet meer.",
       "tooLargeToOpen": "{name} is te groot om hier te downloaden.",
+      "total": "{used, number} MB van {most, number} MB",
+      "states": {
+        "waiting": "{name} wacht op het uploaden",
+        "running": "{name} wordt geüpload",
+        "failed": "{name} is niet toegevoegd, je postbus is even bezet."
+      },
+      "retry": "Opnieuw proberen",
+      "retryFile": "Opnieuw proberen {name} toe te voegen",
       "blockedFile": "{name} kan niet worden gedownload, omdat deze mail is geblokkeerd."
+    },
+    "html": {
+      "title": "Tekst van de mail",
+      "picturesHidden": "Afbeeldingen in deze mail zijn verborgen, omdat het laden ervan de afzender vertelt dat je de mail hebt geopend."
     }
   },
   "calendar": {
@@ -241,8 +265,8 @@
       "hint": "Een eigenaar of beheerder van de organisatie geeft je toegang tot Mail in de Admin-app."
     },
     "noMailbox": {
-      "title": "Je hebt nog geen postbus",
-      "hint": "Vraag er een aan bij een eigenaar of beheerder van je organisatie."
+      "title": "Je account heeft nog geen postbus",
+      "hint": "Vraag een beheerder om hulp."
     },
     "notInMailbox": {
       "title": "Je zit niet in deze postbus",
@@ -267,6 +291,11 @@
     "signInRefused": {
       "title": "Mail accepteert je aanmelding niet",
       "hint": "Log opnieuw in. De andere Oba-apps in deze browser vragen je daarna ook om opnieuw in te loggen. Neem contact op met support als dat niet helpt."
+    },
+    "retryIn": "Opnieuw proberen over {seconds} s",
+    "busy": {
+      "title": "Je postbus is even bezet",
+      "hint": "Er is niets verloren. Probeer het over een paar seconden opnieuw."
     }
   }
 }

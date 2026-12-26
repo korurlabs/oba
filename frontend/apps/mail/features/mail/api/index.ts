@@ -5,7 +5,6 @@ import { API_ROUTES } from "@/lib/api-routes";
 import { api } from "@/lib/api/client";
 import { withData } from "@/lib/api/envelope";
 import { ensureSent } from "../lib/change-error";
-import { MAIL_NOT_FOUND } from "../lib/mail-problem";
 import {
   mailChangeSchema,
   mailCountsSchema,
@@ -16,8 +15,8 @@ import {
   type Mail,
   type MailAnswer,
   type MailCounts,
-  type Attachment,
   type MailFile,
+  type Attachment,
   type MailFolder,
   type MailListRequest,
   type MailPage,
@@ -34,9 +33,9 @@ const LONGEST_SEARCH = 200;
  * in names and text. One page: the next one starts `before` the last mail of
  * this one, and answers `STW_NOT_002` when that mail has left the list.
  */
-export async function listMails({ view, search, before, limit }: MailListRequest) {
+export async function listMails({ view, search, unreadOnly, before, limit }: MailListRequest) {
   const res = await api.get<ApiResponse<unknown>>(API_ROUTES.mails.list, {
-    params: { view, search: search?.slice(0, LONGEST_SEARCH), before, limit },
+    params: { view, search: search?.slice(0, LONGEST_SEARCH), unreadOnly, before, limit },
   });
   return withData<MailPage>(mailPageSchema, res.data);
 }
@@ -46,9 +45,6 @@ export async function getMail(mailId: string): Promise<ApiResponse<Mail>> {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
   const path = API_ROUTES.mails.detail(mailId);
   const res = await api.get<ApiResponse<unknown>>(path, { params: { timeZone } });
-  if ((res.data.data as { folder?: unknown } | null)?.folder === "trash") {
-    throw new ApiError("The mail is in the bin", { status: 404, code: MAIL_NOT_FOUND });
-  }
   return withData(mailSchema, res.data);
 }
 
@@ -64,7 +60,7 @@ export async function moveMail({ mailId, folder }: { mailId: string; folder: Mai
   return withData(mailChangeSchema, res.data);
 }
 
-/** Moves a mail to the bin of its mailbox; the answer carries the token that undoes it. */
+/** Puts a mail in the bin. One that is there already is refused with `MAIL_VAL_010`. */
 export async function deleteMail(mailId: string) {
   const res = await api.delete<ApiResponse<unknown>>(API_ROUTES.mails.detail(mailId));
   return withData(mailChangeSchema, res.data);
@@ -139,6 +135,8 @@ export async function uploadFile(
     headers: { "Content-Type": "multipart/form-data" },
     timeout: FILE_TIMEOUT_MS,
     signal,
+    // The page holds back every file while the server is busy and sends them again in turn.
+    repeatsItself: true,
   });
   return withData(attachmentSchema, res.data);
 }

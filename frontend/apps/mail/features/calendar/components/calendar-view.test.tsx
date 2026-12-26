@@ -138,7 +138,7 @@ describe("CalendarView", () => {
   test("a calendar that cannot be loaded says why and not that nothing is planned", async () => {
     failRequests("get /mail/calendar", new Refusal(404, "STW_NOT_001"));
     const screen = await calendar();
-    expect(screen.text()).toContain("You have no mailbox yet");
+    expect(screen.text()).toContain("Your account has no mailbox yet");
     expect(screen.text()).not.toContain("Nothing is planned");
   });
 });

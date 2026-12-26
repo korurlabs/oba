@@ -1,4 +1,5 @@
 import { isApiError } from "@oba/shared/api/axios";
+import { busyUntil } from "@/lib/api/busy";
 import { USER_CHANGED } from "@/lib/api/page-user";
 
 /** Why mail could not be shown, as far as the user can do something different about it. */
@@ -10,6 +11,7 @@ export type MailProblem =
   | "noMailbox"
   | "mailGone"
   | "offline"
+  | "busy"
   | "unreachable"
   | "failed";
 
@@ -48,5 +50,6 @@ export function mailProblemOf(error: unknown): MailProblem {
   const known = PROBLEM_OF_CODE[error.code ?? ""];
   if (known) return known;
   if (error.status === 401) return "sessionEnded";
+  if (busyUntil(error) !== null) return "busy";
   return UNREACHABLE_STATUSES.includes(error.status) ? "unreachable" : "failed";
 }

@@ -49,6 +49,9 @@ export function allowRequests(): void {
   failures.clear();
 }
 
+/** What stores something new answers 201, as the API does; everything else 200. */
+const STORES = ["post /mail/drafts", "post /mail/attachments"];
+
 function findFailure(line: string) {
   return [...failures].find(([start]) => line.startsWith(start))?.[1];
 }
@@ -92,19 +95,25 @@ const adapter: AxiosAdapter = async (config) => {
   if (data instanceof Blob) return { status: 200, statusText: "", headers: {}, config, data };
   if (!(data instanceof Refusal)) {
     return {
-      status: 200,
+      status: STORES.includes(line) ? 201 : 200,
       statusText: "",
       headers: {},
       config,
       data: { success: true, message: "", data: data ?? null },
     };
   }
-  const { status, code } = data;
+  const { status, code, retryAfter } = data;
   const error = code && { code, message: "Refused", errorValues: data.errorValues };
   const envelope = { success: false, message: "Refused", error };
   // A request for a file gets its refusal as a file too, as from the browser.
   const body = config.responseType === "blob" ? new Blob([JSON.stringify(envelope)]) : envelope;
-  const response = { status, statusText: "", headers: {}, config, data: body };
+  const response = {
+    status,
+    statusText: "",
+    headers: retryAfter === undefined ? {} : { "retry-after": String(retryAfter) },
+    config,
+    data: body,
+  };
   throw new AxiosError("Refused", "ERR_BAD_REQUEST", config, null, response);
 };
 

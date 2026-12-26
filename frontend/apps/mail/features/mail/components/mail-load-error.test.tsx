@@ -64,7 +64,7 @@ describe("MailLoadError", () => {
 
   test("tells no mailbox of one's own from a shared one the user is not in", async () => {
     const own = await renderMail(<MailLoadError error={noMailbox} onRetry={() => undefined} />);
-    expect(own.text()).toContain("You have no mailbox yet");
+    expect(own.text()).toContain("Your account has no mailbox yet");
     const shared = await renderMail(
       <MailLoadError error={noMailbox} onRetry={() => undefined} isSharedMailbox />
     );
@@ -76,14 +76,17 @@ describe("MailLoadError", () => {
     const screen = await renderMail(
       <MailLoadError error={error} onRetry={() => undefined} isSharedMailbox />
     );
-    expect(screen.text()).toContain("You have no mailbox yet");
+    expect(screen.text()).toContain("Your account has no mailbox yet");
+    expect(screen.text()).toContain("Ask an admin for help.");
   });
 });
 
 describe("MailRefreshError", () => {
   test("says that what is shown may be old, and refreshes when asked", async () => {
     let tries = 0;
-    const screen = await renderMail(<MailRefreshError onRetry={() => (tries += 1)} />);
+    const screen = await renderMail(
+      <MailRefreshError error={new Error("late")} onRetry={() => (tries += 1)} />
+    );
     expect(screen.byAttribute("role", "status")[0]?.text).toContain("This may be out of date");
     await press(screen, "Try again");
     expect(tries).toBe(1);

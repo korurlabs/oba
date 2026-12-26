@@ -160,6 +160,9 @@ type OnItsWay = {
   /** Starts a change, unless one of the same text is on its way already. */
   start: (key: string) => boolean;
   end: (key: string, isDone: boolean) => void;
+  /** Until when a busy mail server wants no further change; null after none was turned away. */
+  busyUntil: number | null;
+  setBusyUntil: (moment: number) => void;
   /** How many changes of a text succeeded. Its form closes when one more does. */
   doneCounts: Readonly<Record<string, number>>;
 };
@@ -169,6 +172,7 @@ function useChangesOnTheirWay(): OnItsWay {
   const running = useRef(new Set<string>());
   const [keys, setKeys] = useState<OnItsWay["keys"]>(new Set());
   const [doneCounts, setDoneCounts] = useState<OnItsWay["doneCounts"]>({});
+  const [busyUntil, setBusyUntil] = useState<number | null>(null);
   const start: OnItsWay["start"] = (key) => {
     if (running.current.has(key)) return false;
     running.current.add(key);
@@ -180,7 +184,7 @@ function useChangesOnTheirWay(): OnItsWay {
     setKeys(new Set(running.current));
     if (isDone) setDoneCounts((counts) => ({ ...counts, [key]: (counts[key] ?? 0) + 1 }));
   };
-  return { keys, start, end, doneCounts };
+  return { keys, start, end, doneCounts, busyUntil, setBusyUntil };
 }
 
 const OnItsWayContext = createContext<OnItsWay | null>(null);

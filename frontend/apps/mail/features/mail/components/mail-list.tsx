@@ -3,8 +3,9 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
 import { TableLoading } from "@oba/ui/sky/page-states";
-import { SearchInput } from "@oba/ui/sky/search-input";
 import { ToggleGroup, ToggleGroupItem } from "@oba/ui/sky/toggle-group";
+import { useSecondsUntil } from "@/hooks/use-seconds-until";
+import { busyUntil } from "@/lib/api/busy";
 import { cn } from "@/lib/utils";
 import type { OlderMail } from "../hooks/use-mails";
 import { useMailParams } from "../hooks/use-mail-params";
@@ -38,7 +39,7 @@ export function isIncoming(view: MailView): boolean {
 }
 
 /**
- * The mail of one folder with its search. Where mail arrives, the mail that
+ * The mail of one folder, or what the search found in it. Where mail arrives, the mail that
  * waits for an answer comes first and the list can be narrowed to unread
  * mail.
  */
@@ -55,6 +56,7 @@ export function MailList({
   const t = useTranslations("mail");
   const tMenu = useTranslations("menu");
   const [{ search, filter }, setParams] = useMailParams();
+  const olderWait = useSecondsUntil(busyUntil(older.error));
   const folder = MailFolderSchema.safeParse(view).data;
   const incoming = isIncoming(view);
 
@@ -108,15 +110,8 @@ export function MailList({
           </ToggleGroup>
         )}
       </div>
-      <SearchInput
-        value={search}
-        onSearchChange={(next) => setParams({ search: next ?? null, mail: null })}
-        label={t("search")}
-        clearLabel={t("clearSearch")}
-        className="mx-3 mb-2 w-auto shrink-0 sm:w-auto"
-      />
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
-        {error && mails && <MailRefreshError onRetry={onRetry} />}
+        {error && mails && <MailRefreshError error={error} onRetry={onRetry} />}
         {error && !mails ? (
           <MailLoadError error={error} onRetry={onRetry} isSharedMailbox={!folder} />
         ) : !mails ? (
@@ -149,12 +144,16 @@ export function MailList({
         )}
         {mails && older.exists && (
           <div className="px-3 py-2 text-center">
-            {older.hasFailed && (
+            {older.error && (
               <p role="alert" className="text-muted-foreground pb-1 text-[13px]">
                 {t("olderError")}
               </p>
             )}
-            <Button variant="ghost" onClick={older.load} disabled={older.isLoading}>
+            <Button
+              variant="ghost"
+              onClick={older.load}
+              disabled={older.isLoading || olderWait > 0}
+            >
               {t(older.isLoading ? "loading" : "showOlder")}
             </Button>
           </div>

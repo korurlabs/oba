@@ -41,12 +41,16 @@ export default async function MailFolderPage({
   const view = MailViewSchema.safeParse((await params).folder);
   if (!view.success) notFound();
 
-  const { search, mail } = await loadMailParams(searchParams);
+  const { search, filter, mail } = await loadMailParams(searchParams);
   const session = await auth();
   const owner = mailOwner(session?.sub, session?.user?.defaultOrganizationId);
   const queryClient = makeQueryClient();
   if (owner) {
-    const request = { view: view.data, search: search ?? undefined };
+    const request = {
+      view: view.data,
+      search: search ?? undefined,
+      unreadOnly: filter === "unread",
+    };
     await prefetchMails(queryClient, owner, request, mail);
   }
 

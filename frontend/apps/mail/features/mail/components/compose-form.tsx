@@ -4,9 +4,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { FormProvider, useForm, type ControllerRenderProps } from "react-hook-form";
+import { toast } from "sonner";
 import { Button } from "@oba/ui/sky/button";
 import { Input, NativeSelect, Textarea } from "@oba/ui/sky/field";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@oba/ui/components/form";
+import { HEAD_BUTTON, MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
 import { cn } from "@/lib/utils";
 import { dropDraftUndo, useDeleteMail, useSaveDraft, useSendMail } from "../hooks/use-mail-changes";
 import { useSharedMailboxes } from "../hooks/use-mails";
@@ -22,7 +24,7 @@ import {
 import { AttachButton, AttachedFiles, LostFiles } from "./attached-files";
 
 const FIELD =
-  "placeholder:text-muted-foreground h-11 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
+  "placeholder:text-muted-foreground h-12 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0";
 
 /** A field has no border of its own, so the row it stands in shows that it has the focus. */
 const FOCUSED_ROW = "focus-within:border-ring focus-within:shadow-[inset_0_-1px_0_var(--ring)]";
@@ -45,8 +47,8 @@ export type ComposeFormProps = {
 
 /**
  * Writes one mail. Sending needs a recipient, saving a draft needs nothing.
- * Closing a form with changes saves them as a draft, so no text is lost without
- * the user asking for it.
+ * Closing a form with changes saves them as a draft, or keeps them in this tab
+ * while that is not possible, so no text is lost without the user asking for it.
  */
 export function ComposeForm({
   unsentId,
@@ -81,7 +83,7 @@ export function ComposeForm({
   const senders = new Set([initial.from, "own" as const, ...useSharedMailboxes()]);
   const { watch, getValues, setValue } = form;
   const attachments = watch("attachments");
-  const { uploads, isUploading, pick } = useUploads(
+  const { uploads, isUploading, pick, retry, drop } = useUploads(
     attachments,
     (file) => setValue("attachments", [...getValues("attachments"), file]),
     (change) => {
@@ -92,7 +94,7 @@ export function ComposeForm({
     }
   );
   const isOnItsWay = send.isPending || save.isPending || remove.isPending;
-  const isBusy = isOnItsWay || isUploading;
+  const isBusy = isOnItsWay || isUploading || send.mustWait;
 
   // The form that started the change may be gone, so any open form with this text closes.
   const doneBefore = useRef(doneCount);
@@ -112,11 +114,18 @@ export function ComposeForm({
 
   const saveAndClose = () => save.mutate({ ...getValues(), draftId });
   const close = () => {
+    // Sending, saving and deleting go on without the form, and each says how it went.
+    if (isOnItsWay) return onClose();
     const values = getValues();
     const names = ["from", "to", "subject", "text"] as const;
     const fileIds = ({ attachments }: ComposeValues) => attachments.map(({ id }) => id).join();
     const isChanged =
       names.some((name) => values[name] !== initial[name]) || fileIds(values) !== fileIds(initial);
+    if (isUploading || (isChanged && send.mustWait)) {
+      // It cannot be saved now, and the user must not have to wait to get out.
+      toast.info(t("kept"));
+      return onClose();
+    }
     if (isChanged) return saveAndClose();
     forget();
     onClose();
@@ -129,6 +138,7 @@ export function ComposeForm({
         {draftId && (
           <Button
             variant="ghost"
+            className={HEAD_BUTTON}
             disabled={isBusy}
             onClick={() => {
               dropDraftUndo();
@@ -138,7 +148,7 @@ export function ComposeForm({
             {t("delete")}
           </Button>
         )}
-        <Button variant="ghost" disabled={isBusy} onClick={close}>
+        <Button variant="ghost" onClick={close} className={HEAD_BUTTON}>
           {t("close")}
         </Button>
       </div>
@@ -157,7 +167,7 @@ export function ComposeForm({
           <div className="px-5 sm:px-7">
             <ComposeRow name="from" label={t("from")}>
               {(field) => (
-                <NativeSelect {...field} className={FIELD}>
+                <NativeSelect {...field} className={cn(FIELD, "-ml-1 flex-none")}>
                   {MailSenderSchema.options
                     .filter((sender) => senders.has(sender))
                     .map((sender) => (
@@ -208,6 +218,8 @@ export function ComposeForm({
           <AttachedFiles
             files={attachments}
             uploads={uploads}
+            onRetry={retry}
+            onDrop={drop}
             onRemove={(fileId) =>
               setValue(
                 "attachments",
@@ -235,10 +247,16 @@ export function ComposeForm({
         <div className="mr-auto">
           <AttachButton onPick={pick} disabled={isOnItsWay} />
         </div>
-        <Button variant="secondary" size="lg" disabled={isBusy} onClick={saveAndClose}>
+        <Button
+          variant="secondary"
+          size="lg"
+          disabled={isBusy}
+          onClick={saveAndClose}
+          className={SIDE_BUTTON}
+        >
           {t("save")}
         </Button>
-        <Button type="submit" form={formId} size="lg" disabled={isBusy} className="font-semibold">
+        <Button type="submit" form={formId} size="lg" disabled={isBusy} className={MAIN_BUTTON}>
           {t("send")}
         </Button>
       </div>
@@ -262,14 +280,14 @@ function ComposeRow({
     <FormField<ComposeValues, RowName>
       name={name}
       render={({ field }) => (
-        <FormItem className={cn("gap-0 border-b", FOCUSED_ROW)}>
+        <FormItem className={cn("border-separator gap-0 border-b border-dashed", FOCUSED_ROW)}>
           <div className="flex items-center">
-            <FormLabel className="text-muted-foreground w-20 shrink-0 text-sm font-normal">
+            <FormLabel className="text-muted-foreground w-[76px] shrink-0 text-sm font-normal">
               {label}
             </FormLabel>
             <FormControl>{children(field)}</FormControl>
           </div>
-          <FormMessage className="pb-2 pl-20" />
+          <FormMessage className="pb-2 pl-[76px]" />
         </FormItem>
       )}
     />

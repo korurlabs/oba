@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { isApiError } from "@oba/shared/api/axios";
 import { submitLogout } from "@oba/shared/libs/auth/logout-client";
 import { LoadError } from "@oba/ui/sky/page-states";
+import { useSecondsUntil } from "@/hooks/use-seconds-until";
+import { busyUntil } from "@/lib/api/busy";
 import { loginPath } from "@/lib/routes";
 import { canKeepUnsent, keepOverSignOut } from "../lib/kept-unsent";
 import { MAILBOX_NOT_FOUND, mailProblemOf } from "../lib/mail-problem";
@@ -40,6 +42,7 @@ export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailL
   const t = useTranslations("problems");
   const problem = mailProblemOf(error);
   const text = isSharedMailbox && isApiError(error, MAILBOX_NOT_FOUND) ? "notInMailbox" : problem;
+  const wait = useSecondsUntil(busyUntil(error));
   const leave =
     problem === "sessionEnded"
       ? signInAgain
@@ -62,22 +65,28 @@ export function MailLoadError({ error, onRetry, isSharedMailbox = false }: MailL
     <LoadError
       title={t(`${text}.title`)}
       message={t(`${text}.hint`)}
-      retryLabel={signIn ? t("signIn") : t("retry")}
-      onRetry={signIn ?? onRetry}
+      retryLabel={signIn ? t("signIn") : wait > 0 ? t("retryIn", { seconds: wait }) : t("retry")}
+      onRetry={() => {
+        if (signIn) signIn();
+        // A busy server would only turn the request away again.
+        else if (wait === 0) onRetry();
+      }}
     />
   );
 }
 
 /** What is shown is from an earlier answer, because the last one did not come. */
-export function MailRefreshError({ onRetry }: { onRetry: () => void }) {
+export function MailRefreshError({ error, onRetry }: { error: Error; onRetry: () => void }) {
   const t = useTranslations("problems");
+  const wait = useSecondsUntil(busyUntil(error));
   return (
     <p role="status" className="text-muted-foreground px-3 pt-1 pb-2 text-[13px]">
       {t("notRefreshed")}{" "}
       <button
         type="button"
         onClick={onRetry}
-        className="text-link underline underline-offset-[3px]"
+        disabled={wait > 0}
+        className="text-link underline underline-offset-[3px] disabled:opacity-50"
       >
         {t("retry")}
       </button>

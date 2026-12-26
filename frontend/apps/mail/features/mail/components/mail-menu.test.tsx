@@ -28,6 +28,7 @@ describe("MailMenu", () => {
       "Sent /sent",
       "Archive /archive",
       "Blocked /blocked",
+      "Bin /trash",
       "info /info",
       "sales /sales",
       "Calendar /calendar",

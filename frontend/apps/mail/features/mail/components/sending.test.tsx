@@ -435,8 +435,9 @@ describe("files", () => {
   });
 
   test.each([
+    // A busy API is asked once more by itself, after the time it names.
     [
-      new Refusal(429, "MAIL_API_001"),
+      new Refusal(429, "MAIL_API_001", 0.1),
       "The file was not saved in Drive. Many files are on their way right now. Try again in a few seconds.",
     ],
     [new Refusal(500, "MAIL_INT_002"), "The file could not be saved in Drive. Try again later."],
@@ -444,8 +445,28 @@ describe("files", () => {
     const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
     failRequests("post /mail/messages/atlas-sla/attachments", refusal);
     await press(screen, "Save to Drive");
+    await screen.act(() => Bun.sleep(300));
+    await screen.settle();
     expect(toasts.map(({ text }) => text)).toEqual([text]);
     expect(screen.byText("Save to Drive")?.disabled).toBe(false);
+  });
+
+  test.each([
+    [
+      new Refusal(422, "MAIL_VAL_001"),
+      "The file was not saved in Drive. It is too large to save from here.",
+    ],
+    [new Refusal(404, "MAIL_NOT_003"), "The file was not saved in Drive. It is no longer there."],
+    [new Refusal(404, "STW_NOT_003"), "The file was not saved in Drive. It is no longer there."],
+    [
+      new Refusal(422, "MAIL_VAL_011"),
+      "The file was not saved in Drive, because this mail is blocked.",
+    ],
+  ])("refused for Drive with %o say why trying again does not help", async (refusal, text) => {
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
+    failRequests("post /mail/messages/atlas-sla/attachments", refusal);
+    await press(screen, "Save to Drive");
+    expect(toasts.map(({ text }) => text)).toEqual([text]);
   });
 
   test("of a shared mailbox stay behind, and the form names them", async () => {

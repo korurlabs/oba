@@ -2,7 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@oba/ui/sky/button";
+import { MAIN_BUTTON, SIDE_BUTTON } from "@/lib/buttons";
 import { useEventWhen } from "@/hooks/use-event-when";
+import { cn } from "@/lib/utils";
 import { useAnswerInvitation } from "../hooks/use-mail-changes";
 import type { Mail } from "../schemas";
 
@@ -16,14 +18,14 @@ export type InvitationBarProps = {
 export function InvitationBar({ mailId, invitation, onAnswered }: InvitationBarProps) {
   const t = useTranslations("mail.invitation");
   const { days, hours } = useEventWhen()(invitation);
-  const { mutate, isPending } = useAnswerInvitation();
+  const { mutate, isPending, mustWait } = useAnswerInvitation();
   const respond = (answer: "accepted" | "declined") => () =>
     mutate({ mailId, answer }, { onSuccess: onAnswered });
 
   return (
     <section
       aria-label={t("label")}
-      className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center gap-2 rounded-[18px] px-5 py-4"
+      className="bg-secondary mx-4 mb-4 flex shrink-0 flex-wrap items-center gap-2 rounded-[18px] px-5 py-[18px]"
     >
       <p className="min-w-52 flex-1 text-[14.5px] leading-normal">
         <span className="font-medium">{hours ? `${days}, ${hours}` : days}</span>
@@ -38,19 +40,19 @@ export function InvitationBar({ mailId, invitation, onAnswered }: InvitationBarP
         )}
       </p>
       <Button
-        variant="outline"
+        variant="ghost"
         size="lg"
-        disabled={isPending}
+        disabled={isPending || mustWait}
         onClick={respond("declined")}
-        className="bg-card"
+        className={cn(SIDE_BUTTON, "bg-card")}
       >
         {t("decline")}
       </Button>
       <Button
         size="lg"
-        disabled={isPending}
+        disabled={isPending || mustWait}
         onClick={respond("accepted")}
-        className="font-semibold"
+        className={MAIN_BUTTON}
       >
         {t("accept")}
       </Button>
