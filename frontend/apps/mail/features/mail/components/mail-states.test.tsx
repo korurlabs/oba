@@ -125,6 +125,16 @@ describe("a mail that changed elsewhere", () => {
     log.mockRestore();
   });
 
+  test("opened by its link after it was deleted, says that it is no longer there", async () => {
+    const mail = findMail("atlas-sla");
+    if (!mail) throw new Error("The sample has no mail atlas-sla");
+    changeMails([{ ...mail, folder: "trash" as MailFolder }]);
+    const screen = await renderMail(<MailView view="inbox" />, "?mail=atlas-sla");
+    expect(screen.text()).toContain("This mail is no longer there");
+    expect(screen.text()).not.toContain("This could not be loaded");
+    expect(screen.text()).not.toContain("Our legal team wants it on file");
+  });
+
   test("a change of a mail that is gone says so", async () => {
     const log = spyOn(console, "error").mockImplementation(() => undefined);
     const screen = await renderMail(<MailView view="inbox" />);

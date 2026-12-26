@@ -101,7 +101,7 @@ export function AttachedFiles({
   );
 }
 
-/** Names the files to attach once more, as only text is kept when the page is loaded again. */
+/** Names the files to attach once more, as only text is kept when the user leaves the mail. */
 export function LostFiles({
   files,
   attached,

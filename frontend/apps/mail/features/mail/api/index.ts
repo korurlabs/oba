@@ -40,21 +40,12 @@ export async function listMails({ view, search, before, limit }: MailListRequest
   return withData<MailPage>(mailPageSchema, res.data);
 }
 
-/** The folder in which the server keeps a deleted mail. */
-const BIN = "trash";
-
-const isInBin = (data: unknown) =>
-  typeof data === "object" && data !== null && "folder" in data && data.folder === BIN;
-
-/**
- * One whole mail. The time zone says whether the user is free on the day of an invitation.
- * The page has no bin, so a deleted mail fails as one that is no longer there.
- */
+/** One whole mail. The time zone says whether the user is free on the day of an invitation. */
 export async function getMail(mailId: string): Promise<ApiResponse<Mail>> {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
   const path = API_ROUTES.mails.detail(mailId);
   const res = await api.get<ApiResponse<unknown>>(path, { params: { timeZone } });
-  if (isInBin(res.data.data)) {
+  if ((res.data.data as { folder?: unknown } | null)?.folder === "trash") {
     throw new ApiError("The mail is in the bin", { status: 404, code: MAIL_NOT_FOUND });
   }
   return withData(mailSchema, res.data);
@@ -72,7 +63,7 @@ export async function moveMail({ mailId, folder }: { mailId: string; folder: Mai
   return withData(mailChangeSchema, res.data);
 }
 
-/** Deletes a mail; only the undo of this change can bring it back. */
+/** Moves a mail to the bin of its mailbox; the answer carries the token that undoes it. */
 export async function deleteMail(mailId: string) {
   const res = await api.delete<ApiResponse<unknown>>(API_ROUTES.mails.detail(mailId));
   return withData(mailChangeSchema, res.data);
