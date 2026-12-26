@@ -54,8 +54,11 @@ public class MailTemporaryFileHelper {
      * @throws InternalServerErrorException INT_FILE_NOT_KEPT when the disk does not take it
      */
     public Path create() {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxDriveServiceLogConstant.COPY_CREATING);
         try {
-            return Files.createTempFile(MailboxConstant.TEMPORARY_FILE_PREFIX, null);
+            Path target = Files.createTempFile(MailboxConstant.TEMPORARY_FILE_PREFIX, null);
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxDriveServiceLogConstant.COPY_CREATED);
+            return target;
         } catch (IOException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.FILE_NOT_KEPT, exception);
             throw new InternalServerErrorException(ExceptionDomainMailError.INT_FILE_NOT_KEPT);
@@ -86,8 +89,10 @@ public class MailTemporaryFileHelper {
      * @param target the copy
      */
     public void delete(Path target) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxDriveServiceLogConstant.COPY_DELETING);
         try {
             Files.deleteIfExists(target);
+            loggingService.observe(LOG_PREFIX, LogLayer.HELPER, MailboxDriveServiceLogConstant.COPY_DELETED);
         } catch (IOException exception) {
             // rule-10-no-op -- reason: the user's file is stored or refused already, and the log names what is left.
             loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.FILE_NOT_REMOVED, exception,
@@ -108,7 +113,7 @@ public class MailTemporaryFileHelper {
                 } catch (IOException exception) {
                     // The mail server broke off, which is no failure of the disk
                     loggingService.error(LOG_PREFIX, LogLayer.HELPER, MailboxExceptionLogConstant.FILE_BROKE_OFF,
-                            exception.getClass().getSimpleName());
+                            exception);
                     throw new BadGatewayException(ExceptionDomainStalwartError.UPS_STALWART_UNAVAILABLE);
                 }
                 // The end counts as nothing

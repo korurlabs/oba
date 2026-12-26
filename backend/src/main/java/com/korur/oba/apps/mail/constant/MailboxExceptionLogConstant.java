@@ -59,7 +59,7 @@ public final class MailboxExceptionLogConstant {
     public static final String CHANGE_NOT_UNDONE = "A change was not undone completely: submission={}";
     public static final String FILE_NOT_KEPT = "The disk did not take a file of a mail";
     public static final String FILE_NOT_REMOVED = "The copy {} of a file of a mail stays on the disk";
-    public static final String FILE_BROKE_OFF = "The mail server broke off in the middle of a file: cause={}";
+    public static final String FILE_BROKE_OFF = "The mail server broke off in the middle of a file";
     public static final String FILE_MISSING = "Refused an upload without a file";
     public static final String ATTACHMENT_TOO_LARGE = "A file of {} bytes is over the limit of {}";
     public static final String MEMBER_UNKNOWN = "Mail was asked for by a request without a checked member";
