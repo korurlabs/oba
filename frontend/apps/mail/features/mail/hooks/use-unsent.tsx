@@ -73,8 +73,17 @@ function useTexts<T>(): Texts<T> {
 const RepliesContext = createContext<Texts<UnsentReply> | null>(null);
 const MailsContext = createContext<Texts<UnsentMail> | null>(null);
 
+/** A mail by the names and types of its files, the same in a draft that holds them under new ids. */
+const namedContent = ({ attachments, ...rest }: { attachments: MailFile[] }) => {
+  const files = attachments.map(({ name, contentType }) => ({ name, contentType }));
+  return JSON.stringify({ ...rest, attachments: files });
+};
+
+/** A mail as it was last tried, by its files' ids and by their names; see `move`. */
 type SentId = {
   content: string;
+  named: string;
+  isMoved?: boolean;
   sendId: string;
   /** Tries that may have sent the mail: without an answer, with an unclear one, or on their way. */
   openTries: number;
@@ -82,8 +91,8 @@ type SentId = {
 
 type SendIds = {
   known: Map<string, SentId>;
-  /** The id for one more try of this mail or reply as it is written now; a changed text is another mail. */
-  startTry: (key: string, content: unknown) => string;
+  /** The id for one more try of this mail or reply as it is written now; a changed text or file is another mail. */
+  startTry: (key: string, content: { attachments: MailFile[] }) => string;
   /**
    * Whether the mail may be sent after a try that failed. A refusal speaks for its own try only,
    * so an unclear one before it keeps the mail unclear until the server tells the outcome.
@@ -101,10 +110,13 @@ function createSendIds(): SendIds {
     known,
     startTry: (key, value) => {
       const content = JSON.stringify(value);
+      const named = namedContent(value);
       const before = known.get(key);
-      const isSame = before?.content === content;
+      // A saved draft knows its files by new ids, so the first try after the save compares names.
+      const isSame =
+        before && (before.isMoved ? before.named === named : before.content === content);
       const sendId = isSame ? before.sendId : crypto.randomUUID();
-      known.set(key, { content, sendId, openTries: (isSame ? before.openTries : 0) + 1 });
+      known.set(key, { content, named, sendId, openTries: (isSame ? before.openTries : 0) + 1 });
       return sendId;
     },
     mayBeSent: (key, error) => {
@@ -119,7 +131,7 @@ function createSendIds(): SendIds {
       const sent = known.get(from);
       if (!sent) return;
       known.delete(from);
-      known.set(to, sent);
+      known.set(to, { ...sent, isMoved: true });
     },
   };
 }

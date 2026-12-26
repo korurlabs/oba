@@ -24,10 +24,14 @@ export const closedMailboxes = new Set<string>();
 /** What was sent under an id, so a second request sends nothing. */
 const sent = new Map<string, SentAnswer>();
 
+/** How often a file of each name was uploaded; like the server, each upload gets an id of its own. */
+const uploaded = new Map<string, number>();
+
 export function resetMailRoutes(): void {
   pageSize.current = 50;
   closedMailboxes.clear();
   sent.clear();
+  uploaded.clear();
 }
 
 const GONE = new Refusal(404, "MAIL_NOT_001");
@@ -62,9 +66,14 @@ function previewOf(text: string): string {
 const toAttachments = (files: { id: string; name: string; contentType: string }[]): Attachment[] =>
   files.map((file) => ({ ...file, size: 1000 }));
 
+/** Like the server, a draft names its files as parts of its own message, not by the uploaded ids. */
+const asParts = (draftId: string, files: { id: string; name: string; contentType: string }[]) =>
+  toAttachments(files.map((file, index) => ({ ...file, id: `${draftId}-part-${index + 1}` })));
+
 function toDraft({ from, to, subject, text, attachments }: WrittenMail): Mail {
+  const id = newMailId();
   return {
-    id: newMailId(),
+    id,
     folder: MailFolder.drafts,
     mailbox: null,
     from,
@@ -79,7 +88,7 @@ function toDraft({ from, to, subject, text, attachments }: WrittenMail): Mail {
     text,
     isAutomatic: false,
     summary: null,
-    attachments: toAttachments(attachments),
+    attachments: asParts(id, attachments),
     preparedReply: null,
     invitation: null,
     block: null,
@@ -150,7 +159,10 @@ function answerReply(mail: Mail, reply: SentReply) {
 function answerUpload(form: FormData) {
   const file = form.get("file");
   if (!(file instanceof File)) return new Refusal(400, "GEN_VAL_001");
-  return { id: `upload-${file.name}`, name: file.name, contentType: file.type, size: file.size };
+  const count = (uploaded.get(file.name) ?? 0) + 1;
+  uploaded.set(file.name, count);
+  const id = count === 1 ? `upload-${file.name}` : `upload-${file.name}-${count}`;
+  return { id, name: file.name, contentType: file.type, size: file.size };
 }
 
 function answerCounts() {
