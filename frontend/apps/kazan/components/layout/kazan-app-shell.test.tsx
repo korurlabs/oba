@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import shared from "@oba/shared/locales/en.json";
 import en from "@/locales/en.json";
 
@@ -139,10 +140,10 @@ const { KazanAppShell } = await import("./kazan-app-shell");
 
 const messages = { ...shared, ...en };
 
-function markup(): string {
+function markup(menuState?: SkyMenuState): string {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <KazanAppShell>
+      <KazanAppShell menuState={menuState}>
         <p data-page="">the page</p>
       </KazanAppShell>
     </NextIntlClientProvider>
@@ -161,6 +162,12 @@ const footerOf = (html: string): string => html.slice(html.indexOf('data-sidebar
 beforeEach(() => {
   pathname = "/home";
   role = "MEMBER";
+});
+
+describe("KazanAppShell menu", () => {
+  test("starts at the width the server read", () => {
+    expect(markup({ open: true, width: 320 })).toContain("--sidebar-width:320px");
+  });
 });
 
 describe("KazanAppShell top bar", () => {
@@ -216,7 +223,7 @@ describe("KazanAppShell top bar", () => {
 });
 
 describe("KazanAppShell menu panel", () => {
-  test("shows the Kazan menu and only Settings in the foot", () => {
+  test("shows the Kazan menu and Settings with the collapse button in the foot", () => {
     const html = markup();
     expect(html).toContain("data-menu");
     const footer = footerOf(html);
@@ -224,7 +231,7 @@ describe("KazanAppShell menu panel", () => {
     expect(footer).toContain('href="/settings/columns"');
     expect(footer).not.toContain(en.sidebar.downloads);
     expect(html).not.toContain("/settings/cli");
-    expect(footer.match(/data-sidebar="menu-item"/g)).toHaveLength(1);
+    expect(footer.match(/data-sidebar="menu-item"/g)).toHaveLength(2);
   });
 
   test("marks Settings on /settings/alerts, whose path is not its href", () => {
@@ -250,15 +257,15 @@ describe("KazanAppShell menu panel", () => {
     const edge = between(html, 'role="separator"', ">");
     expect(edge).toContain(`aria-label="${messages.common.resizeMenu}"`);
     expect(edge).toContain('aria-orientation="vertical"');
-    expect(edge).toContain('aria-valuenow="236"');
+    expect(edge).toContain('aria-valuenow="248"');
     expect(edge).toContain('tabindex="0"');
     // The rail primitive is a button with the same data attribute; only the handle is left.
     expect(html).not.toContain('<button data-sidebar="rail"');
   });
 
-  test("gives the panel the stored-width variable, 236 by default", () => {
+  test("gives the panel the stored-width variable, 248 by default", () => {
     expect(between(markup(), 'data-slot="sidebar-wrapper"', ">")).toContain(
-      "--sidebar-width:236px"
+      "--sidebar-width:248px"
     );
   });
 });

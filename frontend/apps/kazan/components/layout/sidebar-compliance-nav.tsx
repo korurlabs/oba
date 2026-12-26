@@ -21,7 +21,6 @@ import { COMPLIANCE_ROUTES } from "@/features/compliance/lib/compliance-routes";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@oba/ui/sky/tooltip";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
-import { SIDEBAR_ROW_CLASS } from "./sidebar-item";
 
 const COMPLIANCE_PATH = COMPLIANCE_ROUTES.score;
 
@@ -94,8 +93,8 @@ export function isComplianceChildActive(pathname: string, href: string): boolean
  * from the menu primitives. It starts open on a compliance
  * route and closed elsewhere;
  * once the reader folds it, that choice holds for the visit. The active
- * child is highlighted, and so is the row while it is folded over the
- * active page. The collapsed rail hides the children, so there the row is a
+ * child is filled, and the row above it takes the colour of the active page,
+ * so it also shows where the reader is while folded. The collapsed rail hides the children, so there the row is a
  * link to the Compliance Score instead of a toggle.
  */
 export function ComplianceNavItem() {
@@ -112,14 +111,14 @@ export function ComplianceNavItem() {
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton
-            isActive={isUnderCompliance && !open}
-            className={cn(SIDEBAR_ROW_CLASS, "group-data-[collapsible=icon]:hidden")}
+            data-child-active={isUnderCompliance}
+            className="group-data-[collapsible=icon]:hidden"
           >
             <Gauge />
             <span>{label}</span>
             <ChevronRight
               aria-hidden
-              className={cn("ml-auto transition-transform", open && "rotate-90")}
+              className={cn(open && "rotate-90")}
             />
           </SidebarMenuButton>
         </CollapsibleTrigger>
@@ -127,7 +126,7 @@ export function ComplianceNavItem() {
           asChild
           isActive={isUnderCompliance}
           tooltip={label}
-          className={cn(SIDEBAR_ROW_CLASS, "hidden group-data-[collapsible=icon]:flex")}
+          className="hidden group-data-[collapsible=icon]:flex"
         >
           <HoverPrefetchLink href={COMPLIANCE_PATH} onClick={closeMobile}>
             <Gauge />
@@ -135,7 +134,7 @@ export function ComplianceNavItem() {
           </HoverPrefetchLink>
         </SidebarMenuButton>
         <CollapsibleContent>
-          <SidebarMenuSub aria-label={label} className="mr-px pr-0">
+          <SidebarMenuSub aria-label={label}>
             {COMPLIANCE_CHILDREN.map((child) => (
               <SidebarMenuSubItem key={child.id}>
                 <Tooltip>

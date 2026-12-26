@@ -7,7 +7,7 @@ import {
   Laptop,
   Mail,
   Plug,
-  Settings,
+  Settings2,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -22,6 +22,7 @@ import { InboxBell } from "@oba/shared/features/inbox";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { useDarkMode } from "@oba/shared/features/users/hooks/use-dark-mode";
 import { SkyAppShell, type SkyNavItem, type SkyNavSection } from "@oba/ui/sky/app-shell";
+import type { SkyMenuState } from "@oba/ui/sky/menu-state";
 import { OrganizationIdProvider, useOrganizationId } from "@/hooks/use-organization-id";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { AccountSessionSync } from "./account-session-sync";
@@ -43,7 +44,7 @@ function OrganizationInboxBell() {
  * Page frame of every signed-in Ulak page: the shared sky shell with Ulak's
  * wordmark, the notification bell of the organization in use, the app switcher
  * and the account menu (with the organizations the user manages) in the top bar,
- * and the pages of the current organization in the floating menu. Every page
+ * and the pages of the current organization in the menu. Every page
  * administers the organization chosen in the account menu, so the gate shows the
  * page only for one the user manages. It also keeps the session in step with
  * the account app and sends a user who manages no organization to the
@@ -51,12 +52,15 @@ function OrganizationInboxBell() {
  *
  * `organizationId` is the default organization of the session the server
  * rendered with, so the first render keys its queries as the server did.
+ * `menuState` is the menu as the viewer left it, read from the same request.
  */
 export function UlakShell({
   organizationId,
+  menuState,
   children,
 }: {
   organizationId: string | null;
+  menuState?: SkyMenuState;
   children: ReactNode;
 }) {
   const t = useTranslations("sidebar");
@@ -88,7 +92,7 @@ export function UlakShell({
   // organization itself rather than one of its parts.
   const footerItems: readonly SkyNavItem[] = [
     { label: t("integrations"), href: "/integrations", icon: Plug },
-    { label: t("organizationSettings"), href: "/settings", icon: Settings },
+    { label: t("organizationSettings"), href: "/settings", icon: Settings2 },
   ];
 
   return (
@@ -99,6 +103,7 @@ export function UlakShell({
         logo={<AppLogo appId="ulak" />}
         homeLabel={appName}
         menuWidthKey="ulak-sidebar-width"
+        menuState={menuState}
         actions={
           <>
             <OrganizationInboxBell />

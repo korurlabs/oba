@@ -1,4 +1,9 @@
 {
+  "appMenu": {
+    "collapse": "Inklappen",
+    "collapseMenu": "Menu inklappen",
+    "expandMenu": "Menu uitklappen"
+  },
   "logout": "Afmelden",
   "columns": "Kolommen",
   "save": "Opslaan",

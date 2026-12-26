@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { cloneElement, createContext, useContext, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
@@ -23,12 +23,14 @@ interface Channel {
 }
 
 let pathname: string;
+let params: { boardSlug?: string };
 let access: Access;
 let channels: Channel[] | undefined;
 let meId: string | undefined;
 let meRole: string | undefined;
 
 const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
+const actualNextNavigation = { ...(await import("next/navigation")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualAccess = { ...(await import("./use-kazan-access")) };
 const actualChannels = { ...(await import("@/features/chat/hooks/use-chat-channels")) };
@@ -61,12 +63,28 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
     </a>
   ),
 }));
+mock.module("next/navigation", () => ({ ...actualNextNavigation, useParams: () => params }));
 // The collapsible animates through frames and computed styles the stand-in
-// DOM lacks, so it passes its children through, always open.
+// DOM lacks. This one keeps its content on the page and lets the tree say
+// whether it is open; a click on a trigger asks for the opposite, as the real one does.
+const CollapsibleState = createContext<{ open?: boolean; onOpenChange?: (open: boolean) => void }>(
+  {}
+);
 mock.module("@oba/ui/components/collapsible", () => ({
   ...actualCollapsible,
-  Collapsible: ({ children }: { children?: ReactNode }) => children,
-  CollapsibleTrigger: ({ children }: { children?: ReactNode }) => children,
+  Collapsible: ({
+    open,
+    onOpenChange,
+    children,
+  }: {
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    children?: ReactNode;
+  }) => <CollapsibleState value={{ open, onOpenChange }}>{children}</CollapsibleState>,
+  CollapsibleTrigger: ({ children }: { children: ReactElement<{ onClick?: () => void }> }) => {
+    const { open, onOpenChange } = useContext(CollapsibleState);
+    return cloneElement(children, { onClick: () => onOpenChange?.(!open) });
+  },
   CollapsibleContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
 mock.module("./use-kazan-access", () => ({ ...actualAccess, useKazanAccess: () => access }));
@@ -84,7 +102,9 @@ mock.module("@/features/chat/hooks/use-mark-read", () => ({
 }));
 mock.module("./sidebar-board-tree", () => ({
   ...actualTree,
-  SidebarBoardTree: () => <div data-marker="board-tree" />,
+  SidebarBoardTree: () => (
+    <div data-marker="board-tree" data-shown={String(useContext(CollapsibleState).open)} />
+  ),
 }));
 mock.module("@/features/boards/components/create-board-dialog", () => ({
   ...actualDialog,
@@ -93,6 +113,7 @@ mock.module("@/features/boards/components/create-board-dialog", () => ({
 
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualMe);
+  mock.module("next/navigation", () => actualNextNavigation);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@oba/ui/components/collapsible", () => actualCollapsible);
   mock.module("./use-kazan-access", () => actualAccess);
@@ -105,10 +126,10 @@ afterAll(() => {
 
 const { KazanMenu } = await import("./kazan-menu");
 
-function wrap(children: ReactNode) {
+function wrap(children: ReactNode, defaultOpen = true) {
   return (
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <SidebarProvider>{children}</SidebarProvider>
+      <SidebarProvider defaultOpen={defaultOpen}>{children}</SidebarProvider>
     </NextIntlClientProvider>
   );
 }
@@ -125,11 +146,17 @@ function SheetProbe() {
   );
 }
 
+/** Shows whether the menu is collapsed to icons. */
+function MenuProbe() {
+  return <i data-probe="menu" data-state={useSidebar().state} />;
+}
+
 const sidebar = en.sidebar;
 const channel = (purpose: string, id = purpose): Channel => ({ id, slug: id, purpose });
 
 beforeEach(() => {
   pathname = "/home";
+  params = {};
   access = { status: "open" };
   channels = [];
   meId = "me-1";
@@ -490,6 +517,57 @@ describe("KazanMenu", () => {
         expect(html).toContain(`<span>${sidebar.boards}</span>`);
       });
     }
+  });
+
+  describe("the Boards row of the collapsed menu", () => {
+    /** The reader closed the tree before collapsing the menu. */
+    function TreeClosed() {
+      Object.assign(window, { localStorage: { getItem: () => "false", setItem: () => undefined } });
+      return null;
+    }
+
+    async function collapsedMenu() {
+      const screen = await renderLive(
+        wrap(
+          <>
+            <TreeClosed />
+            <MenuProbe />
+            <KazanMenu />
+          </>,
+          false
+        )
+      );
+      const row = () =>
+        screen
+          .byAttribute("data-sidebar", "menu-button")
+          .find((button) => button.text === sidebar.boards);
+      const treeOpen = () =>
+        screen.byAttribute("data-marker", "board-tree")[0]?.attribute("data-shown") === "true";
+      const menu = () => screen.byAttribute("data-probe", "menu")[0]?.attribute("data-state");
+      return { row, treeOpen, menu };
+    }
+
+    test("widens the menu on a click and shows the tree, also when the reader had closed it", async () => {
+      const { row, treeOpen, menu } = await collapsedMenu();
+      expect(menu()).toBe("collapsed");
+      expect(treeOpen()).toBe(false);
+      await row()?.click();
+      expect(menu()).toBe("expanded");
+      expect(treeOpen()).toBe(true);
+    });
+
+    test("is marked while a board is open", async () => {
+      const closed = await collapsedMenu();
+      expect(closed.row()?.attribute("data-active")).toBe("false");
+      await cleanup();
+      params = { boardSlug: "platform" };
+      const open = await collapsedMenu();
+      expect(open.row()?.attribute("data-active")).toBe("true");
+      await open.row()?.click();
+      // The tree marks the board itself, so the row only takes the colour.
+      expect(open.row()?.attribute("data-active")).toBe("false");
+      expect(open.row()?.attribute("data-child-active")).toBe("true");
+    });
   });
 
   describe("a click on a row", () => {
