@@ -1,5 +1,5 @@
 /**
- * Paths of the chat pages and the choice of the channel a chat URL opens.
+ * Paths of the chat pages and the channel a chat URL names.
  *
  * A chat URL names its channel the way people do: `/chats/<channel slug>`
  * for a GENERAL channel, and the fixed `/daily-updates` and `/pull-requests`
@@ -37,9 +37,7 @@ export const LEGACY_CHANNEL_ID_PARAM = "channelId";
  * The query parameters that point into one channel's content: an open
  * thread, a message to jump to, a message of the thread, the day and person
  * filters of the daily updates channel, and the status filter of the pull
- * requests channel (which shares `person`). A redirect to another channel
- * than the one they belong to drops them, as the chat view does when it
- * falls back to another channel.
+ * requests channel (which shares `person`). Unused: Kazan opens no other channel in place of a lost one.
  */
 export const CHAT_CHANNEL_CONTENT_PARAMS = [
   "thread",
@@ -121,10 +119,9 @@ function savedChannelOrder(preferences: UserPreferences | null | undefined, orgI
 }
 
 /**
- * The channel `/chats` opens: the first channel the reader can read in their
+ * Unused, since the Chat app opens `/chats`: the first channel the reader can read in their
  * own order (the saved ids first, then server order), a GENERAL one before
- * any other. The chat view's channel order hook orders the channels the same
- * way. OWNER and ADMIN see private channels they are not on (`member` false)
+ * any other. OWNER and ADMIN see private channels they are not on (`member` false)
  * and read none of their content, so such a channel is never chosen.
  */
 export function defaultChatChannel(
