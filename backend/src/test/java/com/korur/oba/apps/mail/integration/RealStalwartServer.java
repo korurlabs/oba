@@ -3,6 +3,7 @@ package com.korur.oba.apps.mail.integration;
 // 2. Third-party
 import com.nimbusds.jose.JOSEException;
 import org.awaitility.Awaitility;
+import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -204,7 +205,7 @@ final class RealStalwartServer implements AutoCloseable {
             issuer.close();
             sink.close();
         }
-        new ProcessBuilder("rm", "-rf", directory.resolve("data").toString()).start().waitFor();
+        FileSystemUtils.deleteRecursively(directory.resolve("data"));
     }
 
     private void closeAfter(Exception failure) {
