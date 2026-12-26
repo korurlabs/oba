@@ -221,11 +221,10 @@ export function PageTreeDnd({
 const subscribeToNothing = () => () => {};
 
 /**
- * The row that follows the pointer while a page is dragged. The sky panel's
- * backdrop filter makes the panel the containing block of fixed elements, so
- * an overlay drawn inside it would sit offset from the pointer; it is drawn
- * on the document body instead, in the sidebar's slot so it keeps the
- * panel's colour tokens. The portal waits for the client, as the server has
+ * The row that follows the pointer while a page is dragged. The menu
+ * cuts off what lies outside its scrolling area, so the row is drawn on the
+ * document body instead, in the sidebar's slot so it keeps the menu's
+ * colours. The portal waits for the client, as the server has
  * no document body.
  */
 function SidebarDragOverlay({ children }: { children: ReactNode }) {
@@ -238,7 +237,7 @@ function SidebarDragOverlay({ children }: { children: ReactNode }) {
   return createPortal(
     <DragOverlay>
       {children ? (
-        <div data-slot="sidebar" className="text-sidebar-foreground">
+        <div data-slot="sidebar" data-variant="sidebar" className="text-sidebar-foreground">
           {children}
         </div>
       ) : null}

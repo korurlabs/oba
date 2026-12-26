@@ -16,6 +16,8 @@ let session: {
   data: SessionOrganizationState["session"];
   status: SessionOrganizationState["status"];
 };
+// Which organizations the profile menu is told to offer.
+let offeredOrganizations: unknown;
 
 const actualAuth = { ...(await import("next-auth/react")) };
 const actualShell = { ...(await import("@oba/ui/sky/app-shell")) };
@@ -24,9 +26,6 @@ const actualMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me
 const actualDarkMode = { ...(await import("@oba/shared/features/users/hooks/use-dark-mode")) };
 const actualInbox = { ...(await import("@oba/shared/features/inbox")) };
 const actualSwitcher = { ...(await import("@oba/shared/components/app-header/app-switcher")) };
-const actualSelector = {
-  ...(await import("@oba/shared/components/app-header/organization-selector")),
-};
 const actualProfile = { ...(await import("@oba/shared/components/app-header/profile-dropdown")) };
 const actualSync = { ...(await import("./account-session-sync")) };
 const actualGate = { ...(await import("./organization-gate")) };
@@ -58,13 +57,12 @@ mock.module("@oba/shared/components/app-header/app-switcher", () => ({
   ...actualSwitcher,
   AppSwitcher: ({ currentAppId }: { currentAppId: string }) => <div data-switcher={currentAppId} />,
 }));
-mock.module("@oba/shared/components/app-header/organization-selector", () => ({
-  ...actualSelector,
-  OrganizationSelector: () => null,
-}));
 mock.module("@oba/shared/components/app-header/profile-dropdown", () => ({
   ...actualProfile,
-  ProfileDropdown: () => null,
+  ProfileDropdown: ({ organizations }: { organizations?: unknown }) => {
+    offeredOrganizations = organizations;
+    return null;
+  },
 }));
 mock.module("./account-session-sync", () => ({ ...actualSync, AccountSessionSync: () => null }));
 mock.module("./organization-gate", () => ({ ...actualGate, OrganizationGate: () => null }));
@@ -77,7 +75,6 @@ afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-dark-mode", () => actualDarkMode);
   mock.module("@oba/shared/features/inbox", () => actualInbox);
   mock.module("@oba/shared/components/app-header/app-switcher", () => actualSwitcher);
-  mock.module("@oba/shared/components/app-header/organization-selector", () => actualSelector);
   mock.module("@oba/shared/components/app-header/profile-dropdown", () => actualProfile);
   mock.module("./account-session-sync", () => actualSync);
   mock.module("./organization-gate", () => actualGate);
@@ -108,6 +105,13 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+describe("OtakAppShell profile menu", () => {
+  test("offers the organizations that grant the app", () => {
+    renderToStaticMarkup(shell("org-server"));
+    expect(offeredOrganizations).toEqual({ app: "OTAK" });
+  });
+});
 
 describe("OtakAppShell notification bell", () => {
   test("takes the organization the server rendered with while the session loads, then the session's", async () => {

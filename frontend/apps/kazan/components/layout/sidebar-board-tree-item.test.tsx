@@ -7,10 +7,9 @@ import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
 
-// The route, the sidebar state, the board role, the board link and the two
-// dialogs are stand-ins. The row, its dot, the menu trigger and the messages
+// The route, the sidebar context, the board role, the board link and the two
+// dialogs are stand-ins. The row, the menu trigger and the messages
 // are real.
-let sidebarState: "expanded" | "collapsed";
 let closedMobile: number;
 
 const actualNextNavigation = { ...(await import("next/navigation")) };
@@ -32,7 +31,6 @@ mock.module("next/navigation", () => ({
 mock.module("./sidebar-context", () => ({
   ...actualSidebarContext,
   useSidebarContext: () => ({
-    state: sidebarState,
     closeMobile: () => {
       closedMobile += 1;
     },
@@ -106,30 +104,25 @@ function wrap(children: ReactNode) {
 }
 
 beforeEach(() => {
-  sidebarState = "expanded";
   closedMobile = 0;
 });
 
 afterEach(cleanup);
 
 describe("SidebarBoardTreeItem", () => {
-  test("marks the row with a round dot in the board's colour", () => {
-    const custom = renderToStaticMarkup(wrap(<SidebarBoardTreeItem board={board()} />));
-    expect(custom).toMatch(/class="[^"]*rounded-full[^"]*" style="background-color:#123456"/);
-
-    const palette = renderToStaticMarkup(
-      wrap(<SidebarBoardTreeItem board={board({ color: "#C084FC" })} />)
+  test("shows the board's whole name and marks the board in view", () => {
+    const name = "A board with a name that needs more than one line of the menu";
+    const html = renderToStaticMarkup(wrap(<SidebarBoardTreeItem board={board({ name })} />));
+    expect(html).toContain(name);
+    expect(html).not.toContain("truncate");
+    expect(html).toContain('data-active="false"');
+    const inView = renderToStaticMarkup(
+      wrap(<SidebarBoardTreeItem board={board({ slug: "other" })} />)
     );
-    expect(palette).toMatch(/class="[^"]*rounded-full[^"]*bg-purple-400/);
+    expect(inView).toContain('data-active="true"');
   });
 
-  test("shows the pin instead of the dot on a pinned board", () => {
-    const html = renderToStaticMarkup(wrap(<SidebarBoardTreeItem board={board()} isPinned />));
-    expect(html).toContain("lucide-pin");
-    expect(html).not.toContain("rounded-full");
-  });
-
-  test("puts the chevron at the row's end, between the name and the actions", () => {
+  test("puts the chevron at the row's end, after the name and the actions", () => {
     const html = renderToStaticMarkup(
       wrap(<SidebarBoardTreeItem board={board()} hasVisibleChildren />)
     );
@@ -137,8 +130,8 @@ describe("SidebarBoardTreeItem", () => {
     const chevron = html.indexOf(`aria-label="${t.expandBoard.replace("{name}", "Platform")}"`);
     const actions = html.indexOf(`aria-label="${t.boardActions.replace("{name}", "Platform")}"`);
     expect(name).toBeGreaterThan(-1);
-    expect(chevron).toBeGreaterThan(name);
-    expect(actions).toBeGreaterThan(chevron);
+    expect(actions).toBeGreaterThan(name);
+    expect(chevron).toBeGreaterThan(actions);
   });
 
   test("shows no chevron on a row without children", () => {
@@ -186,15 +179,5 @@ describe("SidebarBoardTreeItem", () => {
     expect(actions).toContain("group-hover/row:opacity-100");
     expect(actions).toContain("data-[state=open]:opacity-100");
     expect(actions).toContain("[@media(hover:none)]:opacity-100");
-  });
-
-  test("shows only the board's colour dot in the collapsed rail", () => {
-    sidebarState = "collapsed";
-    const html = renderToStaticMarkup(
-      wrap(<SidebarBoardTreeItem board={board({ name: "platform", color: "#FBBF24" })} />)
-    );
-    expect(html).toContain("size-2 shrink-0 rounded-full bg-amber-400");
-    expect(html).not.toMatch(/>P</);
-    expect(html).not.toContain("lucide-square-kanban");
   });
 });
