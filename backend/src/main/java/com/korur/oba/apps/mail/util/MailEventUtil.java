@@ -55,6 +55,22 @@ public final class MailEventUtil {
     }
 
     /**
+     * Tells whether an event of the user's calendar takes place for them.
+     *
+     * @param event   the event
+     * @param address the user's own address
+     * @return false when they declined, when it was called off, and when it has no time
+     */
+    public static boolean isAttended(StalwartCalendarEvent event, String address) {
+        // What the user answered, if they were invited
+        Optional<Map.Entry<String, StalwartParticipant>> user = findParticipant(event, address);
+        // One that was called off takes place for nobody
+        boolean isHeld = isHeld(event);
+        // The user can have declined it
+        return isComing(user, isHeld);
+    }
+
+    /**
      * Tells whether an event of the user's calendar takes their time.
      *
      * @param event   the event
@@ -62,14 +78,10 @@ public final class MailEventUtil {
      * @return whether it does
      */
     public static boolean isBusy(StalwartCalendarEvent event, String address) {
-        // Their own answer, when they were invited
-        Optional<Map.Entry<String, StalwartParticipant>> user = findParticipant(event, address);
-        // One that was called off takes place for nobody
-        boolean isHeld = isHeld(event);
         // One the user does not go to takes no time
-        boolean isComing = isComing(user, isHeld);
+        boolean isAttended = isAttended(event, address);
         // Nor does a note such as a birthday
-        return takesTime(event, isComing);
+        return takesTime(event, isAttended);
     }
 
     /**
@@ -120,9 +132,9 @@ public final class MailEventUtil {
         return isHeld;
     }
 
-    private static boolean takesTime(StalwartCalendarEvent event, boolean isComing) {
+    private static boolean takesTime(StalwartCalendarEvent event, boolean isAttended) {
         // The calendar can mark an event as free
-        return isComing && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
+        return isAttended && !MailboxConstant.EVENT_FREE.equals(event.freeBusyStatus());
     }
 
     private static boolean hasPartIn(Instant start, Instant end, Instant from, Instant to) {
