@@ -14,6 +14,7 @@ export type ChangeErrorKey =
   | "tooManyRecipients"
   | "recipientOutside"
   | "recipientRefused"
+  | "limitReached"
   | "notSent"
   | "sendUnclear"
   | "filesTooLarge"
@@ -70,6 +71,8 @@ export function ensureSent(response: ApiResponse<unknown>): ApiResponse<SentAnsw
   if (!answer.success) throw new MailNotSentError("sendUnclear");
   const { outcome, refusedRecipients } = answer.data;
   if (outcome === SendOutcome.sent) return { ...response, data: answer.data };
+  // The limit is the mailbox's, not an address's, so its text needs no address.
+  if (outcome === SendOutcome.limitReached) throw new MailNotSentError(outcome);
   throw new MailNotSentError(refusedRecipients.length > 0 ? outcome : "notSent", refusedRecipients);
 }
 

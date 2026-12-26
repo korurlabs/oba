@@ -250,8 +250,16 @@ export const savedDraftSchema = mailChangeSchema.extend({
   draftId: z.string(),
 });
 
-/** What became of a send. Unless it is "sent", nobody got the mail. */
-export const SendOutcomeSchema = z.enum(["sent", "recipientOutside", "recipientRefused"]);
+/**
+ * What became of a send. Unless it is "sent", nobody got the mail. "limitReached":
+ * the mailbox sent to more people in the last hour than it may, and names no address.
+ */
+export const SendOutcomeSchema = z.enum([
+  "sent",
+  "recipientOutside",
+  "recipientRefused",
+  "limitReached",
+]);
 export type SendOutcome = z.infer<typeof SendOutcomeSchema>;
 export const SendOutcome = SendOutcomeSchema.enum;
 
