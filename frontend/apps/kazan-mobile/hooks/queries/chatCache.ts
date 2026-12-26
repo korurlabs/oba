@@ -22,6 +22,7 @@ import {
 export const chatKeys = {
   all: (orgId: string) => ["chat", orgId] as const,
   channels: (orgId: string) => [...chatKeys.all(orgId), "channels"] as const,
+  spaces: (orgId: string) => [...chatKeys.all(orgId), "spaces"] as const,
   channelMessagesAll: (orgId: string) => [...chatKeys.all(orgId), "channel"] as const,
   channel: (orgId: string, channelId: string) =>
     [...chatKeys.channelMessagesAll(orgId), channelId] as const,
@@ -49,16 +50,13 @@ export const chatKeys = {
   membersAll: (orgId: string) => [...chatKeys.all(orgId), "members"] as const,
   /** The organization's active members; with `includeAgents` the `@` list, which adds the agents. */
   members: (orgId: string, includeAgents: boolean = false) =>
-    [...chatKeys.membersAll(orgId), null, false, includeAgents] as const,
-  /** Every member list of one channel: its members and its authors. */
+    [...chatKeys.membersAll(orgId), null, includeAgents] as const,
+  /** Every member list of one channel: with and without the agents. */
   channelMemberLists: (orgId: string, channelId: string) =>
     [...chatKeys.membersAll(orgId), channelId] as const,
   /** The members who can be mentioned in one channel; with `includeAgents` its `@` list. */
   channelMembers: (orgId: string, channelId: string, includeAgents: boolean = false) =>
-    [...chatKeys.channelMemberLists(orgId, channelId), false, includeAgents] as const,
-  /** The distinct authors of one channel's live messages. */
-  channelAuthors: (orgId: string, channelId: string) =>
-    [...chatKeys.channelMemberLists(orgId, channelId), true] as const,
+    [...chatKeys.channelMemberLists(orgId, channelId), includeAgents] as const,
   /** The newest message of each channel, for the previews of the channel list. */
   previewsAll: (orgId: string) => [...chatKeys.all(orgId), "preview"] as const,
   preview: (orgId: string, channelId: string) =>

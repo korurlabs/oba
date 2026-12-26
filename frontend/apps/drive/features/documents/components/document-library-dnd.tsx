@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -15,8 +15,6 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { FileText, Folder } from "lucide-react";
-import { TableRow } from "@oba/ui/sky/table";
-import { cn } from "@/lib/utils";
 import type { FolderPickerTarget } from "@/features/document-folders/components/folder-picker-dialog";
 import {
   useAssignDocumentFolder,
@@ -52,10 +50,10 @@ function swallowNextClick() {
 }
 
 /**
- * The library's drag and drop: a folder or document row dragged onto a
- * folder row, or onto a step of the breadcrumb, moves there with the same
+ * The library's drag and drop: a folder or document dragged onto a folder
+ * card, a folder of the left panel or a step of the breadcrumb moves there with the same
  * requests the move dialog sends, and the same toasts. Only the mouse and
- * touch drag; the keyboard moves through the row menu. The drag runs on
+ * touch drag; the keyboard moves through the menu of each item. The drag runs on
  * pointer events, so it never mixes with files dropped from the desktop.
  */
 export function DocumentLibraryDnd({
@@ -129,19 +127,11 @@ function DraggedChip({ item }: { item: FolderPickerTarget }) {
 }
 
 /**
- * A row of the library table that can be dragged; a folder row also takes a
- * dragged item and is marked while it would. The row keeps the click and the
- * cells the table gives it.
+ * Makes a row, card or tile of the library draggable; a folder also takes a
+ * dragged item, and `isTarget` is true while it would. Spread `props` on the
+ * element.
  */
-export function DraggableLibraryRow({
-  row,
-  folders,
-  props,
-}: {
-  row: DocumentLibraryRow;
-  folders: readonly DocumentFolder[];
-  props: ComponentProps<typeof TableRow>;
-}) {
+export function useLibraryDrag(row: DocumentLibraryRow, folders: readonly DocumentFolder[]) {
   const id = documentLibraryRowId(row);
   const item: FolderPickerTarget =
     row.kind === "folder"
@@ -151,28 +141,24 @@ export function DraggableLibraryRow({
   const drop = useFolderDropTarget(
     `row:${id}`,
     row.kind === "folder" ? row.folder.id : null,
-    // A document row is never a target: no folder can be dropped into a document.
+    // A document is never a target: no folder can be dropped into a document.
     row.kind === "folder" ? folders : []
   );
 
-  return (
-    <TableRow
-      {...props}
-      ref={(node: HTMLTableRowElement | null) => {
+  return {
+    isDragging: drag.isDragging,
+    isTarget: row.kind === "folder" && drop.isTarget,
+    props: {
+      ref: (node: HTMLElement | null) => {
         drag.setNodeRef(node);
         if (row.kind === "folder") drop.setNodeRef(node);
-      }}
-      // Only the listeners: the keyboard moves through the row menu, so the
-      // row keeps its table role instead of the button role a draggable gets.
-      // A press in the row's portalled menu or dialogs must not drag the row.
-      {...ownDomDragListeners(drag.listeners)}
-      // The links in a row would start the browser's own drag of their address.
-      onDragStart={(event) => event.preventDefault()}
-      className={cn(
-        props.className,
-        drag.isDragging && "opacity-50",
-        row.kind === "folder" && drop.isTarget && "bg-primary/10 ring-primary ring-2 ring-inset"
-      )}
-    />
-  );
+      },
+      // Only the listeners: the keyboard moves through the row's menu, so the
+      // element keeps its own role instead of the button role a draggable gets.
+      // A press in the portalled menu or dialogs must not drag what is behind.
+      ...ownDomDragListeners(drag.listeners),
+      // A link inside would start the browser's own drag of its address.
+      onDragStart: (event: DragEvent) => event.preventDefault(),
+    },
+  };
 }

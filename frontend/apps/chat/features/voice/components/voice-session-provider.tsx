@@ -34,7 +34,7 @@ export interface VoiceSessionValue extends VoiceSessionSnapshot {
 
 const VoiceSessionContext = createContext<VoiceSessionValue | null>(null);
 
-const NO_SPEAKERS: ReadonlySet<string> = new Set();
+const NOBODY: ReadonlySet<string> = new Set();
 
 /** The tab's voice call; throws outside `VoiceSessionProvider`. */
 export function useVoiceSession(): VoiceSessionValue {
@@ -46,7 +46,13 @@ export function useVoiceSession(): VoiceSessionValue {
 /** Who speaks in `channelId` while the user is in its call; empty for any other channel or outside the provider. */
 export function useVoiceActiveSpeakers(channelId: string): ReadonlySet<string> {
   const value = useContext(VoiceSessionContext);
-  return value?.channel?.id === channelId ? value.activeSpeakerIds : NO_SPEAKERS;
+  return value?.channel?.id === channelId ? value.activeSpeakerIds : NOBODY;
+}
+
+/** Whose microphone is off in `channelId` while the user is in its call; empty for any other channel or outside the provider. */
+export function useVoiceMutedParticipants(channelId: string): ReadonlySet<string> {
+  const value = useContext(VoiceSessionContext);
+  return value?.channel?.id === channelId ? value.mutedIds : NOBODY;
 }
 
 /**
