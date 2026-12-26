@@ -23,6 +23,7 @@
  */
 
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { cookies } from "next/headers";
 import { redirect as nextRedirect } from "next/navigation";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
@@ -33,6 +34,7 @@ import { USERS_KEYS, type usersApi } from "@oba/shared/features/users/hooks/use-
 import { canManageOrganizations } from "@oba/shared/features/organizations/lib/managed-organizations";
 import { redirect, redirectToAuthApp } from "@oba/shared/libs/i18n/navigation";
 import { Locale } from "@oba/shared/types";
+import { readSkyMenuState } from "@oba/ui/sky/menu-state";
 import { UlakShell } from "@/components/layout/ulak-shell";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +70,12 @@ export default async function DashboardLayout({
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <UlakShell organizationId={session.user.defaultOrganizationId ?? null}>{children}</UlakShell>
+      <UlakShell
+        organizationId={session.user.defaultOrganizationId ?? null}
+        menuState={readSkyMenuState(await cookies())}
+      >
+        {children}
+      </UlakShell>
     </HydrationBoundary>
   );
 }

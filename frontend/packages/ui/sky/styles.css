@@ -181,6 +181,11 @@
     scrollbar-gutter: stable;
   }
 
+  /* The app frame scrolls inside itself, so the window never needs room for a scrollbar beside it. */
+  html:has([data-slot="app-shell"]) {
+    scrollbar-gutter: auto;
+  }
+
   body {
     background: linear-gradient(180deg, #f8fbff 0%, #eaf5ff 100%);
     background-attachment: fixed;
@@ -254,74 +259,467 @@
 }
 
 /*
- * The menu panel: a HUD panel of sky-blue glass that floats beside the page,
- * the same eternal blue sky as the page background but a shade deeper at the
- * top and fading to a pale haze at the foot, so it reads as a panel above the
- * page.
- * The tokens are scoped to the menu (desktop panel and mobile sheet alike).
- * The shadcn sidebar draws its surface on inner elements its props do not
- * reach, so the panel is styled here on its data attributes. These rules sit
- * outside any layer so they win over the component's own utility classes.
- * The text colours keep WCAG AA contrast on the deepest part of the sky.
+ * The attached menu, the `sidebar` variant: a plain panel at the left edge of
+ * the window, with one line between it and the page. The tokens go to whatever
+ * carries the variant, such as the desktop panel and the phone sheet. The rules
+ * sit outside any layer, so they win over the component's own utility classes.
+ * Links and their controls go by `data-sidebar`: a link that also opens a tree
+ * or a tooltip loses its own slot name to that one.
  */
-[data-slot="sidebar"] {
-  --sidebar: #eef7ff;
-  --sidebar-foreground: #1d3a57;
-  --sidebar-primary: #2f8fe9;
-  --sidebar-primary-foreground: #ffffff;
+[data-slot="sidebar"][data-variant="sidebar"] {
+  --sidebar: #fbfdff;
+  --sidebar-foreground: #2a4a64;
+  --sidebar-accent: #f0f6fd;
+  --sidebar-accent-foreground: #2a4a64;
+  --sidebar-border: #e2ecf7;
+  --sidebar-ring: #2f8fe9;
+  --muted-foreground: #5a768f;
+  /* The focus ring's offset takes the panel colour, not the page's white. */
+  --background: #fbfdff;
+  --ring: #2f8fe9;
+  /* The page in view, and the lines of a tree below a link. */
+  --sky-menu-active: #eaf4ff;
+  --sky-menu-active-foreground: #1662b5;
+  --sky-menu-label: #5a768f;
+  --sky-menu-tree: #cfe0f2;
+}
+
+[data-slot="sidebar"] > [data-slot="sidebar-container"] {
+  border-color: var(--sidebar-border);
+}
+
+/*
+ * The links scroll, the foot stays. The scrolling area reaches 8px past the
+ * line at the panel's right edge, since the mark of the page in view sits on
+ * that line and glows over it, and a scrolling area cuts off what lies outside
+ * it. The scrollbar floats in the padding, so the rows keep their width when
+ * it shows.
+ */
+.sky-menu-scroll {
+  margin-right: -9px;
+}
+
+.sky-menu-scroll > [data-slot="scroll-area-viewport"] > div {
+  /* Radix lays its content out as a table, which grows with a long title instead of wrapping it. */
+  display: block !important;
+  padding: 4px 21px 12px 12px;
+}
+
+.sky-menu-scroll > [data-slot="scroll-area-scrollbar"] {
+  width: 4px;
+  margin-right: 17px;
+  padding: 0;
+  border: 0;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group"] {
+  padding: 18px 0 0;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-menu"] {
+  gap: 1px;
+}
+
+/* Section labels: a small square, the name in monospace capitals and a line to the panel's edge. */
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-label"] {
+  height: auto;
+  gap: 8px;
+  padding: 0 10px 8px;
+  color: var(--sky-menu-label);
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: none;
+}
+
+/* The label leaves room for a control over its right end, such as a "+". */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :has(> [data-slot="sidebar-group-action"])
+  > [data-slot="sidebar-group-label"] {
+  padding-right: 34px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-action"] {
+  top: -3px;
+  right: 7px;
+  border-radius: 2px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-label"]::before {
+  content: "";
+  flex: none;
+  box-sizing: content-box;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--korur-blue);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-group-label"]::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--sidebar-border);
+}
+
+/* Without room for its name a section starts with a line; the name stays for screen readers. */
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-slot="sidebar-group-label"] {
+  overflow: hidden;
+  height: 1px;
+  margin: 0 8px 10px;
+  padding: 0;
+  opacity: 1;
+  color: transparent;
+  background: var(--sidebar-border);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-slot="sidebar-group-label"]::before,
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-slot="sidebar-group-label"]::after {
+  content: none;
+}
+
+/* Menu links. A row grows with its title. */
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"] {
+  position: relative;
+  overflow: visible;
+  height: auto;
+  min-height: 36px;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 2px;
+  color: var(--sidebar-foreground);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: normal;
+  transition: none;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"] > svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted-foreground);
+  stroke-width: 1.6;
+}
+
+/* A title always shows in full: a long one takes more lines instead of being cut off. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is([data-sidebar="menu-button"], [data-sidebar="menu-sub-button"])
+  > span {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* The chevron or "+" at a row's end, inside the row or beside it. */
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"] > span ~ svg,
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-action"] > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+  stroke-width: 2;
+  transition: rotate 150ms;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-action"] {
+  top: 8px;
+  right: 7px;
+  border-radius: 2px;
+}
+
+/* The first of two controls beside a row, such as the "+" before the chevron. */
+[data-slot="sidebar"][data-variant="sidebar"] .sky-menu-action-first {
+  right: 34px;
+}
+
+/* Beside a tree's row, which is lower than a menu link. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-sub-button"]
+  ~ [data-sidebar="menu-action"] {
+  top: 5px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-menu-badge"] {
+  top: 8px;
+  right: 10px;
+}
+
+/* A row keeps its title clear of the controls or the count beside it. */
+[data-slot="sidebar"][data-variant="sidebar"]:not([data-collapsible="icon"])
+  :has(> [data-sidebar="menu-action"])
+  > [data-sidebar="menu-button"] {
+  padding-right: 34px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]:not([data-collapsible="icon"])
+  :has(> .sky-menu-action-first)
+  > [data-sidebar="menu-button"] {
+  padding-right: 64px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]:not([data-collapsible="icon"])
+  :has(> [data-slot="sidebar-menu-badge"])
+  > [data-sidebar="menu-button"] {
+  padding-right: 40px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"]:hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-foreground);
+}
+
+/* The page in view, and a row whose page in view is one of its children. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"]:is([data-active="true"], [data-child-active="true"]) {
+  color: var(--sky-menu-active-foreground);
+  font-weight: 600;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"]:is([data-active="true"], [data-child-active="true"])
+  > svg:first-child {
+  color: var(--sky-menu-active-foreground);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"][data-active="true"] {
+  background: var(--sky-menu-active);
+}
+
+/* Small marks in the four corners of the page in view: a frame that shows only at its corners. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"][data-active="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--korur-blue);
+  pointer-events: none;
+  mask:
+    linear-gradient(#000 0 0) top left / 7px 7px,
+    linear-gradient(#000 0 0) top right / 7px 7px,
+    linear-gradient(#000 0 0) bottom left / 7px 7px,
+    linear-gradient(#000 0 0) bottom right / 7px 7px;
+  mask-repeat: no-repeat;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-slot="sidebar-footer"]
+  [data-sidebar="menu-button"][data-active="true"]::before {
+  content: none;
+}
+
+/* The page in view also marks the line at the panel's right edge. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-sidebar="menu-button"][data-active="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  right: -13px;
+  width: 2px;
+  background: var(--korur-blue);
+  box-shadow: 0 0 8px rgb(74 163 255 / 0.7);
+  pointer-events: none;
+}
+
+/* The collapsed menu centres each icon; the row's name stays for screen readers. */
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-sidebar="menu-button"] {
+  justify-content: center;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  [data-sidebar="menu-button"]
+  > span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+/* The name of a collapsed row, beside its icon. */
+.sky-menu-tip[data-slot="tooltip-content"] {
+  padding: 5px 9px;
+  border-radius: 3px;
+  background: #08121d;
+  color: #dbe8f5;
+  font-size: 12.5px;
+  line-height: normal;
+}
+
+.sky-menu-tip[data-slot="tooltip-content"] svg {
+  /* Important, as the arrow sets its own display. */
+  display: none !important;
+}
+
+/*
+ * The tree below a menu link: rows that hang on a thin line, each with a short
+ * branch. Every row draws its own part of the line, so the line ends at the
+ * last branch however deep or tall the rows are. An app that builds its tree
+ * from other elements than the sidebar's own uses the `sky-tree` classes.
+ */
+[data-slot="sidebar"][data-variant="sidebar"] :is(.sky-tree, [data-slot="sidebar-menu-sub"]) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 2px 0 6px 18px;
+  border: 0;
+  translate: none;
+}
+
+/* Icons alone have no room for a tree. */
+[data-slot="sidebar"][data-variant="sidebar"][data-collapsible="icon"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"]) {
+  display: none;
+}
+
+/* A tree inside a tree needs no room of its own below its last row. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"])
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"]) {
+  padding-block: 0;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]) {
+  position: relative;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"])::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--sky-menu-tree);
+  pointer-events: none;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"])
+  > :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]):first-child::before {
+  top: -2px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]):last-child::before {
+  bottom: auto;
+  height: 15px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree, [data-slot="sidebar-menu-sub"])
+  > :is(.sky-tree-item, [data-slot="sidebar-menu-sub-item"]):first-child:last-child::before {
+  height: 17px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] :is(.sky-tree-row, [data-sidebar="menu-sub-button"]) {
+  overflow: visible;
+  height: auto;
+  min-height: 30px;
+  gap: 8px;
+  padding: 5px 10px 5px 0;
+  border-radius: 2px;
+  color: var(--sidebar-foreground);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  translate: none;
+}
+
+/* The branch, level with the first line of the row's title. */
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"])::before {
+  content: "";
+  flex: none;
+  align-self: flex-start;
+  width: 10px;
+  height: 1px;
+  margin-top: 9px;
+  background: var(--sky-menu-tree);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"]):hover {
+  background: var(--sidebar-accent);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"])[data-active="true"] {
+  background: var(--sky-menu-active);
+  color: var(--sky-menu-active-foreground);
+  font-weight: 600;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  :is(.sky-tree-row, [data-sidebar="menu-sub-button"])[data-active="true"]::before {
+  background: var(--korur-blue);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-slot="sidebar-footer"] {
+  gap: 2px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--sidebar-border);
+}
+
+[data-slot="sidebar"][data-variant="sidebar"]
+  [data-slot="sidebar-footer"]
+  [data-slot="sidebar-menu"] {
+  gap: 2px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"].sky-menu-collapse {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+[data-slot="sidebar"][data-variant="sidebar"] [data-sidebar="menu-button"].sky-menu-collapse:hover {
+  background: none;
+  color: var(--sidebar-foreground);
+}
+
+/*
+ * The floating menu, the `floating` variant: a panel beside the page that is
+ * only as tall as its links, for an app that draws a quiet menu of its own on
+ * the page ground, as Mail does. The app sets the panel's surface and colours;
+ * the rules here give it its place, its size and what its rows share.
+ */
+[data-slot="sidebar"]:where([data-variant="floating"]) {
   --sidebar-accent: rgb(47 143 233 / 0.12);
   --sidebar-accent-foreground: #0b2a47;
   --sidebar-border: rgb(47 143 233 / 0.3);
   --sidebar-ring: #2f8fe9;
-  --muted-foreground: #335675;
-  /* The focus ring's offset takes the panel colour, not the page's white. */
-  --background: #d8ecff;
-  --ring: #2f8fe9;
-  /* Azure strokes: brackets, label marks. */
-  --sky-azure: #2f8fe9;
-  /* The active icon: deep enough to keep 3:1 against the sky. */
-  --sky-azure-deep: #1a64b8;
-  /* Azure used for the hover glow. */
-  --sky-hover-glow: rgb(47 143 233 / 0.45);
-  /* The kerege, the yurt's crosshatched wall lattice, as a fine line. */
-  --sky-lattice:
-    repeating-linear-gradient(45deg, rgb(47 143 233 / 0.55) 0 1px, transparent 1px 5px),
-    repeating-linear-gradient(-45deg, rgb(47 143 233 / 0.55) 0 1px, transparent 1px 5px);
-}
-
-/*
- * Menu size. The menu panel is drawn at 92% of the base sky size, the same at
- * every window width, so it stays a slim column beside the page on a small
- * laptop as on a wide screen. One fraction scales Tailwind's spacing and text
- * tokens inside the panel, so every row height, icon, gap, padding and text
- * size of the sky rows and of an app's own rows follows from it; the literal
- * sizes in this stylesheet are scaled by name. The mobile sheet keeps the full
- * size (scale 1). CSS zoom is not used: it skews the pointer coordinates that
- * drag and drop and a resize handle in the menu read. `SIDEBAR_SCALE` in
- * `sidebar.tsx` holds the same fraction for the panel's width.
- */
-[data-slot="sidebar"] {
   --sky-sidebar-scale: 1;
   --sky-sidebar-inset: calc(0.75rem * var(--sky-sidebar-scale));
 }
 
-[data-slot="sidebar"]:not([data-mobile]) {
+/*
+ * The panel is drawn at 92% of the base size. One fraction scales Tailwind's
+ * spacing and text tokens inside it, so every row height, icon, gap and text
+ * size follows. The phone sheet keeps the full size. CSS zoom is not used: it
+ * skews the pointer coordinates that the resize edge reads.
+ */
+[data-slot="sidebar"]:where([data-variant="floating"]):not([data-mobile]) {
   --sky-sidebar-scale: 0.92;
   --spacing: calc(0.25rem * var(--sky-sidebar-scale));
   --text-xs: calc(0.75rem * var(--sky-sidebar-scale));
   --text-sm: calc(0.875rem * var(--sky-sidebar-scale));
   --text-base: calc(1rem * var(--sky-sidebar-scale));
   --text-lg: calc(1.125rem * var(--sky-sidebar-scale));
-  --sidebar-width-icon: calc(3rem * var(--sky-sidebar-scale));
 }
 
 /*
- * The panel container spans from the top bar to the foot of the window, less
- * an inset (`--sky-sidebar-inset`) that keeps the panel off the top bar and
- * the window edges. The panel inside is as tall as its links and starts at the
- * top of that span, so opening a section adds rows below the pointer and never
- * moves the rows above it. In a window too short for the panel its links
- * scroll while the footer stays in view.
+ * The panel keeps its distance to the top bar and the window; in a low window
+ * its links scroll. The edge that resizes it takes its place from the panel.
  */
 [data-slot="sidebar"][data-variant="floating"] > [data-slot="sidebar-container"] {
   flex-direction: column;
@@ -329,172 +727,45 @@
 }
 
 [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
+  position: relative;
   flex: 0 1 auto;
   height: auto;
   max-height: 100%;
   min-height: 0;
 }
 
-/*
- * The collapsed widths keep the page beside the menu aligned: icon width, the
- * inset on both sides, and the 1px borders.
- */
-[data-slot="sidebar"][data-variant="floating"][data-collapsible="icon"]
-  > [data-slot="sidebar-container"],
-[data-slot="sidebar"][data-variant="floating"][data-collapsible="icon"]
-  > [data-slot="sidebar-gap"] {
-  width: calc(var(--sidebar-width-icon) + 2 * var(--sky-sidebar-inset) + 2px);
-}
-
-/*
- * The panel: plain sky glass, pale at the top fading to a near-white haze,
- * with a soft light glow in the top corner. Nothing is drawn behind the links:
- * a pattern there runs through the small text and makes it tiring to read.
- */
-[data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
-  position: relative;
-  border: 1px solid rgb(47 143 233 / 0.35);
-  border-radius: 6px;
-  background:
-    radial-gradient(120% 45% at 0% 0%, rgb(255 255 255 / 0.45), transparent 70%),
-    linear-gradient(
-      180deg,
-      rgb(214 234 255 / 0.88) 0%,
-      rgb(228 242 255 / 0.86) 45%,
-      rgb(243 249 255 / 0.9) 100%
-    );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.7),
-    inset 0 0 0 1px rgb(255 255 255 / 0.25),
-    0 0 26px -8px rgb(47 143 233 / 0.45),
-    0 18px 36px -18px rgb(26 100 184 / 0.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.3);
-  backdrop-filter: blur(14px) saturate(1.3);
-}
-
-/* The mobile sheet gets the same sky, without the floating chrome. */
-[data-slot="sidebar"][data-mobile="true"] {
-  background: linear-gradient(180deg, #d9ebff 0%, #e7f3ff 45%, #f4faff 100%);
-}
-
-/* HUD corner brackets, drawn just outside the four corners. */
-[data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"]::before {
-  --sky-bracket: linear-gradient(var(--sky-azure), var(--sky-azure));
-  content: "";
-  position: absolute;
-  inset: -4px;
-  pointer-events: none;
-  background:
-    var(--sky-bracket) top left / 14px 2px,
-    var(--sky-bracket) top left / 2px 14px,
-    var(--sky-bracket) top right / 14px 2px,
-    var(--sky-bracket) top right / 2px 14px,
-    var(--sky-bracket) bottom left / 14px 2px,
-    var(--sky-bracket) bottom left / 2px 14px,
-    var(--sky-bracket) bottom right / 14px 2px,
-    var(--sky-bracket) bottom right / 2px 14px;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 0 3px rgb(47 143 233 / 0.6));
-}
-
-/* Section labels: small monospace HUD captions with a trailing lattice line. */
-[data-slot="sidebar"] [data-slot="sidebar-group-label"] {
-  gap: calc(0.5rem * var(--sky-sidebar-scale));
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-group-label"] {
   padding-inline: calc(0.75rem * var(--sky-sidebar-scale));
   color: var(--muted-foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: calc(12px * var(--sky-sidebar-scale));
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-group-label"]::before {
-  content: "";
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--sky-azure);
-  box-shadow: 0 0 4px rgb(47 143 233 / 0.6);
-}
-
-[data-slot="sidebar"] [data-slot="sidebar-group-label"]::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, rgb(47 143 233 / 0.45), transparent);
-}
-
-/* The divider above the footer links: the same lattice, fading at both ends. */
-[data-slot="sidebar"] .sky-lattice {
-  width: auto;
-  height: 7px;
-  opacity: 0.7;
-  background: var(--sky-lattice);
-  mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
-}
-
-/* Menu links. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"] {
-  position: relative;
-  border-radius: 4px;
-  color: var(--sidebar-foreground);
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] {
   transition:
     background-color 150ms ease,
-    color 150ms ease,
-    box-shadow 150ms ease;
+    color 150ms ease;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"] > svg {
+[data-slot="sidebar"]:where([data-variant="floating"]) [data-slot="sidebar-menu-button"] > svg {
   color: var(--muted-foreground);
-  transition:
-    color 150ms ease,
-    filter 150ms ease;
+  transition: color 150ms ease;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
-  background-color: rgb(255 255 255 / 0.45);
-  color: #0b2a47;
-  box-shadow:
-    inset 0 0 0 1px rgb(47 143 233 / 0.3),
-    0 0 14px -4px var(--sky-hover-glow);
-}
-
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover > svg {
-  color: var(--sky-azure-deep);
-}
-
-/* The page in view: a clear fill and a heavier title, as in a tree below a link. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
-  background: rgb(47 143 233 / 0.24);
-  color: #0b2a47;
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"][data-active="true"] {
   font-weight: 600;
 }
 
-[data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] > svg {
+[data-slot="sidebar"]:where([data-variant="floating"])
+  [data-slot="sidebar-menu-button"]:is(:hover, [data-active="true"])
+  > svg {
   color: var(--sky-azure-deep);
-  filter: drop-shadow(0 0 3px rgb(47 143 233 / 0.6));
-}
-
-/* The page in view in a tree below a menu link: a clear fill and a heavier title. */
-[data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
-  background: rgb(47 143 233 / 0.24);
-  color: var(--sidebar-accent-foreground);
-  font-weight: 600;
-}
-
-/* The Korur horse archer as a faint mark at the foot of the panel. */
-[data-slot="sidebar"] .sky-watermark {
-  opacity: 0.7;
 }
 
 /*
  * The glass panel: a floating panel of bright white glass for popovers such
- * as a list's filter. It shares the menu panel's light (a white glow in the
- * top corner, an inner highlight, an azure halo) but is near-white instead of
- * sky blue and carries no grid and no corner brackets, so it reads as a light
- * sheet lifted off the page rather than a command-post frame. A thin line of
- * light runs along the top edge. Like the menu panel these rules sit outside
+ * as a list's filter, with a white glow in the top corner, an inner highlight
+ * and an azure halo, so it reads as a light sheet lifted off the page. A thin
+ * line of light runs along the top edge. Like the menu these rules sit outside
  * any layer, so they win over the popover's own surface utilities.
  */
 .sky-glass-panel {
@@ -533,8 +804,8 @@
 }
 
 /*
- * A row in a glass panel (a category or an option). It lights up as the menu
- * links do: a white wash with an azure edge and a soft glow on hover. The
+ * A row in a glass panel (a category or an option). It lights up on hover:
+ * a white wash with an azure edge and a soft glow. The
  * focus ring is drawn inside the row, because the base ring's offset would
  * be clipped by the panel's scrolling column.
  */
@@ -662,57 +933,34 @@
   }
 }
 
-/*
- * The menu panel in dark mode, set on the same data attributes as the light
- * panel above: a plain night sky.
- */
-.dark [data-slot="sidebar"] {
-  --sidebar: #0f2133;
-  --sidebar-foreground: #dbe8f5;
+/* The floating menu in dark mode; the app sets its surface. */
+.dark [data-slot="sidebar"]:where([data-variant="floating"]) {
   --sidebar-accent: rgb(74 163 255 / 0.16);
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: rgb(74 163 255 / 0.3);
   --sidebar-ring: #4aa3ff;
-  --muted-foreground: #9db7cf;
-  --background: #0f2133;
+}
+
+/* The attached menu in dark mode. */
+.dark [data-slot="sidebar"][data-variant="sidebar"] {
+  --sidebar: #0c1824;
+  --sidebar-foreground: #dbe8f5;
+  --sidebar-accent: #112233;
+  --sidebar-accent-foreground: #dbe8f5;
+  --sidebar-border: #1a2c40;
+  --sidebar-ring: #4aa3ff;
+  --muted-foreground: #8ea8c0;
+  --background: #0c1824;
   --ring: #4aa3ff;
-  --sky-azure: #4aa3ff;
-  --sky-azure-deep: #8cc6ff;
-  --sky-hover-glow: rgb(74 163 255 / 0.35);
+  --sky-menu-active: #10243a;
+  --sky-menu-active-foreground: #9fd0ff;
+  --sky-menu-label: #7d97b0;
+  --sky-menu-tree: #24405c;
 }
 
-.dark [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"] {
-  border-color: rgb(74 163 255 / 0.3);
-  background:
-    radial-gradient(120% 45% at 0% 0%, rgb(74 163 255 / 0.12), transparent 70%),
-    linear-gradient(
-      180deg,
-      rgb(20 48 76 / 0.92) 0%,
-      rgb(14 33 52 / 0.92) 55%,
-      rgb(11 22 34 / 0.94) 100%
-    );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.06),
-    0 0 26px -10px rgb(74 163 255 / 0.35),
-    0 18px 36px -18px rgb(0 0 0 / 0.6);
-}
-
-.dark [data-slot="sidebar"][data-mobile="true"] {
-  background: linear-gradient(180deg, #14304c 0%, #0e2134 55%, #0b1622 100%);
-}
-
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"]:hover {
-  background: rgb(74 163 255 / 0.14);
-  color: #ffffff;
-}
-
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-button"][data-active="true"] {
-  background: rgb(74 163 255 / 0.28);
-  color: #ffffff;
-}
-
-.dark [data-slot="sidebar"] [data-slot="sidebar-menu-sub-button"][data-active="true"] {
-  background: rgb(74 163 255 / 0.28);
+.dark .sky-menu-tip[data-slot="tooltip-content"] {
+  background: #dbe8f5;
+  color: #08121d;
 }
 
 /* The glass panel in dark mode: night glass with the same azure halo, and rows that light up in azure instead of white. */

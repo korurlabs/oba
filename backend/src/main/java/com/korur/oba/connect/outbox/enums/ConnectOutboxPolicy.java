@@ -55,6 +55,16 @@ public enum ConnectOutboxPolicy {
     APPLE(
             ConnectOutboxSystem.APPLE,
             3, new int[]{ 5, 15, 30 }
+    ),
+
+    /**
+     * Mail accounts on the Stalwart mail server.
+     * 5 retries over ~30 hours: a member who left must lose the mailbox even after a long outage. The first try
+     * counts as an attempt too, so there is one more than there are delays.
+     */
+    STALWART(
+            ConnectOutboxSystem.STALWART,
+            6, new int[]{ 5, 15, 60, 360, 1440 }
     );
 
     private final ConnectOutboxSystem system;
