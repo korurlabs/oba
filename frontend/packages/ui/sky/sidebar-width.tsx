@@ -149,7 +149,7 @@ export function SidebarWidthProvider({
   defaultWidth?: number;
   /** The remembered width the server read from the request, so the first paint has it. */
   initialWidth?: number | null;
-  /** The narrowest width a viewer can drag to. */
+  /** The narrowest width in px a viewer can drag to; the shared limit when left out. */
   minWidth?: number;
   children: ReactNode;
 }) {
