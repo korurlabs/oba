@@ -109,7 +109,7 @@ export function SkyNavEntry({ item, pathname, link: Link, onNavClick }: SkyNavEn
             handleNavClick(event, onNavClick, () => setOpenMobile(false))
           }
         >
-          <item.icon className="shrink-0" />
+          <item.icon />
           <span>{item.label}</span>
         </Link>
       </SidebarMenuButton>
@@ -151,7 +151,7 @@ export type SkySidebarProps = {
   sections?: readonly SkyNavSection[];
   /** Menu content the app draws itself, such as a page tree, placed after the sections. */
   children?: ReactNode;
-  /** Links set apart below the menu, above a lattice divider, such as Settings. */
+  /** Links set apart at the foot of the menu, below a line, such as Settings. */
   footerItems?: readonly SkyNavItem[];
   /** The current path; defaults to the router's. */
   pathname?: string;
@@ -299,7 +299,7 @@ export type SkyAppShellProps = Omit<SkyTopBarProps, "linkComponent"> &
   };
 
 /**
- * Page frame: the top bar across the window, the floating menu on the left
+ * Page frame: the top bar across the window, the menu on the left
  * below it, and the page scrolling on its own beside the menu, in a centred
  * column of at most 80rem unless `fill` is set. It is a client component, so an app passes its
  * menu from a client module: the icons are components and cannot cross from
