@@ -69,6 +69,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_IDS_FOUND_BY = "#ids";
     public static final String FIELD_IF_IN_STATE = "ifInState";
     public static final String FIELD_IN_MAILBOX = "inMailbox";
+    public static final String FIELD_IN_MAILBOX_OTHER_THAN = "inMailboxOtherThan";
     public static final String FIELD_IS_ASCENDING = "isAscending";
     public static final String FIELD_IS_DEFAULT = "isDefault";
     public static final String FIELD_IS_DRAFT = "isDraft";
@@ -86,6 +87,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_METHOD_RESPONSES = "methodResponses";
     public static final String FIELD_NAME = "name";
     public static final String FIELD_NOT_CREATED = "notCreated";
+    public static final String FIELD_NOT_KEYWORD = "notKeyword";
     public static final String FIELD_NOT_UPDATED = "notUpdated";
     public static final String FIELD_ON_SUCCESS_UPDATE_EMAIL = "onSuccessUpdateEmail";
     public static final String FIELD_OPERATOR = "operator";
@@ -109,6 +111,7 @@ public final class StalwartJmapConstant {
     public static final String FIELD_STATE = "state";
     public static final String FIELD_STATUS = "status";
     public static final String FIELD_SUFFIX_PARTICIPATION_STATUS = "/participationStatus";
+    public static final String FIELD_SUBJECT = "subject";
     public static final String FIELD_TEXT = "text";
     public static final String FIELD_TIME_ZONE = "timeZone";
     public static final String FIELD_TITLE = "title";
@@ -134,6 +137,7 @@ public final class StalwartJmapConstant {
     public static final String VALUE_NO = "no";
     public static final String VALUE_NOT_FOUND = "notFound";
     public static final String VALUE_OR = "OR";
+    public static final String VALUE_REQUEST = "request";
     public static final String VALUE_OVER_QUOTA = "overQuota";
     public static final String VALUE_PENDING = "pending";
     public static final String VALUE_PATH_IDS = "/ids";
