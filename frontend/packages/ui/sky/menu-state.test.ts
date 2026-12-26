@@ -20,8 +20,8 @@ describe("readSkyMenuState", () => {
     });
   });
 
-  test("keeps the width within the limits and ignores one that is no number", () => {
-    expect(state({ sidebar_width: "100" }).width).toBe(224);
+  test("keeps the width within the widest limits and ignores one that is no number", () => {
+    expect(state({ sidebar_width: "100" }).width).toBe(206);
     expect(state({ sidebar_width: "9000" }).width).toBe(480);
     expect(state({ sidebar_width: "wide" }).width).toBeNull();
     expect(state({ sidebar_width: "" }).width).toBeNull();
