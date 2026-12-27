@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -237,6 +238,59 @@ class AgentRunValidatorUnitTest {
                     assertThat(exception.getErrorValues())
                             .containsEntry(AgentRunConstant.FIELD_STATE, AgentRunState.CANCELLED.name());
                 });
+    }
+
+    @Nested
+    @DisplayName("Ensuring every file scope entry of a plan is a path inside the repository")
+    class EnsureFileScope {
+
+        private final AgentRun run = AgentRun.builder().id(UUID.randomUUID()).state(AgentRunState.RUNNING).build();
+
+        @Test
+        @DisplayName("Files and directory prefixes pass, up to the longest allowed path")
+        void filesAndDirectoryPrefixes_pass() {
+            // Arrange: files, directories with and without a trailing slash, and a path of the longest length.
+            List<String> paths = List.of("README.md", "backend/src/main/App.java", "backend/src/", "backend/src",
+                    ".github/", "docs/v1..v2.md", "a".repeat(AgentRunConstant.MAX_FILE_SCOPE_PATH_LENGTH));
+
+            // Act: the file scope is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureFileScope(run, paths));
+
+            // Assert: the plan is accepted.
+            assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "   ", "/", "/backend", "backend\\src", "backend/\nsrc", "backend//src",
+                "backend//", "./backend", "backend/./src", "..", "../other", "backend/../other", "backend/.."})
+        @DisplayName("An entry that leaves the repository or is spelled in a second way is refused with KAY_AGW_006")
+        void entryNotInNormalForm_isRefusedByName(String badEntry) {
+            // Arrange: the bad entry stands after a good one.
+            List<String> paths = List.of("backend/src/", badEntry);
+
+            // Act: the file scope is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureFileScope(run, paths));
+
+            // Assert: the plan is refused, naming the bad entry.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_006");
+                assertThat(exception.getErrorValues()).containsEntry(AgentRunConstant.FIELD_PATH, badEntry);
+            });
+        }
+
+        @Test
+        @DisplayName("An entry one character over the longest allowed path is refused with KAY_AGW_006")
+        void entryOverTheLengthLimit_isRefused() {
+            // Arrange: a path of one character more than allowed.
+            List<String> paths = List.of("a".repeat(AgentRunConstant.MAX_FILE_SCOPE_PATH_LENGTH + 1));
+
+            // Act: the file scope is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureFileScope(run, paths));
+
+            // Assert: the plan is refused.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_006"));
+        }
     }
 
     @Nested
