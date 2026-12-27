@@ -88,12 +88,13 @@ public final class AgentConstant {
     public static final String ACTION_INVITATION_DECIDE = "INVITATION_DECIDE";
     public static final String ACTION_BOARD_CREATE = "BOARD_CREATE";
     // Nor does an agent decide on agent work: a person approves or rejects a plan, starts, retries or
-    // cancels a run, approves a pull request and decides a lesson, so a steered run never approves its own
-    // work. The role check alone does not hold this, because an agent token reaches what a MEMBER may call.
+    // cancels a run, approves a pull request and decides a lesson or a fact, so a steered run never approves
+    // its own work. The role check alone does not hold this, because an agent token reaches what a MEMBER may call.
     public static final String ACTION_AGENT_PLAN_DECIDE = "AGENT_PLAN_DECIDE";
     public static final String ACTION_AGENT_RUN_CONTROL = "AGENT_RUN_CONTROL";
     public static final String ACTION_PULL_REQUEST_APPROVE = "PULL_REQUEST_APPROVE";
     public static final String ACTION_LESSON_DECIDE = "LESSON_DECIDE";
+    public static final String ACTION_FACT_DECIDE = "FACT_DECIDE";
     // An approval from a terminal stands for the person at that terminal, so an agent's run never approves
     // the plan its own session wrote.
     public static final String ACTION_KAYA_PLAN_SESSION_APPROVE = "KAYA_PLAN_SESSION_APPROVE";

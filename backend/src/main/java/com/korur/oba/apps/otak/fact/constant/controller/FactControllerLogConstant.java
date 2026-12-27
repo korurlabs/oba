@@ -19,4 +19,8 @@ public final class FactControllerLogConstant {
 
     public static final String FACT_PROPOSE_REQUEST = "Received request to propose fact";
     public static final String FACT_PROPOSE_COMPLETED = "Propose fact request completed";
+    public static final String FACT_VERSION_APPROVE_REQUEST = "Received request to approve fact version";
+    public static final String FACT_VERSION_APPROVE_COMPLETED = "Approve fact version request completed";
+    public static final String FACT_VERSION_RETIRE_REQUEST = "Received request to retire fact version";
+    public static final String FACT_VERSION_RETIRE_COMPLETED = "Retire fact version request completed";
 }

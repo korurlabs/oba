@@ -37,6 +37,7 @@ public enum ExceptionDomainOtakError implements ExceptionDomainError {
     NOT_MAIL_FOUND("OTK_NOT_011", "Mail not found.", ExceptionCategory.NOT),
     NOT_CAMPAIGN_FOUND("OTK_NOT_012", "Campaign not found.", ExceptionCategory.NOT),
     NOT_CAMPAIGN_CONTENT_FOUND("OTK_NOT_013", "Campaign content not found.", ExceptionCategory.NOT),
+    NOT_FACT_VERSION_FOUND("OTK_NOT_014", "Fact version not found.", ExceptionCategory.NOT),
 
     // ── State (OTK_STA) ──────────────────────────────────────────────────────
     STA_OWNER_NOT_ORGANIZATION_MEMBER("OTK_STA_001", "The owner must be an active member of the organization.", ExceptionCategory.STA),
@@ -50,6 +51,8 @@ public enum ExceptionDomainOtakError implements ExceptionDomainError {
     STA_MAIL_TEMPLATE_NAME_TAKEN("OTK_STA_014", "The organization already has a mail template with this name in this language.", ExceptionCategory.STA),
     STA_CAMPAIGN_NAME_TAKEN("OTK_STA_015", "The organization already has a campaign with this name.", ExceptionCategory.STA),
     STA_FACT_PROPOSAL_OPEN("OTK_STA_016", "The fact already has a proposed version.", ExceptionCategory.STA),
+    STA_FACT_VERSION_NOT_PROPOSED("OTK_STA_017", "Only a proposed version of a fact can be approved.", ExceptionCategory.STA),
+    STA_FACT_VERSION_RETIRED("OTK_STA_018", "The version of the fact is already retired.", ExceptionCategory.STA),
 
     // ── Validation (OTK_VAL) ─────────────────────────────────────────────────
     VAL_ICP_SIZE_RANGE("OTK_VAL_001", "The minimum company size cannot be above the maximum.", ExceptionCategory.VAL),
