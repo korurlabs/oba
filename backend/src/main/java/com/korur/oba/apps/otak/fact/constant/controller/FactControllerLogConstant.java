@@ -5,7 +5,8 @@ package com.korur.oba.apps.otak.fact.constant.controller;
  * Holds the log messages for fact controller operations.
  *
  * Bigger picture:
- * They mark the arrival and the completion of a request. The ids of the fact are in the messages of the service.
+ * They mark the arrival and the completion of a request. The ids of the fact, or for the list the number of facts, are
+ * in the messages of the service.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -23,6 +24,8 @@ public final class FactControllerLogConstant {
     public static final String FACT_VERSION_APPROVE_COMPLETED = "Approve fact version request completed";
     public static final String FACT_VERSION_RETIRE_REQUEST = "Received request to retire fact version";
     public static final String FACT_VERSION_RETIRE_COMPLETED = "Retire fact version request completed";
+    public static final String FACT_LIST_REQUEST = "Received request to list facts";
+    public static final String FACT_LIST_COMPLETED = "List facts request completed";
     public static final String VALID_FACT_GET_REQUEST = "Received request to get valid fact";
     public static final String VALID_FACT_GET_COMPLETED = "Get valid fact request completed";
     public static final String VALID_PUBLIC_FACT_GET_REQUEST = "Received request to get valid public fact";

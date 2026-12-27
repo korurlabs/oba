@@ -1,8 +1,10 @@
 package com.korur.oba.apps.otak.fact.controller;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,8 +22,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -29,6 +33,8 @@ import com.korur.oba.apps.otak.fact.constant.FactConstant;
 import com.korur.oba.apps.otak.fact.constant.controller.FactControllerLogConstant;
 import com.korur.oba.apps.otak.fact.constant.controller.FactControllerResponseConstant;
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
+import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
+import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.service.FactQueryService;
 import com.korur.oba.apps.otak.fact.service.FactService;
@@ -46,13 +52,15 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Purpose:
  * Exposes the facts of an organization over REST. Any member with Otak access may propose one or read the valid
- * version of a key, for its own use or for public content, and an admin or owner approves or retires a version.
+ * version of a key, for its own use or for public content. An admin or owner approves or retires a version, and lists
+ * all facts with every version.
  *
  * Bigger picture:
  * The way into the fact domain. Role and app access are checked before a handler runs, and the service does the work.
- * A proposal only waits until a person decides on it: an agent never does, whatever its role. An agent does read, so
- * that it states only what a person approved. The read for public content needs the same access: public describes the
- * content, not the caller.
+ * A proposal only waits until a person decides on it: an agent never does, whatever its role. An agent does read the
+ * valid version of a key, so that it states only what a person approved. It never gets the list, whatever its role,
+ * because the list also holds texts that nobody approved or that no longer hold. The read for public content needs the
+ * same access as the other read of a key: public describes the content, not the caller.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -149,6 +157,34 @@ public class FactController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 FactControllerLogConstant.FACT_VERSION_RETIRE_COMPLETED);
         return ResponseUtil.ok(FactControllerResponseConstant.RESPONSE_FACT_VERSION_RETIRED, response);
+    }
+
+    @GetMapping
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List facts",
+            description = "One page of the organization's facts by key, each with all its versions in every status, "
+                    + "highest version number first. The page and its totals count facts, not versions. The order is "
+                    + "fixed: sortBy and a valid sortDirection are ignored. An approved version whose endDate is past "
+                    + "has ended")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "No access (APP_SEC_001, ORG_SEC_001, 003 or 005), or "
+                    + "the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "422", description = "Page below 1, amount outside 1 to 50, or invalid "
+                    + "sortDirection (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<FactListResponse>>> listFacts(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject FactQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, FactControllerLogConstant.FACT_LIST_REQUEST);
+
+        Page<FactListResponse> response = factQueryService.list(organizationId, user, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, FactControllerLogConstant.FACT_LIST_COMPLETED);
+        return ResponseUtil.ok(FactControllerResponseConstant.RESPONSE_FACT_LIST_RETRIEVED, response);
     }
 
     @GetMapping("/{key}")

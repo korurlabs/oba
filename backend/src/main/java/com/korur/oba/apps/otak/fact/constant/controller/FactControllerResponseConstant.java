@@ -5,7 +5,8 @@ package com.korur.oba.apps.otak.fact.constant.controller;
  * Holds the response messages for fact controller operations.
  *
  * Bigger picture:
- * The caller of the API reads them in the response envelope of a successful request, next to the fact version.
+ * The caller of the API reads them in the response envelope of a successful request, next to the fact version or the
+ * page of facts.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -20,6 +21,7 @@ public final class FactControllerResponseConstant {
     public static final String RESPONSE_FACT_PROPOSED = "Fact proposed successfully";
     public static final String RESPONSE_FACT_VERSION_APPROVED = "Fact version approved successfully";
     public static final String RESPONSE_FACT_VERSION_RETIRED = "Fact version retired successfully";
+    public static final String RESPONSE_FACT_LIST_RETRIEVED = "Facts retrieved successfully";
     public static final String RESPONSE_VALID_FACT_RETRIEVED = "Valid fact retrieved successfully";
     public static final String RESPONSE_VALID_PUBLIC_FACT_RETRIEVED = "Valid public fact retrieved successfully";
 }
