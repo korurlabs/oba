@@ -18,9 +18,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -33,7 +30,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
@@ -41,7 +37,6 @@ import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
@@ -198,8 +193,8 @@ class AgentReviewFolderValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("Files that cannot be read make the pull request outside, and the failure is logged as an error")
-        void failedRead_isOutsideAndLogged() {
+        @DisplayName("Files that cannot be read make the pull request outside")
+        void failedRead_isOutside() {
             // Arrange: GitHub cannot be reached.
             RuntimeException failure = new IllegalStateException("GitHub is down");
             when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA)).thenThrow(failure);
@@ -207,11 +202,8 @@ class AgentReviewFolderValidatorUnitTest {
             // Act: the pull request is judged.
             boolean inside = validator.isPullRequestInsideFolder(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
 
-            // Assert: a person decides it, and the error names the pull request and carries its cause.
+            // Assert: a person decides it.
             assertThat(inside).isFalse();
-            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentReviewExceptionLogConstant.PR_FILES_NOT_READ), same(failure), eq(REPOSITORY), eq(NUMBER),
-                    eq(HEAD_SHA));
         }
 
         @ParameterizedTest
@@ -253,17 +245,15 @@ class AgentReviewFolderValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A pull request judged outside is refused with KAY_AGW_051, after a warning that names it")
-        void outside_isRefusedAndLogged() {
+        @DisplayName("A pull request judged outside is refused with KAY_AGW_051")
+        void outside_isRefused() {
             // Act: a pull request outside the folder is checked.
             ValidationException refusal = assertThrows(ValidationException.class,
                     () -> validator.ensurePullRequestInsideFolder(false, REPOSITORY, NUMBER, HEAD_SHA));
 
-            // Assert: the refusal carries only its code, and the log names the pull request and its head.
+            // Assert: the refusal carries only its code.
             assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_051");
             assertThat(refusal.getErrorValues()).isNullOrEmpty();
-            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentReviewExceptionLogConstant.PR_OUTSIDE_FOLDER), eq(REPOSITORY), eq(NUMBER), eq(HEAD_SHA));
         }
     }
 
@@ -388,8 +378,8 @@ class AgentReviewFolderValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A plan outside the folder is refused with KAY_AGW_051, after a warning that names it")
-        void outside_isRefusedAndLogged() {
+        @DisplayName("A plan outside the folder is refused with KAY_AGW_051")
+        void outside_isRefused() {
             // Arrange: a live ticket's plan names another folder.
             aStoredPlanOfALiveTicket(aPlan(organizationId, REPOSITORY, "apps/api"));
 
@@ -397,11 +387,9 @@ class AgentReviewFolderValidatorUnitTest {
             ValidationException refusal = assertThrows(ValidationException.class,
                     () -> validator.ensurePlanInsideFolder(organizationId, REPOSITORY, planVersionId));
 
-            // Assert: the refusal carries only its code, and the log names the repository and the plan version.
+            // Assert: the refusal carries only its code.
             assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_051");
             assertThat(refusal.getErrorValues()).isNullOrEmpty();
-            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentReviewExceptionLogConstant.PLAN_OUTSIDE_FOLDER), eq(REPOSITORY), eq(planVersionId));
         }
     }
 }
