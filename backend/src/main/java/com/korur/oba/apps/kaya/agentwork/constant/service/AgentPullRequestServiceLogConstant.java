@@ -71,4 +71,20 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String AGENT_CONFIGURATION_CHECK_DROPPED =
             "Agent configuration check of a head dropped, the pull request is no longer open or its head moved "
                     + "while GitHub was read: pullRequestId={}, number={}, headSha={}";
+    public static final String FOLDER_LIMIT_APPLYING =
+            "Applying the review folder: repository={}, number={}, headSha={}, reviewWanted={}";
+    public static final String FOLDER_LIMIT_APPLIED =
+            "Applied the review folder: repository={}, number={}, headSha={}, state={}, reported={}";
+    public static final String FOLDER_HEAD_NOT_CURRENT =
+            "Pull request ended or has another head than judged: repository={}, number={}, headSha={}, state={}";
+    public static final String FOLDER_NOT_APPLIED =
+            "Pull request not read for the review folder: repository={}, number={}, headSha={}, state={}";
+    public static final String AUTO_MERGE_UNREAD =
+            "Automatic merge not read, it counts as on: repository={}, number={}, headSha={}, state={}";
+    public static final String AUTO_MERGE_LEFT_ON =
+            "Automatic merge may still be on: repository={}, number={}, headSha={}, state={}";
+    public static final String FOLDER_REFUSAL_REPORTED =
+            "Head does not fit the review folder, reported once: repository={}, number={}, headSha={}, state={}";
+    public static final String BEHIND_POST_FAILED =
+            "Behind check run not posted: repository={}, number={}, headSha={}, state={}";
 }

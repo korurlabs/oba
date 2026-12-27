@@ -8,6 +8,7 @@ package com.korur.oba.apps.kaya.agentwork.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 
 /**
  * Write operations of the loop on a pull request an agent run opened: the head, the end of the
@@ -97,4 +98,21 @@ public interface AgentPullRequestService {
      * @param pullRequestId the pull request's row
      */
     void reconcile(UUID pullRequestId);
+
+    /**
+     * Applies the folder the review list limits the reviewer agent to. Unless the head of an agent's open pull request
+     * is inside it, automatic merge is turned off, and a head known not to fit is reported once: on the ticket and,
+     * when it is only behind, with a failing check run. A failed GitHub call is logged; a database failure is thrown.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param baseRef            the branch the pull request merges into
+     * @param defaultBranch      the repository's default branch; null when GitHub named none
+     * @param headSha            the head commit that is judged
+     * @param reviewWanted       whether a review is wanted; without one, a person's pull request is not judged
+     * @return how the head relates to the folder; UNREAD also when it was not judged
+     */
+    AgentReviewFolderState applyFolderLimit(UUID organizationId, String repositoryFullName, int number, String baseRef,
+                                            String defaultBranch, String headSha, boolean reviewWanted);
 }

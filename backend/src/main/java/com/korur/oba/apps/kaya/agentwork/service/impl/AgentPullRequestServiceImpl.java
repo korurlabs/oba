@@ -28,6 +28,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
@@ -37,9 +38,11 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -62,8 +65,8 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
  * reads the pull request again.
  *
  * The methods that apply a GitHub delivery or a sweep's reading never join a caller's transaction,
- * for two reasons. {@link #applyPush}, {@link #applyWorkflowRun} and {@link #reconcile} read GitHub
- * over HTTP around their change steps: inside a caller's transaction, the pull request's row lock
+ * for two reasons. {@link #applyPush}, {@link #applyWorkflowRun}, {@link #reconcile} and {@link #applyFolderLimit}
+ * read GitHub over HTTP around their change steps: inside a caller's transaction, the pull request's row lock
  * and a database connection would be held while GitHub answers, and a step that already applied
  * would roll back when a later read fails. {@link #closePullRequest} reads nothing from GitHub, but its
  * change step must commit when it returns: the {@link TransactionTemplate} joins a transaction that
@@ -99,6 +102,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final AgentRunValidator agentRunValidator;
     private final GithubClient githubClient;
     private final GithubApprovalsClient githubApprovalsClient;
+    private final GithubReviewerClient githubReviewerClient;
+    private final AgentReviewFolderValidator agentReviewFolderValidator;
     private final AgentConfigPathMatcher agentConfigPathMatcher;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TransactionTemplate transactionTemplate;
@@ -239,6 +244,151 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (headSha != null && Boolean.FALSE.equals(onGithub.get().mergeable())
                 && !headSha.equalsIgnoreCase(snapshot.getConflictHeadSha())) {
             reportConflict(snapshot, headSha);
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AgentReviewFolderState applyFolderLimit(UUID organizationId, String repositoryFullName, int number,
+                                                   String baseRef, String defaultBranch, String headSha,
+                                                   boolean reviewWanted) {
+        // Log the start, so a judgement that stops halfway can still be traced to its head.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.FOLDER_LIMIT_APPLYING,
+                repositoryFullName, number, headSha, reviewWanted);
+        // Only an entry with a folder limits anything; every other repository costs no GitHub call.
+        boolean limited = agentReviewFolderValidator.isLimitedToFolder(repositoryFullName);
+        // Only a pull request an agent run opened is acted on; a person's automatic merge is that person's.
+        UUID agentPullRequest = findPullRequestToLimit(limited, organizationId, repositoryFullName, number);
+        // Find out whether this very head fits the folder.
+        AgentReviewFolderState state = judgeHead(limited, agentPullRequest, reviewWanted, organizationId,
+                repositoryFullName, number, baseRef, defaultBranch, headSha);
+        // A late delivery for an old head must not undo what holds for a newer one.
+        GithubPullRequestPayload refused = findRefused(agentPullRequest, state, repositoryFullName, number, headSha);
+        // A head not known to fit may not merge by itself, also when it was reviewed or reported before.
+        boolean autoMergeOff = isAutoMergeTurnedOff(refused, state, repositoryFullName, number, headSha);
+        // The ticket hears of a head once, and only after automatic merge is off, so a failure is tried again in full.
+        boolean reported = isReportedNow(agentPullRequest, autoMergeOff, state, headSha);
+        // The agent can update a head that is only behind, so the head itself says so too.
+        postBehindCheckRun(agentPullRequest, reported, state, repositoryFullName, number, headSha);
+        // Record the answer, to explain why the agent did or did not review.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.FOLDER_LIMIT_APPLIED,
+                repositoryFullName, number, headSha, state, reported);
+        return state;
+    }
+
+    private UUID findPullRequestToLimit(boolean limited, UUID organizationId, String repository, int number) {
+        // GitHub may be read and changed only for the organization the integration is set up for.
+        if (!limited || !githubClient.isEnabledFor(organizationId)) {
+            return null;
+        }
+        // Only the ID is read, in its own transaction, so no copy of the row loaded earlier is used.
+        return transactionTemplate.execute((TransactionStatus status) ->
+                agentPullRequestRepository.findIdOf(organizationId, repository, number).orElse(null));
+    }
+
+    private AgentReviewFolderState judgeHead(boolean limited, UUID agentPullRequest, boolean reviewWanted,
+                                             UUID organizationId, String repository, int number, String baseRef,
+                                             String defaultBranch, String headSha) {
+        // GitHub is not read for another organization, or for a person's pull request nobody wants reviewed.
+        if (limited && ((agentPullRequest == null && !reviewWanted) || !githubClient.isEnabledFor(organizationId))) {
+            return AgentReviewFolderState.UNREAD;
+        }
+        return agentReviewFolderValidator.judgePullRequest(repository, number, baseRef, defaultBranch, headSha);
+    }
+
+    private GithubPullRequestPayload findRefused(UUID agentPullRequest, AgentReviewFolderState state,
+                                                 String repository, int number, String headSha) {
+        // A head that fits, and a pull request no agent opened, are left alone.
+        if (agentPullRequest == null || state == AgentReviewFolderState.INSIDE) {
+            return null;
+        }
+        try {
+            GithubPullRequestPayload onGithub = githubClient.getPullRequest(repository, number).orElseThrow();
+            // An ended pull request merges no more, and a newer head is judged on its own.
+            if (onGithub.state() != GithubPullRequestState.MERGED && onGithub.state() != GithubPullRequestState.CLOSED
+                    && headSha != null && headSha.equalsIgnoreCase(onGithub.headSha())) {
+                return onGithub;
+            }
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.FOLDER_HEAD_NOT_CURRENT, repository, number, headSha, state);
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for alerting; nothing is stored, so the next sweep retries.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.FOLDER_NOT_APPLIED, failure, repository, number, headSha, state);
+        }
+        return null;
+    }
+
+    private boolean isAutoMergeTurnedOff(GithubPullRequestPayload refused, AgentReviewFolderState state,
+                                         String repository, int number, String headSha) {
+        // Nothing was refused, so automatic merge stays as it is.
+        if (refused == null) {
+            return false;
+        }
+        try {
+            // Without an automatic merge there is nothing to turn off.
+            if (!githubReviewerClient.isAutoMergeOn(repository, number)) {
+                return true;
+            }
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for alerting; it counts as on, so the turn-off is still sent.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.AUTO_MERGE_UNREAD, failure, repository, number, headSha, state);
+        }
+        try {
+            githubReviewerClient.disableAutoMerge(repository, number, refused.nodeId());
+            return true;
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for alerting; nothing is stored, so the next sweep retries.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.AUTO_MERGE_LEFT_ON, failure, repository, number, headSha, state);
+            return false;
+        }
+    }
+
+    private boolean isReportedNow(UUID agentPullRequest, boolean autoMergeOff, AgentReviewFolderState state,
+                                  String headSha) {
+        // An unread head may still fit, so it is never stored or reported.
+        if (!autoMergeOff || state == AgentReviewFolderState.UNREAD) {
+            return false;
+        }
+        return Boolean.TRUE.equals(transactionTemplate.execute((TransactionStatus status) -> {
+            // The row's own head is not compared: a delivery can be handled here before its push is applied.
+            AgentPullRequest pullRequest = lockOpen(agentPullRequest);
+            if (pullRequest == null || headSha.equalsIgnoreCase(pullRequest.getFolderRefusedHeadSha())) {
+                return false;
+            }
+            pullRequest.setFolderRefusedHeadSha(headSha);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.FOLDER_REFUSAL_REPORTED, pullRequest.getRepositoryFullName(),
+                    pullRequest.getNumber(), headSha, state);
+            // Updating the branch helps only a head that is behind; any other one waits for a person.
+            String comment = AgentPullRequestConstant.COMMENT_OUTSIDE_FOLDER;
+            if (state == AgentReviewFolderState.BEHIND) {
+                comment = AgentPullRequestConstant.COMMENT_BEHIND_DEFAULT_BRANCH;
+            }
+            UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
+            // The comment is written in the agent's name, so without the run's agent there is none.
+            if (agentUserId != null) {
+                agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                        String.format(comment, pullRequest.getNumber(), headSha));
+            }
+            return true;
+        }));
+    }
+
+    private void postBehindCheckRun(UUID agentPullRequest, boolean reported, AgentReviewFolderState state,
+                                    String repository, int number, String headSha) {
+        // The agent cannot act on a head outside; without the approvals App the ticket comment is the whole report.
+        if (!reported || state != AgentReviewFolderState.BEHIND || !githubApprovalsClient.isConfigured()) {
+            return;
+        }
+        try {
+            githubApprovalsClient.createBehindCheckRun(repository, headSha, agentPullRequest.toString());
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for alerting; the ticket comment still holds the refusal.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.BEHIND_POST_FAILED, failure, repository, number, headSha, state);
         }
     }
 
