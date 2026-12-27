@@ -155,6 +155,10 @@ class AgentReviewFolderValidatorUnitTest {
                     Named.of("no answer", null),
                     Named.of("a list that is cut off", new GithubComparisonPayload("ahead", List.of(inside), false)),
                     Named.of("no list", new GithubComparisonPayload("ahead", null, true)),
+                    Named.of("a diverged head", new GithubComparisonPayload("diverged", List.of(inside), true)),
+                    Named.of("a head behind", new GithubComparisonPayload("behind", List.of(inside), true)),
+                    Named.of("an identical head", new GithubComparisonPayload("identical", List.of(inside), true)),
+                    Named.of("an unknown status", new GithubComparisonPayload(null, List.of(inside), true)),
                     changes("an empty list"),
                     changes("a missing file", inside, null),
                     changes("a file without a path", inside, aFile(null)),
@@ -180,7 +184,7 @@ class AgentReviewFolderValidatorUnitTest {
 
         @ParameterizedTest
         @MethodSource({"outsideChanges", "unknownChanges"})
-        @DisplayName("One path outside, or anything GitHub leaves unknown, makes the pull request outside")
+        @DisplayName("One path outside, or a list that may not show every change, makes the pull request outside")
         void pathOutsideOrUnknown_isOutside(GithubComparisonPayload changes) {
             // Arrange: GitHub gives this answer for the head.
             when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA))

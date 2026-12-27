@@ -60,7 +60,7 @@ public class AgentReviewFolderValidator {
      * @param number        the pull request number, for the log
      * @param baseRef       the branch the pull request merges into; only the default branch can make it inside
      * @param defaultBranch the repository's default branch, null when GitHub named none
-     * @param headSha       the commit that is judged, or null
+     * @param headSha       the commit that is judged, or null; one behind the default branch is outside
      * @return true when the reviewer agent may decide the pull request; false also for an unlisted repository
      */
     public boolean isPullRequestInsideFolder(String repository, int number, String baseRef, String defaultBranch,
@@ -148,8 +148,10 @@ public class AgentReviewFolderValidator {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.PR_FILES_NOT_READ,
                     failure, repository, number, headSha);
         }
-        // A list that is missing, unread or cut off does not show what changes, so it gives no path to judge.
-        if (changes == null || !changes.complete() || changes.files() == null) {
+        // A list that is missing, unread or cut off does not show what changes, so it gives no path to judge. Nor does
+        // the list of a head that lacks commits of the default branch: such a head can undo files it does not show.
+        if (changes == null || !AgentReviewConstant.COMPARISON_STATUS_AHEAD.equals(changes.status())
+                || !changes.complete() || changes.files() == null) {
             return List.of();
         }
         List<String> changedPaths = new ArrayList<>();

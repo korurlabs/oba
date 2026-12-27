@@ -113,6 +113,7 @@ public final class AgentReviewConstant {
     /** Prefix of a branch in its full ref, which cannot be mistaken for a tag of the same name. */
     public static final String BRANCH_REF_PREFIX = "refs/heads/";
     public static final String FILE_STATUS_RENAMED = "renamed";
+    public static final String COMPARISON_STATUS_AHEAD = "ahead";
 
     // ── Plan review fire ────────────────────────────────────────────────────
 
