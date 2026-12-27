@@ -14,7 +14,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  * Domain-specific error codes for the Otak domain (OTK).
  *
  * Covers the CRM of an organization: relations, their contacts and the organization's
- * ICPs, events, campaigns, outreaches, their mails, mail senders and mail templates. A record of
+ * ICPs, events, campaigns, outreaches, their mails, mail senders, mail templates and facts. A record of
  * another organization answers the same not-found code as a missing one, so an id reveals
  * nothing to another tenant.
  *
@@ -49,6 +49,7 @@ public enum ExceptionDomainOtakError implements ExceptionDomainError {
     STA_EVENT_NAME_TAKEN("OTK_STA_013", "The organization already has an event with this name.", ExceptionCategory.STA),
     STA_MAIL_TEMPLATE_NAME_TAKEN("OTK_STA_014", "The organization already has a mail template with this name in this language.", ExceptionCategory.STA),
     STA_CAMPAIGN_NAME_TAKEN("OTK_STA_015", "The organization already has a campaign with this name.", ExceptionCategory.STA),
+    STA_FACT_PROPOSAL_OPEN("OTK_STA_016", "The fact already has a proposed version.", ExceptionCategory.STA),
 
     // ── Validation (OTK_VAL) ─────────────────────────────────────────────────
     VAL_ICP_SIZE_RANGE("OTK_VAL_001", "The minimum company size cannot be above the maximum.", ExceptionCategory.VAL),
@@ -67,7 +68,9 @@ public enum ExceptionDomainOtakError implements ExceptionDomainError {
     VAL_CAMPAIGN_DATE_RANGE("OTK_VAL_017", "The end date of a campaign cannot be before its start date.", ExceptionCategory.VAL),
     VAL_SIGNATURE_NOT_USABLE("OTK_VAL_018", "The signature template is not a SIGNATURE template with an HTML file.", ExceptionCategory.VAL),
     VAL_SIGNATURE_LANGUAGE_MISMATCH("OTK_VAL_019", "The signature is written in another language than the mail.", ExceptionCategory.VAL),
-    VAL_TEST_RECIPIENT_NOT_INTERNAL("OTK_VAL_020", "A test can only go to an active member or a mail sender of the organization.", ExceptionCategory.VAL);
+    VAL_TEST_RECIPIENT_NOT_INTERNAL("OTK_VAL_020", "A test can only go to an active member or a mail sender of the organization.", ExceptionCategory.VAL),
+    VAL_FACT_END_DATE_PAST("OTK_VAL_021", "The end date of a fact cannot be before today in UTC.", ExceptionCategory.VAL),
+    VAL_FACT_OWNER_NOT_ACTIVE_PERSON("OTK_VAL_022", "The owner of a fact must be an active person of the organization.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;
