@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -54,6 +55,7 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -148,6 +150,31 @@ class AgentRunQueryServiceImplUnitTest {
 
         assertThat(service.findNext(agent)).contains(response);
         verify(agentRunMapper, never()).toResponse(any());
+    }
+
+    @Nested
+    @DisplayName("Reading the brief of a run")
+    class GetBrief {
+
+        @Test
+        @DisplayName("The brief of a duty run is refused with KAY_AGW_018, because the run names no ticket to serve")
+        void dutyRun_isRefusedAsARunWithoutATicket() {
+            // Arrange
+            // A duty run of the agent is running, and a duty run names no ticket.
+            User agent = agentIn(organizationId);
+            AgentRun dutyRun = AgentPullRequestMocks.run(organizationId, null, agent.getId(), AgentRunKind.DUTY,
+                    AgentRunState.RUNNING);
+            when(agentRunRepository.findByIdAndOrganizationId(dutyRun.getId(), organizationId))
+                    .thenReturn(Optional.of(dutyRun));
+            when(agentTicketReader.findLive(organizationId, null)).thenReturn(Optional.empty());
+
+            // Act: the agent's session asks for the brief.
+            Throwable refusal = catchThrowable(() -> service.getBrief(agent, dutyRun.getId()));
+
+            // Assert: the session gets a conflict and not a server error.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
+        }
     }
 
     // ---------- push allowance ----------

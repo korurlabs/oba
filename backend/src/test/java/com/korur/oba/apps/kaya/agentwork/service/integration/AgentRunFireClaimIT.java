@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.service.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 2. Third-party
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,6 +144,32 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         assertNull(stored.get("fired_at"));
         assertEquals(1L, agentCommentsContaining(ticketId, agentId,
                 "the current release of its repository in the Agents app does not deliver .agents/workflows/agent-run-plan.md"));
+    }
+
+    @Test
+    @DisplayName("A queued duty run is passed over for the newer run of a ticket, and stays QUEUED and unfired")
+    void queuedDutyRun_isPassedOverForTheNewerTicketRun() throws Exception {
+        // Arrange
+        // A duty run of the agent was queued first, and a run on a ticket after it.
+        String dutyRunId = insertDutyRun(agentId, AgentRunState.QUEUED);
+        String ticketRunId = insertRun(createTicket(personId()), "QUEUED");
+
+        // Act
+        // The agent's next run is claimed.
+        AgentRunFireClaim claim = agentRunService.claimNextFire(organizationId, agentUserId).orElseThrow();
+        // The agent has a second slot, so one more run is asked for while only the duty run is left.
+        Optional<AgentRunFireClaim> claimWithOnlyTheDutyRunLeft =
+                agentRunService.claimNextFire(organizationId, agentUserId);
+
+        // Assert
+        // The ticket run gets the turn, and nothing is fired after it.
+        assertEquals(ticketRunId, claim.runId().toString());
+        assertTrue(claimWithOnlyTheDutyRunLeft.isEmpty(), "the duty run is not fired");
+        // The duty run still waits and was never fired.
+        Map<String, Object> dutyRun = run(dutyRunId);
+        assertEquals("QUEUED", dutyRun.get("state"));
+        assertNull(dutyRun.get("fired_at"));
+        assertEquals(0, dutyRun.get("fire_count"));
     }
 
     /**

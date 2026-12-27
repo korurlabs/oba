@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -252,6 +253,14 @@ class AgentRunServiceImplUnitTest {
                 .state(state)
                 .createdAt(NOW.minus(Duration.ofMinutes(5)))
                 .build();
+    }
+
+    /** A duty run of the agent that waits QUEUED and was never fired; a duty run names no ticket. */
+    private AgentRun aQueuedDutyRun() {
+        AgentRun dutyRun = run(AgentRunKind.DUTY, AgentRunState.QUEUED);
+        dutyRun.setTicketId(null);
+        dutyRun.setDutyId(UUID.randomUUID());
+        return dutyRun;
     }
 
     private User agent() {
@@ -908,6 +917,54 @@ class AgentRunServiceImplUnitTest {
             // The failed run was never fired, so it held no slot and asks for no further fire.
             verifyNoInteractions(applicationEventPublisher);
         }
+
+        @Test
+        @DisplayName("A queued duty run is passed over, neither cancelled nor claimed, and the ticket run after it is "
+                + "claimed")
+        void queuedDutyRun_isPassedOverAndTheTicketRunAfterItIsClaimed() {
+            // Arrange
+            // The agent has room for one more session.
+            slotsAndBudgetFree();
+            // A duty run and a plan run on a ticket wait for it.
+            AgentRun dutyRun = aQueuedDutyRun();
+            AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
+            queued(dutyRun, planRun);
+            // The ticket is live and its workflow is released, so the plan run may be fired.
+            workflowsPublished();
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
+            when(agentRunRepository.claimForFire(planRun.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+
+            // Act: the agent's next run is claimed.
+            Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
+
+            // Assert
+            // The plan run gets the turn.
+            assertThat(claim).map(AgentRunFireClaim::runId).contains(planRun.getId());
+            // The duty run is neither claimed nor ended.
+            verify(agentRunRepository, never()).claimForFire(eq(dutyRun.getId()), any(), any());
+            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("An agent with only a duty run queued gets no fire, and the duty run is left as it is")
+        void onlyADutyRunQueued_claimsNothingAndChangesNothing() {
+            // Arrange
+            // The agent has room for one more session, and only a duty run waits.
+            slotsAndBudgetFree();
+            queued(aQueuedDutyRun());
+
+            // Act: the agent's next run is claimed.
+            Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
+
+            // Assert
+            // Nothing is fired.
+            assertThat(claim).isEmpty();
+            // The duty run is neither claimed nor ended, and no ticket is looked up for it.
+            verify(agentRunRepository, never()).claimForFire(any(), any(), any());
+            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+            verifyNoInteractions(agentTicketReader, applicationEventPublisher);
+        }
     }
 
     @Nested
@@ -1546,6 +1603,31 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: the run is RUNNING.
             assertThat(startedRun.getState()).isEqualTo(AgentRunState.RUNNING);
+        }
+
+        @Test
+        @DisplayName("A session that starts a duty run is refused with KAY_AGW_050 before any lock, and the run is not "
+                + "ended")
+        void dutyRun_answersConflictAndLeavesTheRunQueued() {
+            // Arrange: a duty run of the agent is queued.
+            AgentRun dutyRun = aQueuedDutyRun();
+            when(agentRunRepository.findByIdAndOrganizationId(dutyRun.getId(), organizationId))
+                    .thenReturn(Optional.of(dutyRun));
+
+            // Act: a session of the agent asks to start it.
+            Throwable refusal = catchThrowable(
+                    () -> service.start(agent(), dutyRun.getId(), SESSION_ID, SESSION_URL, null));
+
+            // Assert
+            // The answer says that duty runs are switched off.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_050"));
+            // The run is neither ended nor started, and no lock was taken.
+            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+            verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                    any(), any());
+            verify(agentRunRepository, never()).lockFires(anyString());
+            verifyNoInteractions(agentTicketLock, applicationEventPublisher);
         }
     }
 

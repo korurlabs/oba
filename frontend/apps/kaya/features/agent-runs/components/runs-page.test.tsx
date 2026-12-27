@@ -175,6 +175,24 @@ describe("RunRows", () => {
   });
 
   /**
+   * A duty run never had a ticket, so its row says "No ticket" instead of calling the ticket
+   * removed, and links to none.
+   */
+  test("shows a duty run without a ticket, not as one whose ticket was removed", () => {
+    const html = markup(
+      <RunRows
+        now={NOW}
+        runs={[row({ kind: "DUTY", ticketId: null, ticketKey: null, boardId: null })]}
+      />
+    );
+    expect(html).toContain(">Duty<");
+    expect(html).toContain(">No ticket<");
+    expect(html).not.toContain("Ticket removed");
+    expect(html).not.toContain('href="/runs/');
+    expect(html).not.toContain("https://kazan.test");
+  });
+
+  /**
    * A queued run says under its state why it has not started; an ended run, which the server sends
    * without a queue, says nothing of the kind.
    */
@@ -360,6 +378,7 @@ describe("run list filters", () => {
       { value: "BUILD", label: "Build" },
       { value: "FIX", label: "Fix review comments" },
       { value: "CI_FIX", label: "Fix failed checks" },
+      { value: "DUTY", label: "Duty" },
     ]);
   });
 

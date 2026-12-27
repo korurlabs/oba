@@ -93,11 +93,16 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
     boolean existsByTicketIdAndStateIn(UUID ticketId, Collection<AgentRunState> states);
 
     /**
+     * Finds the runs of a ticket in some states. The query is written out because a derived one turns a null
+     * ticket into IS NULL, which would match the duty runs of every organization; here a null finds nothing.
+     *
      * @param ticketId the ticket
      * @param states   the states that count, QUEUED and RUNNING for an open run
      * @return the runs of the ticket in one of the states
      */
-    List<AgentRun> findAllByTicketIdAndStateIn(UUID ticketId, Collection<AgentRunState> states);
+    @Query("SELECT r FROM AgentRun r WHERE r.ticketId = :ticketId AND r.state IN :states")
+    List<AgentRun> findAllByTicketIdAndStateIn(@Param("ticketId") UUID ticketId,
+                                               @Param("states") Collection<AgentRunState> states);
 
     /**
      * Counts the runs of one kind a ticket created since a moment, in any state.

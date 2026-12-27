@@ -377,9 +377,13 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     /**
-     * @return the reason to cancel the run, or null when its ticket still wants it
+     * @return the reason to cancel the run, or null when its ticket still wants it or it is the run of a duty
      */
     private String orphanReason(AgentRun run) {
+        // A duty run never had a ticket, so the missing ticket does not make it an orphan.
+        if (run.getKind() == AgentRunKind.DUTY) {
+            return null;
+        }
         Optional<AgentTicketView> ticket = agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId());
         if (ticket.isEmpty()) {
             return AgentRunConstant.REASON_TICKET_DELETED;

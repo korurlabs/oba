@@ -32,7 +32,7 @@ public final class AgentWorkflowConstant {
 
     /**
      * The workflow each run kind follows. A CI fix works on the same pull request as a review fix, so both
-     * follow the fix workflow.
+     * follow the fix workflow. DUTY has no entry, because each duty names its own workflow.
      */
     public static final Map<AgentRunKind, String> WORKFLOW_OF_KIND = Map.of(
             AgentRunKind.PLAN, WORKFLOW_PLAN,
@@ -48,6 +48,7 @@ public final class AgentWorkflowConstant {
     /**
      * The path in the repository at which a release delivers the workflow of each run kind. The brief names
      * it and the session reads the file there, which the signed delivery restores when a branch changed it.
+     * DUTY has no entry, because each duty names its own workflow.
      */
     public static final Map<AgentRunKind, String> WORKFLOW_PATH_OF_KIND = Map.of(
             AgentRunKind.PLAN, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_PLAN + WORKFLOW_FILE_EXTENSION,

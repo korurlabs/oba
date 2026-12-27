@@ -35,8 +35,10 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
@@ -281,6 +283,18 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     protected void assignAgentWithoutEvent(String ticketId, String agentId) {
         jdbcTemplate.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?::uuid, ?::uuid)",
                 UUID.randomUUID(), ticketId, agentId);
+    }
+
+    /**
+     * Stores a run of a new duty of the agent in the given state, without an event, so nothing fires it; returns its
+     * id. The tenant's OWNER is the agent's owner and the duty's approver.
+     */
+    protected String insertDutyRun(String agentId, AgentRunState state) {
+        UUID organizationId = UUID.fromString(tenant.id());
+        UUID agentUserId = UUID.fromString(agentId);
+        UUID ownerId = UUID.fromString(ownerUserId(tenant));
+        UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, ownerId);
+        return DutyFixture.insertRun(jdbcTemplate, organizationId, dutyId, agentUserId, ownerId, state).toString();
     }
 
     /** The id of the ticket's only run of the agent. */

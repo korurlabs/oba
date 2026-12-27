@@ -327,6 +327,10 @@ public class AgentRunServiceImpl implements AgentRunService {
                 agentRunRepository.findUnfiredQueued(organizationId, agentUserId, AgentRunState.QUEUED));
         queued.sort(Comparator.comparingInt((AgentRun run) -> AgentRunConstant.FIRE_ORDER.indexOf(run.getKind())));
         for (AgentRun run : queued) {
+            // A duty run has no ticket, which would read as a deleted one, so it is left QUEUED and unfired.
+            if (run.getKind() == AgentRunKind.DUTY) {
+                continue;
+            }
             Optional<AgentTicketView> ticket = findTicket(run);
             if (ticket.isEmpty()) {
                 cancel(run, AgentRunConstant.REASON_TICKET_DELETED);
@@ -394,6 +398,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (run.getState() != AgentRunState.QUEUED) {
             throw agentRunValidator.notQueued(run);
         }
+        // A duty run has no ticket, so the ticket check below would cancel it; it is refused first and stays QUEUED.
+        agentRunValidator.ensureNotDutyRun(run);
         agentRunValidator.ensureNotWaiting(run);
         // Every session of the agent holds the same token, so only the session the fire started may take the run,
         // once the setting requires it.

@@ -22,11 +22,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -219,6 +221,46 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         assertEquals(queuedBefore, run(queuedRunId));
         assertEquals(runningBefore, run(runningRunId));
         assertNull(run(runningRunId).get("finished_at"));
+    }
+
+    @Test
+    @DisplayName("A QUEUED and a RUNNING duty run are left as they are by the orphan sweep, although neither has a "
+            + "ticket")
+    void openDutyRuns_areNotCancelledAsOrphans() throws Exception {
+        // Arrange
+        // An agent has a queued run of one duty and a running run of another.
+        String agentId = fireableAgent();
+        String queuedRunId = insertDutyRun(agentId, AgentRunState.QUEUED);
+        String runningRunId = insertDutyRun(agentId, AgentRunState.RUNNING);
+        // Note both runs as stored before the sweep.
+        Map<String, Object> queuedBefore = run(queuedRunId);
+        Map<String, Object> runningBefore = run(runningRunId);
+
+        // Act: the sweep looks for runs whose ticket no longer wants them.
+        agentRunSweepService.cancelOrphanRuns();
+
+        // Assert: both runs are still stored as before.
+        assertEquals(queuedBefore, run(queuedRunId));
+        assertEquals(runningBefore, run(runningRunId));
+    }
+
+    @Test
+    @DisplayName("A duty run past its deadline ends as TIMED_OUT, although it has no ticket to report the end on")
+    void overdueDutyRun_endsAsTimedOut() throws Exception {
+        // Arrange
+        // A duty run of an agent is running, and its deadline passed a minute ago.
+        String runId = insertDutyRun(fireableAgent(), AgentRunState.RUNNING);
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_at = now() - interval '3 hours', "
+                + "deadline_at = now() - interval '1 minute' WHERE id = ?::uuid", runId);
+
+        // Act: the sweep ends the overdue runs.
+        agentRunSweepService.endOverdueRuns();
+
+        // Assert: the run timed out for its deadline and has an end time.
+        Map<String, Object> run = run(runId);
+        assertEquals("TIMED_OUT", run.get("state"));
+        assertEquals("DEADLINE_PASSED", run.get("failure_reason"));
+        assertNotNull(run.get("finished_at"));
     }
 
     /**

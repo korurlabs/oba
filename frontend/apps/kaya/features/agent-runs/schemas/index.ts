@@ -53,8 +53,9 @@ export type AgentRunErrorName = keyof typeof AGENT_RUN_ERROR_CODES;
 /**
  * What a run does: PLAN proposes a plan, BUILD builds the approved plan, FIX
  * answers review comments and CI_FIX repairs failed checks on its pull request.
+ * DUTY works on a standing duty, so it belongs to no ticket.
  */
-export const AgentRunKindSchema = z.enum(["PLAN", "BUILD", "FIX", "CI_FIX"]);
+export const AgentRunKindSchema = z.enum(["PLAN", "BUILD", "FIX", "CI_FIX", "DUTY"]);
 export type AgentRunKind = z.infer<typeof AgentRunKindSchema>;
 export const AgentRunKind = AgentRunKindSchema.enum;
 
@@ -115,7 +116,8 @@ export const agentRunStartRequestSchema = z.object({
 /** One agent run. */
 export const agentRunResponseSchema = z.object({
   id: z.string(),
-  ticketId: z.string(),
+  /** Null for a DUTY run, which has no ticket. */
+  ticketId: z.string().nullish(),
   agentUserId: z.string(),
   /** The agent's display name, kept after the agent is deleted; null only when no user has the id. */
   agentName: z.string().nullish(),
@@ -212,7 +214,7 @@ export const agentRunListResponseSchema = z.object({
   agentUserId: z.string(),
   /** Kept after the agent is deleted; null only when no user has the id. */
   agentName: z.string().nullish(),
-  /** Null when the ticket's row is gone. */
+  /** Null when the ticket's row is gone, and for a DUTY run, which has no ticket. */
   ticketId: z.string().nullish(),
   /** Kept for a deleted ticket too. */
   ticketKey: z.string().nullish(),

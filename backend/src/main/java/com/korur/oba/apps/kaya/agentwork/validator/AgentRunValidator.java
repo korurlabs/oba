@@ -1161,6 +1161,22 @@ public class AgentRunValidator {
     }
 
     /**
+     * Refuses the start of a duty run while duty runs are switched off. The caller changes nothing, so the run
+     * stays QUEUED.
+     *
+     * @param run the run to start
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_DUTY_RUNS_OFF}
+     */
+    public void ensureNotDutyRun(AgentRun run) {
+        if (run.getKind() != AgentRunKind.DUTY) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_DUTY_NOT_STARTED,
+                run.getId(), run.getDutyId());
+        throw new ConflictException(ExceptionDomainKayaError.AGW_DUTY_RUNS_OFF);
+    }
+
+    /**
      * Refuses the start of a run that waits for another ticket's build on the same files. Kaya never fires
      * such a run, so only a session that read the run id elsewhere asks.
      *

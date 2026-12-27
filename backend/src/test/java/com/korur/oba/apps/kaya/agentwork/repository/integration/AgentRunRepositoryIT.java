@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
@@ -28,6 +30,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -319,6 +322,73 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(read.getFireCount()).isZero();
         assertThat(read.getReviewComments()).isNull();
         assertThat(read.getFireStatus()).isNull();
+    }
+
+    @Test
+    @DisplayName("A duty run keeps the duty it works for and names no ticket")
+    void savedDutyRun_readsBackItsDutyAndNoTicket() {
+        // Arrange
+        // An organization has an agent with a duty.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+
+        // Act: a run of the duty is stored and read back.
+        AgentRun saved = agentRunRepository.save(AgentRun.builder()
+                .organizationId(organization)
+                .dutyId(duty)
+                .agentUserId(agent)
+                .agentOwnerUserId(owner)
+                .kind(AgentRunKind.DUTY)
+                .build());
+        AgentRun read = agentRunRepository.findById(saved.getId()).orElseThrow();
+
+        // Assert: the run names its duty and no ticket.
+        assertThat(read.getKind()).isEqualTo(AgentRunKind.DUTY);
+        assertThat(read.getDutyId()).isEqualTo(duty);
+        assertThat(read.getTicketId()).isNull();
+    }
+
+    @Test
+    @DisplayName("A lookup of open runs without a ticket finds no duty run, so a missing ticket can never cancel the "
+            + "duty runs of every organization")
+    void openRunsOfNoTicket_areNone() {
+        // Arrange
+        // A duty of an agent has an open run, which names no ticket.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        DutyFixture.insertRun(jdbc, organization, duty, agent, owner, AgentRunState.QUEUED);
+
+        // Act: the open runs of a null ticket are looked up.
+        List<AgentRun> openRuns = agentRunRepository.findAllByTicketIdAndStateIn(null, AgentRunConstant.OPEN_STATES);
+
+        // Assert: no run is found.
+        assertThat(openRuns).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A lookup of a ticket's open runs finds its open run, not its ended run or another ticket's run")
+    void openRunsOfATicket_areItsOwnOpenRuns() {
+        // Arrange
+        // A ticket has an ended plan run and a queued one.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.FAILED);
+        AgentRun openRun = run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.QUEUED);
+        // Another ticket has a queued run too.
+        UUID otherTicket = ticket(organization, owner, key());
+        run(organization, otherTicket, agent, null, AgentRunKind.PLAN, AgentRunState.QUEUED);
+
+        // Act: the open runs of the first ticket are looked up.
+        List<AgentRun> openRuns = agentRunRepository.findAllByTicketIdAndStateIn(ticket, AgentRunConstant.OPEN_STATES);
+
+        // Assert: only its queued run is found.
+        assertThat(openRuns).extracting(AgentRun::getId).containsExactly(openRun.getId());
     }
 
     /**

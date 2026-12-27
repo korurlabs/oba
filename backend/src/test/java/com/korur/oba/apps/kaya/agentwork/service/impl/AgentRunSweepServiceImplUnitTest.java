@@ -11,6 +11,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -353,6 +355,25 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(0, service.cancelOrphanRuns());
 
             verify(agentRunRepository, never()).end(any(), any(), anyString(), any(), any(), any());
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentRunState.class, names = {"QUEUED", "RUNNING"})
+        @DisplayName("An open duty run is not cancelled for its missing ticket, because a duty run never has one")
+        void openDutyRun_isLeftAloneWithoutReadingATicket(AgentRunState openState) {
+            // Arrange: the only open run works for a duty and names no ticket.
+            AgentRun dutyRun = run(ORGANIZATION_ID, null, AGENT_USER_ID, AgentRunKind.DUTY, openState);
+            when(agentRunRepository.findAllByStateIn(AgentRunConstant.OPEN_STATES)).thenReturn(List.of(dutyRun));
+
+            // Act: the sweep looks for runs whose ticket no longer wants them.
+            int cancelledRuns = service.cancelOrphanRuns();
+
+            // Assert
+            // No run is counted as cancelled or ended.
+            assertEquals(0, cancelledRuns);
+            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+            // No ticket is looked up, and the agent's next fire is not asked for.
+            verifyNoInteractions(agentTicketReader, applicationEventPublisher);
         }
 
         private AgentRun openRun() {

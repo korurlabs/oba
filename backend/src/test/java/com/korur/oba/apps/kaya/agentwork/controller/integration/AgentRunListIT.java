@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -230,6 +231,46 @@ class AgentRunListIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, get(RUNS).param("kind", "BUILD"), ownerJwt(tenant), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("An ADMIN sees a duty run in the list with kind DUTY and no ticket")
+    void dutyRun_isListedWithoutATicket() throws Exception {
+        // Arrange: an agent has a queued duty run, stored after the plan runs of both agents.
+        String dutyRunId = insertDutyRun(memberAgentId, AgentRunState.QUEUED);
+
+        // Act: the ADMIN lists the runs of the organization.
+        ResultActions list = mockMvc.perform(in(tenant, get(RUNS), jwtOf(tenant.admin().getUser()), null));
+
+        // Assert
+        // All three runs are listed, and the duty run is the newest.
+        list.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data[0].id").value(dutyRunId))
+                .andExpect(jsonPath("$.data[0].kind").value("DUTY"))
+                .andExpect(jsonPath("$.data[0].agentUserId").value(memberAgentId));
+        // Its row names no ticket, no board and no title.
+        list.andExpect(jsonPath("$.data[0].ticketId").doesNotExist())
+                .andExpect(jsonPath("$.data[0].ticketKey").doesNotExist())
+                .andExpect(jsonPath("$.data[0].boardId").doesNotExist())
+                .andExpect(jsonPath("$.data[0].ticketTitle").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("The DUTY filter lists only the duty run, not the runs on tickets")
+    void dutyFilter_listsOnlyTheDutyRun() throws Exception {
+        // Arrange: an agent has a queued duty run next to the plan runs of both agents.
+        String dutyRunId = insertDutyRun(memberAgentId, AgentRunState.QUEUED);
+
+        // Act: the ADMIN lists the runs of kind DUTY.
+        ResultActions list = mockMvc.perform(in(tenant, get(RUNS).param("kind", "DUTY"),
+                jwtOf(tenant.admin().getUser()), null));
+
+        // Assert: the duty run is the only row.
+        list.andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(dutyRunId))
+                .andExpect(jsonPath("$.pagination.totalElements").value(1));
     }
 
     /**

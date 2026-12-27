@@ -292,6 +292,41 @@ class AgentRunValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Refusing the start of a duty run while duty runs are switched off")
+    class EnsureNotDutyRun {
+
+        @Test
+        @DisplayName("A duty run is refused with KAY_AGW_050")
+        void dutyRun_isRefused() {
+            // Arrange: a queued run of a duty.
+            AgentRun dutyRun = AgentRun.builder().id(UUID.randomUUID()).dutyId(UUID.randomUUID())
+                    .kind(AgentRunKind.DUTY).state(AgentRunState.QUEUED).build();
+
+            // Act: the run is checked before its start.
+            Throwable refusal = catchThrowable(() -> validator.ensureNotDutyRun(dutyRun));
+
+            // Assert: the start is refused, because duty runs are switched off.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_050"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentRunKind.class, mode = EnumSource.Mode.EXCLUDE, names = "DUTY")
+        @DisplayName("A run of any other kind passes, so runs on tickets start as before")
+        void runOfAnotherKind_passes(AgentRunKind ticketRunKind) {
+            // Arrange: a queued run on a ticket.
+            AgentRun ticketRun = AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId)
+                    .kind(ticketRunKind).state(AgentRunState.QUEUED).build();
+
+            // Act: the run is checked before its start.
+            Throwable refusal = catchThrowable(() -> validator.ensureNotDutyRun(ticketRun));
+
+            // Assert: the start goes on.
+            assertThat(refusal).isNull();
+        }
+    }
+
+    @Nested
     @DisplayName("Asking whether the run that opened an agent's pull request still exists")
     class IsRunOfThePullRequestFound {
 

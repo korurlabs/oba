@@ -33,16 +33,18 @@ import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity representing one run of an agent on a ticket: a plan, a build, a fix
- * of review comments or a fix of failed checks.
+ * Entity representing one run of an agent: a plan, a build, a fix of review
+ * comments or a fix of failed checks on a ticket, or the work of a standing
+ * duty, which has no ticket.
  *
  * A run waits QUEUED, is RUNNING while the agent works and ends in one final
- * state. At most one run of a ticket is QUEUED or RUNNING, which the database
- * enforces, so a ticket never has two writers. The row outlives its ticket as
+ * state. At most one run of a ticket and at most one run of a duty is QUEUED
+ * or RUNNING, which the database enforces, so a ticket never has two writers
+ * and a duty is never worked on twice at once. The row outlives its ticket as
  * a record of what the agent did, so ticketId becomes null when the ticket
  * row is removed.
  *
- * Organization, ticket, agent, agent owner and plan version are
+ * Organization, ticket, duty, agent, agent owner and plan version are
  * plain ids, not relations: a run is read and changed alone, and loads no
  * ticket or user, whose soft-deleted rows a relation could not load.
  */
@@ -58,16 +60,24 @@ public class AgentRun extends BaseEntity {
     // -------------Atts-----------//
 
     /**
-     * Organization of the ticket; every read is scoped to it.
+     * Organization of the ticket or duty; every read is scoped to it.
      */
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
     /**
-     * Ticket the run works on; null once the ticket row is removed.
+     * Ticket the run works on; null for a run of a duty, and once the ticket
+     * row is removed.
      */
     @Column(name = "ticket_id", nullable = true, updatable = false)
     private UUID ticketId;
+
+    /**
+     * Standing duty the run works for; set exactly when the kind is DUTY. It
+     * tells a run that never had a ticket from one whose ticket was removed.
+     */
+    @Column(name = "duty_id", nullable = true, updatable = false)
+    private UUID dutyId;
 
     /**
      * Agent user that does the run.

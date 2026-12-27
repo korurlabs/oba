@@ -103,6 +103,12 @@ describe("ticket agent work", () => {
     expect(agentRunResponseSchema.parse(RUN).failureDetail).toBeUndefined();
   });
 
+  test("a duty run parses with a null ticket id", () => {
+    const run = agentRunResponseSchema.parse({ ...RUN, kind: "DUTY", ticketId: null });
+    expect(run.kind).toBe("DUTY");
+    expect(run.ticketId).toBeNull();
+  });
+
   test("a pull request carries the head of the last conflict report, or none", () => {
     expect(
       agentPullRequestResponseSchema.parse({
