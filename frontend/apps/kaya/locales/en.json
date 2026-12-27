@@ -1,6 +1,7 @@
 {
   "agentRuns": {
     "ticketRemoved": "Ticket removed",
+    "noTicket": "No ticket",
     "ticketInKazan": "Ticket <link>{ticket}</link> in Operate",
     "ticketStatusTitle": "The ticket's status in Operate",
     "ticketStatus": {
@@ -47,7 +48,8 @@
       "PLAN": "Plan",
       "BUILD": "Build",
       "FIX": "Fix review comments",
-      "CI_FIX": "Fix failed checks"
+      "CI_FIX": "Fix failed checks",
+      "DUTY": "Duty"
     },
     "state": {
       "QUEUED": "Queued",

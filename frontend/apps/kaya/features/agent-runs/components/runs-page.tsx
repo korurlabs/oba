@@ -27,7 +27,7 @@ import { useAgentRuns } from "../hooks/use-agent-runs";
 import { agentRunErrorText } from "../lib/agent-run-errors";
 import { runSpan } from "../lib/agent-flow-status";
 import { queueReasonText, runSessionLink, safeHttpsUrl } from "../lib/agent-run-state";
-import { AGENT_RUN_ERROR_CODES, type AgentRunListResponse } from "../schemas";
+import { AGENT_RUN_ERROR_CODES, AgentRunKind, type AgentRunListResponse } from "../schemas";
 import {
   CI_VARIANTS,
   RUN_STATE_VARIANTS,
@@ -168,7 +168,11 @@ export function RunRows({ runs, now }: RunRowsProps) {
             <TableRow key={run.id} className="align-top">
               <TableCell className="whitespace-nowrap">
                 <span className="inline-flex max-w-sm items-center gap-1.5">
-                  <TicketCell run={run} />
+                  {run.kind === AgentRunKind.DUTY ? (
+                    <span className="text-muted-foreground text-xs">{t("noTicket")}</span>
+                  ) : (
+                    <TicketCell run={run} />
+                  )}
                   {run.ticketKey && <KazanTicketLink ticketKey={run.ticketKey} />}
                   {/* A long title is cut to one line; the whole title shows on hover. */}
                   {run.ticketTitle && (
@@ -232,8 +236,8 @@ export function RunRows({ runs, now }: RunRowsProps) {
 }
 
 /**
- * Every run of the organization's agents, newest first: plan, build and the
- * fix runs that answer review comments and failed checks. A run whose session
+ * Every run of the organization's agents, newest first: plan, build, the
+ * fix runs that answer review comments and failed checks, and duty runs. A run whose session
  * waits for a reply says so. An admin or owner sees every run, anyone else the runs of their agents.
  */
 export function RunsPage() {
