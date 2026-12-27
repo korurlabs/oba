@@ -23,6 +23,7 @@ import com.korur.oba.apps.otak.fact.repository.FactRepository;
 import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -36,11 +37,12 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Checks the owner, end date and open proposal of a fact, and locks the fact a version is added to.
+ * Checks the owner, end date and open proposal of a fact, and whether a version can still be approved or retired. Locks
+ * the fact that a version is added to or decided on.
  *
  * Bigger picture:
  * Holds the rules that need stored data or today's date, which the request can not check itself. The service calls it
- * before it stores a version, so a refused proposal leaves nothing behind.
+ * before it stores a version or a decision, so a refused proposal or decision changes nothing.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -124,6 +126,71 @@ public class FactValidator {
         if (openProposal.isPresent()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, FactExceptionLogConstant.FACT_PROPOSAL_OPEN, factId);
             throw new ConflictException(ExceptionDomainOtakError.STA_FACT_PROPOSAL_OPEN);
+        }
+    }
+
+    /**
+     * Locks the fact of a version until the transaction ends, so decisions on one fact run in turn. Must be the first
+     * load of the fact and the version there, or their state could be stale.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public Fact ensureFactOfVersionForUpdate(UUID organizationId, UUID versionId) {
+        Optional<Fact> fact = factRepository.findByVersionIdAndOrganizationIdForUpdate(versionId, organizationId);
+        if (fact.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_VERSION_NOT_FOUND, versionId);
+            throw new NotFoundException(ExceptionDomainOtakError.NOT_FACT_VERSION_FOUND);
+        }
+        return fact.get();
+    }
+
+    /**
+     * Loads a version of the organization. Its status is reliable only while the caller holds the fact's lock.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public FactVersion ensureVersionExists(UUID organizationId, UUID versionId) {
+        Optional<FactVersion> version = factVersionRepository.findByIdAndOrganizationId(versionId, organizationId);
+        if (version.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_VERSION_NOT_FOUND, versionId);
+            throw new NotFoundException(ExceptionDomainOtakError.NOT_FACT_VERSION_FOUND);
+        }
+        return version.get();
+    }
+
+    /**
+     * Refuses to approve a version that no longer waits for a decision: it is already approved, or retired for good.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public void ensureProposed(FactVersion version) {
+        if (version.getStatus() != FactStatus.PROPOSED) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_VERSION_NOT_PROPOSED, version.getId(), version.getStatus());
+            throw new ConflictException(ExceptionDomainOtakError.STA_FACT_VERSION_NOT_PROPOSED);
+        }
+    }
+
+    /**
+     * Refuses to retire a version twice, which would overwrite who retired it and when.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public void ensureNotRetired(FactVersion version) {
+        if (version.getStatus() == FactStatus.RETIRED) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_VERSION_ALREADY_RETIRED, version.getId());
+            throw new ConflictException(ExceptionDomainOtakError.STA_FACT_VERSION_RETIRED);
         }
     }
 }
