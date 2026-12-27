@@ -21,7 +21,8 @@ import com.korur.oba.apps.otak.fact.entity.Fact;
 
 /**
  * Purpose:
- * Stores each {@link Fact} and locks it. Every method declared here is scoped to the organization id it takes.
+ * Stores each {@link Fact} and finds it, with or without a lock. Every method declared here is scoped to the
+ * organization id it takes.
  *
  * Bigger picture:
  * The row of a fact is also the lock on its versions: a write that adds one or changes its status locks the fact first,
@@ -58,6 +59,20 @@ public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificat
             """, nativeQuery = true)
     int insertIfAbsent(@Param("organizationId") UUID organizationId,
                        @Param("key") String key);
+
+    /**
+     * Finds the fact of a key without a lock, so a read-only transaction can use it and no write has to wait. A write
+     * uses {@link #findByOrganizationIdAndKeyForUpdate} instead.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     * @param organizationId the organization that owns the fact
+     * @param key            the normalized key
+     * @return the fact, or empty when the organization has no fact with the key
+     */
+    Optional<Fact> findByOrganizationIdAndKey(UUID organizationId, String key);
 
     /**
      * Locks the fact of a key, so version numbers are taken in turn. Must be its first load in a running transaction.
