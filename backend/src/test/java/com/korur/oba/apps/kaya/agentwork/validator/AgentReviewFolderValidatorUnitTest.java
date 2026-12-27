@@ -255,8 +255,9 @@ class AgentReviewFolderValidatorUnitTest {
             ValidationException refusal = assertThrows(ValidationException.class,
                     () -> validator.ensurePullRequestInsideFolder(false, REPOSITORY, NUMBER, HEAD_SHA));
 
-            // Assert: the refusal carries its code, and the log names the pull request and its head.
+            // Assert: the refusal carries only its code, and the log names the pull request and its head.
             assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_051");
+            assertThat(refusal.getErrorValues()).isNullOrEmpty();
             verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
                     eq(AgentReviewExceptionLogConstant.PR_OUTSIDE_FOLDER), eq(REPOSITORY), eq(NUMBER), eq(HEAD_SHA));
         }
@@ -392,8 +393,9 @@ class AgentReviewFolderValidatorUnitTest {
             ValidationException refusal = assertThrows(ValidationException.class,
                     () -> validator.ensurePlanInsideFolder(organizationId, REPOSITORY, planVersionId));
 
-            // Assert: the refusal carries its code, and the log names the repository and the plan version.
+            // Assert: the refusal carries only its code, and the log names the repository and the plan version.
             assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_051");
+            assertThat(refusal.getErrorValues()).isNullOrEmpty();
             verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
                     eq(AgentReviewExceptionLogConstant.PLAN_OUTSIDE_FOLDER), eq(REPOSITORY), eq(planVersionId));
         }
