@@ -2,10 +2,11 @@ package com.korur.oba.apps.otak.fact.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages for fact service operations, which follow a proposal or a decision from its start to its end.
+ * Holds the log messages for fact service operations, which follow a proposal, a decision or a read from its start to its end.
  *
  * Bigger picture:
  * These messages never hold the key, text or source of a fact. They identify a stored fact and its versions by id.
+ * A read starts with only a key, so its start message names no fact.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -32,4 +33,10 @@ public final class FactServiceLogConstant {
     public static final String RETIRING_FACT_VERSION = "Retiring fact version: versionId={}";
     public static final String FACT_VERSION_RETIRED = "Fact version retired: factId={}, versionId={}, previousStatus={}";
     public static final String FACT_VERSION_RETIREMENT_COMPLETED = "Fact version retirement completed: versionId={}";
+
+    public static final String READING_VALID_FACT = "Reading valid fact";
+    public static final String VALID_FACT_READ = "Valid fact read: factId={}, versionId={}, versionNumber={}";
+
+    public static final String READING_VALID_PUBLIC_FACT = "Reading valid public fact";
+    public static final String VALID_PUBLIC_FACT_READ = "Valid public fact read: factId={}, versionId={}, versionNumber={}";
 }
