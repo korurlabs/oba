@@ -92,36 +92,27 @@ public final class AgentReviewConstant {
      */
     public static final String PROPERTIES_PREFIX = "oba.kaya.agent-reviews";
 
-    /**
-     * Stands between the repository and the folder in an entry of the review list. Neither an owner nor a
-     * repository name can hold it, so the first one always ends the repository.
-     */
+    /** Ends the repository in a review list entry with a folder: no owner or repository name can hold it. */
     public static final String REPOSITORY_FOLDER_SEPARATOR = ":";
-
-    /**
-     * A repository as "owner/name", by GitHub's character rules. It is meant to match a whole text.
-     */
+    /** A repository as "owner/name", by GitHub's character rules. It is meant to match a whole text. */
     public static final Pattern REPOSITORY_FULL_NAME =
             Pattern.compile("[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}");
-
-    /**
-     * Refusal of an entry with a folder that cannot be read; takes the entry.
-     */
+    /** Refusal of an entry with a folder that cannot be read; takes the entry. */
     public static final String FOLDER_ENTRY_INVALID = "The entry '%s' of " + PROPERTIES_PREFIX + ".repositories must be"
             + " \"owner/name:folder\", with a folder inside the repository such as \"apps/web\"";
-
-    /**
-     * Refusal of an entry that is no repository while another entry names a folder; takes the entry.
-     */
+    /** Refusal of an entry that is no repository while another entry names a folder; takes the entry. */
     public static final String ENTRY_BESIDE_FOLDER_INVALID = "The entry '%s' of " + PROPERTIES_PREFIX + ".repositories"
             + " must be \"owner/name\", because another entry names a folder. A comma separates entries, so a folder"
             + " name cannot hold one";
-
-    /**
-     * Refusal of a repository that is listed more than once, with a folder at least once; takes the repository.
-     */
+    /** Refusal of a repository that is listed more than once, with a folder at least once; takes the repository. */
     public static final String FOLDER_REPOSITORY_REPEATED = "The repository '%s' stands more than once in "
             + PROPERTIES_PREFIX + ".repositories, at least once with a folder. Keep one entry for it";
+
+    // ── Names GitHub uses ───────────────────────────────────────────────────
+
+    /** Prefix of a branch in its full ref, which cannot be mistaken for a tag of the same name. */
+    public static final String BRANCH_REF_PREFIX = "refs/heads/";
+    public static final String FILE_STATUS_RENAMED = "renamed";
 
     // ── Plan review fire ────────────────────────────────────────────────────
 
