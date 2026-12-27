@@ -10,6 +10,8 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -68,4 +70,25 @@ public interface FactVersionRepository extends JpaRepository<FactVersion, UUID>,
     Optional<FactVersion> findByFactIdAndOrganizationIdAndStatus(@Param("factId") UUID factId,
                                                                  @Param("organizationId") UUID organizationId,
                                                                  @Param("status") FactStatus status);
+
+    /**
+     * Finds all versions of several facts in one query, in every status, so a list of facts does not read the versions
+     * of each fact separately. The organization is checked on the versions too, so the ids alone never give access.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     * @param organizationId the organization that owns the facts
+     * @param factIds        the identifiers of the facts, not empty
+     * @return the versions, highest version number first; versions of different facts are mixed
+     */
+    @Query("""
+            SELECT v FROM FactVersion v
+            WHERE v.organizationId = :organizationId
+              AND v.fact.id IN :factIds
+            ORDER BY v.versionNumber DESC
+            """)
+    List<FactVersion> findByOrganizationIdAndFactIdIn(@Param("organizationId") UUID organizationId,
+                                                      @Param("factIds") Collection<UUID> factIds);
 }

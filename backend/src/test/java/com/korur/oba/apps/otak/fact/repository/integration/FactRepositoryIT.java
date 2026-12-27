@@ -2,6 +2,9 @@ package com.korur.oba.apps.otak.fact.repository.integration;
 
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,8 +38,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
- * Proves the insert that tolerates an existing key, the lookup by key, the locks that serialise writes on a fact and
- * the fixed columns.
+ * Proves the insert that tolerates an existing key, the lookup by key, the page of one organization's facts, the locks
+ * that serialise writes on a fact and the fixed columns.
  *
  * Bigger picture:
  * Runs against the migrated PostgreSQL schema, because what the repository protects lives in the database.
@@ -64,8 +67,12 @@ class FactRepositoryIT extends ObaIntegrationTest {
     }
 
     private Fact saveFact() {
-        return factRepository.saveAndFlush(Fact.builder().organizationId(organizationId).key(KEY).latestVersionNumber(1)
-                .build());
+        return saveFact(organizationId, KEY);
+    }
+
+    private Fact saveFact(UUID ownerOrganizationId, String key) {
+        return factRepository.saveAndFlush(Fact.builder().organizationId(ownerOrganizationId).key(key)
+                .latestVersionNumber(1).build());
     }
 
     private FactVersion saveProposedVersion(Fact fact) {
@@ -201,6 +208,33 @@ class FactRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing is found
             assertTrue(found.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("Page through the facts of an organization")
+    class FindByOrganizationId {
+
+        @Test
+        @DisplayName("A page holds only the organization's facts, in the requested order, and counts all of them")
+        void factsOfTwoOrganizations_returnsOwnFactsInOrderWithTheirTotal() {
+            // Arrange
+            // Three facts, stored in neither key order nor its reverse
+            Fact middle = saveFact(organizationId, "SAMPLE-KEY-B");
+            saveFact(organizationId, "SAMPLE-KEY-A");
+            Fact last = saveFact(organizationId, "SAMPLE-KEY-C");
+            // Another organization has a key of its own and one that both use
+            UUID otherOrganizationId = createOrganization().getId();
+            saveFact(otherOrganizationId, "SAMPLE-KEY-C");
+            saveFact(otherOrganizationId, "SAMPLE-KEY-D");
+
+            // Act: ask for the first two facts, last key first
+            Page<Fact> page = factRepository.findByOrganizationId(organizationId,
+                    PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "key")));
+
+            // Assert: the two last keys of the organization, out of its three facts
+            assertThat(page.getContent()).extracting(Fact::getId).containsExactly(last.getId(), middle.getId());
+            assertEquals(3, page.getTotalElements());
         }
     }
 

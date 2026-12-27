@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,7 +33,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
- * Proves that every column reads back as stored, stored content cannot change and lookups stay in one organization.
+ * Proves that every column reads back as stored, stored content cannot change, lookups stay in one organization and the
+ * versions of several facts come newest first.
  *
  * Bigger picture:
  * Runs against the migrated PostgreSQL schema, because its native enums and fixed columns only show there.
@@ -239,6 +241,63 @@ class FactVersionRepositoryIT extends ObaIntegrationTest {
 
             // Assert: nothing
             assertTrue(found.isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("Find the versions of several facts")
+    class FindByOrganizationIdAndFactIdIn {
+
+        @Test
+        @DisplayName("The versions of all requested facts come newest first, in every status")
+        void severalFacts_returnsEveryStatusNewestFirst() {
+            // Arrange
+            // One fact with a version in each status
+            FactVersion retired = saveRetiredVersion(1);
+            FactVersion approved = factVersionRepository.saveAndFlush(version(2, FactStatus.APPROVED)
+                    .approvedAt(APPROVED_AT).build());
+            FactVersion proposed = factVersionRepository.saveAndFlush(version(4, FactStatus.PROPOSED).build());
+            // A second fact, whose version number falls between those of the first
+            Fact otherFact = saveFact("SAMPLE-KEY-B");
+            FactVersion versionOfOtherFact = factVersionRepository.saveAndFlush(version(3, FactStatus.PROPOSED)
+                    .fact(otherFact).build());
+
+            // Act: ask for the versions of both facts
+            List<FactVersion> versions = factVersionRepository.findByOrganizationIdAndFactIdIn(organizationId,
+                    List.of(fact.getId(), otherFact.getId()));
+
+            // Assert: all four, highest number first
+            assertThat(versions).extracting(FactVersion::getId).containsExactly(proposed.getId(),
+                    versionOfOtherFact.getId(), approved.getId(), retired.getId());
+        }
+
+        @Test
+        @DisplayName("The versions of a fact that was not asked for are left out")
+        void factNotRequested_isLeftOut() {
+            // Arrange: two facts of the organization, each with a version
+            FactVersion requested = saveRetiredVersion(1);
+            factVersionRepository.saveAndFlush(version(1, FactStatus.PROPOSED).fact(saveFact("SAMPLE-KEY-B")).build());
+
+            // Act: ask for the versions of the first fact only
+            List<FactVersion> versions =
+                    factVersionRepository.findByOrganizationIdAndFactIdIn(organizationId, List.of(fact.getId()));
+
+            // Assert: only its version
+            assertThat(versions).extracting(FactVersion::getId).containsExactly(requested.getId());
+        }
+
+        @Test
+        @DisplayName("Another organization finds nothing for the same facts")
+        void otherOrganization_returnsEmpty() {
+            // Arrange: a fact with a version
+            saveRetiredVersion(1);
+
+            // Act: another organization asks for the versions of that fact
+            List<FactVersion> versions = factVersionRepository.findByOrganizationIdAndFactIdIn(
+                    createOrganization().getId(), List.of(fact.getId()));
+
+            // Assert: nothing
+            assertTrue(versions.isEmpty());
         }
     }
 }
