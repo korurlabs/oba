@@ -41,9 +41,7 @@ public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificat
      * Creates the fact of a key unless the organization already has it, and leaves an existing
      * fact and its counter unchanged. Two first writes of a key at the same moment then both
      * succeed, instead of the second failing on the unique constraint and aborting its
-     * transaction.
-     *
-     * Needs a running transaction. The caller then loads the row with
+     * transaction. Needs a running transaction, in which the caller then loads the row with
      * {@link #findByOrganizationIdAndKeyForUpdate}.
      *
      * @param organizationId the organization that owns the fact
@@ -63,10 +61,7 @@ public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificat
 
     /**
      * Loads the fact of a key with a row lock, so that the next version number is taken by one
-     * writer at a time.
-     *
-     * Needs a running transaction and must be the first load of the fact in it; otherwise the
-     * counter can be the one from before the wait for the lock.
+     * writer at a time. Needs a running transaction and must be the first load of the fact in it.
      *
      * @param organizationId the organization that owns the fact
      * @param key            the normalized key
@@ -79,12 +74,10 @@ public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificat
 
     /**
      * Loads the fact a version belongs to with a row lock, for a decision on that version.
-     *
-     * Only the fact is loaded and locked. The version stays unloaded, so the caller reads it after
-     * the lock with {@link FactVersionRepository#findByIdAndOrganizationId} and sees the status an
-     * earlier decision left. A version loaded before the lock would keep its old status.
-     *
      * Needs a running transaction and must be the first load of the fact in it.
+     *
+     * The version stays unloaded and unlocked, so the caller reads it after the lock with
+     * {@link FactVersionRepository#findByIdAndOrganizationId} and sees its current status.
      *
      * @param versionId      the identifier of the version
      * @param organizationId the organization that owns the fact

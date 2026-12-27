@@ -40,11 +40,9 @@ public interface FactVersionRepository extends JpaRepository<FactVersion, UUID>,
     Optional<FactVersion> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
-     * Finds the open proposal or the approved version of a fact within an organization.
-     *
-     * Only for {@link FactStatus#PROPOSED} and {@link FactStatus#APPROVED}, of which a unique index
-     * allows one version per fact. A fact can have many {@link FactStatus#RETIRED} versions, and
-     * more than one match throws an
+     * Finds the open proposal or the approved version of a fact within an organization. A unique
+     * index allows one of each per fact. A fact can have many {@link FactStatus#RETIRED} versions,
+     * and more than one match throws an
      * {@link org.springframework.dao.IncorrectResultSizeDataAccessException}.
      *
      * @param factId         the identifier of the fact

@@ -6,7 +6,6 @@ package com.korur.oba.apps.otak.fact.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,20 +23,12 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * its versions. What the fact says lives in its {@link FactVersion} rows, so a change of a
  * fact is a new version of the same key and earlier texts stay readable.
  *
- * Every fact belongs to one organization and is only read and written within it. Its key is
- * unique per organization, which a unique constraint enforces. The organization and the key
- * never change after the insert; only the counter does.
- *
- * Deleting an organization deletes its facts, and deleting a fact deletes its versions, both
- * in the database.
+ * Every fact belongs to one organization, in which a unique constraint keeps its key unique.
+ * Only the counter changes after the insert. Deleting an organization deletes its facts, and
+ * deleting a fact deletes its versions, both in the database.
  */
 @Entity
-@Table(
-        name = "facts",
-        schema = "otak",
-        uniqueConstraints = @UniqueConstraint(
-                name = "facts_organization_id_key_uk",
-                columnNames = {"organization_id", "key"}))
+@Table(name = "facts", schema = "otak")
 @SuperBuilder
 @Getter
 @Setter

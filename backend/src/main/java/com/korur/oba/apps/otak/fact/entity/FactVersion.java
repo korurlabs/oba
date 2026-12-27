@@ -11,7 +11,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -45,12 +44,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * the people it names.
  */
 @Entity
-@Table(
-        name = "fact_versions",
-        schema = "otak",
-        uniqueConstraints = @UniqueConstraint(
-                name = "fact_versions_fact_id_version_number_uk",
-                columnNames = {"fact_id", "version_number"}))
+@Table(name = "fact_versions", schema = "otak")
 @SuperBuilder
 @Getter
 @Setter
@@ -142,10 +136,8 @@ public class FactVersion extends BaseEntity {
 
     /**
      * Fact the version belongs to, set once on create. A relation and not a plain id, because
-     * versions are filtered and sorted on the key, which only the fact holds.
-     *
-     * No cascade: the version does not own the fact. Deleting a fact removes its versions
-     * through the foreign key's ON DELETE CASCADE.
+     * versions are filtered and sorted on the key, which only the fact holds. No cascade, because
+     * the version does not own the fact.
      */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "fact_id", nullable = false, updatable = false)
