@@ -95,9 +95,10 @@ public class AgentRunController {
     private final LoggingService loggingService;
 
     /**
-     * Returns the next run of the calling agent without starting it: the agent's oldest queued run that does
-     * not wait for another ticket whose build changes the same files, or 204 when there is none. It changes
-     * nothing; the session starts the returned run with {@link #startRun}.
+     * Returns the next run of the calling agent without starting it: the agent's oldest queued run on a
+     * ticket that does not wait for another ticket whose build changes the same files, or 204 when there is
+     * none. A queued duty run is never returned, however old it is. The call changes nothing; the session
+     * starts the returned run with {@link #startRun}.
      *
      * A session that a fire started does not need this call: its fire text
      * ({@link com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText}) names the run, and the session calls
@@ -105,12 +106,17 @@ public class AgentRunController {
      * daily schedule does: it asks which run waits, starts that one, or ends on 204. A run a fire started
      * a session for starts only from that session, so the answer leaves out the session link, which holds
      * that session's id. The query is {@link AgentRunQueryService#findNext}.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
      */
     @GetMapping("/next")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get next agent run",
-            description = "Returns the caller's oldest QUEUED run that waits for no other ticket, or 204 when "
-                    + "none waits or the caller is not an agent")
+            description = "Returns the caller's oldest QUEUED run that waits for no other ticket, never a duty run, "
+                    + "or 204 when none waits or the caller is not an agent")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "204", description = "No run waits"),

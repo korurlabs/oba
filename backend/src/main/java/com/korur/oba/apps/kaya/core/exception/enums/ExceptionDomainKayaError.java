@@ -13,7 +13,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 /**
  * Domain-specific error codes of Kaya (KAY), shared by every Kaya domain.
  *
- * The middle part of a code (SEC, VAL, NF, CFG, PLN, LSN, PIP, AGW) groups the codes for clients; the CFG
+ * The middle part of a code (SEC, VAL, NF, CFG, PLN, LSN, PIP, AGW, DTY) groups the codes for clients; the CFG
  * codes keep their numbers across the domains that version and deliver agent files, and their
  * constant names carry the domain that raises them. The
  * category decides the HTTP status and the exception that may carry the code, so a
@@ -107,6 +107,9 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     // KAY_LSN_003 stays unused: agent workflows already read it as "the proposal limit is reached".
     LSN_NOT_DECIDABLE("KAY_LSN_001", "This decision does not apply to the lesson in its current status.", ExceptionCategory.STA),
     LSN_OWN_DECISION("KAY_LSN_002", "A lesson is decided by someone other than its author or the owner of the agent that wrote it.", ExceptionCategory.SEC),
+
+    // ── Duties (KAY_DTY) ─────────────────────────────────────────────────────
+    NOT_DUTY_FOUND("KAY_DTY_001", "The duty was not found.", ExceptionCategory.NOT),
 
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.

@@ -293,16 +293,22 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
     long countByAgentUserIdAndState(UUID agentUserId, AgentRunState state);
 
     /**
-     * Finds the agent's oldest run that a session may start: QUEUED and not waiting for another ticket's
-     * pull request.
+     * Finds the agent's oldest run on a ticket that a session may start: QUEUED, not waiting for another
+     * ticket's pull request and not a duty run. It leaves duty runs out by their kind and not by a missing
+     * ticket, because a run whose ticket was removed names no ticket either.
      *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
      * @param organizationId the agent's organization
      * @param agentUserId    the agent
      * @param state          {@link AgentRunState#QUEUED}
+     * @param kind           the kind to leave out, {@link AgentRunKind#DUTY}
      * @return the oldest such run, or empty when none waits
      */
-    Optional<AgentRun> findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
-            UUID organizationId, UUID agentUserId, AgentRunState state);
+    Optional<AgentRun> findFirstByOrganizationIdAndAgentUserIdAndStateAndKindNotAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+            UUID organizationId, UUID agentUserId, AgentRunState state, AgentRunKind kind);
 
     /**
      * Finds the agent's runs in one state that a given session on the web started.

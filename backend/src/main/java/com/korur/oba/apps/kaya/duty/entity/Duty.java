@@ -8,6 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -18,6 +19,7 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
+import java.time.LocalTime;
 import java.util.UUID;
 
 // 4. Internal
@@ -84,6 +86,12 @@ public class Duty extends BaseEntity {
     @Column(name = "repository_id", nullable = false)
     private UUID repositoryId;
 
+    // Optimistic lock: every write that changes the row raises it, so a change based on an older copy can be told apart.
+    // No code and no request value sets it.
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     // -------------Enums-----------//
 
     @Builder.Default
@@ -91,4 +99,10 @@ public class Duty extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private DutyStatus status = DutyStatus.STOPPED;
+
+    // -------------Timestamps-----------//
+
+    // Time of day in UTC at which the duty is due, once a day.
+    @Column(name = "start_time", nullable = false)
+    private LocalTime startTime;
 }
