@@ -38,7 +38,13 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the facts of an organization. Any member with Otak access may propose one.
+ * Purpose:
+ * Exposes the facts of an organization over REST. Any member with Otak access may propose one.
+ *
+ * Bigger picture:
+ * The way into the fact domain. Role and app access are checked before a handler runs, and the service does the work.
+ * What it accepts is only a proposal, which still waits for a decision.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

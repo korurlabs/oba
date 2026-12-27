@@ -1,7 +1,13 @@
 package com.korur.oba.apps.otak.fact.constant;
 
 /**
- * Limits, patterns and messages of a fact request. A person approves a fact, so its text may hide no character.
+ * Purpose:
+ * Holds the limits, patterns and messages of a fact request, so the checks on its fields share one definition.
+ *
+ * Bigger picture:
+ * A person approves a fact by what they read, so the visible text pattern refuses control and format characters in its
+ * text and source, except tabs and line breaks.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

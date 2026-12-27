@@ -1,7 +1,13 @@
 package com.korur.oba.apps.otak.fact.constant;
 
 /**
- * Log messages for refused facts. They never hold the key, text or source of a fact.
+ * Purpose:
+ * Holds the log messages for refused facts, and for a fact that is missing where one must exist.
+ *
+ * Bigger picture:
+ * Logged by the fact validator just before it throws. These messages say why a fact was refused and never hold its key,
+ * text or source.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

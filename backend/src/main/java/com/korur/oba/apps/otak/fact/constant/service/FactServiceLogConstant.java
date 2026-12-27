@@ -1,7 +1,12 @@
 package com.korur.oba.apps.otak.fact.constant.service;
 
 /**
- * Log messages for fact service operations. They never hold the key, text or source of a fact.
+ * Purpose:
+ * Holds the log messages for fact service operations, which follow a proposal from its start to its stored version.
+ *
+ * Bigger picture:
+ * These messages never hold the key, text or source of a fact. Once a version is stored, they identify its fact by id.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

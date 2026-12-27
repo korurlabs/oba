@@ -28,7 +28,13 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Stores proposed versions of facts. Writes on one fact run in turn, because each holds the lock on its row.
+ * Purpose:
+ * Stores proposed versions of facts, each with the next number of its fact and a record of who proposed it.
+ *
+ * Bigger picture:
+ * Writes on one fact run in turn, because each holds the lock on its row. So two proposals at the same moment never
+ * get the same number and never both stay open.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

@@ -18,7 +18,13 @@ import com.korur.oba.apps.otak.fact.constant.FactConstant;
 import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 
 /**
- * Proposes a version of a fact. Values are stored as sent, so a person approves exactly what was proposed.
+ * Purpose:
+ * Carries a proposed version of a fact, and refuses missing, too long or malformed values before the service runs.
+ *
+ * Bigger picture:
+ * Values are stored as sent, so a person approves exactly what was proposed. The key decides whether the version
+ * starts a new fact or is added to an existing one.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

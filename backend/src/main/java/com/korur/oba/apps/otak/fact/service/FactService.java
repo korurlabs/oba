@@ -13,7 +13,13 @@ import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Write service for an organization's facts. The caller's role and app access are checked before it runs.
+ * Purpose:
+ * Defines the writes on an organization's facts.
+ *
+ * Bigger picture:
+ * The controller calls it for each write. The caller's role and app access are checked before it runs, so it does not
+ * check them again.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

@@ -14,7 +14,13 @@ import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
 
 /**
- * Maps a version of a fact. Values are copied as they are, so a person approves exactly what was proposed.
+ * Purpose:
+ * Maps a version of a fact from its request and to its response.
+ *
+ * Bigger picture:
+ * Values are copied as they are, so a person approves exactly what was proposed. What the request may not decide,
+ * such as the version number and the status, is left to the service.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

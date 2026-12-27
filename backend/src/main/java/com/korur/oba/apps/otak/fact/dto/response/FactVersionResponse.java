@@ -16,7 +16,13 @@ import com.korur.oba.apps.otak.fact.enums.FactStatus;
 import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 
 /**
- * One version of a fact, with the key of its fact.
+ * Purpose:
+ * Shows one version of a fact, with the key of its fact.
+ *
+ * Bigger picture:
+ * The key lives on the fact and the content on its versions, so the response joins them for the reader. Whoever
+ * proposes a fact gets the stored version back, with its number and status.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

@@ -1,7 +1,12 @@
 package com.korur.oba.apps.otak.fact.constant.controller;
 
 /**
- * Log messages for fact controller operations.
+ * Purpose:
+ * Holds the log messages for fact controller operations.
+ *
+ * Bigger picture:
+ * They mark the arrival and the completion of a request. The ids of the fact are in the messages of the service.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

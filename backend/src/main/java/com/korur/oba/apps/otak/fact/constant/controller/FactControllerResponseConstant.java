@@ -1,7 +1,12 @@
 package com.korur.oba.apps.otak.fact.constant.controller;
 
 /**
- * Response messages for fact controller operations.
+ * Purpose:
+ * Holds the response messages for fact controller operations.
+ *
+ * Bigger picture:
+ * The caller of the API reads them in the response envelope of a successful request, next to the fact version.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

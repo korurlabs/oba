@@ -35,7 +35,13 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
+ * Purpose:
  * Checks the owner, end date and open proposal of a fact, and locks the fact a version is added to.
+ *
+ * Bigger picture:
+ * Holds the rules that need stored data or today's date, which the request can not check itself. The service calls it
+ * before it stores a version, so a refused proposal leaves nothing behind.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
