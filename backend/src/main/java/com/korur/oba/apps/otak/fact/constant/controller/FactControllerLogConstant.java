@@ -1,0 +1,22 @@
+package com.korur.oba.apps.otak.fact.constant.controller;
+
+/**
+ * Purpose:
+ * Holds the log messages for fact controller operations.
+ *
+ * Bigger picture:
+ * They mark the arrival and the completion of a request. The ids of the fact are in the messages of the service.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
+ */
+public final class FactControllerLogConstant {
+
+    private FactControllerLogConstant() {
+    }
+
+    public static final String FACT_PROPOSE_REQUEST = "Received request to propose fact";
+    public static final String FACT_PROPOSE_COMPLETED = "Propose fact request completed";
+}

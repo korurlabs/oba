@@ -1,0 +1,129 @@
+package com.korur.oba.apps.otak.fact.validator;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
+import com.korur.oba.apps.otak.fact.constant.FactExceptionLogConstant;
+import com.korur.oba.apps.otak.fact.entity.Fact;
+import com.korur.oba.apps.otak.fact.entity.FactVersion;
+import com.korur.oba.apps.otak.fact.enums.FactStatus;
+import com.korur.oba.apps.otak.fact.repository.FactRepository;
+import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.enums.App;
+import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+
+/**
+ * Purpose:
+ * Checks the owner, end date and open proposal of a fact, and locks the fact a version is added to.
+ *
+ * Bigger picture:
+ * Holds the rules that need stored data or today's date, which the request can not check itself. The service calls it
+ * before it stores a version, so a refused proposal leaves nothing behind.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
+ */
+@Component
+@RequiredArgsConstructor
+public class FactValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(FactValidator.class);
+
+    private final FactRepository factRepository;
+    private final FactVersionRepository factVersionRepository;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final AgentValidator agentValidator;
+    private final AppAccessValidator appAccessValidator;
+    private final Clock clock;
+    private final LoggingService loggingService;
+
+    /**
+     * Refuses an owner who is no active person with Otak access. An unknown user gets the answer of a non-member.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public void ensureOwnerIsActivePersonWithAccess(UUID organizationId, UUID ownerUserId) {
+        Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, ownerUserId);
+        if (!agentValidator.isActivePersonMember(member.orElse(null))) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_OWNER_NOT_ACTIVE_PERSON, ownerUserId);
+            throw new ValidationException(ExceptionDomainOtakError.VAL_FACT_OWNER_NOT_ACTIVE_PERSON);
+        }
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.OTAK, List.of(ownerUserId));
+    }
+
+    /**
+     * Refuses an end date before today in UTC. Today itself is accepted.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public void ensureEndDateNotPast(LocalDate endDate) {
+        LocalDate today = LocalDate.now(clock);
+        if (endDate.isBefore(today)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_END_DATE_PAST, endDate, today);
+            throw new ValidationException(ExceptionDomainOtakError.VAL_FACT_END_DATE_PAST);
+        }
+    }
+
+    /**
+     * Locks the fact until the transaction ends. Must be its first load there, or its counter could be stale.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public Fact ensureFactForUpdate(UUID organizationId, String key) {
+        Optional<Fact> fact = factRepository.findByOrganizationIdAndKeyForUpdate(organizationId, key);
+        if (fact.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, FactExceptionLogConstant.FACT_MISSING);
+            throw new InternalServerErrorException(ExceptionInternalError.UNREACHABLE_CODE_PATH);
+        }
+        return fact.get();
+    }
+
+    /**
+     * Refuses a second proposal while one waits for a decision. Reliable only while the caller holds the fact's lock.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public void ensureNoOpenProposal(UUID organizationId, UUID factId) {
+        Optional<FactVersion> openProposal =
+                factVersionRepository.findByFactIdAndOrganizationIdAndStatus(
+                        factId, organizationId, FactStatus.PROPOSED);
+        if (openProposal.isPresent()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, FactExceptionLogConstant.FACT_PROPOSAL_OPEN, factId);
+            throw new ConflictException(ExceptionDomainOtakError.STA_FACT_PROPOSAL_OPEN);
+        }
+    }
+}
