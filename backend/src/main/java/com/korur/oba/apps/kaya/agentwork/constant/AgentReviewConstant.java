@@ -108,13 +108,6 @@ public final class AgentReviewConstant {
     public static final String FOLDER_REPOSITORY_REPEATED = "The repository '%s' stands more than once in "
             + PROPERTIES_PREFIX + ".repositories, at least once with a folder. Keep one entry for it";
 
-    // ── Names GitHub uses ───────────────────────────────────────────────────
-
-    /** Prefix of a branch in its full ref, which cannot be mistaken for a tag of the same name. */
-    public static final String BRANCH_REF_PREFIX = "refs/heads/";
-    public static final String FILE_STATUS_RENAMED = "renamed";
-    public static final String COMPARISON_STATUS_AHEAD = "ahead";
-
     // ── Plan review fire ────────────────────────────────────────────────────
 
     /**

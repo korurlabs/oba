@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.internal.AgentReviewRepositoryInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
@@ -22,6 +21,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.util.RepositoryPathUtil;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -142,7 +142,7 @@ public class AgentReviewFolderValidator {
         GithubComparisonPayload changes = null;
         try {
             changes = githubApprovalsClient.compareCommits(repository,
-                    AgentReviewConstant.BRANCH_REF_PREFIX + defaultBranch, headSha).orElse(null);
+                    GithubConstant.BRANCH_REF_PREFIX + defaultBranch, headSha).orElse(null);
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error for alerting; unread files leave the decision to a person.
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.PR_FILES_NOT_READ,
@@ -150,7 +150,7 @@ public class AgentReviewFolderValidator {
         }
         // A list that is missing, unread or cut off does not show what changes, so it gives no path to judge. Nor does
         // the list of a head that lacks commits of the default branch: such a head can undo files it does not show.
-        if (changes == null || !AgentReviewConstant.COMPARISON_STATUS_AHEAD.equals(changes.status())
+        if (changes == null || !GithubConstant.COMPARE_STATUS_AHEAD.equals(changes.status())
                 || !changes.complete() || changes.files() == null) {
             return List.of();
         }
@@ -159,7 +159,7 @@ public class AgentReviewFolderValidator {
         for (GithubPullRequestFilePayload file : changes.files()) {
             // A file that is unknown, or may be renamed from an unknown path, leaves the whole list unknown.
             if (file == null || (file.previousFilename() == null && (file.status() == null
-                    || AgentReviewConstant.FILE_STATUS_RENAMED.equalsIgnoreCase(file.status())))) {
+                    || GithubConstant.FILE_STATUS_RENAMED.equalsIgnoreCase(file.status())))) {
                 return List.of();
             }
             changedPaths.add(file.filename());
