@@ -14,4 +14,5 @@ public final class FactServiceLogConstant {
 
     public static final String PROPOSING_FACT = "Proposing fact: ownerUserId={}, endDate={}";
     public static final String FACT_PROPOSED = "Fact proposed: factId={}, versionId={}, versionNumber={}";
+    public static final String FACT_PROPOSAL_COMPLETED = "Fact proposal completed: factId={}";
 }
