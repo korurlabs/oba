@@ -15,6 +15,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.internal.AgentReviewRepositoryInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
@@ -657,17 +658,17 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Finds the review list's spelling of the repository. GitHub names are compared ignoring case, as GitHub does.
+     * Finds the review list's spelling of the repository, compared as
+     * {@link AgentReviewProperties#findListedRepository} compares it.
      *
-     * @return the repository as the list spells it, or null when it is not listed
+     * @return the repository as the list spells it, or null when it is not listed as a whole
      */
     private String findListedSpelling(String repository) {
-        // Look at every listed repository until one matches.
-        for (String listed : agentReviewProperties.getRepositories()) {
-            if (listed.trim().equalsIgnoreCase(repository.trim())) {
-                return listed.trim();
-            }
+        Optional<AgentReviewRepositoryInternal> listed = agentReviewProperties.findListedRepository(repository);
+        // The callers do not check the folder, so an entry with one must not stand for the whole repository.
+        if (listed.isEmpty() || listed.get().folder() != null) {
+            return null;
         }
-        return null;
+        return listed.get().fullName();
     }
 }

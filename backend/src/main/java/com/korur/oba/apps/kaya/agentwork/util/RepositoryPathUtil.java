@@ -70,8 +70,8 @@ public final class RepositoryPathUtil {
         // A trailing slash only marks a directory, so it makes no difference to the comparison.
         String comparedPath = removeTrailingSlash(path);
         String comparedFolder = removeTrailingSlash(folder);
-        // The folder itself counts here, but still not a folder whose name only starts the same.
-        return isSameOrBelowFolder(comparable, comparedPath, comparedFolder);
+        // The separator after the path lets the folder itself match, but still not one that only starts the same.
+        return isBelowFolder(comparable, comparedPath + AgentRunConstant.PATH_SEPARATOR, comparedFolder);
     }
 
     private static boolean isRelativePath(String path) {
@@ -111,12 +111,6 @@ public final class RepositoryPathUtil {
     private static boolean isBelowFolder(boolean comparable, String path, String folder) {
         // The separator after the folder makes only whole segments match.
         return comparable && path.startsWith(folder + AgentRunConstant.PATH_SEPARATOR);
-    }
-
-    private static boolean isSameOrBelowFolder(boolean comparable, String path, String folder) {
-        // The separator after both lets the folder itself match, and still only whole segments.
-        return comparable
-                && (path + AgentRunConstant.PATH_SEPARATOR).startsWith(folder + AgentRunConstant.PATH_SEPARATOR);
     }
 
     private static String removeTrailingSlash(String path) {
