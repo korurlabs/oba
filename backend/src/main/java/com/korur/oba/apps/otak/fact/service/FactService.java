@@ -22,8 +22,7 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface FactService {
 
     /**
-     * Proposes a new version of the fact with the requested key, and creates the fact when the key is new.
-     * Refuses an unsuitable owner, a past end date, and a fact that already has a proposal waiting.
+     * Proposes a version of a fact, and creates the fact when its key is new. One proposal at a time can be open.
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27

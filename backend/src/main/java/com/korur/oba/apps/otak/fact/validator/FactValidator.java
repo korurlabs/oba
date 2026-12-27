@@ -56,8 +56,7 @@ public class FactValidator {
     private final LoggingService loggingService;
 
     /**
-     * Refuses an owner who is an agent, no active member, or a person without Otak access. An unknown user gets the
-     * same answer as a non-member, so nothing about other organizations leaks.
+     * Refuses an owner who is no active person with Otak access. An unknown user gets the answer of a non-member.
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27
@@ -90,8 +89,7 @@ public class FactValidator {
     }
 
     /**
-     * Returns the fact locked until the transaction ends. Must be its first load there, or its counter could be stale.
-     * The caller has just created the row or found it, so a missing fact is a server failure.
+     * Locks the fact until the transaction ends. Must be its first load there, or its counter could be stale.
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27

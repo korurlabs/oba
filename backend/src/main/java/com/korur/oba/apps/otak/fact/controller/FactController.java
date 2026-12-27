@@ -57,17 +57,14 @@ public class FactController {
 
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Propose fact", description = "Proposes a version of the fact with this key, and creates the "
-            + "fact when the key is new. The version waits for a decision; an approved version stays as it is.")
+    @Operation(summary = "Propose fact", description = "Proposes a version of a fact, new or existing")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "No Otak access (APP_SEC_001), GUEST role (ORG_SEC_003), "
-                    + "or no active membership or organization (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "403", description = "No access (APP_SEC_001, ORG_SEC_001, 003 or 005)"),
             @ApiResponse(responseCode = "409", description = "The fact already has a proposed version (OTK_STA_016)"),
-            @ApiResponse(responseCode = "422", description = "End date before today in UTC (OTK_VAL_021), owner no "
-                    + "active person of the organization (OTK_VAL_022) or without Otak access (APP_VAL_002), or "
-                    + "invalid request body (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "End date past (OTK_VAL_021), owner not an active person "
+                    + "(OTK_VAL_022) or without Otak access (APP_VAL_002), or invalid body (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<FactVersionResponse>> proposeFact(
