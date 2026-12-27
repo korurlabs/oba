@@ -29,6 +29,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.agentwork.util.RepositoryPathUtil;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -549,7 +550,7 @@ public class AgentRunValidator {
      */
     public void ensureFileScope(AgentRun run, List<String> paths) {
         for (String path : paths) {
-            if (!isRepositoryPath(path)) {
+            if (!RepositoryPathUtil.isRepositoryPath(path)) {
                 loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                         AgentRunExceptionLogConstant.PLAN_FILE_SCOPE_INVALID, run.getId());
                 throw new ValidationException(ExceptionDomainKayaError.AGW_PLAN_FILE_SCOPE_INVALID,
@@ -1042,26 +1043,6 @@ public class AgentRunValidator {
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.NO_RUN_QUEUED,
                 ticket.organizationId(), ticket.id(), agentUserId, AgentRunServiceLogConstant.SKIP_PLAN_APPROVED);
         return false;
-    }
-
-    private static boolean isRepositoryPath(String path) {
-        if (path == null || path.isBlank() || path.length() > AgentRunConstant.MAX_FILE_SCOPE_PATH_LENGTH
-                || path.startsWith(AgentRunConstant.PATH_SEPARATOR) || path.indexOf('\\') >= 0) {
-            return false;
-        }
-        for (int index = 0; index < path.length(); index++) {
-            if (Character.isISOControl(path.charAt(index))) {
-                return false;
-            }
-        }
-        // A trailing slash marks a directory prefix; every segment before it must name something.
-        String trimmed = path.endsWith(AgentRunConstant.PATH_SEPARATOR) ? path.substring(0, path.length() - 1) : path;
-        for (String segment : trimmed.split(AgentRunConstant.PATH_SEPARATOR, -1)) {
-            if (segment.isEmpty() || AgentRunConstant.FORBIDDEN_PATH_SEGMENTS.contains(segment)) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static ConflictException openRun(UUID ticketId) {
