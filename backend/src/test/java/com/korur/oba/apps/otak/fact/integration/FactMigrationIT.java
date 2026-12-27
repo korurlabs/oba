@@ -1,6 +1,9 @@
 package com.korur.oba.apps.otak.fact.integration;
 
 // 1. Framework-level
+import org.springframework.dao.DataIntegrityViolationException;
+
+// 2. Third-party
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -8,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,8 +28,16 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * Proves the constraints, defaults and delete rules of the two fact tables against the migrated
- * PostgreSQL schema, with plain SQL so no application code can hide a gap in the schema.
+ * Purpose:
+ * Proves the constraints, defaults and delete rules of the two fact tables against the migrated PostgreSQL schema.
+ *
+ * Bigger picture:
+ * Uses plain SQL, so no application code can hide a gap in the schema.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
  */
 class FactMigrationIT extends ObaIntegrationTest {
 
@@ -41,7 +51,7 @@ class FactMigrationIT extends ObaIntegrationTest {
                 ?::otak_fact_status_enum, ?::timestamptz, ?::timestamptz)
             """;
 
-    /** A stored fact and the organization it belongs to. */
+    // A stored fact and the organization it belongs to.
     private record SampleFact(UUID id, UUID organizationId) {
     }
 

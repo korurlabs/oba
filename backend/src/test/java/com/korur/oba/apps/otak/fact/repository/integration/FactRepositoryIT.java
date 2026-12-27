@@ -34,9 +34,16 @@ import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * The facts against the migrated PostgreSQL schema, because what the repository protects lives in
- * the database: the insert that tolerates an existing key, the row locks that serialise the writes
- * on one fact, and the columns that never change after the insert.
+ * Purpose:
+ * Proves the insert that tolerates an existing key, the locks that serialise writes on a fact and the fixed columns.
+ *
+ * Bigger picture:
+ * Runs against the migrated PostgreSQL schema, because what the repository protects lives in the database.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
  */
 class FactRepositoryIT extends ObaIntegrationTest {
 
@@ -70,7 +77,7 @@ class FactRepositoryIT extends ObaIntegrationTest {
         return transaction.execute(status -> factRepository.insertIfAbsent(ownerOrganizationId, KEY));
     }
 
-    /** The rows a second transaction can lock at once: none while another one holds the row. */
+    // The rows a second transaction can lock at once: none while another one holds the row.
     private List<UUID> lockableRows(String table, UUID id) {
         TransactionTemplate second = new TransactionTemplate(transactionManager);
         second.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

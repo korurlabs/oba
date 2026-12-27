@@ -1,27 +1,25 @@
 package com.korur.oba.apps.otak.fact.enums;
 
 /**
- * Where a version of a fact stands. Mapped by name to the PostgreSQL enum
- * otak_fact_status_enum, in its order. That a version has ended is no status: it follows from
- * its end date, so a version that has ended keeps the status it had.
+ * Purpose:
+ * States where a version of a fact stands. Mapped by name to the PostgreSQL enum otak_fact_status_enum, in its order.
+ *
+ * Bigger picture:
+ * That a version has ended is no status: it follows from its end date, so an ended version keeps the status it had.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
  */
 public enum FactStatus {
 
-    /**
-     * Waiting for a decision, so it has no approved and no retired moment. A fact has at most
-     * one proposed version.
-     */
+    // Waiting for a decision, so it has no approved and no retired moment. A fact has at most one proposed version.
     PROPOSED,
 
-    /**
-     * Accepted at its approved moment, which it must have; not retired. A fact has at most one
-     * approved version, so that it never has two valid texts at once.
-     */
+    // Accepted at its required approved moment, not retired. At most one per fact, so it never has two valid texts.
     APPROVED,
 
-    /**
-     * No longer in use since its retired moment, which it must have; kept so that earlier texts
-     * stay readable. It has an approved moment only if it was ever approved.
-     */
+    // Out of use since its required retired moment, kept to stay readable. Approved moment only if ever approved.
     RETIRED
 }

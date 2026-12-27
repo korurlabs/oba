@@ -20,36 +20,36 @@ import java.util.UUID;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 
 /**
- * Repository interface for {@link Fact} entity database operations.
+ * Purpose:
+ * Stores each {@link Fact} and locks it. Every method declared here is scoped to the organization id it takes.
  *
- * Organization scoping: every method declared here takes the organization id, so a fact of
- * another organization is not found.
+ * Bigger picture:
+ * The row of a fact is also the lock on its versions: a write that adds one or changes its status locks the fact first,
+ * so writes on one fact run in turn and other facts do not wait. The transaction holds the lock until it ends.
+ * Hibernate does not refresh an entity it already holds, so after an earlier load the counter would be stale.
  *
- * The row of a fact is also the lock on its versions: a write that adds a version or changes the
- * status of one first locks the fact, so such writes on one fact run one after another and writes
- * on other facts do not wait.
- *
- * Both locking loads need a running transaction, which holds the lock until it commits or rolls
- * back, and must be the first load of that fact in it. Hibernate does not refresh an entity it
- * already holds, so a fact loaded earlier would keep the counter it had before the wait for the
- * lock.
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
  */
 @Repository
 public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificationExecutor<Fact> {
 
     /**
-     * Creates the fact of a key unless the organization already has it, and leaves an existing
-     * fact and its counter unchanged. Two first writes of a key at the same moment then both
-     * succeed, instead of the second failing on the unique constraint and aborting its
-     * transaction. Needs a running transaction, in which the caller then loads the row with
-     * {@link #findByOrganizationIdAndKeyForUpdate}.
+     * Creates the fact of a key, or leaves the existing one and its counter unchanged, so two simultaneous first writes
+     * of a key both succeed instead of the second failing on the unique constraint and aborting its transaction. Needs
+     * a running transaction, in which the caller then loads the row with {@link #findByOrganizationIdAndKeyForUpdate}.
      *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
      * @param organizationId the organization that owns the fact
      * @param key            the normalized key, in the form a check constraint requires
      * @return 1 when the fact was created, 0 when it already existed
      */
-    // Native SQL, because JPQL cannot name a constraint in ON CONFLICT. The id, the counter and the
-    // audit moments take their column defaults.
+    // Native SQL, as JPQL cannot name a constraint in ON CONFLICT; id, counter and audit moments take column defaults.
     @Modifying(flushAutomatically = true)
     @Query(value = """
             INSERT INTO otak.facts (organization_id, key)
@@ -60,9 +60,12 @@ public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificat
                        @Param("key") String key);
 
     /**
-     * Loads the fact of a key with a row lock, so that the next version number is taken by one
-     * writer at a time. Needs a running transaction and must be the first load of the fact in it.
+     * Locks the fact of a key, so version numbers are taken in turn. Must be its first load in a running transaction.
      *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
      * @param organizationId the organization that owns the fact
      * @param key            the normalized key
      * @return the locked fact, or empty when the organization has no fact with the key
@@ -73,12 +76,13 @@ public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificat
                                                        @Param("key") String key);
 
     /**
-     * Loads the fact a version belongs to with a row lock, for a decision on that version.
-     * Needs a running transaction and must be the first load of the fact in it.
+     * Locks the fact of a version, to decide on it. Must be its first load in a running transaction. The version stays
+     * unloaded and unlocked, so {@link FactVersionRepository#findByIdAndOrganizationId} then reads its current status.
      *
-     * The version stays unloaded and unlocked, so the caller reads it after the lock with
-     * {@link FactVersionRepository#findByIdAndOrganizationId} and sees its current status.
-     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
      * @param versionId      the identifier of the version
      * @param organizationId the organization that owns the fact
      * @return the locked fact, or empty when the organization has no version with the id

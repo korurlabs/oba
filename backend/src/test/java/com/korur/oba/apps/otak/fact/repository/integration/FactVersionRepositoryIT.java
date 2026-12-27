@@ -31,9 +31,16 @@ import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
- * The versions of a fact against the migrated PostgreSQL schema: every column and native enum is
- * read back as stored, the content of a stored version cannot change through the entity, and the
- * lookups stay inside one organization.
+ * Purpose:
+ * Proves that every column reads back as stored, stored content cannot change and lookups stay in one organization.
+ *
+ * Bigger picture:
+ * Runs against the migrated PostgreSQL schema, because its native enums and fixed columns only show there.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
  */
 class FactVersionRepositoryIT extends ObaIntegrationTest {
 
@@ -71,7 +78,7 @@ class FactVersionRepositoryIT extends ObaIntegrationTest {
     @DisplayName("Store a version")
     class Save {
 
-        /** Every column equals what was written; the database keeps the audit moments to the microsecond. */
+        // Every column equals what was written; the database keeps the audit moments to the microsecond.
         private void assertStored(FactVersion saved, FactVersion read) {
             assertThat(read).usingRecursiveComparison().ignoringFields("fact", "createdAt", "updatedAt").isEqualTo(saved);
             assertEquals(fact.getId(), read.getFact().getId());

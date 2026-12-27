@@ -18,14 +18,17 @@ import com.korur.oba.apps.otak.fact.entity.FactVersion;
 import com.korur.oba.apps.otak.fact.enums.FactStatus;
 
 /**
- * Repository interface for {@link FactVersion} entity database operations.
+ * Purpose:
+ * Stores each {@link FactVersion}. Every method declared here is scoped to the organization id it takes.
  *
- * Organization scoping: every method declared here takes the organization id, so a version of
- * another organization is not found.
+ * Bigger picture:
+ * The loads take no lock. A write that depends on the status of a version locks its fact through {@link FactRepository}
+ * before it loads the version, because Hibernate does not refresh one it already holds.
  *
- * The loads take no lock. A write that depends on the status of a version first locks its fact
- * through {@link FactRepository} and loads the version only after that, because Hibernate does not
- * refresh a version it already holds.
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
  */
 @Repository
 public interface FactVersionRepository extends JpaRepository<FactVersion, UUID>, JpaSpecificationExecutor<FactVersion> {
@@ -33,6 +36,10 @@ public interface FactVersionRepository extends JpaRepository<FactVersion, UUID>,
     /**
      * Finds one version within an organization.
      *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
      * @param id             the identifier of the version
      * @param organizationId the organization that owns the version
      * @return the version, or empty when the organization has no version with the id
@@ -40,11 +47,13 @@ public interface FactVersionRepository extends JpaRepository<FactVersion, UUID>,
     Optional<FactVersion> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
-     * Finds the open proposal or the approved version of a fact within an organization. A unique
-     * index allows one of each per fact. A fact can have many {@link FactStatus#RETIRED} versions,
-     * and more than one match throws an
-     * {@link org.springframework.dao.IncorrectResultSizeDataAccessException}.
+     * Finds the proposed or approved version of a fact: a unique index allows one of each. {@link FactStatus#RETIRED}
+     * can match several and then throws {@link org.springframework.dao.IncorrectResultSizeDataAccessException}.
      *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
      * @param factId         the identifier of the fact
      * @param organizationId the organization that owns the fact
      * @param status         PROPOSED or APPROVED, never RETIRED

@@ -30,18 +30,19 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity representing one version of a {@link Fact}, a row of otak.fact_versions: what the fact
- * says, where that comes from, who looks after it, until when it holds and who may hear it.
+ * Purpose:
+ * Holds one version of a {@link Fact}, a row of otak.fact_versions: what it says, its source, who looks after it, until
+ * when it holds and who may hear it. Other content is a new version, so what was approved is exactly what was proposed.
  *
- * The content never changes after the insert, so what was approved is exactly what was
- * proposed; other content is a new version. Only the status and the people and moments of its
- * decisions change. A check constraint ties the moments to the status, and unique indexes allow
- * at most one proposed and one approved version per fact. The created moment is the moment of
- * the proposal.
+ * Bigger picture:
+ * Only the status and the people and moments of its decisions change. A check ties the moments to the status; unique
+ * indexes allow one proposed and one approved version per fact. It was proposed when created. A composite foreign key
+ * keeps it in the organization of its fact. The database clears the id of a deleted user, so it outlives its people.
  *
- * A composite foreign key keeps the version in the organization of its fact. The people are
- * plain ids, and the database clears each one when its user is deleted, so a version outlives
- * the people it names.
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
  */
 @Entity
 @Table(name = "fact_versions", schema = "otak")
@@ -54,69 +55,47 @@ public class FactVersion extends BaseEntity {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization that owns the version, set once on create from its fact.
-     */
+    // Organization that owns the version, set once on create from its fact.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    /**
-     * Place of the version in the history of its fact, starting at 1.
-     */
+    // Place of the version in the history of its fact, starting at 1.
     @Column(name = "version_number", nullable = false, updatable = false)
     private int versionNumber;
 
-    /**
-     * What the fact says, plain text of 1 to 4000 characters.
-     */
+    // What the fact says, plain text of 1 to 4000 characters.
     @Column(name = "text", columnDefinition = "TEXT", nullable = false, updatable = false)
     private String text;
 
-    /**
-     * Where the text comes from, so that a reader can check it; never empty.
-     */
+    // Where the text comes from, so that a reader can check it; never empty.
     @Column(name = "source", length = 500, nullable = false, updatable = false)
     private String source;
 
-    /**
-     * Last day the version holds, a calendar day in UTC. It has ended from the next day on.
-     */
+    // Last day the version holds, a calendar day in UTC. It has ended from the next day on.
     @Column(name = "end_date", nullable = false, updatable = false)
     private LocalDate endDate;
 
-    /**
-     * User who looks after the content, or null once that user is deleted.
-     */
+    // User who looks after the content, or null once that user is deleted.
     @Column(name = "owner_user_id", nullable = true, updatable = false)
     private UUID ownerUserId;
 
-    /**
-     * User who proposed the version, or null once that user is deleted.
-     */
+    // User who proposed the version, or null once that user is deleted.
     @Column(name = "proposed_by_user_id", nullable = true, updatable = false)
     private UUID proposedByUserId;
 
-    /**
-     * User who approved the version, or null when it was never approved or that user is deleted.
-     */
+    // User who approved the version, or null when it was never approved or that user is deleted.
     @Column(name = "approved_by_user_id", nullable = true)
     private UUID approvedByUserId;
 
-    /**
-     * Moment the version was approved; empty while PROPOSED, and kept once RETIRED.
-     */
+    // Moment the version was approved; empty while PROPOSED, and kept once RETIRED.
     @Column(name = "approved_at", nullable = true)
     private Instant approvedAt;
 
-    /**
-     * User who retired the version, or null when it is not retired or that user is deleted.
-     */
+    // User who retired the version, or null when it is not retired or that user is deleted.
     @Column(name = "retired_by_user_id", nullable = true)
     private UUID retiredByUserId;
 
-    /**
-     * Moment the version was retired; set only while RETIRED.
-     */
+    // Moment the version was retired; set only while RETIRED.
     @Column(name = "retired_at", nullable = true)
     private Instant retiredAt;
 
@@ -134,11 +113,7 @@ public class FactVersion extends BaseEntity {
 
     // -------------Relations-----------//
 
-    /**
-     * Fact the version belongs to, set once on create. A relation and not a plain id, because
-     * versions are filtered and sorted on the key, which only the fact holds. No cascade, because
-     * the version does not own the fact.
-     */
+    // Set once. A relation, as versions are filtered and sorted on its key; no cascade, as a version does not own it.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "fact_id", nullable = false, updatable = false)
     private Fact fact;
