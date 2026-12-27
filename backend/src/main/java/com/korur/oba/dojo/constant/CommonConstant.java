@@ -48,4 +48,15 @@ public final class CommonConstant {
     public static final String AMOUNT_MIN_MESSAGE = "amount must be at least 1";
     public static final String AMOUNT_MAX_MESSAGE = "amount cannot exceed 50";
     public static final String SORT_DIRECTION_MESSAGE = "Sort direction must be 'asc' or 'desc'";
+
+    // Text that a person approves or that reaches an agent as written must hold nothing its reader cannot see, or it
+    // says more than was read. Refused by category: control and format characters, private use, unpaired surrogates and
+    // the line and paragraph separators. Refused by code point, as their category also holds visible characters: the
+    // grapheme joiner, blank Hangul and Khmer letters, variation selectors, the blank Braille cell, the Khitan filler,
+    // the null notehead and the ignorable ranges, unassigned code points included. The tab and line breaks pass. An
+    // emoji that is written with a variation selector, such as the red heart, is refused too.
+    public static final String VISIBLE_TEXT_PATTERN =
+            "[\\t\\n\\r[^\\p{Cc}\\p{Cf}\\p{Co}\\p{Cs}\\p{Zl}\\p{Zp}"
+                    + "\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u2065\\u2800\\u3164"
+                    + "\\uFE00-\\uFE0F\\uFFA0\\uFFF0-\\uFFF8\\x{16FE4}\\x{1D159}\\x{E0000}-\\x{E0FFF}]]*";
 }

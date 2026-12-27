@@ -8,6 +8,7 @@ package com.korur.oba.apps.kaya.lesson.constant;
 import java.time.Duration;
 
 // 4. Internal
+import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * Field names and limits of lessons. The limits match the checks of the lesson schema, so a
@@ -67,12 +68,12 @@ public final class LessonConstant {
     public static final String TITLE_SIZE_MESSAGE = "title must be 1 to 300 characters";
     public static final String BODY_REQUIRED_MESSAGE = "body is required";
     public static final String BODY_SIZE_MESSAGE = "body must be 1 to 4000 characters";
-    // A lesson is text put into every member's session, so its reviewer must see all of it. Format
-    // characters (zero-width spaces, bidi overrides, Unicode tag characters) and control characters show
-    // as nothing or reorder the text in the web app, yet reach the sessions as they are; only the tab and
-    // the line breaks of markdown pass. The excerpt of the evidence is held to the same rule, because a
+    // A lesson is text put into every member's session, so its reviewer must see all of it. Characters
+    // that show as nothing or reorder the text in the web app (zero-width spaces, bidi overrides, blank
+    // letters, variation selectors) would still reach the sessions as they are; only the tab and the
+    // line breaks of markdown pass. The excerpt of the evidence is held to the same rule, because a
     // reviewer decides on it.
-    public static final String VISIBLE_TEXT_PATTERN = "[\\t\\n\\r[^\\p{Cc}\\p{Cf}]]*";
+    public static final String VISIBLE_TEXT_PATTERN = CommonConstant.VISIBLE_TEXT_PATTERN;
     public static final String TITLE_CHARACTERS_MESSAGE = "title must not contain invisible or control characters";
     public static final String BODY_CHARACTERS_MESSAGE = "body must not contain invisible or control characters";
 

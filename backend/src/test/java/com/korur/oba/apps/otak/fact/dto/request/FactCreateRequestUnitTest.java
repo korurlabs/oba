@@ -103,16 +103,36 @@ class FactCreateRequestUnitTest {
         assertThat(violations(request)).containsExactly("key: " + FactConstant.KEY_SIZE_MESSAGE);
     }
 
-    // NUL, a zero-width space, a right-to-left override and a Unicode tag character.
+    // NUL, a zero-width space, a right-to-left override and a Unicode tag character; then the grapheme joiner, the line
+    // separator, the blank Braille cell, the Hangul and Khitan fillers, the null notehead, two variation selectors, a
+    // private use character and an unpaired surrogate.
     @ParameterizedTest(name = "{0} with {1}")
     @CsvSource({"text, 0x0", "text, 0x200B", "text, 0x202E", "text, 0xE0041",
-            "source, 0x0", "source, 0x200B", "source, 0x202E", "source, 0xE0041"})
+            "source, 0x0", "source, 0x200B", "source, 0x202E", "source, 0xE0041",
+            "text, 0x34F", "text, 0x2028", "text, 0x2800", "text, 0x3164", "text, 0xFE0F",
+            "text, 0x16FE4", "text, 0x1D159", "text, 0xE000", "text, 0xE0100", "text, 0xD800",
+            "source, 0x34F", "source, 0x2028", "source, 0x2800", "source, 0x3164", "source, 0xFE0F",
+            "source, 0x16FE4", "source, 0x1D159", "source, 0xE000", "source, 0xE0100", "source, 0xD800"})
     @DisplayName("A character a person cannot see is refused in text and in source")
     void invisibleCharacter_isRefused(String field, int codePoint) {
         // Arrange: the character hides between visible ones.
         FactCreateRequest request = aRequestWith(field, "Sample" + Character.toString(codePoint) + "value");
         // Act and assert: it is refused as invisible.
         assertThat(violations(request)).containsExactly(field + ": " + FactConstant.VISIBLE_TEXT_MESSAGE);
+    }
+
+    // A plain emoji, one with a skin tone, an e with a combining accent, and Hangul as syllables and as single letters.
+    @ParameterizedTest
+    @ValueSource(strings = {"\uD83D\uDE00", "\uD83D\uDC4D\uD83C\uDFFD", "e\u0301", "\uD55C\uAE00",
+            "\u1112\u1161\u11AB"})
+    @DisplayName("Emoji, accents and Hangul are visible text and are accepted in text and in source")
+    void visibleCharacter_isAccepted(String visible) {
+        // Arrange: the same visible characters stand in the text of one request and the source of another.
+        FactCreateRequest requestWithText = aRequestWith("text", "Sample " + visible);
+        FactCreateRequest requestWithSource = aRequestWith("source", "Sample " + visible);
+        // Act and assert: nothing is refused.
+        assertThat(violations(requestWithText)).isEmpty();
+        assertThat(violations(requestWithSource)).isEmpty();
     }
 
     @ParameterizedTest
