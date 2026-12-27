@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.LocalTime;
 import java.util.UUID;
 
 // 4. Internal
@@ -28,6 +29,7 @@ public final class DutyFixture {
 
     public static final String WORKFLOW_NAME = "sample-workflow";
     public static final int MAX_RUNS_PER_DAY = 1;
+    public static final LocalTime START_TIME = LocalTime.of(6, 30);
 
     private DutyFixture() {
     }
@@ -51,11 +53,11 @@ public final class DutyFixture {
         UUID repositoryId = insertRepository(jdbc, organizationId);
         return jdbc.queryForObject("""
                 INSERT INTO kaya.duties (organization_id, name, goal, workflow_name, max_runs_per_day, agent_user_id,
-                                         named_user_id, approver_user_id, repository_id)
-                VALUES (?, 'Sample duty', 'Sample goal', ?, ?, ?, ?, ?, ?)
+                                         named_user_id, approver_user_id, repository_id, start_time)
+                VALUES (?, 'Sample duty', 'Sample goal', ?, ?, ?, ?, ?, ?, ?)
                 RETURNING id
                 """, UUID.class, organizationId, workflowName, maxRunsPerDay, agentUserId, personId, personId,
-                repositoryId);
+                repositoryId, START_TIME);
     }
 
     // Stores an unfired run of the duty in the given state, without a ticket, a session or a deadline.

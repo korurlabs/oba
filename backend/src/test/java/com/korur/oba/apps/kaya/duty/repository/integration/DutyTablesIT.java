@@ -72,6 +72,7 @@ class DutyTablesIT extends ObaIntegrationTest {
                 .goal("Sample goal")
                 .workflowName(DutyFixture.WORKFLOW_NAME)
                 .maxRunsPerDay(3)
+                .startTime(DutyFixture.START_TIME)
                 .agentUserId(agentUserId)
                 .namedUserId(personId)
                 .approverUserId(personId)
@@ -119,6 +120,52 @@ class DutyTablesIT extends ObaIntegrationTest {
             assertThat(jdbcTemplate.queryForObject("SELECT status::text FROM kaya.duties WHERE id = ?", String.class,
                     dutyId)).isEqualTo(DutyStatus.STOPPED.name());
         }
+
+        @Test
+        @DisplayName("A start time is stored as the time of day it is, without a zone conversion")
+        void startTime_readsBackAndIsStoredUnchanged() {
+            // Arrange: a duty that is due at a given time
+            Duty duty = aDuty();
+
+            // Act: the duty is stored
+            transaction.executeWithoutResult(status -> entityManager.persist(duty));
+
+            // Assert: the entity and the column both hold that time
+            transaction.executeWithoutResult(status -> assertThat(
+                    entityManager.find(Duty.class, duty.getId()).getStartTime()).isEqualTo(DutyFixture.START_TIME));
+            assertThat(jdbcTemplate.queryForObject("SELECT start_time::text FROM kaya.duties WHERE id = ?",
+                    String.class, duty.getId())).isEqualTo("06:30:00");
+        }
+
+        @Test
+        @DisplayName("A new duty has version 0")
+        void newDuty_hasVersionZero() {
+            // Arrange: a duty that is not stored yet
+            Duty duty = aDuty();
+
+            // Act: the duty is stored
+            transaction.executeWithoutResult(status -> entityManager.persist(duty));
+
+            // Assert: the stored version is 0
+            assertThat(jdbcTemplate.queryForObject("SELECT version FROM kaya.duties WHERE id = ?", Long.class,
+                    duty.getId())).isZero();
+        }
+
+        @Test
+        @DisplayName("Changing a duty raises its version by one")
+        void changedField_raisesTheVersionByOne() {
+            // Arrange: a stored duty
+            Duty duty = aDuty();
+            transaction.executeWithoutResult(status -> entityManager.persist(duty));
+
+            // Act: its name is changed
+            transaction.executeWithoutResult(
+                    status -> entityManager.find(Duty.class, duty.getId()).setName("Changed duty"));
+
+            // Assert: the stored version went from 0 to 1
+            assertThat(jdbcTemplate.queryForObject("SELECT version FROM kaya.duties WHERE id = ?", Long.class,
+                    duty.getId())).isEqualTo(1L);
+        }
     }
 
     @Nested
@@ -141,6 +188,20 @@ class DutyTablesIT extends ObaIntegrationTest {
             // Act and Assert: the duty is refused by the rule on its workflow name
             assertRefused(() -> DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId,
                     workflowName, DutyFixture.MAX_RUNS_PER_DAY), "duties_workflow_name_ck");
+        }
+
+        @Test
+        @DisplayName("A duty cannot be stored without a start time")
+        void missingStartTime_isRefused() {
+            // Arrange: a repository for the duty
+            UUID repositoryId = DutyFixture.insertRepository(jdbcTemplate, organizationId);
+
+            // Act and Assert: an insert that names no start time is refused, so the column has no default either
+            assertRefused(() -> jdbcTemplate.update("""
+                    INSERT INTO kaya.duties (organization_id, name, goal, workflow_name, max_runs_per_day,
+                                             agent_user_id, named_user_id, approver_user_id, repository_id)
+                    VALUES (?, 'Sample duty', 'Sample goal', 'sample-workflow', 1, ?, ?, ?, ?)
+                    """, organizationId, agentUserId, personId, personId, repositoryId), "start_time");
         }
     }
 }
