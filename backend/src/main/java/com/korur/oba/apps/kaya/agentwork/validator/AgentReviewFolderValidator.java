@@ -192,11 +192,15 @@ public class AgentReviewFolderValidator {
     }
 
     private boolean isEveryPathInside(AgentReviewRepositoryInternal listed, List<String> paths, boolean folderAllowed) {
+        // A repository that is not listed is refused, whatever its paths are.
+        if (listed == null) {
+            return false;
+        }
         // An entry without a folder covers the whole repository.
-        if (listed != null && listed.folder() == null) {
+        if (listed.folder() == null) {
             return true;
         }
-        // Look at every path until one is outside; a repository that is not listed has none.
+        // Look at every path until one is outside.
         for (String path : paths) {
             // A path that is missing or not in normal form is outside as well.
             if (!RepositoryPathUtil.isFolderOrInside(path, listed.folder())
@@ -204,7 +208,7 @@ public class AgentReviewFolderValidator {
                 return false;
             }
         }
-        // Without a single path nothing shows that the work stays inside, and an unlisted repository is refused.
+        // Without a single path nothing shows that the work stays inside.
         return !paths.isEmpty();
     }
 
