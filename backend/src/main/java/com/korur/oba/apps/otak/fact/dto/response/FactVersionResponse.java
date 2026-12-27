@@ -21,7 +21,7 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
  *
  * Bigger picture:
  * The key lives on the fact and the content on its versions, so the response joins them for the reader. Whoever
- * proposes a fact gets the stored version back, with its number and status.
+ * proposes a fact or decides on a version gets the stored version back, with its number and status.
  *
  * @docType STANDARD
  * @author oba-agent-1

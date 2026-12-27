@@ -2,10 +2,10 @@ package com.korur.oba.apps.otak.fact.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages for fact service operations, which follow a proposal from its start to its stored version.
+ * Holds the log messages for fact service operations, which follow a proposal or a decision from its start to its end.
  *
  * Bigger picture:
- * These messages never hold the key, text or source of a fact. Once a version is stored, they identify its fact by id.
+ * These messages never hold the key, text or source of a fact. They identify a stored fact and its versions by id.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -20,4 +20,16 @@ public final class FactServiceLogConstant {
     public static final String PROPOSING_FACT = "Proposing fact: ownerUserId={}, endDate={}";
     public static final String FACT_PROPOSED = "Fact proposed: factId={}, versionId={}, versionNumber={}";
     public static final String FACT_PROPOSAL_COMPLETED = "Fact proposal completed: factId={}";
+
+    public static final String APPROVING_FACT_VERSION = "Approving fact version: versionId={}";
+    public static final String FACT_VERSION_APPROVED = "Fact version approved: factId={}, versionId={}, versionNumber={}";
+    public static final String FACT_VERSION_APPROVAL_COMPLETED = "Fact version approval completed: versionId={}";
+
+    public static final String RETIRING_EARLIER_APPROVED_VERSION = "Retiring earlier approved fact version: factId={}";
+    public static final String EARLIER_APPROVED_VERSION_RETIRED = "Earlier approved fact version retired: factId={}, versionId={}";
+    public static final String NO_EARLIER_APPROVED_VERSION = "No earlier approved fact version to retire: factId={}";
+
+    public static final String RETIRING_FACT_VERSION = "Retiring fact version: versionId={}";
+    public static final String FACT_VERSION_RETIRED = "Fact version retired: factId={}, versionId={}, previousStatus={}";
+    public static final String FACT_VERSION_RETIREMENT_COMPLETED = "Fact version retirement completed: versionId={}";
 }

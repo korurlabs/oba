@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * The characters a lesson's title and body and an evidence excerpt may hold, which the API answers as
  * 422 GEN_VAL_001. A lesson reaches every member's session as written, so a reviewer must see every
- * character of it: format and control characters, which show as nothing or reorder the text in a
- * browser, are refused, and markdown's tabs and line breaks still pass.
+ * character of it: characters that show as nothing or reorder the text in a browser are refused, and
+ * markdown's tabs and line breaks still pass.
  */
 class LessonRequestValidationUnitTest {
 
@@ -33,7 +33,8 @@ class LessonRequestValidationUnitTest {
             "com.korur.oba.apps.kaya.lesson.dto.request.LessonRequestValidationUnitTest#hiddenCharacters";
     private static final String PLAIN_TITLE = "Run the migration\tbefore the entity change";
     private static final String PLAIN_TEXT = "The context failed schema validation.\n\n- Migrate first.\r\n"
-            + "\tThen change the entity: é, 中文 and 😀 are fine.";
+            + "\tThen change the entity: é, 中文 and 😀 are fine,\n"
+            + "and so are a skin tone \uD83D\uDC4D\uD83C\uDFFD, a combining accent e\u0301 and Hangul \uD55C\uAE00.";
     private static final String REMOTE = "git@github.com:korurlabs/oba.git";
     private static final String URL = "https://github.com/korurlabs/oba/pull/42";
 
@@ -51,7 +52,17 @@ class LessonRequestValidationUnitTest {
                 Arguments.of("bidi override U+202E", "Approve ‮sterces tnirp"),
                 Arguments.of("tag character U+E0041", "Approve it" + new String(Character.toChars(0xE0041))),
                 Arguments.of("zero-width space U+200B", "Approve​it"),
-                Arguments.of("escape U+001B", "Approve \u001B[2Jit"));
+                Arguments.of("escape U+001B", "Approve \u001B[2Jit"),
+                Arguments.of("grapheme joiner U+034F", "Approve" + Character.toString(0x34F) + "it"),
+                Arguments.of("line separator U+2028", "Approve" + Character.toString(0x2028) + "it"),
+                Arguments.of("blank Braille cell U+2800", "Approve" + Character.toString(0x2800) + "it"),
+                Arguments.of("Hangul filler U+3164", "Approve" + Character.toString(0x3164) + "it"),
+                Arguments.of("variation selector U+FE0F", "Approve" + Character.toString(0xFE0F) + "it"),
+                Arguments.of("Khitan filler U+16FE4", "Approve" + Character.toString(0x16FE4) + "it"),
+                Arguments.of("null notehead U+1D159", "Approve" + Character.toString(0x1D159) + "it"),
+                Arguments.of("private use character U+E000", "Approve" + Character.toString(0xE000) + "it"),
+                Arguments.of("second variation selector U+E0100", "Approve" + Character.toString(0xE0100) + "it"),
+                Arguments.of("unpaired surrogate U+D800", "Approve" + Character.toString(0xD800) + "it"));
     }
 
     @Nested

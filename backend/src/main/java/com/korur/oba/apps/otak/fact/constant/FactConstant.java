@@ -1,12 +1,21 @@
 package com.korur.oba.apps.otak.fact.constant;
 
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.dojo.constant.CommonConstant;
+
 /**
  * Purpose:
  * Holds the limits, patterns and messages of a fact request, so the checks on its fields share one definition.
  *
  * Bigger picture:
- * A person approves a fact by what they read, so the visible text pattern refuses control and format characters in its
- * text and source, except tabs and line breaks.
+ * A person approves a fact by what they read, so the visible text pattern refuses every character in its text and
+ * source that shows as nothing or reorders the text, except tabs and line breaks.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -23,7 +32,7 @@ public final class FactConstant {
     public static final int SOURCE_MAX_LENGTH = 500;
     // The group is possessive, as Java matches a plain one recursively and a very long key could overflow the stack.
     public static final String KEY_PATTERN = "^[A-Z0-9]+(-[A-Z0-9]+)*+$";
-    public static final String VISIBLE_TEXT_PATTERN = "[\\t\\n\\r[^\\p{Cc}\\p{Cf}]]*";
+    public static final String VISIBLE_TEXT_PATTERN = CommonConstant.VISIBLE_TEXT_PATTERN;
 
     public static final String KEY_REQUIRED_MESSAGE = "Key is required";
     public static final String KEY_SIZE_MESSAGE = "Key can not be longer than 100 characters";

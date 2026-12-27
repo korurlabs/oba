@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -39,6 +40,7 @@ import com.korur.oba.apps.otak.fact.repository.FactRepository;
 import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -51,10 +53,12 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Tests who may own a fact, until when it may hold, and when a version may be added to it.
+ * Tests who may own a fact, until when it may hold, when a version may be added to it, and when one may be approved or
+ * retired.
  *
  * Bigger picture:
- * These checks keep a fact from having no person behind it, ending before it starts or having two open proposals.
+ * These checks keep a fact from having no person behind it, ending before it starts or having two open proposals, and
+ * keep a decision from being taken twice or on a version of another organization.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -220,6 +224,118 @@ class FactValidatorUnitTest {
                     FactStatus.PROPOSED)).thenReturn(Optional.empty());
             // Act and assert: a proposal may be added.
             assertThatCode(() -> validator.ensureNoOpenProposal(organizationId, factId)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Locking the fact of a version to decide on")
+    class EnsureFactOfVersionForUpdate {
+
+        private final UUID versionId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("The locked fact of the version is returned")
+        void versionExists_itsFactIsReturnedLocked() {
+            // Arrange: the version belongs to a fact of the organization.
+            Fact fact = new Fact();
+            when(factRepository.findByVersionIdAndOrganizationIdForUpdate(versionId, organizationId))
+                    .thenReturn(Optional.of(fact));
+            // Act and assert: the caller gets that fact.
+            assertThat(validator.ensureFactOfVersionForUpdate(organizationId, versionId)).isSameAs(fact);
+        }
+
+        @Test
+        @DisplayName("A version the organization does not have is not found")
+        void noFactOfTheVersion_isNotFound() {
+            // Arrange: the organization has no fact with this version.
+            when(factRepository.findByVersionIdAndOrganizationIdForUpdate(versionId, organizationId))
+                    .thenReturn(Optional.empty());
+            // Act and assert: the version is reported as not found.
+            assertThatThrownBy(() -> validator.ensureFactOfVersionForUpdate(organizationId, versionId))
+                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.NOT_FACT_VERSION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Loading the version to decide on")
+    class EnsureVersionExists {
+
+        private final UUID versionId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A version of the organization is returned")
+        void versionExists_isReturned() {
+            // Arrange: the organization has the version.
+            FactVersion version = new FactVersion();
+            when(factVersionRepository.findByIdAndOrganizationId(versionId, organizationId))
+                    .thenReturn(Optional.of(version));
+            // Act and assert: the caller gets that version.
+            assertThat(validator.ensureVersionExists(organizationId, versionId)).isSameAs(version);
+        }
+
+        @Test
+        @DisplayName("A version the organization does not have is not found")
+        void versionMissing_isNotFound() {
+            // Arrange: the organization has no such version.
+            when(factVersionRepository.findByIdAndOrganizationId(versionId, organizationId))
+                    .thenReturn(Optional.empty());
+            // Act and assert: the version is reported as not found.
+            assertThatThrownBy(() -> validator.ensureVersionExists(organizationId, versionId))
+                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.NOT_FACT_VERSION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that a version can be approved")
+    class EnsureProposed {
+
+        @Test
+        @DisplayName("A proposed version can be approved")
+        void proposed_passes() {
+            // Arrange: the version waits for a decision.
+            FactVersion version = FactVersion.builder().status(FactStatus.PROPOSED).build();
+            // Act and assert: the version is accepted.
+            assertThatCode(() -> validator.ensureProposed(version)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = FactStatus.class, names = {"APPROVED", "RETIRED"})
+        @DisplayName("A version that is already approved or retired can not be approved")
+        void approvedOrRetired_isRefused(FactStatus status) {
+            // Arrange: the version was decided on before.
+            FactVersion version = FactVersion.builder().status(status).build();
+            // Act and assert: the approval conflicts with that decision.
+            assertThatThrownBy(() -> validator.ensureProposed(version))
+                    .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.STA_FACT_VERSION_NOT_PROPOSED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that a version can be retired")
+    class EnsureNotRetired {
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = FactStatus.class, names = {"PROPOSED", "APPROVED"})
+        @DisplayName("A proposed or approved version can be retired")
+        void proposedOrApproved_passes(FactStatus status) {
+            // Arrange: the version is not retired.
+            FactVersion version = FactVersion.builder().status(status).build();
+            // Act and assert: the version is accepted.
+            assertThatCode(() -> validator.ensureNotRetired(version)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("A retired version can not be retired again")
+        void retired_isRefused() {
+            // Arrange: the version is out of use.
+            FactVersion version = FactVersion.builder().status(FactStatus.RETIRED).build();
+            // Act and assert: retiring it again conflicts with that.
+            assertThatThrownBy(() -> validator.ensureNotRetired(version))
+                    .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.STA_FACT_VERSION_RETIRED.getCode());
         }
     }
 }
