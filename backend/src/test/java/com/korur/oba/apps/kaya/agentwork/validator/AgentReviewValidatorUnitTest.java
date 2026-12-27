@@ -340,6 +340,23 @@ class AgentReviewValidatorUnitTest {
             // Act and Assert: the repository is refused.
             assertThrows(ValidationException.class, () -> validator.ensureRepositoryListed(REPOSITORY));
         }
+
+        /** The callers do not check the folder, so its entry must not let the agent review the whole repository. */
+        @Test
+        @DisplayName("A repository listed with a folder is refused with KAY_AGW_046 naming it")
+        void listedWithFolder_isRefusedNamingTheRepository() {
+            // Arrange: the repository is listed with a folder.
+            properties.setRepositories(List.of("korurlabs/example:apps/web"));
+
+            // Act: the repository is checked.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> validator.ensureRepositoryListed("korurlabs/example"));
+
+            // Assert: the refusal names the repository.
+            assertThat(refusal.getErrorCode())
+                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
+            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", "korurlabs/example"));
+        }
     }
 
     @Nested
@@ -368,6 +385,18 @@ class AgentReviewValidatorUnitTest {
         void noRepository_isFalse() {
             // Act and Assert: a missing repository is not on the list.
             assertThat(validator.isRepositoryListed(null)).isFalse();
+        }
+
+        /** The callers do not check the folder, so no review is asked for in a repository listed with one. */
+        @Test
+        @DisplayName("A repository listed with a folder is not listed, and a whole one beside it stays listed")
+        void listedWithFolder_isFalseAndTheWholeOneBesideItIsTrue() {
+            // Arrange: one repository is listed with a folder, another as a whole.
+            properties.setRepositories(List.of("korurlabs/example:apps/web", "KorurLabs/Oba"));
+
+            // Act and Assert: only the whole repository is on the list.
+            assertThat(validator.isRepositoryListed("korurlabs/example")).isFalse();
+            assertThat(validator.isRepositoryListed(REPOSITORY)).isTrue();
         }
     }
 
