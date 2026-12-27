@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -17,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactPublicVersionResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
@@ -25,11 +27,13 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 
 /**
  * Purpose:
- * Tests that a version of a fact, and a fact with its versions, are mapped without a changed or a lost value.
+ * Tests that a version of a fact, and a fact with its versions, are mapped without a changed or a lost value. The
+ * one exception is the response for public content, which leaves the source out on purpose.
  *
  * Bigger picture:
  * People approve the text and see the answer as mapped here, and the service alone decides number and status. An
- * administrator reads the history of a fact in the order of its versions, so mapping must keep that order.
+ * administrator reads the history of a fact in the order of its versions, so mapping must keep that order. The source
+ * of a public fact can still be internal, so it must not reach public content.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -39,6 +43,7 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 class FactMapperUnitTest {
 
     private static final LocalDate END_DATE = LocalDate.of(2027, 12, 31);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final FactMapper mapper = new FactMapper();
 
@@ -94,6 +99,48 @@ class FactMapperUnitTest {
             // Assert: all nine fields match.
             assertThat(response).isEqualTo(new FactVersionResponse(versionId, "SAMPLE-KEY", 2, "Sample text",
                     "Sample source", END_DATE, FactVisibility.INTERNAL, FactStatus.APPROVED, createdAt));
+        }
+    }
+
+    @Nested
+    @DisplayName("Answering with a version for public content")
+    class ToPublicVersionResponse {
+
+        @Test
+        @DisplayName("The answer holds every value of the version except its source, and the key of its fact")
+        void version_isCopiedWithTheKeyOfItsFact() {
+            // Arrange: a stored public version that has a source.
+            UUID versionId = UUID.randomUUID();
+            Instant createdAt = Instant.parse("2026-12-27T09:00:00Z");
+            FactVersion version = aPublicVersionWithSource(versionId, createdAt);
+
+            // Act: the version becomes an answer for public content.
+            FactPublicVersionResponse response = mapper.toPublicVersionResponse(version);
+
+            // Assert: all eight fields match.
+            assertThat(response).isEqualTo(new FactPublicVersionResponse(versionId, "SAMPLE-KEY", 2, "Sample text",
+                    END_DATE, FactVisibility.PUBLIC, FactStatus.APPROVED, createdAt));
+        }
+
+        @Test
+        @DisplayName("The source of a version is nowhere in the JSON for public content")
+        void versionWithSource_isWrittenWithoutIt() {
+            // Arrange: a stored public version that has a source.
+            FactVersion version = aPublicVersionWithSource(UUID.randomUUID(), Instant.parse("2026-12-27T09:00:00Z"));
+
+            // Act: the answer is written as the JSON a reader gets.
+            String json = JSON.writeValueAsString(mapper.toPublicVersionResponse(version));
+
+            // Assert: the text is there, but neither the key nor the value of the source.
+            assertThat(json).contains("Sample text").doesNotContain("\"source\"", "Sample source");
+        }
+
+        // The number of the version differs from the counter of its fact, so a mix-up of the two shows.
+        private FactVersion aPublicVersionWithSource(UUID versionId, Instant createdAt) {
+            Fact fact = Fact.builder().id(UUID.randomUUID()).key("SAMPLE-KEY").latestVersionNumber(3).build();
+            return FactVersion.builder().id(versionId).fact(fact).versionNumber(2).text("Sample text")
+                    .source("Sample source").endDate(END_DATE).visibility(FactVisibility.PUBLIC)
+                    .status(FactStatus.APPROVED).createdAt(createdAt).build();
         }
     }
 
