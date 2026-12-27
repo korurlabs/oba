@@ -1,8 +1,9 @@
 package com.korur.oba.apps.kaya.agentwork.enums;
 
 /**
- * What an agent run does on its ticket. A plan comes first; every other kind
- * works from the approved plan.
+ * What an agent run does. A run on a ticket starts with a plan, and its other
+ * kinds work from the approved plan. A run of a standing duty has no ticket
+ * and no plan.
  */
 public enum AgentRunKind {
 
@@ -16,5 +17,8 @@ public enum AgentRunKind {
     FIX,
 
     // Fixes the checks that failed on the pull request.
-    CI_FIX
+    CI_FIX,
+
+    // Does the work of a standing duty once, without a ticket.
+    DUTY
 }

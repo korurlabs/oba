@@ -43,14 +43,14 @@ public record AgentRunListResponse(
                 + "the id", nullable = true,
                 example = "Builder")
         String agentName,
-        @Schema(description = "ID of the ticket the run works on; null when the ticket row was removed",
-                nullable = true, example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
+        @Schema(description = "ID of the ticket the run works on; null for a run of a duty and when the ticket "
+                + "row was removed", nullable = true, example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
         UUID ticketId,
-        @Schema(description = "Key of the ticket, also of a ticket deleted since; null when the ticket row was "
-                + "removed", nullable = true, example = "KZN-311")
+        @Schema(description = "Key of the ticket, also of a ticket deleted since; null for a run of a duty and "
+                + "when the ticket row was removed", nullable = true, example = "KZN-311")
         String ticketKey,
-        @Schema(description = "ID of the ticket's board; null when the ticket row was removed", nullable = true,
-                example = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a")
+        @Schema(description = "ID of the ticket's board; null for a run of a duty and when the ticket "
+                + "row was removed", nullable = true, example = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a")
         UUID boardId,
         @Schema(description = "When the run was queued", example = "2026-11-30T09:00:00Z")
         Instant createdAt,
@@ -77,8 +77,8 @@ public record AgentRunListResponse(
         @Schema(description = "Reason code of a failed or cancelled run, the same code the run's page shows; null "
                 + "for an open or succeeded run", nullable = true, example = "VERIFICATION_FAILED")
         String failureReason,
-        @Schema(description = "Current title of the ticket, also of a ticket deleted since; null when the ticket "
-                + "row was removed", nullable = true, example = "Show why an agent run failed")
+        @Schema(description = "Current title of the ticket, also of a ticket deleted since; null for a run of a duty "
+                + "and when the ticket row was removed", nullable = true, example = "Show why an agent run failed")
         String ticketTitle,
         @Schema(description = "Number of the pull request the run opened, the one pullRequestUrl links; null when "
                 + "pullRequestUrl is null", nullable = true, example = "12")

@@ -28,7 +28,8 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 public record AgentRunResponse(
         @Schema(description = "ID of the run", example = "3f6c2b1e-8d4a-4f7e-9a21-5b7c0d9e1f23")
         UUID id,
-        @Schema(description = "ID of the ticket the run works on", example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
+        @Schema(description = "ID of the ticket the run works on; null for a run of a duty and when the ticket "
+                + "row was removed", nullable = true, example = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
         UUID ticketId,
         @Schema(description = "ID of the agent user that runs it", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         UUID agentUserId,

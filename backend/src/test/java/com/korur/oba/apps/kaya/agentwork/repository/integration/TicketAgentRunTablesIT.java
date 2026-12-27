@@ -8,7 +8,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 // 2. Third-party
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.util.ArrayList;
@@ -16,7 +20,10 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
+import com.korur.oba.apps.kaya.duty.enums.DutyScheduleType;
+import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -26,9 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Runs the constraints of the agent work tables of Kazan against the Flyway-migrated PostgreSQL
- * schema: one active run per ticket, one AGENT plan per ticket with one agent row per version number,
- * one open pull request per ticket, one row per pull request whatever the case of its repository name,
- * and the agent owner every run records. It also
+ * schema: one active run per ticket and per duty, a duty on exactly the DUTY runs, one AGENT plan per
+ * ticket with one agent row per version number, one open pull request per ticket, one row per pull
+ * request whatever the case of its repository name, and the agent owner every run records. It also
  * proves the delete rules that keep plans and pull request links as an audit trail, and the lookup of
  * the run that opened a pull request, which the approval check needs to refuse the owner of that
  * run's agent.
@@ -130,6 +137,17 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                                                      plan_id, kind, state)
                 VALUES (?, ?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum, ?::kaya_agent_run_state_enum)
                 """, id, organization, ticket, agent, agentOwner, plan, kind, state);
+        return id;
+    }
+
+    /** Stores a QUEUED run that names a duty, with a kind and ticket the database may refuse beside it. */
+    private UUID runNamingDuty(UUID organization, UUID ticket, UUID duty, UUID agent, String kind) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, duty_id, agent_user_id,
+                                                     agent_owner_user_id, kind)
+                VALUES (?, ?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum)
+                """, id, organization, ticket, duty, agent, agentOwner, kind);
         return id;
     }
 
@@ -238,6 +256,135 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         run(organization, ticket(organization, agent), agent, "PLAN", "QUEUED");
 
         assertDoesNotThrow(() -> run(organization, ticket(organization, agent), agent, "PLAN", "QUEUED"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AgentRunState.class, names = {"QUEUED", "RUNNING"})
+    @DisplayName("A second open run of a duty is refused, whether the first is QUEUED or RUNNING, "
+            + "so two servers that start the same duty at once create one run")
+    void secondOpenRunOfDuty_isRefused(AgentRunState openState) {
+        // Arrange
+        // A duty of an agent already has an open run.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+        DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, openState);
+
+        // Act: a second run of the same duty is queued.
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, AgentRunState.QUEUED));
+
+        // Assert: the unique index on the open run of a duty refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage().contains("agent_runs_duty_id_active_uk"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AgentRunState.class, mode = EnumSource.Mode.EXCLUDE, names = {"QUEUED", "RUNNING"})
+    @DisplayName("A duty whose earlier run ended accepts a new QUEUED run, whatever the end state, "
+            + "because only QUEUED and RUNNING runs count as its open run")
+    void queuedRunAfterEndedRunOfDuty_isAllowed(AgentRunState endState) {
+        // Arrange
+        // The only run of a duty has ended.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+        DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, endState);
+
+        // Act and Assert: a new run of the duty is queued without a refusal.
+        assertDoesNotThrow(
+                () -> DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, AgentRunState.QUEUED));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("Two duties each have an open run at the same time, for two agents and for one agent alike, "
+            + "because the one open run holds per duty, not per agent or organization")
+    void openRunsOfTwoDuties_areAllowed(boolean sameAgent) {
+        // Arrange
+        // An organization has an agent, and a second one when the duties do not share an agent.
+        UUID organization = organization();
+        UUID firstAgent = user();
+        UUID secondAgent = firstAgent;
+        if (!sameAgent) {
+            secondAgent = user();
+        }
+        // It has two duties, one for each agent or both for the same one.
+        UUID firstDuty = DutyFixture.insertDuty(jdbc, organization, firstAgent, agentOwner);
+        UUID secondDuty = DutyFixture.insertDuty(jdbc, organization, secondAgent, agentOwner);
+
+        // Act: a run of each duty is queued.
+        UUID firstRun = DutyFixture.insertRun(jdbc, organization, firstDuty, firstAgent, agentOwner,
+                AgentRunState.QUEUED);
+        UUID secondRun = DutyFixture.insertRun(jdbc, organization, secondDuty, secondAgent, agentOwner,
+                AgentRunState.QUEUED);
+
+        // Assert: both runs are stored.
+        assertEquals(1, rowsWithId("agent_runs", firstRun));
+        assertEquals(1, rowsWithId("agent_runs", secondRun));
+    }
+
+    @Test
+    @DisplayName("A DUTY run that names no duty is refused, so every duty run says which duty it serves")
+    void dutyRunWithoutDuty_isRefused() {
+        // Arrange
+        // An organization has an agent and no duty.
+        UUID organization = organization();
+        UUID agent = user();
+
+        // Act: a DUTY run that names no duty is queued.
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> run(organization, null, agent, "DUTY", "QUEUED"));
+
+        // Assert: the check that ties the kind to the duty refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage().contains("agent_runs_kind_duty_id_ck"));
+    }
+
+    @Test
+    @DisplayName("A PLAN run that names a duty is refused, so the kind alone tells whether a run serves a duty")
+    void planRunWithDuty_isRefused() {
+        // Arrange
+        // An agent has a duty.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+
+        // Act: a PLAN run that names the duty is queued.
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> runNamingDuty(organization, null, duty, agent, "PLAN"));
+
+        // Assert: the check that ties the kind to the duty refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage().contains("agent_runs_kind_duty_id_ck"));
+    }
+
+    @Test
+    @DisplayName("A run that names both a duty and a ticket is refused, so a run works for one of them only")
+    void runWithDutyAndTicket_isRefused() {
+        // Arrange
+        // An organization has a ticket and a duty.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID ticket = ticket(organization, agent);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+
+        // Act: a DUTY run that names both is queued.
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> runNamingDuty(organization, ticket, duty, agent, "DUTY"));
+
+        // Assert: the check that allows only one of the two refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage().contains("agent_runs_duty_id_ticket_id_ck"));
+    }
+
+    @Test
+    @DisplayName("A PLAN run without a ticket is accepted, because a run outlives its ticket "
+            + "and loses the ticket id when the ticket row is removed")
+    void planRunWithoutTicket_isAllowed() {
+        // Arrange
+        // An organization has an agent and no ticket.
+        UUID organization = organization();
+        UUID agent = user();
+
+        // Act and Assert: a PLAN run without a ticket is queued without a refusal.
+        assertDoesNotThrow(() -> run(organization, null, agent, "PLAN", "QUEUED"));
     }
 
     /**
@@ -495,6 +642,27 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organization);
 
         assertEquals(0, agentWorkOf(organization));
+    }
+
+    @Test
+    @DisplayName("Deleting an organization deletes its duty with the duty's schedule and run, "
+            + "although a duty cannot be deleted while a run names it")
+    void organizationWithDuty_deletesDutySchedulesAndRun() {
+        // Arrange
+        // An organization has a duty with a daily schedule and a queued run.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+        UUID schedule = DutyFixture.insertSchedule(jdbc, duty, DutyScheduleType.DAILY, null, null);
+        UUID run = DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, AgentRunState.QUEUED);
+
+        // Act: the organization is deleted.
+        jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organization);
+
+        // Assert: the duty, its schedule and its run are gone.
+        assertEquals(0, rowsWithId("duties", duty));
+        assertEquals(0, rowsWithId("duty_schedules", schedule));
+        assertEquals(0, rowsWithId("agent_runs", run));
     }
 
     /**

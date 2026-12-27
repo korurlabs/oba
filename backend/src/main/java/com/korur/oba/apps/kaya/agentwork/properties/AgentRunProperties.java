@@ -67,6 +67,11 @@ public class AgentRunProperties {
     private Duration fixDeadline = Duration.ofHours(3);
 
     /**
+     * How long a DUTY run may run before it counts as stalled.
+     */
+    private Duration dutyDeadline = Duration.ofHours(2);
+
+    /**
      * Whether the two session checks of a run refuse, or only log a warning. All sessions of an agent send
      * the same machine token, so only the session id tells the session of a run apart from another session
      * of the same agent, such as a plan run's.
@@ -91,6 +96,7 @@ public class AgentRunProperties {
             case PLAN -> planDeadline;
             case BUILD -> buildDeadline;
             case FIX, CI_FIX -> fixDeadline;
+            case DUTY -> dutyDeadline;
         };
     }
 }

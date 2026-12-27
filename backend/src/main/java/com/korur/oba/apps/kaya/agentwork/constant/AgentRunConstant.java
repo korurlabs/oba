@@ -233,7 +233,8 @@ public final class AgentRunConstant {
     // ── States, kinds and ticket moves ──────────────────────────────────────
 
     /**
-     * The states of an open run: it holds the ticket, and at most one run of a ticket is in one of them.
+     * The states of an open run: it holds its ticket or duty, and at most one run of a ticket or of a duty is in
+     * one of them.
      */
     public static final List<AgentRunState> OPEN_STATES = List.of(AgentRunState.QUEUED, AgentRunState.RUNNING);
 
@@ -259,7 +260,8 @@ public final class AgentRunConstant {
 
     /**
      * Where the agent's work on a ticket stands once a run of each kind starts, which the ticket's line on the
-     * agent's daily update card shows.
+     * agent's daily update card shows. A DUTY run has no phase, because it works on no ticket and so has no line on
+     * that card.
      */
     public static final Map<AgentRunKind, AgentWorkPhase> PHASE_OF_STARTED_RUN_KIND = Map.of(
             AgentRunKind.PLAN, AgentWorkPhase.PLANNING,
@@ -269,10 +271,12 @@ public final class AgentRunConstant {
 
     /**
      * The order in which an agent's queued runs are fired: work on an open pull request first, so a
-     * reviewer waits as little as possible, then the build of an approved plan, then new plans.
+     * reviewer waits as little as possible, then the build of an approved plan, then new plans. The run of a duty
+     * comes last: it repeats on a schedule, so nobody waits for it as for a ticket.
      */
     public static final List<AgentRunKind> FIRE_ORDER =
-            List.of(AgentRunKind.CI_FIX, AgentRunKind.FIX, AgentRunKind.BUILD, AgentRunKind.PLAN);
+            List.of(AgentRunKind.CI_FIX, AgentRunKind.FIX, AgentRunKind.BUILD, AgentRunKind.PLAN,
+                    AgentRunKind.DUTY);
 
     /**
      * The statuses a run moves its ticket out of, to IN_PROGRESS, when it starts.
