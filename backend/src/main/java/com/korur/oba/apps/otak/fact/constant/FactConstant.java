@@ -11,7 +11,8 @@ import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * Purpose:
- * Holds the limits, patterns and messages of a fact request, so the checks on its fields share one definition.
+ * Holds the limits, patterns and messages of a fact request, so the checks on its fields share one definition, and
+ * the field that the facts list is sorted by.
  *
  * Bigger picture:
  * A person approves a fact by what they read, so the visible text pattern refuses every character in its text and
@@ -26,6 +27,9 @@ public final class FactConstant {
 
     private FactConstant() {
     }
+
+    // Property of the fact entity, not a column name.
+    public static final String FIELD_KEY = "key";
 
     public static final int KEY_MAX_LENGTH = 100;
     public static final int TEXT_MAX_LENGTH = 4000;

@@ -11,10 +11,12 @@ import org.junit.jupiter.api.Test;
 // 3. Java SDK
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
+import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
@@ -23,10 +25,11 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 
 /**
  * Purpose:
- * Tests that a version of a fact is mapped without a changed or a lost value.
+ * Tests that a version of a fact, and a fact with its versions, are mapped without a changed or a lost value.
  *
  * Bigger picture:
- * People approve the text and see the answer as mapped here, and the service alone decides number and status.
+ * People approve the text and see the answer as mapped here, and the service alone decides number and status. An
+ * administrator reads the history of a fact in the order of its versions, so mapping must keep that order.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -91,6 +94,53 @@ class FactMapperUnitTest {
             // Assert: all nine fields match.
             assertThat(response).isEqualTo(new FactVersionResponse(versionId, "SAMPLE-KEY", 2, "Sample text",
                     "Sample source", END_DATE, FactVisibility.INTERNAL, FactStatus.APPROVED, createdAt));
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing a fact with its versions")
+    class ToListResponse {
+
+        @Test
+        @DisplayName("The answer holds the id and key of the fact and every value of its versions, in the given order")
+        void factWithVersions_isCopiedWithItsVersionsInOrder() {
+            // Arrange: a fact with a newer proposed version and an older approved one, given newest first.
+            UUID factId = UUID.randomUUID();
+            UUID proposedId = UUID.randomUUID();
+            UUID approvedId = UUID.randomUUID();
+            Instant newerProposedAt = Instant.parse("2026-12-27T09:00:00Z");
+            Instant olderProposedAt = Instant.parse("2026-12-20T09:00:00Z");
+            Fact fact = Fact.builder().id(factId).key("SAMPLE-KEY").latestVersionNumber(2).build();
+            FactVersion proposed = FactVersion.builder().id(proposedId).fact(fact).versionNumber(2).text("New text")
+                    .source("New source").endDate(END_DATE).visibility(FactVisibility.PUBLIC)
+                    .status(FactStatus.PROPOSED).createdAt(newerProposedAt).build();
+            FactVersion approved = FactVersion.builder().id(approvedId).fact(fact).versionNumber(1).text("Old text")
+                    .source("Old source").endDate(END_DATE.minusYears(1)).visibility(FactVisibility.INTERNAL)
+                    .status(FactStatus.APPROVED).createdAt(olderProposedAt).build();
+
+            // Act: the fact and its versions become one answer.
+            FactListResponse response = mapper.toListResponse(fact, List.of(proposed, approved));
+
+            // Assert: the fact and all fields of both versions match, the newest version still first.
+            assertThat(response).isEqualTo(new FactListResponse(factId, "SAMPLE-KEY", List.of(
+                    new FactVersionResponse(proposedId, "SAMPLE-KEY", 2, "New text", "New source", END_DATE,
+                            FactVisibility.PUBLIC, FactStatus.PROPOSED, newerProposedAt),
+                    new FactVersionResponse(approvedId, "SAMPLE-KEY", 1, "Old text", "Old source",
+                            END_DATE.minusYears(1), FactVisibility.INTERNAL, FactStatus.APPROVED, olderProposedAt))));
+        }
+
+        @Test
+        @DisplayName("A fact without versions is answered with an empty list, not a missing one")
+        void factWithoutVersions_hasAnEmptyList() {
+            // Arrange: a fact that has no version yet.
+            UUID factId = UUID.randomUUID();
+            Fact fact = Fact.builder().id(factId).key("SAMPLE-KEY").latestVersionNumber(0).build();
+
+            // Act: the fact becomes an answer.
+            FactListResponse response = mapper.toListResponse(fact, List.of());
+
+            // Assert: the fact is there and its list of versions is empty.
+            assertThat(response).isEqualTo(new FactListResponse(factId, "SAMPLE-KEY", List.of()));
         }
     }
 }

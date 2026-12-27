@@ -1,6 +1,10 @@
 package com.korur.oba.apps.otak.fact.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,27 +26,41 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
+import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
+import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
 import com.korur.oba.apps.otak.fact.enums.FactStatus;
 import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 import com.korur.oba.apps.otak.fact.mapper.FactMapper;
+import com.korur.oba.apps.otak.fact.repository.FactRepository;
+import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.apps.otak.fact.validator.FactValidator;
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Tests that a read returns the valid version of a fact, and that a refused read returns nothing of it.
+ * Tests that a read returns the valid version of a fact, that the list gives each fact its own versions, and that a
+ * refused read returns nothing.
  *
  * Bigger picture:
  * Only the read for public content asks whether the version is public. Asking it in the other read would hide internal
- * facts from members and agents; leaving it out here would let them out of the organization.
+ * facts from members and agents; leaving it out here would let them out of the organization. The list shows texts that
+ * may not be stated as true, so an agent must be stopped before any fact is read.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -56,16 +74,23 @@ class FactQueryServiceImplUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
     private final Fact fact = Fact.builder().id(UUID.randomUUID()).build();
+    private final User user = User.builder().id(UUID.randomUUID()).build();
+    private final FactQueryRequest request = new FactQueryRequest();
 
+    @Mock private FactRepository factRepository;
+    @Mock private FactVersionRepository factVersionRepository;
     @Mock private FactMapper factMapper;
     @Mock private FactValidator factValidator;
+    @Mock private AgentValidator agentValidator;
+    @Mock private SortResolver sortResolver;
     @Mock private LoggingService loggingService;
 
     private FactQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new FactQueryServiceImpl(factMapper, factValidator, loggingService);
+        service = new FactQueryServiceImpl(factRepository, factVersionRepository, factMapper, factValidator,
+                agentValidator, sortResolver, loggingService);
     }
 
     // The key has a fact, whose approved version has not ended and has this visibility.
@@ -97,6 +122,18 @@ class FactQueryServiceImplUnitTest {
         when(factValidator.ensureFactExists(organizationId, KEY)).thenReturn(fact);
         when(factValidator.ensureValidVersion(organizationId, fact.getId())).thenThrow(refusal);
         return refusal;
+    }
+
+    // A stored version of this fact with this number.
+    private FactVersion aVersionOf(Fact versionedFact, int versionNumber) {
+        return FactVersion.builder().id(UUID.randomUUID()).fact(versionedFact).versionNumber(versionNumber).build();
+    }
+
+    // The organization has this many facts, and the requested page holds these.
+    private void aPageOfFacts(Pageable pageable, List<Fact> facts, long totalFacts) {
+        when(sortResolver.toPageable(request)).thenReturn(pageable);
+        when(factRepository.findByOrganizationId(organizationId, pageable))
+                .thenReturn(new PageImpl<>(facts, pageable, totalFacts));
     }
 
     @Nested
@@ -190,6 +227,97 @@ class FactQueryServiceImplUnitTest {
             // Act and assert: the reader gets the refusal, and no version is mapped.
             assertThatThrownBy(() -> service.getValidPublic(organizationId, KEY)).isSameAs(refusal);
             verifyNoInteractions(factMapper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the facts of an organization with their versions")
+    class ListFacts {
+
+        @Test
+        @DisplayName("Each fact on the page shows only its own versions, newest first, and the total counts all facts")
+        void mixedVersions_areShownUnderTheirOwnFactInPageOrder() {
+            // Arrange
+            // The second page holds two of the seven facts of the organization.
+            Fact firstFact = Fact.builder().id(UUID.randomUUID()).build();
+            Fact secondFact = Fact.builder().id(UUID.randomUUID()).build();
+            Pageable secondPage = PageRequest.of(1, 2);
+            aPageOfFacts(secondPage, List.of(firstFact, secondFact), 7);
+            // The versions of both facts come mixed, and the first one belongs to the second fact.
+            FactVersion secondFactNewest = aVersionOf(secondFact, 3);
+            FactVersion firstFactNewest = aVersionOf(firstFact, 2);
+            FactVersion secondFactOldest = aVersionOf(secondFact, 1);
+            FactVersion firstFactOldest = aVersionOf(firstFact, 1);
+            when(factVersionRepository.findByOrganizationIdAndFactIdIn(organizationId,
+                    Set.of(firstFact.getId(), secondFact.getId())))
+                    .thenReturn(List.of(secondFactNewest, firstFactNewest, secondFactOldest, firstFactOldest));
+            // Each fact has an answer only for its own versions, newest first.
+            FactListResponse firstAnswer = FactListResponse.builder().id(firstFact.getId()).build();
+            FactListResponse secondAnswer = FactListResponse.builder().id(secondFact.getId()).build();
+            when(factMapper.toListResponse(firstFact, List.of(firstFactNewest, firstFactOldest)))
+                    .thenReturn(firstAnswer);
+            when(factMapper.toListResponse(secondFact, List.of(secondFactNewest, secondFactOldest)))
+                    .thenReturn(secondAnswer);
+
+            // Act: an administrator opens the second page.
+            Page<FactListResponse> factList = service.list(organizationId, user, request);
+
+            // Assert: the facts keep the order of the page, and the page and its total are those of the facts.
+            assertThat(factList.getContent()).containsExactly(firstAnswer, secondAnswer);
+            assertThat(factList.getPageable()).isEqualTo(secondPage);
+            assertThat(factList.getTotalElements()).isEqualTo(7);
+        }
+
+        @Test
+        @DisplayName("A fact without versions is still shown, with an empty history, beside a fact that has one")
+        void factWithoutVersions_isShownWithAnEmptyHistory() {
+            // Arrange
+            // The page holds two facts.
+            Fact factWithVersion = Fact.builder().id(UUID.randomUUID()).build();
+            Fact factWithoutVersion = Fact.builder().id(UUID.randomUUID()).build();
+            aPageOfFacts(PageRequest.of(0, 25), List.of(factWithVersion, factWithoutVersion), 2);
+            // Only the first one has a version.
+            FactVersion onlyVersion = aVersionOf(factWithVersion, 1);
+            when(factVersionRepository.findByOrganizationIdAndFactIdIn(organizationId,
+                    Set.of(factWithVersion.getId(), factWithoutVersion.getId())))
+                    .thenReturn(List.of(onlyVersion));
+            // The other one has an answer only for an empty history, not for a missing one.
+            FactListResponse answerWithVersion = FactListResponse.builder().id(factWithVersion.getId()).build();
+            FactListResponse answerWithoutVersion = FactListResponse.builder().id(factWithoutVersion.getId()).build();
+            when(factMapper.toListResponse(factWithVersion, List.of(onlyVersion))).thenReturn(answerWithVersion);
+            when(factMapper.toListResponse(factWithoutVersion, List.of())).thenReturn(answerWithoutVersion);
+
+            // Act: an administrator opens the first page.
+            Page<FactListResponse> factList = service.list(organizationId, user, request);
+
+            // Assert: both facts are shown.
+            assertThat(factList.getContent()).containsExactly(answerWithVersion, answerWithoutVersion);
+        }
+
+        @Test
+        @DisplayName("A page after the last one is empty, keeps the total and reads no versions")
+        void pageWithoutFacts_isEmptyWithoutReadingVersions() {
+            // Arrange: the organization has three facts, and none of them is on the fifth page.
+            aPageOfFacts(PageRequest.of(4, 25), List.of(), 3);
+
+            // Act: an administrator opens the fifth page.
+            Page<FactListResponse> factList = service.list(organizationId, user, request);
+
+            // Assert: the page is empty, the total still counts the three facts, and no versions were read.
+            assertThat(factList.getContent()).isEmpty();
+            assertThat(factList.getTotalElements()).isEqualTo(3);
+            verifyNoInteractions(factVersionRepository);
+        }
+
+        @Test
+        @DisplayName("An agent is refused before any fact or version is read")
+        void agentCaller_isRefusedBeforeAnythingIsRead() {
+            // Arrange: the caller is an agent, which may not list facts.
+            ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
+            doThrow(refusal).when(agentValidator).ensureCallerIsNotAgent(user, AgentConstant.ACTION_FACT_LIST);
+            // Act and assert: the agent gets the refusal, and nothing was read or mapped.
+            assertThatThrownBy(() -> service.list(organizationId, user, request)).isSameAs(refusal);
+            verifyNoInteractions(factRepository, factVersionRepository, factMapper);
         }
     }
 }

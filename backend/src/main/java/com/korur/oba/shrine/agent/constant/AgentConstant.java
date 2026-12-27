@@ -95,6 +95,9 @@ public final class AgentConstant {
     public static final String ACTION_PULL_REQUEST_APPROVE = "PULL_REQUEST_APPROVE";
     public static final String ACTION_LESSON_DECIDE = "LESSON_DECIDE";
     public static final String ACTION_FACT_DECIDE = "FACT_DECIDE";
+    // Nor does an agent list an organization's facts: the list also holds proposed, retired and ended texts, which
+    // an agent could state as true. An agent reads a fact by its key, which gives only the version valid today.
+    public static final String ACTION_FACT_LIST = "FACT_LIST";
     // An approval from a terminal stands for the person at that terminal, so an agent's run never approves
     // the plan its own session wrote.
     public static final String ACTION_KAYA_PLAN_SESSION_APPROVE = "KAYA_PLAN_SESSION_APPROVE";
