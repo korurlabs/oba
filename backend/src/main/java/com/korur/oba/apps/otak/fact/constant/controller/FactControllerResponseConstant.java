@@ -20,4 +20,6 @@ public final class FactControllerResponseConstant {
     public static final String RESPONSE_FACT_PROPOSED = "Fact proposed successfully";
     public static final String RESPONSE_FACT_VERSION_APPROVED = "Fact version approved successfully";
     public static final String RESPONSE_FACT_VERSION_RETIRED = "Fact version retired successfully";
+    public static final String RESPONSE_VALID_FACT_RETRIEVED = "Valid fact retrieved successfully";
+    public static final String RESPONSE_VALID_PUBLIC_FACT_RETRIEVED = "Valid public fact retrieved successfully";
 }
