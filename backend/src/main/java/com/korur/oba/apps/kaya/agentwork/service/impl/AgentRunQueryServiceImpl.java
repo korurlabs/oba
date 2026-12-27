@@ -106,10 +106,10 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         if (organizationId == null) {
             return Optional.empty();
         }
-        // The caller's oldest queued run that waits for no other ticket
+        // The caller's oldest queued run that waits for no other ticket; a duty run has no ticket to serve
         AgentRun next = agentRunRepository
-                .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
-                        organizationId, agent.getId(), AgentRunState.QUEUED)
+                .findFirstByOrganizationIdAndAgentUserIdAndStateAndKindNotAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+                        organizationId, agent.getId(), AgentRunState.QUEUED, AgentRunKind.DUTY)
                 .orElse(null);
         // An agent without such a run has nothing to start
         if (next == null) {

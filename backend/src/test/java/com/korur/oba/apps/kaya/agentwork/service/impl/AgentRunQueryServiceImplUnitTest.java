@@ -141,8 +141,8 @@ class AgentRunQueryServiceImplUnitTest {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId).ticketId(ticketId)
                 .agentUserId(agentId).kind(AgentRunKind.PLAN).state(AgentRunState.QUEUED).build();
         when(agentRunRepository
-                .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
-                        organizationId, agentId, AgentRunState.QUEUED))
+                .findFirstByOrganizationIdAndAgentUserIdAndStateAndKindNotAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+                        organizationId, agentId, AgentRunState.QUEUED, AgentRunKind.DUTY))
                 .thenReturn(Optional.of(run));
         AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder", AgentRunKind.PLAN,
                 AgentRunState.QUEUED, null, null, null, false, null, null, null, null, null, null, null, null);

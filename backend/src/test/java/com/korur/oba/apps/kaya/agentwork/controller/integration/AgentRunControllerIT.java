@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.agentwork.controller.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
@@ -23,6 +24,7 @@ import java.util.concurrent.ThreadLocalRandom;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
@@ -862,6 +864,43 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
 
         assertEquals(0L, plansOfTicket());
+    }
+
+    @Nested
+    @DisplayName("Asking for the agent's next run")
+    class GetNextRun {
+
+        @Test
+        @DisplayName("A queued duty run is passed over for the agent's queued ticket run, also when the duty run is older")
+        void olderQueuedDutyRun_answersTheTicketRun() throws Exception {
+            // Arrange: next to its queued ticket run, the agent has a duty run queued an hour earlier.
+            String dutyRunId = insertDutyRun(agentId, AgentRunState.QUEUED);
+            jdbcTemplate.update("UPDATE kaya.agent_runs SET created_at = created_at - interval '1 hour' "
+                    + "WHERE id = ?::uuid", dutyRunId);
+
+            // Act: the agent's session asks for its next run.
+            ResultActions nextRun = mockMvc.perform(asAgent(machineToken, get(AGENT_RUNS + "next"), null));
+
+            // Assert: the session gets the ticket run.
+            nextRun.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(runId))
+                    .andExpect(jsonPath("$.data.ticketId").value(ticketId));
+        }
+
+        @Test
+        @DisplayName("An agent whose only queued run is a duty run has no next run")
+        void onlyADutyRunQueued_answers204() throws Exception {
+            // Arrange: another agent has a queued duty run and no run on a ticket.
+            String dutyAgentId = fireableAgent();
+            String dutyAgentToken = issueMachineToken(dutyAgentId);
+            insertDutyRun(dutyAgentId, AgentRunState.QUEUED);
+
+            // Act: that agent's session asks for its next run.
+            ResultActions nextRun = mockMvc.perform(asAgent(dutyAgentToken, get(AGENT_RUNS + "next"), null));
+
+            // Assert: there is nothing for the session to start.
+            nextRun.andExpect(status().isNoContent());
+        }
     }
 
     private ResultActions askPushAllowance(String token, String repository, String branch) throws Exception {
