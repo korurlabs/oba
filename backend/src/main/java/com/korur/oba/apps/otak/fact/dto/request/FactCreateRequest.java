@@ -28,7 +28,7 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 public record FactCreateRequest(
 
         @Schema(description = "Key of the fact", requiredMode = Schema.RequiredMode.REQUIRED, example = "SAMPLE-KEY-A")
-        @NotNull(message = FactConstant.KEY_REQUIRED_MESSAGE)
+        @NotBlank(message = FactConstant.KEY_REQUIRED_MESSAGE)
         @Size(max = FactConstant.KEY_MAX_LENGTH, message = FactConstant.KEY_SIZE_MESSAGE)
         @Pattern(regexp = FactConstant.KEY_PATTERN, message = FactConstant.KEY_PATTERN_MESSAGE)
         String key,

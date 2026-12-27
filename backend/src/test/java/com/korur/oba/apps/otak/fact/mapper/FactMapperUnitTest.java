@@ -1,11 +1,12 @@
 package com.korur.oba.apps.otak.fact.mapper;
 
 // 1. Framework-level
+
+// 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -21,7 +22,12 @@ import com.korur.oba.apps.otak.fact.enums.FactStatus;
 import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 
 /**
+ * Purpose:
  * Tests that a version of a fact is mapped without a changed or a lost value.
+ *
+ * Bigger picture:
+ * People approve the text and see the answer as mapped here, and the service alone decides number and status.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27

@@ -1,26 +1,32 @@
 package com.korur.oba.apps.otak.fact.dto.request;
 
 // 1. Framework-level
+
+// 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static com.korur.oba.apps.otak.support.RequestValidationSupport.violations;
-import static com.korur.oba.apps.otak.support.RequestValidationSupport.with;
-import static org.assertj.core.api.Assertions.assertThat;
-
 // 3. Java SDK
 import java.time.LocalDate;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.otak.support.RequestValidationSupport.violations;
+import static com.korur.oba.apps.otak.support.RequestValidationSupport.with;
 import com.korur.oba.apps.otak.fact.constant.FactConstant;
 import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 
 /**
+ * Purpose:
  * Tests which bodies of a fact proposal are accepted, and which rule refuses the others.
+ *
+ * Bigger picture:
+ * A person approves exactly what was sent, so a missing, malformed or hidden value has to stop here.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
@@ -29,7 +35,7 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 @DisplayName("Checking the body of a fact proposal")
 class FactCreateRequestUnitTest {
 
-    /** A valid request in which one field has the given value. */
+    // A valid request in which one field has the given value.
     private static FactCreateRequest aRequestWith(String field, Object value) {
         FactCreateRequest validRequest = new FactCreateRequest("SAMPLE-KEY-1", "Sample text", "Sample source",
                 LocalDate.of(2027, 12, 31), FactVisibility.INTERNAL, UUID.randomUUID());
@@ -45,21 +51,24 @@ class FactCreateRequestUnitTest {
         assertThat(violations(request)).isEmpty();
     }
 
-    // An empty column is a missing value; a quoted one is sent as written.
+    // An empty column is a missing value; a quoted one is sent as written. A blank key also breaks the form of a key.
     @ParameterizedTest(name = "{0} = {1}")
-    @CsvSource({"key, , " + FactConstant.KEY_REQUIRED_MESSAGE, "endDate, , " + FactConstant.END_DATE_REQUIRED_MESSAGE,
+    @CsvSource({"key, , " + FactConstant.KEY_REQUIRED_MESSAGE,
+            "key, '', " + FactConstant.KEY_REQUIRED_MESSAGE + "; key: " + FactConstant.KEY_PATTERN_MESSAGE,
+            "key, ' ', " + FactConstant.KEY_REQUIRED_MESSAGE + "; key: " + FactConstant.KEY_PATTERN_MESSAGE,
+            "endDate, , " + FactConstant.END_DATE_REQUIRED_MESSAGE,
             "visibility, , " + FactConstant.VISIBILITY_REQUIRED_MESSAGE,
             "ownerUserId, , " + FactConstant.OWNER_REQUIRED_MESSAGE,
             "text, , " + FactConstant.TEXT_REQUIRED_MESSAGE, "text, '', " + FactConstant.TEXT_REQUIRED_MESSAGE,
             "text, ' ', " + FactConstant.TEXT_REQUIRED_MESSAGE, "source, , " + FactConstant.SOURCE_REQUIRED_MESSAGE,
             "source, '', " + FactConstant.SOURCE_REQUIRED_MESSAGE,
             "source, ' ', " + FactConstant.SOURCE_REQUIRED_MESSAGE})
-    @DisplayName("Every field is required, and a blank text or source counts as missing")
-    void missingOrBlankField_isRefused(String field, String missingOrBlank, String message) {
+    @DisplayName("Every field is required, and a blank key, text or source counts as missing")
+    void missingOrBlankField_isRefused(String field, String missingOrBlank, String messages) {
         // Arrange: only this field is missing or blank.
         FactCreateRequest request = aRequestWith(field, missingOrBlank);
-        // Act and assert: that field alone is refused, as required.
-        assertThat(violations(request)).containsExactly(field + ": " + message);
+        // Act and assert: that field alone is refused, for exactly these reasons.
+        assertThat(violations(request)).containsExactlyInAnyOrder((field + ": " + messages).split("; "));
     }
 
     @ParameterizedTest(name = "{0} of {1}")

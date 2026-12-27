@@ -1,6 +1,15 @@
 package com.korur.oba.apps.otak.fact.validator;
 
 // 1. Framework-level
+
+// 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -11,14 +20,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Clock;
@@ -49,7 +50,12 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
+ * Purpose:
  * Tests who may own a fact, until when it may hold, and when a version may be added to it.
+ *
+ * Bigger picture:
+ * These checks keep a fact from having no person behind it, ending before it starts or having two open proposals.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
@@ -62,18 +68,12 @@ class FactValidatorUnitTest {
     // Half an hour before midnight in UTC, so today is 27 December.
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-27T23:30:00Z"), ZoneOffset.UTC);
 
-    @Mock
-    private FactRepository factRepository;
-    @Mock
-    private FactVersionRepository factVersionRepository;
-    @Mock
-    private OrganizationMemberQueryService organizationMemberQueryService;
-    @Mock
-    private AgentValidator agentValidator;
-    @Mock
-    private AppAccessValidator appAccessValidator;
-    @Mock
-    private LoggingService loggingService;
+    @Mock private FactRepository factRepository;
+    @Mock private FactVersionRepository factVersionRepository;
+    @Mock private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock private AgentValidator agentValidator;
+    @Mock private AppAccessValidator appAccessValidator;
+    @Mock private LoggingService loggingService;
 
     private FactValidator validator;
 
@@ -89,7 +89,7 @@ class FactValidatorUnitTest {
 
         private final UUID ownerUserId = UUID.randomUUID();
 
-        /** The owner is a member of the organization and an active person. */
+        // The owner is a member of the organization and an active person.
         private void anOwnerWhoIsAnActivePerson() {
             OrganizationMember member = new OrganizationMember();
             when(organizationMemberQueryService.findMember(organizationId, ownerUserId))
@@ -97,7 +97,7 @@ class FactValidatorUnitTest {
             when(agentValidator.isActivePersonMember(member)).thenReturn(true);
         }
 
-        /** No member at all, and a member who is an agent or not active. */
+        // No member at all, and a member who is an agent or not active.
         private static List<Optional<OrganizationMember>> noActivePerson() {
             return List.of(Optional.empty(), Optional.of(new OrganizationMember()));
         }

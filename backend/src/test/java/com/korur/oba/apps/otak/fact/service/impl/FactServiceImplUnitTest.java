@@ -1,6 +1,14 @@
 package com.korur.oba.apps.otak.fact.service.impl;
 
 // 1. Framework-level
+
+// 2. Third-party
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -11,13 +19,6 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.LocalDate;
@@ -41,7 +42,12 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Tests how a proposed version of a fact is numbered and stored, and that a refused one changes nothing.
+ *
+ * Bigger picture:
+ * The order of the steps keeps the numbers of a fact free of gaps and doubles when proposals arrive together.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
@@ -55,21 +61,15 @@ class FactServiceImplUnitTest {
     private final FactCreateRequest request = new FactCreateRequest("SAMPLE-KEY", "Sample text", "Sample source",
             LocalDate.of(2027, 12, 31), FactVisibility.INTERNAL, UUID.randomUUID());
 
-    @Mock
-    private FactRepository factRepository;
-    @Mock
-    private FactVersionRepository factVersionRepository;
-    @Mock
-    private FactMapper factMapper;
-    @Mock
-    private FactValidator factValidator;
-    @Mock
-    private LoggingService loggingService;
+    @Mock private FactRepository factRepository;
+    @Mock private FactVersionRepository factVersionRepository;
+    @Mock private FactMapper factMapper;
+    @Mock private FactValidator factValidator;
+    @Mock private LoggingService loggingService;
 
-    @InjectMocks
-    private FactServiceImpl service;
+    @InjectMocks private FactServiceImpl service;
 
-    /** The key has a fact with this many versions, which the service gets locked. */
+    // The key has a fact with this many versions, which the service gets locked.
     private Fact aLockedFactWithVersions(int latestVersionNumber) {
         Fact fact = Fact.builder().id(UUID.randomUUID()).latestVersionNumber(latestVersionNumber).build();
         when(factValidator.ensureFactForUpdate(organizationId, "SAMPLE-KEY")).thenReturn(fact);

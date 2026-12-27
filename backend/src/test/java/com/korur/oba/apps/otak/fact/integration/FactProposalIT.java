@@ -2,10 +2,12 @@ package com.korur.oba.apps.otak.fact.integration;
 
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
@@ -42,7 +44,12 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 /**
+ * Purpose:
  * Tests over HTTP who may propose a fact, what is stored, and that proposals made at once are handled in turn.
+ *
+ * Bigger picture:
+ * Covers what only the real access checks, database constraints and row locks can show about a proposal.
+ *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
@@ -117,8 +124,7 @@ class FactProposalIT extends AbstractAgentIT {
             // Act: a member proposes a fact whose key is new.
             ResultActions answer = proposeAsMember(tenant);
 
-            // Assert
-            // The answer holds the proposed version.
+            // Assert: the answer holds the proposed version.
             MvcResult created = answer.andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.key").value(KEY))
                     .andExpect(jsonPath("$.data.versionNumber").value(1))
@@ -190,7 +196,7 @@ class FactProposalIT extends AbstractAgentIT {
             // Arrange: an agent with Otak access and a token, which only a routine agent can get.
             String agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "OTAK");
             String token = issueToken(tenant, agentId);
-            RequestPostProcessor agent = request -> {
+            RequestPostProcessor agent = (MockHttpServletRequest request) -> {
                 request.addHeader("Authorization", "Bearer " + token);
                 return request;
             };
@@ -261,7 +267,8 @@ class FactProposalIT extends AbstractAgentIT {
             ExecutorService proposers = Executors.newFixedThreadPool(2);
             List<MvcResult> answers;
             try {
-                List<Future<MvcResult>> proposals = new TransactionTemplate(transactionManager).execute(transaction -> {
+                TransactionTemplate holder = new TransactionTemplate(transactionManager);
+                List<Future<MvcResult>> proposals = holder.execute((TransactionStatus transaction) -> {
                     factRepository.insertIfAbsent(tenant.organization().getId(), KEY);
                     factRepository.findByOrganizationIdAndKeyForUpdate(tenant.organization().getId(), KEY).orElseThrow();
                     List<Future<MvcResult>> started = List.of(
