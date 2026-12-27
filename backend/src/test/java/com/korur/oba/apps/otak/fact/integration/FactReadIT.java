@@ -31,6 +31,7 @@ import java.util.UUID;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
@@ -294,6 +295,22 @@ class FactReadIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
             tooLongAnswer.andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {VALID_READ, PUBLIC_READ})
+        @DisplayName("A read-only guest may not read a fact")
+        void guest_isRefused(String path) throws Exception {
+            // Arrange: a public version is approved, and the organization has a guest.
+            anApprovedVersion(tenant, PUBLIC);
+            RequestPostProcessor guest = jwtOf(createActiveMember(tenant.organization(), tenant.domain(),
+                    OrganizationMemberRole.GUEST).getUser());
+
+            // Act: the guest reads the fact.
+            ResultActions answer = readFact(path, KEY, guest);
+
+            // Assert: the guest is refused for the role, which is below member.
+            answer.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
         }
 
         @ParameterizedTest(name = "{0}")
