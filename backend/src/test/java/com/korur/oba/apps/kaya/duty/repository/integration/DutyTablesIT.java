@@ -21,18 +21,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
+import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
  * Proves that the duty entity maps onto the migrated PostgreSQL schema and that the database refuses a duty that
- * breaks its rules.
+ * breaks its rules, and that a duty is found only within its own organization.
  *
  * Bigger picture:
  * The round trip commits, so the read comes from the database and not from the persistence context that wrote it.
@@ -50,6 +52,9 @@ class DutyTablesIT extends ObaIntegrationTest {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    @Autowired
+    private DutyRepository dutyRepository;
 
     private TransactionTemplate transaction;
     private UUID organizationId;
@@ -202,6 +207,41 @@ class DutyTablesIT extends ObaIntegrationTest {
                                              agent_user_id, named_user_id, approver_user_id, repository_id)
                     VALUES (?, 'Sample duty', 'Sample goal', 'sample-workflow', 1, ?, ?, ?, ?)
                     """, organizationId, agentUserId, personId, personId, repositoryId), "start_time");
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding a duty of the organization")
+    class FindByIdAndOrganizationId {
+
+        @Test
+        @DisplayName("A duty is found within its own organization")
+        void dutyOfTheOrganization_isFound() {
+            // Arrange: the organization has two duties
+            UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+            DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+
+            // Act: the organization looks one of them up
+            Optional<Duty> foundDuty = dutyRepository.findByIdAndOrganizationId(dutyId, organizationId);
+
+            // Assert: that duty is found
+            assertThat(foundDuty).isPresent();
+            assertThat(foundDuty.get().getId()).isEqualTo(dutyId);
+            assertThat(foundDuty.get().getOrganizationId()).isEqualTo(organizationId);
+        }
+
+        @Test
+        @DisplayName("Another organization's duty is not found")
+        void otherOrganizationsDuty_isNotFound() {
+            // Arrange: another organization has a duty
+            UUID otherOrganizationId = createOrganization().getId();
+            UUID otherDutyId = DutyFixture.insertDuty(jdbcTemplate, otherOrganizationId, agentUserId, personId);
+
+            // Act: the organization looks that duty up by its id
+            Optional<Duty> foundDuty = dutyRepository.findByIdAndOrganizationId(otherDutyId, organizationId);
+
+            // Assert: nothing is found
+            assertThat(foundDuty).isEmpty();
         }
     }
 }
