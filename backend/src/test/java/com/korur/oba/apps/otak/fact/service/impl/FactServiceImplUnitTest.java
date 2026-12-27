@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -230,6 +231,11 @@ class FactServiceImplUnitTest {
                 return earlierVersion;
             });
             FactVersionResponse storedAnswer = anAnswerForTheStored(proposedVersion);
+            // The clock moves on with every reading, so only one reading gives both versions the same moment.
+            Clock movingClock = mock(Clock.class);
+            when(movingClock.instant()).thenReturn(now, now.plusSeconds(1));
+            service = new FactServiceImpl(factRepository, factVersionRepository, factMapper, factValidator,
+                    agentValidator, movingClock, loggingService);
 
             // Act: the person approves the newer version.
             FactVersionResponse answer = service.approve(organizationId, user, proposedVersion.getId());

@@ -121,6 +121,18 @@ class FactCreateRequestUnitTest {
         assertThat(violations(request)).containsExactly(field + ": " + FactConstant.VISIBLE_TEXT_MESSAGE);
     }
 
+    // The paragraph separator, then the remaining Hangul, Khmer and Mongolian code points and both ends of the ranges.
+    @ParameterizedTest
+    @ValueSource(ints = {0x2029, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F, 0x2065, 0xFE00, 0xFFA0, 0xFFF0, 0xFFF8,
+            0xE0000, 0xE0FFF})
+    @DisplayName("Blank letters, selectors and unassigned ignorable code points are refused too")
+    void blankOrIgnorableCodePoint_isRefused(int codePoint) {
+        // Arrange: the code point hides between visible characters.
+        FactCreateRequest request = aRequestWith("text", "Sample" + Character.toString(codePoint) + "text");
+        // Act and assert: the text is refused.
+        assertThat(violations(request)).containsExactly("text: " + FactConstant.VISIBLE_TEXT_MESSAGE);
+    }
+
     // A plain emoji, one with a skin tone, an e with a combining accent, and Hangul as syllables and as single letters.
     @ParameterizedTest
     @ValueSource(strings = {"\uD83D\uDE00", "\uD83D\uDC4D\uD83C\uDFFD", "e\u0301", "\uD55C\uAE00",
