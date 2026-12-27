@@ -269,6 +269,32 @@ class FactQueryServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A fact without versions is still shown, with an empty history, beside a fact that has one")
+        void factWithoutVersions_isShownWithAnEmptyHistory() {
+            // Arrange
+            // The page holds two facts.
+            Fact factWithVersion = Fact.builder().id(UUID.randomUUID()).build();
+            Fact factWithoutVersion = Fact.builder().id(UUID.randomUUID()).build();
+            aPageOfFacts(PageRequest.of(0, 25), List.of(factWithVersion, factWithoutVersion), 2);
+            // Only the first one has a version.
+            FactVersion onlyVersion = aVersionOf(factWithVersion, 1);
+            when(factVersionRepository.findByOrganizationIdAndFactIdIn(organizationId,
+                    Set.of(factWithVersion.getId(), factWithoutVersion.getId())))
+                    .thenReturn(List.of(onlyVersion));
+            // The other one has an answer only for an empty history, not for a missing one.
+            FactListResponse answerWithVersion = FactListResponse.builder().id(factWithVersion.getId()).build();
+            FactListResponse answerWithoutVersion = FactListResponse.builder().id(factWithoutVersion.getId()).build();
+            when(factMapper.toListResponse(factWithVersion, List.of(onlyVersion))).thenReturn(answerWithVersion);
+            when(factMapper.toListResponse(factWithoutVersion, List.of())).thenReturn(answerWithoutVersion);
+
+            // Act: an administrator opens the first page.
+            Page<FactListResponse> factList = service.list(organizationId, user, request);
+
+            // Assert: both facts are shown.
+            assertThat(factList.getContent()).containsExactly(answerWithVersion, answerWithoutVersion);
+        }
+
+        @Test
         @DisplayName("A page after the last one is empty, keeps the total and reads no versions")
         void pageWithoutFacts_isEmptyWithoutReadingVersions() {
             // Arrange: the organization has three facts, and none of them is on the fifth page.

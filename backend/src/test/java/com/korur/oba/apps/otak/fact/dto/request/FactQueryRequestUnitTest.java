@@ -4,14 +4,25 @@ package com.korur.oba.apps.otak.fact.dto.request;
 import org.springframework.data.domain.Sort;
 
 // 2. Third-party
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
 import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+// 3. Java SDK
+import java.util.Set;
+
+// 4. Internal
+import com.korur.oba.dojo.constant.CommonConstant;
+
 /**
  * Purpose:
- * Tests the order of the facts list, which is always by key and then by id.
+ * Tests the order of the facts list, which is always by key and then by id, and the refusal of a sort direction
+ * that does not exist.
  *
  * Bigger picture:
  * The order decides which facts are on which page, so a caller must not be able to change it.
@@ -63,6 +74,30 @@ class FactQueryRequestUnitTest {
 
             // Assert: the list keeps its own order
             assertThat(sort).isEqualTo(Sort.by(Sort.Order.asc("key"), Sort.Order.asc("id")));
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking what a request of the facts list asks for")
+    class Validate {
+
+        @Test
+        @DisplayName("A sort direction other than asc or desc is refused, although the list ignores a valid one")
+        void unknownSortDirection_isRefused() {
+            // Arrange: a request with a direction that does not exist
+            FactQueryRequest request = new FactQueryRequest();
+            request.setSortDirection("sideways");
+
+            // Act: check the request the way the endpoint does
+            Set<ConstraintViolation<FactQueryRequest>> violations;
+            try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+                Validator validator = factory.getValidator();
+                violations = validator.validate(request);
+            }
+
+            // Assert: only the direction is refused
+            assertThat(violations).extracting(ConstraintViolation::getMessage)
+                    .containsExactly(CommonConstant.SORT_DIRECTION_MESSAGE);
         }
     }
 }
