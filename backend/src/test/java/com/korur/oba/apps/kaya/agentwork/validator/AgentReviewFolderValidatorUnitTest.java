@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
@@ -47,7 +49,7 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
  * Pins which pull requests and plans count as inside the folder the review list limits the reviewer agent to.
  *
  * Bigger picture:
- * A wrong "inside" would let the agent decide about files nobody gave it, so every unknown answer must be outside.
+ * A wrong "inside" would let the agent decide about files nobody gave it, so no unknown answer may be inside.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -120,8 +122,22 @@ class AgentReviewFolderValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Asking whether the agent is limited to a folder")
+    class IsLimitedToFolder {
+
+        @ParameterizedTest
+        @CsvSource({"korurlabs/example, true", "KorurLabs/Example, true", "korurlabs/oba, false",
+                "korurlabs/other, false", ", false"})
+        @DisplayName("Only a listed repository with a folder limits the agent")
+        void onlyAFolderEntry_isLimited(String repository, boolean expectedLimited) {
+            // Act and Assert: the review list alone gives the answer.
+            assertThat(validator.isLimitedToFolder(repository)).isEqualTo(expectedLimited);
+        }
+    }
+
+    @Nested
     @DisplayName("Judging a pull request")
-    class IsPullRequestInsideFolder {
+    class JudgePullRequest {
 
         static List<Named<GithubComparisonPayload>> insideChanges() {
             return List.of(
@@ -147,10 +163,8 @@ class AgentReviewFolderValidatorUnitTest {
         static List<Named<GithubComparisonPayload>> unknownChanges() {
             GithubPullRequestFilePayload inside = aFile("apps/web/a.ts");
             return List.of(
-                    Named.of("no answer", null),
                     Named.of("a list that is cut off", new GithubComparisonPayload("ahead", List.of(inside), false)),
                     Named.of("no list", new GithubComparisonPayload("ahead", null, true)),
-                    Named.of("a diverged head", new GithubComparisonPayload("diverged", List.of(inside), true)),
                     Named.of("a head behind", new GithubComparisonPayload("behind", List.of(inside), true)),
                     Named.of("an identical head", new GithubComparisonPayload("identical", List.of(inside), true)),
                     Named.of("an unknown status", new GithubComparisonPayload(null, List.of(inside), true)),
@@ -159,6 +173,17 @@ class AgentReviewFolderValidatorUnitTest {
                     changes("a file without a path", inside, aFile(null)),
                     changes("a rename without its old path", inside, aFile("apps/web/b.ts", null, "renamed")),
                     changes("no status and no old path", inside, aFile("apps/web/b.ts", null, null)));
+        }
+
+        static List<Named<GithubComparisonPayload>> divergedOutsideChanges() {
+            GithubPullRequestFilePayload inside = aFile("apps/web/a.ts");
+            GithubPullRequestFilePayload renamedIn = aFile("apps/web/b.ts", "apps/api/b.ts", "renamed");
+            return List.of(
+                    Named.of("a path outside", new GithubComparisonPayload("diverged",
+                            List.of(inside, aFile("apps/api/b.ts")), true)),
+                    Named.of("a rename in", new GithubComparisonPayload("diverged", List.of(renamedIn), true)),
+                    Named.of("a list cut off", new GithubComparisonPayload("diverged", List.of(inside), false)),
+                    Named.of("an empty list", new GithubComparisonPayload("diverged", List.of(), true)));
         }
 
         @ParameterizedTest
@@ -170,40 +195,75 @@ class AgentReviewFolderValidatorUnitTest {
                     .thenReturn(Optional.of(changes));
 
             // Act: the pull request is judged.
-            boolean inside = validator.isPullRequestInsideFolder(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
+            AgentReviewFolderState state = validator.judgePullRequest(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
 
             // Assert: the agent may decide it, by the comparison of this head.
-            assertThat(inside).isTrue();
+            assertThat(state).isEqualTo(AgentReviewFolderState.INSIDE);
             verify(githubApprovalsClient).compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA);
         }
 
         @ParameterizedTest
         @MethodSource({"outsideChanges", "unknownChanges"})
         @DisplayName("One path outside, or a list that may not show every change, makes the pull request outside")
-        void pathOutsideOrUnknown_isOutside(GithubComparisonPayload changes) {
+        void pathOutsideOrCutOffList_isOutside(GithubComparisonPayload changes) {
             // Arrange: GitHub gives this answer for the head.
             when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA))
-                    .thenReturn(Optional.ofNullable(changes));
+                    .thenReturn(Optional.of(changes));
 
             // Act: the pull request is judged.
-            boolean inside = validator.isPullRequestInsideFolder(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
+            AgentReviewFolderState state = validator.judgePullRequest(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
 
             // Assert: a person decides it.
-            assertThat(inside).isFalse();
+            assertThat(state).isEqualTo(AgentReviewFolderState.OUTSIDE);
         }
 
         @Test
-        @DisplayName("Files that cannot be read make the pull request outside")
-        void failedRead_isOutside() {
-            // Arrange: GitHub cannot be reached.
-            RuntimeException failure = new IllegalStateException("GitHub is down");
-            when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA)).thenThrow(failure);
+        @DisplayName("A head that lacks commits of the default branch is behind when its files are below the folder")
+        void divergedHeadInsideTheFolder_isBehind() {
+            // Arrange: the default branch moved on after the head was made.
+            when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA)).thenReturn(Optional.of(
+                    new GithubComparisonPayload("diverged", List.of(aFile("apps/web/a.ts")), true)));
 
             // Act: the pull request is judged.
-            boolean inside = validator.isPullRequestInsideFolder(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
+            AgentReviewFolderState state = validator.judgePullRequest(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
+
+            // Assert: updating the branch can make it fit.
+            assertThat(state).isEqualTo(AgentReviewFolderState.BEHIND);
+        }
+
+        @ParameterizedTest
+        @MethodSource("divergedOutsideChanges")
+        @DisplayName("A head that lacks commits is outside when updating the branch cannot make it fit")
+        void divergedHeadWithAPathOutsideOrACutOffList_isOutside(GithubComparisonPayload changes) {
+            // Arrange: GitHub gives this answer for the head.
+            when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA))
+                    .thenReturn(Optional.of(changes));
+
+            // Act: the pull request is judged.
+            AgentReviewFolderState state = validator.judgePullRequest(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
 
             // Assert: a person decides it.
-            assertThat(inside).isFalse();
+            assertThat(state).isEqualTo(AgentReviewFolderState.OUTSIDE);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        @DisplayName("A comparison that fails or answers nothing leaves the head unread")
+        void failedOrEmptyRead_isUnread(boolean readFails) {
+            // Arrange: GitHub cannot be reached, or does not know the head.
+            if (readFails) {
+                when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA))
+                        .thenThrow(new IllegalStateException("GitHub is down"));
+            } else {
+                when(githubApprovalsClient.compareCommits(REPOSITORY, "refs/heads/main", HEAD_SHA))
+                        .thenReturn(Optional.empty());
+            }
+
+            // Act: the pull request is judged.
+            AgentReviewFolderState state = validator.judgePullRequest(REPOSITORY, NUMBER, MAIN, MAIN, HEAD_SHA);
+
+            // Assert: nothing is known about the head.
+            assertThat(state).isEqualTo(AgentReviewFolderState.UNREAD);
         }
 
         @ParameterizedTest
@@ -212,22 +272,23 @@ class AgentReviewFolderValidatorUnitTest {
         @DisplayName("Another base branch, an unknown default branch or an unknown head is outside without a read")
         void otherBaseOrUnknownCommit_isOutsideWithoutARead(String baseRef, String defaultBranch, String headSha) {
             // Act: the pull request is judged.
-            boolean inside = validator.isPullRequestInsideFolder(REPOSITORY, NUMBER, baseRef, defaultBranch, headSha);
+            AgentReviewFolderState state = validator.judgePullRequest(REPOSITORY, NUMBER, baseRef, defaultBranch,
+                    headSha);
 
             // Assert: a person decides it, and GitHub was not asked.
-            assertThat(inside).isFalse();
+            assertThat(state).isEqualTo(AgentReviewFolderState.OUTSIDE);
             verifyNoInteractions(githubApprovalsClient);
         }
 
         @ParameterizedTest
-        @CsvSource({"korurlabs/oba, true", "KorurLabs/Oba, true", "korurlabs/other, false", ", false"})
+        @CsvSource({"korurlabs/oba, INSIDE", "KorurLabs/Oba, INSIDE", "korurlabs/other, OUTSIDE", ", OUTSIDE"})
         @DisplayName("A whole repository is always inside and one off the list never, without a read")
-        void repositoryWithoutFolder_isJudgedWithoutARead(String repository, boolean expectedInside) {
+        void repositoryWithoutFolder_isJudgedWithoutARead(String repository, AgentReviewFolderState expectedState) {
             // Act: a pull request is judged whose files a folder entry would have to read.
-            boolean inside = validator.isPullRequestInsideFolder(repository, NUMBER, MAIN, MAIN, HEAD_SHA);
+            AgentReviewFolderState state = validator.judgePullRequest(repository, NUMBER, MAIN, MAIN, HEAD_SHA);
 
             // Assert: the review list alone gives the answer.
-            assertThat(inside).isEqualTo(expectedInside);
+            assertThat(state).isEqualTo(expectedState);
             verifyNoInteractions(githubApprovalsClient, agentPlanVersionRepository, agentTicketReader);
         }
     }
@@ -240,16 +301,18 @@ class AgentReviewFolderValidatorUnitTest {
         @DisplayName("A pull request judged inside passes")
         void inside_passes() {
             // Act and Assert: nothing is refused.
-            assertThatCode(() -> validator.ensurePullRequestInsideFolder(true, REPOSITORY, NUMBER, HEAD_SHA))
+            assertThatCode(() -> validator.ensurePullRequestInsideFolder(AgentReviewFolderState.INSIDE,
+                    REPOSITORY, NUMBER, HEAD_SHA))
                     .doesNotThrowAnyException();
         }
 
-        @Test
-        @DisplayName("A pull request judged outside is refused with KAY_AGW_051")
-        void outside_isRefused() {
-            // Act: a pull request outside the folder is checked.
+        @ParameterizedTest
+        @EnumSource(value = AgentReviewFolderState.class, names = "INSIDE", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A pull request that is outside, behind or unread is refused with KAY_AGW_051")
+        void notInside_isRefused(AgentReviewFolderState state) {
+            // Act: a pull request that is not inside the folder is checked.
             ValidationException refusal = assertThrows(ValidationException.class,
-                    () -> validator.ensurePullRequestInsideFolder(false, REPOSITORY, NUMBER, HEAD_SHA));
+                    () -> validator.ensurePullRequestInsideFolder(state, REPOSITORY, NUMBER, HEAD_SHA));
 
             // Assert: the refusal carries only its code.
             assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_051");
