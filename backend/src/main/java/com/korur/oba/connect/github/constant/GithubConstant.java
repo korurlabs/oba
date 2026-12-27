@@ -307,9 +307,17 @@ public final class GithubConstant {
     // ── Comparison ──────────────────────────────────────────────────────────
 
     // How a comparison's head relates to its base, as GitHub reports it in "status": "behind" when the base
-    // already holds every commit of the head, "identical" when they are the same commit.
+    // already holds every commit of the head, "identical" when they are the same commit, "ahead" when the head holds
+    // every commit of the base and more.
     public static final String COMPARE_STATUS_BEHIND = "behind";
     public static final String COMPARE_STATUS_IDENTICAL = "identical";
+    public static final String COMPARE_STATUS_AHEAD = "ahead";
+
+    // The "status" of a changed file that got another path.
+    public static final String FILE_STATUS_RENAMED = "renamed";
+
+    // Prefix of a branch in its full ref, which cannot be mistaken for a tag of the same name.
+    public static final String BRANCH_REF_PREFIX = "refs/heads/";
 
     // ── Webhook ─────────────────────────────────────────────────────────────
     // Delivery headers, as https://docs.github.com/en/webhooks/webhook-events-and-payloads names them.

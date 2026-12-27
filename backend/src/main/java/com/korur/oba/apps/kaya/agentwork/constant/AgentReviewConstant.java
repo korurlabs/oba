@@ -6,13 +6,14 @@ package com.korur.oba.apps.kaya.agentwork.constant;
 
 // 3. Java SDK
 import java.util.Set;
+import java.util.regex.Pattern;
 
 // 4. Internal
 
 /**
  * Constants of the reviews of the reviewer agent: the request limits of its pull request reviews, the size limit of an
- * auto-merge, the configuration prefix, the fire texts that ask for a plan or a pull request review, the credit line
- * removed from an agent's pull request description, and the field names refusals carry.
+ * auto-merge, the configuration prefix, the notation of the review list, the fire texts that ask for a plan or a pull
+ * request review, the credit line removed from an agent's pull request description, and the field names refusals carry.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -90,6 +91,22 @@ public final class AgentReviewConstant {
      * Prefix of the agent review settings in application.properties.
      */
     public static final String PROPERTIES_PREFIX = "oba.kaya.agent-reviews";
+
+    /** Ends the repository in a review list entry with a folder: no owner or repository name can hold it. */
+    public static final String REPOSITORY_FOLDER_SEPARATOR = ":";
+    /** A repository as "owner/name", by GitHub's character rules. It is meant to match a whole text. */
+    public static final Pattern REPOSITORY_FULL_NAME =
+            Pattern.compile("[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}/[A-Za-z0-9._-]{1,100}");
+    /** Refusal of an entry with a folder that cannot be read; takes the entry. */
+    public static final String FOLDER_ENTRY_INVALID = "The entry '%s' of " + PROPERTIES_PREFIX + ".repositories must be"
+            + " \"owner/name:folder\", with a folder inside the repository such as \"apps/web\"";
+    /** Refusal of an entry that is no repository while another entry names a folder; takes the entry. */
+    public static final String ENTRY_BESIDE_FOLDER_INVALID = "The entry '%s' of " + PROPERTIES_PREFIX + ".repositories"
+            + " must be \"owner/name\", because another entry names a folder. A comma separates entries, so a folder"
+            + " name cannot hold one";
+    /** Refusal of a repository that is listed more than once, with a folder at least once; takes the repository. */
+    public static final String FOLDER_REPOSITORY_REPEATED = "The repository '%s' stands more than once in "
+            + PROPERTIES_PREFIX + ".repositories, at least once with a folder. Keep one entry for it";
 
     // ── Plan review fire ────────────────────────────────────────────────────
 

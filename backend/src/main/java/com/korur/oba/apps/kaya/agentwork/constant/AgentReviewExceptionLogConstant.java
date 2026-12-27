@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.constant;
  * Log messages written just before an agent review is refused, before auto-merge of an approved agent pull request is
  * withheld, or when a pull request delivery asks for no review because no reviewer agent is configured. They carry
  * ids, names and states only, never the review text or a token.
+ * The check of the reviewer agent's folder also records its start, its answer and a failed read here.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AgentReviewExceptionLogConstant {
@@ -56,4 +57,11 @@ public final class AgentReviewExceptionLogConstant {
     public static final String SIZE_CHECK_READ_FAILED =
             "The size check of an approved agent pull request could not be read, so it counts as not passed: "
                     + "repository={}, number={}, headSha={}, checkName={}";
+    public static final String PR_FOLDER_CHECKING = "Checking PR folder: repository={}, number={}, headSha={}";
+    public static final String PR_FOLDER_CHECKED = "Checked PR folder: repository={}, number={}, headSha={}, inside={}";
+    public static final String PR_FILES_NOT_READ = "PR files not read: repository={}, number={}, headSha={}";
+    public static final String PR_OUTSIDE_FOLDER = "Refused, PR outside folder: repository={}, number={}, headSha={}";
+    public static final String PLAN_FOLDER_CHECKING = "Checking plan folder: repository={}, planVersionId={}";
+    public static final String PLAN_FOLDER_CHECKED = "Checked plan folder: repository={}, planVersionId={}, inside={}";
+    public static final String PLAN_OUTSIDE_FOLDER = "Refused, plan outside folder: repository={}, planVersionId={}";
 }
