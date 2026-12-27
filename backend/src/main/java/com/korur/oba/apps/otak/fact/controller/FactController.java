@@ -2,6 +2,7 @@ package com.korur.oba.apps.otak.fact.controller;
 
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -39,11 +40,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Exposes the facts of an organization over REST. Any member with Otak access may propose one.
+ * Exposes the facts of an organization over REST. Any member with Otak access may propose one, and an admin or owner
+ * approves or retires a version.
  *
  * Bigger picture:
  * The way into the fact domain. Role and app access are checked before a handler runs, and the service does the work.
- * What it accepts is only a proposal, which still waits for a decision.
+ * A proposal only waits until a person decides on it: an agent never does, whatever its role.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -83,5 +85,61 @@ public class FactController {
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, FactControllerLogConstant.FACT_PROPOSE_COMPLETED);
         return ResponseUtil.created(FactControllerResponseConstant.RESPONSE_FACT_PROPOSED, response);
+    }
+
+    @PostMapping("/versions/{versionId}/approve")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Approve fact version",
+            description = "Approves a proposed version and retires the approved version before it")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed version id, or missing or malformed "
+                    + "X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "No access (APP_SEC_001, ORG_SEC_001, 003 or 005), or "
+                    + "the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "Version not found or of another organization "
+                    + "(OTK_NOT_014)"),
+            @ApiResponse(responseCode = "409", description = "The version is not proposed (OTK_STA_017)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<FactVersionResponse>> approveFactVersion(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID versionId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, FactControllerLogConstant.FACT_VERSION_APPROVE_REQUEST);
+
+        FactVersionResponse response = factService.approve(organizationId, user, versionId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                FactControllerLogConstant.FACT_VERSION_APPROVE_COMPLETED);
+        return ResponseUtil.ok(FactControllerResponseConstant.RESPONSE_FACT_VERSION_APPROVED, response);
+    }
+
+    @PostMapping("/versions/{versionId}/retire")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Retire fact version",
+            description = "Retires an approved version, or declines a proposed one")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed version id, or missing or malformed "
+                    + "X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "No access (APP_SEC_001, ORG_SEC_001, 003 or 005), or "
+                    + "the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "Version not found or of another organization "
+                    + "(OTK_NOT_014)"),
+            @ApiResponse(responseCode = "409", description = "The version is already retired (OTK_STA_018)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<FactVersionResponse>> retireFactVersion(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID versionId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, FactControllerLogConstant.FACT_VERSION_RETIRE_REQUEST);
+
+        FactVersionResponse response = factService.retire(organizationId, user, versionId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                FactControllerLogConstant.FACT_VERSION_RETIRE_COMPLETED);
+        return ResponseUtil.ok(FactControllerResponseConstant.RESPONSE_FACT_VERSION_RETIRED, response);
     }
 }
