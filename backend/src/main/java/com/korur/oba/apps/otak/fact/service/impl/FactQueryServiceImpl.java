@@ -20,6 +20,7 @@ import java.util.UUID;
 import com.korur.oba.apps.otak.fact.constant.service.FactServiceLogConstant;
 import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactPublicVersionResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
@@ -83,7 +84,7 @@ public class FactQueryServiceImpl implements FactQueryService {
     }
 
     @Override
-    public FactVersionResponse getValidPublic(UUID organizationId, String key) {
+    public FactPublicVersionResponse getValidPublic(UUID organizationId, String key) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FactServiceLogConstant.READING_VALID_PUBLIC_FACT);
         // Find the fact of the key within the organization.
         Fact fact = factValidator.ensureFactExists(organizationId, key);
@@ -92,8 +93,8 @@ public class FactQueryServiceImpl implements FactQueryService {
         // An internal version is refused. An older public one is no substitute, because its text no longer holds.
         factValidator.ensurePublic(version);
 
-        // Show the version with the key of its fact.
-        FactVersionResponse response = factMapper.toVersionResponse(version);
+        // Show the version with the key of its fact. The source is left out, because it can be internal.
+        FactPublicVersionResponse response = factMapper.toPublicVersionResponse(version);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FactServiceLogConstant.VALID_PUBLIC_FACT_READ,
                 fact.getId(), version.getId(), version.getVersionNumber());
