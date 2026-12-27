@@ -276,6 +276,17 @@ public final class GithubConstant {
             + "and push the merge commit; do not rebase or force-push. A later push gets this check again only when "
             + "it still conflicts.";
 
+    // ── Branch behind check run ─────────────────────────────────────────────
+
+    // Posted failing on a head of an agent's pull request that lacks commits of the default branch, where the
+    // agent's session watching the checks sees that the branch must be updated.
+    public static final String BEHIND_CHECK_RUN_NAME = "Kaya branch behind";
+
+    public static final String BEHIND_CHECK_RUN_TITLE = "Behind the default branch";
+
+    public static final String BEHIND_CHECK_RUN_SUMMARY = "This commit does not hold every commit of the default "
+            + "branch. Merge the default branch into this branch and push; do not rebase or force-push.";
+
     // ── Agent configuration check run ───────────────────────────────────────
 
     // Posted failing on the head of an agent's pull request that changes agent configuration, the files that
@@ -308,10 +319,11 @@ public final class GithubConstant {
 
     // How a comparison's head relates to its base, as GitHub reports it in "status": "behind" when the base
     // already holds every commit of the head, "identical" when they are the same commit, "ahead" when the head holds
-    // every commit of the base and more.
+    // every commit of the base and more, "diverged" when each holds commits the other lacks.
     public static final String COMPARE_STATUS_BEHIND = "behind";
     public static final String COMPARE_STATUS_IDENTICAL = "identical";
     public static final String COMPARE_STATUS_AHEAD = "ahead";
+    public static final String COMPARE_STATUS_DIVERGED = "diverged";
 
     // The "status" of a changed file that got another path.
     public static final String FILE_STATUS_RENAMED = "renamed";

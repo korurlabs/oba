@@ -396,6 +396,38 @@ class GithubApprovalsClientUnitTest {
     }
 
     @Nested
+    class CreateBehindCheckRun {
+
+        /**
+         * The branch behind check is posted finished with conclusion failure on the head, under its own name,
+         * title and summary and with the agent pull request's ID as external ID; GitHub's ID is returned.
+         */
+        @Test
+        void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
+            // Arrange
+            expectToken();
+            String expectedBody = "{\"name\":\"" + GithubConstant.BEHIND_CHECK_RUN_NAME + "\","
+                    + "\"head_sha\":\"" + HEAD_SHA + "\",\"status\":\"completed\",\"conclusion\":\"failure\","
+                    + "\"external_id\":\"" + externalId + "\","
+                    + "\"output\":{\"title\":\"" + GithubConstant.BEHIND_CHECK_RUN_TITLE + "\","
+                    + "\"summary\":\"" + GithubConstant.BEHIND_CHECK_RUN_SUMMARY + "\"}}";
+            server.expect(requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"id\":4747,\"name\":\"Kaya branch behind\"}"));
+
+            // Act
+            long checkRunId = client.createBehindCheckRun(FULL_NAME, HEAD_SHA, externalId);
+
+            // Assert
+            assertThat(checkRunId).isEqualTo(4747L);
+            server.verify();
+        }
+    }
+
+    @Nested
     class CreateAgentConfigurationCheckRun {
 
         /**
