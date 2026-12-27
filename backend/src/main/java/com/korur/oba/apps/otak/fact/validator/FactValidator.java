@@ -19,6 +19,7 @@ import com.korur.oba.apps.otak.fact.constant.FactExceptionLogConstant;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
 import com.korur.oba.apps.otak.fact.enums.FactStatus;
+import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 import com.korur.oba.apps.otak.fact.repository.FactRepository;
 import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
@@ -37,12 +38,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Checks the owner, end date and open proposal of a fact, and whether a version can still be approved or retired. Locks
- * the fact that a version is added to or decided on.
+ * Checks the owner, end date and open proposal of a fact, whether a version can still be approved or retired, and which
+ * version may be read. Locks the fact that a version is added to or decided on; a read takes no lock.
  *
  * Bigger picture:
  * Holds the rules that need stored data or today's date, which the request can not check itself. The service calls it
- * before it stores a version or a decision, so a refused proposal or decision changes nothing.
+ * before it stores a version or a decision, so a refused proposal or decision changes nothing, and before it returns a
+ * version, so a reader never gets one that is not approved, has ended or, for public content, is internal.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -191,6 +193,65 @@ public class FactValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     FactExceptionLogConstant.FACT_VERSION_ALREADY_RETIRED, version.getId());
             throw new ConflictException(ExceptionDomainOtakError.STA_FACT_VERSION_RETIRED);
+        }
+    }
+
+    /**
+     * Loads the fact of a key to read it, without a lock. Another organization's fact is refused like an unknown key.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public Fact ensureFactExists(UUID organizationId, String key) {
+        Optional<Fact> fact = factRepository.findByOrganizationIdAndKey(organizationId, key);
+        if (fact.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, FactExceptionLogConstant.FACT_KEY_UNKNOWN);
+            throw new NotFoundException(ExceptionDomainOtakError.NOT_FACT_FOUND);
+        }
+        return fact.get();
+    }
+
+    /**
+     * Loads the approved version of a fact and refuses one that ended before today in UTC. Today itself is still valid.
+     * A missing and an ended version get the same answer; only the log tells them apart.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public FactVersion ensureValidVersion(UUID organizationId, UUID factId) {
+        Optional<FactVersion> approvedVersion =
+                factVersionRepository.findByFactIdAndOrganizationIdAndStatus(
+                        factId, organizationId, FactStatus.APPROVED);
+        if (approvedVersion.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_NO_APPROVED_VERSION, factId);
+            throw new NotFoundException(ExceptionDomainOtakError.NOT_FACT_VALID_VERSION_FOUND);
+        }
+        FactVersion version = approvedVersion.get();
+        LocalDate today = LocalDate.now(clock);
+        if (version.getEndDate().isBefore(today)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_VERSION_ENDED, version.getId(), version.getEndDate(), today);
+            throw new NotFoundException(ExceptionDomainOtakError.NOT_FACT_VALID_VERSION_FOUND);
+        }
+        return version;
+    }
+
+    /**
+     * Refuses a version that is not public, with the answer of a fact without a valid version, so public content never
+     * learns that an internal one exists.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public void ensurePublic(FactVersion version) {
+        if (version.getVisibility() != FactVisibility.PUBLIC) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    FactExceptionLogConstant.FACT_VERSION_NOT_PUBLIC, version.getId());
+            throw new NotFoundException(ExceptionDomainOtakError.NOT_FACT_VALID_VERSION_FOUND);
         }
     }
 }
