@@ -3,12 +3,10 @@ package com.korur.oba.apps.kaya.duty.entity;
 // 1. Framework-level
 
 // 2. Third-party
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,8 +18,6 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -95,11 +91,4 @@ public class Duty extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private DutyStatus status = DutyStatus.STOPPED;
-
-    // -------------Relations-----------//
-
-    // Moments at which the duty is due. Cascade ALL and orphanRemoval, because a schedule exists only for its duty.
-    @Builder.Default
-    @OneToMany(mappedBy = "duty", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<DutySchedule> schedules = new ArrayList<>();
 }

@@ -22,7 +22,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
-import com.korur.oba.apps.kaya.duty.enums.DutyScheduleType;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -645,23 +644,21 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     }
 
     @Test
-    @DisplayName("Deleting an organization deletes its duty with the duty's schedule and run, "
+    @DisplayName("Deleting an organization deletes its duty with the duty's run, "
             + "although a duty cannot be deleted while a run names it")
-    void organizationWithDuty_deletesDutySchedulesAndRun() {
+    void organizationWithDuty_deletesDutyAndRun() {
         // Arrange
-        // An organization has a duty with a daily schedule and a queued run.
+        // An organization has a duty with a queued run.
         UUID organization = organization();
         UUID agent = user();
         UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
-        UUID schedule = DutyFixture.insertSchedule(jdbc, duty, DutyScheduleType.DAILY, null, null);
         UUID run = DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, AgentRunState.QUEUED);
 
         // Act: the organization is deleted.
         jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organization);
 
-        // Assert: the duty, its schedule and its run are gone.
+        // Assert: the duty and its run are gone.
         assertEquals(0, rowsWithId("duties", duty));
-        assertEquals(0, rowsWithId("duty_schedules", schedule));
         assertEquals(0, rowsWithId("agent_runs", run));
     }
 

@@ -14,7 +14,7 @@ package com.korur.oba.apps.kaya.duty.enums;
  */
 public enum DutyStatus {
 
-    // Starts a run at every moment of its schedules.
+    // Starts a run every time the duty is due.
     ACTIVE,
 
     // Halted by Kaya, not by a person.

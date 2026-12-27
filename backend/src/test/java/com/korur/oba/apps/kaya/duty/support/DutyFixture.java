@@ -10,12 +10,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
-import com.korur.oba.apps.kaya.duty.enums.DutyScheduleType;
 
 /**
  * Purpose:
- * Stores duties, their schedules and their runs with plain SQL for the integration tests of the duty and agent run
- * domains.
+ * Stores duties and their runs with plain SQL for the integration tests of the duty and agent run domains.
  *
  * Bigger picture:
  * No service creates a duty, and plain SQL also reaches the constraints of the database with values that application
@@ -42,7 +40,7 @@ public final class DutyFixture {
                 """, UUID.class, organizationId, "github.com/example/" + UUID.randomUUID());
     }
 
-    // Stores a STOPPED duty of the agent without a schedule; the person is its named person and its approver.
+    // Stores a STOPPED duty of the agent; the person is its named person and its approver.
     public static UUID insertDuty(JdbcTemplate jdbc, UUID organizationId, UUID agentUserId, UUID personId) {
         return insertDuty(jdbc, organizationId, agentUserId, personId, WORKFLOW_NAME, MAX_RUNS_PER_DAY);
     }
@@ -58,16 +56,6 @@ public final class DutyFixture {
                 RETURNING id
                 """, UUID.class, organizationId, workflowName, maxRunsPerDay, agentUserId, personId, personId,
                 repositoryId);
-    }
-
-    // Stores a schedule of the duty at 09:00; a null day field stays empty.
-    public static UUID insertSchedule(JdbcTemplate jdbc, UUID dutyId, DutyScheduleType type, Integer weekday,
-            Integer dayOfMonth) {
-        return jdbc.queryForObject("""
-                INSERT INTO kaya.duty_schedules (duty_id, type, local_time, weekday, day_of_month)
-                VALUES (?, ?::kaya_duty_schedule_type_enum, TIME '09:00', ?, ?)
-                RETURNING id
-                """, UUID.class, dutyId, type.name(), weekday, dayOfMonth);
     }
 
     // Stores an unfired run of the duty in the given state, without a ticket, a session or a deadline.
