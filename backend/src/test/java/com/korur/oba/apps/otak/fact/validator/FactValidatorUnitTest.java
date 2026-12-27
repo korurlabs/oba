@@ -36,6 +36,7 @@ import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
 import com.korur.oba.apps.otak.fact.enums.FactStatus;
+import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 import com.korur.oba.apps.otak.fact.repository.FactRepository;
 import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
@@ -53,12 +54,13 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Purpose:
- * Tests who may own a fact, until when it may hold, when a version may be added to it, and when one may be approved or
- * retired.
+ * Tests who may own a fact, until when it may hold, when a version may be added to it, when one may be approved or
+ * retired, and which one may be read.
  *
  * Bigger picture:
  * These checks keep a fact from having no person behind it, ending before it starts or having two open proposals, and
- * keep a decision from being taken twice or on a version of another organization.
+ * keep a decision from being taken twice or on a version of another organization. They also keep a reader from getting
+ * a fact that is not approved, has ended or, for public content, is internal.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -336,6 +338,107 @@ class FactValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureNotRetired(version))
                     .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode",
                             ExceptionDomainOtakError.STA_FACT_VERSION_RETIRED.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Loading the fact to read")
+    class EnsureFactExists {
+
+        @Test
+        @DisplayName("The fact of the key is returned")
+        void factExists_isReturned() {
+            // Arrange: the organization has a fact with the key.
+            Fact fact = new Fact();
+            when(factRepository.findByOrganizationIdAndKey(organizationId, "SAMPLE-KEY-A"))
+                    .thenReturn(Optional.of(fact));
+            // Act and assert: the caller gets that fact.
+            assertThat(validator.ensureFactExists(organizationId, "SAMPLE-KEY-A")).isSameAs(fact);
+        }
+
+        @Test
+        @DisplayName("A key the organization does not have is not found")
+        void unknownKey_isNotFound() {
+            // Arrange: the organization has no fact with the key.
+            when(factRepository.findByOrganizationIdAndKey(organizationId, "SAMPLE-KEY-A"))
+                    .thenReturn(Optional.empty());
+            // Act and assert: the fact is reported as not found.
+            assertThatThrownBy(() -> validator.ensureFactExists(organizationId, "SAMPLE-KEY-A"))
+                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.NOT_FACT_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Loading the valid version of a fact")
+    class EnsureValidVersion {
+
+        private final UUID factId = UUID.randomUUID();
+
+        // The fact has an approved version that holds until the end date.
+        private FactVersion anApprovedVersionUntil(LocalDate endDate) {
+            FactVersion version = FactVersion.builder().status(FactStatus.APPROVED).endDate(endDate).build();
+            when(factVersionRepository.findByFactIdAndOrganizationIdAndStatus(factId, organizationId,
+                    FactStatus.APPROVED)).thenReturn(Optional.of(version));
+            return version;
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-12-27", "2026-12-28"})
+        @DisplayName("An approved version is valid up to and including its end date")
+        void endsTodayOrTomorrow_isReturned(LocalDate endDate) {
+            // Arrange: the approved version ends today in UTC, or a day later.
+            FactVersion version = anApprovedVersionUntil(endDate);
+            // Act and assert: the caller gets that version.
+            assertThat(validator.ensureValidVersion(organizationId, factId)).isSameAs(version);
+        }
+
+        @Test
+        @DisplayName("An approved version that ended yesterday is no longer valid")
+        void endedYesterday_isNotFound() {
+            // Arrange: the approved version ended the day before today in UTC.
+            anApprovedVersionUntil(LocalDate.of(2026, 12, 26));
+            // Act and assert: the fact is reported as having no valid version.
+            assertThatThrownBy(() -> validator.ensureValidVersion(organizationId, factId))
+                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.NOT_FACT_VALID_VERSION_FOUND.getCode());
+        }
+
+        @Test
+        @DisplayName("A fact without an approved version has no valid version")
+        void noApprovedVersion_isNotFound() {
+            // Arrange: no version of the fact is approved.
+            when(factVersionRepository.findByFactIdAndOrganizationIdAndStatus(factId, organizationId,
+                    FactStatus.APPROVED)).thenReturn(Optional.empty());
+            // Act and assert: the fact is reported as having no valid version.
+            assertThatThrownBy(() -> validator.ensureValidVersion(organizationId, factId))
+                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.NOT_FACT_VALID_VERSION_FOUND.getCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that a version may be used in public content")
+    class EnsurePublic {
+
+        @Test
+        @DisplayName("A public version may be used in public content")
+        void publicVersion_passes() {
+            // Arrange: the version may be shared with anyone.
+            FactVersion version = FactVersion.builder().visibility(FactVisibility.PUBLIC).build();
+            // Act and assert: the version is accepted.
+            assertThatCode(() -> validator.ensurePublic(version)).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("An internal version gets the answer of a fact without a valid version")
+        void internalVersion_isNotFound() {
+            // Arrange: the version is for use inside the organization only.
+            FactVersion version = FactVersion.builder().visibility(FactVisibility.INTERNAL).build();
+            // Act and assert: the fact is reported as having no valid version.
+            assertThatThrownBy(() -> validator.ensurePublic(version))
+                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode",
+                            ExceptionDomainOtakError.NOT_FACT_VALID_VERSION_FOUND.getCode());
         }
     }
 }

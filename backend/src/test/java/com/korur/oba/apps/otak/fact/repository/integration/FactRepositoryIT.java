@@ -35,7 +35,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
- * Proves the insert that tolerates an existing key, the locks that serialise writes on a fact and the fixed columns.
+ * Proves the insert that tolerates an existing key, the lookup by key, the locks that serialise writes on a fact and
+ * the fixed columns.
  *
  * Bigger picture:
  * Runs against the migrated PostgreSQL schema, because what the repository protects lives in the database.
@@ -156,6 +157,50 @@ class FactRepositoryIT extends ObaIntegrationTest {
 
             // Assert: it gets its own fact
             assertEquals(1, inserted);
+        }
+    }
+
+    @Nested
+    @DisplayName("Find the fact of a key")
+    class FindByOrganizationIdAndKey {
+
+        @Test
+        @DisplayName("The organization finds its fact")
+        void ownKey_returnsTheFact() {
+            // Arrange: a stored fact
+            Fact fact = saveFact();
+
+            // Act: find it by its key
+            Optional<Fact> found = factRepository.findByOrganizationIdAndKey(organizationId, KEY);
+
+            // Assert: the same fact
+            assertEquals(fact.getId(), found.orElseThrow().getId());
+        }
+
+        @Test
+        @DisplayName("An unknown key finds nothing")
+        void unknownKey_returnsEmpty() {
+            // Arrange: a stored fact with another key
+            saveFact();
+
+            // Act: ask for a key the organization does not have
+            Optional<Fact> found = factRepository.findByOrganizationIdAndKey(organizationId, "SAMPLE-KEY-B");
+
+            // Assert: nothing is found
+            assertTrue(found.isEmpty());
+        }
+
+        @Test
+        @DisplayName("Another organization does not find the fact")
+        void otherOrganization_returnsEmpty() {
+            // Arrange: a fact of one organization
+            saveFact();
+
+            // Act: another organization asks for its key
+            Optional<Fact> found = factRepository.findByOrganizationIdAndKey(createOrganization().getId(), KEY);
+
+            // Assert: nothing is found
+            assertTrue(found.isEmpty());
         }
     }
 

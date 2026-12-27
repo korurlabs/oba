@@ -1,0 +1,47 @@
+package com.korur.oba.apps.otak.fact.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
+
+/**
+ * Purpose:
+ * Defines the reads on an organization's facts: the version of a key that is valid today, for members and agents or
+ * for public content.
+ *
+ * Bigger picture:
+ * The controller calls it for each read. The caller's role and app access are checked before it runs, so it does not
+ * check them again. A reader gets a version that may be stated as true, or a refusal, never an older version instead.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-27
+ * @updated 2026-12-27
+ */
+public interface FactQueryService {
+
+    /**
+     * Reads the approved version of a key that has not ended, whether it is public or internal.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    FactVersionResponse getValid(UUID organizationId, String key);
+
+    /**
+     * Reads the same version for public content. An internal one is refused like a fact without a valid version, also
+     * when an earlier version was public.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    FactVersionResponse getValidPublic(UUID organizationId, String key);
+}

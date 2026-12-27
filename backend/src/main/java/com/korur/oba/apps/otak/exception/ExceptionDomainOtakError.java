@@ -38,6 +38,8 @@ public enum ExceptionDomainOtakError implements ExceptionDomainError {
     NOT_CAMPAIGN_FOUND("OTK_NOT_012", "Campaign not found.", ExceptionCategory.NOT),
     NOT_CAMPAIGN_CONTENT_FOUND("OTK_NOT_013", "Campaign content not found.", ExceptionCategory.NOT),
     NOT_FACT_VERSION_FOUND("OTK_NOT_014", "Fact version not found.", ExceptionCategory.NOT),
+    NOT_FACT_FOUND("OTK_NOT_015", "Fact not found.", ExceptionCategory.NOT),
+    NOT_FACT_VALID_VERSION_FOUND("OTK_NOT_016", "The fact has no valid version.", ExceptionCategory.NOT),
 
     // ── State (OTK_STA) ──────────────────────────────────────────────────────
     STA_OWNER_NOT_ORGANIZATION_MEMBER("OTK_STA_001", "The owner must be an active member of the organization.", ExceptionCategory.STA),
