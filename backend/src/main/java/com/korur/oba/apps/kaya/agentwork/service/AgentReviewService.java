@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -134,6 +135,7 @@ public interface AgentReviewService {
      * Purpose:
      * Follows an agent run's open pull request until its merge: an open code quality warning is reported when
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isCodeQualityWarningDue} finds it due.
+     * A merge stuck outside the merge queue is tried again or left to a person.
      *
      * Bigger picture:
      * For the sweep, which logs a thrown failure. A pull request that ended, moved or is a draft, whose repository is
@@ -146,6 +148,23 @@ public interface AgentReviewService {
      * @param pullRequestId the row of the pull request, read again here
      */
     void followUpOnMerge(UUID pullRequestId);
+
+    /**
+     * Purpose:
+     * Turns GitHub's auto-merge off and on again for an approved pull request that stays out of the merge queue.
+     *
+     * Bigger picture:
+     * It is turned on only when Kaya clears the head again, and goes off again when a request for changes or a run
+     * crossed the attempt. One that a person turned off meanwhile stays off.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param snapshot    the row as read before GitHub's merge state, so a later request for changes shows as new
+     * @param pullRequest the pull request as GitHub showed it at the approved head
+     */
+    void retryStuckMerge(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest);
 
     /**
      * Removes the credit line that the hosted environment of the agents' cloud sessions appends to the description of

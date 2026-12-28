@@ -69,7 +69,7 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * check runs of one name on a commit (see {@link #listCheckRuns}), so the pull request it approved is judged with
  * the access that approved it. It can also read the active rules of a branch (see {@link #listBranchRules}), which
  * tell what GitHub requires before a pull request merges into it.
- * It also reads a pull request's head and whether a code quality warning is open on it (see {@link #readMergeState}).
+ * It also reads a pull request's head, merge state and open code quality warning (see {@link #readMergeState}).
  */
 public class GithubReviewerClient {
 
@@ -261,6 +261,7 @@ public class GithubReviewerClient {
     /**
      * Purpose:
      * Reads the head of a pull request and whether a warning of GitHub's code quality analysis is open on it.
+     * It also reads what GitHub says about merging it.
      *
      * Bigger picture:
      * Such a warning is an unresolved review thread the analysis started, which can block a merge without a failing
@@ -273,7 +274,7 @@ public class GithubReviewerClient {
      * @param fullName          the repository's "owner/name", for the log
      * @param number            the pull request number, for the log
      * @param pullRequestNodeId GitHub's global node ID of the pull request
-     * @return the head and whether a code quality warning is open
+     * @return the head, whether a code quality warning is open, and the approval, merge state, auto-merge and queue
      * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
      *                                      token is blank, before anything is sent
      * @throws ApplicationException         a GHB error when the node ID is missing, before anything is sent, or when
@@ -285,13 +286,14 @@ public class GithubReviewerClient {
         githubReviewerValidator.ensureTokenSet(fullName, number);
         // Without its node ID GitHub cannot find the pull request.
         githubReviewerValidator.ensurePullRequestNodeIdSet(pullRequestNodeId, fullName, number);
-        // Read the head and the review threads; a read names no expected head.
+        // Read the head, the merge state and the review threads; a read names no expected head.
         GithubApiMergeStateAnswer answer = postAutoMerge(fullName, number, new GithubApiAutoMergeRequest(
                 GithubConstant.MERGE_STATE_QUERY,
                 new GithubApiAutoMergeVariables(pullRequestNodeId, null)), GithubApiMergeStateAnswer.class);
         // A partial answer could hide a warning, so only a complete one is judged.
         githubReviewerValidator.ensureMergeStateRead(answer, fullName, number);
-        GithubApiMergeStateAnswer.ReviewThreads threads = answer.data().node().reviewThreads();
+        GithubApiMergeStateAnswer.PullRequest pullRequest = answer.data().node();
+        GithubApiMergeStateAnswer.ReviewThreads threads = pullRequest.reviewThreads();
         // A resolved thread needs nothing more, so only the unresolved ones count.
         List<GithubApiMergeStateAnswer.ReviewThread> unresolvedThreads = selectUnresolvedThreads(threads.nodes());
         // The analysis writes as a bot, so a person's thread is never a warning.
@@ -300,10 +302,17 @@ public class GithubReviewerClient {
         boolean warningOpen = isCodeQualityWarningOpen(botLogins);
         // Threads left unread may still hold a warning.
         reportUnreadThreads(threads, warningOpen, fullName, number);
+        // GitHub gives no decision when no review is required, which is no approval.
+        boolean approved = GithubConstant.REVIEW_DECISION_APPROVED.equals(pullRequest.reviewDecision());
+        // GitHub names an auto-merge only while it is on.
+        boolean autoMergeOn = pullRequest.autoMergeRequest() != null;
         // The counts show a bot login that is not recognised, which would otherwise look like no warning.
+        // The merge state shows why a pull request does not merge.
         loggingService.info(LOG_PREFIX, LogLayer.CLIENT, MERGE_STATE_READ, number, fullName, unresolvedThreads.size(),
-                botLogins.size(), warningOpen);
-        return new GithubMergeStatePayload(answer.data().node().headRefOid(), warningOpen);
+                botLogins.size(), warningOpen, pullRequest.mergeStateStatus(), autoMergeOn,
+                pullRequest.isInMergeQueue());
+        return new GithubMergeStatePayload(pullRequest.headRefOid(), warningOpen, approved,
+                pullRequest.mergeStateStatus(), autoMergeOn, pullRequest.isInMergeQueue());
     }
 
     /**

@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
@@ -43,17 +44,20 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -66,6 +70,7 @@ import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestMergedEvent;
 import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.AT;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.HEAD_BRANCH;
@@ -134,6 +139,8 @@ class AgentPullRequestServiceImplUnitTest {
     @Mock
     private AgentReviewFolderValidator agentReviewFolderValidator;
     @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
     private ApplicationEventPublisher applicationEventPublisher;
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -152,8 +159,9 @@ class AgentPullRequestServiceImplUnitTest {
                 agentRunRepository, agentRunService, new AgentPullRequestProperties(), agentRunTicketReporter,
                 agentTicketReader, new AgentRunValidator(agentRunRepository, loggingService), githubClient,
                 githubApprovalsClient, githubReviewerClient, agentReviewFolderValidator,
-                new AgentConfigPathMatcher(), applicationEventPublisher,
-                new TransactionTemplate(transactionManager),
+                new AgentReviewValidator(githubClient, githubReviewerClient, organizationMemberQueryService,
+                        new AgentReviewProperties(), loggingService), new AgentConfigPathMatcher(),
+                applicationEventPublisher, new TransactionTemplate(transactionManager),
                 Clock.fixed(AT, ZoneOffset.UTC), loggingService, entityManager);
         openingRun = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         pullRequest = openPullRequest(ORGANIZATION_ID, TICKET_ID, openingRun.getId());
@@ -2309,6 +2317,257 @@ class AgentPullRequestServiceImplUnitTest {
         private void verifyCheckedOnce(String headSha) {
             verify(githubApprovalsClient, times(1)).createCodeQualityCheckRun(REPOSITORY, headSha,
                     pullRequest.getId().toString());
+        }
+    }
+
+    @Nested
+    @DisplayName("Storing what the sweep does next about a stuck pull request")
+    class AdvanceMergeRetry {
+
+        @ParameterizedTest(name = "stuck head before: {0}")
+        @CsvSource(value = {"null, 0", HEAD_SHA + ", 2", OTHER_SHA + ", 0"}, nullValues = "null")
+        @DisplayName("A sighting stores the head and the time, and only another head starts the count and flags again")
+        void stuckHeadSeen_startsTheWait(String stuckHeadBefore, int countAfter) {
+            // Arrange: the head is not known as stuck now, and an earlier head may have used its attempts.
+            stubApprovedRow(stuckHeadBefore, null, 2);
+            pullRequest.setMergeRetryOpen(OTHER_SHA.equals(stuckHeadBefore));
+            pullRequest.setMergeLeftToPerson(OTHER_SHA.equals(stuckHeadBefore));
+
+            // Act: the sweep sees the head stuck.
+            AgentMergeRetryStep step = service.advanceMergeRetry(pullRequest.getId(), mergeState(false, true));
+
+            // Assert: the wait starts at this moment.
+            assertEquals(AgentMergeRetryStep.RECORD_SIGHTING, step);
+            verifyStored(AT, countAfter, false);
+            assertFalse(pullRequest.isMergeLeftToPerson());
+        }
+
+        @Test
+        @DisplayName("A head that is no longer stuck loses its sighting and keeps its count")
+        void headInTheQueue_forgetsTheSightingAndKeepsTheCount() {
+            // Arrange: the head was seen stuck after two attempts.
+            stubApprovedRow(HEAD_SHA, AT.minusSeconds(60), 2);
+
+            // Act: the sweep finds the head in the merge queue.
+            AgentMergeRetryStep step = service.advanceMergeRetry(pullRequest.getId(), mergeState(true, true));
+
+            // Assert: a later sighting waits its full time again.
+            assertEquals(AgentMergeRetryStep.FORGET_SIGHTING, step);
+            verifyStored(null, 2, false);
+        }
+
+        @Test
+        @DisplayName("An attempt is counted and committed before it is answered, and a second sweep makes none")
+        void waitPassed_storesOneAttemptForTwoSweeps() {
+            // Arrange: the head has been stuck for the whole wait.
+            stubApprovedRow(HEAD_SHA, AT.minusSeconds(300), 1);
+
+            // Act: two sweeps look at the pull request, one right after the other.
+            AgentMergeRetryStep first = service.advanceMergeRetry(pullRequest.getId(), mergeState(false, true));
+            verify(transactionManager, times(1)).commit(any());
+            AgentMergeRetryStep second = service.advanceMergeRetry(pullRequest.getId(), mergeState(false, true));
+
+            // Assert: only the first one makes an attempt.
+            assertEquals(AgentMergeRetryStep.ATTEMPT, first);
+            assertEquals(AgentMergeRetryStep.NONE, second);
+            verifyStored(AT, 2, true);
+        }
+
+        @Test
+        @DisplayName("An attempt that cannot be committed is thrown, so nothing is sent to GitHub for it")
+        void commitFails_isThrown() {
+            // Arrange: the attempt is due, and the database refuses the commit.
+            stubApprovedRow(HEAD_SHA, AT.minusSeconds(300), 1);
+            doThrow(new IllegalStateException("commit refused")).when(transactionManager).commit(any());
+
+            // Act and assert: the caller gets no step to carry out.
+            assertThrows(IllegalStateException.class,
+                    () -> service.advanceMergeRetry(pullRequest.getId(), mergeState(false, true)));
+        }
+
+        @Test
+        @DisplayName("While a run is open on the ticket no attempt is made or counted, and the ticket gets no comment")
+        void openRunOnTheTicket_makesNoAttempt() {
+            // Arrange: the attempt is due, but the agent still works on the ticket.
+            stubApprovedRow(HEAD_SHA, AT.minusSeconds(300), 1);
+            when(agentRunRepository.existsByTicketIdAndStateIn(TICKET_ID, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(true);
+
+            // Act: the sweep looks at the pull request.
+            AgentMergeRetryStep step = service.advanceMergeRetry(pullRequest.getId(), mergeState(false, true));
+
+            // Assert: the row stays as it was.
+            assertEquals(AgentMergeRetryStep.NONE, step);
+            verifyStored(AT.minusSeconds(300), 1, false);
+            verifyNoInteractions(agentRunTicketReporter);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"REPORT_LIMIT, 3, false, false, true", "CLOSE_ATTEMPT, 1, true, true, true",
+                "REPORT_LOST_ATTEMPT, 1, true, false, false"})
+        @DisplayName("A step that ends in a report or a closed attempt stores nothing yet")
+        void stepStoredByTheCaller_changesNothing(AgentMergeRetryStep expected, int count, boolean open,
+                                                  boolean inMergeQueue, boolean autoMergeOn) {
+            // Arrange: the wait has passed since the last attempt.
+            stubApprovedRow(HEAD_SHA, AT.minusSeconds(300), count);
+            pullRequest.setMergeRetryOpen(open);
+
+            // Act: the sweep looks at the pull request.
+            AgentMergeRetryStep step = service.advanceMergeRetry(pullRequest.getId(),
+                    mergeState(inMergeQueue, autoMergeOn));
+
+            // Assert: the row stays as it was.
+            assertEquals(expected, step);
+            verifyStored(AT.minusSeconds(300), count, open);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentPullRequestState.class, names = "OPEN", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A pull request that ended gets no step")
+        void endedPullRequest_answersNone(AgentPullRequestState state) {
+            // Arrange: the attempt would be due, but the pull request ended.
+            stubApprovedRow(HEAD_SHA, AT.minusSeconds(300), 1);
+            pullRequest.setState(state);
+
+            // Act: the sweep looks at the pull request.
+            AgentMergeRetryStep step = service.advanceMergeRetry(pullRequest.getId(), mergeState(false, true));
+
+            // Assert: the row stays as it was.
+            assertEquals(AgentMergeRetryStep.NONE, step);
+            verifyStored(AT.minusSeconds(300), 1, false);
+        }
+
+        // The approved row, with what is stored about the head that was seen stuck.
+        private void stubApprovedRow(String stuckHead, Instant stuckSince, int count) {
+            pullRequest.setReviewedHeadSha(HEAD_SHA);
+            pullRequest.setMergeStuckHeadSha(stuckHead);
+            pullRequest.setMergeStuckSince(stuckSince);
+            pullRequest.setMergeRetryCount(count);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+        }
+
+        // An approved, mergeable head: stuck when automatic merge is on and it is not in the merge queue.
+        private GithubMergeStatePayload mergeState(boolean inMergeQueue, boolean autoMergeOn) {
+            return new GithubMergeStatePayload(HEAD_SHA, false, true, "CLEAN", autoMergeOn, inMergeQueue);
+        }
+
+        private void verifyStored(Instant since, int count, boolean open) {
+            assertEquals(HEAD_SHA, pullRequest.getMergeStuckHeadSha());
+            assertEquals(since, pullRequest.getMergeStuckSince());
+            assertEquals(count, pullRequest.getMergeRetryCount());
+            assertEquals(open, pullRequest.isMergeRetryOpen());
+        }
+    }
+
+    @Nested
+    @DisplayName("Storing that an attempt on a head ended")
+    class CloseMergeRetry {
+
+        @ParameterizedTest(name = "{0} on {1}")
+        @CsvSource({"OPEN, " + HEAD_SHA + ", false", "OPEN, " + OTHER_SHA + ", true", "CLOSED, " + HEAD_SHA + ", true"})
+        @DisplayName("Only the attempt on the given head of an open pull request is closed")
+        void attemptEnded_closesOnlyTheAttemptOnThatHead(AgentPullRequestState state, String stuckHead,
+                                                         boolean openAfter) {
+            // Arrange: an attempt is open on the stuck head.
+            pullRequest.setState(state);
+            pullRequest.setMergeStuckHeadSha(stuckHead);
+            pullRequest.setMergeRetryOpen(true);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            // Act: the attempt on the first head ends.
+            service.closeMergeRetry(pullRequest.getId(), HEAD_SHA);
+
+            // Assert: an attempt on another head stays open.
+            assertEquals(openAfter, pullRequest.isMergeRetryOpen());
+        }
+    }
+
+    @Nested
+    @DisplayName("Leaving the merge of a head to a person")
+    class LeaveMergeToPerson {
+
+        @ParameterizedTest
+        @ValueSource(strings = {AgentPullRequestConstant.COMMENT_MERGE_RETRY_LIMIT,
+                AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED,
+                AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON,
+                AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST})
+        @DisplayName("Two reports of one head give one comment with the number and the short head, also after a push")
+        void reportedTwiceAfterAPush_commentsOnce(String commentTemplate) {
+            // Arrange: the pull request moved to another head during the attempt.
+            stubOpenAttempt();
+            pullRequest.setHeadSha(OTHER_SHA);
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: two sweeps report the head the attempt was made on.
+            service.leaveMergeToPerson(pullRequest.getId(), HEAD_SHA, commentTemplate);
+            service.leaveMergeToPerson(pullRequest.getId(), HEAD_SHA, commentTemplate);
+
+            // Assert: the head is left to a person, and the ticket heard of it once.
+            verifyLeft(true);
+            verify(agentRunTicketReporter, times(1)).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    commentTemplate.replace("%d", "7").replace("%.7s", HEAD_SHA.substring(0, 7)));
+            verifyNoMoreInteractions(agentRunTicketReporter);
+        }
+
+        @Test
+        @DisplayName("Without the agent of the run the head is left to a person without a comment")
+        void agentOfTheRunUnknown_leavesTheHeadWithoutAComment() {
+            // Arrange: the run that opened the pull request is gone.
+            stubOpenAttempt();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.empty());
+
+            // Act: the head is reported.
+            service.leaveMergeToPerson(pullRequest.getId(), HEAD_SHA, AgentPullRequestConstant.COMMENT_MERGE_RETRY_LIMIT);
+
+            // Assert: the sweep does nothing more for the head.
+            verifyLeft(true);
+            verifyNoInteractions(agentRunTicketReporter);
+        }
+
+        @ParameterizedTest(name = "{0} on {1}")
+        @CsvSource({"OPEN, " + OTHER_SHA, "MERGED, " + HEAD_SHA})
+        @DisplayName("A head the attempts do not belong to, or of an ended pull request, is not reported")
+        void otherHeadOrEnded_reportsNothing(AgentPullRequestState state, String stuckHead) {
+            // Arrange: the row changed since the attempt.
+            stubOpenAttempt();
+            pullRequest.setState(state);
+            pullRequest.setMergeStuckHeadSha(stuckHead);
+
+            // Act: the head of the attempt is reported.
+            service.leaveMergeToPerson(pullRequest.getId(), HEAD_SHA, AgentPullRequestConstant.COMMENT_MERGE_RETRY_LIMIT);
+
+            // Assert: nothing is stored or commented.
+            verifyLeft(false);
+            verifyNoInteractions(agentRunTicketReporter);
+        }
+
+        @Test
+        @DisplayName("A comment that cannot be stored is thrown and rolled back, so the attempt stays open")
+        void commentFails_isThrownAndRolledBack() {
+            // Arrange: the ticket comment fails.
+            stubOpenAttempt();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            doThrow(new IllegalStateException("comment refused")).when(agentRunTicketReporter)
+                    .comment(any(), any(), any(), any());
+
+            // Act: the head is reported.
+            assertThrows(IllegalStateException.class, () -> service.leaveMergeToPerson(pullRequest.getId(), HEAD_SHA,
+                    AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST));
+
+            // Assert: neither the end of the attempt nor the report reaches the database.
+            verify(transactionManager).rollback(any());
+            verify(transactionManager, never()).commit(any());
+        }
+
+        private void stubOpenAttempt() {
+            pullRequest.setMergeStuckHeadSha(HEAD_SHA);
+            pullRequest.setMergeRetryOpen(true);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+        }
+
+        private void verifyLeft(boolean left) {
+            assertEquals(left, pullRequest.isMergeLeftToPerson());
+            assertEquals(!left, pullRequest.isMergeRetryOpen());
         }
     }
 }

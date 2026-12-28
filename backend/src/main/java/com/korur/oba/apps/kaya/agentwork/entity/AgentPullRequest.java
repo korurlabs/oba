@@ -299,4 +299,28 @@ public class AgentPullRequest extends BaseEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "code_quality_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
     private String codeQualityHeadSha;
+
+    /** Head the four merge retry values below belong to; null before a head was first seen stuck. */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "merge_stuck_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String mergeStuckHeadSha;
+
+    /** First sighting of the head stuck outside the merge queue, or the last attempt; null while not stuck. */
+    @Column(name = "merge_stuck_since", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
+    private Instant mergeStuckSince;
+
+    /** Attempts to get the head into the merge queue. */
+    @Builder.Default
+    @Column(name = "merge_retry_count", nullable = false)
+    private int mergeRetryCount = 0;
+
+    /** Whether an attempt began and its end is not stored. */
+    @Builder.Default
+    @Column(name = "merge_retry_open", nullable = false)
+    private boolean mergeRetryOpen = false;
+
+    /** Whether the head was left to a person, so the sweep does nothing more for it. */
+    @Builder.Default
+    @Column(name = "merge_left_to_person", nullable = false)
+    private boolean mergeLeftToPerson = false;
 }

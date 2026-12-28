@@ -21,5 +21,10 @@ package com.korur.oba.connect.github.dto;
  * @updated 2026-12-28
  * @param headSha                the pull request's head when it was read
  * @param codeQualityWarningOpen true when a code quality warning is unresolved among the first 100 review threads
+ * @param approved               true when GitHub's overall review decision is approved
+ * @param mergeStateStatus       GitHub's merge state, such as CLEAN, BLOCKED or UNKNOWN
+ * @param autoMergeOn            true when auto-merge is on
+ * @param inMergeQueue           true when the pull request is in the merge queue
  */
-public record GithubMergeStatePayload(String headSha, boolean codeQualityWarningOpen) {}
+public record GithubMergeStatePayload(String headSha, boolean codeQualityWarningOpen, boolean approved,
+                                      String mergeStateStatus, boolean autoMergeOn, boolean inMergeQueue) {}

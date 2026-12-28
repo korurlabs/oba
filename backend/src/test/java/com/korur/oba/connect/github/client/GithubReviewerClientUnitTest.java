@@ -1140,9 +1140,18 @@ class GithubReviewerClientUnitTest {
     @DisplayName("Reading the head and an open code quality warning")
     class ReadMergeState {
 
-        // GitHub's answer for the head with these review threads.
+        // GitHub's answer for the head with these review threads: blocked, not approved and without auto-merge.
         private static String aMergeState(String threads, boolean moreThreads) {
-            return "{\"data\":{\"node\":{\"headRefOid\":\"" + HEAD_SHA + "\",\"reviewThreads\":{\"pageInfo\":"
+            return aMergeState("null", "BLOCKED", false, "null", threads, moreThreads);
+        }
+
+        // GitHub's answer for the head with these merge fields and review threads; the decision and the auto-merge
+        // are JSON values.
+        private static String aMergeState(String decision, String mergeState, boolean queued, String autoMerge,
+                                          String threads, boolean moreThreads) {
+            return "{\"data\":{\"node\":{\"headRefOid\":\"" + HEAD_SHA + "\",\"reviewDecision\":" + decision
+                    + ",\"mergeStateStatus\":\"" + mergeState + "\",\"isInMergeQueue\":" + queued
+                    + ",\"autoMergeRequest\":" + autoMerge + ",\"reviewThreads\":{\"pageInfo\":"
                     + "{\"hasNextPage\":" + moreThreads + "},\"nodes\":[" + threads + "]}}}}";
         }
 
@@ -1188,7 +1197,24 @@ class GithubReviewerClientUnitTest {
 
             // Act and Assert: the warning is open on the head.
             assertThat(client.readMergeState(FULL_NAME, NUMBER, NODE_ID))
-                    .isEqualTo(new GithubMergeStatePayload(HEAD_SHA, true));
+                    .isEqualTo(new GithubMergeStatePayload(HEAD_SHA, true, false, "BLOCKED", false, false));
+        }
+
+        @ParameterizedTest(name = "decision {0}, auto-merge {1}, queued {2}")
+        @CsvSource(delimiter = '|', quoteCharacter = '\'', value = {
+                "\"APPROVED\"          | {\"enabledAt\":\"2026-12-28T10:00:00Z\"} | false | true  | true",
+                "\"APPROVED\"          | null                                 | true  | true  | false",
+                "\"CHANGES_REQUESTED\" | {\"enabledAt\":\"2026-12-28T10:00:00Z\"} | false | false | true",
+                "null                | null                                 | false | false | false"})
+        @DisplayName("The approval, merge state, auto-merge and merge queue are read; no decision is no approval")
+        void mergeFields_areRead(String decision, String autoMerge, boolean queued, boolean approved,
+                                 boolean autoMergeOn) {
+            // Arrange: GitHub shows a clean pull request with these fields and no review thread.
+            gitHubAnswers(HttpStatus.OK, aMergeState(decision, "CLEAN", queued, autoMerge, "", false));
+
+            // Act and Assert: each field is told as GitHub shows it.
+            assertThat(client.readMergeState(FULL_NAME, NUMBER, NODE_ID)).isEqualTo(
+                    new GithubMergeStatePayload(HEAD_SHA, false, approved, "CLEAN", autoMergeOn, queued));
         }
 
         @ParameterizedTest(name = "{0}")
