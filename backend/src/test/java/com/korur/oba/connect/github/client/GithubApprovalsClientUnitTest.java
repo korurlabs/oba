@@ -406,7 +406,7 @@ class GithubApprovalsClientUnitTest {
         @Test
         @DisplayName("The check is posted as failed on the head that is behind, and its ID is returned")
         void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
-            // Arrange
+            // Arrange: GitHub takes the check run only with exactly this body.
             expectToken();
             String expectedBody = "{\"name\":\"" + GithubConstant.BEHIND_CHECK_RUN_NAME + "\","
                     + "\"head_sha\":\"" + HEAD_SHA + "\",\"status\":\"completed\",\"conclusion\":\"failure\","
@@ -420,10 +420,10 @@ class GithubApprovalsClientUnitTest {
                     .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
                             .body("{\"id\":4747,\"name\":\"Kaya branch behind\"}"));
 
-            // Act
+            // Act: the check is posted.
             long checkRunId = client.createBehindCheckRun(FULL_NAME, HEAD_SHA, externalId);
 
-            // Assert
+            // Assert: the ID GitHub gave is returned, and one check was posted.
             assertThat(checkRunId).isEqualTo(4747L);
             server.verify();
         }
