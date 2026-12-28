@@ -12,6 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.constant.service.DutyServiceLogConstant;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
@@ -28,11 +29,11 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Changes duties for a person through the duty validator and the duty mapper.
+ * Creates and changes duties for a person through the duty validator and the duty mapper.
  *
  * Bigger picture:
- * Every check runs before the duty is touched, so a refused change stores nothing. No row lock is taken: the version
- * of the duty already refuses the second of two simultaneous changes.
+ * Every check runs before a duty is built or touched, so a refused request stores nothing. A change takes no row lock:
+ * the version of the duty already refuses the second of two simultaneous changes.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -50,6 +51,34 @@ public class DutyServiceImpl implements DutyService {
     private final DutyMapper dutyMapper;
     private final AgentValidator agentValidator;
     private final LoggingService loggingService;
+
+    @Override
+    @Transactional
+    public DutyDetailResponse createDuty(User user, UUID organizationId, DutyCreateRequest request) {
+        // Record that a duty is about to be created; it has no id yet, and the log context says who asks and where.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_CREATING);
+        // A duty sets what an agent does every day, so only a person creates one, whatever role an agent has.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        // Refuse an agent that could not do the runs.
+        dutyValidator.ensureAgentUsable(organizationId, request.agentUserId());
+        // Refuse a named person who could not act when the duty needs attention.
+        dutyValidator.ensureNamedUserUsable(organizationId, request.namedUserId());
+        // Refuse a repository that is not the organization's own or takes no new work.
+        dutyValidator.ensureRepositoryUsable(organizationId, request.repositoryId());
+        // Build the duty from what the person chose; it starts stopped.
+        Duty duty = dutyMapper.toEntity(organizationId, request);
+        // Whoever creates the duty answers for what its agent does.
+        duty.setApproverUserId(user.getId());
+        // Write the duty now, so the answer carries its generated id and times.
+        Duty savedDuty = dutyRepository.saveAndFlush(duty);
+        // Record the new duty as a business event.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STORED, savedDuty.getId());
+        // Show the new duty with the names of its agent, its people and its repository.
+        DutyDetailResponse dutyDetail = dutyMapper.toDetailResponse(savedDuty);
+        // Record that the duty was created.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_CREATED, savedDuty.getId());
+        return dutyDetail;
+    }
 
     @Override
     @Transactional
