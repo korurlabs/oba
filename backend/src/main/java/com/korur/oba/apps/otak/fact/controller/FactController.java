@@ -35,6 +35,7 @@ import com.korur.oba.apps.otak.fact.constant.controller.FactControllerResponseCo
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
 import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.service.FactQueryService;
 import com.korur.oba.apps.otak.fact.service.FactService;
@@ -217,8 +218,8 @@ public class FactController {
     @GetMapping("/{key}/public")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get valid public fact",
-            description = "Returns the approved version of a key that has not ended, only when it is public. Only text "
-                    + "is meant for publication; source is for checking the text and must not be published")
+            description = "Returns the approved version of a key that has not ended, only when it is public, "
+                    + "and without its source. Only text is meant for publication")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -228,7 +229,7 @@ public class FactController {
             @ApiResponse(responseCode = "422", description = "Malformed or too long key (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<FactVersionResponse>> getValidPublicFact(
+    public ResponseEntity<CustomResponse<FactVersionPublicResponse>> getValidPublicFact(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable
             @Size(max = FactConstant.KEY_MAX_LENGTH, message = FactConstant.KEY_SIZE_MESSAGE)
@@ -237,7 +238,7 @@ public class FactController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 FactControllerLogConstant.VALID_PUBLIC_FACT_GET_REQUEST);
 
-        FactVersionResponse response = factQueryService.getValidPublic(organizationId, key);
+        FactVersionPublicResponse response = factQueryService.getValidPublic(organizationId, key);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 FactControllerLogConstant.VALID_PUBLIC_FACT_GET_COMPLETED);

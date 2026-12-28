@@ -11,6 +11,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -41,14 +42,14 @@ public interface FactQueryService {
     FactVersionResponse getValid(UUID organizationId, String key);
 
     /**
-     * Reads the same version for public content. An internal one is refused like a fact without a valid version, also
-     * when an earlier version was public.
+     * Reads the same version for public content, without its source, as the source of a public fact can be internal. An
+     * internal version is refused like a fact without a valid version, also when an earlier version was public.
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27
      * @updated 2026-12-27
      */
-    FactVersionResponse getValidPublic(UUID organizationId, String key);
+    FactVersionPublicResponse getValidPublic(UUID organizationId, String key);
 
     /**
      * Lists one page of the organization's facts by key, each with all its versions in every status, highest version

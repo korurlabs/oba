@@ -149,7 +149,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_ASK_RECORDING,
                 organizationId, repositoryFullName, number, headSha);
 
-        // Only a pull request an agent run opened has a row; a person's pull request records nothing.
+        // A person's pull request has no row, and an agent run's has none until Kaya links it; both record nothing.
         int recorded = agentPullRequestRepository.recordReviewAsk(organizationId, repositoryFullName, number, headSha,
                 clock.instant());
 
@@ -165,14 +165,16 @@ public class AgentReviewServiceImpl implements AgentReviewService {
 
         // The reviewer agent whose routine is asked; unset, nobody reviews.
         UUID reviewerAgentUserId = agentReviewProperties.getAgentUserId();
-        // The moment of the ask, which the wait since the last ask is measured to.
+
+        // The moment of the ask, which the wait since the last ask, or since Kaya recorded the head, is measured to.
         Instant now = clock.instant();
         // Only a repository listed with a folder has its pull request read before it is known to be due.
         GithubPullRequestPayload pullRequestToLimit = findPullRequestToLimit(agentPullRequest);
         // The folder limit holds for every head, also a reviewed or refused one, so it comes before the due check.
         boolean insideFolder = applyFolderLimitWhenLimited(agentPullRequest, pullRequestToLimit);
-        // Only a head without a verdict, not asked for within the wait nor as often as allowed, is due; Kaya's own
-        // record decides, so a pull request of a whole repository that is not due costs no GitHub read.
+
+        // A head without a verdict is due once the wait since its last ask, or else since Kaya recorded it, has
+        // passed, up to the allowed asks. Only Kaya's record is read, so a whole repository costs no GitHub read here.
         boolean askDue = agentReviewValidator.isReviewAskDue(agentPullRequest, reviewerAgentUserId, now);
         // A due head is asked for by the rules of a GitHub delivery, applied to the pull request as GitHub shows it.
         boolean reviewWanted = isReviewWantedOnGithubWhenDue(agentPullRequest, pullRequestToLimit,

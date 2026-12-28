@@ -353,8 +353,9 @@ public class AgentReviewValidator {
         if (pullRequest.state() != GithubPullRequestState.OPEN) {
             return false;
         }
-        // The ask is about the head Kaya recorded and checked; a head that moved since is recorded by the next
-        // sweep and asked for then.
+
+        // The ask is about the head Kaya recorded and checked; a head that moved since is asked for by its
+        // own delivery, or by a sweep once Kaya has recorded it and the wait has passed.
         if (!pullRequest.headSha().equalsIgnoreCase(agentPullRequest.getHeadSha())) {
             return false;
         }
@@ -370,12 +371,17 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Tells whether the sweep is due to ask the reviewer agent again for a review of an agent run's pull request,
+     * Tells whether the sweep is due to ask the reviewer agent for a review of an agent run's pull request,
      * so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it waiting
      * for good. Only facts Kaya holds are read here, so in a repository listed as a whole GitHub is read only for a
      * pull request that is due; one limited to a folder is read before, to apply that limit. The reviewer agent and
      * the review list are checked here first, and {@link #isOpenPullRequestReviewWanted} checks them again with the
      * rest of the rules.
+     *
+     * A head without a recorded ask gets the same wait, {@link AgentReviewProperties#getRefireWait}, from the moment
+     * Kaya recorded it. The GitHub delivery asks for a review by itself, and its ask is not recorded when it comes
+     * before Kaya has the row, so an ask at once could start a second review of the same head. The wait lets the
+     * delivery's ask bring its verdict, and a lost delivery is made up for by the first sweep after it.
      *
      * A head that was asked for gets time to be reviewed, {@link AgentReviewProperties#getRefireWait}, before it
      * is asked for again, and after {@link AgentReviewProperties#getMaxFiresPerHead} asks it is left to a person,
@@ -386,8 +392,8 @@ public class AgentReviewValidator {
      * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
      * @param now                 the moment the ask would be made
      * @return true when a reviewer agent is configured, the repository is in the review list, Kaya recorded a head
-     *         that has no verdict yet, and that head was never asked for, or was asked for fewer times than allowed
-     *         and the last time at least the wait ago
+     *         that has no verdict yet, and that head was either never asked for and recorded at least the wait ago, or
+     *         asked for fewer times than allowed and the last time at least the wait ago
      */
     public boolean isReviewAskDue(AgentPullRequest agentPullRequest, UUID reviewerAgentUserId, Instant now) {
         // Without a configured reviewer agent there is nobody to ask, and an unlisted repository is not reviewed.
@@ -400,16 +406,19 @@ public class AgentReviewValidator {
         if (headSha == null || headSha.equalsIgnoreCase(agentPullRequest.getReviewedHeadSha())) {
             return false;
         }
-        // A head nobody asked for yet is due at once.
+        Instant latestMomentPastTheWait = now.minus(agentReviewProperties.getRefireWait());
+
+        // A head without a recorded ask may still get its verdict from the ask of its GitHub delivery, which is not
+        // recorded when it comes before Kaya has the row.
         if (!headSha.equalsIgnoreCase(agentPullRequest.getReviewFiredHeadSha())) {
-            return true;
+            return !selectHeadRecordedAt(agentPullRequest).isAfter(latestMomentPastTheWait);
         }
         // A head asked for as often as allowed is left to a person.
         if (agentPullRequest.getReviewFireCount() >= agentReviewProperties.getMaxFiresPerHead()) {
             return false;
         }
         // A head asked for less than the wait ago may still get its verdict from that ask.
-        return !agentPullRequest.getReviewFiredAt().isAfter(now.minus(agentReviewProperties.getRefireWait()));
+        return !agentPullRequest.getReviewFiredAt().isAfter(latestMomentPastTheWait);
     }
 
     /**
@@ -678,6 +687,27 @@ public class AgentReviewValidator {
      */
     private static boolean isMergingIntoTheDefaultBranch(String baseRef, String defaultBranch) {
         return defaultBranch != null && defaultBranch.equals(baseRef);
+    }
+
+    /**
+     * Purpose:
+     * Selects the moment Kaya recorded the pull request's current head, which is not the time of the push on GitHub.
+     *
+     * Bigger picture:
+     * {@link #isReviewAskDue} counts the wait for a head without a recorded ask from this moment.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @return the moment the head last moved, or the moment the row was created while the head never moved
+     */
+    private Instant selectHeadRecordedAt(AgentPullRequest agentPullRequest) {
+        // A new commit on an older pull request counts from its own moment, not from that of the pull request.
+        if (agentPullRequest.getHeadPushedAt() != null) {
+            return agentPullRequest.getHeadPushedAt();
+        }
+        return agentPullRequest.getCreatedAt();
     }
 
     /**

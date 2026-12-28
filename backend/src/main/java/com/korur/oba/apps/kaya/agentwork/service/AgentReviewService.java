@@ -76,6 +76,9 @@ public interface AgentReviewService {
      * delivery makes before it fires the reviewer's routine, so the sweep does not ask for the same head again
      * before its wait has passed. A pull request no agent run opened records nothing.
      *
+     * A delivery that comes before Kaya has the row of an agent run's pull request records nothing either. The
+     * sweep's wait then counts from the moment Kaya recorded the head, so it covers this ask as well.
+     *
      * @param organizationId     the organization of the GitHub delivery
      * @param repositoryFullName the repository as "owner/name", in any case
      * @param number             the pull request number
@@ -84,13 +87,16 @@ public interface AgentReviewService {
     void recordReviewAsk(UUID organizationId, String repositoryFullName, int number, String headSha);
 
     /**
-     * Asks the reviewer agent again for a review of an agent run's open pull request whose head has no verdict
+     * Asks the reviewer agent for a review of an agent run's open pull request whose head has no verdict
      * yet, so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it
      * waiting for good. The ask is made only when
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isReviewAskDue} finds it due and
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isOpenPullRequestReviewWanted} finds
      * that the rules of a delivery hold for the pull request as GitHub shows it now. It is claimed before the
      * reviewer's routine is fired, so a delivery or another instance's sweep that asked meanwhile is not repeated.
+     *
+     * A head without a recorded ask is due only once the wait has passed since Kaya recorded it, because its
+     * delivery may have asked before Kaya had the row.
      *
      * In a repository listed with a folder, every call first applies the limit, also to a reviewed or refused head,
      * because the default branch or the list can change without an event. Only a head inside the folder is asked for.

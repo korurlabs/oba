@@ -13,17 +13,20 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
 
 /**
  * Purpose:
- * Maps a version of a fact from its request and to its response, and a fact with its versions to one response.
+ * Maps a version of a fact from its request, to its full response and to its response for public content, and a fact
+ * with its versions to one response.
  *
  * Bigger picture:
  * Values are copied as they are, so a person approves exactly what was proposed. What the request may not decide,
- * such as the version number and the status, is left to the service.
+ * such as the version number and the status, is left to the service. The response for public content leaves the source
+ * out, as the source of a public fact can still be internal.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -65,6 +68,27 @@ public class FactMapper {
                 .versionNumber(version.getVersionNumber())
                 .text(version.getText())
                 .source(version.getSource())
+                .endDate(version.getEndDate())
+                .visibility(version.getVisibility())
+                .status(version.getStatus())
+                .createdAt(version.getCreatedAt())
+                .build();
+    }
+
+    /**
+     * Maps a version to its response for public content, with the key of its fact. The source is left out, as it can be
+     * internal. Called inside a transaction, as the fact loads lazily.
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-27
+     * @updated 2026-12-27
+     */
+    public FactVersionPublicResponse toVersionPublicResponse(FactVersion version) {
+        return FactVersionPublicResponse.builder()
+                .id(version.getId())
+                .key(version.getFact().getKey())
+                .versionNumber(version.getVersionNumber())
+                .text(version.getText())
                 .endDate(version.getEndDate())
                 .visibility(version.getVisibility())
                 .status(version.getStatus())

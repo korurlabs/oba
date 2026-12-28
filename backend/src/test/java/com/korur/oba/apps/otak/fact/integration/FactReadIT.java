@@ -16,8 +16,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,8 +41,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Tests over HTTP which version of a fact a reader gets, and when both reads refuse one.
  *
  * Bigger picture:
- * Covers what only the real access checks, key validation and stored versions can show about a read. The last valid day
- * is left to the validator's unit test, whose clock is fixed, so no test here depends on midnight.
+ * Covers what only the real access checks, key validation and stored versions can show about a read. Only the read for
+ * members and agents returns the source of a fact. The read for public content leaves it out, because a source can be
+ * internal. The last valid day is left to the validator's unit test, whose clock is fixed, so no test here depends on
+ * midnight.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -106,17 +111,16 @@ class FactReadIT extends AbstractAgentIT {
     @DisplayName("Reading the valid version of a fact")
     class ReadValidFact {
 
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {VALID_READ, PUBLIC_READ})
-        @DisplayName("Both reads return the approved public version with all its fields")
-        void approvedPublicFact_isReturned(String path) throws Exception {
+        @Test
+        @DisplayName("The read for members and agents returns the approved public version with all its fields")
+        void approvedPublicFact_isReturnedWithItsSource() throws Exception {
             // Arrange: a public version is approved.
             UUID versionId = anApprovedVersion(tenant, PUBLIC);
 
             // Act: a member reads the fact.
-            ResultActions answer = readFact(path, KEY, member);
+            ResultActions answer = readFact(VALID_READ, KEY, member);
 
-            // Assert: the answer holds the approved version.
+            // Assert: the answer holds the approved version, source included.
             answer.andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.id").value(versionId.toString()))
                     .andExpect(jsonPath("$.data.key").value(KEY))
@@ -127,6 +131,30 @@ class FactReadIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.data.visibility").value(PUBLIC))
                     .andExpect(jsonPath("$.data.status").value("APPROVED"))
                     .andExpect(jsonPath("$.data.createdAt").isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("The public read returns the approved public version without its source")
+        void approvedPublicFactInThePublicRead_isReturnedWithoutItsSource() throws Exception {
+            // Arrange: a public version is approved.
+            UUID versionId = anApprovedVersion(tenant, PUBLIC);
+
+            // Act: a member reads the fact for public content.
+            ResultActions answer = readFact(PUBLIC_READ, KEY, member);
+
+            // Assert: the answer holds the approved version. The raw body is checked for the source, because a JSON
+            // path check for a missing field also passes on a field that is present with null.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(versionId.toString()))
+                    .andExpect(jsonPath("$.data.key").value(KEY))
+                    .andExpect(jsonPath("$.data.versionNumber").value(1))
+                    .andExpect(jsonPath("$.data.text").value("Sample text"))
+                    .andExpect(jsonPath("$.data.endDate").value(endDate.toString()))
+                    .andExpect(jsonPath("$.data.visibility").value(PUBLIC))
+                    .andExpect(jsonPath("$.data.status").value("APPROVED"))
+                    .andExpect(jsonPath("$.data.createdAt").isNotEmpty())
+                    .andExpect(content().string(not(containsString("\"source\""))))
+                    .andExpect(content().string(not(containsString("Sample source"))));
         }
 
         @Test

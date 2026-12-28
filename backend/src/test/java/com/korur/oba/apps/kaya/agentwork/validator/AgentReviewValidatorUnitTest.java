@@ -78,6 +78,7 @@ class AgentReviewValidatorUnitTest {
     private static final String SIZE_CHECK_NAME = "pr-size-limit";
     private static final long GITHUB_ACTIONS_APP_ID = 15368L;
     private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
+    private static final Instant LONG_BEFORE_THE_WAIT = NOW.minusSeconds(24 * 60 * 60);
 
     @Mock
     private GithubClient githubClient;
@@ -186,20 +187,25 @@ class AgentReviewValidatorUnitTest {
                 .build();
     }
 
-    /** The row of an agent run's open pull request at the head, never asked for a review. */
+    /** The row of an agent run's open pull request at the head, created long ago and never asked for a review. */
     private AgentPullRequest anAgentPullRequestNeverAsked() {
+        return anAgentPullRequestNeverAskedCreatedAt(LONG_BEFORE_THE_WAIT);
+    }
+
+    /** The row of an agent run's open pull request at the head, created at the moment, never asked for a review. */
+    private AgentPullRequest anAgentPullRequestNeverAskedCreatedAt(Instant createdAt) {
         return AgentPullRequest.builder().organizationId(organizationId).repositoryFullName(REPOSITORY).number(NUMBER)
-                .headSha(HEAD_SHA).build();
+                .headSha(HEAD_SHA).createdAt(createdAt).build();
     }
 
     /**
-     * The row of an agent run's open pull request at the head, whose last review ask was for the asked head, the
-     * given number of times, the given minutes ago.
+     * The row of an agent run's open pull request at the head, created long ago, whose last review ask was for the
+     * asked head, the given number of times, the given minutes ago.
      */
     private AgentPullRequest anAgentPullRequestAsked(String askedHeadSha, int asks, long minutesAgo) {
         return AgentPullRequest.builder().organizationId(organizationId).repositoryFullName(REPOSITORY).number(NUMBER)
                 .headSha(HEAD_SHA).reviewFiredHeadSha(askedHeadSha).reviewFiredAt(NOW.minusSeconds(minutesAgo * 60))
-                .reviewFireCount(asks).build();
+                .reviewFireCount(asks).createdAt(LONG_BEFORE_THE_WAIT).build();
     }
 
     /** A pull request delivery of the action in the repository, opened by the author's login as a MEMBER. */
@@ -1304,20 +1310,66 @@ class AgentReviewValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Whether the sweep is due to ask for a review of a head again")
+    @DisplayName("Whether the sweep is due to ask for a review of a head")
     class IsReviewAskDue {
 
-        /** A head nobody asked for yet, after a lost delivery, is asked for at once. */
+        /** A head nobody asked for yet, after a lost delivery, is asked for once its wait has passed. */
         @Test
-        @DisplayName("A head never asked for is due")
+        @DisplayName("A head never asked for is due long after the wait")
         void neverAsked_isDue() {
             // Act and Assert: the head is due.
             assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), reviewerAgentId, NOW)).isTrue();
         }
 
+        /** The delivery's ask is not recorded before Kaya has the row, so it may still bring its verdict. */
+        @Test
+        @DisplayName("A head never asked for, of a pull request recorded 29 minutes ago, is not due")
+        void neverAskedAndRecordedInsideTheWait_isNotDue() {
+            // Arrange: Kaya recorded the pull request 29 minutes ago.
+            AgentPullRequest recorded = anAgentPullRequestNeverAskedCreatedAt(NOW.minusSeconds(29 * 60));
+
+            // Act and Assert: the head is not due.
+            assertThat(validator.isReviewAskDue(recorded, reviewerAgentId, NOW)).isFalse();
+        }
+
+        /** The wait is over once it has passed in full, so a sweep at that very moment asks. */
+        @Test
+        @DisplayName("A head never asked for, of a pull request recorded exactly 30 minutes ago, is due")
+        void neverAskedAndRecordedExactlyTheWaitAgo_isDue() {
+            // Arrange: Kaya recorded the pull request exactly 30 minutes ago.
+            AgentPullRequest recorded = anAgentPullRequestNeverAskedCreatedAt(NOW.minusSeconds(30 * 60));
+
+            // Act and Assert: the head is due.
+            assertThat(validator.isReviewAskDue(recorded, reviewerAgentId, NOW)).isTrue();
+        }
+
+        /** A new commit on an older pull request gets its own wait, counted from when Kaya recorded it. */
+        @Test
+        @DisplayName("A head never asked for, pushed 29 minutes ago to an older pull request, is not due")
+        void neverAskedAndPushedInsideTheWait_isNotDue() {
+            // Arrange: the head of a pull request recorded long ago was pushed 29 minutes ago.
+            AgentPullRequest pushed = anAgentPullRequestNeverAsked();
+            pushed.setHeadPushedAt(NOW.minusSeconds(29 * 60));
+
+            // Act and Assert: the head is not due.
+            assertThat(validator.isReviewAskDue(pushed, reviewerAgentId, NOW)).isFalse();
+        }
+
+        /** A new commit whose delivery was lost is asked for once its own wait has passed. */
+        @Test
+        @DisplayName("A head never asked for, pushed 31 minutes ago to an older pull request, is due")
+        void neverAskedAndPushedAfterTheWait_isDue() {
+            // Arrange: the head of a pull request recorded long ago was pushed 31 minutes ago.
+            AgentPullRequest pushed = anAgentPullRequestNeverAsked();
+            pushed.setHeadPushedAt(NOW.minusSeconds(31 * 60));
+
+            // Act and Assert: the head is due.
+            assertThat(validator.isReviewAskDue(pushed, reviewerAgentId, NOW)).isTrue();
+        }
+
         /** The sweep checks the folder itself, so an entry with one is due like a whole repository. */
         @Test
-        @DisplayName("A head never asked for in a repository listed with a folder is due")
+        @DisplayName("A head never asked for in a repository listed with a folder is due long after the wait")
         void listedWithFolder_isDue() {
             // Arrange: the repository is listed with a folder.
             properties.setRepositories(List.of("korurlabs/oba:apps/web"));
@@ -1328,11 +1380,27 @@ class AgentReviewValidatorUnitTest {
 
         /** A pushed head is a new head: the asks for the head before it do not count. */
         @Test
-        @DisplayName("A head after one that was asked for as often as allowed, just now, is due")
+        @DisplayName("A head pushed 31 minutes ago is due, though the head before it was asked for as often as "
+                + "allowed, a minute ago")
         void anotherHeadAsked_isDue() {
+            // Arrange: the older head used up its asks, and the new head was pushed 31 minutes ago.
+            AgentPullRequest pushed = anAgentPullRequestAsked(OLDER_HEAD_SHA, 3, 1);
+            pushed.setHeadPushedAt(NOW.minusSeconds(31 * 60));
+
             // Act and Assert: the new head is due.
-            assertThat(validator.isReviewAskDue(anAgentPullRequestAsked(OLDER_HEAD_SHA, 3, 1), reviewerAgentId, NOW))
-                    .isTrue();
+            assertThat(validator.isReviewAskDue(pushed, reviewerAgentId, NOW)).isTrue();
+        }
+
+        /** An ask for the head before it does not shorten the wait of a new head, whose own delivery asks for it. */
+        @Test
+        @DisplayName("A head pushed just now, after an ask for the head before it, is not due")
+        void anotherHeadAskedAndNewHeadJustPushed_isNotDue() {
+            // Arrange: the older head was asked for 31 minutes ago, and the new head was pushed just now.
+            AgentPullRequest pushed = anAgentPullRequestAsked(OLDER_HEAD_SHA, 1, 31);
+            pushed.setHeadPushedAt(NOW);
+
+            // Act and Assert: the new head is not due.
+            assertThat(validator.isReviewAskDue(pushed, reviewerAgentId, NOW)).isFalse();
         }
 
         /** The last ask may still bring its verdict while it is inside its wait. */
