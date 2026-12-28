@@ -32,6 +32,7 @@ import com.korur.oba.apps.kaya.duty.constant.controller.DutyControllerLogConstan
 import com.korur.oba.apps.kaya.duty.constant.controller.DutyControllerResponseConstant;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyQueryRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyStartRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
@@ -51,7 +52,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Purpose:
  * Exposes the duties of an organization over REST. An admin or owner with Kaya access lists the duties, reads one,
- * creates one or changes one.
+ * creates one, changes one, starts one or stops one.
  *
  * Bigger picture:
  * The way into the duty domain. Role and app access are checked before a handler runs, and the service does the work.
@@ -201,5 +202,72 @@ public class DutyController {
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_UPDATE_COMPLETED);
         return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTY_UPDATED, response);
+    }
+
+    @PostMapping("/{id}/start")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Start duty",
+            description = "Makes a duty of the organization ACTIVE, based on the version the client read. The caller "
+                    + "becomes its approver. Starting an ACTIVE duty changes nothing, its approver included")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Duty started, or already ACTIVE"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header, or malformed duty id or body (GEN_API_001)"),
+            @ApiResponse(responseCode = "401", description = "No valid token"),
+            @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
+                    + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
+                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
+                    + "(KAY_DTY_001), or, for a duty that is not ACTIVE yet, the organization no longer has its "
+                    + "repository (KAY_NF_001)"),
+            @ApiResponse(responseCode = "409", description = "The start is based on an outdated version of the duty, "
+                    + "also when it is already ACTIVE (KAY_DTY_002)"),
+            @ApiResponse(responseCode = "422", description = "The version is missing or null, named in errorValues "
+                    + "(GEN_VAL_001), or, for a duty that is not ACTIVE yet, its agent is not an active agent of the "
+                    + "organization (KAY_DTY_003), its named person is not an active person of it (KAY_DTY_004), its "
+                    + "agent or its named person has no Kaya access (APP_VAL_002), or its repository is archived "
+                    + "(KAY_VAL_002)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DutyDetailResponse>> startDuty(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID id,
+            @Valid @RequestBody DutyStartRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_START_REQUEST);
+
+        DutyDetailResponse response = dutyService.startDuty(user, organizationId, id, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_START_COMPLETED);
+        return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTY_STARTED, response);
+    }
+
+    @PostMapping("/{id}/stop")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Stop duty",
+            description = "Makes a duty of the organization STOPPED, whatever its status is. It takes no body and no "
+                    + "version, and the approver stays. Stopping a STOPPED duty changes nothing")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Duty stopped, or already STOPPED"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header, or malformed duty id (GEN_API_001)"),
+            @ApiResponse(responseCode = "401", description = "No valid token"),
+            @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
+                    + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
+                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
+                    + "(KAY_DTY_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DutyDetailResponse>> stopDuty(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID id) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_STOP_REQUEST);
+
+        DutyDetailResponse response = dutyService.stopDuty(user, organizationId, id);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_STOP_COMPLETED);
+        return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTY_STOPPED, response);
     }
 }

@@ -21,5 +21,7 @@ public final class DutyControllerResponseConstant {
     public static final String RESPONSE_DUTY_RETRIEVED = "Duty retrieved successfully";
     public static final String RESPONSE_DUTY_CREATED = "Duty created successfully";
     public static final String RESPONSE_DUTY_UPDATED = "Duty updated successfully";
+    public static final String RESPONSE_DUTY_STARTED = "Duty started successfully";
+    public static final String RESPONSE_DUTY_STOPPED = "Duty stopped successfully";
     public static final String RESPONSE_DUTIES_RETRIEVED = "Duties retrieved successfully";
 }
