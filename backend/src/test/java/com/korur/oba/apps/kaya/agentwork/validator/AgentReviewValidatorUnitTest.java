@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -35,10 +36,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
@@ -1739,6 +1742,112 @@ class AgentReviewValidatorUnitTest {
         void noOpenWarning_isNotDue() {
             // Act and Assert: nothing is due.
             assertThat(isDueNow(aHeadPushedSecondsAgo(60 * 60), false)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("The next step about a pull request stuck outside the merge queue")
+    class SelectMergeRetryStep {
+
+        private static final Duration WAIT = Duration.ofMinutes(5);
+        private static final Duration ALMOST_THE_WAIT = WAIT.minusSeconds(1);
+        private static final GithubMergeStatePayload STUCK = shows("CLEAN", true, true, false, false);
+
+        private static GithubMergeStatePayload shows(String status, boolean approved, boolean autoMergeOn,
+                                                     boolean inMergeQueue, boolean warningOpen) {
+            return new GithubMergeStatePayload(HEAD_SHA, warningOpen, approved, status, autoMergeOn, inMergeQueue);
+        }
+
+        private static Consumer<AgentPullRequest> seenStuck(Duration ago) {
+            return row -> row.setMergeStuckSince(NOW.minus(ago));
+        }
+
+        private static Consumer<AgentPullRequest> attemptBegan(Duration ago) {
+            return seenStuck(ago).andThen(row -> row.setMergeRetryOpen(true));
+        }
+
+        /** The row of an approved head first seen stuck twice the wait ago, with the given change. */
+        private AgentPullRequest aStuckRow(Consumer<AgentPullRequest> change) {
+            AgentPullRequest row = anAgentPullRequestAt(HEAD_SHA);
+            row.setReviewedHeadSha(HEAD_SHA.toUpperCase());
+            row.setMergeStuckHeadSha(HEAD_SHA.toUpperCase());
+            row.setMergeStuckSince(NOW.minus(WAIT.multipliedBy(2)));
+            change.accept(row);
+            return row;
+        }
+
+        static List<Arguments> steps() {
+            Consumer<AgentPullRequest> asItIs = row -> {};
+            Consumer<AgentPullRequest> notSeen = row -> row.setMergeStuckSince(null);
+            GithubMergeStatePayload autoMergeOff = shows("CLEAN", true, false, false, false);
+            GithubMergeStatePayload blocked = shows("BLOCKED", true, true, false, false);
+            return List.of(
+                    Arguments.of("GitHub shows another head", asItIs,
+                            new GithubMergeStatePayload(OLDER_HEAD_SHA, false, true, "CLEAN", true, false),
+                            AgentMergeRetryStep.NONE),
+                    Arguments.of("no head recorded", (Consumer<AgentPullRequest>) row -> row.setHeadSha(null), STUCK,
+                            AgentMergeRetryStep.NONE),
+                    Arguments.of("left to a person",
+                            (Consumer<AgentPullRequest>) row -> row.setMergeLeftToPerson(true), STUCK,
+                            AgentMergeRetryStep.NONE),
+                    Arguments.of("attempt still running", attemptBegan(ALMOST_THE_WAIT), autoMergeOff,
+                            AgentMergeRetryStep.NONE),
+                    Arguments.of("old attempt, auto-merge on", attemptBegan(WAIT), STUCK,
+                            AgentMergeRetryStep.CLOSE_ATTEMPT),
+                    Arguments.of("old attempt, queued", attemptBegan(WAIT),
+                            shows("CLEAN", true, false, true, false), AgentMergeRetryStep.CLOSE_ATTEMPT),
+                    Arguments.of("old attempt, neither", attemptBegan(WAIT), autoMergeOff,
+                            AgentMergeRetryStep.REPORT_LOST_ATTEMPT),
+                    Arguments.of("old attempt while GitHub still computes", attemptBegan(WAIT),
+                            shows("UNKNOWN", true, false, false, false), AgentMergeRetryStep.REPORT_LOST_ATTEMPT),
+                    Arguments.of("GitHub still computes", asItIs, shows("UNKNOWN", true, true, false, false),
+                            AgentMergeRetryStep.NONE),
+                    Arguments.of("checks still run", asItIs, blocked, AgentMergeRetryStep.FORGET_SIGHTING),
+                    Arguments.of("changes requested on the reviewed head",
+                            (Consumer<AgentPullRequest>) row -> row.setChangesRequestedUrl("https://github.com/r"),
+                            shows("CLEAN", false, true, false, false), AgentMergeRetryStep.FORGET_SIGHTING),
+                    Arguments.of("no verdict on any head",
+                            (Consumer<AgentPullRequest>) row -> row.setReviewedHeadSha(null), STUCK,
+                            AgentMergeRetryStep.FORGET_SIGHTING),
+                    Arguments.of("verdict on an older head",
+                            (Consumer<AgentPullRequest>) row -> row.setReviewedHeadSha(OLDER_HEAD_SHA), STUCK,
+                            AgentMergeRetryStep.FORGET_SIGHTING),
+                    Arguments.of("auto-merge off", asItIs, autoMergeOff, AgentMergeRetryStep.FORGET_SIGHTING),
+                    Arguments.of("in the merge queue", asItIs, shows("CLEAN", true, true, true, false),
+                            AgentMergeRetryStep.FORGET_SIGHTING),
+                    Arguments.of("open code quality warning", asItIs, shows("CLEAN", true, true, false, true),
+                            AgentMergeRetryStep.FORGET_SIGHTING),
+                    Arguments.of("not stuck and never seen", notSeen, blocked, AgentMergeRetryStep.NONE),
+                    Arguments.of("first sighting", notSeen, STUCK, AgentMergeRetryStep.RECORD_SIGHTING),
+                    Arguments.of("new head after the last attempt", (Consumer<AgentPullRequest>) row -> {
+                        row.setMergeStuckHeadSha(OLDER_HEAD_SHA);
+                        row.setMergeRetryCount(3);
+                        row.setMergeRetryOpen(true);
+                        row.setMergeLeftToPerson(true);
+                    }, STUCK, AgentMergeRetryStep.RECORD_SIGHTING),
+                    Arguments.of("a second less than the wait", seenStuck(ALMOST_THE_WAIT), STUCK,
+                            AgentMergeRetryStep.NONE),
+                    Arguments.of("exactly the wait", seenStuck(WAIT), STUCK, AgentMergeRetryStep.ATTEMPT),
+                    Arguments.of("two attempts made",
+                            (Consumer<AgentPullRequest>) row -> row.setMergeRetryCount(2), STUCK,
+                            AgentMergeRetryStep.ATTEMPT),
+                    Arguments.of("three attempts made",
+                            (Consumer<AgentPullRequest>) row -> row.setMergeRetryCount(3), STUCK,
+                            AgentMergeRetryStep.REPORT_LIMIT),
+                    Arguments.of("a failing check that is not required", asItIs,
+                            shows("UNSTABLE", true, true, false, false), AgentMergeRetryStep.ATTEMPT),
+                    Arguments.of("a pre-receive hook", asItIs, shows("HAS_HOOKS", true, true, false, false),
+                            AgentMergeRetryStep.ATTEMPT));
+        }
+
+        @ParameterizedTest(name = "{0}: {3}")
+        @MethodSource("steps")
+        @DisplayName("The stored state and what GitHub shows decide the next step")
+        void storedStateAndGithubsAnswer_selectTheStep(String when, Consumer<AgentPullRequest> change,
+                                                       GithubMergeStatePayload mergeState,
+                                                       AgentMergeRetryStep expected) {
+            // Act and Assert
+            assertThat(validator.selectMergeRetryStep(aStuckRow(change), mergeState, NOW)).isEqualTo(expected);
         }
     }
 

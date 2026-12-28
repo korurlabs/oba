@@ -18,6 +18,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.internal.AgentReviewRepositoryInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
@@ -470,6 +471,72 @@ public class AgentReviewValidator {
 
     /**
      * Purpose:
+     * Chooses what the sweep does next about a followed pull request that may be stuck outside the merge queue.
+     *
+     * Bigger picture:
+     * Changes nothing, so it can be asked about a locked row. The order of the checks matters: an attempt without a
+     * stored end is settled before the head is looked at again.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param agentPullRequest the row Kaya keeps for the pull request
+     * @param mergeState       what GitHub shows on the pull request now
+     * @param now              the moment the step would be taken
+     * @return the step to take
+     */
+    public AgentMergeRetryStep selectMergeRetryStep(AgentPullRequest agentPullRequest,
+                                                    GithubMergeStatePayload mergeState, Instant now) {
+        String headSha = agentPullRequest.getHeadSha();
+        // A head Kaya has not recorded is not judged yet.
+        if (headSha == null || !headSha.equalsIgnoreCase(mergeState.headSha())) {
+            return AgentMergeRetryStep.NONE;
+        }
+        boolean sameHead = headSha.equalsIgnoreCase(agentPullRequest.getMergeStuckHeadSha());
+        // A person was already asked to take over this head.
+        if (sameHead && agentPullRequest.isMergeLeftToPerson()) {
+            return AgentMergeRetryStep.NONE;
+        }
+        Instant latestMomentPastTheWait = now.minus(AgentReviewConstant.MERGE_RETRY_WAIT);
+        if (sameHead && agentPullRequest.isMergeRetryOpen()) {
+            // Another instance may be between turning auto-merge off and on.
+            if (agentPullRequest.getMergeStuckSince().isAfter(latestMomentPastTheWait)) {
+                return AgentMergeRetryStep.NONE;
+            }
+            if (mergeState.autoMergeOn() || mergeState.inMergeQueue()) {
+                return AgentMergeRetryStep.CLOSE_ATTEMPT;
+            }
+            return AgentMergeRetryStep.REPORT_LOST_ATTEMPT;
+        }
+        // GitHub is still computing, so the head is neither seen stuck nor seen free.
+        if (GithubConstant.MERGE_STATE_UNKNOWN.equals(mergeState.mergeStateStatus())) {
+            return AgentMergeRetryStep.NONE;
+        }
+        // An earlier sighting no longer holds, so a later one must wait its full time again.
+        if (!isStuckOutsideTheMergeQueue(agentPullRequest, mergeState)) {
+            if (sameHead && agentPullRequest.getMergeStuckSince() != null) {
+                return AgentMergeRetryStep.FORGET_SIGHTING;
+            }
+            return AgentMergeRetryStep.NONE;
+        }
+        // The wait counts from the first time this head is seen stuck.
+        if (!sameHead || agentPullRequest.getMergeStuckSince() == null) {
+            return AgentMergeRetryStep.RECORD_SIGHTING;
+        }
+        // GitHub may still queue the pull request by itself.
+        if (agentPullRequest.getMergeStuckSince().isAfter(latestMomentPastTheWait)) {
+            return AgentMergeRetryStep.NONE;
+        }
+        // More attempts would not help, so a person has to look.
+        if (agentPullRequest.getMergeRetryCount() >= AgentReviewConstant.MERGE_RETRY_LIMIT) {
+            return AgentMergeRetryStep.REPORT_LIMIT;
+        }
+        return AgentMergeRetryStep.ATTEMPT;
+    }
+
+    /**
+     * Purpose:
      * Tells whether an open code quality warning on the row's head is due to be reported, which is once per head.
      *
      * Bigger picture:
@@ -695,6 +762,20 @@ public class AgentReviewValidator {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.BRANCH_RULES_JUDGED,
                 repository, number, branch, sufficient);
         return sufficient;
+    }
+
+    /**
+     * Tells whether the row's head, which GitHub shows too, is approved and mergeable with auto-merge on, and yet
+     * not in the merge queue. An open code quality warning can block the merge and has its own report.
+     */
+    private static boolean isStuckOutsideTheMergeQueue(AgentPullRequest agentPullRequest,
+                                                       GithubMergeStatePayload mergeState) {
+        return agentPullRequest.getHeadSha().equalsIgnoreCase(agentPullRequest.getReviewedHeadSha())
+                && mergeState.approved()
+                && GithubConstant.MERGEABLE_STATES.contains(mergeState.mergeStateStatus())
+                && mergeState.autoMergeOn()
+                && !mergeState.inMergeQueue()
+                && !mergeState.codeQualityWarningOpen();
     }
 
     /**
