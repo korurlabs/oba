@@ -28,6 +28,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * a queued run held back by the busy cap or the fire budget is fired once there is room, every
  * open pull request of an agent run is read on GitHub to catch a lost delivery and report an open code
  * quality warning, and the reviewer agent is asked again for a review of a head without a verdict.
+ * An approved pull request that is stuck outside the merge queue has its merge tried again.
  *
  * Every instance runs the sweep: each change is a conditional update that names the state it read,
  * so a second instance finds the run changed and does nothing. A step that fails is logged as an

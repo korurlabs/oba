@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.invocation.InvocationOnMock;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,6 +18,8 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -30,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
@@ -37,11 +41,15 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.util.JsonUtil;
 
 /**
@@ -51,7 +59,7 @@ import com.korur.oba.dojo.util.JsonUtil;
  * by the sweep or by a delivery, keeps the following sweeps from asking for that head again before the wait has passed.
  * GitHub is played by the GitHub client spies, which show the pull request open at the recorded head, and the routine
  * vendor by the spy every fire is counted on. The sweep that reads the pull requests reports an open code quality
- * warning on the same row.
+ * warning on the same row, and tries the merge of an approved head that stays out of the merge queue again.
  */
 class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
@@ -363,6 +371,93 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 + "WHERE id = ?", String.class, pullRequestId)).isEqualTo(HEAD_SHA);
     }
 
+    /** The wait starts at the first sighting, and the attempt starts it again, so sweeps in a row send nothing more. */
+    @Test
+    @DisplayName("A stuck head is first only noted, then gets auto-merge off and on once after the wait")
+    void reconcilePullRequests_stuckHead_turnsAutoMergeOffAndOnOnceAfterTheWait() {
+        // Arrange: the approved head is stuck, and GitHub accepts the turn-on.
+        anApprovedHeadIsStuck();
+        doNothing().when(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+
+        // Act and assert: the first sweep stores the sighting and sends nothing.
+        agentRunSweepService.reconcilePullRequests();
+        assertThat(mergeRetry()).isEqualTo(Map.of("merge_stuck_head_sha", HEAD_SHA, "waiting", true,
+                "merge_retry_count", 0, "merge_retry_open", false, "merge_left_to_person", false));
+        verify(githubReviewerClient, never()).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+
+        // Act: the wait passes, and two sweeps run one after the other.
+        passTheMergeRetryWait();
+        agentRunSweepService.reconcilePullRequests();
+        agentRunSweepService.reconcilePullRequests();
+
+        // Assert: only one of them turned auto-merge off and then on at the head, and one closed attempt is stored.
+        InOrder order = inOrder(githubReviewerClient);
+        order.verify(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+        order.verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+        verify(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+        verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+        assertThat(mergeRetry()).isEqualTo(Map.of("merge_stuck_head_sha", HEAD_SHA, "waiting", true,
+                "merge_retry_count", 1, "merge_retry_open", false, "merge_left_to_person", false));
+    }
+
+    /** A head left to a person is not tried again, so its ticket hears of it once. */
+    @Test
+    @DisplayName("A turn-on that fails leaves one ticket comment, also after another sweep past the wait")
+    void reconcilePullRequests_turnOnFails_tellsTheTicketOnce() {
+        // Arrange: the approved head is stuck since before the wait, and GitHub refuses the turn-on.
+        anApprovedHeadIsStuck();
+        doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE)).when(githubReviewerClient)
+                .enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+        agentRunSweepService.reconcilePullRequests();
+
+        // Act: two sweeps run, each after the wait has passed.
+        passTheMergeRetryWait();
+        agentRunSweepService.reconcilePullRequests();
+        passTheMergeRetryWait();
+        agentRunSweepService.reconcilePullRequests();
+
+        // Assert: the turn-on was sent once, the head is left to a person, and the ticket has one comment.
+        verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+        assertThat(mergeRetry()).isEqualTo(Map.of("merge_stuck_head_sha", HEAD_SHA, "waiting", true,
+                "merge_retry_count", 1, "merge_retry_open", false, "merge_left_to_person", true));
+        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN kaya.agent_pull_requests p "
+                + "ON p.ticket_id = c.ticket_id WHERE p.id = ? AND strpos(c.content, 'automatic merge off on') > 0",
+                pullRequestId)).isEqualTo(1L);
+    }
+
+    /** The reviewed head is approved, mergeable and cleared, with auto-merge on, but not in the merge queue. */
+    private void anApprovedHeadIsStuck() {
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET reviewed_head_sha = ? WHERE id = ?", HEAD_SHA,
+                pullRequestId);
+        // The head changes no agent configuration, its CI has not started, and the repository has no size check.
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("backend/App.java", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "main", HEAD_SHA);
+        doReturn(List.of()).when(githubClient).listWorkflowRuns(APPROVAL_REPOSITORY, HEAD_SHA);
+        doReturn(new GithubCheckRunListPayload(List.of(), true)).when(githubReviewerClient).listCheckRuns(
+                APPROVAL_REPOSITORY, number, HEAD_SHA, AgentReviewConstant.AUTO_MERGE_SIZE_CHECK_NAME,
+                GithubConstant.GITHUB_ACTIONS_APP_ID);
+        // GitHub shows the stuck pull request on every read, and takes the turn-off.
+        doReturn(true).when(githubReviewerClient).isTokenSet();
+        doReturn(new GithubMergeStatePayload(HEAD_SHA, false, true, "CLEAN", true, false)).when(githubReviewerClient)
+                .readMergeState(APPROVAL_REPOSITORY, number, NODE_ID);
+        doReturn(true).when(githubReviewerClient).isAutoMergeOn(APPROVAL_REPOSITORY, number);
+        doNothing().when(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+    }
+
+    /** Moves the last sighting or attempt back past the 5 minutes the sweep waits. */
+    private void passTheMergeRetryWait() {
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET merge_stuck_since = now() - interval '6 minutes' "
+                + "WHERE id = ?", pullRequestId);
+    }
+
+    /** What the pull request's row holds about its stuck head. */
+    private Map<String, Object> mergeRetry() {
+        return jdbcTemplate.queryForMap("SELECT merge_stuck_head_sha, merge_stuck_since IS NOT NULL AS waiting, "
+                + "merge_retry_count, merge_retry_open, merge_left_to_person FROM kaya.agent_pull_requests "
+                + "WHERE id = ?", pullRequestId);
+    }
+
     /** Ends the build run, because an open run of the ticket holds back every ask for a review. */
     private void endBuildRun() {
         jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
@@ -393,7 +488,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         return new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, authorLogin, "MEMBER",
                 Instant.parse("2026-12-10T08:00:00Z"),
                 "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "claude/review", "main", headSha,
-                APPROVAL_REPOSITORY, null, "main", NODE_ID, null, null, List.of());
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, 10, 5, List.of());
     }
 
     /** The head last asked for and how often, as the pull request's row holds them. */

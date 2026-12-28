@@ -13,7 +13,7 @@ package com.korur.oba.connect.github.dto;
  * Holds what GitHub shows on a pull request, from one read.
  *
  * Bigger picture:
- * The head comes with the rest, so the caller can tell which commit it was seen on.
+ * The head comes with the warning, so the caller can tell which commit the warning was seen on.
  *
  * @docType STANDARD
  * @author oba-agent-1

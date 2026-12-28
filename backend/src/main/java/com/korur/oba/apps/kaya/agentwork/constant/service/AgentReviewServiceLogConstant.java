@@ -33,7 +33,7 @@ public final class AgentReviewServiceLogConstant {
             "Judging whether an agent pull request may merge without a person failed; it counts as not cleared: "
                     + "repository={}, number={}, headSha={}";
     public static final String AUTO_MERGE_READ_FAILED =
-            "Reading the auto-merge of an agent pull request failed; the turn-off is sent anyway: repository={}, "
+            "Reading the auto-merge of an agent pull request failed; it goes off unless cleared: repository={}, "
                     + "number={}, headSha={}";
     public static final String AUTO_MERGE_TURN_OFF_FAILED =
             "This attempt to turn off the auto-merge of an agent pull request is not confirmed: repository={}, "
@@ -77,6 +77,8 @@ public final class AgentReviewServiceLogConstant {
                     + "number={}, headSha={}, fired={}";
     public static final String MERGE_FOLLOWING_UP = "Following up an agent pull request: agentPullRequestId={}";
     public static final String MERGE_FOLLOWED_UP = "Pull request followed up: agentPullRequestId={}, warningDue={}";
+    public static final String MERGE_RETRYING = "Retrying a stuck merge: agentPullRequestId={}, headSha={}";
+    public static final String MERGE_RETRIED = "Stuck merge retried: agentPullRequestId={}, headSha={}, clearance={}";
     public static final String HOSTED_CREDIT_CHECKING =
             "Checking an agent pull request description for the hosted credit: repository={}, number={}";
     public static final String HOSTED_CREDIT_CHECKED =

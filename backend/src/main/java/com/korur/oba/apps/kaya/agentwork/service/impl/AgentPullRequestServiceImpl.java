@@ -302,13 +302,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AgentMergeRetryStep advanceMergeRetry(UUID pullRequestId, GithubMergeStatePayload mergeState) {
-        // Log the start, so a step that stops halfway can still be traced to its head.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_ADVANCING,
                 pullRequestId, mergeState.headSha());
         // The step is stored before anything is sent to GitHub, so a crash can never lead to an extra attempt.
         AgentMergeRetryStep step = transactionTemplate.execute((TransactionStatus status) ->
                 storeNextMergeRetryStep(pullRequestId, mergeState));
-        // Record the step, to explain what the sweep did about the pull request.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_ADVANCED,
                 pullRequestId, mergeState.headSha(), step);
         return step;
@@ -317,13 +315,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void closeMergeRetry(UUID pullRequestId, String headSha) {
-        // Log the start, so an attempt that stays open can still be traced.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_CLOSING,
                 pullRequestId, headSha);
         // Only the attempt on this head ended; one on a newer head stays open.
         AgentPullRequest closed = transactionTemplate.execute((TransactionStatus status) ->
                 closeAttemptOnHead(pullRequestId, headSha));
-        // Record whether the head still was the one the attempt belongs to.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_CLOSED,
                 pullRequestId, headSha, closed != null);
     }
@@ -331,13 +327,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void leaveMergeToPerson(UUID pullRequestId, String headSha, String commentTemplate) {
-        // Log the start, so a report that stops halfway can still be traced to its head.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEAVING,
                 pullRequestId, headSha);
         // The ticket hears of a head once, and the head counts as left only when the comment is stored with it.
         Boolean leftNow = transactionTemplate.execute((TransactionStatus status) ->
                 leaveHeadToPersonOnce(pullRequestId, headSha, commentTemplate));
-        // Record whether this call left the head, to explain a comment that was not repeated.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEAVING_HANDLED,
                 pullRequestId, headSha, leftNow);
     }

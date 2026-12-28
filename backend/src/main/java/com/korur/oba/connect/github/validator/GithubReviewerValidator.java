@@ -203,13 +203,13 @@ public class GithubReviewerValidator {
 
     /**
      * Purpose:
-     * Ensures GitHub's answer to the merge state read holds no error and every part that decides about a warning
-     * or about the merge.
+     * Ensures GitHub's answer to the merge state read holds no error and every part that decides about a warning.
+     * The parts that decide about the merge are checked too.
      *
      * Bigger picture:
-     * A missing part would read as no warning, or as not in the merge queue. A missing review decision or auto-merge
-     * is no missing part: GitHub answers null when there is none. The answer is never logged, because people outside
-     * may have written parts of it: only the messages of its errors, or the name of the missing part.
+     * A missing part would read as no warning. The answer is never logged, because people outside may have written
+     * parts of it: only the messages of its errors, or the name of the missing part.
+     * No review decision and no auto-merge are no missing parts: GitHub answers null when there is none.
      *
      * @docType STANDARD
      * @author oba-agent-1

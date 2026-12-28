@@ -260,8 +260,8 @@ public class GithubReviewerClient {
 
     /**
      * Purpose:
-     * Reads the head of a pull request, whether a warning of GitHub's code quality analysis is open on it, and what
-     * GitHub says about merging it.
+     * Reads the head of a pull request and whether a warning of GitHub's code quality analysis is open on it.
+     * It also reads what GitHub says about merging it.
      *
      * Bigger picture:
      * Such a warning is an unresolved review thread the analysis started, which can block a merge without a failing
