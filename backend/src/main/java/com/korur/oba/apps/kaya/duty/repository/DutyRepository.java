@@ -5,9 +5,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
+import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
 import java.util.Optional;
@@ -47,6 +51,29 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
      * @return the duty, empty when the organization has no duty with that id
      */
     Optional<Duty> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds a duty of the organization by its id and locks its row until the transaction ends.
+     *
+     * Bigger picture:
+     * The caller waits for a change of the duty that is being saved and then reads the newest state. This must be the
+     * first read of the duty in the transaction: a duty that is already loaded is not refreshed, and when it was
+     * changed since, the read fails with an optimistic lock failure. A duty of another organization is not found, the
+     * same as an unknown id, so its existence does not leak.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param id             the duty id
+     * @param organizationId the organization of the request
+     * @return the locked duty, empty when the organization has no duty with that id
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT d FROM Duty d WHERE d.id = :id AND d.organizationId = :organizationId")
+    Optional<Duty> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
+            @Param("organizationId") UUID organizationId);
 
     /**
      * Purpose:
