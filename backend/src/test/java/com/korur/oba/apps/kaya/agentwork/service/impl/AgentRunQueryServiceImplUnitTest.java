@@ -153,6 +153,81 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Finding the agent's next run")
+    class FindNext {
+
+        @Test
+        @DisplayName("A queued ticket run is the next run, and no duty run is looked for")
+        void queuedTicketRun_isReturnedWithoutLookingForADutyRun() {
+            // Arrange: the agent has a queued run on a ticket.
+            User agent = agentIn(organizationId);
+            AgentRun ticketRun = AgentPullRequestMocks.run(organizationId, ticketId, agent.getId(),
+                    AgentRunKind.BUILD, AgentRunState.QUEUED);
+            oldestQueuedTicketRunIs(agent, Optional.of(ticketRun));
+            AgentRunResponse ticketRunAnswer = AgentRunResponse.builder().id(ticketRun.getId()).build();
+            when(agentRunMapper.toNextResponse(ticketRun)).thenReturn(ticketRunAnswer);
+
+            // Act: the agent's session asks for its next run.
+            Optional<AgentRunResponse> nextRun = service.findNext(agent);
+
+            // Assert: the session gets the ticket run, and the duty runs were not read.
+            assertThat(nextRun).contains(ticketRunAnswer);
+            verify(agentRunRepository, never()).findFirstByOrganizationIdAndAgentUserIdAndStateAndKindOrderByCreatedAtAsc(
+                    any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Without a queued ticket run, the oldest queued duty run is the next run")
+        void noTicketRunQueued_returnsTheDutyRun() {
+            // Arrange
+            // No run on a ticket waits for the agent.
+            User agent = agentIn(organizationId);
+            oldestQueuedTicketRunIs(agent, Optional.empty());
+            // A duty run of the agent is queued.
+            AgentRun dutyRun = AgentPullRequestMocks.run(organizationId, null, agent.getId(), AgentRunKind.DUTY,
+                    AgentRunState.QUEUED);
+            when(agentRunRepository.findFirstByOrganizationIdAndAgentUserIdAndStateAndKindOrderByCreatedAtAsc(
+                    organizationId, agent.getId(), AgentRunState.QUEUED, AgentRunKind.DUTY))
+                    .thenReturn(Optional.of(dutyRun));
+            AgentRunResponse dutyRunAnswer = AgentRunResponse.builder().id(dutyRun.getId()).build();
+            when(agentRunMapper.toNextResponse(dutyRun)).thenReturn(dutyRunAnswer);
+
+            // Act: the agent's session asks for its next run.
+            Optional<AgentRunResponse> nextRun = service.findNext(agent);
+
+            // Assert: the session gets the duty run.
+            assertThat(nextRun).contains(dutyRunAnswer);
+        }
+
+        @Test
+        @DisplayName("An agent without a queued ticket run or duty run has no next run")
+        void nothingQueued_returnsNoRun() {
+            // Arrange
+            // No run on a ticket waits for the agent.
+            User agent = agentIn(organizationId);
+            oldestQueuedTicketRunIs(agent, Optional.empty());
+            // No duty run waits either.
+            when(agentRunRepository.findFirstByOrganizationIdAndAgentUserIdAndStateAndKindOrderByCreatedAtAsc(
+                    organizationId, agent.getId(), AgentRunState.QUEUED, AgentRunKind.DUTY))
+                    .thenReturn(Optional.empty());
+
+            // Act: the agent's session asks for its next run.
+            Optional<AgentRunResponse> nextRun = service.findNext(agent);
+
+            // Assert: there is nothing for the session to start.
+            assertThat(nextRun).isEmpty();
+        }
+
+        // The agent's oldest queued run on a ticket that waits for no other ticket, or none.
+        private void oldestQueuedTicketRunIs(User agent, Optional<AgentRun> ticketRun) {
+            when(agentRunRepository
+                    .findFirstByOrganizationIdAndAgentUserIdAndStateAndKindNotAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+                            organizationId, agent.getId(), AgentRunState.QUEUED, AgentRunKind.DUTY))
+                    .thenReturn(ticketRun);
+        }
+    }
+
+    @Nested
     @DisplayName("Reading the brief of a run")
     class GetBrief {
 

@@ -56,16 +56,21 @@ public interface AgentRunQueryService {
     AgentRun getRunOfAgent(User agent, UUID runId);
 
     /**
-     * Finds the calling agent's oldest run on a ticket that a session may start: QUEUED and not waiting for
-     * another ticket's pull request. A session started without a run id, as the daily schedule does, starts
-     * this run or ends when there is none. A duty run is never the answer, because it has no ticket to serve.
-     * The answer leaves out the run's session link, which holds the id of the only session that may start a
-     * fired run.
+     * Purpose:
+     * Finds the run the calling agent's session may start next: its oldest queued run on a ticket that does not
+     * wait for another ticket's pull request, and only without one its oldest queued duty run.
+     *
+     * Bigger picture:
+     * A session started without a run id, as the daily schedule does, starts this run or ends when there is
+     * none. A run on a ticket comes first even when a duty run is older, as it does when runs are fired. The
+     * duty is not checked here, because the start checks it. The answer names no ticket and no workflow for a
+     * duty run, and it leaves out the run's session link, which holds the id of the only session that may start
+     * a fired run.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27
-     * @updated 2026-12-27
+     * @updated 2026-12-28
      * @param agent the calling agent
      * @return the run, or empty when none waits or the caller is not an agent
      */

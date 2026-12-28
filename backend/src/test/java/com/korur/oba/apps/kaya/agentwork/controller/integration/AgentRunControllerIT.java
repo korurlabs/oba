@@ -888,18 +888,21 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("An agent whose only queued run is a duty run has no next run")
-        void onlyADutyRunQueued_answers204() throws Exception {
+        @DisplayName("An agent whose only queued run is a duty run gets that run, which names no ticket")
+        void onlyADutyRunQueued_answersTheDutyRun() throws Exception {
             // Arrange: another agent has a queued duty run and no run on a ticket.
             String dutyAgentId = fireableAgent();
             String dutyAgentToken = issueMachineToken(dutyAgentId);
-            insertDutyRun(dutyAgentId, AgentRunState.QUEUED);
+            String dutyRunId = insertDutyRun(dutyAgentId, AgentRunState.QUEUED);
 
             // Act: that agent's session asks for its next run.
             ResultActions nextRun = mockMvc.perform(asAgent(dutyAgentToken, get(AGENT_RUNS + "next"), null));
 
-            // Assert: there is nothing for the session to start.
-            nextRun.andExpect(status().isNoContent());
+            // Assert: the session gets the duty run, without a ticket.
+            nextRun.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(dutyRunId))
+                    .andExpect(jsonPath("$.data.kind").value("DUTY"))
+                    .andExpect(jsonPath("$.data.ticketId").doesNotExist());
         }
     }
 

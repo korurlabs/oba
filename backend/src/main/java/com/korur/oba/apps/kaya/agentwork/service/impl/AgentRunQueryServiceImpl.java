@@ -106,16 +106,32 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         if (organizationId == null) {
             return Optional.empty();
         }
-        // The caller's oldest queued run that waits for no other ticket; a duty run has no ticket to serve
-        AgentRun next = agentRunRepository
-                .findFirstByOrganizationIdAndAgentUserIdAndStateAndKindNotAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
-                        organizationId, agent.getId(), AgentRunState.QUEUED, AgentRunKind.DUTY)
-                .orElse(null);
+        // The caller's oldest queued run on a ticket or, without one, its oldest queued duty run
+        AgentRun next = findOldestQueuedRun(organizationId, agent.getId());
         // An agent without such a run has nothing to start
         if (next == null) {
             return Optional.empty();
         }
         return Optional.of(agentRunMapper.toNextResponse(next));
+    }
+
+    // The agent's oldest queued run on a ticket that waits for no other ticket, else its oldest queued duty run, or
+    // null when neither waits.
+    private AgentRun findOldestQueuedRun(UUID organizationId, UUID agentUserId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.OLDEST_QUEUED_RUN_FINDING,
+                agentUserId);
+        AgentRun queuedRun = agentRunRepository
+                .findFirstByOrganizationIdAndAgentUserIdAndStateAndKindNotAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+                        organizationId, agentUserId, AgentRunState.QUEUED, AgentRunKind.DUTY)
+                .orElse(null);
+        // Work on a ticket goes before a duty, so a duty run is looked for only when no ticket run waits.
+        if (queuedRun == null) {
+            queuedRun = agentRunRepository.findFirstByOrganizationIdAndAgentUserIdAndStateAndKindOrderByCreatedAtAsc(
+                    organizationId, agentUserId, AgentRunState.QUEUED, AgentRunKind.DUTY).orElse(null);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.OLDEST_QUEUED_RUN_FOUND,
+                agentUserId, queuedRun != null);
+        return queuedRun;
     }
 
     /**

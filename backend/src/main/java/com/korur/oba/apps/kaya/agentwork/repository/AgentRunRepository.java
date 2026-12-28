@@ -311,6 +311,27 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
             UUID organizationId, UUID agentUserId, AgentRunState state, AgentRunKind kind);
 
     /**
+     * Purpose:
+     * Finds the agent's oldest run of one kind in one state.
+     *
+     * Bigger picture:
+     * Gives a session the duty run it may start. A duty run never waits for another ticket's pull request, so
+     * the query does not look at that wait.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param organizationId the agent's organization
+     * @param agentUserId    the agent
+     * @param state          the state of the run
+     * @param kind           the kind of the run
+     * @return the oldest such run, or empty when there is none
+     */
+    Optional<AgentRun> findFirstByOrganizationIdAndAgentUserIdAndStateAndKindOrderByCreatedAtAsc(
+            UUID organizationId, UUID agentUserId, AgentRunState state, AgentRunKind kind);
+
+    /**
      * Finds the agent's runs in one state that a given session on the web started.
      *
      * @param organizationId the organization of the runs
