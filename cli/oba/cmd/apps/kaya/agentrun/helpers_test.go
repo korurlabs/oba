@@ -31,6 +31,9 @@ const (
 	// runJSON is a queued build run: it has a workflow, and no release until its start reports one.
 	runJSON = `{"data":{"id":"` + idRun + `","ticketId":"` + idTicket + `","agentUserId":"a1","kind":"BUILD",` +
 		`"state":"QUEUED","workflowPath":"` + buildWorkflow + `","releaseNumber":null,"createdAt":"2026-12-01T09:00:00Z"}}`
+	// dutyRunJSON is a queued duty run: it has no ticket, and only its brief names its workflow.
+	dutyRunJSON = `{"data":{"id":"` + idRun + `","ticketId":null,"agentUserId":"a1","kind":"DUTY",` +
+		`"state":"QUEUED","workflowPath":null,"releaseNumber":null,"createdAt":"2026-12-01T09:00:00Z"}}`
 	conflictJSON = `{"success":false,"error":{"code":"KAY_AGW_017","message":"This agent run is not queued, so it cannot start."}}`
 	refusedJSON  = `{"success":false,"error":{"code":"KAY_SEC_003","message":"The machine token is missing, unknown, revoked or expired, or its machine is retired."}}`
 
@@ -109,6 +112,24 @@ func planBriefJSON(t *testing.T, earlierPlans ...any) string {
 		"branch":       nil,
 		"approvedPlan": nil,
 		"earlierPlans": append([]any{}, earlierPlans...),
+	})
+}
+
+// dutyBriefJSON is the answer of a start of a duty run with goal that follows the workflow at
+// planWorkflow, the one the test release delivers: it has no ticket, repository, branch or plan.
+func dutyBriefJSON(t *testing.T, goal string) string {
+	t.Helper()
+	return encodeBrief(t, map[string]any{
+		"runId": idRun, "kind": "DUTY", "deadlineAt": "2026-12-01T11:00:00Z", "agentUserId": "a1",
+		"agentName": "Builder", "ownerName": "Ada Lovelace",
+		"workflowPath": planWorkflow,
+		"goal":         goal,
+		"ticket":       nil,
+		"repository":   nil,
+		"branch":       nil,
+		"approvedPlan": nil,
+		"earlierPlans": []any{},
+		"chatInputs":   []any{},
 	})
 }
 
