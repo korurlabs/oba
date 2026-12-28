@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -43,6 +44,8 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
+import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubLabelPayload;
@@ -179,6 +182,70 @@ class AgentReviewValidatorUnitTest {
                 Arguments.of("one run skipped", List.of("skipped")),
                 Arguments.of("one run neutral", List.of("neutral")),
                 Arguments.of("one run timed out", List.of("timed_out")));
+    }
+
+    /** A branch rule that requires checks, strict when a pull request must be up to date with the branch. */
+    private static GithubBranchRulePayload aStatusCheckRule(boolean strict, int requiredChecks) {
+        return new GithubBranchRulePayload("required_status_checks", strict, requiredChecks, 0, false, false);
+    }
+
+    /** A branch rule on pull requests with its three approval settings. */
+    private static GithubBranchRulePayload aPullRequestRule(int approvals, boolean dismissStale, boolean lastPush) {
+        return new GithubBranchRulePayload("pull_request", false, 0, approvals, dismissStale, lastPush);
+    }
+
+    /** A branch rule of the type without any setting. */
+    private static GithubBranchRulePayload aRuleOfType(String type) {
+        return new GithubBranchRulePayload(type, false, 0, 0, false, false);
+    }
+
+    /** Branch rules that together keep a head that is behind or not reviewed from merging. */
+    static List<Arguments> sufficientBranchRules() {
+        return List.of(
+                Arguments.of("one strict rule with a check and one rule with every approval setting",
+                        List.of(aStatusCheckRule(true, 1), aPullRequestRule(1, true, true))),
+                Arguments.of("the approval settings spread over several rules",
+                        List.of(aStatusCheckRule(true, 1), aPullRequestRule(1, false, false),
+                                aPullRequestRule(0, true, false), aPullRequestRule(0, false, true))),
+                Arguments.of("beside unrelated rules",
+                        List.of(aRuleOfType("deletion"), aStatusCheckRule(true, 1), aPullRequestRule(1, true, true),
+                                aRuleOfType("non_fast_forward"))),
+                Arguments.of("beside a second rule that is not strict",
+                        List.of(aStatusCheckRule(true, 1), aStatusCheckRule(false, 2),
+                                aPullRequestRule(1, true, true))));
+    }
+
+    /**
+     * Branch rules that lack a condition: the rules, then whether all were read, every type is known without a merge
+     * queue, an up-to-date branch is required, and an approval of the latest push is required.
+     */
+    static List<Arguments> insufficientBranchRules() {
+        GithubBranchRulePayload strictRule = aStatusCheckRule(true, 1);
+        GithubBranchRulePayload approvalRule = aPullRequestRule(1, true, true);
+        return List.of(
+                Arguments.of("no required approval", List.of(strictRule, aPullRequestRule(0, true, true)),
+                        true, true, true, false),
+                Arguments.of("stale approvals not dismissed", List.of(strictRule, aPullRequestRule(1, false, true)),
+                        true, true, true, false),
+                Arguments.of("approval of the most recent push not required",
+                        List.of(strictRule, aPullRequestRule(1, true, false)), true, true, true, false),
+                Arguments.of("no pull request rule", List.of(strictRule), true, true, true, false),
+                Arguments.of("not strict", List.of(aStatusCheckRule(false, 1), approvalRule), true, true, false, true),
+                Arguments.of("strict without checks", List.of(aStatusCheckRule(true, 0), approvalRule),
+                        true, true, false, true),
+                Arguments.of("strict in one rule and the check in another",
+                        List.of(aStatusCheckRule(true, 0), aStatusCheckRule(false, 1), approvalRule),
+                        true, true, false, true),
+                Arguments.of("no status check rule", List.of(approvalRule), true, true, false, true),
+                Arguments.of("a merge queue beside sufficient rules",
+                        List.of(strictRule, approvalRule, aRuleOfType("merge_queue")), true, false, true, true),
+                Arguments.of("a rule without a type beside sufficient rules",
+                        List.of(strictRule, approvalRule, aRuleOfType(null)), true, false, true, true),
+                Arguments.of("a rule with a blank type beside sufficient rules",
+                        List.of(strictRule, approvalRule, aRuleOfType(" ")), true, false, true, true),
+                Arguments.of("an incomplete list of sufficient rules", List.of(strictRule, approvalRule),
+                        false, true, true, true),
+                Arguments.of("no rules", List.of(), true, true, false, false));
     }
 
     /** The row Kaya keeps for an agent run's pull request, with the head it last read and no guard finding. */
@@ -1215,6 +1282,70 @@ class AgentReviewValidatorUnitTest {
             // Act and Assert: 400 added lines in GitHub's count, without a size check, are cleared.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequestIntoMainChanging(400, 0),
                     HEAD_SHA, REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Judging whether the branch rules are sufficient for auto-merge")
+    class AreBranchRulesSufficientForAutoMerge {
+
+        /** Rules that stop a head that is behind or not reviewed make auto-merge safe, however they are spread. */
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidatorUnitTest"
+                + "#sufficientBranchRules")
+        @DisplayName("Rules that require an up-to-date branch and an approval of the latest push are sufficient")
+        void everyConditionMet_isSufficient(String situation, List<GithubBranchRulePayload> rules) {
+            // Arrange: GitHub answers all rules of the branch.
+            when(githubReviewerClient.listBranchRules(REPOSITORY, NUMBER, "main"))
+                    .thenReturn(new GithubBranchRuleListPayload(rules, true));
+
+            // Act: the rules of the branch are judged.
+            boolean sufficient = validator.areBranchRulesSufficientForAutoMerge(REPOSITORY, NUMBER, "main");
+
+            // Assert: they are sufficient.
+            assertThat(sufficient).isTrue();
+        }
+
+        /** One missing condition leaves the merge to a person, and the operator can see which one it is. */
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidatorUnitTest"
+                + "#insufficientBranchRules")
+        @DisplayName("Rules that lack one condition are not sufficient, and the outcome of each condition is logged")
+        void conditionMissing_isNotSufficientAndLogsEachOutcome(String situation, List<GithubBranchRulePayload> rules,
+                                                                boolean allRulesRead, boolean typesAllowed,
+                                                                boolean upToDateRequired, boolean approvalRequired) {
+            // Arrange: GitHub answers the rules, cut off or not.
+            when(githubReviewerClient.listBranchRules(REPOSITORY, NUMBER, "main"))
+                    .thenReturn(new GithubBranchRuleListPayload(rules, allRulesRead));
+
+            // Act: the rules of the branch are judged.
+            boolean sufficient = validator.areBranchRulesSufficientForAutoMerge(REPOSITORY, NUMBER, "main");
+
+            // Assert: they are not sufficient, and one info log names the outcome of each condition.
+            assertThat(sufficient).isFalse();
+            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentReviewExceptionLogConstant.AUTO_MERGE_BRANCH_RULES_NOT_SUFFICIENT), eq(REPOSITORY),
+                    eq(NUMBER), eq("main"), eq(allRulesRead), eq(typesAllowed), eq(upToDateRequired),
+                    eq(approvalRequired));
+        }
+
+        /** The caller handles a failed read, so it gets the client's own error and nothing is logged twice. */
+        @Test
+        @DisplayName("Rules that cannot be read pass the client's error on, without an error log of the validator")
+        void branchRulesReadFails_throwsTheClientsError() {
+            // Arrange: the rules cannot be read.
+            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+            when(githubReviewerClient.listBranchRules(REPOSITORY, NUMBER, "main")).thenThrow(failure);
+
+            // Act: the rules of the branch are judged.
+            BadGatewayException thrown = assertThrows(BadGatewayException.class,
+                    () -> validator.areBranchRulesSufficientForAutoMerge(REPOSITORY, NUMBER, "main"));
+
+            // Assert: the same error comes out, and only the start was logged.
+            assertThat(thrown).isSameAs(failure);
+            verify(loggingService).observe(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentReviewExceptionLogConstant.BRANCH_RULES_JUDGING), eq(REPOSITORY), eq(NUMBER), eq("main"));
+            verifyNoMoreInteractions(loggingService);
         }
     }
 

@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,8 @@ import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
+import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubLabelPayload;
@@ -35,6 +38,7 @@ import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -495,7 +499,8 @@ public class AgentReviewValidator {
      * run Kaya cannot find names no agent, so it is not cleared either.
      *
      * This is asked before the approval is posted and never stops it, so a withheld auto-merge is no refusal and is
-     * logged at info with its reason.
+     * logged at info with its reason. In a repository listed with a folder,
+     * {@link #areBranchRulesSufficientForAutoMerge} must agree as well.
      *
      * @param agentPullRequest      the row Kaya keeps for the pull request, with the head it last read and its guard
      *                              findings
@@ -578,6 +583,49 @@ public class AgentReviewValidator {
     }
 
     /**
+     * Purpose:
+     * Tells whether the active rules of a branch keep a head that is behind it, or that nobody reviewed, from merging
+     * by auto-merge.
+     *
+     * Bigger picture:
+     * Auto-merge stays on when the branch moves on or a new commit is pushed, so only the branch rules can stop such
+     * a merge. A merge queue is refused, because turning auto-merge off does not take a pull request out of it.
+     * GitHub adds up all active rules, so the approval settings may come from several rules.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param repository the repository as the review list spells it
+     * @param number     the pull request number, for the log
+     * @param branch     the branch the pull request merges into
+     * @return true when all rules were read, each has a known type and none is a merge queue, one requires an
+     *         up-to-date branch and a check, and together they require an approval of the latest push
+     * @throws ApplicationException the error of {@link GithubReviewerClient#listBranchRules} when the rules cannot be
+     *                              read
+     */
+    public boolean areBranchRulesSufficientForAutoMerge(String repository, int number, String branch) {
+        // Record which branch is judged.
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.BRANCH_RULES_JUDGING,
+                repository, number, branch);
+        // Read the rules GitHub applies to the branch.
+        GithubBranchRuleListPayload branchRules = githubReviewerClient.listBranchRules(repository, number, branch);
+        // A rule nobody can name, or a merge queue, may merge a head in a way Kaya cannot stop.
+        boolean everyTypeKnownAndNoMergeQueue = isEveryTypeKnownAndNoMergeQueue(branchRules.rules());
+        // A head that is behind the branch must not merge.
+        boolean upToDateBranchRequired = isUpToDateBranchRequired(branchRules.rules());
+        // A head pushed after the approval must not merge.
+        boolean latestPushApprovalRequired = isApprovalOfLatestPushRequired(branchRules.rules());
+        // One missing condition is enough to leave the merge to a person.
+        boolean sufficient = isEveryConditionMet(repository, number, branch, branchRules.complete(),
+                everyTypeKnownAndNoMergeQueue, upToDateBranchRequired, latestPushApprovalRequired);
+        // Record the answer, to explain why auto-merge was or was not turned on.
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.BRANCH_RULES_JUDGED,
+                repository, number, branch, sufficient);
+        return sufficient;
+    }
+
+    /**
      * Tells what the size check's runs on the approved head say about the pull request's size.
      *
      * Every pull request event starts a run of the size check, and a newer run cancels one still running, so a head
@@ -649,6 +697,60 @@ public class AgentReviewValidator {
         }
         // The size check decides, under the higher ceiling on GitHub's count.
         return AgentReviewConstant.AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK;
+    }
+
+    private static boolean isEveryTypeKnownAndNoMergeQueue(List<GithubBranchRulePayload> rules) {
+        // Look at every rule until one is unknown or a merge queue.
+        for (GithubBranchRulePayload rule : rules) {
+            // A rule without a type could be a merge queue as well.
+            if (rule.type() == null || rule.type().isBlank()
+                    || GithubConstant.BRANCH_RULE_TYPE_MERGE_QUEUE.equals(rule.type())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isUpToDateBranchRequired(List<GithubBranchRulePayload> rules) {
+        // Look for one rule that is enough by itself.
+        for (GithubBranchRulePayload rule : rules) {
+            // GitHub applies the strict policy only when the same rule requires a check.
+            if (GithubConstant.BRANCH_RULE_TYPE_REQUIRED_STATUS_CHECKS.equals(rule.type())
+                    && rule.strictRequiredStatusChecks() && rule.requiredStatusCheckCount() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isApprovalOfLatestPushRequired(List<GithubBranchRulePayload> rules) {
+        boolean approvalRequired = false;
+        boolean staleApprovalsDismissed = false;
+        boolean lastPushApprovalRequired = false;
+        // Add up what the pull request rules require, because GitHub applies them together.
+        for (GithubBranchRulePayload rule : rules) {
+            // Only a pull request rule says anything about approvals.
+            if (GithubConstant.BRANCH_RULE_TYPE_PULL_REQUEST.equals(rule.type())) {
+                approvalRequired = approvalRequired || rule.requiredApprovingReviewCount() > 0;
+                staleApprovalsDismissed = staleApprovalsDismissed || rule.dismissStaleReviewsOnPush();
+                lastPushApprovalRequired = lastPushApprovalRequired || rule.requireLastPushApproval();
+            }
+        }
+        return approvalRequired && staleApprovalsDismissed && lastPushApprovalRequired;
+    }
+
+    private boolean isEveryConditionMet(String repository, int number, String branch, boolean allRulesRead,
+                                        boolean everyTypeKnownAndNoMergeQueue, boolean upToDateBranchRequired,
+                                        boolean latestPushApprovalRequired) {
+        // Rules that meet every condition leave nothing to explain.
+        if (allRulesRead && everyTypeKnownAndNoMergeQueue && upToDateBranchRequired && latestPushApprovalRequired) {
+            return true;
+        }
+        // The outcome of each condition shows an operator which one the rules lack.
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                AgentReviewExceptionLogConstant.AUTO_MERGE_BRANCH_RULES_NOT_SUFFICIENT, repository, number, branch,
+                allRulesRead, everyTypeKnownAndNoMergeQueue, upToDateBranchRequired, latestPushApprovalRequired);
+        return false;
     }
 
     /**

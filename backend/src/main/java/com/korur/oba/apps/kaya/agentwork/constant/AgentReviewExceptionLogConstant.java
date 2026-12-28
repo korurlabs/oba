@@ -4,7 +4,8 @@ package com.korur.oba.apps.kaya.agentwork.constant;
  * Log messages written just before an agent review is refused, before auto-merge of an approved agent pull request is
  * withheld, or when a pull request delivery asks for no review because no reviewer agent is configured. They carry
  * ids, names and states only, never the review text or a token.
- * The check of the reviewer agent's folder also records its start, its answer and a failed read here.
+ * The check of the reviewer agent's folder also records its start, its answer and a failed read here, and the
+ * judgement of the branch rules its start and its answer.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AgentReviewExceptionLogConstant {
@@ -54,6 +55,13 @@ public final class AgentReviewExceptionLogConstant {
             "Auto-merge not requested, the repository's size check has not passed on the approved head: it is "
                     + "queued or running, it concluded other than success, or it could not be read: repository={}, "
                     + "number={}, approvedHeadSha={}, checkName={}";
+    public static final String AUTO_MERGE_BRANCH_RULES_NOT_SUFFICIENT =
+            "Auto-merge not requested, the branch rules lack each condition that is false here: repository={}, "
+                    + "number={}, branch={}, allRulesRead={}, everyTypeKnownAndNoMergeQueue={}, "
+                    + "upToDateBranchWithCheckRequired={}, approvalOfLatestPushRequired={}";
+    public static final String BRANCH_RULES_JUDGING = "Judging branch rules: repository={}, number={}, branch={}";
+    public static final String BRANCH_RULES_JUDGED =
+            "Judged branch rules: repository={}, number={}, branch={}, sufficient={}";
     public static final String SIZE_CHECK_READ_FAILED =
             "The size check of an approved agent pull request could not be read, so it counts as not passed: "
                     + "repository={}, number={}, headSha={}, checkName={}";
