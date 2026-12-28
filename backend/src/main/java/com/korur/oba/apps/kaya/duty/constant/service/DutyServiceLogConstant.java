@@ -2,8 +2,8 @@ package com.korur.oba.apps.kaya.duty.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the duty services. They carry ids, statuses, versions, paging values, counts and yes or no answers only,
- * never the name or the goal of a duty.
+ * Holds the log messages of the duty services. They carry ids, statuses, versions, paging values, counts and
+ * yes or no answers only, never the name or the goal of a duty.
  *
  * Bigger picture:
  * Kept final with a private constructor to prevent instantiation or extension.
