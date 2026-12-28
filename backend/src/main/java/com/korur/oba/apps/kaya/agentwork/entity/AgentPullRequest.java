@@ -287,4 +287,12 @@ public class AgentPullRequest extends BaseEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "folder_refused_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
     private String folderRefusedHeadSha;
+
+    /**
+     * Last head commit SHA reported for an open code quality warning; null before the first report. A head
+     * equal to it is not reported again, and a new head with an open warning is.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "code_quality_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String codeQualityHeadSha;
 }
