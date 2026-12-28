@@ -2,6 +2,7 @@ package com.korur.oba.connect.github.client;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -391,6 +392,39 @@ class GithubApprovalsClientUnitTest {
             // Act and Assert
             assertThrows(GithubOutcomeUnknownException.class,
                     () -> client.createConflictCheckRun(FULL_NAME, HEAD_SHA, externalId));
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Marking a head that lacks commits of the default branch")
+    class CreateBehindCheckRun {
+
+        /**
+         * It has its own name, title and summary, and the agent pull request's ID as external ID.
+         */
+        @Test
+        @DisplayName("The check is posted as failed on the head that is behind, and its ID is returned")
+        void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
+            // Arrange: GitHub takes the check run only with exactly this body.
+            expectToken();
+            String expectedBody = "{\"name\":\"" + GithubConstant.BEHIND_CHECK_RUN_NAME + "\","
+                    + "\"head_sha\":\"" + HEAD_SHA + "\",\"status\":\"completed\",\"conclusion\":\"failure\","
+                    + "\"external_id\":\"" + externalId + "\","
+                    + "\"output\":{\"title\":\"" + GithubConstant.BEHIND_CHECK_RUN_TITLE + "\","
+                    + "\"summary\":\"" + GithubConstant.BEHIND_CHECK_RUN_SUMMARY + "\"}}";
+            server.expect(requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"id\":4747,\"name\":\"Kaya branch behind\"}"));
+
+            // Act: the check is posted.
+            long checkRunId = client.createBehindCheckRun(FULL_NAME, HEAD_SHA, externalId);
+
+            // Assert: the ID GitHub gave is returned, and one check was posted.
+            assertThat(checkRunId).isEqualTo(4747L);
             server.verify();
         }
     }

@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
@@ -35,6 +37,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
@@ -43,9 +46,11 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepo
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
@@ -78,6 +83,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -122,6 +128,10 @@ class AgentPullRequestServiceImplUnitTest {
     @Mock
     private GithubApprovalsClient githubApprovalsClient;
     @Mock
+    private GithubReviewerClient githubReviewerClient;
+    @Mock
+    private AgentReviewFolderValidator agentReviewFolderValidator;
+    @Mock
     private ApplicationEventPublisher applicationEventPublisher;
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -139,7 +149,8 @@ class AgentPullRequestServiceImplUnitTest {
         service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentPullRequestDeliveryRepository,
                 agentRunRepository, agentRunService, new AgentPullRequestProperties(), agentRunTicketReporter,
                 agentTicketReader, new AgentRunValidator(agentRunRepository, loggingService), githubClient,
-                githubApprovalsClient, new AgentConfigPathMatcher(), applicationEventPublisher,
+                githubApprovalsClient, githubReviewerClient, agentReviewFolderValidator,
+                new AgentConfigPathMatcher(), applicationEventPublisher,
                 new TransactionTemplate(transactionManager),
                 Clock.fixed(AT, ZoneOffset.UTC), loggingService, entityManager);
         openingRun = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
@@ -1789,6 +1800,382 @@ class AgentPullRequestServiceImplUnitTest {
             when(githubApprovalsClient.isConfigured()).thenReturn(approvalsAppConfigured);
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+        }
+    }
+
+    @Nested
+    @DisplayName("Holding a pull request to the folder the reviewer agent is limited to")
+    class ApplyFolderLimit {
+
+        private static final String NODE_ID = "PR_node";
+
+        @Test
+        @DisplayName("A head inside the folder changes nothing")
+        void insideTheFolder_changesNothing() {
+            // Arrange: an agent's pull request has a head inside the folder.
+            stubJudgedHead(AgentReviewFolderState.INSIDE, true);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: the head fits, and the pull request was not read, changed or reported.
+            assertEquals(AgentReviewFolderState.INSIDE, state);
+            verify(githubClient, never()).getPullRequest(anyString(), anyInt());
+            verifyNoInteractions(githubReviewerClient);
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("A repository without a folder costs no GitHub call and changes nothing, whatever the state")
+        void repositoryWithoutAFolder_touchesNothing() {
+            // Arrange: the repository is not listed with a folder.
+            when(agentReviewFolderValidator.isLimitedToFolder(REPOSITORY)).thenReturn(false);
+            when(agentReviewFolderValidator.judgePullRequest(REPOSITORY, 7, BASE, BASE, HEAD_SHA))
+                    .thenReturn(AgentReviewFolderState.OUTSIDE);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: the state is passed on, and neither GitHub nor the pull request's row was read.
+            assertEquals(AgentReviewFolderState.OUTSIDE, state);
+            verifyNoInteractions(githubClient, githubReviewerClient, agentPullRequestRepository);
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("GitHub is not read for an organization the integration is not set up for")
+        void githubNotEnabled_readsNothing() {
+            // Arrange: the repository has a folder, but the integration serves another organization.
+            when(agentReviewFolderValidator.isLimitedToFolder(REPOSITORY)).thenReturn(true);
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(false);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: the head counts as unread, and nothing was read or changed.
+            assertEquals(AgentReviewFolderState.UNREAD, state);
+            verify(agentReviewFolderValidator, never()).judgePullRequest(any(), anyInt(), any(), any(), any());
+            verify(githubClient, never()).getPullRequest(anyString(), anyInt());
+            verifyNoInteractions(githubReviewerClient, agentPullRequestRepository);
+        }
+
+        @Test
+        @DisplayName("The automatic merge of a person's pull request is left to that person")
+        void personsPullRequest_isLeftAlone() {
+            // Arrange: no agent run opened the pull request, and its head is outside the folder.
+            stubJudgedHead(AgentReviewFolderState.OUTSIDE, false);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: the state is answered, and automatic merge and the ticket were left alone.
+            assertEquals(AgentReviewFolderState.OUTSIDE, state);
+            verify(githubClient, never()).getPullRequest(anyString(), anyInt());
+            verifyNoInteractions(githubReviewerClient, agentRunTicketReporter);
+        }
+
+        @Test
+        @DisplayName("A person's pull request nobody wants reviewed is not compared on GitHub")
+        void personsPullRequestWithoutAWantedReview_isNotCompared() {
+            // Arrange: no agent run opened the pull request.
+            when(agentReviewFolderValidator.isLimitedToFolder(REPOSITORY)).thenReturn(true);
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(false);
+
+            // Assert: the head counts as unread, and its files were not compared.
+            assertEquals(AgentReviewFolderState.UNREAD, state);
+            verify(agentReviewFolderValidator, never()).judgePullRequest(any(), anyInt(), any(), any(), any());
+            verifyNoInteractions(githubReviewerClient);
+        }
+
+        @Test
+        @DisplayName("A push outside the folder after the verdict turns automatic merge off and is reported once")
+        void pushOutsideAfterTheVerdict_turnsAutoMergeOffAndCommentsOnce() {
+            // Arrange: the push is not applied to the row yet, so the row still names the head before it.
+            pullRequest.setHeadSha(OTHER_SHA);
+            stubJudgedHead(AgentReviewFolderState.OUTSIDE, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            stubRowAndRun();
+            when(githubReviewerClient.isAutoMergeOn(REPOSITORY, 7)).thenReturn(true, false);
+            // Act: a delivery and a later sweep see the same head.
+            assertEquals(AgentReviewFolderState.OUTSIDE, applyLimit(false));
+            assertEquals(AgentReviewFolderState.OUTSIDE, applyLimit(true));
+            // Assert: one turn-off and one comment, and no check run the agent could not act on.
+            verify(githubReviewerClient, times(1)).disableAutoMerge(REPOSITORY, 7, NODE_ID);
+            assertEquals(HEAD_SHA, pullRequest.getFolderRefusedHeadSha());
+            verifyCommentedOnce(AgentPullRequestConstant.COMMENT_OUTSIDE_FOLDER);
+            verify(githubApprovalsClient, never()).createBehindCheckRun(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A reviewed head that fell behind loses its automatic merge and is told to update")
+        void reviewedHeadFallenBehind_turnsAutoMergeOffCommentsAndPostsTheCheck() {
+            // Arrange: the head is behind, automatic merge is on, and the approvals App can post checks.
+            stubJudgedHead(AgentReviewFolderState.BEHIND, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            stubRowAndRun();
+            when(githubReviewerClient.isAutoMergeOn(REPOSITORY, 7)).thenReturn(true);
+            when(githubApprovalsClient.isConfigured()).thenReturn(true);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: automatic merge went off, and the ticket and the head say to update the branch.
+            assertEquals(AgentReviewFolderState.BEHIND, state);
+            verify(githubReviewerClient).disableAutoMerge(REPOSITORY, 7, NODE_ID);
+            verifyCommentedOnce(AgentPullRequestConstant.COMMENT_BEHIND_DEFAULT_BRANCH);
+            verify(githubApprovalsClient).createBehindCheckRun(REPOSITORY, HEAD_SHA, pullRequest.getId().toString());
+        }
+
+        @Test
+        @DisplayName("With automatic merge already off, and no approvals App, only the ticket hears of the head")
+        void autoMergeAlreadyOff_onlyReports() {
+            // Arrange: the head is behind, automatic merge is off, and there is no approvals App.
+            stubJudgedHead(AgentReviewFolderState.BEHIND, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            stubRowAndRun();
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: no turn-off was sent, and only the ticket heard of the head.
+            assertEquals(AgentReviewFolderState.BEHIND, state);
+            verify(githubReviewerClient, never()).disableAutoMerge(any(), anyInt(), any());
+            verifyCommentedOnce(AgentPullRequestConstant.COMMENT_BEHIND_DEFAULT_BRANCH);
+            verify(githubApprovalsClient, never()).createBehindCheckRun(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Automatic merge turned on again for a reported head is turned off without a second report")
+        void refusedHeadWithAutoMergeOnAgain_isTurnedOffAndReportsNothing() {
+            // Arrange: the head was reported before, and somebody turned automatic merge on again.
+            pullRequest.setFolderRefusedHeadSha(HEAD_SHA);
+            stubJudgedHead(AgentReviewFolderState.BEHIND, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            when(githubReviewerClient.isAutoMergeOn(REPOSITORY, 7)).thenReturn(true);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: automatic merge went off, and nothing was reported a second time.
+            assertEquals(AgentReviewFolderState.BEHIND, state);
+            verify(githubReviewerClient).disableAutoMerge(REPOSITORY, 7, NODE_ID);
+            verifyNothingReported();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {HEAD_SHA, OTHER_SHA})
+        @DisplayName("A head that could not be read, reviewed or new, may not merge by itself and is not reported")
+        void unreadHead_turnsAutoMergeOffAndStoresNothing(String recordedHead) {
+            // Arrange: GitHub gave no comparison for the head, and automatic merge is on.
+            pullRequest.setHeadSha(recordedHead);
+            stubJudgedHead(AgentReviewFolderState.UNREAD, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            when(githubReviewerClient.isAutoMergeOn(REPOSITORY, 7)).thenReturn(true);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: automatic merge went off, and the head is neither stored nor reported.
+            assertEquals(AgentReviewFolderState.UNREAD, state);
+            verify(githubReviewerClient).disableAutoMerge(REPOSITORY, 7, NODE_ID);
+            assertNull(pullRequest.getFolderRefusedHeadSha());
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("An automatic merge that cannot be read counts as on and is turned off")
+        void autoMergeReadFails_stillSendsTheTurnOff() {
+            // Arrange: GitHub does not say whether automatic merge is on.
+            stubJudgedHead(AgentReviewFolderState.OUTSIDE, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            stubRowAndRun();
+            when(githubReviewerClient.isAutoMergeOn(REPOSITORY, 7)).thenThrow(new GithubOutcomeUnknownException());
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: the turn-off was sent, and the ticket heard of the head.
+            assertEquals(AgentReviewFolderState.OUTSIDE, state);
+            verify(githubReviewerClient).disableAutoMerge(REPOSITORY, 7, NODE_ID);
+            verifyCommentedOnce(AgentPullRequestConstant.COMMENT_OUTSIDE_FOLDER);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = GithubPullRequestState.class, names = {"OPEN", "MERGED", "CLOSED"})
+        @DisplayName("A late delivery for an old head, or for an ended pull request, changes nothing")
+        void lateDeliveryForAnOldHead_changesNothing(GithubPullRequestState stateOnGithub) {
+            // Arrange: an open pull request has moved on; an ended one still shows the judged head.
+            String headOnGithub = HEAD_SHA;
+            if (stateOnGithub == GithubPullRequestState.OPEN) {
+                headOnGithub = OTHER_SHA;
+            }
+            stubJudgedHead(AgentReviewFolderState.OUTSIDE, true);
+            stubOnGithub(stateOnGithub, headOnGithub);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: automatic merge was left alone, and nothing was reported.
+            assertEquals(AgentReviewFolderState.OUTSIDE, state);
+            verifyNoInteractions(githubReviewerClient);
+            verifyNothingReported();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"release, main", "main, release"})
+        @DisplayName("A late delivery for an old base or default branch changes nothing, though the head is the same")
+        void lateDeliveryForAnOldBase_changesNothing(String baseRef, String defaultBranch) {
+            // Arrange: GitHub shows the same head, but another base or default branch than the delivery.
+            when(agentReviewFolderValidator.isLimitedToFolder(REPOSITORY)).thenReturn(true);
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+            when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
+                    .thenReturn(Optional.of(pullRequest.getId()));
+            when(agentReviewFolderValidator.judgePullRequest(REPOSITORY, 7, baseRef, defaultBranch, HEAD_SHA))
+                    .thenReturn(AgentReviewFolderState.OUTSIDE);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = service.applyFolderLimit(ORGANIZATION_ID, REPOSITORY, 7,
+                    baseRef, defaultBranch, HEAD_SHA, true);
+
+            // Assert: automatic merge was left alone, and nothing was reported.
+            assertEquals(AgentReviewFolderState.OUTSIDE, state);
+            verifyNoInteractions(githubReviewerClient);
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("When the turn-off fails, nothing is stored or reported, so the next sweep tries again")
+        void turnOffFails_storesAndReportsNothing() {
+            // Arrange: automatic merge is on, and GitHub does not turn it off.
+            stubJudgedHead(AgentReviewFolderState.OUTSIDE, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            when(githubReviewerClient.isAutoMergeOn(REPOSITORY, 7)).thenReturn(true);
+            doThrow(new GithubOutcomeUnknownException()).when(githubReviewerClient)
+                    .disableAutoMerge(REPOSITORY, 7, NODE_ID);
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: the turn-off was sent, and the head is still open for the next sweep.
+            assertEquals(AgentReviewFolderState.OUTSIDE, state);
+            verify(githubReviewerClient).disableAutoMerge(REPOSITORY, 7, NODE_ID);
+            assertNull(pullRequest.getFolderRefusedHeadSha());
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("When the pull request cannot be read, nothing is changed, so the next sweep tries again")
+        void pullRequestReadFails_changesAndStoresNothing() {
+            // Arrange: the head is outside the folder, and GitHub does not answer for the pull request.
+            stubJudgedHead(AgentReviewFolderState.OUTSIDE, true);
+            when(githubClient.getPullRequest(REPOSITORY, 7)).thenThrow(new GithubOutcomeUnknownException());
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: automatic merge was not touched, and the head is still open for the next sweep.
+            assertEquals(AgentReviewFolderState.OUTSIDE, state);
+            verifyNoInteractions(githubReviewerClient);
+            assertNull(pullRequest.getFolderRefusedHeadSha());
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("Of two callers that judge the same head, only the one that stored it reports")
+        void anotherCallerStoredTheHead_reportsNothing() {
+            // Arrange: the other caller stores the head after this one judged it, before this one has the lock.
+            stubJudgedHead(AgentReviewFolderState.BEHIND, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId()))
+                    .thenAnswer((InvocationOnMock call) -> {
+                        pullRequest.setFolderRefusedHeadSha(HEAD_SHA);
+                        return Optional.of(pullRequest);
+                    });
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: this caller reported nothing.
+            assertEquals(AgentReviewFolderState.BEHIND, state);
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("A database failure while the head is stored reaches the caller, so no review follows it")
+        void storeFails_isThrownOn() {
+            // Arrange: the row cannot be locked.
+            stubJudgedHead(AgentReviewFolderState.BEHIND, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            IllegalStateException failure = new IllegalStateException("The database is down");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenThrow(failure);
+
+            // Act: the limit is applied.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> applyLimit(true));
+
+            // Assert: the failure was not swallowed, and nothing was reported.
+            assertEquals(failure, thrown);
+            verifyNothingReported();
+        }
+
+        @Test
+        @DisplayName("A check run that cannot be posted keeps the report and still answers the state")
+        void checkRunPostFails_keepsTheReportAndAnswersTheState() {
+            // Arrange: the head is behind, and GitHub does not take the check run.
+            stubJudgedHead(AgentReviewFolderState.BEHIND, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            stubRowAndRun();
+            when(githubApprovalsClient.isConfigured()).thenReturn(true);
+            when(githubApprovalsClient.createBehindCheckRun(REPOSITORY, HEAD_SHA, pullRequest.getId().toString()))
+                    .thenThrow(new GithubOutcomeUnknownException());
+
+            // Act: the limit is applied.
+            AgentReviewFolderState state = applyLimit(true);
+
+            // Assert: the head is stored as refused, and the ticket heard of it once.
+            assertEquals(AgentReviewFolderState.BEHIND, state);
+            assertEquals(HEAD_SHA, pullRequest.getFolderRefusedHeadSha());
+            verifyCommentedOnce(AgentPullRequestConstant.COMMENT_BEHIND_DEFAULT_BRANCH);
+        }
+
+        private AgentReviewFolderState applyLimit(boolean reviewWanted) {
+            return service.applyFolderLimit(ORGANIZATION_ID, REPOSITORY, 7, BASE, BASE, HEAD_SHA, reviewWanted);
+        }
+
+        private void stubJudgedHead(AgentReviewFolderState state, boolean openedByAnAgent) {
+            when(agentReviewFolderValidator.isLimitedToFolder(REPOSITORY)).thenReturn(true);
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+            when(agentReviewFolderValidator.judgePullRequest(REPOSITORY, 7, BASE, BASE, HEAD_SHA)).thenReturn(state);
+            if (openedByAnAgent) {
+                when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
+                        .thenReturn(Optional.of(pullRequest.getId()));
+            }
+        }
+
+        private void stubOnGithub(GithubPullRequestState state, String headSha) {
+            when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(Optional.of(new GithubPullRequestPayload(7,
+                    "Build", state, "agent-bot", "MEMBER", Instant.EPOCH, pullRequest.getUrl(), HEAD_BRANCH, BASE,
+                    headSha, REPOSITORY, true, BASE, NODE_ID, null, null, List.of())));
+        }
+
+        private void stubRowAndRun() {
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+        }
+
+        private void verifyCommentedOnce(String comment) {
+            verify(agentRunTicketReporter, times(1)).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(comment, 7, HEAD_SHA));
+            verifyNoMoreInteractions(agentRunTicketReporter);
+        }
+
+        private void verifyNothingReported() {
+            verifyNoInteractions(agentRunTicketReporter);
+            verify(githubApprovalsClient, never()).createBehindCheckRun(any(), any(), any());
         }
     }
 }

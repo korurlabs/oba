@@ -360,6 +360,36 @@ class AgentReviewValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Allowing the pull requests of repositories listed as a whole or with a folder")
+    class EnsureRepositoryOrFolderListed {
+
+        /** The caller checks the folder itself, so its entry passes here. */
+        @Test
+        @DisplayName("A repository listed with a folder passes and comes back without the folder")
+        void listedWithFolder_returnsTheListSpelling() {
+            // Arrange: the repository is listed with a folder, in another case.
+            properties.setRepositories(List.of("KorurLabs/Oba:apps/web"));
+
+            // Act and Assert: the list's spelling comes back without the folder.
+            assertThat(validator.ensureRepositoryOrFolderListed(REPOSITORY)).isEqualTo("KorurLabs/Oba");
+        }
+
+        /** A repository off the list is refused with its name. */
+        @Test
+        @DisplayName("A repository off the list is refused with KAY_AGW_046 naming it")
+        void notListed_isRefusedNamingTheRepository() {
+            // Act: another repository is checked.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> validator.ensureRepositoryOrFolderListed("korurlabs/other"));
+
+            // Assert: the refusal names the repository.
+            assertThat(refusal.getErrorCode())
+                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
+            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", "korurlabs/other"));
+        }
+    }
+
+    @Nested
     @DisplayName("Telling whether a repository is on the review list")
     class IsRepositoryListed {
 
@@ -655,6 +685,19 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: the delivery wants a review.
             assertThat(validator.isPullRequestReviewWanted(aReadyDelivery(action), reviewerAgentId)).isTrue();
+        }
+
+        /** The listener checks the folder itself, so an entry with one wants a review like a whole repository. */
+        @Test
+        @DisplayName("A ready pull request of a repository listed with a folder wants a review")
+        void listedWithFolder_wantsAReview() {
+            // Arrange: the repository is listed with a folder, and the author is an active member.
+            properties.setRepositories(List.of("korurlabs/oba:apps/web"));
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE)));
+
+            // Act and Assert: the delivery wants a review.
+            assertThat(validator.isPullRequestReviewWanted(aReadyDelivery("opened"), reviewerAgentId)).isTrue();
         }
 
         /** A closed pull request brings no head to review. */
@@ -1268,6 +1311,17 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A head never asked for is due")
         void neverAsked_isDue() {
+            // Act and Assert: the head is due.
+            assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), reviewerAgentId, NOW)).isTrue();
+        }
+
+        /** The sweep checks the folder itself, so an entry with one is due like a whole repository. */
+        @Test
+        @DisplayName("A head never asked for in a repository listed with a folder is due")
+        void listedWithFolder_isDue() {
+            // Arrange: the repository is listed with a folder.
+            properties.setRepositories(List.of("korurlabs/oba:apps/web"));
+
             // Act and Assert: the head is due.
             assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), reviewerAgentId, NOW)).isTrue();
         }

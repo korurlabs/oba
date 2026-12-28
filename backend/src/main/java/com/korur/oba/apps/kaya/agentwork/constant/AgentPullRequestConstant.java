@@ -150,6 +150,14 @@ public final class AgentPullRequestConstant {
             "PR #%d: a push reached this pull request without the Kaya push check (head %.7s); if a person pushed it,"
                     + " this can be ignored.";
 
+    /** The head is not shown to stay inside the review folder: the number and the head, cut to seven characters. */
+    public static final String COMMENT_OUTSIDE_FOLDER = "PR #%d is not shown to stay inside the reviewer agent's folder"
+            + " on head %.7s, so it gets no agent review and automatic merge is off. A person reviews and merges it.";
+
+    /** The head lacks commits of the default branch: the number and the head, cut to seven characters. */
+    public static final String COMMENT_BEHIND_DEFAULT_BRANCH = "PR #%d is behind the default branch on head %.7s, so it"
+            + " gets no agent review and automatic merge is off. Merge the default branch into the branch and push.";
+
     /**
      * The pull request was merged.
      */

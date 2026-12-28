@@ -16,6 +16,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.internal.AgentReviewRepositoryInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.util.RepositoryPathUtil;
@@ -33,7 +34,7 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 /**
  * Validator for the folder an entry of the review list limits the reviewer agent to: whether a pull request or an
- * agent's plan lies inside it. Whatever is unknown counts as outside, because then a person decides.
+ * agent's plan lies inside it. Whatever is unknown never counts as inside, because then a person decides.
  * A refusal answers a request the agent may not make, an expected 4xx and no server fault, so it is logged at warn,
  * as {@link AgentReviewValidator} does. Start and end of a check are logged at debug, and a failed read at error.
  *
@@ -54,44 +55,64 @@ public class AgentReviewFolderValidator {
     private final LoggingService loggingService;
 
     /**
+     * Tells whether the review list limits the reviewer agent to a folder of the repository.
+     *
+     * @param repository the repository as "owner/name", or null
+     * @return true only for a listed entry with a folder
+     */
+    public boolean isLimitedToFolder(String repository) {
+        // A repository that is not listed has no folder either.
+        AgentReviewRepositoryInternal listed = agentReviewProperties.findListedRepository(repository).orElse(null);
+        return isFolderEntry(listed);
+    }
+
+    /**
      * Tells whether every file one head of a pull request changes lies below the folder, before and after a rename.
      *
      * @param repository    the repository as "owner/name", or null
      * @param number        the pull request number, for the log
      * @param baseRef       the branch the pull request merges into; only the default branch can make it inside
      * @param defaultBranch the repository's default branch, null when GitHub named none
-     * @param headSha       the commit that is judged, or null; one behind the default branch is outside
-     * @return true when the reviewer agent may decide the pull request; false also for an unlisted repository
+     * @param headSha       the commit that is judged, or null
+     * @return the state of this head; the reviewer agent may decide the pull request only when it is inside
      */
-    public boolean isPullRequestInsideFolder(String repository, int number, String baseRef, String defaultBranch,
-                                             String headSha) {
+    public AgentReviewFolderState judgePullRequest(String repository, int number, String baseRef, String defaultBranch,
+                                                   String headSha) {
         // Record which head is judged.
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
                 AgentReviewExceptionLogConstant.PR_FOLDER_CHECKING, repository, number, headSha);
         // The review list says whether the agent is limited to a folder of the repository.
         AgentReviewRepositoryInternal listed = agentReviewProperties.findListedRepository(repository).orElse(null);
+        // Without a folder, or with a head or base that cannot fit, the files make no difference.
+        boolean comparisonNeeded = isComparisonNeeded(listed, baseRef, defaultBranch, headSha);
         // The files are read for this very head, because a later push can change others.
-        List<String> changedPaths = findChangedPaths(listed, repository, number, baseRef, defaultBranch, headSha);
+        GithubComparisonPayload changes = findComparison(comparisonNeeded, repository, number, defaultBranch, headSha);
+        // Old paths of renamed files are judged as well.
+        List<String> changedPaths = selectChangedPaths(changes);
         // One path outside is enough to leave the pull request to a person; the folder itself is no file inside it.
-        boolean inside = isEveryPathInside(listed, changedPaths, false);
+        boolean everyPathInside = isEveryPathInside(listed, changedPaths, false);
+        // Files that fit are not enough when the head could not be read or lacks commits of the default branch.
+        AgentReviewFolderState state = decideFolderState(comparisonNeeded, changes, everyPathInside);
         // Record the answer, to explain why the agent did or did not act.
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
-                AgentReviewExceptionLogConstant.PR_FOLDER_CHECKED, repository, number, headSha, inside);
-        return inside;
+                AgentReviewExceptionLogConstant.PR_FOLDER_CHECKED, repository, number, headSha, state);
+        return state;
     }
 
     /**
-     * Ensures a pull request is inside the folder, by an answer already read, so GitHub is not asked a second time.
+     * Ensures a pull request is inside the folder, by a state already judged, so GitHub is not asked a second time.
      *
-     * @param insideFolder the answer of {@link #isPullRequestInsideFolder} for this head
-     * @param repository   the repository as "owner/name"
-     * @param number       the pull request number
-     * @param headSha      the commit that was judged
+     * @param state      the answer of {@link #judgePullRequest} for this head
+     * @param repository the repository as "owner/name"
+     * @param number     the pull request number
+     * @param headSha    the commit that was judged
      * @throws ValidationException {@link ExceptionDomainKayaError#AGW_REVIEW_OUTSIDE_FOLDER}
      */
-    public void ensurePullRequestInsideFolder(boolean insideFolder, String repository, int number, String headSha) {
+    public void ensurePullRequestInsideFolder(AgentReviewFolderState state, String repository, int number,
+                                              String headSha) {
         // A person decides a pull request that is not inside the folder.
-        refuseWhenOutside(insideFolder, AgentReviewExceptionLogConstant.PR_OUTSIDE_FOLDER, repository, number, headSha);
+        refuseWhenOutside(state == AgentReviewFolderState.INSIDE, AgentReviewExceptionLogConstant.PR_OUTSIDE_FOLDER,
+                repository, number, headSha, state);
     }
 
     /**
@@ -132,25 +153,37 @@ public class AgentReviewFolderValidator {
                 AgentReviewExceptionLogConstant.PLAN_OUTSIDE_FOLDER, repository, planVersionId);
     }
 
-    private List<String> findChangedPaths(AgentReviewRepositoryInternal listed, String repository, int number,
-                                          String baseRef, String defaultBranch, String headSha) {
+    private boolean isFolderEntry(AgentReviewRepositoryInternal listed) {
+        return listed != null && listed.folder() != null;
+    }
+
+    private boolean isComparisonNeeded(AgentReviewRepositoryInternal listed, String baseRef, String defaultBranch,
+                                       String headSha) {
         // GitHub is asked only for a folder, a merge into the default branch and a head that is known.
-        if (listed == null || listed.folder() == null || defaultBranch == null || !defaultBranch.equals(baseRef)
-                || headSha == null) {
-            return List.of();
+        return listed != null && listed.folder() != null && defaultBranch != null && defaultBranch.equals(baseRef)
+                && headSha != null;
+    }
+
+    private GithubComparisonPayload findComparison(boolean comparisonNeeded, String repository, int number,
+                                                   String defaultBranch, String headSha) {
+        if (!comparisonNeeded) {
+            return null;
         }
-        GithubComparisonPayload changes = null;
         try {
-            changes = githubApprovalsClient.compareCommits(repository,
+            return githubApprovalsClient.compareCommits(repository,
                     GithubConstant.BRANCH_REF_PREFIX + defaultBranch, headSha).orElse(null);
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error for alerting; unread files leave the decision to a person.
+            // rule-10-no-op -- reason: logged as an error for alerting; an unread head is never judged inside.
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.PR_FILES_NOT_READ,
                     failure, repository, number, headSha);
+            return null;
         }
-        // A list that is missing, unread or cut off does not show what changes, so it gives no path to judge. Nor does
-        // the list of a head that lacks commits of the default branch: such a head can undo files it does not show.
-        if (changes == null || !GithubConstant.COMPARE_STATUS_AHEAD.equals(changes.status())
+    }
+
+    private List<String> selectChangedPaths(GithubComparisonPayload changes) {
+        // A list that is missing, unread or cut off, or of a head without own commits, gives no path to judge.
+        if (changes == null || (!GithubConstant.COMPARE_STATUS_AHEAD.equals(changes.status())
+                && !GithubConstant.COMPARE_STATUS_DIVERGED.equals(changes.status()))
                 || !changes.complete() || changes.files() == null) {
             return List.of();
         }
@@ -169,6 +202,23 @@ public class AgentReviewFolderValidator {
             }
         }
         return changedPaths;
+    }
+
+    private AgentReviewFolderState decideFolderState(boolean comparisonNeeded, GithubComparisonPayload changes,
+                                                     boolean everyPathInside) {
+        // Nothing is known about a head whose comparison GitHub did not give.
+        if (comparisonNeeded && changes == null) {
+            return AgentReviewFolderState.UNREAD;
+        }
+        // Updating the branch does not help a head with a path outside, so this comes before a head that is behind.
+        if (!everyPathInside) {
+            return AgentReviewFolderState.OUTSIDE;
+        }
+        // A head that lacks commits of the default branch can undo files its list does not show.
+        if (changes != null && GithubConstant.COMPARE_STATUS_DIVERGED.equals(changes.status())) {
+            return AgentReviewFolderState.BEHIND;
+        }
+        return AgentReviewFolderState.INSIDE;
     }
 
     private List<String> findPlannedPaths(AgentReviewRepositoryInternal listed, UUID organizationId,

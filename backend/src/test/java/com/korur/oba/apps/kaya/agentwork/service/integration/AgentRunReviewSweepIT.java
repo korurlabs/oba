@@ -15,8 +15,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 // 3. Java SDK
@@ -32,7 +34,11 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.util.JsonUtil;
@@ -41,12 +47,13 @@ import com.korur.oba.dojo.util.JsonUtil;
  * The sweep's asks for the reviewer agent's review against the real application and database. An agent run's
  * open pull request whose head no delivery asked a review for, because the delivery was lost or blocked, is asked
  * for by the next sweep, and the record of that ask keeps the following sweeps and a late delivery's head from being
- * asked for again before the wait has passed. GitHub is played by the GitHub client spy, which shows the pull request
+ * asked for again before the wait has passed. GitHub is played by the GitHub client spies, which show the pull request
  * open at the recorded head, and the routine vendor by the spy every fire is counted on.
  */
 class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+    private static final String NODE_ID = "PR_kwDOAgentSweep";
 
     @Autowired
     private AgentRunSweepService agentRunSweepService;
@@ -56,6 +63,10 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
     private AgentReviewProperties agentReviewProperties;
     @Autowired
     private GithubClient githubClient;
+    @Autowired
+    private GithubReviewerClient githubReviewerClient;
+    @Autowired
+    private GithubApprovalsClient githubApprovalsClient;
 
     private UUID configuredAgentUserId;
     private List<String> configuredRepositories;
@@ -91,7 +102,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         pullRequestOnGithub = new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
                 "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
                 "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "claude/review", "main", HEAD_SHA,
-                APPROVAL_REPOSITORY, null, "main", null, null, null, List.of());
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, null, null, List.of());
         doReturn(Optional.of(pullRequestOnGithub)).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
 
         // Only the fires of the sweep are counted.
@@ -174,6 +185,36 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
         assertThat(jdbcTemplate.queryForObject("SELECT review_fire_count FROM kaya.agent_pull_requests WHERE id = ?",
                 Integer.class, pullRequestId)).isZero();
+    }
+
+    /** Every sweep judges a head outside the folder again, but turns off and reports only what is still open. */
+    @Test
+    @DisplayName("Two sweeps of a head outside the folder turn auto-merge off once, comment once and ask nothing")
+    void askForMissingReviews_pushOutsideTheFolder_turnsAutoMergeOffOnceAndAsksNothing() {
+        // Arrange: the review list limits the agent to one folder, the pushed head changes a file outside it, and
+        // auto-merge is on until the first sweep turns it off.
+        agentReviewProperties.setRepositories(List.of(APPROVAL_REPOSITORY + ":apps/web"));
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("backend/App.java", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "refs/heads/main", HEAD_SHA);
+        doReturn(true, false).when(githubReviewerClient).isAutoMergeOn(APPROVAL_REPOSITORY, number);
+        doNothing().when(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+
+        // Act: two sweeps run one after the other.
+        agentRunSweepService.askForMissingReviews();
+        agentRunSweepService.askForMissingReviews();
+
+        // Assert: both sweeps looked at auto-merge, and only the first one turned it off.
+        verify(githubReviewerClient, times(2)).isAutoMergeOn(APPROVAL_REPOSITORY, number);
+        verify(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+        // Assert: the head is stored as refused, the ticket heard of it once, and no review was asked for.
+        assertThat(jdbcTemplate.queryForObject("SELECT folder_refused_head_sha FROM kaya.agent_pull_requests "
+                + "WHERE id = ?", String.class, pullRequestId)).isEqualTo(HEAD_SHA);
+        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN kaya.agent_pull_requests p "
+                + "ON p.ticket_id = c.ticket_id WHERE p.id = ? AND strpos(c.content, 'not shown to stay inside') > 0",
+                pullRequestId)).isEqualTo(1L);
+        verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
+        assertThat(asks().get("review_fire_count")).isEqualTo(0);
     }
 
     /** The head last asked for and how often, as the pull request's row holds them. */

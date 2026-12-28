@@ -278,4 +278,13 @@ public class AgentPullRequest extends BaseEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "reviewed_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
     private String reviewedHeadSha;
+
+    /**
+     * Last head commit SHA reported as not fitting the folder the repository's review entry names; null before
+     * the first report. It stops only a second ticket comment and check run for that head, never the judging
+     * of the head or turning its automatic merge off.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "folder_refused_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String folderRefusedHeadSha;
 }

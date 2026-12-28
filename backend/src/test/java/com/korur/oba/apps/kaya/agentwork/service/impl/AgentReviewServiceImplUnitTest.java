@@ -9,6 +9,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -23,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -51,6 +54,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
@@ -58,6 +62,7 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
@@ -69,6 +74,7 @@ import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -98,6 +104,8 @@ class AgentReviewServiceImplUnitTest {
 
     @Mock
     private AgentReviewValidator agentReviewValidator;
+    @Mock
+    private AgentReviewFolderValidator agentReviewFolderValidator;
     @Mock
     private GithubReviewerClient githubReviewerClient;
     @Mock
@@ -138,8 +146,9 @@ class AgentReviewServiceImplUnitTest {
     void setUp() {
         properties = new AgentReviewProperties();
         properties.setAgentUserId(reviewerAgentUserId);
-        service = new AgentReviewServiceImpl(agentReviewValidator, githubReviewerClient, agentPullRequestRepository,
-                agentRunRepository, agentPullRequestService, new AgentRunMapper(mock(KayaUserQueryService.class),
+        service = new AgentReviewServiceImpl(agentReviewValidator, agentReviewFolderValidator, githubReviewerClient,
+                agentPullRequestRepository, agentRunRepository, agentPullRequestService,
+                new AgentRunMapper(mock(KayaUserQueryService.class),
                         mock(UserQueryService.class), mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class),
                         new AgentPullRequestProperties()), properties,
                 agentRoutineService, new TransactionTemplate(transactionManager), Clock.fixed(NOW, ZoneOffset.UTC),
@@ -156,7 +165,7 @@ class AgentReviewServiceImplUnitTest {
 
     // The repository is listed and GitHub shows the pull request; the other checks pass as mocks do.
     private void everyCheckPasses() {
-        when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
+        when(agentReviewValidator.ensureRepositoryOrFolderListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
         when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
     }
 
@@ -233,7 +242,7 @@ class AgentReviewServiceImplUnitTest {
             InOrder order = inOrder(agentReviewValidator, githubReviewerClient);
             order.verify(agentReviewValidator).ensureReviewerAgent(agent);
             order.verify(agentReviewValidator).ensureReviewerTokenConfigured(REQUESTED_REPOSITORY, NUMBER);
-            order.verify(agentReviewValidator).ensureRepositoryListed(REQUESTED_REPOSITORY);
+            order.verify(agentReviewValidator).ensureRepositoryOrFolderListed(REQUESTED_REPOSITORY);
             order.verify(agentReviewValidator).ensureGithubEnabled(organizationId);
             order.verify(agentReviewValidator).ensurePullRequestExists(LISTED_REPOSITORY, NUMBER);
             order.verify(agentReviewValidator).ensurePullRequestOpen(pullRequest, LISTED_REPOSITORY);
@@ -566,7 +575,8 @@ class AgentReviewServiceImplUnitTest {
             // Arrange: a request for changes on a pull request whose author is no member of the organization.
             AgentReviewPostRequest requestForChanges = new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER,
                     HEAD_SHA, AgentReviewEvent.REQUEST_CHANGES, BODY);
-            when(agentReviewValidator.ensureRepositoryListed(REQUESTED_REPOSITORY)).thenReturn(LISTED_REPOSITORY);
+            when(agentReviewValidator.ensureRepositoryOrFolderListed(REQUESTED_REPOSITORY))
+                    .thenReturn(LISTED_REPOSITORY);
             when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
             doThrow(new ForbiddenException(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER))
                     .when(agentReviewValidator).ensureAuthorIsMember(pullRequest, organizationId, LISTED_REPOSITORY);
@@ -578,6 +588,50 @@ class AgentReviewServiceImplUnitTest {
             // Assert: the author rule refused it, and the reviewer account posted nothing.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());
             verifyNoInteractions(githubReviewerClient);
+        }
+
+        /** A person reviews what does not fit the folder, so neither verdict may appear on it. */
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(AgentReviewEvent.class)
+        @DisplayName("A review of a head that is not inside the folder is refused after the limit was applied")
+        void notInsideTheFolder_postsNothing(AgentReviewEvent event) {
+            // Arrange: every other check passes, and the head is outside the folder.
+            everyCheckPasses();
+            when(agentPullRequestService.applyFolderLimit(organizationId, LISTED_REPOSITORY, NUMBER, "main", "main",
+                    HEAD_SHA, true)).thenReturn(AgentReviewFolderState.OUTSIDE);
+            doThrow(new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER))
+                    .when(agentReviewFolderValidator).ensurePullRequestInsideFolder(AgentReviewFolderState.OUTSIDE,
+                            LISTED_REPOSITORY, NUMBER, HEAD_SHA);
+
+            // Act: the agent posts its review.
+            ValidationException refusal = assertThrows(ValidationException.class, () -> service.post(agent,
+                    new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER, HEAD_SHA, event, BODY)));
+
+            // Assert: the folder refused it, and nothing was posted or recorded.
+            assertThat(refusal.getErrorCode())
+                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode());
+            verifyNoInteractions(githubReviewerClient, agentPullRequestRepository);
+        }
+
+        /** A person merges in a repository limited to a folder, even a head every other rule clears. */
+        @Test
+        @DisplayName("An approval in a folder turns an older auto-merge off before it and never turns one on")
+        void approvalInAFolder_neverTurnsAutoMergeOnAndTurnsAnOlderOneOff() {
+            // Arrange: every other rule clears the head, the entry has a folder, and auto-merge is still on.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            when(agentReviewFolderValidator.isLimitedToFolder(LISTED_REPOSITORY)).thenReturn(true);
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge went off before the approval and was not turned on again.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
         }
 
         // The approval can be the last missing requirement, so an older auto-merge goes off before it.
@@ -817,6 +871,104 @@ class AgentReviewServiceImplUnitTest {
             when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
             when(agentReviewValidator.isOpenPullRequestReviewWanted(askedOnce, pullRequest, reviewerAgentUserId))
                     .thenReturn(true);
+        }
+
+        /** The entry has a folder, GitHub shows the pull request, and its head relates to the folder as given. */
+        private void theHeadInAFolderIs(AgentReviewFolderState state) {
+            when(agentReviewFolderValidator.isLimitedToFolder(LISTED_REPOSITORY)).thenReturn(true);
+            when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
+            when(agentPullRequestService.applyFolderLimit(organizationId, LISTED_REPOSITORY, NUMBER, "main", "main",
+                    HEAD_SHA, true)).thenReturn(state);
+        }
+
+        /** A repository without a folder has no limit, so the sweep costs what it did before. */
+        @Test
+        @DisplayName("A due head of a whole repository is read once and no folder limit is applied")
+        void wholeRepository_readsNothingMore() {
+            // Arrange: the head is due and wanted, and its repository is listed as a whole.
+            theHeadIsDueAndWanted();
+
+            // Act: the sweep asks for the pull request.
+            service.askForMissingReview(askedOnce);
+
+            // Assert: the pull request was read once, and no limit was applied.
+            verify(agentReviewValidator).ensurePullRequestExists(LISTED_REPOSITORY, NUMBER);
+            verifyNoInteractions(agentPullRequestService);
+        }
+
+        /** The default branch can move after the verdict, so a head that is not due is limited as well. */
+        @Test
+        @DisplayName("A head in a folder that needs no ask still has the limit applied")
+        void reviewedOrRefusedHead_stillAppliesTheLimit() {
+            // Arrange: the head fits the folder now, but was refused before, has its verdict and is not due.
+            askedOnce.setReviewedHeadSha(HEAD_SHA);
+            askedOnce.setFolderRefusedHeadSha(HEAD_SHA);
+            theHeadInAFolderIs(AgentReviewFolderState.INSIDE);
+            when(agentReviewValidator.isReviewAskDue(askedOnce, reviewerAgentUserId, NOW)).thenReturn(false);
+
+            // Act: the sweep asks for the pull request.
+            boolean asked = service.askForMissingReview(askedOnce);
+
+            // Assert: the limit was applied, and nobody was asked.
+            assertThat(asked).isFalse();
+            verify(agentPullRequestService).applyFolderLimit(organizationId, LISTED_REPOSITORY, NUMBER, "main",
+                    "main", HEAD_SHA, true);
+            verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
+        }
+
+        /** A refusal is no verdict, so a head that fits after the folder changed gets its review. */
+        @Test
+        @DisplayName("A head refused before that fits the folder now is asked for")
+        void refusedHeadThatFitsAgain_isAskedFor() {
+            // Arrange: the head was reported as outside before, fits now, and is due and wanted.
+            askedOnce.setFolderRefusedHeadSha(HEAD_SHA);
+            theHeadInAFolderIs(AgentReviewFolderState.INSIDE);
+            theHeadIsDueAndWanted();
+            when(agentPullRequestRepository.claimReviewAsk(askedOnce.getId(), HEAD_SHA, askedOnce.getReviewFiredAt(),
+                    NOW)).thenReturn(1);
+
+            // Act and Assert: the sweep asks for its review.
+            assertThat(service.askForMissingReview(askedOnce)).isTrue();
+        }
+
+        /** Every state but inside counts against the agent, an unread head included. */
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = AgentReviewFolderState.class, names = "INSIDE", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A head that is not inside the folder is not claimed or asked for")
+        void notInside_asksNothing(AgentReviewFolderState state) {
+            // Arrange: the head is not known to fit the folder, and would be asked for if it did.
+            theHeadInAFolderIs(state);
+            lenient().when(agentReviewValidator.isReviewAskDue(askedOnce, reviewerAgentUserId, NOW)).thenReturn(true);
+            lenient().when(agentReviewValidator.isOpenPullRequestReviewWanted(askedOnce, pullRequest,
+                    reviewerAgentUserId)).thenReturn(true);
+            lenient().when(agentPullRequestRepository.claimReviewAsk(askedOnce.getId(), HEAD_SHA,
+                    askedOnce.getReviewFiredAt(), NOW)).thenReturn(1);
+
+            // Act: the sweep asks for the pull request.
+            boolean asked = service.askForMissingReview(askedOnce);
+
+            // Assert: nothing was claimed or fired.
+            assertThat(asked).isFalse();
+            verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
+        }
+
+        /** The head that was judged is the head asked for, so GitHub is read only once. */
+        @Test
+        @DisplayName("A due and wanted head inside the folder is claimed and the reviewer fired after one read")
+        void inside_asksAsForAWholeRepository() {
+            // Arrange: the head fits the folder, is due and wanted, and the claim succeeds.
+            theHeadInAFolderIs(AgentReviewFolderState.INSIDE);
+            theHeadIsDueAndWanted();
+            when(agentPullRequestRepository.claimReviewAsk(askedOnce.getId(), HEAD_SHA, askedOnce.getReviewFiredAt(),
+                    NOW)).thenReturn(1);
+
+            // Act: the sweep asks for the pull request.
+            boolean asked = service.askForMissingReview(askedOnce);
+
+            // Assert: the reviewer was fired, and the pull request was read once.
+            assertThat(asked).isTrue();
+            verify(agentRoutineService).fire(eq(organizationId), eq(reviewerAgentUserId), anyString());
+            verify(agentReviewValidator).ensurePullRequestExists(LISTED_REPOSITORY, NUMBER);
         }
 
         /** Kaya's record decides first, so a head that is not due costs no GitHub read and no fire. */

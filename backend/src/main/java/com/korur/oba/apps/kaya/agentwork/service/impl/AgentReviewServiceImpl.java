@@ -28,12 +28,14 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestClearance;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -56,6 +58,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * before an approval, the head a posted review gave its verdict on and the asks for a review, is written in short
  * transactions of its own.
  *
+ * Where the review list limits the reviewer agent to a folder, {@link AgentPullRequestService#applyFolderLimit} runs
+ * before every post and in every sweep, only a head inside the folder is reviewed, and auto-merge is never turned on.
+ *
  * The reviewer agent is asked for a review by a fire of its routine through {@link AgentRoutineService#fire}, which
  * logs a routine it cannot fire and a fire the vendor did not accept, so the asks here do not log either again.
  * Before an ask, {@link #removeHostedCredit} takes the credit line of the agents' hosted environment off the end of
@@ -68,6 +73,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentReviewServiceImpl.class);
 
     private final AgentReviewValidator agentReviewValidator;
+    private final AgentReviewFolderValidator agentReviewFolderValidator;
     private final GithubReviewerClient githubReviewerClient;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentRunRepository agentRunRepository;
@@ -90,7 +96,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         // Without the reviewer account's token nothing can be posted, so nothing is read either.
         agentReviewValidator.ensureReviewerTokenConfigured(request.repository(), request.number());
         // The reviewer agent reviews only the repositories on the review list.
-        String repository = agentReviewValidator.ensureRepositoryListed(request.repository());
+        String repository = agentReviewValidator.ensureRepositoryOrFolderListed(request.repository());
         // GitHub is read for the agent's own organization only.
         UUID organizationId = user.getAgentDetail().getOrganizationId();
         agentReviewValidator.ensureGithubEnabled(organizationId);
@@ -103,6 +109,12 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         agentReviewValidator.ensureAuthorIsMember(pullRequest, organizationId, repository);
         // The review is about the commit the agent read; a newer head gets its own review.
         agentReviewValidator.ensureHeadCurrent(pullRequest, request.headSha(), repository);
+        // A head that does not fit the folder may not merge by itself either, so the limit is applied before refusing.
+        AgentReviewFolderState folderState = agentPullRequestService.applyFolderLimit(organizationId, repository,
+                request.number(), pullRequest.baseRef(), pullRequest.defaultBranch(), pullRequest.headSha(), true);
+        // A person reviews what is not inside the folder, so neither an approval nor a request for changes is posted.
+        agentReviewFolderValidator.ensurePullRequestInsideFolder(folderState, repository, request.number(),
+                pullRequest.headSha());
 
         // Find the agent run's pull request an approval could merge; a failed lookup ends here, with nothing posted.
         Optional<AgentPullRequest> agentPullRequest = findAgentPullRequestToJudge(organizationId, repository, request);
@@ -155,11 +167,16 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         UUID reviewerAgentUserId = agentReviewProperties.getAgentUserId();
         // The moment of the ask, which the wait since the last ask is measured to.
         Instant now = clock.instant();
+        // Only a repository listed with a folder has its pull request read before it is known to be due.
+        GithubPullRequestPayload pullRequestToLimit = findPullRequestToLimit(agentPullRequest);
+        // The folder limit holds for every head, also a reviewed or refused one, so it comes before the due check.
+        boolean insideFolder = applyFolderLimitWhenLimited(agentPullRequest, pullRequestToLimit);
         // Only a head without a verdict, not asked for within the wait nor as often as allowed, is due; Kaya's own
-        // record decides, so a pull request that is not due costs no GitHub read.
+        // record decides, so a pull request of a whole repository that is not due costs no GitHub read.
         boolean askDue = agentReviewValidator.isReviewAskDue(agentPullRequest, reviewerAgentUserId, now);
         // A due head is asked for by the rules of a GitHub delivery, applied to the pull request as GitHub shows it.
-        boolean reviewWanted = isReviewWantedOnGithubWhenDue(agentPullRequest, reviewerAgentUserId, askDue);
+        boolean reviewWanted = isReviewWantedOnGithubWhenDue(agentPullRequest, pullRequestToLimit,
+                reviewerAgentUserId, insideFolder, askDue);
         // Claim the ask and fire the reviewer's routine with the head to review.
         boolean asked = askTheReviewerWhenWanted(agentPullRequest, reviewerAgentUserId, now, reviewWanted);
 
@@ -284,18 +301,56 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     }
 
     /**
-     * Reads a due pull request on GitHub and tells whether the rules of a delivery ask for its review.
+     * Reads the pull request on GitHub when the review list limits the reviewer agent to a folder of its repository.
      *
-     * @return true when the head is due and {@link AgentReviewValidator#isOpenPullRequestReviewWanted} holds
+     * @return the pull request, or null for a repository without a folder
      */
-    private boolean isReviewWantedOnGithubWhenDue(AgentPullRequest agentPullRequest, UUID reviewerAgentUserId,
+    private GithubPullRequestPayload findPullRequestToLimit(AgentPullRequest agentPullRequest) {
+        // A whole repository has no limit to apply, so nothing is read for it.
+        if (!agentReviewFolderValidator.isLimitedToFolder(agentPullRequest.getRepositoryFullName())) {
+            return null;
+        }
+        return agentReviewValidator.ensurePullRequestExists(agentPullRequest.getRepositoryFullName(),
+                agentPullRequest.getNumber());
+    }
+
+    /**
+     * Applies the folder limit to the head GitHub shows and tells whether the reviewer agent may review it.
+     *
+     * @return true when the head is inside the folder, or when there is no limit to apply
+     */
+    private boolean applyFolderLimitWhenLimited(AgentPullRequest agentPullRequest,
+                                                GithubPullRequestPayload pullRequestToLimit) {
+        // Without a folder every file may be reviewed.
+        if (pullRequestToLimit == null) {
+            return true;
+        }
+        return agentPullRequestService.applyFolderLimit(agentPullRequest.getOrganizationId(),
+                agentPullRequest.getRepositoryFullName(), agentPullRequest.getNumber(), pullRequestToLimit.baseRef(),
+                pullRequestToLimit.defaultBranch(), pullRequestToLimit.headSha(), true)
+                == AgentReviewFolderState.INSIDE;
+    }
+
+    /**
+     * Tells whether the rules of a delivery ask for the review of a due pull request as GitHub shows it. A pull
+     * request read for the folder limit is not read again, so the head asked for is the head that was judged.
+     *
+     * @return true when the head is inside, due and {@link AgentReviewValidator#isOpenPullRequestReviewWanted} holds
+     */
+    private boolean isReviewWantedOnGithubWhenDue(AgentPullRequest agentPullRequest,
+                                                  GithubPullRequestPayload pullRequestToLimit,
+                                                  UUID reviewerAgentUserId, boolean insideFolder,
                                                   boolean askDue) {
-        // A head that is not due is not read on GitHub.
-        if (!askDue) {
+        // A person reviews a head that is not inside the folder, and a head that is not due is not read on GitHub.
+        if (!insideFolder || !askDue) {
             return false;
         }
-        GithubPullRequestPayload pullRequest = agentReviewValidator.ensurePullRequestExists(
-                agentPullRequest.getRepositoryFullName(), agentPullRequest.getNumber());
+        GithubPullRequestPayload pullRequest = pullRequestToLimit;
+        // A pull request of a whole repository was not read yet.
+        if (pullRequest == null) {
+            pullRequest = agentReviewValidator.ensurePullRequestExists(agentPullRequest.getRepositoryFullName(),
+                    agentPullRequest.getNumber());
+        }
         return agentReviewValidator.isOpenPullRequestReviewWanted(agentPullRequest, pullRequest, reviewerAgentUserId);
     }
 
@@ -479,10 +534,11 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.SIZE_CHECK_READ,
                     repository, request.number(), request.headSha(), sizeCheck);
             // A pull request of the reviewer agent's own run or of a run Kaya cannot find, a head Kaya flagged or has
-            // not read yet, a pull request into another branch, or a pull request too large to merge without a
-            // person, waits for a person.
+            // not read yet, a pull request into another branch, a pull request too large to merge without a person, or
+            // any pull request of a repository limited to a folder, waits for a person.
             if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
-                    repository, openingRunAgentUserId, sizeCheck)) {
+                    repository, openingRunAgentUserId, sizeCheck)
+                    || agentReviewFolderValidator.isLimitedToFolder(repository)) {
                 loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
                         repository, request.number(), AgentPullRequestClearance.NOT_CLEARED);
                 return AgentPullRequestClearance.NOT_CLEARED;

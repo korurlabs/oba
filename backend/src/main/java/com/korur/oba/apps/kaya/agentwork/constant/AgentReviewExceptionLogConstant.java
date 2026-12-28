@@ -58,9 +58,10 @@ public final class AgentReviewExceptionLogConstant {
             "The size check of an approved agent pull request could not be read, so it counts as not passed: "
                     + "repository={}, number={}, headSha={}, checkName={}";
     public static final String PR_FOLDER_CHECKING = "Checking PR folder: repository={}, number={}, headSha={}";
-    public static final String PR_FOLDER_CHECKED = "Checked PR folder: repository={}, number={}, headSha={}, inside={}";
+    public static final String PR_FOLDER_CHECKED = "Checked PR folder: repository={}, number={}, headSha={}, state={}";
     public static final String PR_FILES_NOT_READ = "PR files not read: repository={}, number={}, headSha={}";
-    public static final String PR_OUTSIDE_FOLDER = "Refused, PR outside folder: repository={}, number={}, headSha={}";
+    public static final String PR_OUTSIDE_FOLDER =
+            "Refused, PR not inside folder: repository={}, number={}, headSha={}, state={}";
     public static final String PLAN_FOLDER_CHECKING = "Checking plan folder: repository={}, planVersionId={}";
     public static final String PLAN_FOLDER_CHECKED = "Checked plan folder: repository={}, planVersionId={}, inside={}";
     public static final String PLAN_OUTSIDE_FOLDER = "Refused, plan outside folder: repository={}, planVersionId={}";

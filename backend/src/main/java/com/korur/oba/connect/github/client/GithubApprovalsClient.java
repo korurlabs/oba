@@ -47,9 +47,9 @@ import static com.korur.oba.connect.github.constant.client.GithubApprovalsClient
  * as another App, so the reading App's key cannot post the required check. A check run token holds
  * Checks write and Metadata read only ({@link GithubTokenScope#CHECKS}).
  *
- * The three other checks it posts fail on the head of an agent's pull request: "Kaya merge conflict",
- * "Kaya agent configuration" and "Kaya push check". Their names differ, and every lookup of an approval
- * compares the name, so none can pass for an approval.
+ * The four other checks it posts fail on the head of an agent's pull request: "Kaya merge conflict",
+ * "Kaya branch behind", "Kaya agent configuration" and "Kaya push check". Their names differ, and every
+ * lookup of an approval compares the name, so none can pass for an approval.
  *
  * It also compares two commits of a repository, which needs Contents read
  * ({@link GithubTokenScope#CONTENTS}). That read runs as this App because it is installed only on the
@@ -144,6 +144,24 @@ public class GithubApprovalsClient {
                 GithubConstant.CONFLICT_CHECK_RUN_NAME, headSha, GithubConstant.CHECK_RUN_STATUS_COMPLETED,
                 GithubConstant.CHECK_RUN_CONCLUSION_FAILURE, externalId, new GithubApiCheckRunRequest.Output(
                         GithubConstant.CONFLICT_CHECK_RUN_TITLE, GithubConstant.CONFLICT_CHECK_RUN_SUMMARY)));
+    }
+
+    /**
+     * Posts the "Kaya branch behind" check run with conclusion failure on one commit, a head that lacks
+     * commits of the default branch. The check belongs to that commit only, so the push that updates the
+     * branch leaves the new head without it. The failures are those of {@link #createConflictCheckRun}.
+     *
+     * @param fullName   the repository's "owner/name"
+     * @param headSha    the commit that is behind
+     * @param externalId the agent pull request's own ID, so the check can be matched to it
+     * @return GitHub's ID of the new check run
+     * @throws GithubOutcomeUnknownException when the check may exist although GitHub gave no usable answer
+     */
+    public long createBehindCheckRun(String fullName, String headSha, String externalId) {
+        return createCheckRun(OPERATION_CREATE_BEHIND_CHECK_RUN, fullName, new GithubApiCheckRunRequest(
+                GithubConstant.BEHIND_CHECK_RUN_NAME, headSha, GithubConstant.CHECK_RUN_STATUS_COMPLETED,
+                GithubConstant.CHECK_RUN_CONCLUSION_FAILURE, externalId, new GithubApiCheckRunRequest.Output(
+                        GithubConstant.BEHIND_CHECK_RUN_TITLE, GithubConstant.BEHIND_CHECK_RUN_SUMMARY)));
     }
 
     /**
