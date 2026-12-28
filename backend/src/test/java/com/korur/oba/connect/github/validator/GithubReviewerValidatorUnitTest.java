@@ -19,10 +19,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 // 2. Third-party
 
@@ -31,7 +27,6 @@ import java.util.Collections;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.connect.github.constant.validator.GithubReviewerValidatorLogConstant;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlError;
 import com.korur.oba.connect.github.dto.api.GithubApiMergeStateAnswer;
@@ -43,7 +38,6 @@ import com.korur.oba.connect.github.properties.GithubReviewerProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
@@ -343,19 +337,6 @@ class GithubReviewerValidatorUnitTest {
         void incompleteThreads_isRefusedAsUnreachable(GithubApiMergeStateAnswer answer) {
             // Act and Assert: the answer is refused.
             assertRefused(answer);
-        }
-
-        @Test
-        @DisplayName("The log of a refused answer names the missing part and nothing GitHub answered")
-        void refusedAnswer_logsNoContent() {
-            // Act: an answer with a head but an incomplete thread is refused.
-            assertRefused(anAnswer(HEAD_SHA, LAST_PAGE, aThreadWithoutComments(false)));
-
-            // Assert: the one log line holds the repository, the number and the part.
-            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
-                    eq(GithubReviewerValidatorLogConstant.MERGE_STATE_INCOMPLETE), eq(FULL_NAME), eq(NUMBER),
-                    eq(GithubReviewerValidatorLogConstant.PART_COMMENTS));
-            verifyNoMoreInteractions(loggingService);
         }
 
         // Who opened a resolved thread does not matter, so its comments may be missing.

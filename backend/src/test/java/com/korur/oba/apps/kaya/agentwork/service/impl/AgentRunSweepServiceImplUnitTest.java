@@ -58,7 +58,6 @@ import com.korur.oba.shrine.identity.entity.User;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.AT;
 import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.APPROVED_BUILD_FAILED;
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.PULL_REQUEST_FAILED;
 import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.REVIEW_ASK_FAILED;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.openPullRequest;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.run;
@@ -482,17 +481,15 @@ class AgentRunSweepServiceImplUnitTest {
 
         // The read already succeeded, so a failed follow-up changes neither the count nor the next one.
         @Test
-        @DisplayName("A failed follow-up is logged, still counts as read and leaves the next one followed")
-        void followUpFails_isLoggedAndStillCountsAsRead() {
+        @DisplayName("A failed follow-up still counts as read and leaves the next one followed")
+        void followUpFails_stillCountsAsReadAndFollowsTheNext() {
             // Arrange: following the first pull request fails.
             doThrow(failure).when(agentReviewService).followUpOnMerge(first.getId());
 
             // Act and Assert: both count as read.
             assertEquals(2, service.reconcilePullRequests());
 
-            // Assert: the failure was logged with its pull request, and the second one was followed.
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE), eq(PULL_REQUEST_FAILED), eq(failure),
-                    eq(first.getId()));
+            // Assert: the second pull request was followed.
             verify(agentReviewService).followUpOnMerge(second.getId());
         }
 

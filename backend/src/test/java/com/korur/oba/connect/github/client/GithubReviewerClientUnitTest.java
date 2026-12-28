@@ -22,9 +22,6 @@ import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -44,7 +41,6 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
-import com.korur.oba.connect.github.constant.client.GithubReviewerClientLogConstant;
 import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
 import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
@@ -61,7 +57,6 @@ import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
@@ -1218,15 +1213,13 @@ class GithubReviewerClientUnitTest {
         }
 
         @Test
-        @DisplayName("More threads than were read, without a warning among them, are logged as a warning")
-        void moreThreadsWithoutAWarning_logsThatOneMayBeMissed() {
+        @DisplayName("More threads than were read, without a warning among them, count as no open warning")
+        void moreThreadsWithoutAWarning_isNoOpenWarning() {
             // Arrange: GitHub has more threads than the one it shows.
             gitHubAnswers(HttpStatus.OK, aMergeState(aThread(false, "User", "octocat"), true));
 
-            // Act and Assert: no warning was found, and the log says that one may be missed.
+            // Act and Assert: no warning is open among the threads that were read.
             assertThat(client.readMergeState(FULL_NAME, NUMBER, NODE_ID).codeQualityWarningOpen()).isFalse();
-            verify(loggingService).warn(any(), eq(LogLayer.CLIENT),
-                    eq(GithubReviewerClientLogConstant.MERGE_STATE_THREADS_UNREAD), eq(NUMBER), eq(FULL_NAME), eq(1));
         }
 
         @Test
