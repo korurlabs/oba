@@ -59,12 +59,8 @@ public final class AgentWorkflowFixture {
         return repositoryId;
     }
 
-    /**
-     * Stores a new release of the given repository of the organization that delivers the named workflows and no
-     * other.
-     *
-     * @param names the workflow names, such as agent-run-plan
-     */
+    // Stores a new release of the given repository of the organization that delivers the named workflows, such as
+    // agent-run-plan, and no other.
     public static void publishIn(JdbcTemplate jdbc, UUID organization, UUID proposer, UUID repositoryId,
             Collection<String> names) {
         // A release names the approved pack version that caused it. This pack is required nowhere and has no

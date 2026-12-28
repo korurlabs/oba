@@ -229,7 +229,7 @@ class DutyQueryServiceImplUnitTest {
             // Act: the duty is locked.
             boolean locked = dutyQueryService.lockDuty(organizationId, dutyId);
 
-            // Assert
+            // Assert: the caller is told the duty is locked.
             assertThat(locked).isTrue();
         }
 
@@ -242,7 +242,7 @@ class DutyQueryServiceImplUnitTest {
             // Act: the duty is locked.
             boolean locked = dutyQueryService.lockDuty(organizationId, dutyId);
 
-            // Assert
+            // Assert: the caller is told there is no such duty.
             assertThat(locked).isFalse();
         }
     }

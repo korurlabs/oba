@@ -154,7 +154,7 @@ class AgentRunServiceImplUnitTest {
     private static final String DUTY_REMOTE = "github.com/korurlabs/sandbox";
     private static final String DUTY_WORKFLOW_PATH = ".agents/workflows/sample-workflow.md";
 
-    /** The ways a single run ends on its own, without a person's cancel. */
+    // The ways a single run ends on its own, without a person's cancel.
     private enum RunEnd {
         FINISH, FAIL, REFUSED_FIRE, UNSENDABLE_FIRE
     }
@@ -237,7 +237,7 @@ class AgentRunServiceImplUnitTest {
 
     // ---------- fixtures ----------
 
-    /** The duty of the run as the organization holds it now, with the given status and agent. */
+    // The duty of the run as the organization holds it now, with the given status and agent.
     private Duty dutyOf(AgentRun dutyRun, DutyStatus status, UUID dutyAgentId) {
         Duty duty = Duty.builder()
                 .id(dutyRun.getDutyId())
@@ -319,7 +319,7 @@ class AgentRunServiceImplUnitTest {
         releasedIn(releasedRepositoryId, workflowPaths);
     }
 
-    /** Makes the repository's current release deliver the given workflows. */
+    // Makes the repository's current release deliver the given workflows.
     private void releasedIn(UUID repositoryId, String... workflowPaths) {
         List<ReleaseEntry> manifest = new ArrayList<>();
         for (String path : workflowPaths) {
@@ -990,9 +990,11 @@ class AgentRunServiceImplUnitTest {
             // Arrange: the duty was stopped, paused or given to another agent after the run was queued.
             slotsAndBudgetFree();
             AgentRun dutyRun = aQueuedDutyRun();
-            UUID dutyAgentId = agentId;
+            UUID dutyAgentId;
             if (givenToAnotherAgent) {
                 dutyAgentId = UUID.randomUUID();
+            } else {
+                dutyAgentId = agentId;
             }
             dutyOf(dutyRun, status, dutyAgentId);
             queued(dutyRun);
@@ -1018,7 +1020,7 @@ class AgentRunServiceImplUnitTest {
             // Act: the agent's next run is claimed.
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
-            // Assert
+            // Assert: nothing is fired.
             assertThat(claim).isEmpty();
         }
 
@@ -1109,11 +1111,11 @@ class AgentRunServiceImplUnitTest {
             // Act: the run ends this way.
             endRun(fixRun, end);
 
-            // Assert
+            // Assert: no duty is read or locked.
             verifyNoInteractions(dutyQueryService);
         }
 
-        /** Ends the run the given way, from the state that way ends a run from. */
+        // Ends the run the given way, from the state that way ends a run from.
         private void endRun(AgentRun run, RunEnd end) {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             switch (end) {

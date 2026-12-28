@@ -39,12 +39,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Runs of a standing duty on the real database. A duty run names no ticket, so its duty takes the part the
- * ticket has for other runs: the claim asks it whether the run is still wanted, and every end of the run takes
- * the duty's row before the run's row.
+ * Purpose:
+ * Proves on the real database how a run of a standing duty is claimed and ended. A duty run names no ticket, so its
+ * duty takes the part the ticket has for other runs: the claim asks it whether the run is still wanted, and every end
+ * of the run takes the duty's row before the run's row.
  *
+ * Bigger picture:
  * A RUNNING duty run is stored directly, because the start of a duty run is refused.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-28
+ * @updated 2026-12-28
  */
+@DisplayName("Claiming and ending the runs of a standing duty")
 class AgentRunDutyIT extends AbstractAgentRunIT {
 
     private String agentId;
@@ -91,7 +99,13 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         }
 
         // Assert: one claim got the run, which counts one fire.
-        assertEquals(1, claims.stream().filter(Optional::isPresent).count(), "one claim fires: " + claims);
+        int claimsWithARun = 0;
+        for (Optional<AgentRunFireClaim> claim : claims) {
+            if (claim.isPresent()) {
+                claimsWithARun++;
+            }
+        }
+        assertEquals(1, claimsWithARun, "one claim fires: " + claims);
         assertNotNull(run(runId).get("fired_at"));
         assertEquals(1, run(runId).get("fire_count"));
     }
@@ -106,7 +120,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         AgentRunResponse response = agentRunService.fail(agent, UUID.fromString(runId),
                 new AgentRunFailRequest("VERIFICATION_FAILED", "The check did not pass."));
 
-        // Assert
+        // Assert: the run is stored as failed, with the reason and the time it ended.
         assertEquals(AgentRunState.FAILED, response.state());
         Map<String, Object> stored = run(runId);
         assertEquals("FAILED", stored.get("state"));
@@ -123,7 +137,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         // Act: the session finishes it and reports nothing.
         AgentRunResponse response = agentRunService.finish(agent, UUID.fromString(runId), null);
 
-        // Assert
+        // Assert: the run has succeeded and holds no failure reason.
         assertEquals(AgentRunState.SUCCEEDED, response.state());
         assertEquals("SUCCEEDED", run(runId).get("state"));
         assertNull(run(runId).get("failure_reason"));
@@ -139,7 +153,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         // Act: the session that works on the run finishes it.
         agentRunService.finish(agent, UUID.fromString(runId), null);
 
-        // Assert
+        // Assert: the run has succeeded.
         assertEquals("SUCCEEDED", run(runId).get("state"));
     }
 
@@ -151,7 +165,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         AtomicInteger holderPid = new AtomicInteger();
         ExecutorService executor = pool(1);
 
-        // Act and Assert
+        // Act and Assert: the end of the run waits for the change, then fails the run.
         try {
             // A transaction of the test changes the duty and does not commit yet.
             Holder change = hold(executor, () -> {
@@ -195,6 +209,9 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A duty lock outside a transaction is refused, because nothing would hold it")
     void dutyLockWithoutATransaction_isRefused() {
+        // Arrange: the organization has an active duty, and no transaction is open.
+
+        // Act and Assert: the lock is refused.
         assertThrows(IllegalTransactionStateException.class,
                 () -> dutyQueryService.lockDuty(organizationId, dutyId));
     }

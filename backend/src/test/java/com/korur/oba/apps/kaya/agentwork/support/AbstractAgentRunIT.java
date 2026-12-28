@@ -298,16 +298,14 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         return insertDutyRun(dutyId, agentId, state);
     }
 
-    /** Stores a run of the given duty for the agent in the given state, without an event; returns its id. */
+    // Stores a run of the given duty for the agent in the given state, without an event; returns its id.
     protected String insertDutyRun(UUID dutyId, String agentId, AgentRunState state) {
         return DutyFixture.insertRun(jdbcTemplate, UUID.fromString(tenant.id()), dutyId, UUID.fromString(agentId),
                 UUID.fromString(ownerUserId(tenant)), state).toString();
     }
 
-    /**
-     * Stores an ACTIVE duty of the agent in a repository of its own whose release delivers the duty's workflow;
-     * returns the duty's id.
-     */
+    // Stores an ACTIVE duty of the agent in a repository of its own whose release delivers the duty's workflow;
+    // returns the duty's id.
     protected UUID insertActiveDuty(String agentId) {
         UUID organizationId = UUID.fromString(tenant.id());
         UUID ownerId = UUID.fromString(ownerUserId(tenant));

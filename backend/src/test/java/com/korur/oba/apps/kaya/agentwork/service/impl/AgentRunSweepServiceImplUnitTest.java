@@ -267,7 +267,7 @@ class AgentRunSweepServiceImplUnitTest {
             // Act: the sweep recovers the fires.
             service.recoverFires();
 
-            // Assert
+            // Assert: no duty is read or locked.
             verifyNoInteractions(dutyQueryService);
         }
 
@@ -353,7 +353,7 @@ class AgentRunSweepServiceImplUnitTest {
             // Act: the sweep ends the overdue runs.
             service.endOverdueRuns();
 
-            // Assert
+            // Assert: no duty is read or locked.
             verifyNoInteractions(dutyQueryService);
         }
 
@@ -641,7 +641,7 @@ class AgentRunSweepServiceImplUnitTest {
         }
     }
 
-    /** Turns the run into one of a duty, which names no ticket. */
+    // Turns the run into one of a duty, which names no ticket.
     private static AgentRun forADuty(AgentRun run) {
         run.setKind(AgentRunKind.DUTY);
         run.setTicketId(null);
