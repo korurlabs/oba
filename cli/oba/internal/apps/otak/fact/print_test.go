@@ -76,3 +76,9 @@ func TestPrintList(t *testing.T) {
 		}
 	}
 }
+
+func TestTextCellCutsFromTheFortyFirstCharacter(t *testing.T) {
+	if got, want := textCell(strings.Repeat("x", 41)), strings.Repeat("x", 40)+"..."; got != want {
+		t.Errorf("textCell = %q, want %q", got, want)
+	}
+}

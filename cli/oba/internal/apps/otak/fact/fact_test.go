@@ -143,6 +143,19 @@ func TestApprove(t *testing.T) {
 	}
 }
 
+// A write whose response cannot be read was still done, so the error says so and nobody repeats it.
+func TestUnreadableResponseOfAWrite(t *testing.T) {
+	api, c := newAPI(t)
+	api.Respond("POST /otak/facts", http.StatusCreated, `no JSON`)
+	api.Respond("POST /otak/facts/versions/"+versionID+"/approve", http.StatusOK, `no JSON`)
+	if _, err := Propose(c, nil, json.RawMessage(`{}`), nil); err == nil || !strings.Contains(err.Error(), "the fact was proposed, but") {
+		t.Errorf("Propose = %v", err)
+	}
+	if _, err := Approve(c, versionID); err == nil || !strings.Contains(err.Error(), "was approved, but") {
+		t.Errorf("Approve = %v", err)
+	}
+}
+
 func TestFieldSection(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
