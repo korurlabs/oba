@@ -20,18 +20,22 @@ import com.korur.oba.apps.kaya.duty.validator.DutyValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Reads duties through the duty validator and shapes them with the duty mapper.
+ * Reads duties for a person through the duty validator and shapes them with the duty mapper.
  *
  * Bigger picture:
- * One read-only transaction covers the duty and the names the mapper looks up for it.
+ * An agent is refused before the lookup, so a refused read tells nothing about a duty, not even whether it exists. One
+ * read-only transaction covers the duty and the names the mapper looks up for it.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-28
  */
 @Service
 @RequiredArgsConstructor
@@ -42,12 +46,15 @@ public class DutyQueryServiceImpl implements DutyQueryService {
 
     private final DutyValidator dutyValidator;
     private final DutyMapper dutyMapper;
+    private final AgentValidator agentValidator;
     private final LoggingService loggingService;
 
     @Override
-    public DutyDetailResponse getDuty(UUID organizationId, UUID dutyId) {
+    public DutyDetailResponse getDuty(User user, UUID organizationId, UUID dutyId) {
         // Record which duty is asked for; the log context already says who asks and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_READING, dutyId);
+        // A duty sets what an agent does every day, so only a person reads one here, whatever role an agent has.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
         // Only a duty of the organization may be read; any other id is refused as not found.
         Duty duty = dutyValidator.ensureDutyExists(organizationId, dutyId);
         // Show the duty with the names of its agent, its people and its repository.
