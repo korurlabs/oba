@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.ResultActions;
@@ -19,7 +20,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,6 +35,8 @@ import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.support.RequestStatements;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -39,14 +45,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Purpose:
- * Tests over HTTP who reads and who creates a duty of an organization, what the answer holds and how every other
- * request is refused.
+ * Tests the four endpoints of the duties of an organization over HTTP: GET /kaya/duties, GET /kaya/duties/{id},
+ * POST /kaya/duties and PUT /kaya/duties/{id}. Shows who may list, read, create and change them, what each answer
+ * holds and how every other request is refused.
  *
  * Bigger picture:
  * Covers what only the real access checks, the stored row and the JSON of the request and the answer can show. The
@@ -103,6 +111,29 @@ class DutyControllerIT extends AbstractAgentIT {
 
     private static Map<String, Object> errorOf(ResultActions answer) throws Exception {
         return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.error");
+    }
+
+    private static Map<String, Object> dutyOf(ResultActions answer) throws Exception {
+        return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.data");
+    }
+
+    // The token of the agent after it was made admin in the database, which no endpoint allows.
+    private RequestPostProcessor agentHoldingAdminRole() throws Exception {
+        RequestPostProcessor agent = tokenOf(agentUserId);
+        jdbcTemplate.update("UPDATE shrine.organization_members"
+                + " SET role = 'ADMIN'::shrine_organization_member_role_enum WHERE user_id = ?", agentUserId);
+        return agent;
+    }
+
+    // Stores a duty of an organization of its own and returns the duty id.
+    private UUID aDutyOfAnotherOrganization() {
+        Tenant other = newTenant();
+        return DutyFixture.insertDuty(jdbcTemplate, other.organization().getId(),
+                anAgentWithKaya(other, uniqueAgentName()), other.member().getUser().getId());
+    }
+
+    private UUID storedRepositoryId() {
+        return jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.duties WHERE id = ?", UUID.class, dutyId);
     }
 
     @Nested
@@ -336,10 +367,6 @@ class DutyControllerIT extends AbstractAgentIT {
 
         private long dutiesOfTheOrganization() {
             return count("SELECT count(*) FROM kaya.duties WHERE organization_id = ?", tenant.organization().getId());
-        }
-
-        private Map<String, Object> dutyOf(ResultActions answer) throws Exception {
-            return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.data");
         }
 
         // Sends a new duty that must be refused and checks that the organization has the duties it had before.
@@ -599,6 +626,572 @@ class DutyControllerIT extends AbstractAgentIT {
             answer.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
                     .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Changing one duty of the organization")
+    class UpdateDuty {
+
+        // A valid change based on version 0 that keeps the agent, the person and the repository. A test breaks one.
+        private Map<String, Object> aChange() {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("name", "Changed duty");
+            body.put("goal", "Changed goal");
+            body.put("workflowName", "changed-workflow");
+            body.put("maxRunsPerDay", 7);
+            body.put("agentUserId", agentUserId);
+            body.put("namedUserId", person.getId());
+            body.put("repositoryId", storedRepositoryId());
+            body.put("startTime", "23:45");
+            body.put("version", 0);
+            return body;
+        }
+
+        private ResultActions update(RequestPostProcessor caller, UUID id, String body) throws Exception {
+            return mockMvc.perform(in(tenant, put(DUTY_PATH, id), caller, body));
+        }
+
+        private ResultActions update(RequestPostProcessor caller, UUID id, Map<String, Object> body) throws Exception {
+            return update(caller, id, JSON.writeValueAsString(body));
+        }
+
+        // Every column of the stored duty as one text, so any changed value shows; no entry for an unknown id.
+        private List<String> storedRowOf(UUID id) {
+            return jdbcTemplate.queryForList("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, id);
+        }
+
+        // Sends a change that must be refused and checks that the duty of this id is stored as before.
+        private ResultActions updateRefused(RequestPostProcessor caller, UUID id, String body) throws Exception {
+            List<String> rowBefore = storedRowOf(id);
+            ResultActions answer = update(caller, id, body);
+            answer.andExpect(jsonPath("$.data").doesNotExist());
+            assertEquals(rowBefore, storedRowOf(id));
+            return answer;
+        }
+
+        private ResultActions updateRefused(RequestPostProcessor caller, UUID id, Map<String, Object> body)
+                throws Exception {
+            return updateRefused(caller, id, JSON.writeValueAsString(body));
+        }
+
+        @Test
+        @DisplayName("An admin changes every field, becomes the approver and keeps the status, as a later read shows")
+        void changeOfEveryField_answersTheNewValuesAsTheReadDoes() throws Exception {
+            // Arrange
+            // The duty is active, which the change must keep.
+            jdbcTemplate.update("UPDATE kaya.duties SET status = 'ACTIVE'::kaya_duty_status_enum WHERE id = ?", dutyId);
+            // The organization has another agent, person and repository to change to.
+            String newAgentName = uniqueAgentName();
+            UUID newAgentUserId = anAgentWithKaya(tenant, newAgentName);
+            User newPerson = createActiveMember(tenant.organization(), tenant.domain(), OrganizationMemberRole.MEMBER)
+                    .getUser();
+            UUID newRepositoryId = DutyFixture.insertRepository(jdbcTemplate, tenant.organization().getId());
+            Map<String, Object> body = aChange();
+            body.put("agentUserId", newAgentUserId);
+            body.put("namedUserId", newPerson.getId());
+            body.put("repositoryId", newRepositoryId);
+
+            // Act: an admin changes the duty and then reads it.
+            ResultActions answer = update(admin, dutyId, body);
+            ResultActions readAnswer = readDuty(tenant, dutyId, admin);
+
+            // Assert: the new values are answered with the next version, the admin as approver and the old status.
+            User changer = tenant.admin().getUser();
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("Duty updated successfully"))
+                    .andExpect(jsonPath("$.data.id").value(dutyId.toString()))
+                    .andExpect(jsonPath("$.data.name").value("Changed duty"))
+                    .andExpect(jsonPath("$.data.goal").value("Changed goal"))
+                    .andExpect(jsonPath("$.data.workflowName").value("changed-workflow"))
+                    .andExpect(jsonPath("$.data.maxRunsPerDay").value(7))
+                    .andExpect(jsonPath("$.data.version").value(1))
+                    .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.data.agent.id").value(newAgentUserId.toString()))
+                    .andExpect(jsonPath("$.data.agent.name").value(newAgentName))
+                    .andExpect(jsonPath("$.data.namedUser.id").value(newPerson.getId().toString()))
+                    .andExpect(jsonPath("$.data.namedUser.name").value(newPerson.getEmail()))
+                    .andExpect(jsonPath("$.data.approver.id").value(changer.getId().toString()))
+                    .andExpect(jsonPath("$.data.approver.name").value(changer.getEmail()))
+                    .andExpect(jsonPath("$.data.repository.id").value(newRepositoryId.toString()))
+                    .andExpect(jsonPath("$.data.repository.name").value("repository"))
+                    .andExpect(jsonPath("$.data.startTime").value("23:45"));
+            // The read answers the same values. The database keeps the times to the microsecond only.
+            readAnswer.andExpect(status().isOk());
+            Map<String, Object> changedDuty = dutyOf(answer);
+            Map<String, Object> readValues = dutyOf(readAnswer);
+            for (String time : new String[] {"createdAt", "updatedAt"}) {
+                assertThat(Instant.parse((String) readValues.remove(time))).isCloseTo(
+                        Instant.parse((String) changedDuty.remove(time)), within(1, ChronoUnit.MICROS));
+            }
+            assertEquals(changedDuty, readValues);
+        }
+
+        @Test
+        @DisplayName("An owner changes a duty as an admin does")
+        void asOwner_changesDuty() throws Exception {
+            // Act: the owner changes the duty.
+            ResultActions answer = update(ownerJwt(tenant), dutyId, aChange());
+
+            // Assert: the duty is changed, approved by the owner.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.name").value("Changed duty"))
+                    .andExpect(jsonPath("$.data.approver.id").value(ownerUserId(tenant)));
+        }
+
+        @Test
+        @DisplayName("The status, approver, organization and id of a duty are not taken from the body")
+        void valuesTheClientMayNotChoose_haveNoEffect() throws Exception {
+            // Arrange: the body also names all four, with another organization and another approver.
+            Tenant other = newTenant();
+            UUID sentId = UUID.randomUUID();
+            Map<String, Object> body = aChange();
+            body.put("status", "ACTIVE");
+            body.put("approverUserId", person.getId());
+            body.put("organizationId", other.id());
+            body.put("id", sentId);
+
+            // Act: an admin changes the duty.
+            ResultActions answer = update(admin, dutyId, body);
+
+            // Assert: the duty keeps its id and status, and the admin approves it.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(dutyId.toString()))
+                    .andExpect(jsonPath("$.data.status").value("STOPPED"))
+                    .andExpect(jsonPath("$.data.approver.id").value(tenant.admin().getUser().getId().toString()));
+            // The stored duty stays in its organization, and none has the sent id.
+            assertEquals(tenant.organization().getId(), jdbcTemplate.queryForObject(
+                    "SELECT organization_id FROM kaya.duties WHERE id = ?", UUID.class, dutyId));
+            assertEquals(0L, count("SELECT count(*) FROM kaya.duties WHERE id = ?", sentId));
+        }
+
+        @Test
+        @DisplayName("A second change based on the version before the first one is refused")
+        void outdatedVersion_answers409() throws Exception {
+            // Arrange: the duty was changed once, based on version 0.
+            update(admin, dutyId, aChange()).andExpect(status().isOk());
+            Map<String, Object> secondChange = aChange();
+            secondChange.put("name", "Second change");
+
+            // Act: an admin sends another change based on version 0.
+            ResultActions answer = updateRefused(admin, dutyId, secondChange);
+
+            // Assert: the change is refused as outdated.
+            answer.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
+        }
+
+        @Test
+        @DisplayName("A blank name is refused and named")
+        void blankName_answers422NamingTheName() throws Exception {
+            // Arrange: the name is only spaces.
+            Map<String, Object> body = aChange();
+            body.put("name", "   ");
+
+            // Act: an admin changes the duty.
+            ResultActions answer = updateRefused(admin, dutyId, body);
+
+            // Assert: the name is reported as required.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.name").value(DutyConstant.NAME_REQUIRED_MESSAGE));
+        }
+
+        @ParameterizedTest(name = "sent as null: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("A version left out or sent as null is refused and named")
+        void missingOrNullVersion_answers422NamingTheVersion(boolean sentAsNull) throws Exception {
+            // Arrange: the body holds no number for the version.
+            Map<String, Object> body = aChange();
+            if (sentAsNull) {
+                body.put("version", null);
+            } else {
+                body.remove("version");
+            }
+
+            // Act: an admin changes the duty.
+            ResultActions answer = updateRefused(admin, dutyId, body);
+
+            // Assert: the version is reported as required.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        @Test
+        @DisplayName("A body that is no JSON is refused as a bad request")
+        void malformedJson_answers400() throws Exception {
+            // Act: an admin sends a body that breaks off.
+            ResultActions answer = updateRefused(admin, dutyId, "{\"name\":");
+
+            // Assert: the body is refused as malformed.
+            answer.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
+        }
+
+        @Test
+        @DisplayName("A duty of another organization is refused exactly like an unknown id and stays as it was")
+        void foreignAndUnknownId_answerTheSame404() throws Exception {
+            // Arrange: another organization has a duty.
+            UUID foreignDutyId = aDutyOfAnotherOrganization();
+
+            // Act: an admin changes that duty and an id that does not exist.
+            ResultActions foreignAnswer = updateRefused(admin, foreignDutyId, aChange());
+            ResultActions unknownAnswer = updateRefused(admin, UUID.randomUUID(), aChange());
+
+            // Assert: both are not found with the same error.
+            foreignAnswer.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"));
+            unknownAnswer.andExpect(status().isNotFound());
+            assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
+        }
+
+        @Test
+        @DisplayName("An agent of another organization is refused exactly like an unknown id")
+        void foreignAndUnknownAgent_answerTheSame422() throws Exception {
+            // Arrange: another organization has an active agent.
+            Map<String, Object> foreignBody = aChange();
+            foreignBody.put("agentUserId", anAgentWithKaya(newTenant(), uniqueAgentName()));
+            Map<String, Object> unknownBody = aChange();
+            unknownBody.put("agentUserId", UUID.randomUUID());
+
+            // Act: an admin gives the duty to that agent and to an id that does not exist.
+            ResultActions foreignAnswer = updateRefused(admin, dutyId, foreignBody);
+            ResultActions unknownAnswer = updateRefused(admin, dutyId, unknownBody);
+
+            // Assert: both are refused with the same error.
+            foreignAnswer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_003"));
+            unknownAnswer.andExpect(status().isUnprocessableEntity());
+            assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
+        }
+
+        @Test
+        @DisplayName("A person of another organization cannot be named")
+        void namedPersonOfAnotherOrganization_isRefused() throws Exception {
+            // Arrange: the new named person is a member of another organization only.
+            Map<String, Object> body = aChange();
+            body.put("namedUserId", newTenant().member().getUser().getId());
+
+            // Act: an admin changes the duty.
+            ResultActions answer = updateRefused(admin, dutyId, body);
+
+            // Assert: the person is refused as the named person.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_004"));
+        }
+
+        @Test
+        @DisplayName("A repository of another organization is not found")
+        void repositoryOfAnotherOrganization_isNotFound() throws Exception {
+            // Arrange: another organization has a repository.
+            Map<String, Object> body = aChange();
+            body.put("repositoryId",
+                    DutyFixture.insertRepository(jdbcTemplate, newTenant().organization().getId()));
+
+            // Act: an admin moves the duty to that repository.
+            ResultActions answer = updateRefused(admin, dutyId, body);
+
+            // Assert: the repository is not found.
+            answer.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+        }
+
+        @Test
+        @DisplayName("A member may not change a duty")
+        void asMember_isRefusedForTheRole() throws Exception {
+            // Act: a member changes the duty.
+            ResultActions answer = updateRefused(jwtOf(tenant.member().getUser()), dutyId, aChange());
+
+            // Assert: the member is refused for the role.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
+        }
+
+        @Test
+        @DisplayName("An agent may not change a duty, even when its membership holds the admin role")
+        void agentHoldingAdmin_isRefused() throws Exception {
+            // Arrange: an agent with the admin role.
+            RequestPostProcessor agent = agentHoldingAdminRole();
+
+            // Act: the agent changes its own duty.
+            ResultActions answer = updateRefused(agent, dutyId, aChange());
+
+            // Assert: it is refused at the token for reaching Kaya.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the duties of the organization")
+    class GetDuties {
+
+        // The list of the organization; a test adds the query parameters to the path.
+        private ResultActions list(Tenant organization, RequestPostProcessor caller, String query) throws Exception {
+            return mockMvc.perform(in(organization, get(DUTIES_PATH + query), caller, null));
+        }
+
+        private UUID anotherDuty() {
+            return DutyFixture.insertDuty(jdbcTemplate, tenant.organization().getId(), agentUserId, person.getId());
+        }
+
+        private void createdAt(UUID id, String moment) {
+            jdbcTemplate.update("UPDATE kaya.duties SET created_at = ?::timestamptz WHERE id = ?", moment, id);
+        }
+
+        private List<String> idsOf(ResultActions answer) throws Exception {
+            return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.data[*].id");
+        }
+
+        // Lists a full page of the given size and counts the SQL statements of that request alone.
+        private long statementsOfListing(int amount) throws Exception {
+            return RequestStatements.ranBy(() -> list(tenant, admin, "?amount=" + amount)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(amount))).size();
+        }
+
+        @Test
+        @DisplayName("An admin gets every field of a row, with names and without the goal and the version")
+        void asAdmin_answersEveryFieldOfTheRow() throws Exception {
+            // Arrange: the approver differs from the named person.
+            User approver = tenant.admin().getUser();
+            jdbcTemplate.update("UPDATE kaya.duties SET approver_user_id = ? WHERE id = ?", approver.getId(), dutyId);
+            UUID repositoryId = storedRepositoryId();
+
+            // Act: an admin lists the duties.
+            ResultActions answer = list(tenant, admin, "");
+
+            // Assert: the one row holds the stored values. A person without a profile name is shown by email.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("Duties retrieved successfully"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(dutyId.toString()))
+                    .andExpect(jsonPath("$.data[0].name").value("Sample duty"))
+                    .andExpect(jsonPath("$.data[0].workflowName").value(DutyFixture.WORKFLOW_NAME))
+                    .andExpect(jsonPath("$.data[0].maxRunsPerDay").value(DutyFixture.MAX_RUNS_PER_DAY))
+                    .andExpect(jsonPath("$.data[0].status").value("STOPPED"))
+                    .andExpect(jsonPath("$.data[0].agent.id").value(agentUserId.toString()))
+                    .andExpect(jsonPath("$.data[0].agent.name").value(agentName))
+                    .andExpect(jsonPath("$.data[0].namedUser.id").value(person.getId().toString()))
+                    .andExpect(jsonPath("$.data[0].namedUser.name").value(person.getEmail()))
+                    .andExpect(jsonPath("$.data[0].approver.id").value(approver.getId().toString()))
+                    .andExpect(jsonPath("$.data[0].approver.name").value(approver.getEmail()))
+                    .andExpect(jsonPath("$.data[0].repository.id").value(repositoryId.toString()))
+                    .andExpect(jsonPath("$.data[0].repository.name").value("repository"))
+                    .andExpect(jsonPath("$.data[0].startTime").value("06:30"))
+                    .andExpect(jsonPath("$.data[0].goal").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].version").doesNotExist());
+            String body = answer.andReturn().getResponse().getContentAsString();
+            String creation = JsonPath.read(body, "$.data[0].createdAt");
+            String lastUpdate = JsonPath.read(body, "$.data[0].updatedAt");
+            assertEquals(storedInstant("created_at"), Instant.parse(creation));
+            assertEquals(storedInstant("updated_at"), Instant.parse(lastUpdate));
+        }
+
+        @Test
+        @DisplayName("An owner lists the duties as an admin does")
+        void asOwner_answersTheDuties() throws Exception {
+            // Act: the owner lists the duties.
+            ResultActions answer = list(tenant, ownerJwt(tenant), "");
+
+            // Assert: the duty is listed.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].id").value(dutyId.toString()));
+        }
+
+        @Test
+        @DisplayName("The newest duty comes first, also when the caller asks for the oldest first")
+        void threeDuties_comeNewestFirstWhateverTheSortAsked() throws Exception {
+            // Arrange: the order of the creation times differs from the order in which the duties were stored.
+            UUID newest = anotherDuty();
+            UUID oldest = anotherDuty();
+            createdAt(oldest, "2026-12-01T08:00:00Z");
+            createdAt(dutyId, "2026-12-02T08:00:00Z");
+            createdAt(newest, "2026-12-03T08:00:00Z");
+
+            // Act: an admin lists the duties without a sort and with an ascending one.
+            ResultActions unsorted = list(tenant, admin, "");
+            ResultActions ascending = list(tenant, admin, "?sortBy=createdAt&sortDirection=asc");
+
+            // Assert: both lists come newest first.
+            List<String> newestFirst = List.of(newest.toString(), dutyId.toString(), oldest.toString());
+            unsorted.andExpect(status().isOk());
+            assertEquals(newestFirst, idsOf(unsorted));
+            ascending.andExpect(status().isOk());
+            assertEquals(newestFirst, idsOf(ascending));
+        }
+
+        @Test
+        @DisplayName("Duties created at the same moment come by id, highest first")
+        void sameCreationTime_comesByIdDescending() throws Exception {
+            // Arrange: two duties with one creation time.
+            UUID secondDutyId = anotherDuty();
+            createdAt(dutyId, "2026-12-01T08:00:00Z");
+            createdAt(secondDutyId, "2026-12-01T08:00:00Z");
+            // The ids are ordered as text, which agrees with the database; UUID.compareTo does not.
+            List<String> highestFirst = new ArrayList<>(List.of(dutyId.toString(), secondDutyId.toString()));
+            highestFirst.sort(Collections.reverseOrder());
+
+            // Act: an admin lists the duties.
+            ResultActions answer = list(tenant, admin, "");
+
+            // Assert: the higher id comes first.
+            answer.andExpect(status().isOk());
+            assertEquals(highestFirst, idsOf(answer));
+        }
+
+        @Test
+        @DisplayName("Three duties make two pages of an amount of two")
+        void amountOfTwo_splitsThreeDutiesIntoTwoPages() throws Exception {
+            // Arrange: the organization has three duties.
+            anotherDuty();
+            anotherDuty();
+
+            // Act: an admin lists both pages.
+            ResultActions firstPage = list(tenant, admin, "?amount=2");
+            ResultActions secondPage = list(tenant, admin, "?amount=2&page=2");
+
+            // Assert: two rows and then one, each page naming the total and its place.
+            firstPage.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(2))
+                    .andExpect(jsonPath("$.pagination.totalElements").value(3))
+                    .andExpect(jsonPath("$.pagination.totalPages").value(2))
+                    .andExpect(jsonPath("$.pagination.currentPage").value(1))
+                    .andExpect(jsonPath("$.pagination.last").value(false));
+            secondPage.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.pagination.totalElements").value(3))
+                    .andExpect(jsonPath("$.pagination.totalPages").value(2))
+                    .andExpect(jsonPath("$.pagination.currentPage").value(2))
+                    .andExpect(jsonPath("$.pagination.last").value(true));
+        }
+
+        @ParameterizedTest(name = "query \"{0}\" gives a page size of {1}")
+        @CsvSource({"'', 25", "?amount=50, 50"})
+        @DisplayName("A page holds 25 rows by default and may hold 50")
+        void defaultAndLargestAmount_areAccepted(String query, int pageSize) throws Exception {
+            // Act: an admin lists the duties.
+            ResultActions answer = list(tenant, admin, query);
+
+            // Assert: the page has the expected size.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.pagination.pageSize").value(pageSize));
+        }
+
+        @ParameterizedTest(name = "{0}={1}")
+        @CsvSource({"amount, 51", "amount, 0", "page, 0"})
+        @DisplayName("An amount outside 1 to 50 and a page below 1 are refused and named")
+        void pagingOutOfRange_answers422NamingTheParameter(String parameter, int value) throws Exception {
+            // Act: an admin lists the duties with the value.
+            ResultActions answer = list(tenant, admin, "?" + parameter + "=" + value);
+
+            // Assert: the parameter is reported as invalid and no rows are answered.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues." + parameter).exists())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("An organization without duties gets an empty list")
+        void organizationWithoutDuties_answersAnEmptyList() throws Exception {
+            // Arrange: another organization without a duty.
+            Tenant empty = newTenant();
+
+            // Act: its admin lists the duties.
+            ResultActions answer = list(empty, jwtOf(empty.admin().getUser()), "");
+
+            // Assert: the list is empty.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0))
+                    .andExpect(jsonPath("$.pagination.totalElements").value(0));
+        }
+
+        @Test
+        @DisplayName("A duty of another organization is neither listed nor counted")
+        void dutyOfAnotherOrganization_isAbsentAndNotCounted() throws Exception {
+            // Arrange: another organization has a duty.
+            aDutyOfAnotherOrganization();
+
+            // Act: an admin lists the duties.
+            ResultActions answer = list(tenant, admin, "");
+
+            // Assert: only the own duty is listed and counted.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.pagination.totalElements").value(1));
+            assertEquals(List.of(dutyId.toString()), idsOf(answer));
+        }
+
+        @Test
+        @DisplayName("An admin of another organization may not list the duties of this one")
+        void adminOfAnotherOrganization_isRefused() throws Exception {
+            // Arrange: an admin of another organization.
+            RequestPostProcessor outsider = jwtOf(newTenant().admin().getUser());
+
+            // Act: that person lists the duties and names this organization in the header.
+            ResultActions answer = list(tenant, outsider, "");
+
+            // Assert: the person is refused as no member and gets no duty.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("ORG_SEC_001"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("A member may not list the duties")
+        void asMember_isRefusedForTheRole() throws Exception {
+            // Act: a member lists the duties.
+            ResultActions answer = list(tenant, jwtOf(tenant.member().getUser()), "");
+
+            // Assert: the member is refused for the role and gets no duty.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("An agent may not list the duties, even when its membership holds the admin role")
+        void agentHoldingAdmin_isRefused() throws Exception {
+            // Arrange: an agent with the admin role.
+            RequestPostProcessor agent = agentHoldingAdminRole();
+
+            // Act: the agent lists the duties.
+            ResultActions answer = list(tenant, agent, "");
+
+            // Assert: it is refused at the token for reaching Kaya and gets no duty.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("A page of 2 and a page of 5 duties run the same number of statements")
+        void pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
+            // Arrange: five duties, alternating between two agents and two people.
+            UUID secondAgentUserId = anAgentWithKaya(tenant, uniqueAgentName());
+            UUID secondPersonId = tenant.owner().getUser().getId();
+            for (int index = 0; index < 4; index++) {
+                if (index % 2 == 0) {
+                    DutyFixture.insertDuty(jdbcTemplate, tenant.organization().getId(), secondAgentUserId,
+                            secondPersonId);
+                } else {
+                    anotherDuty();
+                }
+            }
+            // The first call warms the plan caches and the connection pool, as a running server has.
+            statementsOfListing(2);
+
+            // Act: an admin lists a page of 2 and a page of 5 duties.
+            long statementsForTwo = statementsOfListing(2);
+            long statementsForFive = statementsOfListing(5);
+
+            // Assert: the larger page runs no more statements.
+            assertEquals(statementsForTwo, statementsForFive);
         }
     }
 }
