@@ -43,7 +43,8 @@ public class AgentReviewProperties {
      *
      * An entry is "owner/name" for a whole repository, or "owner/name:folder" for one folder of it, such as
      * "korurlabs/example:apps/web". With a folder the agent reviews only pull requests that stay inside it,
-     * Kaya turns automatic merge on for none, and plans wait for an administrator, as their decisions check no folder.
+     * Kaya turns automatic merge on only where the rules of the default branch are sufficient, and plans wait for an
+     * administrator, as their decisions check no folder.
      */
     private List<String> repositories = new ArrayList<>();
 

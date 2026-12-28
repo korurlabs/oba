@@ -59,7 +59,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * transactions of its own.
  *
  * Where the review list limits the reviewer agent to a folder, {@link AgentPullRequestService#applyFolderLimit} runs
- * before every post and in every sweep, only a head inside the folder is reviewed, and auto-merge is never turned on.
+ * before every post and in every sweep, only a head inside the folder is reviewed, and auto-merge is turned on only
+ * where the rules of the default branch are sufficient too.
  *
  * The reviewer agent is asked for a review by a fire of its routine through {@link AgentRoutineService#fire}, which
  * logs a routine it cannot fire and a fire the vendor did not accept, so the asks here do not log either again.
@@ -475,14 +476,16 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * opened, which {@link AgentPullRequestRepository} holds, is merged this way: the reviewer agent's approval may
      * then be the last step before the merge, while a person's own pull request stays theirs to merge.
      *
-     * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
-     * merge queue would merge past them. An approval therefore hands the merge queue only a head that Kaya has read
-     * and none of its guards flagged, only a pull request into the default branch, the only merge that ships, and
-     * only a pull request small enough to merge without a person, judged by the repository's own size check where
-     * it has one, see {@link AgentReviewValidator#findSizeCheckState}. The reviewer agent's approval stands in for a
-     * second person, so it never hands over the work of the reviewer agent's own run, nor of a run Kaya cannot find;
-     * {@link AgentReviewValidator#isClearedForAutoMerge} decides all of that. Any other pull request waits for a
-     * person.
+     * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so
+     * GitHub would merge past them, through the merge queue where the branch has one. An approval therefore hands
+     * GitHub only a head that Kaya has read and none of its guards flagged, only a pull request into the default
+     * branch, the only merge that ships, and only a pull request small enough to merge without a person, judged by
+     * the repository's own size check where it has one, see {@link AgentReviewValidator#findSizeCheckState}. The
+     * reviewer agent's approval stands in for a second person, so it never hands over the work of the reviewer
+     * agent's own run, nor of a run Kaya cannot find; {@link AgentReviewValidator#isClearedForAutoMerge} decides all
+     * of that. In a repository listed with a folder,
+     * {@link AgentReviewValidator#areBranchRulesSufficientForAutoMerge} must agree as well. Any other pull request
+     * waits for a person.
      * A head Kaya has not checked yet is read on GitHub first through {@link AgentPullRequestService#reconcile},
      * the pass the sweep runs, so an approval that comes before the sweep is not withheld for good. The row is then
      * read again in a short transaction, so the decision sees what that pass stored and not the copy read before it.
@@ -493,7 +496,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-23
-     * @updated 2026-12-23
+     * @updated 2026-12-28
      * @return the clearance; {@link AgentPullRequestClearance#NOT_ASKED} when there is no row to judge
      */
     private AgentPullRequestClearance judgeClearance(Optional<AgentPullRequest> agentPullRequest, UUID organizationId,
@@ -536,11 +539,14 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.SIZE_CHECK_READ,
                     repository, request.number(), request.headSha(), sizeCheck);
             // A pull request of the reviewer agent's own run or of a run Kaya cannot find, a head Kaya flagged or has
-            // not read yet, a pull request into another branch, a pull request too large to merge without a person, or
-            // any pull request of a repository limited to a folder, waits for a person.
+            // not read yet, a pull request into another branch, or a pull request too large to merge without a person,
+            // waits for a person. In a folder the branch rules must also stop a head that falls behind or that nobody
+            // reviewed; they are read last, because only a cleared head proves that GitHub named the default branch.
             if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
                     repository, openingRunAgentUserId, sizeCheck)
-                    || agentReviewFolderValidator.isLimitedToFolder(repository)) {
+                    || (agentReviewFolderValidator.isLimitedToFolder(repository)
+                    && !agentReviewValidator.areBranchRulesSufficientForAutoMerge(repository, request.number(),
+                            pullRequest.defaultBranch()))) {
                 loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
                         repository, request.number(), AgentPullRequestClearance.NOT_CLEARED);
                 return AgentPullRequestClearance.NOT_CLEARED;
@@ -626,13 +632,14 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     }
 
     /**
-     * Turns on GitHub's auto-merge for a cleared pull request after GitHub accepted the approval, so the merge queue
-     * merges it once the branch rules pass, and answers whether it was turned on. A head Kaya could not judge, and an
-     * older auto-merge not confirmed off before the approval, answer {@link AgentReviewAutoMerge#FAILED}, so a person
-     * checks the pull request.
+     * Turns on GitHub's auto-merge for a cleared pull request after GitHub accepted the approval, so GitHub merges it
+     * once the branch rules pass, through the merge queue where the branch has one, and answers whether it was turned
+     * on. A head Kaya could not judge, and an older auto-merge not confirmed off before the approval, answer
+     * {@link AgentReviewAutoMerge#FAILED}, so a person checks the pull request.
      *
      * The review is already posted when this runs, so a failure to turn auto-merge on never fails the post: it is
-     * logged at error and answered as {@link AgentReviewAutoMerge#FAILED}, and a person merges.
+     * logged at error and answered as {@link AgentReviewAutoMerge#FAILED}, and a person merges. In a repository listed
+     * with a folder one turn-off follows that failure, because a cleared head kept an older auto-merge on.
      */
     private AgentReviewAutoMerge autoMergeAfterApproval(AgentPullRequestClearance clearance, boolean olderAutoMergeOff,
                                                         String repository, GithubPullRequestPayload pullRequest,
@@ -660,7 +667,21 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             // and FAILED tells the reviewer agent that a person must merge.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_FAILED,
                     failure, repository, request.number(), request.headSha());
+        }
+        // In a whole repository an older auto-merge stays as it is.
+        if (!agentReviewFolderValidator.isLimitedToFolder(repository)) {
             return AgentReviewAutoMerge.FAILED;
         }
+        try {
+            // The older auto-merge is not read first, so that a failed read cannot leave it on.
+            githubReviewerClient.disableAutoMerge(repository, request.number(), pullRequest.nodeId());
+        } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the posted review stays,
+            // and FAILED tells the reviewer agent that a person must check.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, failure, repository, request.number(),
+                    request.headSha());
+        }
+        return AgentReviewAutoMerge.FAILED;
     }
 }

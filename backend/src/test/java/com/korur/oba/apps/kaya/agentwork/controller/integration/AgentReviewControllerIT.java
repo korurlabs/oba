@@ -38,6 +38,9 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
+import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
@@ -118,6 +121,41 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     private String body(String event, String headSha) {
         return "{\"repository\":\"" + APPROVAL_REPOSITORY + "\",\"number\":" + number + ",\"headSha\":\"" + headSha
                 + "\",\"event\":\"" + event + "\",\"body\":\"src/App.java:3 looks right\"}";
+    }
+
+    // The branch rules as GitHub reports them, with an up-to-date branch required or not and every approval setting on.
+    private void stubBranchRules(boolean upToDateBranchRequired) {
+        doReturn(new GithubBranchRuleListPayload(List.of(
+                new GithubBranchRulePayload(GithubConstant.BRANCH_RULE_TYPE_REQUIRED_STATUS_CHECKS,
+                        upToDateBranchRequired, 1, 0, false, false),
+                new GithubBranchRulePayload(GithubConstant.BRANCH_RULE_TYPE_PULL_REQUEST, false, 0, 1, true, true)),
+                true)).when(githubReviewerClient).listBranchRules(APPROVAL_REPOSITORY, number, "main");
+    }
+
+    // Another agent's finished build run opened a small pull request whose head Kaya read and did not flag, in a
+    // repository listed with a folder, and the head changes only files inside that folder.
+    private void aClearedAgentPullRequestInsideTheFolder() throws Exception {
+        BuildRun build = queuedBuildRun(fireableAgent());
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
+        jdbcTemplate.update("""
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                      repository_full_name, number, url, head_branch, head_sha,
+                                                      author_login)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?)
+                """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY, number, url,
+                HEAD_SHA, memberLogin);
+        agentReviewProperties.setRepositories(List.of(APPROVAL_REPOSITORY + ":apps/web"));
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
+                "MEMBER", Instant.parse("2026-12-10T08:00:00Z"), url, "claude/review", "main", HEAD_SHA,
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, 40, 10, List.of())))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("apps/web/page.tsx", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "refs/heads/main", HEAD_SHA);
+        doReturn(new GithubCheckRunListPayload(List.of(), true)).when(githubReviewerClient)
+                .listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME, GITHUB_ACTIONS_APP_ID);
     }
 
     private void assertNothingPosted() {
@@ -269,6 +307,46 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
         verify(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "refs/heads/main", HEAD_SHA);
         assertNothingPosted();
+    }
+
+    /** The branch rules stop a head that is behind or was not reviewed, so no person is needed inside the folder. */
+    @Test
+    @DisplayName("The approval of an agent run's pull request inside the folder turns on auto-merge when the branch "
+            + "rules are sufficient")
+    void post_folderEntryWithSufficientBranchRules_enablesAutoMerge() throws Exception {
+        // Arrange: a cleared pull request inside the folder, and branch rules that meet every condition.
+        aClearedAgentPullRequestInsideTheFolder();
+        stubBranchRules(true);
+        doNothing().when(githubReviewerClient).enableAutoMerge(any(), anyInt(), any(), any());
+
+        // Act: the reviewer agent's session posts its approval of that head.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.autoMerge").value("ENABLED"));
+
+        // Assert: auto-merge was asked for once, on the approved head.
+        verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+    }
+
+    /** Without a rule for an up-to-date branch, a head that falls behind could merge, so a person merges. */
+    @Test
+    @DisplayName("The approval of an agent run's pull request inside the folder is posted without auto-merge when the "
+            + "branch rules do not require an up-to-date branch")
+    void post_folderEntryWithInsufficientBranchRules_postsWithoutAutoMerge() throws Exception {
+        // Arrange: a cleared pull request inside the folder, branch rules that are not strict, and auto-merge off.
+        aClearedAgentPullRequestInsideTheFolder();
+        stubBranchRules(false);
+        doReturn(false).when(githubReviewerClient).isAutoMergeOn(APPROVAL_REPOSITORY, number);
+
+        // Act: the reviewer agent's session posts its approval of that head.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.autoMerge").value("NOT_REQUESTED"));
+
+        // Assert: the approval was posted, and auto-merge was not asked for.
+        verify(githubReviewerClient).createReview(APPROVAL_REPOSITORY, number, HEAD_SHA, "APPROVE",
+                "src/App.java:3 looks right");
+        verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
     }
 
     /**

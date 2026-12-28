@@ -42,7 +42,9 @@ public interface AgentReviewService {
      * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
      * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
      * a person, as the repository's own size check on the approved head judges it where the repository has one. In a
-     * repository listed with a folder it is never turned on.
+     * repository listed with a folder, the rules of the default branch must also be sufficient, as
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#areBranchRulesSufficientForAutoMerge}
+     * decides.
      * What became of auto-merge is part of the answer and never fails the post; only a failed lookup of the agent's
      * pull request before an approval does, and then nothing is posted.
      *
