@@ -1467,13 +1467,13 @@ class AgentReviewValidatorUnitTest {
     @DisplayName("Whether the sweep follows a pull request until its merge")
     class IsMergeFollowed {
 
-        /** Makes the author's login a membership of the given status. */
+        // Makes the author's login a membership of the given status.
         private void authorIsAMember(OrganizationMemberStatus status) {
             when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
                     .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, status)));
         }
 
-        /** The recorded head is the same commit in whatever case it is written. */
+        // The recorded head is the same commit in whatever case it is written.
         @ParameterizedTest(name = "recorded head {0}")
         @ValueSource(strings = {HEAD_SHA, "0123456789ABCDEF0123456789ABCDEF01234567"})
         @DisplayName("An open pull request at the recorded head by an active member is followed")
@@ -1488,7 +1488,7 @@ class AgentReviewValidatorUnitTest {
                     .isTrue();
         }
 
-        /** Only an open pull request that is ready can still be merged. */
+        // Only an open pull request that is ready can still be merged.
         @ParameterizedTest(name = "{0}")
         @EnumSource(value = GithubPullRequestState.class, names = "OPEN", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("A pull request that is a draft, closed or merged is not followed")
@@ -1498,7 +1498,7 @@ class AgentReviewValidatorUnitTest {
                     .isFalse();
         }
 
-        /** What Kaya knows about another commit says nothing about the head GitHub shows. */
+        // What Kaya knows about another commit says nothing about the head GitHub shows.
         @ParameterizedTest(name = "recorded head {0}")
         @NullSource
         @ValueSource(strings = OLDER_HEAD_SHA)
@@ -1513,7 +1513,7 @@ class AgentReviewValidatorUnitTest {
                     .isFalse();
         }
 
-        /** A login alone is not enough: the membership behind it must be active. */
+        // A login alone is not enough: the membership behind it must be active.
         @ParameterizedTest(name = "{0}")
         @EnumSource(value = OrganizationMemberStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("A pull request whose author is no active member is not followed")
@@ -1531,14 +1531,14 @@ class AgentReviewValidatorUnitTest {
     @DisplayName("Whether an open code quality warning is due to be reported")
     class IsCodeQualityWarningDue {
 
-        /** The row of an old pull request whose head was pushed the given seconds ago. */
+        // The row of an old pull request whose head was pushed the given seconds ago.
         private AgentPullRequest aHeadPushedSecondsAgo(long seconds) {
             AgentPullRequest pushed = anAgentPullRequestNeverAsked();
             pushed.setHeadPushedAt(NOW.minusSeconds(seconds));
             return pushed;
         }
 
-        /** Whether the warning is due now, when GitHub shows the row's head with or without an open warning. */
+        // Whether the warning is due now, when GitHub shows the row's head with or without an open warning.
         private boolean isDueNow(AgentPullRequest agentPullRequest, boolean warningOpen) {
             return validator.isCodeQualityWarningDue(agentPullRequest,
                     new GithubMergeStatePayload(HEAD_SHA, warningOpen), NOW);
@@ -1552,7 +1552,7 @@ class AgentReviewValidatorUnitTest {
                     new GithubMergeStatePayload(OLDER_HEAD_SHA, true), NOW)).isFalse();
         }
 
-        /** The wait is over once it has passed in full, so a sweep at that very moment reports. */
+        // The wait is over once it has passed in full, so a sweep at that very moment reports.
         @Test
         @DisplayName("A warning on a head pushed exactly 15 minutes ago is due")
         void pushedExactlyTheWaitAgo_isDue() {
@@ -1560,7 +1560,7 @@ class AgentReviewValidatorUnitTest {
             assertThat(isDueNow(aHeadPushedSecondsAgo(15 * 60), true)).isTrue();
         }
 
-        /** The open thread may still belong to the previous commit until the new one is analysed. */
+        // The open thread may still belong to the previous commit until the new one is analysed.
         @Test
         @DisplayName("A warning on a head pushed a second less than 15 minutes ago is not due")
         void pushedInsideTheWait_isNotDue() {
@@ -1568,7 +1568,7 @@ class AgentReviewValidatorUnitTest {
             assertThat(isDueNow(aHeadPushedSecondsAgo(15 * 60 - 1), true)).isFalse();
         }
 
-        /** A head that never moved has no push time, so the wait counts from when Kaya recorded the pull request. */
+        // A head that never moved has no push time, so the wait counts from when Kaya recorded the pull request.
         @Test
         @DisplayName("Without a push time the 15 minutes count from the creation of the pull request")
         void noPushTime_countsFromTheCreation() {
@@ -1581,7 +1581,7 @@ class AgentReviewValidatorUnitTest {
             assertThat(isDueNow(insideTheWait, true)).isFalse();
         }
 
-        /** One report per head is enough, in whatever case the commit is written. */
+        // One report per head is enough, in whatever case the commit is written.
         @Test
         @DisplayName("A head that was already reported is not due again")
         void headAlreadyReported_isNotDue() {
@@ -1593,7 +1593,7 @@ class AgentReviewValidatorUnitTest {
             assertThat(isDueNow(reported, true)).isFalse();
         }
 
-        /** A push that did not fix the warning is told to the agent again. */
+        // A push that did not fix the warning is told to the agent again.
         @Test
         @DisplayName("A new head is due although an earlier head was reported")
         void earlierHeadReported_isDue() {
@@ -1605,7 +1605,6 @@ class AgentReviewValidatorUnitTest {
             assertThat(isDueNow(pushedAgain, true)).isTrue();
         }
 
-        /** Without an open warning there is nothing to tell the agent. */
         @Test
         @DisplayName("A head without an open warning is not due")
         void noOpenWarning_isNotDue() {

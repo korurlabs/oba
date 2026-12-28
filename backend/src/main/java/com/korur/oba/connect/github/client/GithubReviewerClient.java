@@ -63,8 +63,8 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * It can also read and replace a pull request's description (see {@link #findPullRequestDescription} and
  * {@link #updatePullRequestDescription}), because only a user with write access may edit one. And it can read the
  * check runs of one name on a commit (see {@link #listCheckRuns}), so the pull request it approved is judged with
- * the access that approved it. It can also read a pull request's head and whether a code quality warning is open on
- * it (see {@link #readMergeState}).
+ * the access that approved it.
+ * It also reads a pull request's head and whether a code quality warning is open on it (see {@link #readMergeState}).
  */
 public class GithubReviewerClient {
 
@@ -250,9 +250,12 @@ public class GithubReviewerClient {
     }
 
     /**
-     * Reads the head of a pull request and whether a warning of GitHub's code quality analysis is open on it: an
-     * unresolved review thread the analysis started, which can block a merge without a failing check. Only the first
-     * 100 threads are read, so "not open" proves nothing when GitHub has more; that is logged.
+     * Purpose:
+     * Reads the head of a pull request and whether a warning of GitHub's code quality analysis is open on it.
+     *
+     * Bigger picture:
+     * Such a warning is an unresolved review thread the analysis started, which can block a merge without a failing
+     * check. Only the first 100 threads are read, so "not open" proves nothing when GitHub has more; that is logged.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -284,8 +287,8 @@ public class GithubReviewerClient {
         List<GithubApiMergeStateAnswer.ReviewThread> unresolvedThreads = selectUnresolvedThreads(threads.nodes());
         // The analysis writes as a bot, so a person's thread is never a warning.
         List<String> botLogins = findBotsThatOpened(unresolvedThreads);
-        boolean warningOpen = botLogins.contains(GithubConstant.CODE_QUALITY_LOGIN)
-                || botLogins.contains(GithubConstant.CODE_QUALITY_LOGIN + GithubConstant.BOT_LOGIN_SUFFIX);
+        // Only a thread of the analysis itself is a warning, not one of another bot.
+        boolean warningOpen = isCodeQualityWarningOpen(botLogins);
         // Threads left unread may still hold a warning.
         reportUnreadThreads(threads, warningOpen, fullName, number);
         // The counts show a bot login that is not recognised, which would otherwise look like no warning.
@@ -413,8 +416,8 @@ public class GithubReviewerClient {
     }
 
     /**
-     * Sends an auto-merge mutation or the merge state query with the reviewer account's token. A non-2xx answer is
-     * translated as GitHub's other answers are, and a call without an answer is unreachable.
+     * Sends a GraphQL request with the reviewer account's token. A non-2xx answer is translated as GitHub's
+     * other answers are, and a call without an answer is unreachable.
      */
     private <T> T postAutoMerge(String fullName, int number, GithubApiAutoMergeRequest request, Class<T> answerType) {
         try {
@@ -435,7 +438,6 @@ public class GithubReviewerClient {
         }
     }
 
-    /** Selects the threads nobody resolved. */
     private List<GithubApiMergeStateAnswer.ReviewThread> selectUnresolvedThreads(
             List<GithubApiMergeStateAnswer.ReviewThread> threads) {
         List<GithubApiMergeStateAnswer.ReviewThread> unresolvedThreads = new ArrayList<>();
@@ -463,7 +465,11 @@ public class GithubReviewerClient {
         return botLogins;
     }
 
-    /** Warns when no warning was found but GitHub has more threads than were read. */
+    private boolean isCodeQualityWarningOpen(List<String> botLogins) {
+        return botLogins.contains(GithubConstant.CODE_QUALITY_LOGIN)
+                || botLogins.contains(GithubConstant.CODE_QUALITY_LOGIN + GithubConstant.BOT_LOGIN_SUFFIX);
+    }
+
     private void reportUnreadThreads(GithubApiMergeStateAnswer.ReviewThreads threads, boolean warningOpen,
                                      String fullName, int number) {
         // A warning that was found stands, whatever the unread threads hold.

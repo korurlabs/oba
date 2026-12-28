@@ -465,7 +465,7 @@ class AgentRunSweepServiceImplUnitTest {
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
         }
 
-        /** The follow-up needs the head the read settled, so it comes second. */
+        // The follow-up needs the head the read settled, so it comes second.
         @Test
         @DisplayName("Each pull request is followed right after it was read")
         void openPullRequests_areFollowedAfterTheRead() {
@@ -480,7 +480,7 @@ class AgentRunSweepServiceImplUnitTest {
             order.verify(agentReviewService).followUpOnMerge(second.getId());
         }
 
-        /** The read already succeeded, so a failed follow-up changes neither the count nor the next one. */
+        // The read already succeeded, so a failed follow-up changes neither the count nor the next one.
         @Test
         @DisplayName("A failed follow-up is logged, still counts as read and leaves the next one followed")
         void followUpFails_isLoggedAndStillCountsAsRead() {
@@ -496,7 +496,7 @@ class AgentRunSweepServiceImplUnitTest {
             verify(agentReviewService).followUpOnMerge(second.getId());
         }
 
-        /** A pull request whose read failed has no settled head to follow. */
+        // A pull request whose read failed has no settled head to follow.
         @Test
         @DisplayName("A pull request whose read failed is not followed in that sweep")
         void readFails_skipsTheFollowUp() {

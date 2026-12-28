@@ -73,7 +73,6 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
  * change step must commit when it returns: the {@link TransactionTemplate} joins a transaction that
  * is already open, so inside a caller's transaction the change and the delivery ID recorded with it
  * would wait for the caller's commit, and a waiting run the change frees would be fired only then.
- * {@link #reportCodeQualityWarning} posts to GitHub after its change step, which must have committed by then.
  *
  * CI is judged only while no run is open on the ticket, so a run's own pushes never move the
  * ticket to review in the middle of the run. The sweeper judges the head once the run has ended.

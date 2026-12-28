@@ -210,8 +210,12 @@ public class GithubApprovalsClient {
     }
 
     /**
-     * Posts the "Kaya code quality" check run with conclusion failure on one head with an open code quality
-     * warning. A later push leaves the new head without it. The failures are those of {@link #createConflictCheckRun}.
+     * Purpose:
+     * Posts the "Kaya code quality" check run with conclusion failure on one head with an open code quality warning.
+     *
+     * Bigger picture:
+     * It shows the warning to the agent's session, which watches the checks. A later push leaves the new head without
+     * it. The failures are those of {@link #createConflictCheckRun}.
      *
      * @docType STANDARD
      * @author oba-agent-1

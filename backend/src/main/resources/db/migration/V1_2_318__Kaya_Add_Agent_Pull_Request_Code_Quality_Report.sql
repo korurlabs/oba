@@ -9,4 +9,4 @@
 --                                              (null while none was reported).
 
 ALTER TABLE kaya.agent_pull_requests
-    ADD COLUMN code_quality_head_sha CHAR(40);
+    ADD COLUMN code_quality_head_sha CHAR(40) NULL;

@@ -157,7 +157,7 @@ class AgentReviewServiceImplUnitTest {
         service = aServiceWith(agentReviewValidator);
     }
 
-    /** The service with every collaborator mocked but the given validator. */
+    // The service with every collaborator mocked but the given validator.
     private AgentReviewServiceImpl aServiceWith(AgentReviewValidator validator) {
         return new AgentReviewServiceImpl(validator, agentReviewFolderValidator, githubReviewerClient,
                 agentPullRequestRepository, agentRunRepository, agentPullRequestService,
@@ -869,7 +869,7 @@ class AgentReviewServiceImplUnitTest {
         }
     }
 
-    /** The rules that stop the follow-up are the point here, so the real validator applies them. */
+    // The rules that stop the follow-up are the point here, so the real validator applies them.
     @Nested
     @DisplayName("Following an agent's pull request until its merge")
     class FollowUpOnMerge {
@@ -881,12 +881,12 @@ class AgentReviewServiceImplUnitTest {
         @Mock
         private OrganizationMemberQueryService organizationMemberQueryService;
 
-        /** An agent's open pull request, recorded an hour ago and never reported. */
+        // An agent's open pull request, recorded an hour ago and never reported.
         private final AgentPullRequest followed = AgentPullRequest.builder().id(UUID.randomUUID())
                 .organizationId(organizationId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA)
                 .createdAt(NOW.minusSeconds(60 * 60)).build();
 
-        /** Every rule holds and a warning is open on the head, so each test changes only the fact it is about. */
+        // Every rule holds and a warning is open on the head, so each test changes only the fact it is about.
         @BeforeEach
         void anOpenWarningIsDue() {
             properties.setRepositories(List.of(LISTED_REPOSITORY));
@@ -901,26 +901,26 @@ class AgentReviewServiceImplUnitTest {
             githubShowsTheMergeState(HEAD_SHA, true);
         }
 
-        /** GitHub shows the member's pull request in the state, at the head. */
+        // GitHub shows the member's pull request in the state, at the head.
         private void githubShows(GithubPullRequestState state, String headSha) {
             lenient().when(githubClient.getPullRequest(LISTED_REPOSITORY, NUMBER)).thenReturn(Optional.of(
                     new GithubPullRequestPayload(NUMBER, "Build", state, "octo-dev", "MEMBER", NOW, REVIEW_URL,
                             "feat/x", "main", headSha, LISTED_REPOSITORY, null, "main", NODE_ID, 120, 30, List.of())));
         }
 
-        /** The review threads were read on the head, with or without an open warning. */
+        // The review threads were read on the head, with or without an open warning.
         private void githubShowsTheMergeState(String headSha, boolean warningOpen) {
             lenient().when(githubReviewerClient.readMergeState(LISTED_REPOSITORY, NUMBER, NODE_ID))
                     .thenReturn(new GithubMergeStatePayload(headSha, warningOpen));
         }
 
-        /** The review threads were not read, so nothing was reported either. */
+        // The review threads were not read, so nothing was reported either.
         private void verifyStoppedBeforeTheReviewThreads() {
             verify(githubReviewerClient, never()).readMergeState(any(), anyInt(), any());
             verifyNoInteractions(agentPullRequestService);
         }
 
-        /** The sweep's loop holds a copy from before the head check, so the row is read in its own transaction. */
+        // The sweep's loop holds a copy from before the head check, so the row is read in its own transaction.
         @Test
         @DisplayName("A due warning is reported with the row as the head check left it")
         void dueWarning_isReportedWithTheRowReadInItsOwnTransaction() {
@@ -935,7 +935,6 @@ class AgentReviewServiceImplUnitTest {
             order.verify(agentPullRequestService).reportCodeQualityWarning(followed);
         }
 
-        /** A warning inside its wait is left for a later sweep. */
         @Test
         @DisplayName("A warning that is not due is not reported")
         void notDue_reportsNothing() {
@@ -949,7 +948,7 @@ class AgentReviewServiceImplUnitTest {
             verifyNoInteractions(agentPullRequestService);
         }
 
-        /** The head check before this may have found the end of the pull request. */
+        // The head check before this may have found the end of the pull request.
         @ParameterizedTest(name = "row exists: {0}")
         @ValueSource(booleans = {true, false})
         @DisplayName("A pull request that is closed or gone is not read on GitHub")
@@ -968,7 +967,7 @@ class AgentReviewServiceImplUnitTest {
             verifyStoppedBeforeTheReviewThreads();
         }
 
-        /** Only a repository listed as a whole is followed. */
+        // Only a repository listed as a whole is followed.
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"korurlabs/other", LISTED_REPOSITORY + ":apps/web"})
         @DisplayName("A pull request of a repository that is not listed, or listed with a folder, is not read")
@@ -984,7 +983,7 @@ class AgentReviewServiceImplUnitTest {
             verifyStoppedBeforeTheReviewThreads();
         }
 
-        /** The review threads are read with the reviewer account's token, so without it nothing is read at all. */
+        // The review threads are read with the reviewer account's token, so without it nothing is read at all.
         @Test
         @DisplayName("Without the reviewer account's token nothing is read")
         void noToken_readsNothing() {
@@ -999,7 +998,6 @@ class AgentReviewServiceImplUnitTest {
             verifyStoppedBeforeTheReviewThreads();
         }
 
-        /** Only a pull request that is ready is followed. */
         @ParameterizedTest(name = "{0}")
         @EnumSource(value = GithubPullRequestState.class, names = {"DRAFT", "CLOSED"})
         @DisplayName("A pull request GitHub shows as a draft or closed stops before its review threads are read")
@@ -1014,7 +1012,7 @@ class AgentReviewServiceImplUnitTest {
             verifyStoppedBeforeTheReviewThreads();
         }
 
-        /** A newer push is checked by the next sweep first. */
+        // A newer push is checked by the next sweep first.
         @Test
         @DisplayName("Another head on GitHub than the recorded one stops before the review threads are read")
         void anotherHeadOnGithub_stops() {
@@ -1028,7 +1026,6 @@ class AgentReviewServiceImplUnitTest {
             verifyStoppedBeforeTheReviewThreads();
         }
 
-        /** An outsider's pull request is not followed. */
         @Test
         @DisplayName("An author who is no active member stops before the review threads are read")
         void authorIsNoActiveMember_stops() {
@@ -1043,7 +1040,7 @@ class AgentReviewServiceImplUnitTest {
             verifyStoppedBeforeTheReviewThreads();
         }
 
-        /** A warning read on another head says nothing about the recorded one. */
+        // A warning read on another head says nothing about the recorded one.
         @Test
         @DisplayName("A warning read on another head is not reported")
         void anotherHeadInTheMergeState_reportsNothing() {
@@ -1057,7 +1054,7 @@ class AgentReviewServiceImplUnitTest {
             verifyNoInteractions(agentPullRequestService);
         }
 
-        /** The sweep logs the failure, so it must reach it. */
+        // The sweep logs the failure, so it must reach it.
         @Test
         @DisplayName("A failed read of the review threads is thrown and reports nothing")
         void mergeStateReadFails_isThrown() {

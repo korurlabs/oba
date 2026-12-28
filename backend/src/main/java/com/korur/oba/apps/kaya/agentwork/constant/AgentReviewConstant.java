@@ -15,7 +15,6 @@ import java.util.regex.Pattern;
  * Constants of the reviews of the reviewer agent: the request limits of its pull request reviews, the size limit of an
  * auto-merge, the configuration prefix, the notation of the review list, the fire texts that ask for a plan or a pull
  * request review, the credit line removed from an agent's pull request description, and the field names refusals carry.
- * It also holds the wait before an open code quality warning is reported.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -164,8 +163,6 @@ public final class AgentReviewConstant {
      * The kind a fire text names when it asks for the review of a pull request.
      */
     public static final String PULL_REQUEST_REVIEW_FIRE_KIND = "PR_REVIEW";
-
-    // ── Code quality warning ────────────────────────────────────────────────
 
     /**
      * How long after a push an open code quality warning is not reported yet: the review thread of the previous

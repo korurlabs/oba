@@ -306,7 +306,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         assertThat(asks().get("review_fire_count")).isEqualTo(0);
     }
 
-    /** The head is recorded with the report, so a warning that stays open is not told on every sweep. */
+    // The head is recorded with the report, so a warning that stays open is not told on every sweep.
     @Test
     @DisplayName("Two sweeps over an open code quality warning leave one comment, one check run and the stored head")
     void reconcilePullRequests_openCodeQualityWarning_reportsTheHeadOnce() {

@@ -19,7 +19,6 @@ import com.korur.oba.shrine.identity.entity.User;
  * run's pull request Kaya also keeps which head the reviewer agent was last asked to review and which head got its
  * verdict, so the sweep asks again for a head that still waits for one. Before each ask it removes the credit line
  * the agents' hosted environment appends to an agent pull request's description.
- * It also has the building agent told of an open code quality warning, see {@link #followUpOnMerge}.
  */
 public interface AgentReviewService {
 
@@ -110,10 +109,13 @@ public interface AgentReviewService {
     boolean askForMissingReview(AgentPullRequest agentPullRequest);
 
     /**
-     * Follows an agent run's open pull request until its merge: an open code quality warning that
-     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isCodeQualityWarningDue} finds due is
-     * reported. A pull request that ended, moved or is a draft, whose repository is not listed as a whole, or whose
-     * author is no active member is left alone; without the reviewer account's token all are. A failure is thrown.
+     * Purpose:
+     * Follows an agent run's open pull request until its merge: an open code quality warning is reported when
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isCodeQualityWarningDue} finds it due.
+     *
+     * Bigger picture:
+     * For the sweep, which logs a thrown failure. A pull request that ended, moved or is a draft, whose repository is
+     * not listed as a whole, or whose author is no active member is left alone; without the reviewer token all are.
      *
      * @docType STANDARD
      * @author oba-agent-1

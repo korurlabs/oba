@@ -423,7 +423,11 @@ public class AgentReviewValidator {
     }
 
     /**
+     * Purpose:
      * Tells whether the sweep follows an agent run's pull request until its merge, as GitHub shows it now.
+     *
+     * Bigger picture:
+     * The review threads are read only when this holds, so a pull request that is not followed costs no such read.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -441,8 +445,12 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Tells whether an open code quality warning on the row's head is due to be reported: once per head, and only
-     * {@link AgentReviewConstant#CODE_QUALITY_WARNING_WAIT} after its push, or else after Kaya recorded the row.
+     * Purpose:
+     * Tells whether an open code quality warning on the row's head is due to be reported, which is once per head.
+     *
+     * Bigger picture:
+     * The sweep reports only {@link AgentReviewConstant#CODE_QUALITY_WARNING_WAIT} after the head's push, or else after
+     * Kaya recorded the row, because the open thread may still belong to the previous commit.
      *
      * @docType STANDARD
      * @author oba-agent-1

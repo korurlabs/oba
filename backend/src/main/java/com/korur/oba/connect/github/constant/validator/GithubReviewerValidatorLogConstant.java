@@ -31,7 +31,6 @@ public final class GithubReviewerValidatorLogConstant {
             "GitHub answered the merge state read with errors. Repository: {}, Number: {}, Errors: {}";
     public static final String MERGE_STATE_INCOMPLETE =
             "GitHub answered the merge state read incompletely. Repository: {}, Number: {}, Missing: {}";
-    // The parts of the merge state answer that can be missing, by GitHub's field names.
     public static final String PART_NODE = "data.node";
     public static final String PART_HEAD = "headRefOid";
     public static final String PART_THREADS = "reviewThreads.nodes";

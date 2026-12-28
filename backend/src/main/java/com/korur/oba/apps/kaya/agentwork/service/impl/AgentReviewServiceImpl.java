@@ -242,7 +242,6 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                 agentPullRequest.getNumber(), pullRequest.nodeId());
     }
 
-    /** Has a due code quality warning reported; true when it was due. */
     private boolean reportCodeQualityWarningWhenDue(AgentPullRequest agentPullRequest,
                                                     GithubMergeStatePayload mergeState) {
         // A pull request that is not followed was not read, and a warning that is not due is left for a later sweep.

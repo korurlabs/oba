@@ -118,10 +118,12 @@ public interface AgentPullRequestService {
                                             String defaultBranch, String headSha, boolean reviewWanted);
 
     /**
-     * Reports an open code quality warning on the head of an agent's open pull request once: one ticket comment
-     * and one failing check run. A pull request that ended, whose head moved since it was read, or whose head was
-     * reported before is left alone. The head is recorded and commented before the check run is posted, so a post
-     * that fails is thrown and is not tried again for this head.
+     * Purpose:
+     * Reports an open code quality warning once per head, with one ticket comment and one failing check run.
+     *
+     * Bigger picture:
+     * An ended pull request, a moved head and a head reported before are left alone. The head and the ticket comment
+     * are committed before the check run is posted, so a failed post is thrown and not tried again for that head.
      *
      * @docType STANDARD
      * @author oba-agent-1

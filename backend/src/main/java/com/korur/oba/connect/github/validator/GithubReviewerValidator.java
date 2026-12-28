@@ -34,8 +34,8 @@ import static com.korur.oba.connect.github.constant.validator.GithubReviewerVali
  * Checks around a review that {@link GithubReviewerClient} posts as the reviewer account: before the post, that
  * the account's token is set and that the repository name holds an owner and a name; after it, that GitHub's
  * answer names the stored review. After auto-merge is turned on or off, that GitHub's answer holds no error. After
- * auto-merge is read, that GitHub's answer is the open pull request that was asked for. Before the merge state is
- * read, that the pull request's node ID is known; after it, that GitHub's answer is complete.
+ * auto-merge is read, that GitHub's answer is the open pull request that was asked for.
+ * Before the merge state is read, that the node ID is known; after it, that GitHub's answer is complete.
  *
  * Each failure is a server fault, not a refused request: the caller has already checked the agent, the
  * repository and the pull request. So every failure is logged at error. The token is never logged.
@@ -178,8 +178,11 @@ public class GithubReviewerValidator {
     }
 
     /**
-     * Ensures the pull request's node ID is known before its merge state is read. GitHub gives it with every pull
-     * request, so a missing one fails as an incomplete answer; skipping it would hide a pull request never followed.
+     * Purpose:
+     * Ensures the pull request's node ID is known before its merge state is read.
+     *
+     * Bigger picture:
+     * GitHub gives every pull request one, so a missing one fails; skipping it would hide one that is never followed.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -199,9 +202,12 @@ public class GithubReviewerValidator {
     }
 
     /**
-     * Ensures GitHub's answer to the merge state read holds no error and every part that decides about a warning,
-     * because a missing part would read as no warning. The answer is never logged, because people outside may have
-     * written parts of it: only the messages of its errors, or the name of the missing part.
+     * Purpose:
+     * Ensures GitHub's answer to the merge state read holds no error and every part that decides about a warning.
+     *
+     * Bigger picture:
+     * A missing part would read as no warning. The answer is never logged, because people outside may have written
+     * parts of it: only the messages of its errors, or the name of the missing part.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -228,7 +234,6 @@ public class GithubReviewerValidator {
         }
     }
 
-    /** Finds what GitHub said about each error. */
     private static List<String> findErrorMessages(List<GithubApiGraphqlError> errors) {
         List<String> errorMessages = new ArrayList<>();
         // An empty entry in the list says nothing.

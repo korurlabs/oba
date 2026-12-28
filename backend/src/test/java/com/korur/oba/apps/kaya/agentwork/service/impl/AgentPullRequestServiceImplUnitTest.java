@@ -2285,7 +2285,7 @@ class AgentPullRequestServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter, githubApprovalsClient);
         }
 
-        /** The row as a sweep read it, apart from the row that is locked later. */
+        // The row as a sweep read it, apart from the row that is locked later.
         private AgentPullRequest snapshotOn(String headSha) {
             AgentPullRequest snapshot = openPullRequest(ORGANIZATION_ID, TICKET_ID, openingRun.getId());
             snapshot.setId(pullRequest.getId());

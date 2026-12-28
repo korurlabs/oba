@@ -325,9 +325,8 @@ public final class GithubConstant {
 
     // ── Code quality check run ──────────────────────────────────────────────
 
-    // Posted failing on a head of an agent's pull request with an open warning of GitHub's code quality analysis,
-    // because the warning fails no check itself and the agent's session would not see it. Anyone may be able to reply
-    // on a public repository, so the summary says whose comment to follow.
+    // Posted failing, because the warning fails no check itself and the agent's session would not see it. Anyone may be
+    // able to reply on a public repository, so the summary says whose comment to follow.
     public static final String CODE_QUALITY_CHECK_RUN_NAME = "Kaya code quality";
     public static final String CODE_QUALITY_CHECK_RUN_TITLE = "Open code quality warning";
     public static final String CODE_QUALITY_CHECK_RUN_SUMMARY = "A code quality warning is open on this pull request. "
