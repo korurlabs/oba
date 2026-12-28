@@ -55,6 +55,18 @@ public final class AgentWorkflowFixture {
                 RETURNING id
                 """, UUID.class, organization, repositoryName.substring(repositoryName.indexOf('/') + 1),
                 "github.com/" + repositoryName);
+        publishIn(jdbc, organization, proposer, repositoryId, names);
+        return repositoryId;
+    }
+
+    /**
+     * Stores a new release of the given repository of the organization that delivers the named workflows and no
+     * other.
+     *
+     * @param names the workflow names, such as agent-run-plan
+     */
+    public static void publishIn(JdbcTemplate jdbc, UUID organization, UUID proposer, UUID repositoryId,
+            Collection<String> names) {
         // A release names the approved pack version that caused it. This pack is required nowhere and has no
         // current version, so no composition of the tests picks it up.
         UUID packId = jdbc.queryForObject("""
@@ -83,7 +95,6 @@ public final class AgentWorkflowFixture {
                         ?::jsonb, ?, ?, ?)
                 """, repositoryId, repositoryId, versionId, manifest,
                 FileHashUtil.sha256Hex(manifest.getBytes(StandardCharsets.UTF_8)), SIGNATURE, KEY_ID);
-        return repositoryId;
     }
 
     /**

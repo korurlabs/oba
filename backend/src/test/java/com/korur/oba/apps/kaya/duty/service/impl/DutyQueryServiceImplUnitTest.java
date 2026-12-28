@@ -18,11 +18,13 @@ import org.springframework.data.domain.Pageable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -46,7 +48,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Proves that a duty is shown only after the check that the organization has it, that a page of duties keeps the paging
- * of what is stored, and that an agent is refused before anything is read.
+ * of what is stored, that an agent is refused before anything is read, and that another Kaya domain finds or locks only
+ * a duty of its organization.
  *
  * Bigger picture:
  * The checks themselves and the shape of the answer have their own tests; this one covers how the service joins them.
@@ -175,6 +178,72 @@ class DutyQueryServiceImplUnitTest {
             assertThatThrownBy(() -> dutyQueryService.listDuties(user, organizationId, request)).isSameAs(refusal);
             // Nothing was paged, read or mapped.
             verifyNoInteractions(dutyRepository, sortResolver, dutyMapper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding a duty for another Kaya domain")
+    class FindDuty {
+
+        @Test
+        @DisplayName("A duty of the organization is answered")
+        void dutyOfTheOrganization_isAnswered() {
+            // Arrange: the organization has the duty.
+            Duty duty = Duty.builder().id(dutyId).organizationId(organizationId).build();
+            when(dutyRepository.findByIdAndOrganizationId(dutyId, organizationId)).thenReturn(Optional.of(duty));
+
+            // Act: the duty is looked for.
+            Optional<Duty> found = dutyQueryService.findDuty(organizationId, dutyId);
+
+            // Assert: it is that duty.
+            assertThat(found).containsSame(duty);
+        }
+
+        @Test
+        @DisplayName("Another organization or an unknown id gets an empty answer, not an exception")
+        void anotherOrganizationOrUnknownId_isEmpty() {
+            // Arrange: only the own organization has the duty.
+            lenient().when(dutyRepository.findByIdAndOrganizationId(dutyId, organizationId))
+                    .thenReturn(Optional.of(Duty.builder().id(dutyId).organizationId(organizationId).build()));
+
+            // Act: another organization asks for it, and the own one asks for an unknown id.
+            Optional<Duty> foreign = dutyQueryService.findDuty(UUID.randomUUID(), dutyId);
+            Optional<Duty> unknown = dutyQueryService.findDuty(organizationId, UUID.randomUUID());
+
+            // Assert: neither finds a duty.
+            assertThat(foreign).isEmpty();
+            assertThat(unknown).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Locking a duty for another Kaya domain")
+    class LockDuty {
+
+        @Test
+        @DisplayName("A locked row of the organization answers true")
+        void lockedRow_isTrue() {
+            // Arrange: the organization has a row to lock.
+            when(dutyRepository.lockByIdAndOrganizationId(dutyId, organizationId)).thenReturn(Optional.of(dutyId));
+
+            // Act: the duty is locked.
+            boolean locked = dutyQueryService.lockDuty(organizationId, dutyId);
+
+            // Assert
+            assertThat(locked).isTrue();
+        }
+
+        @Test
+        @DisplayName("No row of that id in the organization answers false")
+        void noRow_isFalse() {
+            // Arrange: the organization has no such row.
+            when(dutyRepository.lockByIdAndOrganizationId(dutyId, organizationId)).thenReturn(Optional.empty());
+
+            // Act: the duty is locked.
+            boolean locked = dutyQueryService.lockDuty(organizationId, dutyId);
+
+            // Assert
+            assertThat(locked).isFalse();
         }
     }
 }

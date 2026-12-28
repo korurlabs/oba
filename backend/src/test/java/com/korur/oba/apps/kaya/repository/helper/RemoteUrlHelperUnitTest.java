@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.Optional;
 
 // 4. Internal
 
@@ -134,6 +135,37 @@ class RemoteUrlHelperUnitTest {
             String result = RemoteUrlHelper.displayName("n".repeat(150), "github.com/senseylabs/village");
 
             assertEquals(100, result.length());
+        }
+    }
+
+    @Nested
+    class FindGithubFullName {
+
+        @ParameterizedTest
+        @CsvSource({
+                "github.com/korurlabs/village, korurlabs/village",
+                "github.com/korur-labs/village_app.web, korur-labs/village_app.web"
+        })
+        void githubRemote_givesOwnerAndName(String remoteUrl, String expected) {
+            assertEquals(Optional.of(expected), RemoteUrlHelper.findGithubFullName(remoteUrl));
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {
+                "gitlab.com/korurlabs/village",
+                "github.com.example/korurlabs/village",
+                "github.com/korurlabs",
+                "github.com/korurlabs/village/tree",
+                "github.com/korur_labs/village",
+                "github.com/korurlabs/village$(id)",
+                "github.com/korurlabs/village;id",
+                "github.com/korurlabs/village`id`",
+                "github.com/korurlabs/vil\u200Blage",
+                "github.com/korurlabs/village\n"
+        })
+        void otherRemote_givesNothing(String remoteUrl) {
+            assertEquals(Optional.empty(), RemoteUrlHelper.findGithubFullName(remoteUrl));
         }
     }
 }
