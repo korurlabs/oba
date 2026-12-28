@@ -5,8 +5,8 @@ package com.korur.oba.apps.kaya.duty.constant.controller;
  * Holds the log messages for duty controller operations.
  *
  * Bigger picture:
- * They mark the arrival and the completion of a request. The id of the duty is in the messages of the service; the
- * name and the goal of a duty are never logged.
+ * They mark the arrival and the completion of a request. The id of a duty, and the paging values and the count of a
+ * list, are in the messages of the service; the name and the goal of a duty are never logged.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -22,4 +22,8 @@ public final class DutyControllerLogConstant {
     public static final String DUTY_GET_COMPLETED = "Get duty request completed";
     public static final String DUTY_CREATE_REQUEST = "Received request to create duty";
     public static final String DUTY_CREATE_COMPLETED = "Create duty request completed";
+    public static final String DUTY_UPDATE_REQUEST = "Received request to update duty";
+    public static final String DUTY_UPDATE_COMPLETED = "Update duty request completed";
+    public static final String DUTY_LIST_REQUEST = "Received request to list the duties";
+    public static final String DUTY_LIST_COMPLETED = "List duties request completed";
 }

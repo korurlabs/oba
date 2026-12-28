@@ -1,10 +1,14 @@
 package com.korur.oba.apps.kaya.duty.controller;
 
 // 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,13 +24,17 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.constant.controller.DutyControllerLogConstant;
 import com.korur.oba.apps.kaya.duty.constant.controller.DutyControllerResponseConstant;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyQueryRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
+import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.duty.service.DutyService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -42,8 +50,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Exposes the duties of an organization over REST. An admin or owner with Kaya access reads one duty or
- * creates one.
+ * Exposes the duties of an organization over REST. An admin or owner with Kaya access lists the duties, reads one,
+ * creates one or changes one.
  *
  * Bigger picture:
  * The way into the duty domain. Role and app access are checked before a handler runs, and the service does the work.
@@ -65,6 +73,36 @@ public class DutyController {
     private final DutyQueryService dutyQueryService;
     private final DutyService dutyService;
     private final LoggingService loggingService;
+
+    @GetMapping
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List duties",
+            description = "The duties of the organization, each with its agent, its people and its repository by name. "
+                    + "Paged, 25 by default and 50 at most; newest duty first, sortBy and sortDirection do not change "
+                    + "the order. The goal and the version are read from the duty itself")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid token"),
+            @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
+                    + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
+                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "422", description = "page is below 1, amount is outside 1 to 50, "
+                    + "sortDirection is not asc or desc, or a parameter cannot be read as its type (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DutyListResponse>>> getDuties(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject DutyQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_LIST_REQUEST);
+
+        Page<DutyListResponse> response = dutyQueryService.listDuties(user, organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_LIST_COMPLETED);
+        return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTIES_RETRIEVED, response);
+    }
 
     @GetMapping("/{id}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -125,5 +163,43 @@ public class DutyController {
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_CREATE_COMPLETED);
         return ResponseUtil.created(DutyControllerResponseConstant.RESPONSE_DUTY_CREATED, response);
+    }
+
+    @PutMapping("/{id}")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Update duty",
+            description = "Replaces everything a person may set on a duty of the organization, based on the version "
+                    + "the client read. The caller becomes its approver, and its status stays")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Duty updated"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header, or malformed duty id or body (GEN_API_001), with the field in "
+                    + "errorValues when an id in the body is not a UUID"),
+            @ApiResponse(responseCode = "401", description = "No valid token"),
+            @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
+                    + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
+                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
+                    + "(KAY_DTY_001), or new repository not found or of another organization (KAY_NF_001)"),
+            @ApiResponse(responseCode = "409", description = "The change is based on an outdated version of the duty "
+                    + "(KAY_DTY_002), or another change was saved at the same moment (GEN_STA_001)"),
+            @ApiResponse(responseCode = "422", description = "A field breaks its rule or a required number, the "
+                    + "version included, is missing, named in errorValues (GEN_VAL_001), the new agent is not an "
+                    + "active agent of the organization (KAY_DTY_003), the new named person is not an active person "
+                    + "of it (KAY_DTY_004), the new agent or the new named person has no Kaya access (APP_VAL_002), "
+                    + "or the new repository is archived (KAY_VAL_002)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<DutyDetailResponse>> updateDuty(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID id,
+            @Valid @RequestBody DutyUpdateRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_UPDATE_REQUEST);
+
+        DutyDetailResponse response = dutyService.updateDuty(user, organizationId, id, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_UPDATE_COMPLETED);
+        return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTY_UPDATED, response);
     }
 }
