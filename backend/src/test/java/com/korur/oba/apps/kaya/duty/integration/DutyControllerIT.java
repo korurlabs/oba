@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.ResultActions;
@@ -52,9 +53,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Purpose:
- * Tests the four endpoints of the duties of an organization over HTTP: GET /kaya/duties, GET /kaya/duties/{id},
- * POST /kaya/duties and PUT /kaya/duties/{id}. Shows who may list, read, create and change them, what each answer
- * holds and how every other request is refused.
+ * Tests the endpoints of the duties of an organization over HTTP: GET /kaya/duties, GET /kaya/duties/{id},
+ * POST /kaya/duties, PUT /kaya/duties/{id} and POST /kaya/duties/{id}/start and /stop. Shows who may list, read,
+ * create, change, start and stop them, what each answer holds and how every other request is refused.
  *
  * Bigger picture:
  * Covers what only the real access checks, the stored row and the JSON of the request and the answer can show. The
@@ -134,6 +135,45 @@ class DutyControllerIT extends AbstractAgentIT {
 
     private UUID storedRepositoryId() {
         return jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.duties WHERE id = ?", UUID.class, dutyId);
+    }
+
+    // Every column of the stored duty as one text, so any changed value shows; no entry for an unknown id.
+    private List<String> storedRowOf(UUID id) {
+        return jdbcTemplate.queryForList("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, id);
+    }
+
+    private void storeStatus(UUID id, String status) {
+        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", status, id);
+    }
+
+    // Why a duty cannot be started now.
+    private enum Obstacle {
+        AGENT_DISABLED, NAMED_PERSON_DISABLED, AGENT_WITHOUT_KAYA, NAMED_PERSON_WITHOUT_KAYA, REPOSITORY_ARCHIVED
+    }
+
+    private void putInTheWay(Obstacle obstacle) {
+        String disableUser = "UPDATE shrine.users SET status = 'DISABLED'::shrine_identity_user_status_enum "
+                + "WHERE id = ?";
+        switch (obstacle) {
+            case AGENT_DISABLED -> jdbcTemplate.update(disableUser, agentUserId);
+            case NAMED_PERSON_DISABLED -> jdbcTemplate.update(disableUser, person.getId());
+            case AGENT_WITHOUT_KAYA -> jdbcTemplate.update(
+                    "DELETE FROM shrine.organization_app_grants WHERE user_id = ?", agentUserId);
+            // People hold Kaya through their group here, so only the owner keeps it; the agent has its own grant.
+            case NAMED_PERSON_WITHOUT_KAYA -> jdbcTemplate.update("DELETE FROM shrine.organization_app_grants "
+                    + "WHERE organization_id = ? AND app = 'KAYA'::shrine_app_grant_app_enum AND group_id IS NOT NULL",
+                    tenant.organization().getId());
+            case REPOSITORY_ARCHIVED -> jdbcTemplate.update("UPDATE kaya.repositories "
+                    + "SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?", storedRepositoryId());
+        }
+    }
+
+    private ResultActions start(RequestPostProcessor caller, String body) throws Exception {
+        return mockMvc.perform(in(tenant, post(DUTY_PATH + "/start", dutyId), caller, body));
+    }
+
+    private ResultActions stop(RequestPostProcessor caller) throws Exception {
+        return mockMvc.perform(in(tenant, post(DUTY_PATH + "/stop", dutyId), caller, null));
     }
 
     @Nested
@@ -654,11 +694,6 @@ class DutyControllerIT extends AbstractAgentIT {
 
         private ResultActions update(RequestPostProcessor caller, UUID id, Map<String, Object> body) throws Exception {
             return update(caller, id, JSON.writeValueAsString(body));
-        }
-
-        // Every column of the stored duty as one text, so any changed value shows; no entry for an unknown id.
-        private List<String> storedRowOf(UUID id) {
-            return jdbcTemplate.queryForList("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, id);
         }
 
         // Sends a change that must be refused and checks that the duty of this id is stored as before.
@@ -1192,6 +1227,329 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the larger page runs no more statements.
             assertEquals(statementsForTwo, statementsForFive);
+        }
+    }
+
+    // What starting and stopping have in common: who may do it and what a success answers.
+    abstract class StartOrStop {
+
+        // Sends the request of the nested class; a start is based on version 0.
+        abstract ResultActions send(Tenant organization, UUID id, RequestPostProcessor caller) throws Exception;
+
+        // Gives a duty the status from which the request of the nested class would change it.
+        abstract void makeChangeable(UUID id);
+
+        abstract String statusAfter();
+
+        abstract String message();
+
+        abstract UUID approverAfter(User caller);
+
+        // Sends a request that must be refused and checks that no column of the duty of this id changed.
+        private ResultActions sendRefused(Tenant organization, UUID id, RequestPostProcessor caller)
+                throws Exception {
+            List<String> rowBefore = storedRowOf(id);
+            ResultActions answer = send(organization, id, caller);
+            answer.andExpect(jsonPath("$.data").doesNotExist());
+            assertEquals(rowBefore, storedRowOf(id));
+            return answer;
+        }
+
+        @ParameterizedTest(name = "as owner: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("An admin and an owner succeed, and a later read answers the same duty")
+        void asAdminOrOwner_answersTheDutyAsALaterReadDoes(boolean asOwner) throws Exception {
+            // Arrange: the duty is approved by the named person.
+            makeChangeable(dutyId);
+            User caller = tenant.admin().getUser();
+            if (asOwner) {
+                caller = tenant.owner().getUser();
+            }
+
+            // Act: the caller sends the request and then reads the duty.
+            ResultActions answer = send(tenant, dutyId, jwtOf(caller));
+            ResultActions readAnswer = readDuty(tenant, dutyId, admin);
+
+            // Assert: the new status, the next version and the expected approver are answered.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.message").value(message()))
+                    .andExpect(jsonPath("$.data.status").value(statusAfter()))
+                    .andExpect(jsonPath("$.data.version").value(1))
+                    .andExpect(jsonPath("$.data.approver.id").value(approverAfter(caller).toString()));
+            // The read answers the same values. The database keeps the times to the microsecond only.
+            readAnswer.andExpect(status().isOk());
+            Map<String, Object> answeredDuty = dutyOf(answer);
+            Map<String, Object> readValues = dutyOf(readAnswer);
+            for (String time : new String[] {"createdAt", "updatedAt"}) {
+                assertThat(Instant.parse((String) readValues.remove(time))).isCloseTo(
+                        Instant.parse((String) answeredDuty.remove(time)), within(1, ChronoUnit.MICROS));
+            }
+            assertEquals(answeredDuty, readValues);
+        }
+
+        @Test
+        @DisplayName("A member is refused and the duty stays as it was")
+        void asMember_isRefusedForTheRole() throws Exception {
+            // Arrange
+            makeChangeable(dutyId);
+
+            // Act
+            ResultActions answer = sendRefused(tenant, dutyId, jwtOf(tenant.member().getUser()));
+
+            // Assert: the member is refused for the role.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
+        }
+
+        @Test
+        @DisplayName("An agent is refused, even when its membership holds the admin role")
+        void agentHoldingAdmin_isRefused() throws Exception {
+            // Arrange
+            makeChangeable(dutyId);
+            RequestPostProcessor agent = agentHoldingAdminRole();
+
+            // Act
+            ResultActions answer = sendRefused(tenant, dutyId, agent);
+
+            // Assert: it is refused at the token for reaching Kaya.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+        }
+
+        @Test
+        @DisplayName("An admin without Kaya access is refused and the duty stays as it was")
+        void adminWithoutKayaAccess_isRefused() throws Exception {
+            // Arrange: an organization that grants its members no app has a duty.
+            Tenant ungranted = newTenantWithoutGrants();
+            UUID ungrantedDutyId = DutyFixture.insertDuty(jdbcTemplate, ungranted.organization().getId(),
+                    anAgentWithKaya(ungranted, uniqueAgentName()), ungranted.member().getUser().getId());
+            makeChangeable(ungrantedDutyId);
+
+            // Act: its admin sends the request.
+            ResultActions answer = sendRefused(ungranted, ungrantedDutyId, jwtOf(ungranted.admin().getUser()));
+
+            // Assert: the admin is refused for the app.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("APP_SEC_001"));
+        }
+
+        @Test
+        @DisplayName("A duty of another organization is refused exactly like an unknown id and stays as it was")
+        void foreignAndUnknownId_answerTheSame404() throws Exception {
+            // Arrange: another organization has a duty.
+            UUID foreignDutyId = aDutyOfAnotherOrganization();
+            makeChangeable(foreignDutyId);
+
+            // Act: an admin sends the request for that duty and for an id that does not exist.
+            ResultActions foreignAnswer = sendRefused(tenant, foreignDutyId, admin);
+            ResultActions unknownAnswer = sendRefused(tenant, UUID.randomUUID(), admin);
+
+            // Assert: both are not found with the same error.
+            foreignAnswer.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"));
+            unknownAnswer.andExpect(status().isNotFound());
+            assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
+        }
+    }
+
+    @Nested
+    @DisplayName("Starting one duty of the organization")
+    class StartDuty extends StartOrStop {
+
+        private static final String FIRST_VERSION = "{\"version\":0}";
+
+        @Override
+        ResultActions send(Tenant organization, UUID id, RequestPostProcessor caller) throws Exception {
+            return mockMvc.perform(in(organization, post(DUTY_PATH + "/start", id), caller, FIRST_VERSION));
+        }
+
+        // The duty is stored STOPPED, from which a start changes it.
+        @Override
+        void makeChangeable(UUID id) {
+            storeStatus(id, "STOPPED");
+        }
+
+        @Override
+        String statusAfter() {
+            return "ACTIVE";
+        }
+
+        @Override
+        String message() {
+            return "Duty started successfully";
+        }
+
+        @Override
+        UUID approverAfter(User caller) {
+            return caller.getId();
+        }
+
+        // Sends a start that must be refused and checks that no column of the duty changed.
+        private ResultActions startRefused(RequestPostProcessor caller, String body) throws Exception {
+            List<String> rowBefore = storedRowOf(dutyId);
+            ResultActions answer = start(caller, body);
+            answer.andExpect(jsonPath("$.data").doesNotExist());
+            assertEquals(rowBefore, storedRowOf(dutyId));
+            return answer;
+        }
+
+        @ParameterizedTest(name = "duty is {0}")
+        @ValueSource(strings = {"STOPPED", "ACTIVE"})
+        @DisplayName("A start based on an outdated version is refused, also for an active duty")
+        void outdatedVersion_answers409(String storedStatus) throws Exception {
+            // Arrange: the duty was saved again after the person read version 0.
+            storeStatus(dutyId, storedStatus);
+            jdbcTemplate.update("UPDATE kaya.duties SET version = 1 WHERE id = ?", dutyId);
+
+            // Act
+            ResultActions answer = startRefused(admin, FIRST_VERSION);
+
+            // Assert
+            answer.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
+        }
+
+        @ParameterizedTest(name = "body {0}")
+        @ValueSource(strings = {"{}", "{\"version\":null}"})
+        @DisplayName("A version left out or sent as null is refused and named")
+        void missingOrNullVersion_answers422NamingTheVersion(String body) throws Exception {
+            // Act
+            ResultActions answer = startRefused(admin, body);
+
+            // Assert: the version is reported as required.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        @Test
+        @DisplayName("A body that is no JSON is refused as a bad request")
+        void malformedJson_answers400() throws Exception {
+            // Act
+            ResultActions answer = startRefused(admin, "{\"version\":");
+
+            // Assert
+            answer.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
+        }
+
+        @ParameterizedTest(name = "{0} gives {1}")
+        @CsvSource({"AGENT_DISABLED, KAY_DTY_003", "NAMED_PERSON_DISABLED, KAY_DTY_004",
+                "AGENT_WITHOUT_KAYA, APP_VAL_002", "NAMED_PERSON_WITHOUT_KAYA, APP_VAL_002",
+                "REPOSITORY_ARCHIVED, KAY_VAL_002"})
+        @DisplayName("An agent, named person or repository that is not usable now refuses the start")
+        void unusableReference_answers422(Obstacle obstacle, String errorCode) throws Exception {
+            // Arrange
+            putInTheWay(obstacle);
+
+            // Act: the owner starts the duty, who opens every app without a grant.
+            ResultActions answer = startRefused(ownerJwt(tenant), FIRST_VERSION);
+
+            // Assert
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value(errorCode));
+        }
+
+        @Test
+        @DisplayName("Another person who starts an active duty again changes nothing, the approver included")
+        void repeatWithTheCurrentVersion_changesNoColumn() throws Exception {
+            // Arrange: the admin started the duty.
+            start(admin, FIRST_VERSION).andExpect(status().isOk());
+            List<String> rowBefore = storedRowOf(dutyId);
+
+            // Act: the owner starts it with the version it has now.
+            ResultActions answer = start(ownerJwt(tenant), "{\"version\":1}");
+
+            // Assert
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.data.version").value(1))
+                    .andExpect(jsonPath("$.data.approver.id").value(tenant.admin().getUser().getId().toString()));
+            assertEquals(rowBefore, storedRowOf(dutyId));
+        }
+
+        @Test
+        @DisplayName("A repeated start with the first version is refused and the duty stays active")
+        void repeatWithTheFirstVersion_answers409AndStaysActive() throws Exception {
+            // Arrange
+            start(admin, FIRST_VERSION).andExpect(status().isOk());
+
+            // Act
+            ResultActions answer = startRefused(admin, FIRST_VERSION);
+
+            // Assert
+            answer.andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
+            assertEquals("ACTIVE", jdbcTemplate.queryForObject(
+                    "SELECT status::text FROM kaya.duties WHERE id = ?", String.class, dutyId));
+        }
+    }
+
+    @Nested
+    @DisplayName("Stopping one duty of the organization")
+    class StopDuty extends StartOrStop {
+
+        @Override
+        ResultActions send(Tenant organization, UUID id, RequestPostProcessor caller) throws Exception {
+            return mockMvc.perform(in(organization, post(DUTY_PATH + "/stop", id), caller, null));
+        }
+
+        // Only a duty that is not stopped shows whether a stop wrote it.
+        @Override
+        void makeChangeable(UUID id) {
+            storeStatus(id, "ACTIVE");
+        }
+
+        @Override
+        String statusAfter() {
+            return "STOPPED";
+        }
+
+        @Override
+        String message() {
+            return "Duty stopped successfully";
+        }
+
+        // A stop keeps the approver the duty was stored with.
+        @Override
+        UUID approverAfter(User caller) {
+            return person.getId();
+        }
+
+        @Test
+        @DisplayName("Stopping a stopped duty again changes nothing")
+        void repeat_changesNoColumn() throws Exception {
+            // Arrange: the active duty was stopped.
+            makeChangeable(dutyId);
+            stop(admin).andExpect(status().isOk());
+            List<String> rowBefore = storedRowOf(dutyId);
+
+            // Act
+            ResultActions answer = stop(ownerJwt(tenant));
+
+            // Assert
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("STOPPED"))
+                    .andExpect(jsonPath("$.data.version").value(1));
+            assertEquals(rowBefore, storedRowOf(dutyId));
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = Obstacle.class, names = {"AGENT_DISABLED", "NAMED_PERSON_DISABLED", "REPOSITORY_ARCHIVED"})
+        @DisplayName("A duty is stopped also when it could not be started now")
+        void unusableReference_stillStops(Obstacle obstacle) throws Exception {
+            // Arrange
+            makeChangeable(dutyId);
+            putInTheWay(obstacle);
+
+            // Act
+            ResultActions answer = stop(admin);
+
+            // Assert: the duty is stopped and keeps its approver.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("STOPPED"))
+                    .andExpect(jsonPath("$.data.approver.id").value(person.getId().toString()));
         }
     }
 }
