@@ -21,6 +21,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
@@ -81,6 +82,8 @@ public class PlanServiceImpl implements PlanService {
     private final PlanValidator planValidator;
     // Lets only the configured reviewer agent decide an agent's plan in an admin's place.
     private final AgentReviewValidator agentReviewValidator;
+    // Keeps that agent to the plans inside the folder its review list limits it to.
+    private final AgentReviewFolderValidator agentReviewFolderValidator;
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -148,10 +151,13 @@ public class PlanServiceImpl implements PlanService {
         // The repository the plan changes, as the reviewer names it on GitHub.
         String repository = planQueryService.findAgentPlanRepository(organizationId, plan.getId());
         // The reviewer agent's authority over plans reaches no further than the repositories whose pull requests it
-        // reviews, so a plan for any other repository is refused before anything is decided and waits for an admin.
-        agentReviewValidator.ensureRepositoryListed(repository);
+        // reviews, so a plan for any other repository is refused before its version is read and waits for an admin.
+        // A repository listed with only a folder passes here, so the version's file scope is checked below.
+        agentReviewValidator.ensureRepositoryOrFolderListed(repository);
         // The version the reviewer read, which must be a version of this plan.
         PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, request.versionId());
+        // Where the list names only a folder, a version not known to stay inside it waits for an admin.
+        agentReviewFolderValidator.ensurePlanInsideFolder(organizationId, repository, version.getId());
         // The verdict is given as the feedback an admin gives, so the same checks and storage apply to it.
         PlanFeedbackRequest feedbackRequest = planMapper.toFeedbackRequest(request, version);
         // A request for changes says what to change, so only an approval may come without words.

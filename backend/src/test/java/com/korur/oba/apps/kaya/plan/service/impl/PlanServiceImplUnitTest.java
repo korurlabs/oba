@@ -32,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
@@ -105,6 +106,7 @@ class PlanServiceImplUnitTest {
                 planQueryService, sessionQueryService, kayaUserQueryService, userAccessHelper,
                 new AgentValidator(mock(UserQueryService.class), loggingService),
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
+                mock(AgentReviewFolderValidator.class),
                 new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class), kayaUserQueryService,
                         mock(AgentTicketReader.class), mock(AgentChatInputQueryService.class),
                         mock(SessionQueryService.class), new DeliveryProposalProperties("https://kaya.example.com")),
