@@ -1,8 +1,11 @@
 package com.korur.oba.apps.kaya.duty.controller;
 
 // 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -21,14 +24,17 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.constant.controller.DutyControllerLogConstant;
 import com.korur.oba.apps.kaya.duty.constant.controller.DutyControllerResponseConstant;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyQueryRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
+import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.duty.service.DutyService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -44,7 +50,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Exposes the duties of an organization over REST. An admin or owner with Kaya access reads one duty,
+ * Exposes the duties of an organization over REST. An admin or owner with Kaya access lists the duties, reads one,
  * creates one or changes one.
  *
  * Bigger picture:
@@ -67,6 +73,36 @@ public class DutyController {
     private final DutyQueryService dutyQueryService;
     private final DutyService dutyService;
     private final LoggingService loggingService;
+
+    @GetMapping
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List duties",
+            description = "The duties of the organization, each with its agent, its people and its repository by name. "
+                    + "Paged, 25 by default and 50 at most; newest duty first, sortBy and sortDirection do not change "
+                    + "the order. The goal and the version are read from the duty itself")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header"),
+            @ApiResponse(responseCode = "401", description = "No valid token"),
+            @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
+                    + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
+                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "422", description = "page is below 1, amount is outside 1 to 50, "
+                    + "sortDirection is not asc or desc, or a parameter cannot be read as its type (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DutyListResponse>>> getDuties(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject DutyQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_LIST_REQUEST);
+
+        Page<DutyListResponse> response = dutyQueryService.listDuties(user, organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_LIST_COMPLETED);
+        return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTIES_RETRIEVED, response);
+    }
 
     @GetMapping("/{id}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
