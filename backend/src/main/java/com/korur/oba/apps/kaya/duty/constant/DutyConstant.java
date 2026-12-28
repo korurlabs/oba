@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.duty.constant;
 /**
  * Purpose:
  * Holds the limits, patterns and messages of a duty, so the entity and the checks on a request share one definition.
+ * It also holds the name of the entity field that orders the list of duties.
  *
  * Bigger picture:
  * The lengths, the runs per day and the workflow name pattern equal the columns and checks of kaya.duties, so a value
@@ -44,4 +45,7 @@ public final class DutyConstant {
     public static final String REPOSITORY_REQUIRED_MESSAGE = "Repository is required";
     public static final String START_TIME_REQUIRED_MESSAGE = "Start time is required";
     public static final String START_TIME_PATTERN_MESSAGE = "Start time must be a time of day as HH:mm, from 00:00 to 23:59";
+
+    // The entity attribute the list of duties is sorted by.
+    public static final String FIELD_CREATED_AT = "createdAt";
 }
