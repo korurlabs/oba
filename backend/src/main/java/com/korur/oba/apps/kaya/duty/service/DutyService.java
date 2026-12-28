@@ -8,13 +8,14 @@ package com.korur.oba.apps.kaya.duty.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Changes the duties of an organization for a person.
+ * Creates and changes the duties of an organization for a person.
  *
  * Bigger picture:
  * The write side of the duty domain. It refuses an agent itself, but not a person with too low a role: the caller must
@@ -26,6 +27,31 @@ import com.korur.oba.shrine.identity.entity.User;
  * @updated 2026-12-28
  */
 public interface DutyService {
+
+    /**
+     * Purpose:
+     * Creates a stopped duty in the organization and makes the person who creates it its approver.
+     *
+     * Bigger picture:
+     * The goal tells an agent what to do every day, so whoever creates the duty answers for it. The agent, the named
+     * person and the repository are checked in that order, and the first one that cannot be used refuses the duty.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param user           the person who creates the duty and becomes its approver
+     * @param organizationId the organization of the request, which will own the duty
+     * @param request        what the person chose for the duty
+     * @return the created duty with its generated id and times
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization does
+     *         not have the repository
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_003 when the agent is not an
+     *         active agent of the organization, KAY_DTY_004 when the named person is not an active person of it,
+     *         APP_VAL_002 when either has no access to Kaya, KAY_VAL_002 when the repository is archived
+     */
+    DutyDetailResponse createDuty(User user, UUID organizationId, DutyCreateRequest request);
 
     /**
      * Purpose:

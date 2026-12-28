@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
@@ -31,8 +32,10 @@ import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.service.DutyService;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
@@ -41,18 +44,20 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Proves a change of a duty against the real schema: what is stored and answered, and that no change is overwritten.
+ * Proves creating and changing a duty against the real schema: what is stored and answered, that an agent creates none,
+ * and that no change is overwritten.
  *
  * Bigger picture:
- * The version is raised by the database write, so no mock can show it. The duties are stored with plain SQL, because no
- * service creates one, and every test reads only the rows of its own organization.
+ * The id, the times and the version of a duty come from the real write, so no mock can show them. The duties that exist
+ * before a test acts are stored with plain SQL, which skips the checks of the create, and every test reads only the
+ * rows of its own organization.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
  * @updated 2026-12-28
  */
-@DisplayName("Changing duties, against the database")
+@DisplayName("Creating and changing duties, against the database")
 class DutyServiceIT extends AbstractAgentIT {
 
     @Autowired
@@ -102,6 +107,79 @@ class DutyServiceIT extends AbstractAgentIT {
     // Every column of the stored duty as one text, so any changed value shows.
     private String storedRowOf(UUID id) {
         return jdbcTemplate.queryForObject("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, id);
+    }
+
+    @Nested
+    @DisplayName("Creating a duty of the organization")
+    class CreateDuty {
+
+        // A valid new duty of the given agent, naming the member, in the given repository.
+        private DutyCreateRequest aNewDutyFor(UUID dutyAgentUserId, UUID repositoryId) {
+            return new DutyCreateRequest("New duty", "New goal", "new-workflow", 3, dutyAgentUserId, person.getId(),
+                    repositoryId, "23:45");
+        }
+
+        @Test
+        @DisplayName("A new duty is stored stopped at version 0, approved by its creator, and answered as stored")
+        void validRequest_isStoredStoppedAndAnsweredAsStored() {
+            // Arrange: the organization has an agent with a known name and a repository for the new duty.
+            String dutyAgentName = uniqueAgentName();
+            UUID dutyAgentUserId = anAgentWithKaya(tenant, dutyAgentName);
+            UUID repositoryId = DutyFixture.insertRepository(jdbcTemplate, organizationId);
+            DutyCreateRequest request = aNewDutyFor(dutyAgentUserId, repositoryId);
+
+            // Act: the admin creates the duty.
+            DutyDetailResponse dutyDetail = dutyService.createDuty(admin, organizationId, request);
+
+            // Assert
+            // The answer holds the chosen values, version 0, the status STOPPED and the admin as approver.
+            assertThat(dutyDetail).usingRecursiveComparison().ignoringFields("id", "createdAt", "updatedAt")
+                    .isEqualTo(DutyDetailResponse.builder().name("New duty").goal("New goal")
+                            .workflowName("new-workflow").maxRunsPerDay(3).version(0).status(DutyStatus.STOPPED)
+                            .agent(new DutyReferenceResponse(dutyAgentUserId, dutyAgentName))
+                            .namedUser(new DutyReferenceResponse(person.getId(), person.getEmail()))
+                            .approver(new DutyReferenceResponse(admin.getId(), admin.getEmail()))
+                            .repository(new DutyReferenceResponse(repositoryId, "repository"))
+                            .startTime(LocalTime.of(23, 45)).build());
+            // The row of the answered id belongs to the organization of the request and holds the same values.
+            Map<String, Object> storedDuty = jdbcTemplate.queryForMap("""
+                    SELECT name, goal, workflow_name, max_runs_per_day, version, status::text AS status, agent_user_id,
+                           named_user_id, approver_user_id, repository_id, start_time::text AS start_time
+                    FROM kaya.duties WHERE id = ? AND organization_id = ?
+                    """, dutyDetail.id(), organizationId);
+            assertThat(storedDuty.values()).containsExactly("New duty", "New goal", "new-workflow", 3, 0L, "STOPPED",
+                    dutyAgentUserId, person.getId(), admin.getId(), repositoryId, "23:45:00");
+            // The answered times are the stored ones; the database keeps moments to the microsecond.
+            assertThat(dutyDetail.createdAt()).isCloseTo(jdbcTemplate.queryForObject(
+                    "SELECT created_at FROM kaya.duties WHERE id = ?", Timestamp.class, dutyDetail.id()).toInstant(),
+                    within(1, ChronoUnit.MICROS));
+            assertThat(dutyDetail.updatedAt()).isCloseTo(jdbcTemplate.queryForObject(
+                    "SELECT updated_at FROM kaya.duties WHERE id = ?", Timestamp.class, dutyDetail.id()).toInstant(),
+                    within(1, ChronoUnit.MICROS));
+        }
+
+        @Test
+        @DisplayName("An agent creates no duty, even with an admin membership")
+        void agentHoldingAdmin_isRefusedAndAddsNoRow() {
+            // Arrange
+            // The agent's membership is raised to admin, so only its being an agent speaks against it.
+            jdbcTemplate.update("UPDATE shrine.organization_members SET role = "
+                    + "'ADMIN'::shrine_organization_member_role_enum WHERE user_id = ?", agentUserId);
+            User agent = userRepository.findById(agentUserId).orElseThrow();
+            // The request itself is valid.
+            DutyCreateRequest request = aNewDutyFor(agentUserId,
+                    DutyFixture.insertRepository(jdbcTemplate, organizationId));
+            long dutiesBefore = count("SELECT count(*) FROM kaya.duties WHERE organization_id = ?", organizationId);
+
+            // Act and Assert: the agent is refused the action of managing duties.
+            assertThatThrownBy(() -> dutyService.createDuty(agent, organizationId, request))
+                    .isInstanceOf(ForbiddenException.class).hasFieldOrPropertyWithValue("errorCode", "AGT_SEC_002")
+                    .hasFieldOrPropertyWithValue("errorValues",
+                            Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_DUTY_MANAGE));
+            // The organization has the duties it had before.
+            assertThat(count("SELECT count(*) FROM kaya.duties WHERE organization_id = ?", organizationId))
+                    .isEqualTo(dutiesBefore);
+        }
     }
 
     @Nested
