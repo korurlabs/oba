@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
@@ -25,8 +26,8 @@ import com.korur.oba.dojo.util.TextUtil;
 
 /**
  * Purpose:
- * Maps a duty to what a client receives, with the people, the agent and the repository it refers to by name, and copies
- * a requested change onto a duty.
+ * Maps a duty to what a client receives, with the people, the agent and the repository it refers to by name, builds a
+ * new duty from a request, and copies a requested change onto a duty.
  *
  * Bigger picture:
  * A duty holds plain ids of other domains, so the names are read here through the services of those domains, within
@@ -82,6 +83,38 @@ public class DutyMapper {
                 .startTime(duty.getStartTime())
                 .createdAt(duty.getCreatedAt())
                 .updatedAt(duty.getUpdatedAt())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Builds a new duty of an organization from what a person chose for it.
+     *
+     * Bigger picture:
+     * The status is not set here, so a new duty starts stopped. The approver is left empty for the caller to set before
+     * the duty is stored, because a client may not choose who approved it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param organizationId the organization that owns the duty
+     * @param request        what the person chose
+     * @return the new duty, not stored yet and without an approver
+     */
+    public Duty toEntity(UUID organizationId, DutyCreateRequest request) {
+        return Duty.builder()
+                .organizationId(organizationId)
+                // The texts lose the spaces around them.
+                .name(TextUtil.strip(request.name()))
+                .goal(TextUtil.strip(request.goal()))
+                .workflowName(request.workflowName())
+                .maxRunsPerDay(request.maxRunsPerDay())
+                .agentUserId(request.agentUserId())
+                .namedUserId(request.namedUserId())
+                .repositoryId(request.repositoryId())
+                // The start time arrives as HH:mm text and is a time of day in UTC, so no zone is converted.
+                .startTime(LocalTime.parse(request.startTime()))
                 .build();
     }
 

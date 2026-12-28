@@ -5,40 +5,52 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
 import com.jayway.jsonpath.JsonPath;
+import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.duty.constant.DutyConstant;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
+import com.korur.oba.dojo.exception.constant.ExceptionConstant;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Purpose:
- * Tests over HTTP who reads one duty of an organization, what the answer holds and how every other request is refused.
+ * Tests over HTTP who reads and who creates a duty of an organization, what the answer holds and how every other
+ * request is refused.
  *
  * Bigger picture:
- * Covers what only the real access checks, the stored row and the JSON of the answer can show. The duties are stored
- * with plain SQL, because no endpoint creates one.
+ * Covers what only the real access checks, the stored row and the JSON of the request and the answer can show. The
+ * duties that exist before a test acts are stored with plain SQL, which skips the checks of the create.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -47,7 +59,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class DutyControllerIT extends AbstractAgentIT {
 
+    private static final String DUTIES_PATH = "/kaya/duties";
     private static final String DUTY_PATH = "/kaya/duties/{id}";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private Tenant tenant;
     private RequestPostProcessor admin;
@@ -284,6 +298,307 @@ class DutyControllerIT extends AbstractAgentIT {
             // Assert: the caller is not authenticated and gets no duty.
             answer.andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.data").doesNotExist());
+        }
+    }
+
+    @Nested
+    @DisplayName("Creating a duty of the organization")
+    class CreateDuty {
+
+        private UUID repositoryId;
+
+        @BeforeEach
+        void storeRepository() {
+            repositoryId = DutyFixture.insertRepository(jdbcTemplate, tenant.organization().getId());
+        }
+
+        // A valid new duty of the agent, naming the member, as the fields of the JSON body. A test breaks one of them.
+        private Map<String, Object> aNewDuty() {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("name", "New duty");
+            body.put("goal", "New goal");
+            body.put("workflowName", "new-workflow");
+            body.put("maxRunsPerDay", 3);
+            body.put("agentUserId", agentUserId);
+            body.put("namedUserId", person.getId());
+            body.put("repositoryId", repositoryId);
+            body.put("startTime", "23:45");
+            return body;
+        }
+
+        private ResultActions create(RequestPostProcessor caller, String body) throws Exception {
+            return mockMvc.perform(in(tenant, post(DUTIES_PATH), caller, body));
+        }
+
+        private ResultActions create(RequestPostProcessor caller, Map<String, Object> body) throws Exception {
+            return create(caller, JSON.writeValueAsString(body));
+        }
+
+        private long dutiesOfTheOrganization() {
+            return count("SELECT count(*) FROM kaya.duties WHERE organization_id = ?", tenant.organization().getId());
+        }
+
+        private Map<String, Object> dutyOf(ResultActions answer) throws Exception {
+            return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.data");
+        }
+
+        // Sends a new duty that must be refused and checks that the organization has the duties it had before.
+        private ResultActions createRefused(RequestPostProcessor caller, String body) throws Exception {
+            long dutiesBefore = dutiesOfTheOrganization();
+            ResultActions answer = create(caller, body);
+            answer.andExpect(jsonPath("$.data").doesNotExist());
+            assertEquals(dutiesBefore, dutiesOfTheOrganization());
+            return answer;
+        }
+
+        private ResultActions createRefused(RequestPostProcessor caller, Map<String, Object> body) throws Exception {
+            return createRefused(caller, JSON.writeValueAsString(body));
+        }
+
+        @Test
+        @DisplayName("An admin creates a duty and is answered every field, as a later read of its id answers them")
+        void asAdmin_answersEveryFieldAsTheReadDoes() throws Exception {
+            // Act: an admin creates the duty and then reads the id of the answer.
+            ResultActions answer = create(admin, aNewDuty());
+            Map<String, Object> createdDuty = dutyOf(answer);
+            ResultActions readAnswer = readDuty(tenant, UUID.fromString((String) createdDuty.get("id")), admin);
+
+            // Assert: the duty is created stopped at version 0, approved by the admin, with the chosen values.
+            User creator = tenant.admin().getUser();
+            answer.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("Duty created successfully"))
+                    .andExpect(jsonPath("$.data.id").isNotEmpty())
+                    .andExpect(jsonPath("$.data.name").value("New duty"))
+                    .andExpect(jsonPath("$.data.goal").value("New goal"))
+                    .andExpect(jsonPath("$.data.workflowName").value("new-workflow"))
+                    .andExpect(jsonPath("$.data.maxRunsPerDay").value(3))
+                    .andExpect(jsonPath("$.data.version").value(0))
+                    .andExpect(jsonPath("$.data.status").value("STOPPED"))
+                    .andExpect(jsonPath("$.data.agent.id").value(agentUserId.toString()))
+                    .andExpect(jsonPath("$.data.agent.name").value(agentName))
+                    .andExpect(jsonPath("$.data.namedUser.id").value(person.getId().toString()))
+                    .andExpect(jsonPath("$.data.namedUser.name").value(person.getEmail()))
+                    .andExpect(jsonPath("$.data.approver.id").value(creator.getId().toString()))
+                    .andExpect(jsonPath("$.data.approver.name").value(creator.getEmail()))
+                    .andExpect(jsonPath("$.data.repository.id").value(repositoryId.toString()))
+                    .andExpect(jsonPath("$.data.repository.name").value("repository"))
+                    .andExpect(jsonPath("$.data.startTime").value("23:45"));
+            // The read answers the same values. The database keeps the times to the microsecond only.
+            readAnswer.andExpect(status().isOk());
+            Map<String, Object> readValues = dutyOf(readAnswer);
+            for (String time : new String[] {"createdAt", "updatedAt"}) {
+                assertThat(Instant.parse((String) readValues.remove(time))).isCloseTo(
+                        Instant.parse((String) createdDuty.remove(time)), within(1, ChronoUnit.MICROS));
+            }
+            assertEquals(createdDuty, readValues);
+        }
+
+        @Test
+        @DisplayName("An owner creates a duty as an admin does")
+        void asOwner_createsDuty() throws Exception {
+            // Act: the owner creates the duty.
+            ResultActions answer = create(ownerJwt(tenant), aNewDuty());
+
+            // Assert: the duty is created, approved by the owner.
+            answer.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.approver.id").value(ownerUserId(tenant)));
+        }
+
+        @Test
+        @DisplayName("The status, approver, organization, version and id of a new duty are not taken from the body")
+        void valuesTheClientMayNotChoose_haveNoEffect() throws Exception {
+            // Arrange: the body also names all five, with another organization and another approver.
+            Tenant other = newTenant();
+            UUID sentId = UUID.randomUUID();
+            Map<String, Object> body = aNewDuty();
+            body.put("status", "ACTIVE");
+            body.put("approverUserId", person.getId());
+            body.put("organizationId", other.id());
+            body.put("version", 7);
+            body.put("id", sentId);
+
+            // Act: an admin creates the duty.
+            ResultActions answer = create(admin, body);
+
+            // Assert: the duty is stopped at version 0, approved by the admin, under an id of its own.
+            answer.andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.status").value("STOPPED"))
+                    .andExpect(jsonPath("$.data.approver.id").value(tenant.admin().getUser().getId().toString()))
+                    .andExpect(jsonPath("$.data.version").value(0));
+            UUID createdId = UUID.fromString((String) dutyOf(answer).get("id"));
+            assertNotEquals(sentId, createdId);
+            // The stored duty belongs to the organization of the request.
+            assertEquals(tenant.organization().getId(), jdbcTemplate.queryForObject(
+                    "SELECT organization_id FROM kaya.duties WHERE id = ?", UUID.class, createdId));
+        }
+
+        @Test
+        @DisplayName("A disabled agent gets no duty")
+        void disabledAgent_isRefused() throws Exception {
+            // Arrange: the agent was disabled.
+            jdbcTemplate.update("UPDATE shrine.users SET status = 'DISABLED'::shrine_identity_user_status_enum "
+                    + "WHERE id = ?", agentUserId);
+
+            // Act: an admin creates a duty for it.
+            ResultActions answer = createRefused(admin, aNewDuty());
+
+            // Assert: the disabled agent is refused.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_003"));
+        }
+
+        @Test
+        @DisplayName("An agent of another organization is refused exactly like an unknown id")
+        void foreignAndUnknownAgent_answerTheSame422() throws Exception {
+            // Arrange: another organization has an active agent.
+            Tenant other = newTenant();
+            Map<String, Object> foreignBody = aNewDuty();
+            foreignBody.put("agentUserId", anAgentWithKaya(other, uniqueAgentName()));
+            Map<String, Object> unknownBody = aNewDuty();
+            unknownBody.put("agentUserId", UUID.randomUUID());
+
+            // Act: an admin creates a duty for that agent and for an id that does not exist.
+            ResultActions foreignAnswer = createRefused(admin, foreignBody);
+            ResultActions unknownAnswer = createRefused(admin, unknownBody);
+
+            // Assert: both are refused with the same error.
+            foreignAnswer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_003"));
+            unknownAnswer.andExpect(status().isUnprocessableEntity());
+            assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
+        }
+
+        @Test
+        @DisplayName("A person of another organization cannot be named")
+        void namedPersonOfAnotherOrganization_isRefused() throws Exception {
+            // Arrange: the named person is a member of another organization only.
+            Map<String, Object> body = aNewDuty();
+            body.put("namedUserId", newTenant().member().getUser().getId());
+
+            // Act: an admin creates the duty.
+            ResultActions answer = createRefused(admin, body);
+
+            // Assert: the person is refused as the named person.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_004"));
+        }
+
+        @Test
+        @DisplayName("A repository of another organization is not found, like an unknown id")
+        void foreignAndUnknownRepository_answerTheSame404Code() throws Exception {
+            // Arrange: another organization has a repository.
+            UUID foreignRepositoryId = DutyFixture.insertRepository(jdbcTemplate, newTenant().organization().getId());
+            UUID unknownRepositoryId = UUID.randomUUID();
+            Map<String, Object> foreignBody = aNewDuty();
+            foreignBody.put("repositoryId", foreignRepositoryId);
+            Map<String, Object> unknownBody = aNewDuty();
+            unknownBody.put("repositoryId", unknownRepositoryId);
+
+            // Act: an admin creates a duty in that repository and in one that does not exist.
+            ResultActions foreignAnswer = createRefused(admin, foreignBody);
+            ResultActions unknownAnswer = createRefused(admin, unknownBody);
+
+            // Assert: both are not found with one code, and each answer repeats only the id that was sent.
+            foreignAnswer.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.errorValues.repositoryId").value(foreignRepositoryId.toString()));
+            unknownAnswer.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.errorValues.repositoryId").value(unknownRepositoryId.toString()));
+        }
+
+        @Test
+        @DisplayName("A blank name is refused and named")
+        void blankName_answers422NamingTheName() throws Exception {
+            // Arrange: the name is only spaces.
+            Map<String, Object> body = aNewDuty();
+            body.put("name", "   ");
+
+            // Act: an admin creates the duty.
+            ResultActions answer = createRefused(admin, body);
+
+            // Assert: the name is reported as required.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.name").value(DutyConstant.NAME_REQUIRED_MESSAGE));
+        }
+
+        @ParameterizedTest(name = "sent as null: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("A daily limit left out or sent as null is refused and named")
+        void missingOrNullDailyLimit_answers422NamingTheLimit(boolean sentAsNull) throws Exception {
+            // Arrange: the body holds no number for the limit.
+            Map<String, Object> body = aNewDuty();
+            if (sentAsNull) {
+                body.put("maxRunsPerDay", null);
+            } else {
+                body.remove("maxRunsPerDay");
+            }
+
+            // Act: an admin creates the duty.
+            ResultActions answer = createRefused(admin, body);
+
+            // Assert: the limit is reported as required.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.maxRunsPerDay")
+                            .value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        @Test
+        @DisplayName("A body that is no JSON is refused as a bad request")
+        void malformedJson_answers400() throws Exception {
+            // Act: an admin sends a body that breaks off.
+            ResultActions answer = createRefused(admin, "{\"name\":");
+
+            // Assert: the body is refused as malformed.
+            answer.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
+        }
+
+        @Test
+        @DisplayName("An id that is no UUID is refused as a bad request and named")
+        void malformedAgentId_answers400NamingTheField() throws Exception {
+            // Arrange: the agent is named by a value that is no UUID.
+            Map<String, Object> body = aNewDuty();
+            body.put("agentUserId", "not-a-uuid");
+
+            // Act: an admin creates the duty.
+            ResultActions answer = createRefused(admin, body);
+
+            // Assert: the agent field is reported as invalid.
+            answer.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"))
+                    .andExpect(jsonPath("$.error.errorValues.agentUserId").value(ExceptionConstant.MSG_INVALID_VALUE));
+        }
+
+        @Test
+        @DisplayName("A member may not create a duty")
+        void asMember_isRefusedForTheRole() throws Exception {
+            // Act: a member creates a duty.
+            ResultActions answer = createRefused(jwtOf(tenant.member().getUser()), aNewDuty());
+
+            // Assert: the member is refused for the role.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"));
+        }
+
+        @Test
+        @DisplayName("An agent may not create a duty, even when its membership holds the admin role")
+        void agentHoldingAdmin_isRefused() throws Exception {
+            // Arrange: an agent with Kaya access was made admin in the database, which no endpoint allows.
+            RequestPostProcessor agent = tokenOf(agentUserId);
+            jdbcTemplate.update("UPDATE shrine.organization_members"
+                    + " SET role = 'ADMIN'::shrine_organization_member_role_enum WHERE user_id = ?", agentUserId);
+
+            // Act: the agent creates a duty for itself.
+            ResultActions answer = createRefused(agent, aNewDuty());
+
+            // Assert: it is refused at the token for reaching Kaya.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
         }
     }
 }

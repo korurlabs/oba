@@ -20,6 +20,9 @@ public final class DutyServiceLogConstant {
 
     public static final String DUTY_READING = "Reading duty {}";
     public static final String DUTY_READ = "Read duty {}";
+    public static final String DUTY_CREATING = "Creating a duty";
+    public static final String DUTY_STORED = "Stored new duty {}";
+    public static final String DUTY_CREATED = "Created duty {}";
     public static final String DUTY_UPDATING = "Updating duty {}";
     public static final String DUTY_UPDATED = "Updated duty {}";
     public static final String DUTY_SAVED = "Saved duty {}, approved by {} before, from version {} to {}";

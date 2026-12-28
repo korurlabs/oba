@@ -17,13 +17,13 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
  * Stores duties and their runs with plain SQL for the integration tests of the duty and agent run domains.
  *
  * Bigger picture:
- * No service creates a duty, and plain SQL also reaches the constraints of the database with values that application
- * code would refuse first.
+ * Plain SQL stores a duty without the checks of the create, and it also reaches the constraints of the database with
+ * values that application code would refuse first.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-28
  */
 public final class DutyFixture {
 
