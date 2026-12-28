@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -171,6 +172,69 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         setHead(fixture.pullRequest(), HEAD_SHA, AgentPullRequestState.CLOSED);
         assertThat(agentPullRequestRepository.findFirstByTicketIdAndState(fixture.ticket(), AgentPullRequestState.OPEN))
                 .isEmpty();
+    }
+
+    // ── Verdicts of the reviewer agent ─────────────────────────────────────
+
+    /**
+     * A request for changes writes its link and head on a row without a link, and a later one writes its own over
+     * the earlier one, each changing one row.
+     */
+    @Test
+    void recordChangesRequest_noLinkOrAnotherOne_writesItsLinkAndHead() {
+        // Arrange
+        String repository = repository();
+        Fixture fixture = pullRequestFixture(repository);
+
+        // Act and Assert
+        assertThat(requestChanges(fixture, repository, HEAD_SHA, "first-link")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", "first-link")
+                .containsEntry("reviewed_head_sha", HEAD_SHA);
+        assertThat(requestChanges(fixture, repository, "f".repeat(40), "second-link")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", "second-link")
+                .containsEntry("reviewed_head_sha", "f".repeat(40));
+    }
+
+    /**
+     * An approval that read no link, or another link, than the row holds changes no row, so the request for
+     * changes and the head it was made on stay.
+     */
+    @Test
+    void recordReviewVerdict_outdatedEarlierLink_keepsTheLinkAndTheReviewedHead() {
+        // Arrange
+        String repository = repository();
+        Fixture fixture = pullRequestFixture(repository);
+        requestChanges(fixture, repository, HEAD_SHA, "current-link");
+
+        // Act
+        int afterNone = approve(fixture, repository, "f".repeat(40), "");
+        int afterAnother = approve(fixture, repository, "f".repeat(40), "outdated-link");
+
+        // Assert
+        assertThat(afterNone).isZero();
+        assertThat(afterAnother).isZero();
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", "current-link")
+                .containsEntry("reviewed_head_sha", HEAD_SHA);
+    }
+
+    /**
+     * An approval that read what the row holds, no link at first and the link of a request for changes later,
+     * records its head in one row and leaves no link.
+     */
+    @Test
+    void recordReviewVerdict_currentEarlierLink_recordsTheHeadAndClearsTheLink() {
+        // Arrange
+        String repository = repository();
+        Fixture fixture = pullRequestFixture(repository);
+
+        // Act and Assert
+        assertThat(approve(fixture, repository, HEAD_SHA, "")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", null)
+                .containsEntry("reviewed_head_sha", HEAD_SHA);
+        requestChanges(fixture, repository, HEAD_SHA, "current-link");
+        assertThat(approve(fixture, repository, "f".repeat(40), "current-link")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", null)
+                .containsEntry("reviewed_head_sha", "f".repeat(40));
     }
 
     // ── Sweep reads and conditional updates ────────────────────────────────
@@ -413,6 +477,21 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         jdbc.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, "
                 + "state = ?::kaya_agent_pull_request_state_enum WHERE id = ?", headSha, state.name(),
                 pullRequest.getId());
+    }
+
+    private int requestChanges(Fixture fixture, String repository, String headSha, String link) {
+        return inTransaction(() -> agentPullRequestRepository.recordChangesRequest(fixture.organization(), repository,
+                NUMBER, headSha, link, now()));
+    }
+
+    private int approve(Fixture fixture, String repository, String headSha, String earlierLink) {
+        return inTransaction(() -> agentPullRequestRepository.recordReviewVerdict(fixture.organization(), repository,
+                NUMBER, headSha, earlierLink, now()));
+    }
+
+    private Map<String, Object> verdictOf(Fixture fixture) {
+        return jdbc.queryForMap("SELECT reviewed_head_sha, changes_requested_url FROM kaya.agent_pull_requests "
+                + "WHERE id = ?", fixture.pullRequest().getId());
     }
 
     private UUID organization() {

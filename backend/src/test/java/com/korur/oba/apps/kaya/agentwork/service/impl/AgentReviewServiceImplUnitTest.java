@@ -328,7 +328,7 @@ class AgentReviewServiceImplUnitTest {
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "REQUEST_CHANGES",
                     BODY);
             order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
-                    HEAD_SHA, NOW);
+                    HEAD_SHA, "", NOW);
         }
 
         /** The review stands on GitHub, so a failed record is logged and the post still answers. */
@@ -339,7 +339,7 @@ class AgentReviewServiceImplUnitTest {
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
             IllegalStateException failure = new IllegalStateException("database down");
             when(agentPullRequestRepository.recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER, HEAD_SHA,
-                    NOW)).thenThrow(failure);
+                    "", NOW)).thenThrow(failure);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -847,7 +847,7 @@ class AgentReviewServiceImplUnitTest {
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
             order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
-                    HEAD_SHA, NOW);
+                    HEAD_SHA, "", NOW);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
         }
 

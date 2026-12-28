@@ -280,6 +280,13 @@ public class AgentPullRequest extends BaseEntity {
     private String reviewedHeadSha;
 
     /**
+     * GitHub link of the reviewer agent's last verdict when it was a request for changes; null after an approval
+     * or before a verdict.
+     */
+    @Column(name = "changes_requested_url", columnDefinition = "TEXT", nullable = true)
+    private String changesRequestedUrl;
+
+    /**
      * Last head commit SHA reported as not fitting the folder the repository's review entry names; null before
      * the first report. It stops only a second ticket comment and check run for that head, never the judging
      * of the head or turning its automatic merge off.

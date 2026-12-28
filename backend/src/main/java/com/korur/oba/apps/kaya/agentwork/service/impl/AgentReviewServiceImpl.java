@@ -426,7 +426,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         try {
             transactionTemplate.executeWithoutResult((TransactionStatus status) ->
                     agentPullRequestRepository.recordReviewVerdict(organizationId, repository, request.number(),
-                            request.headSha(), clock.instant()));
+                            request.headSha(), "", clock.instant()));
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the review stands on
             // GitHub, so failing the post would tell the reviewer agent it was not posted, and the missing record
