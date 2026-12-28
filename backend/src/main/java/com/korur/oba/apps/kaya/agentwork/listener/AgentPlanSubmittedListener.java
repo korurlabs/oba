@@ -18,7 +18,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentRunListenerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanReviewFireText;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
-import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.plan.event.AgentPlanSubmittedEvent;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
@@ -37,10 +37,11 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
  * the version and gives its verdict through the plan review endpoints.
  *
  * No fire goes out when no reviewer agent is configured in {@link AgentReviewProperties}, when the plan's repository
- * is not on the review list, when the plan's ticket was deleted since, or when the reviewer has no routine that
- * fires: the plan then stays OPEN for an admin to decide. The reviewer agent's authority over plans reaches no
- * further than the repositories whose pull requests it reviews, which {@link AgentReviewValidator#isRepositoryListed}
- * tells, so a plan for any other repository waits for an admin as before.
+ * is not on the review list, when the list limits the reviewer to a folder and the version is not known to stay
+ * inside it, when the plan's ticket was deleted since, or when the reviewer has no routine that fires: the plan then
+ * stays OPEN for an admin to decide. The reviewer agent's authority over plans reaches no further than the
+ * repositories and folders whose pull requests it reviews, which
+ * {@link AgentReviewFolderValidator#isPlanInsideFolder} tells, so any other plan waits for an admin.
  * {@link AgentRoutineService#fire} logs a routine it cannot fire, and logs at error a fire the vendor did not
  * accept, with its status, so this listener does not log either again.
  *
@@ -57,7 +58,7 @@ public class AgentPlanSubmittedListener {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentPlanSubmittedListener.class);
 
     private final AgentReviewProperties agentReviewProperties;
-    private final AgentReviewValidator agentReviewValidator;
+    private final AgentReviewFolderValidator agentReviewFolderValidator;
     // Names the repository a plan changes, which the plan app keeps.
     private final PlanQueryService planQueryService;
     private final AgentTicketReader agentTicketReader;
@@ -88,19 +89,20 @@ public class AgentPlanSubmittedListener {
      * Fires the reviewer's routine with the plan review text, which names the ticket by its key.
      *
      * @return the fire result; empty when no reviewer agent is configured, the plan's repository is not on the
-     *         review list, the ticket was deleted since, or the reviewer has no routine that fires
+     *         review list, the version is not known to stay inside the listed folder, the ticket was deleted since,
+     *         or the reviewer has no routine that fires
      */
     private Optional<RoutineFireResult> fireTheReviewerAgent(AgentPlanSubmittedEvent event, UUID reviewerAgentUserId) {
         // Without a configured reviewer agent nobody is asked.
         if (reviewerAgentUserId == null) {
             return Optional.empty();
         }
-        // The reviewer agent decides plans only for the repositories whose pull requests it reviews; a plan for any
-        // other repository, or one that names none any more, waits for an admin.
+        // The reviewer agent decides plans only for the repositories and folders whose pull requests it reviews; a
+        // plan that may leave the folder, is for another repository or names none any more waits for an admin.
         String repository = planQueryService.findAgentPlanRepository(event.organizationId(), event.planId());
-        if (!agentReviewValidator.isRepositoryListed(repository)) {
+        if (!agentReviewFolderValidator.isPlanInsideFolder(event.organizationId(), repository, event.versionId())) {
             loggingService.debug(LOG_PREFIX, LogLayer.HANDLER,
-                    AgentRunListenerLogConstant.PLAN_REVIEW_SKIPPED_REPOSITORY_NOT_LISTED, event.planId(),
+                    AgentRunListenerLogConstant.PLAN_REVIEW_SKIPPED_NOT_FOR_REVIEWER, event.planId(),
                     event.versionId(), repository);
             return Optional.empty();
         }

@@ -24,6 +24,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -97,6 +98,8 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final PlanValidator planValidator;
     // Lets only the configured reviewer agent read an agent's plan for its verdict.
     private final AgentReviewValidator agentReviewValidator;
+    // Keeps that agent to the plans inside the folder its review list limits it to.
+    private final AgentReviewFolderValidator agentReviewFolderValidator;
 
     @Override
     public Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request) {
@@ -199,9 +202,12 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         String repository = findOwnerAndName(organizationId, plan);
         // The reviewer agent's authority over plans reaches no further than the repositories whose pull requests it
         // reviews, so a plan for any other repository is refused before its version is read and waits for an admin.
-        agentReviewValidator.ensureRepositoryListed(repository);
+        // A repository listed with only a folder passes here, so the version's file scope is checked below.
+        agentReviewValidator.ensureRepositoryOrFolderListed(repository);
         // The version the review fire named, which must be a version of this plan.
         PlanVersion version = planValidator.ensureVersionOfThePlan(reviewer.getId(), plan, versionId);
+        // Where the list names only a folder, a version not known to stay inside it waits for an admin.
+        agentReviewFolderValidator.ensurePlanInsideFolder(organizationId, repository, version.getId());
         // Show the version with the ticket it was written for, the repository it changes and whether it still takes
         // a verdict, all read by the mapper.
         return planMapper.toAgentPlanReviewResponse(plan, version);

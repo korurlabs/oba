@@ -3,9 +3,12 @@ package com.korur.oba.apps.kaya.plan.service.impl;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,8 +33,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
@@ -56,6 +62,7 @@ import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
@@ -64,6 +71,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -74,12 +82,15 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 /**
  * The reviewer agent's verdict on an AGENT plan through {@link PlanServiceImpl#decideAsReviewerAgent}: who may give
  * it, on which plan and version, and that it is stored and queues the agent's next run like an admin's decision.
- * The reviewer check and the plan checks run for real; only storage and the event publisher are mocked.
+ * The reviewer check, the folder check and the plan checks run for real; only storage, the ticket reader and the
+ * event publisher are mocked.
  */
 @ExtendWith(MockitoExtension.class)
 class PlanServiceImplUnitReviewerAgentTest {
 
     private static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
+    private static final String WHOLE_REPOSITORY = "korurlabs/oba";
+    private static final String FOLDER_REPOSITORY = "korurlabs/example";
 
     @Mock
     private PlanRepository planRepository;
@@ -91,6 +102,10 @@ class PlanServiceImplUnitReviewerAgentTest {
     private ApplicationEventPublisher applicationEventPublisher;
     @Mock
     private PlanQueryService planQueryService;
+    @Mock
+    private AgentPlanVersionRepository agentPlanVersionRepository;
+    @Mock
+    private AgentTicketReader agentTicketReader;
 
     private PlanServiceImpl planService;
 
@@ -104,16 +119,19 @@ class PlanServiceImplUnitReviewerAgentTest {
         LoggingService loggingService = new LoggingService();
         AgentReviewProperties properties = new AgentReviewProperties();
         properties.setAgentUserId(reviewer.getId());
-        properties.setRepositories(List.of("korurlabs/oba"));
+        properties.setRepositories(List.of(WHOLE_REPOSITORY, FOLDER_REPOSITORY + ":apps/web"));
         AgentReviewValidator agentReviewValidator = new AgentReviewValidator(mock(GithubClient.class),
                 mock(GithubReviewerClient.class), mock(OrganizationMemberQueryService.class), properties,
                 loggingService);
+        AgentReviewFolderValidator agentReviewFolderValidator = new AgentReviewFolderValidator(properties,
+                mock(GithubApprovalsClient.class), agentPlanVersionRepository, agentTicketReader, loggingService);
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 planQueryService, mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 mock(UserAccessHelper.class), mock(AgentValidator.class),
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator,
+                agentReviewFolderValidator,
                 new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class),
-                        mock(KayaUserQueryService.class), mock(AgentTicketReader.class),
+                        mock(KayaUserQueryService.class), agentTicketReader,
                         mock(AgentChatInputQueryService.class), mock(SessionQueryService.class),
                         new DeliveryProposalProperties("https://kaya.example.com")),
                 loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
@@ -137,11 +155,31 @@ class PlanServiceImplUnitReviewerAgentTest {
     }
 
     private PlanVersion givenLockedPlanWithVersion(Plan plan, int number) {
+        givenLockedPlanIn(plan, WHOLE_REPOSITORY);
+        return givenVersion(plan, number);
+    }
+
+    private PlanVersion givenVersion(Plan plan, int number) {
         PlanVersion version = PlanVersion.builder().id(UUID.randomUUID()).planId(plan.getId()).number(number)
                 .lineCount(10).build();
-        givenLockedPlanIn(plan, "korurlabs/oba");
         when(planVersionRepository.findByIdAndPlanId(version.getId(), plan.getId())).thenReturn(Optional.of(version));
         return version;
+    }
+
+    /** A version of a plan in korurlabs/example, of which only apps/web is listed, stored with this file scope. */
+    private PlanVersion givenVersionWithFileScope(Plan plan, int number, String... fileScope) {
+        PlanVersion version = givenVersion(plan, number);
+        AgentPlanVersion scope = AgentPlanVersion.builder().organizationId(organizationId).ticketId(ticketId)
+                .planVersionId(version.getId()).repositoryFullName(FOLDER_REPOSITORY).fileScope(fileScope).build();
+        when(agentPlanVersionRepository.findByPlanVersionId(version.getId())).thenReturn(Optional.of(scope));
+        return version;
+    }
+
+    /** The plan's ticket is live and leads to a pull request, so only the file scope can cause a refusal. */
+    private void givenLiveTicket() {
+        AgentTicketView ticket = new AgentTicketView(ticketId, "ACME-241", "Add the plan review", null, null, false,
+                UUID.randomUUID(), organizationId, false);
+        when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
     }
 
     private void givenFeedbackSaved() {
@@ -157,9 +195,18 @@ class PlanServiceImplUnitReviewerAgentTest {
     @DisplayName("Giving the reviewer agent's verdict on an agent's plan")
     class DecideAsReviewerAgent {
 
+        static List<Named<String[]>> outsideScopes() {
+            return List.of(
+                    Named.of("one path outside", new String[]{"apps/web/a.ts", "backend/App.java"}),
+                    Named.of("an empty file scope", new String[]{}),
+                    Named.of("a path with ..", new String[]{"apps/web/../api"}),
+                    Named.of("a folder that starts the same", new String[]{"apps/website"}));
+        }
+
         @Test
         @DisplayName("An approval of the latest version of an open plan, with the empty comment the command line "
-                + "sends, approves the plan, stores the approval without a comment and queues the agent's run")
+                + "sends, approves the plan, stores the approval without a comment and queues the agent's run; for a "
+                + "repository listed as a whole the file scope is not read")
         void approveOnTheLatestOpenVersion_approvesAndQueuesTheRun() {
             // Arrange: an open plan at version 2, and the reviewer's approval of version 2 with an empty comment.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 2);
@@ -185,6 +232,111 @@ class PlanServiceImplUnitReviewerAgentTest {
                     new AgentPlanReviewedEvent(organizationId, ticketId, plan.getId(), version.getId()));
             assertEquals(new AgentPlanReviewDecisionResponse(plan.getId(), version.getId(),
                     AgentPlanReviewDecision.APPROVE, stored.getValue().getId()), response);
+            // Assert: a repository listed as a whole needs no look at the file scope.
+            verifyNoInteractions(agentPlanVersionRepository);
+        }
+
+        @Test
+        @DisplayName("For a repository listed with a folder an approval is stored and queues the agent's run when "
+                + "every path of the file scope is the folder or below it")
+        void everyPathInsideTheFolder_approvesAndQueuesTheRun() {
+            // Arrange: an open plan whose version stays inside apps/web.
+            Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
+            givenLockedPlanIn(plan, FOLDER_REPOSITORY);
+            PlanVersion version = givenVersionWithFileScope(plan, 1, "apps/web", "apps/web/src/a.ts");
+            givenLiveTicket();
+            givenFeedbackSaved();
+            AgentPlanReviewDecisionRequest request = new AgentPlanReviewDecisionRequest(plan.getId(), version.getId(),
+                    AgentPlanReviewDecision.APPROVE, null);
+
+            // Act: the reviewer agent gives its verdict.
+            planService.decideAsReviewerAgent(reviewer, request);
+
+            // Assert: the approval is stored on the version, and the plan is approved.
+            ArgumentCaptor<PlanFeedback> stored = ArgumentCaptor.forClass(PlanFeedback.class);
+            verify(planFeedbackRepository).save(stored.capture());
+            assertEquals(PlanFeedbackDecision.APPROVE, stored.getValue().getDecision());
+            assertEquals(version.getId(), stored.getValue().getVersionId());
+            assertEquals(PlanReviewState.APPROVED, plan.getReviewState());
+            // Assert: the run the approval asks for is queued after commit.
+            verify(applicationEventPublisher).publishEvent(
+                    new AgentPlanReviewedEvent(organizationId, ticketId, plan.getId(), version.getId()));
+        }
+
+        @ParameterizedTest
+        @MethodSource("outsideScopes")
+        @DisplayName("For a repository listed with a folder an approval is refused with KAY_AGW_051 when the file "
+                + "scope is not known to stay inside it, so the plan stays open for an admin")
+        void fileScopeNotInsideTheFolder_isRefused(String[] fileScope) {
+            // Arrange: an open plan whose version has this file scope.
+            Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
+            givenLockedPlanIn(plan, FOLDER_REPOSITORY);
+            PlanVersion version = givenVersionWithFileScope(plan, 1, fileScope);
+            givenLiveTicket();
+            AgentPlanReviewDecisionRequest request = new AgentPlanReviewDecisionRequest(plan.getId(), version.getId(),
+                    AgentPlanReviewDecision.APPROVE, null);
+
+            // Act: the reviewer agent gives its verdict.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> planService.decideAsReviewerAgent(reviewer, request));
+
+            // Assert: the refusal names the folder, the plan stays open, and nothing is stored or queued.
+            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
+            assertEquals(PlanReviewState.OPEN, plan.getReviewState());
+            verify(planRepository, never()).save(any());
+            verifyNoInteractions(planFeedbackRepository, applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A request for changes on a plan outside the folder is refused with KAY_AGW_051 as well")
+        void requestChangesOutsideTheFolder_isRefused() {
+            // Arrange: an open plan with one path outside apps/web, and a request for changes with a comment.
+            Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
+            givenLockedPlanIn(plan, FOLDER_REPOSITORY);
+            PlanVersion version = givenVersionWithFileScope(plan, 1, "apps/web/a.ts", "backend/App.java");
+            givenLiveTicket();
+            AgentPlanReviewDecisionRequest request = new AgentPlanReviewDecisionRequest(plan.getId(), version.getId(),
+                    AgentPlanReviewDecision.REQUEST_CHANGES, "Leave the backend out");
+
+            // Act: the reviewer agent gives its verdict.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> planService.decideAsReviewerAgent(reviewer, request));
+
+            // Assert: the refusal names the folder, the plan stays open, and nothing is stored or queued.
+            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
+            assertEquals(PlanReviewState.OPEN, plan.getReviewState());
+            verify(planRepository, never()).save(any());
+            verifyNoInteractions(planFeedbackRepository, applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("When a new version leaves the folder, a verdict on it is refused with KAY_AGW_051 and one on "
+                + "the replaced version, which was inside, with KAY_PLN_001")
+        void newVersionLeavesTheFolder_refusesBothVersions() {
+            // Arrange: version 1 stays inside apps/web, and version 2, the latest, does not.
+            Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 2);
+            givenLockedPlanIn(plan, FOLDER_REPOSITORY);
+            PlanVersion first = givenVersionWithFileScope(plan, 1, "apps/web/a.ts");
+            PlanVersion second = givenVersionWithFileScope(plan, 2, "apps/web/a.ts", "backend/App.java");
+            givenLiveTicket();
+            AgentPlanReviewDecisionRequest firstRequest = new AgentPlanReviewDecisionRequest(plan.getId(),
+                    first.getId(), AgentPlanReviewDecision.APPROVE, null);
+            AgentPlanReviewDecisionRequest secondRequest = new AgentPlanReviewDecisionRequest(plan.getId(),
+                    second.getId(), AgentPlanReviewDecision.APPROVE, null);
+
+            // Act: the reviewer agent gives a verdict on each version.
+            ValidationException secondRefusal = assertThrows(ValidationException.class,
+                    () -> planService.decideAsReviewerAgent(reviewer, secondRequest));
+            ConflictException firstRefusal = assertThrows(ConflictException.class,
+                    () -> planService.decideAsReviewerAgent(reviewer, firstRequest));
+
+            // Assert: version 2 is outside the folder, and version 1 is no longer the latest.
+            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), secondRefusal.getErrorCode());
+            assertEquals(ExceptionDomainKayaError.PLN_VERSION_NOT_LATEST.getCode(), firstRefusal.getErrorCode());
+            // Assert: the plan stays open, and nothing is stored or queued.
+            assertEquals(PlanReviewState.OPEN, plan.getReviewState());
+            verify(planRepository, never()).save(any());
+            verifyNoInteractions(planFeedbackRepository, applicationEventPublisher);
         }
 
         @Test

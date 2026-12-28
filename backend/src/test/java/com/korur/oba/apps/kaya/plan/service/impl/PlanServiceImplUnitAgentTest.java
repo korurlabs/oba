@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
@@ -64,6 +65,7 @@ class PlanServiceImplUnitAgentTest {
                 mock(PlanQueryService.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 mock(UserAccessHelper.class), new AgentValidator(userQueryService, loggingService),
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
+                mock(AgentReviewFolderValidator.class),
                 mock(PlanMapper.class), loggingService,
                 mock(ApplicationEventPublisher.class), Clock.systemUTC());
     }
