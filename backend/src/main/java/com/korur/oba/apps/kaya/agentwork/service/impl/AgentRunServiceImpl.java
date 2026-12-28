@@ -370,12 +370,12 @@ public class AgentRunServiceImpl implements AgentRunService {
     @Transactional
     public void recordFire(UUID runId, RoutineFireResult result) {
         // A refused secret stays refused until an ADMIN rotates it, so the run ends now instead of waiting
-        // for a refire that would meet the same answer. That end writes the ticket, so the ticket row is
-        // taken before the record takes the run row.
+        // for a refire that would meet the same answer. That end takes the ticket row or the duty row first, so
+        // it is taken here, before the record takes the run row.
         boolean refused = result.status() == RoutineFireStatus.UNAUTHORIZED;
         if (refused) {
             agentRunRepository.findById(runId)
-                    .ifPresent((AgentRun run) -> lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId()));
+                    .ifPresent((AgentRun run) -> lockTicketOrDutyBeforeTheRun(run));
         }
         agentRunRepository.recordFire(runId, result.status(), result.sessionId(), result.sessionUrl(),
                 Instant.now(clock));
@@ -584,7 +584,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 ? readPullRequest(run, pullRequestOf(run, pullRequestUrl))
                 : null;
 
-        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
+        lockTicketOrDutyBeforeTheRun(run);
         if (pullRequest != null) {
             linkPullRequest(run, pullRequest);
         }
@@ -609,7 +609,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         AgentRun run = runOfAgent(agent, runId);
         agentRunValidator.ensureRunning(run);
 
-        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
+        lockTicketOrDutyBeforeTheRun(run);
         endForCall(run, AgentRunState.FAILED, request.reason(), request.detail(), AgentRunConstant.RUNNING_STATES);
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FAILED_BY_SESSION,
                 runId, run.getTicketId(), run.getAgentUserId(), request.reason());
@@ -778,17 +778,32 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * Takes the ticket row before any of its runs, the order a start keeps, and so does every call that
-     * ends a run: a session's finish or fail, a person's cancel, a fire the vendor refused and a run whose
-     * workflow has no published version. A ticket change writes its row only when
+     * Takes the ticket row before any of its runs, the order a start keeps, for a person's cancel and a change
+     * of the ticket that cancels its runs. A call that ends one run on its own keeps the same order through
+     * {@link #lockTicketOrDutyBeforeTheRun}. A ticket change writes its row only when
      * it flushes, so without this lock it would cancel the run first and then wait for the ticket row, while
-     * a start holding that row waits for the run: a deadlock. A fail writes the ticket after the run, so
-     * without the lock it would hold the run row while it waits for a ticket change that waits for the run.
+     * a start holding that row waits for the run: a deadlock.
      * A ticket deleted in the same transaction is not returned, but its row is already locked by that
      * change; a run whose ticket is gone has no row to lock.
      */
     private void lockTicketBeforeItsRuns(UUID organizationId, UUID ticketId) {
         agentTicketLock.lock(organizationId, ticketId);
+    }
+
+    /**
+     * Takes the row a run works for before the run ends: the duty of a duty run, the ticket of every other run.
+     * A session's finish or fail, a fire the vendor refused or that could not be sent, and a run whose workflow
+     * has no published version all end a run this way. A failed end writes the ticket after the run, so without
+     * the lock it would hold the run row while it waits for a ticket change that waits for the run. The end of a
+     * duty run waits for a change of the duty that is being saved, and later changes wait for the end. A ticket
+     * or duty that is gone has no row to lock, and the run still ends.
+     */
+    private void lockTicketOrDutyBeforeTheRun(AgentRun run) {
+        if (run.getKind() == AgentRunKind.DUTY) {
+            dutyQueryService.lockDuty(run.getOrganizationId(), run.getDutyId());
+        } else {
+            agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
+        }
     }
 
     /**
@@ -1047,7 +1062,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private void failClaimedRun(UUID runId, String reason, String commentFormat) {
         AgentRun run = agentRunRepository.findById(runId)
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, null));
-        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
+        lockTicketOrDutyBeforeTheRun(run);
         if (end(run, AgentRunState.FAILED, reason) == 0) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_ENDED_BEFORE_FIRE_RECORDED,
                     runId, reason);
@@ -1165,7 +1180,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (released) {
             return true;
         }
-        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
+        lockTicketOrDutyBeforeTheRun(run);
         if (end(run, AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED) == 0) {
             return false;
         }

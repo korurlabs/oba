@@ -46,6 +46,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
@@ -116,6 +117,8 @@ class AgentRunSweepServiceImplUnitTest {
     private AgentRunService agentRunService;
     @Mock
     private AgentReviewService agentReviewService;
+    @Mock
+    private DutyQueryService dutyQueryService;
 
     private AgentPullRequestProperties properties;
     private AgentRunSweepServiceImpl service;
@@ -127,7 +130,7 @@ class AgentRunSweepServiceImplUnitTest {
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentTicketReader, agentPullRequestRepository, agentPullRequestService,
                 properties, agentRunTicketReporter, agentTicketLock, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
-                agentPlanVersionRepository, agentRunService, agentReviewService);
+                agentPlanVersionRepository, agentRunService, agentReviewService, dutyQueryService);
     }
 
     @Nested

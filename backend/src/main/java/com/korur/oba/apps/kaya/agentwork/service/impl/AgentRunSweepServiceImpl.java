@@ -42,6 +42,7 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
@@ -80,6 +81,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentRunService agentRunService;
     private final AgentReviewService agentReviewService;
+    private final DutyQueryService dutyQueryService;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -329,7 +331,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
      * started after the sweep read the run keeps its run.
      */
     private boolean loseFire(AgentRun run, Instant now) {
-        lockTicketBeforeTheRun(run);
+        lockTicketOrDutyBeforeTheRun(run);
         if (agentRunRepository.end(run.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST, null,
                 AgentRunConstant.QUEUED_STATES, now) == 0) {
             return false;
@@ -345,7 +347,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     private boolean timeOut(AgentRun run) {
-        lockTicketBeforeTheRun(run);
+        lockTicketOrDutyBeforeTheRun(run);
         if (agentRunRepository.end(run.getId(), AgentRunState.TIMED_OUT, AgentPullRequestConstant.REASON_DEADLINE_PASSED,
                 null, AgentRunConstant.OPEN_STATES, clock.instant()) == 0) {
             return false;
@@ -400,13 +402,18 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     /**
-     * Takes the ticket row before the run row, the order a start and every other call that ends a run
-     * keep. A time-out and a lost fire write the ticket after the run ends; without this lock a person's
-     * change of the ticket, which takes the ticket row and then cancels its runs, would wait for the run
-     * while the sweep waits for the ticket: a deadlock. A run whose ticket is gone has no row to lock.
+     * Takes the ticket row, or for a duty run the duty row, before the run row, the order a start and every
+     * other call that ends a run keep. A time-out and a lost fire write the ticket after the run ends; without
+     * this lock a person's change of the ticket, which takes the ticket row and then cancels its runs, would
+     * wait for the run while the sweep waits for the ticket: a deadlock. A duty run has no ticket; its end waits
+     * for a change of the duty that is being saved. A run whose ticket or duty is gone has no row to lock.
      */
-    private void lockTicketBeforeTheRun(AgentRun run) {
-        agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
+    private void lockTicketOrDutyBeforeTheRun(AgentRun run) {
+        if (run.getKind() == AgentRunKind.DUTY) {
+            dutyQueryService.lockDuty(run.getOrganizationId(), run.getDutyId());
+        } else {
+            agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
+        }
     }
 
     private static String sessionUrlOf(AgentRun run) {
