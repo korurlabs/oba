@@ -40,8 +40,9 @@ public record PullRequestApprovalViewResponse(
                 example = "[\"jane-doe\"]")
         List<String> commitAuthorLogins,
 
-        @Schema(description = "Changed agent configuration paths: .github, a .agents, .claude or .kaya directory, "
-                + "AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json", example = "[\".claude/settings.json\"]")
+        @Schema(description = "Changed agent configuration paths: .github, a .agents, .claude, .codex or .kaya "
+                + "directory, AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json",
+                example = "[\".claude/settings.json\"]")
         List<String> warnings,
 
         @Schema(description = "False when GitHub listed only part of the changed files, so warnings may be missing",

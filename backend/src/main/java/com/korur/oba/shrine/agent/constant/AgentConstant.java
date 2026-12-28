@@ -141,7 +141,7 @@ public final class AgentConstant {
     // repository's GitHub settings.
     public static final String AGENT_CONFIG_ROOT_DIRECTORY = ".github";
     // Directories that are agent configuration at any depth, with every file in them.
-    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".kaya");
+    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".codex", ".kaya");
     // File names that are agent configuration in any directory.
     public static final Set<String> AGENT_CONFIG_FILE_NAMES = Set.of("agents.md", "claude.md", "claude.local.md",
             ".mcp.json");
