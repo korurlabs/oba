@@ -24,6 +24,10 @@ public final class DutyControllerLogConstant {
     public static final String DUTY_CREATE_COMPLETED = "Create duty request completed";
     public static final String DUTY_UPDATE_REQUEST = "Received request to update duty";
     public static final String DUTY_UPDATE_COMPLETED = "Update duty request completed";
+    public static final String DUTY_START_REQUEST = "Received request to start duty";
+    public static final String DUTY_START_COMPLETED = "Start duty request completed";
+    public static final String DUTY_STOP_REQUEST = "Received request to stop duty";
+    public static final String DUTY_STOP_COMPLETED = "Stop duty request completed";
     public static final String DUTY_LIST_REQUEST = "Received request to list the duties";
     public static final String DUTY_LIST_COMPLETED = "List duties request completed";
 }

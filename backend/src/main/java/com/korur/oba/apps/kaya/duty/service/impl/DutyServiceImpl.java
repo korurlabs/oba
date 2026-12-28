@@ -13,9 +13,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.constant.service.DutyServiceLogConstant;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyStartRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.mapper.DutyMapper;
 import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.service.DutyService;
@@ -29,11 +31,15 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Creates and changes duties for a person through the duty validator and the duty mapper.
+ * Creates, changes, starts and stops duties for a person through the duty validator and the duty mapper.
  *
  * Bigger picture:
- * Every check runs before a duty is built or touched, so a refused request stores nothing. A change takes no row lock:
- * the version of the duty already refuses the second of two simultaneous changes.
+ * Every check runs before a duty is built or touched, so a refused request stores nothing. A change of the fields takes
+ * no row lock: the version of the duty already refuses the second of two simultaneous changes. A start and a stop do
+ * lock the row, so they run one after the other and each decides on the newest state. A stop therefore does not fail on
+ * a change saved at the same moment, and a change based on the duty before it was stopped cannot make it active again.
+ * A start that waits for a stop is refused when that stop changed the duty. A stop of a stopped duty raises no version,
+ * so a start that waits for it can still take effect.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -110,5 +116,97 @@ public class DutyServiceImpl implements DutyService {
         // Record that the duty was changed.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_UPDATED, dutyId);
         return dutyDetail;
+    }
+
+    @Override
+    @Transactional
+    public DutyDetailResponse startDuty(User user, UUID organizationId, UUID dutyId, DutyStartRequest request) {
+        // Record which duty is about to start; the log context already says who asks and where.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STARTING, dutyId);
+        // A started duty lets an agent work every day, so only a person starts one, whatever role an agent has.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        // Wait for a change, start or stop that is being saved, so the start decides on the newest state.
+        Duty duty = dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId);
+        // Refuse the start when the duty is no longer the one this person read.
+        dutyValidator.ensureVersion(duty, request.version());
+        // Keep who approved the duty until now and its version, because the start may replace both.
+        UUID previousApproverUserId = duty.getApproverUserId();
+        long previousVersion = duty.getVersion();
+        // Make the duty active, unless it already is.
+        activateDuty(user, duty);
+        // Write the start now, so the answer carries the new version; a duty that was already active is not written.
+        Duty savedDuty = dutyRepository.saveAndFlush(duty);
+        // Record who approved the duty before, because the row names only the last approver.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_START_SAVED, dutyId,
+                previousApproverUserId, previousVersion, savedDuty.getVersion());
+        // Show the active duty with the names of its agent, its people and its repository.
+        DutyDetailResponse dutyDetail = dutyMapper.toDetailResponse(savedDuty);
+        // Record that the duty was started.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STARTED, dutyId);
+        return dutyDetail;
+    }
+
+    @Override
+    @Transactional
+    public DutyDetailResponse stopDuty(User user, UUID organizationId, UUID dutyId) {
+        // Record which duty is about to stop; the log context already says who asks and where.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STOPPING, dutyId);
+        // Whether an agent goes on working is up to people, so only a person stops a duty, whatever role an agent has.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        // Wait for a change or start that is being saved, so the stop applies to the newest state.
+        Duty duty = dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId);
+        // Keep the status and the version the duty had until now, because the stop may replace both.
+        DutyStatus previousStatus = duty.getStatus();
+        long previousVersion = duty.getVersion();
+        // Stop the duty whatever its status was; its approver stays.
+        duty.setStatus(DutyStatus.STOPPED);
+        // Write the stop now, so the answer carries the new version; a duty that was already stopped is not written.
+        Duty savedDuty = dutyRepository.saveAndFlush(duty);
+        // Record the status before, because the row holds only the last one.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STOP_SAVED, dutyId,
+                previousStatus, previousVersion, savedDuty.getVersion());
+        // Show the stopped duty with the names of its agent, its people and its repository.
+        DutyDetailResponse dutyDetail = dutyMapper.toDetailResponse(savedDuty);
+        // Record that the duty was stopped.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STOPPED, dutyId);
+        return dutyDetail;
+    }
+
+    /**
+     * Purpose:
+     * Makes a duty that is not active yet active, with the person who starts it as its approver.
+     *
+     * Bigger picture:
+     * An active duty is left as it is, so a repeated start neither replaces its approver nor fails on an agent, a named
+     * person or a repository that became unusable later.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param user the person who starts the duty
+     * @param duty the locked duty, in the version the person read
+     */
+    private void activateDuty(User user, Duty duty) {
+        // Keep the status the duty had until now for the closing log line.
+        DutyStatus previousStatus = duty.getStatus();
+        // Record which duty is about to become active and what it was.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_ACTIVATING, duty.getId(),
+                previousStatus);
+        // Only a duty that is not active yet needs usable references and a new approver.
+        if (previousStatus != DutyStatus.ACTIVE) {
+            // Refuse an agent that could not do the runs now.
+            dutyValidator.ensureAgentUsable(duty.getOrganizationId(), duty.getAgentUserId());
+            // Refuse a named person who could not act now when the duty needs attention.
+            dutyValidator.ensureNamedUserUsable(duty.getOrganizationId(), duty.getNamedUserId());
+            // Refuse a repository that takes no new work now.
+            dutyValidator.ensureRepositoryUsable(duty.getOrganizationId(), duty.getRepositoryId());
+            // Whoever starts the duty answers for what its agent does from now on.
+            duty.setApproverUserId(user.getId());
+            duty.setStatus(DutyStatus.ACTIVE);
+        }
+        // Record that the duty is active, with the status before, which tells a repeated start apart.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_ACTIVATED, duty.getId(),
+                previousStatus);
     }
 }

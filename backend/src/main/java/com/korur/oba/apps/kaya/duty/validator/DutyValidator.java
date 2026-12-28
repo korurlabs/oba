@@ -92,6 +92,35 @@ public class DutyValidator {
 
     /**
      * Purpose:
+     * Returns the duty of the organization with this id, locked until the transaction ends, or refuses with 404.
+     *
+     * Bigger picture:
+     * The caller waits for a change of the duty that is being saved and then decides on the newest state. This must be
+     * the first read of the duty in the transaction: a duty that is already loaded is not refreshed, and when it was
+     * changed since, the read fails with an optimistic lock failure. Another organization's duty is refused exactly
+     * like an unknown id, so its existence does not leak.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param organizationId the organization of the request
+     * @param dutyId         the duty id
+     * @return the locked duty
+     * @throws NotFoundException if the organization has no duty with this id
+     */
+    public Duty ensureDutyExistsForUpdate(UUID organizationId, UUID dutyId) {
+        Optional<Duty> duty = dutyRepository.findByIdAndOrganizationIdForUpdate(dutyId, organizationId);
+        // Another organization's duty reads as missing, so its existence does not leak.
+        if (duty.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DutyExceptionLogConstant.DUTY_NOT_FOUND, dutyId);
+            throw new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+        }
+        return duty.get();
+    }
+
+    /**
+     * Purpose:
      * Refuses a change that is based on another version of the duty than the stored one.
      *
      * Bigger picture:
