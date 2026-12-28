@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -1714,13 +1715,22 @@ class AgentReviewServiceImplUnitTest {
     @DisplayName("Trying the merge of a stuck pull request again")
     class RetryStuckMerge {
 
+        private static final String LEFT_TO_A_PERSON = "a head left to a person";
+
         private final UUID rowId = UUID.randomUUID();
+        // The row as the sweep read it before the attempt.
+        private final AgentPullRequest snapshot = anAgentPullRequestAt(HEAD_SHA, null);
+        // The head names another repository, so only the row's own name reaches the listed one.
+        private final GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(NUMBER, "Build",
+                GithubPullRequestState.OPEN, "octo-dev", "MEMBER", NOW, "https://github.com/korurlabs/oba/pull/42",
+                "feat/x", "main", HEAD_SHA, "octo-dev/fork", null, "main", NODE_ID, 120, 30, List.of());
         private final BadGatewayException githubFailure =
                 new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
 
         // Kaya clears the head and auto-merge is on, so each test changes only the fact it is about.
         @BeforeEach
         void aClearedHeadWithAutoMergeOn() {
+            snapshot.setId(rowId);
             service = aServiceWith(new AgentReviewValidator(mock(GithubClient.class), githubReviewerClient,
                     mock(OrganizationMemberQueryService.class), properties, loggingService));
             lenient().when(agentPullRequestRepository.findById(rowId)).thenReturn(Optional.of(agentPullRequest));
@@ -1742,6 +1752,38 @@ class AgentReviewServiceImplUnitTest {
             }
         }
 
+        // The row reads as before this often, and then shows what crossed the attempt; the first read is judged.
+        private void theAttemptIsCrossedAfterReads(String crossing, int cleanReads) {
+            AgentPullRequest crossed = anAgentPullRequestAt(HEAD_SHA, null);
+            OngoingStubbing<Optional<AgentPullRequest>> reads = when(agentPullRequestRepository.findById(rowId));
+            for (int read = 0; read < cleanReads; read++) {
+                reads = reads.thenReturn(Optional.of(agentPullRequest));
+            }
+            switch (crossing) {
+                case REQUEST_FOR_CHANGES -> crossed.setChangesRequestedUrl(REVIEW_URL);
+                case LEFT_TO_A_PERSON -> crossed.setMergeLeftToPerson(true);
+                case OPEN_RUN -> {
+                    crossed.setTicketId(UUID.randomUUID());
+                    lenient().when(agentRunRepository.existsByTicketIdAndStateIn(crossed.getTicketId(),
+                            AgentRunConstant.OPEN_STATES)).thenReturn(true);
+                }
+                case "a newer head" -> crossed.setHeadSha(NEWER_HEAD_SHA);
+                case "an end" -> crossed.setState(AgentPullRequestState.CLOSED);
+                case "changed agent configuration" -> crossed.setAgentConfigHeadSha(HEAD_SHA);
+                case "an unchecked push" -> crossed.setUncheckedPushHeadSha(HEAD_SHA);
+                case "a head not checked" -> crossed.setNotCheckedHeadSha(HEAD_SHA);
+                case NO_ROW -> {
+                    reads.thenReturn(Optional.empty());
+                    return;
+                }
+                default -> {
+                    reads.thenThrow(new IllegalStateException("database down"));
+                    return;
+                }
+            }
+            reads.thenReturn(Optional.of(crossed));
+        }
+
         private void githubFailsTheTurnOff() {
             doThrow(githubFailure).when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
         }
@@ -1758,7 +1800,7 @@ class AgentReviewServiceImplUnitTest {
         @DisplayName("A cleared head has auto-merge turned off and then on at that head, and the attempt is closed")
         void clearedHead_turnsOffThenOnAtTheHead() {
             // Act: the merge is tried again.
-            service.retryStuckMerge(rowId, pullRequest);
+            service.retryStuckMerge(snapshot, pullRequest);
 
             // Assert: the row was read in a transaction that ended before anything was sent, and off came before on.
             InOrder order = inOrder(transactionManager, agentPullRequestRepository, githubReviewerClient,
@@ -1767,7 +1809,9 @@ class AgentReviewServiceImplUnitTest {
             order.verify(agentPullRequestRepository).findById(rowId);
             order.verify(transactionManager).commit(any());
             order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(agentPullRequestRepository).findById(rowId);
             order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            order.verify(agentPullRequestRepository).findById(rowId);
             order.verify(agentPullRequestService).closeMergeRetry(rowId, HEAD_SHA);
             verifyNothingIsReported();
         }
@@ -1780,7 +1824,7 @@ class AgentReviewServiceImplUnitTest {
             githubFailsTheTurnOff();
 
             // Act: the merge is tried again.
-            service.retryStuckMerge(rowId, pullRequest);
+            service.retryStuckMerge(snapshot, pullRequest);
 
             // Assert: auto-merge was turned on at the head, and the attempt closed without a report.
             verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
@@ -1803,7 +1847,7 @@ class AgentReviewServiceImplUnitTest {
             }
 
             // Act: the merge is tried again.
-            service.retryStuckMerge(rowId, pullRequest);
+            service.retryStuckMerge(snapshot, pullRequest);
 
             // Assert: one turn-off was sent and no turn-on, and a person was told once.
             verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
@@ -1813,24 +1857,103 @@ class AgentReviewServiceImplUnitTest {
         }
 
         // GitHub also refuses the turn-on when a commit landed after the approved head.
-        @ParameterizedTest(name = "turn-off fails: {0}")
-        @ValueSource(booleans = {false, true})
-        @DisplayName("A turn-on that GitHub refuses is reported once and the attempt is not closed as done")
-        void turnOnFails_isReported(boolean turnOffFails) {
+        // It may also have acted without answering, so a head that may no longer merge gets a second turn-off.
+        @ParameterizedTest(name = "turn-off fails: {0}, changes requested meanwhile: {1}")
+        @CsvSource({"false, false, 1", "true, false, 1", "false, true, 2", "true, true, 2"})
+        @DisplayName("A turn-on that fails is reported once and the attempt is not closed as done")
+        void turnOnFails_isReported(boolean turnOffFails, boolean changesRequested, int turnOffs) {
             // Arrange: GitHub refuses the head.
             doThrow(githubFailure).when(githubReviewerClient)
                     .enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
             if (turnOffFails) {
                 githubFailsTheTurnOff();
             }
+            if (changesRequested) {
+                theAttemptIsCrossedAfterReads(REQUEST_FOR_CHANGES, 2);
+            }
+            String comment = AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST;
+            if (turnOffFails && changesRequested) {
+                comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
+            }
 
             // Act: the merge is tried again.
-            service.retryStuckMerge(rowId, pullRequest);
+            service.retryStuckMerge(snapshot, pullRequest);
 
-            // Assert: a person was told that auto-merge may be off.
-            verify(agentPullRequestService).leaveMergeToPerson(rowId, HEAD_SHA,
-                    AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST);
+            // Assert: a person was told that auto-merge may be off, or may still be on for a head that may not merge.
+            verify(githubReviewerClient, times(turnOffs)).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            verify(agentPullRequestService).leaveMergeToPerson(rowId, HEAD_SHA, comment);
             verify(agentPullRequestService, never()).closeMergeRetry(any(), any());
+        }
+
+        @ParameterizedTest(name = "{0}, turn-off fails: {1}")
+        @CsvSource({REQUEST_FOR_CHANGES + ", false", OPEN_RUN + ", false", LEFT_TO_A_PERSON + ", false",
+                FAILED_READ + ", false", NO_ROW + ", false", "a newer head, false", "an end, false",
+                "changed agent configuration, false", "an unchecked push, false", "a head not checked, false",
+                REQUEST_FOR_CHANGES + ", true"})
+        @DisplayName("A cleared head that something crosses before the turn-on stays off and is reported")
+        void crossedBeforeTheTurnOn_neverTurnsOn(String crossing, boolean turnOffFails) {
+            // Arrange: only the read that judges the head comes before the crossing.
+            theAttemptIsCrossedAfterReads(crossing, 1);
+            String comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED;
+            if (turnOffFails) {
+                githubFailsTheTurnOff();
+                comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
+            }
+
+            // Act: the merge is tried again.
+            service.retryStuckMerge(snapshot, pullRequest);
+
+            // Assert: auto-merge went off once and never on, and a person was told.
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            verifyNeverTurnedOn();
+            verify(agentPullRequestService).leaveMergeToPerson(rowId, HEAD_SHA, comment);
+            verify(agentPullRequestService, never()).closeMergeRetry(any(), any());
+        }
+
+        @ParameterizedTest(name = "{0}, second turn-off fails: {1}")
+        @CsvSource({REQUEST_FOR_CHANGES + ", false", OPEN_RUN + ", false", LEFT_TO_A_PERSON + ", false",
+                FAILED_READ + ", false", REQUEST_FOR_CHANGES + ", true"})
+        @DisplayName("A cleared head that something crosses during the turn-on has auto-merge turned off again")
+        void crossedDuringTheTurnOn_turnsOffAgain(String crossing, boolean secondTurnOffFails) {
+            // Arrange: the row still reads clean right before the turn-on.
+            theAttemptIsCrossedAfterReads(crossing, 2);
+            String comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED;
+            if (secondTurnOffFails) {
+                doNothing().doThrow(githubFailure).when(githubReviewerClient)
+                        .disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+                comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
+            }
+
+            // Act: the merge is tried again.
+            service.retryStuckMerge(snapshot, pullRequest);
+
+            // Assert: the last change turned auto-merge off, and a person was told instead of closing the attempt.
+            InOrder order = inOrder(githubReviewerClient, agentPullRequestService);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(agentPullRequestService).leaveMergeToPerson(rowId, HEAD_SHA, comment);
+            verify(agentPullRequestService, never()).closeMergeRetry(any(), any());
+        }
+
+        // A dismissed request stays on the row, and an approval clears it; GitHub shows both as approved again.
+        @ParameterizedTest(name = "cleared by an approval meanwhile: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("A request for changes from before the attempt does not stop it")
+        void olderRequestForChanges_stillTurnsOn(boolean clearedMeanwhile) {
+            // Arrange: the sweep already read the link of that request.
+            snapshot.setChangesRequestedUrl(EARLIER_URL);
+            if (!clearedMeanwhile) {
+                agentPullRequest.setChangesRequestedUrl(EARLIER_URL);
+            }
+
+            // Act: the merge is tried again.
+            service.retryStuckMerge(snapshot, pullRequest);
+
+            // Assert: auto-merge was turned on, and the attempt closed without a report.
+            verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            verify(agentPullRequestService).closeMergeRetry(rowId, HEAD_SHA);
+            verifyNothingIsReported();
         }
 
         @ParameterizedTest(name = "cleared: {0}")
@@ -1844,7 +1967,7 @@ class AgentReviewServiceImplUnitTest {
             }
 
             // Act: the merge is tried again.
-            service.retryStuckMerge(rowId, pullRequest);
+            service.retryStuckMerge(snapshot, pullRequest);
 
             // Assert: nothing was sent or reported, and the attempt was closed.
             verify(githubReviewerClient, never()).disableAutoMerge(any(), anyInt(), any());
@@ -1861,7 +1984,7 @@ class AgentReviewServiceImplUnitTest {
             when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenThrow(githubFailure);
 
             // Act: the merge is tried again.
-            service.retryStuckMerge(rowId, pullRequest);
+            service.retryStuckMerge(snapshot, pullRequest);
 
             // Assert: nothing was sent, reported or closed.
             verify(githubReviewerClient, never()).disableAutoMerge(any(), anyInt(), any());
@@ -1869,15 +1992,20 @@ class AgentReviewServiceImplUnitTest {
             verifyNoInteractions(agentPullRequestService);
         }
 
-        @Test
-        @DisplayName("When auto-merge cannot be read, a head that is not cleared has it turned off anyway")
-        void readFailsForUnclearedHead_turnsOffAndReports() {
-            // Arrange: GitHub does not answer the read, and the head is not cleared.
+        @ParameterizedTest(name = "crossed after it was cleared: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("When auto-merge cannot be read, a head that may not merge has it turned off anyway")
+        void readFailsForUnclearedHead_turnsOffAndReports(boolean crossed) {
+            // Arrange: GitHub does not answer the read, and the head is not cleared or lost its clearance.
             when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenThrow(githubFailure);
-            theHeadIsNotClearedBecause("changed agent configuration");
+            if (crossed) {
+                theAttemptIsCrossedAfterReads(REQUEST_FOR_CHANGES, 1);
+            } else {
+                theHeadIsNotClearedBecause("changed agent configuration");
+            }
 
             // Act: the merge is tried again.
-            service.retryStuckMerge(rowId, pullRequest);
+            service.retryStuckMerge(snapshot, pullRequest);
 
             // Assert: auto-merge was turned off and not on, and a person was told.
             verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
@@ -1895,7 +2023,7 @@ class AgentReviewServiceImplUnitTest {
             doThrow(failure).when(agentPullRequestService).closeMergeRetry(rowId, HEAD_SHA);
 
             // Act and Assert: the caller gets that failure, and nobody was told that auto-merge is off.
-            assertThat(assertThrows(IllegalStateException.class, () -> service.retryStuckMerge(rowId, pullRequest)))
+            assertThat(assertThrows(IllegalStateException.class, () -> service.retryStuckMerge(snapshot, pullRequest)))
                     .isSameAs(failure);
             verifyNothingIsReported();
         }

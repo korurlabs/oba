@@ -154,16 +154,17 @@ public interface AgentReviewService {
      * Turns GitHub's auto-merge off and on again for an approved pull request that stays out of the merge queue.
      *
      * Bigger picture:
-     * It is turned on only when Kaya clears the head again. One that a person turned off meanwhile stays off.
+     * It is turned on only when Kaya clears the head again, and goes off again when a request for changes or a run
+     * crossed the attempt. One that a person turned off meanwhile stays off.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
      * @updated 2026-12-28
-     * @param pullRequestId the row of the pull request, on which the attempt is already stored
-     * @param pullRequest   the pull request as GitHub showed it at the approved head
+     * @param snapshot    the row as read before GitHub's merge state, so a later request for changes shows as new
+     * @param pullRequest the pull request as GitHub showed it at the approved head
      */
-    void retryStuckMerge(UUID pullRequestId, GithubPullRequestPayload pullRequest);
+    void retryStuckMerge(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest);
 
     /**
      * Removes the credit line that the hosted environment of the agents' cloud sessions appends to the description of

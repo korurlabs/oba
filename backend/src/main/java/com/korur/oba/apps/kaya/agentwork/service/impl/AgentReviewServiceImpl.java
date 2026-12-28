@@ -134,8 +134,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                 request);
         agentReviewValidator.ensureNoOpenRunForApproval(approvalDuringOpenRun, agentPullRequest.orElse(null));
         // Judge whether the head may merge without a person, before the approval can merge it.
-        AgentPullRequestClearance clearance = judgeClearance(selectRowToApprove(agentPullRequest, request.event()),
-                repository, pullRequest, request.headSha());
+        AgentPullRequestClearance clearance = judgeClearance(agentPullRequest, organizationId, repository, pullRequest,
+                request);
         // The approval can be the last missing requirement, so GitHub may merge or queue the pull request before a
         // later turn-off arrives; an older auto-merge is therefore turned off before the approval.
         boolean olderAutoMergeOff = turnOffOlderAutoMerge(clearance, false, false, repository, pullRequest,
@@ -261,7 +261,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         // What to do about a pull request stuck outside the merge queue is stored before anything is sent.
         AgentMergeRetryStep mergeRetryStep = advanceMergeRetryWhenFollowed(pullRequestId, mergeState);
         // Try the merge again, or settle or report an earlier attempt.
-        applyMergeRetryStep(pullRequestId, pullRequest, mergeRetryStep);
+        applyMergeRetryStep(agentPullRequest, pullRequest, mergeRetryStep);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.MERGE_FOLLOWED_UP,
                 pullRequestId, warningDue);
@@ -269,21 +269,23 @@ public class AgentReviewServiceImpl implements AgentReviewService {
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void retryStuckMerge(UUID pullRequestId, GithubPullRequestPayload pullRequest) {
+    public void retryStuckMerge(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.MERGE_RETRYING,
-                pullRequestId, pullRequest.headSha());
+                snapshot.getId(), pullRequest.headSha());
 
         // The row may have changed since the sweep read it, so the checks see what was stored last.
         Optional<AgentPullRequest> agentPullRequest = transactionTemplate.execute((TransactionStatus status) ->
-                agentPullRequestRepository.findById(pullRequestId));
-        // Judged as for an approval; an agent run's pull request is from no fork, so its head names the repository.
-        AgentPullRequestClearance clearance = judgeClearance(agentPullRequest, pullRequest.headRepository(),
-                pullRequest, pullRequest.headSha());
+                agentPullRequestRepository.findById(snapshot.getId()));
+        // The head is judged the way a new approval of it would be.
+        String repository = snapshot.getRepositoryFullName();
+        AgentPullRequestClearance clearance = judgeClearance(agentPullRequest, snapshot.getOrganizationId(),
+                repository, pullRequest, new AgentReviewPostRequest(repository, pullRequest.number(),
+                        pullRequest.headSha(), AgentReviewEvent.APPROVE, null));
         // GitHub looks at the merge queue again when auto-merge is turned on anew.
-        turnAutoMergeOffAndOn(agentPullRequest, pullRequestId, pullRequest, clearance);
+        turnAutoMergeOffAndOn(snapshot, pullRequest, clearance == AgentPullRequestClearance.CLEARED);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.MERGE_RETRIED,
-                pullRequestId, pullRequest.headSha(), clearance);
+                snapshot.getId(), pullRequest.headSha(), clearance);
     }
 
     @Override
@@ -349,14 +351,14 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         return agentPullRequestService.advanceMergeRetry(pullRequestId, mergeState);
     }
 
-    private void applyMergeRetryStep(UUID pullRequestId, GithubPullRequestPayload pullRequest,
+    private void applyMergeRetryStep(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest,
                                      AgentMergeRetryStep step) {
         switch (step) {
-            case ATTEMPT -> retryStuckMerge(pullRequestId, pullRequest);
-            case CLOSE_ATTEMPT -> agentPullRequestService.closeMergeRetry(pullRequestId, pullRequest.headSha());
-            case REPORT_LOST_ATTEMPT -> agentPullRequestService.leaveMergeToPerson(pullRequestId,
+            case ATTEMPT -> retryStuckMerge(snapshot, pullRequest);
+            case CLOSE_ATTEMPT -> agentPullRequestService.closeMergeRetry(snapshot.getId(), pullRequest.headSha());
+            case REPORT_LOST_ATTEMPT -> agentPullRequestService.leaveMergeToPerson(snapshot.getId(),
                     pullRequest.headSha(), AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST);
-            case REPORT_LIMIT -> agentPullRequestService.leaveMergeToPerson(pullRequestId, pullRequest.headSha(),
+            case REPORT_LIMIT -> agentPullRequestService.leaveMergeToPerson(snapshot.getId(), pullRequest.headSha(),
                     AgentPullRequestConstant.COMMENT_MERGE_RETRY_LIMIT);
             // Storing the step was all there was to do.
             case NONE, RECORD_SIGHTING, FORGET_SIGHTING -> { }
@@ -364,13 +366,10 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     }
 
     /** Turns auto-merge off, and on again only for a cleared head; an end that is not confirmed goes to a person. */
-    private void turnAutoMergeOffAndOn(Optional<AgentPullRequest> agentPullRequest, UUID pullRequestId,
-                                       GithubPullRequestPayload pullRequest, AgentPullRequestClearance clearance) {
-        String repository = pullRequest.headRepository();
+    private void turnAutoMergeOffAndOn(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest,
+                                       boolean cleared) {
+        String repository = snapshot.getRepositoryFullName();
         String headSha = pullRequest.headSha();
-        // Only a cleared head has a row for sure, and an ended pull request may not merge by itself.
-        boolean cleared = clearance == AgentPullRequestClearance.CLEARED
-                && agentPullRequest.get().getState() == AgentPullRequestState.OPEN;
         boolean autoMergeOn = true;
         try {
             autoMergeOn = githubReviewerClient.isAutoMergeOn(repository, pullRequest.number());
@@ -378,39 +377,80 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             // rule-10-no-op -- reason: logged as an error; a later sweep settles a cleared head, any other goes off.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_READ_FAILED,
                     failure, repository, pullRequest.number(), headSha);
+            cleared = cleared && isMergeStillAllowed(snapshot, pullRequest);
             if (cleared) {
                 return;
             }
         }
         // A person turned auto-merge off meanwhile, so it stays off.
         if (!autoMergeOn) {
-            agentPullRequestService.closeMergeRetry(pullRequestId, headSha);
+            agentPullRequestService.closeMergeRetry(snapshot.getId(), headSha);
             return;
         }
-        String notClearedComment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED;
+        // An unconfirmed turn-off may have worked, so a cleared head still gets its turn-on.
+        boolean confirmedOff = turnAutoMergeOff(repository, pullRequest);
+        // A request for changes or a run can cross the attempt, so the row is read right before and after the turn-on.
+        if (cleared && isMergeStillAllowed(snapshot, pullRequest)) {
+            try {
+                githubReviewerClient.enableAutoMerge(repository, pullRequest.number(), pullRequest.nodeId(), headSha);
+            } catch (RuntimeException failure) {
+                // rule-10-no-op -- reason: logged as an error, and a person is told on the ticket.
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_FAILED,
+                        failure, repository, pullRequest.number(), headSha);
+                String lostComment = AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST;
+                // GitHub may have turned it on without answering.
+                if (!isMergeStillAllowed(snapshot, pullRequest) && !turnAutoMergeOff(repository, pullRequest)) {
+                    lostComment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
+                }
+                agentPullRequestService.leaveMergeToPerson(snapshot.getId(), headSha, lostComment);
+                return;
+            }
+            if (isMergeStillAllowed(snapshot, pullRequest)) {
+                agentPullRequestService.closeMergeRetry(snapshot.getId(), headSha);
+                return;
+            }
+            confirmedOff = turnAutoMergeOff(repository, pullRequest);
+        }
+        String comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED;
+        if (!confirmedOff) {
+            comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
+        }
+        agentPullRequestService.leaveMergeToPerson(snapshot.getId(), headSha, comment);
+    }
+
+    /** Turns auto-merge off and tells whether GitHub confirmed it. */
+    private boolean turnAutoMergeOff(String repository, GithubPullRequestPayload pullRequest) {
         try {
             githubReviewerClient.disableAutoMerge(repository, pullRequest.number(), pullRequest.nodeId());
+            return true;
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error; it may be off, so a cleared head still gets its turn-on.
+            // rule-10-no-op -- reason: logged as an error; a head that may not merge is also left to a person.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED,
-                    failure, repository, pullRequest.number(), headSha);
-            notClearedComment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
+                    failure, repository, pullRequest.number(), pullRequest.headSha());
+            return false;
         }
-        if (!cleared) {
-            agentPullRequestService.leaveMergeToPerson(pullRequestId, headSha, notClearedComment);
-            return;
-        }
+    }
+
+    /** Tells from a new read of the row whether nothing since the snapshot keeps the head from merging by itself. */
+    private boolean isMergeStillAllowed(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest) {
         try {
-            githubReviewerClient.enableAutoMerge(repository, pullRequest.number(), pullRequest.nodeId(), headSha);
+            return transactionTemplate.execute((TransactionStatus status) -> {
+                AgentPullRequest row = agentPullRequestRepository.findById(snapshot.getId()).orElse(null);
+                // A dismissed request for changes stays on the row and an approval clears it, so only a new one counts.
+                return row != null && row.getState() == AgentPullRequestState.OPEN
+                        && pullRequest.headSha().equalsIgnoreCase(row.getHeadSha()) && !row.isMergeLeftToPerson()
+                        && (row.getChangesRequestedUrl() == null
+                        || row.getChangesRequestedUrl().equals(snapshot.getChangesRequestedUrl()))
+                        && row.getAgentConfigHeadSha() == null && row.getUncheckedPushHeadSha() == null
+                        && row.getNotCheckedHeadSha() == null && !agentRunRepository.existsByTicketIdAndStateIn(
+                                row.getTicketId(), AgentRunConstant.OPEN_STATES);
+            });
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error, and a person is told on the ticket.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_FAILED,
-                    failure, repository, pullRequest.number(), headSha);
-            agentPullRequestService.leaveMergeToPerson(pullRequestId, headSha,
-                    AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST);
-            return;
+            // rule-10-no-op -- reason: logged as an error; the head counts as not allowed, so auto-merge goes off.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_RECHECK_FAILED,
+                    failure, snapshot.getRepositoryFullName(), pullRequest.number(), pullRequest.headSha());
+            return false;
         }
-        agentPullRequestService.closeMergeRetry(pullRequestId, headSha);
     }
 
     /**
@@ -671,14 +711,6 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         return request.event() == AgentReviewEvent.REQUEST_CHANGES && agentPullRequest.isPresent();
     }
 
-    /** Selects the row to judge; a request for changes asks for no merge, so it has none. */
-    private Optional<AgentPullRequest> selectRowToApprove(Optional<AgentPullRequest> row, AgentReviewEvent event) {
-        if (event != AgentReviewEvent.APPROVE) {
-            return Optional.empty();
-        }
-        return row;
-    }
-
     /** Selects the clearance that has an older auto-merge turned off when it must go, and left alone when not. */
     private AgentPullRequestClearance selectClearanceToTurnOff(boolean autoMergeMustGo) {
         // A head that may not merge without a person is not cleared, whatever an earlier approval said.
@@ -887,10 +919,17 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * @return the clearance; {@link AgentPullRequestClearance#NOT_ASKED} for a request for changes or when there is no
      *         row to judge
      */
-    private AgentPullRequestClearance judgeClearance(Optional<AgentPullRequest> agentPullRequest, String repository,
-                                                     GithubPullRequestPayload pullRequest, String headSha) {
+    private AgentPullRequestClearance judgeClearance(Optional<AgentPullRequest> agentPullRequest, UUID organizationId,
+                                                     String repository, GithubPullRequestPayload pullRequest,
+                                                     AgentReviewPostRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGING,
-                repository, pullRequest.number(), headSha);
+                repository, request.number(), request.headSha());
+        // A request for changes asks for no merge, so its head is not read.
+        if (request.event() != AgentReviewEvent.APPROVE) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
+                    repository, request.number(), AgentPullRequestClearance.NOT_ASKED);
+            return AgentPullRequestClearance.NOT_ASKED;
+        }
         try {
             // The sweep may not have read the head the run finished on yet, so the approval reads it now through
             // the same guards instead of waiting, and judges the row as that read left it. The row is read again
@@ -899,15 +938,14 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             // on record as not checked, instead of what the head check stored.
             if (agentPullRequest.isPresent() && agentPullRequest.get().getNotCheckedHeadSha() != null) {
                 agentPullRequestService.reconcile(agentPullRequest.get().getId());
-                UUID organizationId = agentPullRequest.get().getOrganizationId();
                 agentPullRequest = transactionTemplate.execute((TransactionStatus status) ->
                         agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repository,
-                                pullRequest.number()));
+                                request.number()));
             }
             // A pull request no agent run opened has no merge to judge.
             if (agentPullRequest.isEmpty()) {
                 loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
-                        repository, pullRequest.number(), AgentPullRequestClearance.NOT_ASKED);
+                        repository, request.number(), AgentPullRequestClearance.NOT_ASKED);
                 return AgentPullRequestClearance.NOT_ASKED;
             }
             // The agent whose run opened the pull request is read, so the reviewer agent never clears its own run's
@@ -923,33 +961,33 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             // The repository's own size check on the approved head counts what the team counts, so it is read before
             // the clearance and decides the size where the repository has one.
             AgentPullRequestSizeCheckState sizeCheck = agentReviewValidator.findSizeCheckState(repository,
-                    pullRequest.number(), headSha);
+                    request.number(), request.headSha());
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.SIZE_CHECK_READ,
-                    repository, pullRequest.number(), headSha, sizeCheck);
+                    repository, request.number(), request.headSha(), sizeCheck);
             // A pull request of the reviewer agent's own run or of a run Kaya cannot find, a head Kaya flagged or has
             // not read yet, a pull request into another branch, or a pull request too large to merge without a person,
             // waits for a person. In a folder the branch rules must also stop a head that falls behind or that nobody
             // reviewed; they are read last, because only a cleared head proves that GitHub named the default branch.
-            if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, headSha,
+            if (!agentReviewValidator.isClearedForAutoMerge(agentPullRequest.get(), pullRequest, request.headSha(),
                     repository, openingRunAgentUserId, sizeCheck)
                     || (agentReviewFolderValidator.isLimitedToFolder(repository)
-                    && !agentReviewValidator.areBranchRulesSufficientForAutoMerge(repository, pullRequest.number(),
+                    && !agentReviewValidator.areBranchRulesSufficientForAutoMerge(repository, request.number(),
                             pullRequest.defaultBranch()))) {
                 loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
-                        repository, pullRequest.number(), AgentPullRequestClearance.NOT_CLEARED);
+                        repository, request.number(), AgentPullRequestClearance.NOT_CLEARED);
                 return AgentPullRequestClearance.NOT_CLEARED;
             }
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
-                    repository, pullRequest.number(), AgentPullRequestClearance.CLEARED);
+                    repository, request.number(), AgentPullRequestClearance.CLEARED);
             return AgentPullRequestClearance.CLEARED;
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; NOT_JUDGED has an older
             // auto-merge turned off and tells the reviewer agent that a person must check the pull request.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
-                    AgentReviewServiceLogConstant.AUTO_MERGE_JUDGEMENT_FAILED, failure, repository,
-                    pullRequest.number(), headSha);
+                    AgentReviewServiceLogConstant.AUTO_MERGE_JUDGEMENT_FAILED, failure, repository, request.number(),
+                    request.headSha());
             loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.CLEARANCE_JUDGED,
-                    repository, pullRequest.number(), AgentPullRequestClearance.NOT_JUDGED);
+                    repository, request.number(), AgentPullRequestClearance.NOT_JUDGED);
             return AgentPullRequestClearance.NOT_JUDGED;
         }
     }
