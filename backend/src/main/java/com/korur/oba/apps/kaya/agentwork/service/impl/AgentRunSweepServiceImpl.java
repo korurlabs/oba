@@ -206,6 +206,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             try {
                 agentPullRequestService.reconcile(pullRequest.getId());
                 read++;
+                // Only after the read above settled the head, and counted first, because the read already succeeded.
+                agentReviewService.followUpOnMerge(pullRequest.getId());
             } catch (RuntimeException e) {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
                 // other pull requests must still be read, and the next sweep reads this one again.

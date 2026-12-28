@@ -38,6 +38,7 @@ import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -49,7 +50,8 @@ import com.korur.oba.dojo.util.JsonUtil;
  * the pull request, is asked for by the first sweep after the wait since Kaya recorded that head. The record of an ask,
  * by the sweep or by a delivery, keeps the following sweeps from asking for that head again before the wait has passed.
  * GitHub is played by the GitHub client spies, which show the pull request open at the recorded head, and the routine
- * vendor by the spy every fire is counted on.
+ * vendor by the spy every fire is counted on. The sweep that reads the pull requests reports an open code quality
+ * warning on the same row.
  */
 class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
@@ -302,6 +304,38 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 pullRequestId)).isEqualTo(1L);
         verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
         assertThat(asks().get("review_fire_count")).isEqualTo(0);
+    }
+
+    /** The head is recorded with the report, so a warning that stays open is not told on every sweep. */
+    @Test
+    @DisplayName("Two sweeps over an open code quality warning leave one comment, one check run and the stored head")
+    void reconcilePullRequests_openCodeQualityWarning_reportsTheHeadOnce() {
+        // Arrange: the pull request is older than the wait of a warning, and its head changes no agent configuration.
+        setPullRequestCreatedMinutesAgo(16);
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("backend/App.java", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "main", HEAD_SHA);
+        // Arrange: GitHub shows an open warning on the head, and takes the check run.
+        doReturn(true).when(githubReviewerClient).isTokenSet();
+        doReturn(new GithubMergeStatePayload(HEAD_SHA, true)).when(githubReviewerClient)
+                .readMergeState(APPROVAL_REPOSITORY, number, NODE_ID);
+        doReturn(true).when(githubApprovalsClient).isConfigured();
+        doReturn(1L).when(githubApprovalsClient).createCodeQualityCheckRun(APPROVAL_REPOSITORY, HEAD_SHA,
+                pullRequestId.toString());
+
+        // Act: two sweeps run one after the other.
+        agentRunSweepService.reconcilePullRequests();
+        agentRunSweepService.reconcilePullRequests();
+
+        // Assert: both sweeps read the warning, and the head was reported once and stored.
+        verify(githubReviewerClient, times(2)).readMergeState(APPROVAL_REPOSITORY, number, NODE_ID);
+        verify(githubApprovalsClient).createCodeQualityCheckRun(APPROVAL_REPOSITORY, HEAD_SHA,
+                pullRequestId.toString());
+        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN kaya.agent_pull_requests p "
+                + "ON p.ticket_id = c.ticket_id WHERE p.id = ? AND strpos(c.content, 'open code quality warning') > 0",
+                pullRequestId)).isEqualTo(1L);
+        assertThat(jdbcTemplate.queryForObject("SELECT code_quality_head_sha FROM kaya.agent_pull_requests "
+                + "WHERE id = ?", String.class, pullRequestId)).isEqualTo(HEAD_SHA);
     }
 
     /** Stores the build run's open pull request at the head, created the given minutes ago; returns the row's id. */

@@ -49,7 +49,8 @@ public interface AgentRunSweepService {
 
     /**
      * Reads every open pull request of an agent run on GitHub, for the organization of the GitHub
-     * App, and applies what a lost delivery would have changed.
+     * App, and applies what a lost delivery would have changed. Then
+     * {@link AgentReviewService#followUpOnMerge} follows it; it counts as read also when that fails.
      *
      * @return the pull requests read
      */
