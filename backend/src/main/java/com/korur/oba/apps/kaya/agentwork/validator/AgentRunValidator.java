@@ -31,16 +31,19 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.util.RepositoryPathUtil;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -52,9 +55,9 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
- * a run of another agent, a start on a run that is not QUEUED or whose ticket is closed or whose agent
- * is busy, a session call on a run that is not RUNNING, a plan or a pull request report the run may
- * not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
+ * a run of another agent, a start on a run that is not QUEUED, whose ticket is closed, whose duty no longer
+ * wants it or whose agent is busy, a session call on a run that is not RUNNING, a plan or a pull request report
+ * the run may not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
  * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, whether an
  * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
  * branch, and logs a merge or an assignment that does not and a push request without a session id.
@@ -1142,19 +1145,75 @@ public class AgentRunValidator {
     }
 
     /**
-     * Refuses the start of a duty run while duty runs are switched off. The caller changes nothing, so the run
-     * stays QUEUED.
+     * Purpose:
+     * Logs and builds the refusal of a run whose duty no longer wants it.
      *
-     * @param run the run to start
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_DUTY_RUNS_OFF}
+     * Bigger picture:
+     * The start cancels such a run first, so the agent does no work nobody wants any more.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param run the cancelled run, whose duty is stopped, paused, gone or given to another agent
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_DUTY_NOT_WANTED}, logged
      */
-    public void ensureNotDutyRun(AgentRun run) {
-        if (run.getKind() != AgentRunKind.DUTY) {
-            return;
-        }
+    public ConflictException dutyNotWanted(AgentRun run) {
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_DUTY_NOT_STARTED,
                 run.getId(), run.getDutyId());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_DUTY_RUNS_OFF);
+        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_DUTY_NOT_WANTED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures a run read again under its duty's row lock is still {@link AgentRunState#QUEUED}.
+     *
+     * Bigger picture:
+     * A start that waited for the lock must not cancel the run that another start has made
+     * {@link AgentRunState#RUNNING} meanwhile.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param run         the run as first read
+     * @param storedState the run's state as stored now, empty when the run is gone
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} when the run is gone
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_QUEUED}
+     */
+    public void ensureStillQueued(AgentRun run, Optional<AgentRunState> storedState) {
+        AgentRunState state = storedState.orElseThrow(() -> runNotFound(run.getId(), run.getOrganizationId()));
+        if (state == AgentRunState.QUEUED) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_QUEUED,
+                run.getId(), state);
+        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_QUEUED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the duty of a duty run is there, and returns it.
+     *
+     * Bigger picture:
+     * The database keeps the duty of every run, so a missing one is a server failure and not a mistake of the caller.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param duty the run's duty, empty when it is missing
+     * @param run  the duty run
+     * @return the duty
+     * @throws InternalServerErrorException {@link ExceptionInternalError#UNEXPECTED}
+     */
+    public Duty ensureDutyOfRun(Optional<Duty> duty, AgentRun run) {
+        if (duty.isPresent()) {
+            return duty.get();
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DUTY_MISSING,
+                run.getId(), run.getDutyId());
+        throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
     }
 
     /**

@@ -23,7 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Lock what a run works for before the run ends")
+@DisplayName("Lock what a run works for before the run starts or ends")
 class AgentRunTicketOrDutyLockUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();

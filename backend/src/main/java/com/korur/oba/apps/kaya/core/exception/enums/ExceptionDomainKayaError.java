@@ -117,6 +117,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.
     // KAY_AGW_008, KAY_AGW_014, KAY_AGW_027 to KAY_AGW_029, KAY_AGW_033 and KAY_AGW_035 to KAY_AGW_038 are retired: they refused review sends, releases of held runs and fix run retries; Kaya no longer queues fix runs.
+    // KAY_AGW_050 is retired: it refused the start of a duty run while duty runs were switched off; duty runs start now.
     AGW_RUN_OF_ANOTHER_AGENT("KAY_AGW_001", "This agent run belongs to another agent.", ExceptionCategory.SEC),
     AGW_RUN_PULL_REQUEST_FROM_FORK("KAY_AGW_002", "The pull request comes from a fork, or from a repository GitHub no longer has. An agent run links only a pull request whose branch is in the repository itself.", ExceptionCategory.SEC),
     AGW_RUN_PULL_REQUEST_URL_INVALID("KAY_AGW_003", "The pull request URL must read https://github.com/{owner}/{repository}/pull/{number}.", ExceptionCategory.VAL),
@@ -153,8 +154,8 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_REVIEW_PULL_REQUEST_NOT_OPEN("KAY_AGW_047", "The pull request is closed or merged, so it can no longer be reviewed.", ExceptionCategory.STA),
     AGW_REVIEW_AUTHOR_NOT_MEMBER("KAY_AGW_048", "The reviewer agent reviews only pull requests opened by an active member of its organization.", ExceptionCategory.SEC),
     AGW_REVIEW_HEAD_MOVED("KAY_AGW_049", "The pull request got new commits since the review was written. Review the current head again.", ExceptionCategory.STA),
-    AGW_DUTY_RUNS_OFF("KAY_AGW_050", "Duty runs are switched off, so this run cannot start. It stays queued.", ExceptionCategory.STA),
-    AGW_REVIEW_OUTSIDE_FOLDER("KAY_AGW_051", "The reviewer agent may decide only what lies inside its folder of this repository. A person decides this one.", ExceptionCategory.VAL);
+    AGW_REVIEW_OUTSIDE_FOLDER("KAY_AGW_051", "The reviewer agent may decide only what lies inside its folder of this repository. A person decides this one.", ExceptionCategory.VAL),
+    AGW_RUN_DUTY_NOT_WANTED("KAY_AGW_052", "The duty of this agent run is stopped, paused, gone or belongs to another agent, so the run was cancelled.", ExceptionCategory.STA);
 
     // KAY_BRN_001 to KAY_BRN_003 are retired: they refused approvals and cancellations of branch runs, which no longer exist.
 

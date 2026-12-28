@@ -15,13 +15,13 @@ import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 
 /**
  * Purpose:
- * Takes the row a run works for before the run ends: the duty of a duty run, the ticket of every other run.
+ * Takes the row a run works for before the run starts or ends: the duty of a duty run, the ticket of every other run.
  *
  * Bigger picture:
  * A failed end writes the ticket after the run. Without this lock it would hold the run row while it waits for a
- * person's change of the ticket, and that change waits for the run to cancel it: a deadlock. The end of a duty run
- * waits for a change of the duty that is being saved, and later changes wait for the end. A session's finish or
- * fail, a refused or lost fire, a time-out and an unpublished workflow end a run through this lock.
+ * person's change of the ticket, and that change waits for the run to cancel it: a deadlock. The start and the
+ * end of a duty run wait for a change of the duty that is being saved, and later changes wait for them. A session's
+ * finish or fail, a refused or lost fire, a time-out and an unpublished workflow end a run through this lock.
  *
  * Used by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunServiceImpl} and
  * {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunSweepServiceImpl}.
@@ -44,13 +44,13 @@ public class AgentRunTicketOrDutyLock {
      *
      * Bigger picture:
      * It runs inside the caller's read-write transaction, before the run row is written. A ticket or duty that is
-     * gone has no row to lock, and the run still ends, so nothing is answered.
+     * gone has no row to lock, and the caller still goes on, so nothing is answered.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
      * @updated 2026-12-28
-     * @param run the run that is about to end
+     * @param run the run that is about to start or end
      */
     public void lockBeforeTheRun(AgentRun run) {
         // A duty run has no ticket, so its duty is locked; every other run locks its ticket.

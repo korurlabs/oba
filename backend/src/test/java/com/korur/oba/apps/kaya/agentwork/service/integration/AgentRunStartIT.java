@@ -2,11 +2,9 @@ package com.korur.oba.apps.kaya.agentwork.service.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.ResultActions;
 
 // 3. Java SDK
 import java.util.ArrayList;
@@ -35,9 +33,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * A session's start of a run on the real database. The start is one conditional update from QUEUED to
@@ -231,28 +226,6 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         }
         assertEquals("DONE", ticketStatus(ticketId));
         assertEquals("CANCELLED", run(runId).get("state"));
-    }
-
-    @Test
-    @DisplayName("A session that starts a duty run is answered 409 KAY_AGW_050, and the run stays as it was")
-    void dutyRun_isRefusedAndStaysAsItWas() throws Exception {
-        // Arrange
-        // A duty run of the agent is queued, and the agent's session holds its machine token.
-        String dutyRunId = insertDutyRun(agentId, AgentRunState.QUEUED);
-        String machineToken = issueMachineToken(agentId);
-        // Note the run as stored before the start.
-        Map<String, Object> dutyRunBefore = run(dutyRunId);
-
-        // Act: the session asks to start the run.
-        ResultActions answer = mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + dutyRunId + "/start"),
-                "{\"sessionId\":\"session-duty\"}"));
-
-        // Assert
-        // The answer says that duty runs are switched off.
-        answer.andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_050"));
-        // The run is stored as before: QUEUED, without a session or an end.
-        assertEquals(dutyRunBefore, run(dutyRunId));
     }
 
     /** The run a start returned, or the failure it threw. */

@@ -105,17 +105,18 @@ public interface AgentRunService {
      * starts that race only one succeeds. The run records the session and the ticket text its brief
      * serves with its SHA-256: the current text for a PLAN run, and for a BUILD, FIX or CI_FIX run the
      * text the approved plan's PLAN run served, so a later edit of the ticket never steers the build.
-     * The ticket moves from TODO to IN_PROGRESS in the agent's name.
+     * The ticket moves from TODO to IN_PROGRESS in the agent's name. A DUTY run has no ticket, so it stores no
+     * ticket text and moves nothing.
      *
-     * A run whose ticket is gone, DONE or no longer assigned to its agent is cancelled instead, and the
-     * cancel is kept although the start is refused. An agent that already has as many RUNNING runs as it
-     * may is refused, and the run stays QUEUED. A session other than the one the run's fire started is
-     * refused too while the run session setting requires it, and the run stays QUEUED for that session;
+     * A run whose ticket is gone, DONE or no longer assigned to its agent is cancelled instead, and so is a
+     * DUTY run whose duty is stopped, paused, gone or given to another agent. The cancel is kept although the
+     * start is refused. An agent that already has as many RUNNING runs as it may is refused, and the run stays
+     * QUEUED. A session other than the one the run's fire started is refused too while the run session setting
+     * requires it, and the run stays QUEUED for that session;
      * otherwise it is logged and may start the run. A routine agent's run that no fire named a session for
-     * is refused and logged the same way. A DUTY run is refused before any lock and stays QUEUED, because
-     * duty runs are switched off. The agent's fire lock, then the ticket row, then the run row are locked, in
-     * that order. An accepted start writes an AGENT_RUN_STARTED entry on the agent's
-     * user audit trail with the run and its session.
+     * is refused and logged the same way. The agent's fire lock, then the ticket row or the duty row of a DUTY
+     * run, then the run row are locked, in that order. An accepted start writes an AGENT_RUN_STARTED entry on the
+     * agent's user audit trail with the run and its session.
      *
      * @param agent      the calling agent
      * @param runId      the run
@@ -132,7 +133,7 @@ public interface AgentRunService {
      *         the run is not QUEUED; STA_AGENT_RUN_TICKET_CLOSED when its ticket is closed;
      *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may; KAY_AGW_044 when the
      *         session is not the one the run's fire started, or no fire named one, and the run session
-     *         setting requires it; KAY_AGW_050 when the run is a DUTY run
+     *         setting requires it; KAY_AGW_052 when the duty of a DUTY run no longer wants the run
      */
     AgentRun start(User agent, UUID runId, String sessionId, String sessionUrl, Integer releaseNumber);
 

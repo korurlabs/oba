@@ -19,6 +19,22 @@ public final class AgentRunServiceLogConstant {
             "Agent run claimed for a fire: organizationId={}, agentUserId={}, runId={}, kind={}";
     public static final String RUN_FIRE_RECORDED =
             "Agent run fire recorded: runId={}, status={}, httpStatus={}";
+    public static final String DUTY_OF_RUN_LOCKING =
+            "Locking the duty of a run to start: runId={}, dutyId={}";
+    public static final String DUTY_OF_RUN_LOCKED =
+            "Duty of a run to start locked, the run is still queued: runId={}, dutyId={}";
+    public static final String TICKET_OF_RUN_LOCKING =
+            "Locking the ticket of a run to start: runId={}, ticketId={}";
+    public static final String TICKET_OF_RUN_LOCKED =
+            "Ticket of a run to start locked and read: runId={}, ticketId={}, live={}";
+    public static final String TICKET_OF_RUN_CHECKING =
+            "Checking whether the ticket of a run to start is closed: runId={}, ticketId={}";
+    public static final String TICKET_OF_RUN_CHECKED =
+            "Ticket of a run to start checked: runId={}, ticketId={}, closed={}";
+    public static final String WORKFLOW_OF_RUN_SELECTING =
+            "Selecting the workflow of a run to start: runId={}, kind={}";
+    public static final String WORKFLOW_OF_RUN_SELECTED =
+            "Workflow of a run to start selected: runId={}, workflow={}";
     public static final String RUN_STARTED =
             "Agent run started: runId={}, agentUserId={}, kind={}, sessionId={}";
     public static final String RUN_CANCELLED =

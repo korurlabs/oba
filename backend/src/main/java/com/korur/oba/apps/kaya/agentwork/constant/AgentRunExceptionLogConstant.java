@@ -88,7 +88,9 @@ public final class AgentRunExceptionLogConstant {
     public static final String RUN_WAITING =
             "Agent run start refused, the run waits for another ticket: runId={}, waitingForTicketId={}";
     public static final String RUN_OF_DUTY_NOT_STARTED =
-            "Agent run start refused, duty runs are switched off: runId={}, dutyId={}";
+            "Agent run start refused and the run cancelled, its duty no longer wants it: runId={}, dutyId={}";
+    public static final String RUN_DUTY_MISSING =
+            "The duty of an agent run is missing: runId={}, dutyId={}";
     public static final String RUN_NOT_FIRED_SESSION =
             "Agent run start from another session than the one the fire started: runId={}, agentUserId={}, "
                     + "required={}";
