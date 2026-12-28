@@ -2013,6 +2013,23 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         @Test
+        @DisplayName("A database failure while the head is stored reaches the caller, so no review follows it")
+        void storeFails_isThrownOn() {
+            // Arrange: the row cannot be locked.
+            stubJudgedHead(AgentReviewFolderState.BEHIND, true);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+            IllegalStateException failure = new IllegalStateException("The database is down");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenThrow(failure);
+
+            // Act: the limit is applied.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> applyLimit(true));
+
+            // Assert: the failure was not swallowed, and nothing was reported.
+            assertEquals(failure, thrown);
+            verifyNothingReported();
+        }
+
+        @Test
         @DisplayName("A check run that cannot be posted keeps the report and still answers the state")
         void checkRunPostFails_keepsTheReportAndAnswersTheState() {
             stubJudgedHead(AgentReviewFolderState.BEHIND, true);
