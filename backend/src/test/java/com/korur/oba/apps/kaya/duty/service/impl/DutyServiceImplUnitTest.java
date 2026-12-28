@@ -27,6 +27,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.duty.constant.service.DutyServiceLogConstant;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
@@ -35,6 +36,7 @@ import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.validator.DutyValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -45,8 +47,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Proves that a duty is changed only after every check, that the caller becomes its approver and that the log keeps the
- * previous one.
+ * Proves that a duty is created or changed only after every check, that the caller becomes its approver and that the log
+ * of a change keeps the previous one.
  *
  * Bigger picture:
  * The checks themselves and the copied fields have their own tests; this one covers how the service joins them.
@@ -57,7 +59,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @updated 2026-12-28
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Changing duties")
+@DisplayName("Creating and changing duties")
 class DutyServiceImplUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
@@ -93,6 +95,116 @@ class DutyServiceImplUnitTest {
     private void aDutyThatCanBeSaved() {
         when(dutyValidator.ensureDutyExists(organizationId, dutyId)).thenReturn(storedDuty);
         when(dutyRepository.saveAndFlush(storedDuty)).thenReturn(savedDuty);
+    }
+
+    @Nested
+    @DisplayName("Creating a duty for the organization")
+    class CreateDuty {
+
+        private final DutyCreateRequest createRequest = new DutyCreateRequest("New duty", "New goal", "workflow", 1,
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "06:30");
+
+        // The duty as built from the request, still without an approver, and as the save returns it with its id.
+        private final Duty newDuty = Duty.builder().organizationId(organizationId).build();
+        private final Duty createdDuty = Duty.builder().id(UUID.randomUUID()).build();
+
+        // The duty of the request can be built and saved.
+        private void aDutyThatCanBeStored() {
+            when(dutyMapper.toEntity(organizationId, createRequest)).thenReturn(newDuty);
+            when(dutyRepository.saveAndFlush(newDuty)).thenReturn(createdDuty);
+        }
+
+        @Test
+        @DisplayName("The chosen agent, person and repository are checked for the organization")
+        void allowedDuty_checksItsReferencesForTheOrganization() {
+            // Arrange: the duty can be stored.
+            aDutyThatCanBeStored();
+
+            // Act: the duty is created.
+            dutyService.createDuty(user, organizationId, createRequest);
+
+            // Assert: each check got the organization and the chosen id.
+            verify(dutyValidator).ensureAgentUsable(organizationId, createRequest.agentUserId());
+            verify(dutyValidator).ensureNamedUserUsable(organizationId, createRequest.namedUserId());
+            verify(dutyValidator).ensureRepositoryUsable(organizationId, createRequest.repositoryId());
+        }
+
+        @Test
+        @DisplayName("The person who creates a duty becomes its approver")
+        void allowedDuty_makesTheCallerTheApprover() {
+            // Arrange: the built duty names no approver.
+            aDutyThatCanBeStored();
+
+            // Act: the duty is created.
+            dutyService.createDuty(user, organizationId, createRequest);
+
+            // Assert: the duty handed to the save names the caller.
+            assertThat(newDuty.getApproverUserId()).isEqualTo(user.getId());
+        }
+
+        @Test
+        @DisplayName("The new duty is shown as it was saved")
+        void allowedDuty_isShownAsSaved() {
+            // Arrange: the saved duty has its own description.
+            aDutyThatCanBeStored();
+            DutyDetailResponse describedDuty = DutyDetailResponse.builder().id(createdDuty.getId()).build();
+            when(dutyMapper.toDetailResponse(createdDuty)).thenReturn(describedDuty);
+
+            // Act: the duty is created.
+            DutyDetailResponse dutyDetail = dutyService.createDuty(user, organizationId, createRequest);
+
+            // Assert: the caller sees the saved duty.
+            assertThat(dutyDetail).isSameAs(describedDuty);
+        }
+
+        @Test
+        @DisplayName("An agent is refused before anything is checked or stored")
+        void agentCaller_isRefusedBeforeAnyCheck() {
+            // Arrange: the caller is an agent, which may not manage duties.
+            ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
+            doThrow(refusal).when(agentValidator)
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+
+            // Act and Assert: the agent gets the refusal, and nothing was checked, built or stored.
+            assertThatThrownBy(() -> dutyService.createDuty(user, organizationId, createRequest)).isSameAs(refusal);
+            verifyNoInteractions(dutyValidator, dutyMapper, dutyRepository);
+        }
+
+        @Test
+        @DisplayName("A duty for an agent that cannot do its runs stores nothing")
+        void unusableAgent_storesNothing() {
+            // Arrange: the chosen agent cannot be used.
+            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_AGENT_NOT_ACTIVE);
+            doThrow(refusal).when(dutyValidator).ensureAgentUsable(organizationId, createRequest.agentUserId());
+
+            // Act and Assert: the refusal reaches the caller, and no duty was built or stored.
+            assertThatThrownBy(() -> dutyService.createDuty(user, organizationId, createRequest)).isSameAs(refusal);
+            verifyNoInteractions(dutyMapper, dutyRepository);
+        }
+
+        @Test
+        @DisplayName("A duty naming a person who cannot act on it stores nothing")
+        void unusableNamedUser_storesNothing() {
+            // Arrange: the named person cannot be used.
+            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
+            doThrow(refusal).when(dutyValidator).ensureNamedUserUsable(organizationId, createRequest.namedUserId());
+
+            // Act and Assert: the refusal reaches the caller, and no duty was built or stored.
+            assertThatThrownBy(() -> dutyService.createDuty(user, organizationId, createRequest)).isSameAs(refusal);
+            verifyNoInteractions(dutyMapper, dutyRepository);
+        }
+
+        @Test
+        @DisplayName("A duty for a repository the organization does not have stores nothing")
+        void unknownRepository_storesNothing() {
+            // Arrange: the organization has no such repository.
+            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND);
+            doThrow(refusal).when(dutyValidator).ensureRepositoryUsable(organizationId, createRequest.repositoryId());
+
+            // Act and Assert: the refusal reaches the caller, and no duty was built or stored.
+            assertThatThrownBy(() -> dutyService.createDuty(user, organizationId, createRequest)).isSameAs(refusal);
+            verifyNoInteractions(dutyMapper, dutyRepository);
+        }
     }
 
     @Nested
