@@ -11,6 +11,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 
 /**
  * Purpose:
@@ -58,6 +59,18 @@ public final class DutyFixture {
                 RETURNING id
                 """, UUID.class, organizationId, workflowName, maxRunsPerDay, agentUserId, personId, personId,
                 repositoryId, START_TIME);
+    }
+
+    // Stores a duty of the agent in the given status that works in the given repository.
+    public static UUID insertDuty(JdbcTemplate jdbc, UUID organizationId, UUID agentUserId, UUID personId,
+            DutyStatus status, UUID repositoryId) {
+        return jdbc.queryForObject("""
+                INSERT INTO kaya.duties (organization_id, name, goal, workflow_name, max_runs_per_day, status,
+                                         agent_user_id, named_user_id, approver_user_id, repository_id, start_time)
+                VALUES (?, 'Sample duty', 'Sample goal', ?, ?, ?::kaya_duty_status_enum, ?, ?, ?, ?, ?)
+                RETURNING id
+                """, UUID.class, organizationId, WORKFLOW_NAME, MAX_RUNS_PER_DAY, status.name(), agentUserId,
+                personId, personId, repositoryId, START_TIME);
     }
 
     // Stores an unfired run of the duty in the given state, without a ticket, a session or a deadline.

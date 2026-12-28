@@ -56,6 +56,13 @@ public final class AgentWorkflowConstant {
             AgentRunKind.FIX, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_FIX + WORKFLOW_FILE_EXTENSION,
             AgentRunKind.CI_FIX, RenderConstant.WORKFLOWS_FOLDER + WORKFLOW_FIX + WORKFLOW_FILE_EXTENSION);
 
+    /**
+     * The path in the repository at which a release delivers the workflow of a duty: the workflow name the
+     * duty holds.
+     */
+    public static final String DUTY_WORKFLOW_PATH_FORMAT =
+            RenderConstant.WORKFLOWS_FOLDER + "%s" + WORKFLOW_FILE_EXTENSION;
+
     // ── Field names ─────────────────────────────────────────────────────────
 
     public static final String FIELD_WORKFLOW = "workflow";

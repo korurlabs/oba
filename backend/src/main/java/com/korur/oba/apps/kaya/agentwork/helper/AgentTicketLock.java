@@ -24,7 +24,7 @@ import com.korur.oba.shrine.agent.service.AgentTicketReader;
  * lock holds until that transaction ends and nobody can delete the ticket meanwhile.
  *
  * Used by {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunServiceImpl} and
- * {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunSweepServiceImpl}.
+ * {@link AgentRunTicketOrDutyLock}.
  */
 @Component
 @RequiredArgsConstructor

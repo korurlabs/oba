@@ -369,6 +369,16 @@ public final class AgentRunConstant {
      */
     public static final String REASON_CANCELLED_BY_USER = "CANCELLED_BY_USER";
 
+    /**
+     * A person stopped the duty before its queued run started.
+     */
+    public static final String REASON_DUTY_STOPPED = "DUTY_STOPPED";
+
+    /**
+     * The duty was paused or given to another agent before its queued run started.
+     */
+    public static final String REASON_DUTY_CHANGED = "DUTY_CHANGED";
+
     // ── Ticket comments, written in the agent's name ────────────────────────
 
     /**

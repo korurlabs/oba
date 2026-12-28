@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -76,6 +77,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
@@ -87,6 +89,9 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
@@ -147,6 +152,13 @@ class AgentRunServiceImplUnitTest {
     private static final String SESSION_ID = "session_01AbC";
     private static final String SESSION_URL = "https://claude.ai/code/session_01AbC";
     private static final String RELEASED_REPOSITORY = "korurlabs/sandbox";
+    private static final String DUTY_REMOTE = "github.com/korurlabs/sandbox";
+    private static final String DUTY_WORKFLOW_PATH = ".agents/workflows/sample-workflow.md";
+
+    // The ways a single run ends on its own, without a person's cancel.
+    private enum RunEnd {
+        FINISH, FAIL, REFUSED_FIRE, UNSENDABLE_FIRE
+    }
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -192,6 +204,8 @@ class AgentRunServiceImplUnitTest {
     private AgentRunQueryService agentRunQueryService;
     @Mock
     private UserQueryService userQueryService;
+    @Mock
+    private DutyQueryService dutyQueryService;
 
     private AgentRunServiceImpl service;
 
@@ -218,10 +232,33 @@ class AgentRunServiceImplUnitTest {
                 repositoryQueryService, agentRunProperties, agentRoutineService, agentTicketLock,
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
-                githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService);
+                githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService,
+                dutyQueryService, new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService));
     }
 
     // ---------- fixtures ----------
+
+    // The duty of the run as the organization holds it now, with the given status and agent.
+    private Duty dutyOf(AgentRun dutyRun, DutyStatus status, UUID dutyAgentId) {
+        Duty duty = Duty.builder()
+                .id(dutyRun.getDutyId())
+                .organizationId(organizationId)
+                .agentUserId(dutyAgentId)
+                .repositoryId(UUID.randomUUID())
+                .workflowName("sample-workflow")
+                .status(status)
+                .build();
+        when(dutyQueryService.findDuty(organizationId, duty.getId())).thenReturn(Optional.of(duty));
+        return duty;
+    }
+
+    private RepositoryResponse dutyRepositoryOf(Duty duty, String remoteUrl, RepositoryStatus status) {
+        return new RepositoryResponse(duty.getRepositoryId(), "sandbox", remoteUrl, null, status, NOW, NOW);
+    }
+
+    private void listed(RepositoryResponse... repositories) {
+        lenient().when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of(repositories));
+    }
 
     private AgentTicketView ticket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
@@ -278,16 +315,20 @@ class AgentRunServiceImplUnitTest {
         UUID releasedRepositoryId = UUID.randomUUID();
         lenient().when(releaseQueryService.getActiveRepositoryIds(organizationId))
                 .thenReturn(List.of(releasedRepositoryId));
-        lenient().when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of(
-                new RepositoryResponse(releasedRepositoryId, "sandbox", "github.com/" + RELEASED_REPOSITORY, null,
-                        RepositoryStatus.ACTIVE, NOW, NOW)));
+        listed(new RepositoryResponse(releasedRepositoryId, "sandbox", "github.com/" + RELEASED_REPOSITORY, null,
+                RepositoryStatus.ACTIVE, NOW, NOW));
+        releasedIn(releasedRepositoryId, workflowPaths);
+    }
+
+    // Makes the repository's current release deliver the given workflows.
+    private void releasedIn(UUID repositoryId, String... workflowPaths) {
         List<ReleaseEntry> manifest = new ArrayList<>();
         for (String path : workflowPaths) {
             manifest.add(new ReleaseEntry(path, "a".repeat(64), FileMode.FILE, null, 10, false, UUID.randomUUID(),
                     UUID.randomUUID(), null, null, null));
         }
-        lenient().when(releaseQueryService.findLatest(organizationId, releasedRepositoryId)).thenReturn(Optional.of(
-                Release.builder().repositoryId(releasedRepositoryId).number(1).manifest(manifest).build()));
+        lenient().when(releaseQueryService.findLatest(organizationId, repositoryId)).thenReturn(Optional.of(
+                Release.builder().repositoryId(repositoryId).number(1).manifest(manifest).build()));
     }
 
     /**
@@ -919,51 +960,194 @@ class AgentRunServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A queued duty run is passed over, neither cancelled nor claimed, and the ticket run after it is "
-                + "claimed")
-        void queuedDutyRun_isPassedOverAndTheTicketRunAfterItIsClaimed() {
-            // Arrange
-            // The agent has room for one more session.
+        @DisplayName("A queued run of an active duty is claimed with a fire text that names no ticket")
+        void runOfAnActiveDuty_isClaimedWithoutATicket() {
+            // Arrange: a duty run whose duty's repository releases its workflow.
             slotsAndBudgetFree();
-            // A duty run and a plan run on a ticket wait for it.
             AgentRun dutyRun = aQueuedDutyRun();
-            AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
-            queued(dutyRun, planRun);
-            // The ticket is live and its workflow is released, so the plan run may be fired.
-            workflowsPublished();
-            when(agentTicketReader.findLive(organizationId, ticketId))
-                    .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
-            when(agentRunRepository.claimForFire(planRun.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+            Duty duty = dutyOf(dutyRun, DutyStatus.ACTIVE, agentId);
+            listed(dutyRepositoryOf(duty, DUTY_REMOTE, RepositoryStatus.ACTIVE));
+            releasedIn(duty.getRepositoryId(), DUTY_WORKFLOW_PATH);
+            queued(dutyRun);
+            when(agentRunRepository.claimForFire(dutyRun.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+
+            // Act: the agent's next run is claimed.
+            AgentRunFireClaim claim = service.claimNextFire(organizationId, agentId).orElseThrow();
+
+            // Assert: the fire names the run and its kind, and a claim needs no duty lock.
+            assertThat(JsonUtil.fromJson(claim.fireText(), AgentRunFireText.class))
+                    .isEqualTo(new AgentRunFireText(1, dutyRun.getId(), AgentRunKind.DUTY, null));
+            verify(dutyQueryService, never()).lockDuty(any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "STOPPED, false, DUTY_STOPPED",
+                "PAUSED, false, DUTY_CHANGED",
+                "ACTIVE, true, DUTY_CHANGED"
+        })
+        @DisplayName("A queued run that its duty no longer wants is cancelled with the reason and never claimed")
+        void runItsDutyNoLongerWants_isCancelled(DutyStatus status, boolean givenToAnotherAgent, String reason) {
+            // Arrange: the duty was stopped, paused or given to another agent after the run was queued.
+            slotsAndBudgetFree();
+            AgentRun dutyRun = aQueuedDutyRun();
+            UUID dutyAgentId;
+            if (givenToAnotherAgent) {
+                dutyAgentId = UUID.randomUUID();
+            } else {
+                dutyAgentId = agentId;
+            }
+            dutyOf(dutyRun, status, dutyAgentId);
+            queued(dutyRun);
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, reason, 1);
 
             // Act: the agent's next run is claimed.
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
-            // Assert
-            // The plan run gets the turn.
-            assertThat(claim).map(AgentRunFireClaim::runId).contains(planRun.getId());
-            // The duty run is neither claimed nor ended.
-            verify(agentRunRepository, never()).claimForFire(eq(dutyRun.getId()), any(), any());
-            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+            // Assert: nothing is fired.
+            assertThat(claim).isEmpty();
+            verify(agentRunRepository, never()).claimForFire(any(), any(), any());
         }
 
         @Test
-        @DisplayName("An agent with only a duty run queued gets no fire, and the duty run is left as it is")
-        void onlyADutyRunQueued_claimsNothingAndChangesNothing() {
-            // Arrange
-            // The agent has room for one more session, and only a duty run waits.
+        @DisplayName("A queued run whose duty is gone is cancelled as changed")
+        void runWhoseDutyIsGone_isCancelled() {
+            // Arrange: no duty is found for the run.
             slotsAndBudgetFree();
-            queued(aQueuedDutyRun());
+            AgentRun dutyRun = aQueuedDutyRun();
+            queued(dutyRun);
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DUTY_CHANGED, 1);
+
+            // Act: the agent's next run is claimed.
+            Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
+
+            // Assert: nothing is fired.
+            assertThat(claim).isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "github.com/korurlabs/sandbox, ACTIVE, ",
+                "github.com/korurlabs/sandbox, ACTIVE, .agents/workflows/other-workflow.md",
+                "github.com/korurlabs/sandbox, ARCHIVED, .agents/workflows/sample-workflow.md",
+                "gitlab.com/korurlabs/sandbox, ACTIVE, .agents/workflows/sample-workflow.md",
+                "github.com/korurlabs/sandbox, , .agents/workflows/sample-workflow.md"
+        })
+        @DisplayName("A duty run whose own repository cannot serve its workflow fails, locked as fire, duty, run")
+        void dutyWorkflowNotUsable_failsTheRunUnfired(String remoteUrl, RepositoryStatus status,
+                String releasedByDutyRepository) {
+            // Arrange
+            // Another repository of the organization always releases the duty's workflow. A duty repository without a
+            // status is one the organization no longer lists.
+            slotsAndBudgetFree();
+            AgentRun dutyRun = aQueuedDutyRun();
+            Duty duty = dutyOf(dutyRun, DutyStatus.ACTIVE, agentId);
+            UUID otherRepositoryId = UUID.randomUUID();
+            RepositoryResponse other = new RepositoryResponse(otherRepositoryId, "other", "github.com/korurlabs/other",
+                    null, RepositoryStatus.ACTIVE, NOW, NOW);
+            if (status == null) {
+                listed(other);
+            } else {
+                listed(dutyRepositoryOf(duty, remoteUrl, status), other);
+            }
+            releasedIn(otherRepositoryId, DUTY_WORKFLOW_PATH);
+            if (releasedByDutyRepository != null) {
+                releasedIn(duty.getRepositoryId(), releasedByDutyRepository);
+            }
+            queued(dutyRun);
+            endsNow(dutyRun.getId(), AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, 1);
 
             // Act: the agent's next run is claimed.
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
             // Assert
-            // Nothing is fired.
+            // Nothing is fired, and no ticket is locked or told.
             assertThat(claim).isEmpty();
-            // The duty run is neither claimed nor ended, and no ticket is looked up for it.
             verify(agentRunRepository, never()).claimForFire(any(), any(), any());
-            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(agentTicketReader, applicationEventPublisher);
+            verifyNoInteractions(agentTicketLock, agentRunTicketReporter);
+            // The duty row is taken after the fire lock and before the run row.
+            InOrder order = inOrder(agentRunRepository, dutyQueryService);
+            order.verify(agentRunRepository).lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agentId);
+            order.verify(dutyQueryService).lockDuty(organizationId, dutyRun.getDutyId());
+            order.verify(agentRunRepository).end(eq(dutyRun.getId()), eq(AgentRunState.FAILED),
+                    eq(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED), isNull(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Locking what a run works for before the run ends")
+    class EndOfARun {
+
+        @ParameterizedTest
+        @EnumSource(RunEnd.class)
+        @DisplayName("A duty run locks its duty before the run row is written, and no ticket")
+        void dutyRun_locksItsDutyBeforeTheRun(RunEnd end) {
+            // Arrange: a duty run.
+            AgentRun dutyRun = aQueuedDutyRun();
+
+            // Act: the run ends this way.
+            endRun(dutyRun, end);
+
+            // Assert: the duty row is taken first.
+            InOrder order = inOrder(dutyQueryService, agentRunRepository);
+            order.verify(dutyQueryService).lockDuty(organizationId, dutyRun.getDutyId());
+            switch (end) {
+                case FINISH, FAIL -> order.verify(agentRunRepository).endAndClear(eq(dutyRun.getId()), any(), any(),
+                        any(), any(), any());
+                case REFUSED_FIRE -> order.verify(agentRunRepository).recordFire(eq(dutyRun.getId()), any(), any(),
+                        any(), any());
+                case UNSENDABLE_FIRE -> order.verify(agentRunRepository).end(eq(dutyRun.getId()), any(), any(), any(),
+                        any(), any());
+            }
+            verifyNoInteractions(agentTicketLock);
+        }
+
+        @ParameterizedTest
+        @EnumSource(RunEnd.class)
+        @DisplayName("A ticket run locks no duty")
+        void ticketRun_locksNoDuty(RunEnd end) {
+            // Arrange: a fix run on a ticket, which finishes without a pull request of its own.
+            AgentRun fixRun = run(AgentRunKind.FIX, AgentRunState.QUEUED);
+
+            // Act: the run ends this way.
+            endRun(fixRun, end);
+
+            // Assert: no duty is read or locked.
+            verifyNoInteractions(dutyQueryService);
+        }
+
+        // Ends the run the given way, from the state that way ends a run from.
+        private void endRun(AgentRun run, RunEnd end) {
+            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
+            switch (end) {
+                case FINISH -> {
+                    running(run);
+                    when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                            AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+                    service.finish(agent(), run.getId(), null);
+                }
+                case FAIL -> {
+                    running(run);
+                    when(agentRunRepository.endAndClear(run.getId(), AgentRunState.FAILED, "VERIFICATION_FAILED", null,
+                            AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+                    service.fail(agent(), run.getId(), new AgentRunFailRequest("VERIFICATION_FAILED", null));
+                }
+                case REFUSED_FIRE -> {
+                    endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
+                    service.recordFire(run.getId(),
+                            new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
+                }
+                case UNSENDABLE_FIRE -> {
+                    endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_SKIPPED, 1);
+                    service.failUnfireable(run.getId());
+                }
+            }
+        }
+
+        private void running(AgentRun run) {
+            run.setState(AgentRunState.RUNNING);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
+                    .thenReturn(Optional.of(run));
         }
     }
 

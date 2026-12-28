@@ -2,8 +2,8 @@ package com.korur.oba.apps.kaya.duty.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the duty services. They carry ids, statuses, versions, paging values and counts only,
- * never the name or the goal of a duty.
+ * Holds the log messages of the duty services. They carry ids, statuses, versions, paging values, counts and
+ * yes or no answers only, never the name or the goal of a duty.
  *
  * Bigger picture:
  * Kept final with a private constructor to prevent instantiation or extension.
@@ -20,6 +20,10 @@ public final class DutyServiceLogConstant {
 
     public static final String DUTY_READING = "Reading duty {}";
     public static final String DUTY_READ = "Read duty {}";
+    public static final String DUTY_FINDING = "Finding duty {}";
+    public static final String DUTY_LOOKED_UP = "Looked up duty {}, found: {}";
+    public static final String DUTY_LOCKING = "Locking duty {}";
+    public static final String DUTY_LOCK_ANSWERED = "Answered the lock of duty {}, locked: {}";
     public static final String DUTY_CREATING = "Creating a duty";
     public static final String DUTY_STORED = "Stored new duty {}";
     public static final String DUTY_CREATED = "Created duty {}";

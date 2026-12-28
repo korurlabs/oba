@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
@@ -46,6 +47,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
@@ -116,6 +118,8 @@ class AgentRunSweepServiceImplUnitTest {
     private AgentRunService agentRunService;
     @Mock
     private AgentReviewService agentReviewService;
+    @Mock
+    private DutyQueryService dutyQueryService;
 
     private AgentPullRequestProperties properties;
     private AgentRunSweepServiceImpl service;
@@ -125,7 +129,8 @@ class AgentRunSweepServiceImplUnitTest {
         properties = new AgentPullRequestProperties();
         properties.setMaxFiresPerRun(MAX_FIRES_PER_RUN);
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentTicketReader, agentPullRequestRepository, agentPullRequestService,
-                properties, agentRunTicketReporter, agentTicketLock, githubClient, applicationEventPublisher,
+                properties, agentRunTicketReporter,
+                new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService), githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
                 agentPlanVersionRepository, agentRunService, agentReviewService);
     }
@@ -236,6 +241,38 @@ class AgentRunSweepServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
+        @Test
+        @DisplayName("A lost fire of a duty run locks the duty before the run ends, and no ticket")
+        void lostFireOfADutyRun_locksTheDutyBeforeTheRunEnds() {
+            // Arrange: a duty run whose fires are used up without a start.
+            AgentRun dutyRun = forADuty(firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16)));
+            when(agentRunRepository.end(dutyRun.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST,
+                    null, AgentRunConstant.QUEUED_STATES, AT)).thenReturn(1);
+
+            // Act: the sweep recovers the fires.
+            service.recoverFires();
+
+            // Assert: the duty row is taken first, then the run ends.
+            InOrder order = inOrder(dutyQueryService, agentRunRepository);
+            order.verify(dutyQueryService).lockDuty(ORGANIZATION_ID, dutyRun.getDutyId());
+            order.verify(agentRunRepository).end(dutyRun.getId(), AgentRunState.FAILED,
+                    AgentPullRequestConstant.REASON_FIRE_LOST, null, AgentRunConstant.QUEUED_STATES, AT);
+            verifyNoInteractions(agentTicketLock);
+        }
+
+        @Test
+        @DisplayName("A lost fire of a ticket run locks no duty")
+        void lostFireOfATicketRun_locksNoDuty() {
+            // Arrange: a build run whose fires are used up without a start.
+            firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16));
+
+            // Act: the sweep recovers the fires.
+            service.recoverFires();
+
+            // Assert: no duty is read or locked.
+            verifyNoInteractions(dutyQueryService);
+        }
+
         /** A QUEUED run the sweep reads as fired at the given time, with its answer and fire count. */
         private AgentRun firedRun(RoutineFireStatus status, int fireCount, Instant firedAt) {
             AgentRun run = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.QUEUED);
@@ -290,6 +327,36 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(0, service.endOverdueRuns());
 
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("A time-out of a duty run locks the duty before the run ends, and no ticket")
+        void timeOutOfADutyRun_locksTheDutyBeforeTheRunEnds() {
+            // Arrange: a running duty run past its deadline.
+            AgentRun dutyRun = forADuty(overdueRun());
+
+            // Act: the sweep ends the overdue runs.
+            service.endOverdueRuns();
+
+            // Assert: the duty row is taken first, then the run ends.
+            InOrder order = inOrder(dutyQueryService, agentRunRepository);
+            order.verify(dutyQueryService).lockDuty(ORGANIZATION_ID, dutyRun.getDutyId());
+            order.verify(agentRunRepository).end(dutyRun.getId(), AgentRunState.TIMED_OUT,
+                    AgentPullRequestConstant.REASON_DEADLINE_PASSED, null, AgentRunConstant.OPEN_STATES, AT);
+            verifyNoInteractions(agentTicketLock);
+        }
+
+        @Test
+        @DisplayName("A time-out of a ticket run locks no duty")
+        void timeOutOfATicketRun_locksNoDuty() {
+            // Arrange: a running build run past its deadline.
+            overdueRun();
+
+            // Act: the sweep ends the overdue runs.
+            service.endOverdueRuns();
+
+            // Assert: no duty is read or locked.
+            verifyNoInteractions(dutyQueryService);
         }
 
         private AgentRun overdueRun() {
@@ -574,6 +641,14 @@ class AgentRunSweepServiceImplUnitTest {
             verify(loggingService).error(any(), eq(LogLayer.SERVICE), eq(REVIEW_ASK_FAILED), eq(failure),
                     eq(failing.getId()));
         }
+    }
+
+    // Turns the run into one of a duty, which names no ticket.
+    private static AgentRun forADuty(AgentRun run) {
+        run.setKind(AgentRunKind.DUTY);
+        run.setTicketId(null);
+        run.setDutyId(UUID.randomUUID());
+        return run;
     }
 
     private static Instant minutesAgo(long minutes) {

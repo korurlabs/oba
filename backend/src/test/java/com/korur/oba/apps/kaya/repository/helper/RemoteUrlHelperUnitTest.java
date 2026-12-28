@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.Optional;
 
 // 4. Internal
 
@@ -134,6 +135,52 @@ class RemoteUrlHelperUnitTest {
             String result = RemoteUrlHelper.displayName("n".repeat(150), "github.com/senseylabs/village");
 
             assertEquals(100, result.length());
+        }
+    }
+
+    @Nested
+    @org.junit.jupiter.api.DisplayName("Finding the GitHub name of a repository from its remote")
+    class FindGithubFullName {
+
+        @ParameterizedTest
+        @CsvSource({
+                "github.com/korurlabs/village, korurlabs/village",
+                "github.com/korur-labs/village_app.web, korur-labs/village_app.web"
+        })
+        @org.junit.jupiter.api.DisplayName("A GitHub remote gives the repository's owner and name")
+        void githubRemote_givesOwnerAndName(String remoteUrl, String expected) {
+            // Arrange: a remote on GitHub with a valid owner and name.
+
+            // Act: the GitHub name is looked for.
+            Optional<String> fullName = RemoteUrlHelper.findGithubFullName(remoteUrl);
+
+            // Assert: it is the owner and name of the remote.
+            assertEquals(Optional.of(expected), fullName);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {
+                "gitlab.com/korurlabs/village",
+                "github.com.example/korurlabs/village",
+                "github.com/korurlabs",
+                "github.com/korurlabs/village/tree",
+                "github.com/korur_labs/village",
+                "github.com/korurlabs/village$(id)",
+                "github.com/korurlabs/village;id",
+                "github.com/korurlabs/village`id`",
+                "github.com/korurlabs/vil\u200Blage",
+                "github.com/korurlabs/village\n"
+        })
+        @org.junit.jupiter.api.DisplayName("A remote that is not a plain GitHub owner and name gives no GitHub name")
+        void otherRemote_givesNothing(String remoteUrl) {
+            // Arrange: no remote, another host, or a path or characters that a GitHub name cannot have.
+
+            // Act: the GitHub name is looked for.
+            Optional<String> fullName = RemoteUrlHelper.findGithubFullName(remoteUrl);
+
+            // Assert: none is given.
+            assertEquals(Optional.empty(), fullName);
         }
     }
 }

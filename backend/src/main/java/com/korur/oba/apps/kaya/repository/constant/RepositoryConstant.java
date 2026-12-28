@@ -61,4 +61,11 @@ public final class RepositoryConstant {
     public static final String PARENT_SEGMENT = "..";
     public static final String CURRENT_SEGMENT = ".";
     public static final int REMOTE_URL_MIN_PATH_SEGMENTS = 2;
+
+    // --- GitHub name of a remote ---
+    // GitHub's own character rules. A stored remote accepts almost any character, so without them a name with
+    // shell syntax could reach an agent's session as its repository. A name of only dots is a path, not a name.
+    public static final String GITHUB_HOST = "github.com";
+    public static final String GITHUB_OWNER_PATTERN = "[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}";
+    public static final String GITHUB_NAME_PATTERN = "(?!\\.++\\z)[A-Za-z0-9._-]{1,100}";
 }

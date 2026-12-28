@@ -38,6 +38,7 @@ import java.util.function.Supplier;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.apps.kazan.ticket.support.TicketFullPutBody;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
@@ -294,7 +295,25 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         UUID agentUserId = UUID.fromString(agentId);
         UUID ownerId = UUID.fromString(ownerUserId(tenant));
         UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, ownerId);
-        return DutyFixture.insertRun(jdbcTemplate, organizationId, dutyId, agentUserId, ownerId, state).toString();
+        return insertDutyRun(dutyId, agentId, state);
+    }
+
+    // Stores a run of the given duty for the agent in the given state, without an event; returns its id.
+    protected String insertDutyRun(UUID dutyId, String agentId, AgentRunState state) {
+        return DutyFixture.insertRun(jdbcTemplate, UUID.fromString(tenant.id()), dutyId, UUID.fromString(agentId),
+                UUID.fromString(ownerUserId(tenant)), state).toString();
+    }
+
+    // Stores an ACTIVE duty of the agent in a repository of its own whose release delivers the duty's workflow;
+    // returns the duty's id.
+    protected UUID insertActiveDuty(String agentId) {
+        UUID organizationId = UUID.fromString(tenant.id());
+        UUID ownerId = UUID.fromString(ownerUserId(tenant));
+        UUID repositoryId = DutyFixture.insertRepository(jdbcTemplate, organizationId);
+        AgentWorkflowFixture.publishIn(jdbcTemplate, organizationId, ownerId, repositoryId,
+                List.of(DutyFixture.WORKFLOW_NAME));
+        return DutyFixture.insertDuty(jdbcTemplate, organizationId, UUID.fromString(agentId), ownerId,
+                DutyStatus.ACTIVE, repositoryId);
     }
 
     /** The id of the ticket's only run of the agent. */

@@ -147,29 +147,27 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A queued duty run is passed over for the newer run of a ticket, and stays QUEUED and unfired")
-    void queuedDutyRun_isPassedOverForTheNewerTicketRun() throws Exception {
+    @DisplayName("A queued duty run is fired after the newer run of a ticket, with a fire text that names no ticket")
+    void queuedDutyRun_isFiredAfterTheNewerTicketRun() throws Exception {
         // Arrange
-        // A duty run of the agent was queued first, and a run on a ticket after it.
-        String dutyRunId = insertDutyRun(agentId, AgentRunState.QUEUED);
+        // A run of an active duty was queued first, and a run on a ticket after it.
+        String dutyRunId = insertDutyRun(insertActiveDuty(agentId), agentId, AgentRunState.QUEUED);
         String ticketRunId = insertRun(createTicket(personId()), "QUEUED");
 
-        // Act
-        // The agent's next run is claimed.
-        AgentRunFireClaim claim = agentRunService.claimNextFire(organizationId, agentUserId).orElseThrow();
-        // The agent has a second slot, so one more run is asked for while only the duty run is left.
-        Optional<AgentRunFireClaim> claimWithOnlyTheDutyRunLeft =
-                agentRunService.claimNextFire(organizationId, agentUserId);
+        // Act: the agent's two free slots are filled one after the other.
+        AgentRunFireClaim first = agentRunService.claimNextFire(organizationId, agentUserId).orElseThrow();
+        AgentRunFireClaim second = agentRunService.claimNextFire(organizationId, agentUserId).orElseThrow();
 
         // Assert
-        // The ticket run gets the turn, and nothing is fired after it.
-        assertEquals(ticketRunId, claim.runId().toString());
-        assertTrue(claimWithOnlyTheDutyRunLeft.isEmpty(), "the duty run is not fired");
-        // The duty run still waits and was never fired.
-        Map<String, Object> dutyRun = run(dutyRunId);
-        assertEquals("QUEUED", dutyRun.get("state"));
-        assertNull(dutyRun.get("fired_at"));
-        assertEquals(0, dutyRun.get("fire_count"));
+        // The ticket run gets the first turn and the duty run the next one.
+        assertEquals(ticketRunId, first.runId().toString());
+        assertEquals(dutyRunId, second.runId().toString());
+        // The duty run's fire text keeps the four keys, without a ticket.
+        JsonNode text = JSON.readTree(second.fireText());
+        assertEquals(Set.of("v", "runId", "kind", "ticket"), Set.copyOf(text.propertyNames()));
+        assertEquals("DUTY", text.get("kind").stringValue());
+        assertTrue(text.get("ticket").isNull(), "no ticket: " + second.fireText());
+        assertEquals(1, run(dutyRunId).get("fire_count"));
     }
 
     /**
