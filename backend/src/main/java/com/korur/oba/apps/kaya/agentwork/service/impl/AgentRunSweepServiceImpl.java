@@ -401,13 +401,11 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
         return AgentRunConstant.REASON_AGENT_UNASSIGNED;
     }
 
-    /**
-     * Takes the ticket row, or for a duty run the duty row, before the run row, the order a start and every
-     * other call that ends a run keep. A time-out and a lost fire write the ticket after the run ends; without
-     * this lock a person's change of the ticket, which takes the ticket row and then cancels its runs, would
-     * wait for the run while the sweep waits for the ticket: a deadlock. A duty run has no ticket; its end waits
-     * for a change of the duty that is being saved. A run whose ticket or duty is gone has no row to lock.
-     */
+    // Takes the ticket row, or for a duty run the duty row, before the run row, the order a start and every
+    // other call that ends a run keep. A time-out and a lost fire write the ticket after the run ends; without
+    // this lock a person's change of the ticket, which takes the ticket row and then cancels its runs, would
+    // wait for the run while the sweep waits for the ticket: a deadlock. A duty run has no ticket; its end waits
+    // for a change of the duty that is being saved. A run whose ticket or duty is gone has no row to lock.
     private void lockTicketOrDutyBeforeTheRun(AgentRun run) {
         if (run.getKind() == AgentRunKind.DUTY) {
             dutyQueryService.lockDuty(run.getOrganizationId(), run.getDutyId());

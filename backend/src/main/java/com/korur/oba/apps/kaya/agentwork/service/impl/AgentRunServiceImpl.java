@@ -331,21 +331,19 @@ public class AgentRunServiceImpl implements AgentRunService {
                 agentRunRepository.findUnfiredQueued(organizationId, agentUserId, AgentRunState.QUEUED));
         queued.sort(Comparator.comparingInt((AgentRun run) -> AgentRunConstant.FIRE_ORDER.indexOf(run.getKind())));
         for (AgentRun run : queued) {
-            Duty duty = null;
-            String ticketKey = null;
-            if (run.getKind() == AgentRunKind.DUTY) {
-                // A duty run has no ticket, which would read as a deleted one, so its duty decides whether it fires.
-                duty = findDutyThatWantsRunOrCancel(run);
-                if (duty == null) {
-                    continue;
-                }
-            } else {
-                Optional<AgentTicketView> ticket = findTicket(run);
-                if (ticket.isEmpty()) {
-                    cancel(run, AgentRunConstant.REASON_TICKET_DELETED);
-                    continue;
-                }
-                ticketKey = ticket.get().key();
+            // Only a duty run has a duty, and that duty decides whether the run may still fire.
+            Duty duty = findDutyOfDutyRun(run);
+            // Only a ticket run has a ticket, and the fire text names it.
+            AgentTicketView ticket = findTicketOfTicketRun(run);
+            // A duty that was stopped, paused, given to another agent or removed no longer wants its waiting run.
+            if (isDutyRunNoLongerWanted(run, duty)) {
+                cancel(run, selectDutyCancelReason(duty));
+                continue;
+            }
+            // A ticket run without a live ticket has no work left. A duty run never has a ticket and passes.
+            if (isTicketOfTicketRunGone(run, ticket)) {
+                cancel(run, AgentRunConstant.REASON_TICKET_DELETED);
+                continue;
             }
             if (!workflowReleasedOrFail(run, duty)) {
                 continue;
@@ -359,9 +357,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             }
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_CLAIMED_FOR_FIRE,
                     organizationId, agentUserId, run.getId(), run.getKind());
-            String fireText = JsonUtil.toJson(new AgentRunFireText(AgentRunConstant.FIRE_TEXT_VERSION, run.getId(),
-                    run.getKind(), ticketKey));
-            return Optional.of(new AgentRunFireClaim(run.getId(), fireText));
+            return Optional.of(new AgentRunFireClaim(run.getId(), buildFireText(run, ticket)));
         }
         return noRunToFire(organizationId, agentUserId, AgentRunServiceLogConstant.SKIP_NOTHING_QUEUED);
     }
@@ -790,14 +786,12 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentTicketLock.lock(organizationId, ticketId);
     }
 
-    /**
-     * Takes the row a run works for before the run ends: the duty of a duty run, the ticket of every other run.
-     * A session's finish or fail, a fire the vendor refused or that could not be sent, and a run whose workflow
-     * has no published version all end a run this way. A failed end writes the ticket after the run, so without
-     * the lock it would hold the run row while it waits for a ticket change that waits for the run. The end of a
-     * duty run waits for a change of the duty that is being saved, and later changes wait for the end. A ticket
-     * or duty that is gone has no row to lock, and the run still ends.
-     */
+    // Takes the row a run works for before the run ends: the duty of a duty run, the ticket of every other run.
+    // A session's finish or fail, a fire the vendor refused or that could not be sent, and a run whose workflow
+    // has no published version all end a run this way. A failed end writes the ticket after the run, so without
+    // the lock it would hold the run row while it waits for a ticket change that waits for the run. The end of a
+    // duty run waits for a change of the duty that is being saved, and later changes wait for the end. A ticket
+    // or duty that is gone has no row to lock, and the run still ends.
     private void lockTicketOrDutyBeforeTheRun(AgentRun run) {
         if (run.getKind() == AgentRunKind.DUTY) {
             dutyQueryService.lockDuty(run.getOrganizationId(), run.getDutyId());
@@ -1122,34 +1116,66 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
     }
 
-    /**
-     * The duty of a QUEUED duty run while the duty still wants the run: it is ACTIVE and its agent is still the
-     * run's agent. Otherwise the run is cancelled, because a person stopped the duty, or because the duty was
-     * paused, given to another agent or is gone.
-     *
-     * The duty is read without a lock. A duty stopped just after this read may still fire the run once.
-     *
-     * @return the duty, or null when it no longer wants the run
-     */
-    private Duty findDutyThatWantsRunOrCancel(AgentRun run) {
-        Duty duty = dutyQueryService.findDuty(run.getOrganizationId(), run.getDutyId()).orElse(null);
-        // An active duty wants the run of the agent it names now.
-        if (duty != null && duty.getStatus() == DutyStatus.ACTIVE
-                && duty.getAgentUserId().equals(run.getAgentUserId())) {
-            return duty;
+    // The duty a duty run works for, or null for a ticket run and for a duty that is gone. The duty is read without
+    // a lock, so a duty stopped just after this read may still fire the run once.
+    private Duty findDutyOfDutyRun(AgentRun run) {
+        // A ticket run works for no duty, so none is looked up.
+        if (run.getKind() != AgentRunKind.DUTY) {
+            return null;
         }
-        // A person's stop is told apart from every other change of the duty.
-        String reason = AgentRunConstant.REASON_DUTY_CHANGED;
-        if (duty != null && duty.getStatus() == DutyStatus.STOPPED) {
-            reason = AgentRunConstant.REASON_DUTY_STOPPED;
-        }
-        cancel(run, reason);
-        return null;
+        return dutyQueryService.findDuty(run.getOrganizationId(), run.getDutyId()).orElse(null);
     }
 
-    /**
-     * The workflow gate of a ticket run, which has no duty.
-     */
+    // The live ticket a ticket run works on, or null for a duty run and for a ticket that is gone.
+    private AgentTicketView findTicketOfTicketRun(AgentRun run) {
+        // A duty run works on no ticket, so none is looked up.
+        if (run.getKind() == AgentRunKind.DUTY) {
+            return null;
+        }
+        return agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()).orElse(null);
+    }
+
+    // Whether a duty run has lost its duty's wish to run. A duty wants the run only while it is ACTIVE and still
+    // names the run's agent.
+    private boolean isDutyRunNoLongerWanted(AgentRun run, Duty duty) {
+        // A ticket run does not depend on a duty.
+        if (run.getKind() != AgentRunKind.DUTY) {
+            return false;
+        }
+        // Nobody wants the run of a duty that is gone.
+        if (duty == null) {
+            return true;
+        }
+        return duty.getStatus() != DutyStatus.ACTIVE || !duty.getAgentUserId().equals(run.getAgentUserId());
+    }
+
+    // Why the run of a duty that no longer wants it is cancelled. A person's stop is told apart from every other
+    // change: a pause, another agent or a duty that is gone.
+    private String selectDutyCancelReason(Duty duty) {
+        // Only a duty that still exists can say that a person stopped it.
+        if (duty != null && duty.getStatus() == DutyStatus.STOPPED) {
+            return AgentRunConstant.REASON_DUTY_STOPPED;
+        }
+        return AgentRunConstant.REASON_DUTY_CHANGED;
+    }
+
+    // Whether a ticket run has lost its ticket. A duty run has no ticket, which must not read as a deleted one.
+    private boolean isTicketOfTicketRunGone(AgentRun run, AgentTicketView ticket) {
+        return run.getKind() != AgentRunKind.DUTY && ticket == null;
+    }
+
+    // The text the fired session starts from. A duty run names no ticket in it.
+    private String buildFireText(AgentRun run, AgentTicketView ticket) {
+        String ticketKey = null;
+        // A ticket run tells its session which ticket it works on.
+        if (ticket != null) {
+            ticketKey = ticket.key();
+        }
+        return JsonUtil.toJson(new AgentRunFireText(AgentRunConstant.FIRE_TEXT_VERSION, run.getId(), run.getKind(),
+                ticketKey));
+    }
+
+    // The workflow gate of a ticket run, which has no duty.
     private boolean workflowReleasedOrFail(AgentRun run) {
         return workflowReleasedOrFail(run, null);
     }
@@ -1223,11 +1249,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         return false;
     }
 
-    /**
-     * Whether the newest release of the duty's own repository holds the path. The repository must be ACTIVE and on
-     * github.com under a name GitHub allows, because the session works in it by that name. A release of another
-     * repository never counts. The log names what is missing, and never the remote, which may hold any text.
-     */
+    // Whether the newest release of the duty's own repository holds the path. The repository must be ACTIVE and on
+    // github.com under a name GitHub allows, because the session works in it by that name. A release of another
+    // repository never counts. The log names what is missing, and never the remote, which may hold any text.
     private boolean isReleasedForDuty(AgentRun run, Duty duty, String path) {
         // Find the duty's repository among those of the organization.
         RepositoryResponse dutyRepository = null;

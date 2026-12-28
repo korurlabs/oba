@@ -92,13 +92,20 @@ public final class RemoteUrlHelper {
     }
 
     /**
+     * Purpose:
      * Returns the "owner/name" a repository has on GitHub.
      *
+     * Bigger picture:
+     * An agent's session works in a repository by this name, so a repository without one cannot serve a duty run.
      * A stored remote may hold characters GitHub never allows, such as shell syntax, so only a remote whose
      * owner and name follow GitHub's rules gets a name.
      *
      * Example: github.com/korurlabs/village becomes korurlabs/village.
      *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
      * @param normalizedRemoteUrl a remote returned by normalize, may be null
      * @return the owner and name, or empty when the remote is null, is on another host than github.com, has a
      *         deeper path or holds a character GitHub does not allow there
