@@ -202,14 +202,25 @@ class DutyMapperUnitTest {
             // Act: the page is shown.
             List<DutyListResponse> rows = dutyMapper.toListResponses(organizationId, List.of(duty));
 
-            // Assert: the one row holds every value of the duty and the four names.
-            assertThat(rows).containsExactly(new DutyListResponse(duty.getId(), "Sample duty", "sample-workflow", 3,
-                    DutyStatus.ACTIVE,
-                    new DutyReferenceResponse(agentUserId, "Sample Agent"),
-                    new DutyReferenceResponse(namedUserId, "Ada Example"),
-                    new DutyReferenceResponse(approverUserId, "Ben Example"),
-                    new DutyReferenceResponse(repositoryId, "village"),
-                    START_TIME, CREATED_AT, UPDATED_AT));
+            // Assert
+            // The duty gives one row.
+            assertThat(rows).hasSize(1);
+            DutyListResponse row = rows.get(0);
+            // The attributes and the status are those of the duty.
+            assertThat(row.id()).isEqualTo(duty.getId());
+            assertThat(row.name()).isEqualTo("Sample duty");
+            assertThat(row.workflowName()).isEqualTo("sample-workflow");
+            assertThat(row.maxRunsPerDay()).isEqualTo(3);
+            assertThat(row.status()).isEqualTo(DutyStatus.ACTIVE);
+            // Each reference carries its own id and name.
+            assertThat(row.agent()).isEqualTo(new DutyReferenceResponse(agentUserId, "Sample Agent"));
+            assertThat(row.namedUser()).isEqualTo(new DutyReferenceResponse(namedUserId, "Ada Example"));
+            assertThat(row.approver()).isEqualTo(new DutyReferenceResponse(approverUserId, "Ben Example"));
+            assertThat(row.repository()).isEqualTo(new DutyReferenceResponse(repositoryId, "village"));
+            // The times are those of the duty.
+            assertThat(row.startTime()).isEqualTo(START_TIME);
+            assertThat(row.createdAt()).isEqualTo(CREATED_AT);
+            assertThat(row.updatedAt()).isEqualTo(UPDATED_AT);
         }
 
         @Test
@@ -237,6 +248,38 @@ class DutyMapperUnitTest {
                             second.getNamedUserId(), second.getApproverUserId()));
             verify(repositoryQueryService, times(1)).getEntitiesByIds(organizationId,
                     Set.of(repositoryId, second.getRepositoryId()));
+        }
+
+        @Test
+        @DisplayName("A person and a repository that two duties share are looked up once and named on both rows")
+        void twoDutiesSharingAPersonAndARepository_nameThemOnBothRowsWithOneLookupEach() {
+            // Arrange
+            // Two duties with the same named person and repository, each with its own agent and approver.
+            Duty first = aDutyApprovedBy(approverUserId);
+            Duty second = aDutyApprovedBy(UUID.randomUUID());
+            second.setAgentUserId(UUID.randomUUID());
+            // The organization knows the shared person and the shared repository.
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
+                    .thenReturn(Map.of(namedUserId, "Ada Example"));
+            when(repositoryQueryService.getEntitiesByIds(any(), any())).thenReturn(List.of(aRepository()));
+
+            // Act: the page is shown.
+            List<DutyListResponse> rows = dutyMapper.toListResponses(organizationId, List.of(first, second));
+
+            // Assert
+            // Both rows name the shared person and the shared repository.
+            assertThat(rows).hasSize(2);
+            assertThat(rows.get(0).namedUser()).isEqualTo(new DutyReferenceResponse(namedUserId, "Ada Example"));
+            assertThat(rows.get(1).namedUser()).isEqualTo(new DutyReferenceResponse(namedUserId, "Ada Example"));
+            assertThat(rows.get(0).repository()).isEqualTo(new DutyReferenceResponse(repositoryId, "village"));
+            assertThat(rows.get(1).repository()).isEqualTo(new DutyReferenceResponse(repositoryId, "village"));
+            // The people and the repositories were each looked up once, with every id asked for once.
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(kayaUserQueryService).getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(agentUserId, namedUserId, approverUserId, second.getAgentUserId(),
+                            second.getApproverUserId()));
+            verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
+            verify(repositoryQueryService).getEntitiesByIds(organizationId, Set.of(repositoryId));
         }
 
         @Test
