@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -16,9 +18,12 @@ import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -34,7 +39,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentPullRequestReviewListenerLogConstant;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
@@ -58,6 +65,8 @@ class AgentPullRequestReviewListenerUnitTest {
     @Mock
     private AgentReviewService agentReviewService;
     @Mock
+    private AgentPullRequestService agentPullRequestService;
+    @Mock
     private LoggingService loggingService;
 
     private final UUID organizationId = UUID.randomUUID();
@@ -71,7 +80,10 @@ class AgentPullRequestReviewListenerUnitTest {
         properties.setAgentUserId(reviewerAgentUserId);
         properties.setRepositories(List.of(REPOSITORY));
         listener = new AgentPullRequestReviewListener(agentReviewValidator, properties, agentRoutineService,
-                agentReviewService, loggingService);
+                agentReviewService, agentPullRequestService, loggingService);
+        // Every head fits, as in a repository listed as a whole, unless a test says otherwise.
+        lenient().when(agentPullRequestService.applyFolderLimit(any(), any(), anyInt(), any(), any(), any(),
+                anyBoolean())).thenReturn(AgentReviewFolderState.INSIDE);
     }
 
     /** An opened, ready pull request into the default branch whose head branch lives in the repository itself. */
@@ -159,6 +171,55 @@ class AgentPullRequestReviewListenerUnitTest {
 
             // Assert: nothing was fired or recorded.
             verifyNoInteractions(agentRoutineService, agentReviewService);
+        }
+
+        /** Every state but inside counts against the agent, an unread head included. */
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = AgentReviewFolderState.class, names = "INSIDE", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A wanted review of a head that is not inside the folder fires and records nothing")
+        void notInside_firesNothing(AgentReviewFolderState state) {
+            // Arrange: the delivery wants a review, but its head is not known to fit the folder.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(true);
+            when(agentPullRequestService.applyFolderLimit(organizationId, REPOSITORY, NUMBER, "main", "main", HEAD_SHA,
+                    true)).thenReturn(state);
+
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
+
+            // Assert: nothing was fired or recorded.
+            verifyNoInteractions(agentRoutineService, agentReviewService);
+        }
+
+        /** A push to a draft can leave the folder while auto-merge is on, so the limit does not wait for a review. */
+        @Test
+        @DisplayName("A new head nobody wants reviewed still has the folder limit applied")
+        void reviewNotWanted_stillAppliesTheLimit() {
+            // Arrange: the delivery wants no review.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(false);
+
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
+
+            // Assert: the limit was applied, and was told that no review is wanted.
+            verify(agentPullRequestService).applyFolderLimit(organizationId, REPOSITORY, NUMBER, "main", "main",
+                    HEAD_SHA, false);
+        }
+
+        /** Another action brings no new head, so there is nothing to judge. */
+        @Test
+        @DisplayName("A delivery of another action applies no folder limit and fires nothing")
+        void otherAction_appliesNoLimit() {
+            // Arrange: the pull request was closed.
+            GithubPullRequestEvent delivery = new GithubPullRequestEvent(context(organizationId, "closed"), NUMBER,
+                    HEAD_SHA, "feat/loop", "main", AUTHOR_LOGIN, false, null, "main", false, "MEMBER", REPOSITORY);
+
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
+
+            // Assert: no limit was applied, and nothing was fired or recorded.
+            verifyNoInteractions(agentPullRequestService, agentRoutineService, agentReviewService);
         }
 
         /** The validator is asked with no reviewer agent when none is configured, so it can say nobody is asked. */

@@ -27,7 +27,8 @@ public interface AgentReviewService {
      * {@link com.korur.oba.connect.github.client.GithubReviewerClient}, in the name of the reviewer account. The
      * checks of {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator} run in this order: the
      * reviewer agent, the reviewer account's token, the review list, the GitHub integration of the agent's
-     * organization, the pull request and that it is open, the author's membership, the head.
+     * organization, the pull request and that it is open, the author's membership, the head. Last, the folder the
+     * review list may limit the reviewer agent to is applied through {@link AgentPullRequestService#applyFolderLimit}.
      * Nothing is posted unless every check passes.
      *
      * Before an approval of an agent's pull request is posted, Kaya judges whether the head may merge without a
@@ -40,7 +41,8 @@ public interface AgentReviewService {
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Kaya
      * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
      * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
-     * a person, as the repository's own size check on the approved head judges it where the repository has one.
+     * a person, as the repository's own size check on the approved head judges it where the repository has one. In a
+     * repository listed with a folder it is never turned on.
      * What became of auto-merge is part of the answer and never fails the post; only a failed lookup of the agent's
      * pull request before an approval does, and then nothing is posted.
      *
@@ -52,7 +54,8 @@ public interface AgentReviewService {
      *         AGW_REVIEW_NOT_REVIEWER_AGENT for any caller but the reviewer agent; AGW_REVIEW_AUTHOR_NOT_MEMBER for
      *         a pull request whose author is no active member of the agent's organization
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         AGW_REVIEW_REPOSITORY_NOT_ALLOWED naming the repository when it is not in the review list
+     *         AGW_REVIEW_REPOSITORY_NOT_ALLOWED naming the repository when it is not in the review list;
+     *         AGW_REVIEW_OUTSIDE_FOLDER when the head is not known to be inside the folder
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         AGW_GITHUB_NOT_CONFIGURED for an organization without the GitHub integration;
      *         AGW_GITHUB_PULL_REQUEST_NOT_FOUND when GitHub has no such pull request
@@ -88,6 +91,9 @@ public interface AgentReviewService {
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isOpenPullRequestReviewWanted} finds
      * that the rules of a delivery hold for the pull request as GitHub shows it now. It is claimed before the
      * reviewer's routine is fired, so a delivery or another instance's sweep that asked meanwhile is not repeated.
+     *
+     * In a repository listed with a folder, every call first applies the limit, also to a reviewed or refused head,
+     * because the default branch or the list can change without an event. Only a head inside the folder is asked for.
      *
      * @param agentPullRequest the row of the pull request as the sweep read it
      * @return true when the ask was claimed and the reviewer's routine asked

@@ -106,8 +106,9 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Ensures the repository is in the review list and returns it as the list spells it. GitHub names are
-     * compared ignoring case, as GitHub does; an empty list refuses every repository.
+     * Ensures the whole repository is in the review list and returns it as the list spells it. It serves the plans; a
+     * pull request is checked with {@link #ensureRepositoryOrFolderListed}. GitHub names are compared ignoring case,
+     * as GitHub does; an empty list refuses every repository.
      *
      * @param repository the repository the request names, as "owner/name"
      * @return the repository as the review list spells it
@@ -127,12 +128,33 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Tells whether the repository is in the review list, compared as {@link #ensureRepositoryListed} compares it.
-     * A webhook delivery and a new version of an agent's plan use it to decide whether to ask the reviewer agent at
-     * all, where a refusal would have nobody to answer.
+     * Ensures the review list names the repository, as a whole or limited to a folder. It serves the pull requests,
+     * whose files the caller must then check against the folder.
+     *
+     * @param repository the repository the request names, as "owner/name"
+     * @return the repository as the review list spells it
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_REVIEW_REPOSITORY_NOT_ALLOWED} naming the
+     *                             repository
+     */
+    public String ensureRepositoryOrFolderListed(String repository) {
+        AgentReviewRepositoryInternal listed = agentReviewProperties.findListedRepository(repository).orElse(null);
+        // A listed repository goes on as the list spells it, without its folder.
+        if (listed != null) {
+            return listed.fullName();
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.REPOSITORY_NOT_ALLOWED,
+                repository);
+        throw new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED,
+                Map.of(AgentReviewConstant.FIELD_REPOSITORY, repository));
+    }
+
+    /**
+     * Tells whether the whole repository is in the review list, compared as {@link #ensureRepositoryListed} compares
+     * it. A new version of an agent's plan uses it to decide whether to ask the reviewer agent at all, where a refusal
+     * would have nobody to answer.
      *
      * @param repository the repository as "owner/name", null when a plan names none any more
-     * @return true when the reviewer agent may review the repository; false for a null repository
+     * @return true when the reviewer agent may review plans for the repository; false for a null repository
      */
     public boolean isRepositoryListed(String repository) {
         // A plan that names no repository any more is on no list.
@@ -350,9 +372,10 @@ public class AgentReviewValidator {
     /**
      * Tells whether the sweep is due to ask the reviewer agent again for a review of an agent run's pull request,
      * so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it waiting
-     * for good. Only facts Kaya holds are read, so GitHub is read only for a pull request that is due: the
-     * reviewer agent and the review list are checked here first, and {@link #isOpenPullRequestReviewWanted}
-     * checks them again with the rest of the rules.
+     * for good. Only facts Kaya holds are read here, so in a repository listed as a whole GitHub is read only for a
+     * pull request that is due; one limited to a folder is read before, to apply that limit. The reviewer agent and
+     * the review list are checked here first, and {@link #isOpenPullRequestReviewWanted} checks them again with the
+     * rest of the rules.
      *
      * A head that was asked for gets time to be reviewed, {@link AgentReviewProperties#getRefireWait}, before it
      * is asked for again, and after {@link AgentReviewProperties#getMaxFiresPerHead} asks it is left to a person,
@@ -368,7 +391,7 @@ public class AgentReviewValidator {
      */
     public boolean isReviewAskDue(AgentPullRequest agentPullRequest, UUID reviewerAgentUserId, Instant now) {
         // Without a configured reviewer agent there is nobody to ask, and an unlisted repository is not reviewed.
-        if (reviewerAgentUserId == null || !isRepositoryListed(agentPullRequest.getRepositoryFullName())) {
+        if (reviewerAgentUserId == null || !isRepositoryOrFolderListed(agentPullRequest.getRepositoryFullName())) {
             return false;
         }
         String headSha = agentPullRequest.getHeadSha();
@@ -642,7 +665,7 @@ public class AgentReviewValidator {
             return false;
         }
         // The reviewer agent reviews only the repositories on the review list.
-        if (!isRepositoryListed(repository)) {
+        if (!isRepositoryOrFolderListed(repository)) {
             return false;
         }
         // A review is public text in the reviewer account's name, so only an active member's pull request gets one.
@@ -655,6 +678,14 @@ public class AgentReviewValidator {
      */
     private static boolean isMergingIntoTheDefaultBranch(String baseRef, String defaultBranch) {
         return defaultBranch != null && defaultBranch.equals(baseRef);
+    }
+
+    /**
+     * Tells whether the review list names the repository, as a whole or limited to a folder. Only for a pull request
+     * whose files the caller checks against the folder.
+     */
+    private boolean isRepositoryOrFolderListed(String repository) {
+        return agentReviewProperties.findListedRepository(repository).isPresent();
     }
 
     /**

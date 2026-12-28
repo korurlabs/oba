@@ -16,7 +16,9 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentPullRequestReviewListenerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPullRequestReviewFireText;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
@@ -43,6 +45,10 @@ import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
  * configured in {@link AgentReviewProperties}; the repository is in the review list; and its author is an active
  * member, by the same rule as {@link AgentReviewValidator#isAuthorAnActiveMember}.
  *
+ * The review list may limit the reviewer agent to a folder of the repository. Every delivery of such an action
+ * therefore applies {@link AgentPullRequestService#applyFolderLimit}, also when no review is wanted, because a push
+ * can take an agent's pull request with auto-merge on out of the folder. Only a head inside it is asked for.
+ *
  * Before the fire the ask is recorded on the row of an agent run's pull request through
  * {@link AgentReviewService#recordReviewAsk}, so the sweep, which asks again for a head that still has no verdict
  * after a lost delivery or a failed reviewer session, does not ask for the same head before its wait has passed.
@@ -67,6 +73,7 @@ public class AgentPullRequestReviewListener {
     private final AgentReviewProperties agentReviewProperties;
     private final AgentRoutineService agentRoutineService;
     private final AgentReviewService agentReviewService;
+    private final AgentPullRequestService agentPullRequestService;
     private final LoggingService loggingService;
 
     /**
@@ -82,8 +89,24 @@ public class AgentPullRequestReviewListener {
         // Only a ready pull request into the default branch of a listed repository, opened by an active member,
         // gets a review.
         boolean reviewWanted = agentReviewValidator.isPullRequestReviewWanted(event, reviewerAgentUserId);
+        // A new head must fit the folder the reviewer agent is limited to, whether or not a review is wanted.
+        boolean insideFolder = isDeliveredHeadInsideFolder(event, reviewWanted);
         // Ask the reviewer's routine to review the delivered head; any other delivery fires nothing.
-        fireTheReviewerWhenWanted(event, reviewerAgentUserId, reviewWanted);
+        fireTheReviewerWhenWanted(event, reviewerAgentUserId, reviewWanted && insideFolder);
+    }
+
+    /**
+     * Applies the folder limit to a delivered head and tells whether the reviewer agent may review it.
+     */
+    private boolean isDeliveredHeadInsideFolder(GithubPullRequestEvent event, boolean reviewWanted) {
+        GithubDeliveryContext context = event.context();
+        // Any other action, such as closed or labeled, brings no head to judge.
+        if (!AgentReviewConstant.PULL_REQUEST_REVIEW_ACTIONS.contains(context.action())) {
+            return false;
+        }
+        return agentPullRequestService.applyFolderLimit(context.organizationId(), context.repositoryFullName(),
+                event.number(), event.baseRef(), event.defaultBranch(), event.headSha(), reviewWanted)
+                == AgentReviewFolderState.INSIDE;
     }
 
     /**
