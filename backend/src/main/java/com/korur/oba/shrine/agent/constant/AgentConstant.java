@@ -98,6 +98,9 @@ public final class AgentConstant {
     // Nor does an agent list an organization's facts: the list also holds proposed, retired and ended texts, which
     // an agent could state as true. An agent reads a fact by its key, which gives only the version valid today.
     public static final String ACTION_FACT_LIST = "FACT_LIST";
+    // Nor does an agent manage a duty: a duty sets what an agent does every day, so a steered run could give
+    // itself or another agent lasting work. Only a person manages one.
+    public static final String ACTION_KAYA_DUTY_MANAGE = "KAYA_DUTY_MANAGE";
     // An approval from a terminal stands for the person at that terminal, so an agent's run never approves
     // the plan its own session wrote.
     public static final String ACTION_KAYA_PLAN_SESSION_APPROVE = "KAYA_PLAN_SESSION_APPROVE";
