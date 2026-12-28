@@ -410,7 +410,7 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"mcp__Claude_Code_Remote__register_repo_root","mcp__claude-code-remote__register_repo_root",` +
 		`"mcp__bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a__register_repo_root","RemoteTrigger",` +
 		// The paths AgentConfigPathMatcher of the API names as agent configuration, one rule each.
-		`"Edit(.github/**)","Edit(**/.agents/**)","Edit(**/.claude/**)","Edit(**/.kaya/**)",` +
+		`"Edit(.github/**)","Edit(**/.agents/**)","Edit(**/.claude/**)","Edit(**/.kaya/**)","Edit(**/.codex/**)",` +
 		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)",` +
 		// The managed settings, the marker and the oba of the hooks, as absolute paths and as the
 		// argument of a command.

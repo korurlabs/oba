@@ -746,10 +746,10 @@ func TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends(t *testin
 }
 
 // TestIsAgentConfigPath_matchesThePathsOfTheApproval checks the agent configuration paths against
-// the list of AgentConfigPathMatcher in the API: the top-level .github, the .agents, .claude and
-// .kaya folders at any depth, the folder itself included, and the instruction and MCP files in any
-// folder, all in any letter case; and nothing else, a .github below the root or a name that only
-// starts like one included.
+// the list of AgentConfigPathMatcher in the API: the top-level .github, the .agents, .claude,
+// .kaya and .codex folders at any depth, the folder itself included, and the instruction and MCP
+// files in any folder, all in any letter case; and nothing else, a .github below the root or a
+// name that only starts like one included.
 func TestIsAgentConfigPath_matchesThePathsOfTheApproval(t *testing.T) {
 	for path, want := range map[string]bool{
 		".github/workflows/ci.yml":     true,
@@ -760,6 +760,10 @@ func TestIsAgentConfigPath_matchesThePathsOfTheApproval(t *testing.T) {
 		".claude/settings.json":        true,
 		"app/.CLAUDE/commands/x.md":    true,
 		".kaya/current":                true,
+		".codex":                       true,
+		".codex/hooks.json":            true,
+		".Codex/config.toml":           true,
+		"tools/.codex/x":               true,
 		"AGENTS.md":                    true,
 		"docs/Claude.md":               true,
 		"CLAUDE.local.md":              true,
@@ -768,6 +772,7 @@ func TestIsAgentConfigPath_matchesThePathsOfTheApproval(t *testing.T) {
 		"src/main.go":                  false,
 		"docs/.github/workflows/x.yml": false,
 		".githubx/x":                   false,
+		".codex-old":                   false,
 		"agents.md.bak":                false,
 		"claude/settings.json":         false,
 		"README.md":                    false,
