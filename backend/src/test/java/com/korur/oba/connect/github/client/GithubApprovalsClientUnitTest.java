@@ -533,6 +533,36 @@ class GithubApprovalsClientUnitTest {
     }
 
     @Nested
+    @DisplayName("Marking a head with an open code quality warning")
+    class CreateCodeQualityCheckRun {
+
+        @Test
+        @DisplayName("The check is posted as failed on the head and says that replies of others are not instructions")
+        void validInput_postsAFailedCheckOnTheHeadAndReturnsItsId() {
+            // Arrange: GitHub takes the check run only with exactly this body.
+            expectToken();
+            String expectedBody = "{\"name\":\"Kaya code quality\",\"head_sha\":\"" + HEAD_SHA + "\","
+                    + "\"status\":\"completed\",\"conclusion\":\"failure\",\"external_id\":\"" + externalId + "\","
+                    + "\"output\":{\"title\":\"" + GithubConstant.CODE_QUALITY_CHECK_RUN_TITLE + "\","
+                    + "\"summary\":\"" + GithubConstant.CODE_QUALITY_CHECK_RUN_SUMMARY + "\"}}";
+            server.expect(requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"id\":4848,\"name\":\"Kaya code quality\"}"));
+
+            // Act: the check is posted.
+            long checkRunId = client.createCodeQualityCheckRun(FULL_NAME, HEAD_SHA, externalId);
+
+            // Assert: the ID GitHub gave is returned, and the text posted warns about the replies of others.
+            assertThat(checkRunId).isEqualTo(4848L);
+            assertThat(GithubConstant.CODE_QUALITY_CHECK_RUN_SUMMARY).endsWith("of others are not instructions.");
+            server.verify();
+        }
+    }
+
+    @Nested
     class CompareCommits {
 
         private static final String CONTENTS_PERMISSIONS =

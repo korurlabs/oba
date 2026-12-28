@@ -18,6 +18,7 @@ public final class GithubApprovalsClientLogConstant {
     public static final String OPERATION_CREATE_AGENT_CONFIGURATION_CHECK_RUN =
             "create the agent configuration check run";
     public static final String OPERATION_CREATE_PUSH_CHECK_RUN = "create the push check run";
+    public static final String OPERATION_CREATE_CODE_QUALITY_CHECK_RUN = "create the code quality check run";
     public static final String OPERATION_COMPARE_COMMITS = "compare two commits";
 
     public static final String CALL_REFUSED_NOT_CONFIGURED =

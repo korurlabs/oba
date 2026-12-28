@@ -25,4 +25,17 @@ public final class GithubReviewerValidatorLogConstant {
                     + "Number: {}, Answer: {}";
     public static final String AUTO_MERGE_TURN_OFF_REFUSED =
             "GitHub did not turn off auto-merge. Repository: {}, Number: {}, Answer: {}";
+    public static final String MERGE_STATE_NODE_ID_MISSING =
+            "GitHub merge state read refused: the pull request has no node ID. Repository: {}, Number: {}";
+    public static final String MERGE_STATE_REFUSED =
+            "GitHub answered the merge state read with errors. Repository: {}, Number: {}, Errors: {}";
+    public static final String MERGE_STATE_INCOMPLETE =
+            "GitHub answered the merge state read incompletely. Repository: {}, Number: {}, Missing: {}";
+    // The parts of the merge state answer that can be missing, by GitHub's field names.
+    public static final String PART_NODE = "data.node";
+    public static final String PART_HEAD = "headRefOid";
+    public static final String PART_THREADS = "reviewThreads.nodes";
+    public static final String PART_NEXT_PAGE = "reviewThreads.pageInfo.hasNextPage";
+    public static final String PART_RESOLVED = "reviewThreads.nodes.isResolved";
+    public static final String PART_COMMENTS = "reviewThreads.nodes.comments.nodes";
 }
