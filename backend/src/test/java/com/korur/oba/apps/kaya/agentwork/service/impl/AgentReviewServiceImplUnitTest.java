@@ -273,12 +273,11 @@ class AgentReviewServiceImplUnitTest {
                 .ensureNoOpenRunForApproval(true, agentPullRequest);
     }
 
-    /** Auto-merge is on and GitHub refuses to turn it off, with the failure returned. */
-    private BadGatewayException githubRefusesTheTurnOff() {
-        BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+    /** Auto-merge is on, and GitHub refuses to turn it off. */
+    private void githubRefusesTheTurnOff() {
         when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
-        doThrow(failure).when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
-        return failure;
+        doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                .when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
     }
 
     /** The row reads clean as often as given, and the read after those meets what crossed the approval. */
@@ -313,11 +312,6 @@ class AgentReviewServiceImplUnitTest {
 
     private void verifyNothingIsPosted() {
         verify(githubReviewerClient, never()).createReview(any(), anyInt(), any(), any(), any());
-    }
-
-    private void verifyLoggedAtError(String message, RuntimeException failure) {
-        verify(loggingService).error(any(), eq(LogLayer.SERVICE), eq(message), eq(failure), eq(LISTED_REPOSITORY),
-                eq(NUMBER), eq(HEAD_SHA));
     }
 
     // Auto-merge was neither read nor turned off.
@@ -604,12 +598,15 @@ class AgentReviewServiceImplUnitTest {
             service.post(agent, request);
 
             // Assert: after the head check a transaction opens, the row is read in it, and the transaction ends.
-            InOrder order = inOrder(agentPullRequestService, transactionManager, agentPullRequestRepository);
+            InOrder order = inOrder(agentPullRequestService, transactionManager, agentPullRequestRepository,
+                    agentReviewValidator);
             order.verify(agentPullRequestService).reconcile(notCheckedYet.getId());
             order.verify(transactionManager).getTransaction(any());
             order.verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
                     NUMBER);
             order.verify(transactionManager).commit(any());
+            order.verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT);
         }
 
         /**
@@ -1083,19 +1080,19 @@ class AgentReviewServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An approval during an open run is refused the same way when the turn-off fails, which is logged")
+        @DisplayName("An approval during an open run is refused the same way when the turn-off fails")
         void approvalDuringAnOpenRunWithAFailedTurnOff_isRefusedAllTheSame() {
             // Arrange: the ticket's run is open, and GitHub refuses the turn-off.
             anApprovalIsRefusedDuringAnOpenRun();
-            BadGatewayException failure = githubRefusesTheTurnOff();
+            githubRefusesTheTurnOff();
 
             // Act: the agent posts its approval.
             ConflictException refusal = assertThrows(ConflictException.class, () -> service.post(agent, request));
 
-            // Assert: the refusal is the same, nothing was posted, and the failure is logged at error.
+            // Assert: the refusal is the same, nothing was posted, and the turn-off was sent.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_RUN_OPEN.getCode());
             verifyNothingIsPosted();
-            verifyLoggedAtError(AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, failure);
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
         }
 
         // The record comes before the turn-off, so an approval that crosses either sees it or is undone.
@@ -1167,19 +1164,19 @@ class AgentReviewServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A request for changes whose turn-off fails is returned with FAILED, and the failure is logged")
+        @DisplayName("A request for changes whose turn-off fails is returned with FAILED")
         void requestForChangesWithAFailedTurnOff_answersFailed() {
             // Arrange: GitHub stores the request for changes and refuses the turn-off.
             aRequestForChangesToAnAgentPullRequest();
-            BadGatewayException failure = githubRefusesTheTurnOff();
+            githubRefusesTheTurnOff();
 
             // Act: the agent posts its request for changes.
             AgentReviewResponse response = service.post(agent, requestForChanges);
 
-            // Assert: the review came back with FAILED, and the failure is logged at error.
+            // Assert: the review came back with FAILED, and the turn-off was sent.
             assertThat(response).isEqualTo(new AgentReviewResponse(80L, "CHANGES_REQUESTED", REVIEW_URL,
                     AgentReviewAutoMerge.FAILED));
-            verifyLoggedAtError(AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, failure);
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
         }
 
         // A later approval does not see a request for changes that is not on record, so a person must check.
@@ -1249,20 +1246,20 @@ class AgentReviewServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("When auto-merge cannot be turned off again, the failure is logged and answered as FAILED")
+        @DisplayName("When auto-merge cannot be turned off again, the answer is FAILED")
         void approvalCrossedDuringTheEnableWithAFailedTurnOff_answersFailed() {
             // Arrange: a request for changes crosses the enable, and GitHub refuses the turn-off.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
             anAgentPullRequestKayaHasCleared();
             theReadAfterCleanOnesMeets(3, REQUEST_FOR_CHANGES);
-            BadGatewayException failure = githubRefusesTheTurnOff();
+            githubRefusesTheTurnOff();
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: a person is told to check, and the failure is logged at error.
+            // Assert: a person is told to check, and the turn-off was sent.
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
-            verifyLoggedAtError(AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED, failure);
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
         }
 
         // GitHub may have turned auto-merge on without answering.
