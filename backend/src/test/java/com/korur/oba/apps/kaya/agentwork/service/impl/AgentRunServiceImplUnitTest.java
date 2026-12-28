@@ -77,6 +77,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
@@ -232,7 +233,7 @@ class AgentRunServiceImplUnitTest {
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService,
-                dutyQueryService);
+                dutyQueryService, new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService));
     }
 
     // ---------- fixtures ----------

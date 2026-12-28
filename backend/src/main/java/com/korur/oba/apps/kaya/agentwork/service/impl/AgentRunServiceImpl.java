@@ -47,6 +47,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
@@ -143,6 +144,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentRunQueryService agentRunQueryService;
     private final UserQueryService userQueryService;
     private final DutyQueryService dutyQueryService;
+    private final AgentRunTicketOrDutyLock agentRunTicketOrDutyLock;
 
     @Override
     @Transactional
@@ -371,7 +373,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         boolean refused = result.status() == RoutineFireStatus.UNAUTHORIZED;
         if (refused) {
             agentRunRepository.findById(runId)
-                    .ifPresent((AgentRun run) -> lockTicketOrDutyBeforeTheRun(run));
+                    .ifPresent((AgentRun run) -> agentRunTicketOrDutyLock.lockBeforeTheRun(run));
         }
         agentRunRepository.recordFire(runId, result.status(), result.sessionId(), result.sessionUrl(),
                 Instant.now(clock));
@@ -580,7 +582,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 ? readPullRequest(run, pullRequestOf(run, pullRequestUrl))
                 : null;
 
-        lockTicketOrDutyBeforeTheRun(run);
+        agentRunTicketOrDutyLock.lockBeforeTheRun(run);
         if (pullRequest != null) {
             linkPullRequest(run, pullRequest);
         }
@@ -605,7 +607,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         AgentRun run = runOfAgent(agent, runId);
         agentRunValidator.ensureRunning(run);
 
-        lockTicketOrDutyBeforeTheRun(run);
+        agentRunTicketOrDutyLock.lockBeforeTheRun(run);
         endForCall(run, AgentRunState.FAILED, request.reason(), request.detail(), AgentRunConstant.RUNNING_STATES);
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FAILED_BY_SESSION,
                 runId, run.getTicketId(), run.getAgentUserId(), request.reason());
@@ -776,7 +778,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     /**
      * Takes the ticket row before any of its runs, the order a start keeps, for a person's cancel and a change
      * of the ticket that cancels its runs. A call that ends one run on its own keeps the same order through
-     * {@link #lockTicketOrDutyBeforeTheRun}. A ticket change writes its row only when
+     * {@link AgentRunTicketOrDutyLock}. A ticket change writes its row only when
      * it flushes, so without this lock it would cancel the run first and then wait for the ticket row, while
      * a start holding that row waits for the run: a deadlock.
      * A ticket deleted in the same transaction is not returned, but its row is already locked by that
@@ -784,20 +786,6 @@ public class AgentRunServiceImpl implements AgentRunService {
      */
     private void lockTicketBeforeItsRuns(UUID organizationId, UUID ticketId) {
         agentTicketLock.lock(organizationId, ticketId);
-    }
-
-    // Takes the row a run works for before the run ends: the duty of a duty run, the ticket of every other run.
-    // A session's finish or fail, a fire the vendor refused or that could not be sent, and a run whose workflow
-    // has no published version all end a run this way. A failed end writes the ticket after the run, so without
-    // the lock it would hold the run row while it waits for a ticket change that waits for the run. The end of a
-    // duty run waits for a change of the duty that is being saved, and later changes wait for the end. A ticket
-    // or duty that is gone has no row to lock, and the run still ends.
-    private void lockTicketOrDutyBeforeTheRun(AgentRun run) {
-        if (run.getKind() == AgentRunKind.DUTY) {
-            dutyQueryService.lockDuty(run.getOrganizationId(), run.getDutyId());
-        } else {
-            agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
-        }
     }
 
     /**
@@ -1056,7 +1044,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private void failClaimedRun(UUID runId, String reason, String commentFormat) {
         AgentRun run = agentRunRepository.findById(runId)
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, null));
-        lockTicketOrDutyBeforeTheRun(run);
+        agentRunTicketOrDutyLock.lockBeforeTheRun(run);
         if (end(run, AgentRunState.FAILED, reason) == 0) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_ENDED_BEFORE_FIRE_RECORDED,
                     runId, reason);
@@ -1206,7 +1194,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (released) {
             return true;
         }
-        lockTicketOrDutyBeforeTheRun(run);
+        agentRunTicketOrDutyLock.lockBeforeTheRun(run);
         if (end(run, AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED) == 0) {
             return false;
         }

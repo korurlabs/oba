@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
@@ -128,9 +129,10 @@ class AgentRunSweepServiceImplUnitTest {
         properties = new AgentPullRequestProperties();
         properties.setMaxFiresPerRun(MAX_FIRES_PER_RUN);
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentTicketReader, agentPullRequestRepository, agentPullRequestService,
-                properties, agentRunTicketReporter, agentTicketLock, githubClient, applicationEventPublisher,
+                properties, agentRunTicketReporter,
+                new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService), githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
-                agentPlanVersionRepository, agentRunService, agentReviewService, dutyQueryService);
+                agentPlanVersionRepository, agentRunService, agentReviewService);
     }
 
     @Nested
