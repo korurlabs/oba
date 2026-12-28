@@ -34,6 +34,7 @@ import java.util.UUID;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
@@ -183,18 +184,21 @@ class FactQueryServiceImplUnitTest {
         @Test
         @DisplayName("A public version is returned once it is known to be public")
         void publicVersion_isCheckedAndThenReturned() {
-            // Arrange: the valid version is public.
+            // Arrange
+            // The valid version is public.
             FactVersion version = aValidVersion(FactVisibility.PUBLIC);
-            FactVersionResponse versionAnswer = anAnswerFor(version);
+            // It has an answer for public content, which holds no source.
+            FactVersionPublicResponse publicAnswer = FactVersionPublicResponse.builder().id(version.getId()).build();
+            when(factMapper.toVersionPublicResponse(version)).thenReturn(publicAnswer);
 
             // Act: the fact is read for public content.
-            FactVersionResponse answer = service.getValidPublic(organizationId, KEY);
+            FactVersionPublicResponse answer = service.getValidPublic(organizationId, KEY);
 
-            // Assert: the reader gets the version, which was checked before it was mapped.
-            assertThat(answer).isSameAs(versionAnswer);
+            // Assert: the reader gets the answer for public content, and the version was checked before it was mapped.
+            assertThat(answer).isSameAs(publicAnswer);
             InOrder steps = inOrder(factValidator, factMapper);
             steps.verify(factValidator).ensurePublic(version);
-            steps.verify(factMapper).toVersionResponse(version);
+            steps.verify(factMapper).toVersionPublicResponse(version);
         }
 
         @Test
