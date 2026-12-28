@@ -45,15 +45,19 @@ import com.korur.oba.dojo.util.JsonUtil;
 
 /**
  * The sweep's asks for the reviewer agent's review against the real application and database. An agent run's
- * open pull request whose head no delivery asked a review for, because the delivery was lost or blocked, is asked
- * for by the next sweep, and the record of that ask keeps the following sweeps and a late delivery's head from being
- * asked for again before the wait has passed. GitHub is played by the GitHub client spies, which show the pull request
- * open at the recorded head, and the routine vendor by the spy every fire is counted on.
+ * open pull request whose head has no recorded ask, because the delivery was lost or blocked or came before Kaya had
+ * the pull request, is asked for by the first sweep after the wait since Kaya recorded that head. The record of an ask,
+ * by the sweep or by a delivery, keeps the following sweeps from asking for that head again before the wait has passed.
+ * GitHub is played by the GitHub client spies, which show the pull request open at the recorded head, and the routine
+ * vendor by the spy every fire is counted on.
  */
 class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+    private static final String NEW_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
     private static final String NODE_ID = "PR_kwDOAgentSweep";
+    /** Just past the 30 minutes the sweep waits before it asks for a head again, or for the first time. */
+    private static final int MINUTES_PAST_THE_WAIT = 31;
 
     @Autowired
     private AgentRunSweepService agentRunSweepService;
@@ -70,6 +74,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
     private UUID configuredAgentUserId;
     private List<String> configuredRepositories;
+    private BuildRun build;
     private int number;
     private UUID pullRequestId;
     private GithubPullRequestPayload pullRequestOnGithub;
@@ -86,23 +91,15 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         jdbcTemplate.update("UPDATE shrine.organization_members SET github_login = ? WHERE id = ?", memberLogin,
                 tenant.owner().getId());
 
-        // An agent's build run opened the pull request at the head, and no review was asked for it yet.
-        BuildRun build = queuedBuildRun(fireableAgent());
+        // An agent's build run opened the pull request at the head longer than the wait ago, and no review was asked
+        // for it yet, so the sweep is due to ask.
+        build = queuedBuildRun(fireableAgent());
         number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
-        pullRequestId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
-                                                      repository_full_name, number, url, head_branch, head_sha)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?)
-                RETURNING id
-                """, UUID.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
-                number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, HEAD_SHA);
+        pullRequestId = insertPullRequest(MINUTES_PAST_THE_WAIT);
 
         // GitHub shows the pull request open at that head, into the default branch, from the same repository.
         doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
-        pullRequestOnGithub = new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
-                "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
-                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "claude/review", "main", HEAD_SHA,
-                APPROVAL_REPOSITORY, null, "main", NODE_ID, null, null, List.of());
+        pullRequestOnGithub = openPullRequestAt(memberLogin, HEAD_SHA);
         doReturn(Optional.of(pullRequestOnGithub)).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
 
         // Only the fires of the sweep are counted.
@@ -166,6 +163,96 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", HEAD_SHA, "review_fire_count", 1));
     }
 
+    /**
+     * A delivery normally comes before Kaya has the pull request's row, so its ask is recorded nowhere; the wait since
+     * the row was created keeps the sweep from asking a second time.
+     */
+    @Test
+    @DisplayName("A head a delivery asked for before Kaya had the pull request is not asked for by the next sweep")
+    void askForMissingReviews_deliveryBeforeTheRow_asksNothing() {
+        // Arrange: the delivery asks while Kaya has no row of the pull request, and the row is created after it.
+        jdbcTemplate.update("DELETE FROM kaya.agent_pull_requests WHERE id = ?", pullRequestId);
+        agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, HEAD_SHA);
+        pullRequestId = insertPullRequest(0);
+
+        // Act: the sweep runs right after the row was created.
+        agentRunSweepService.askForMissingReviews();
+
+        // Assert: the sweep fired nothing, and the row holds no ask.
+        verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
+        assertThat(asks().get("review_fired_head_sha")).isNull();
+        assertThat(asks().get("review_fire_count")).isEqualTo(0);
+    }
+
+    /** A lost delivery is made up for once: not before the wait has passed, and not again right after the ask. */
+    @Test
+    @DisplayName("A head whose delivery was lost is asked for exactly once, by the first sweep after the wait")
+    void askForMissingReviews_lostDelivery_asksExactlyOnceAfterTheWait() {
+        // Arrange: Kaya recorded the pull request just now, and no delivery asked for its head.
+        setPullRequestCreatedMinutesAgo(0);
+
+        // Act and assert: a sweep within the wait fires nothing.
+        agentRunSweepService.askForMissingReviews();
+        verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
+
+        // Act and assert: the first sweep after the wait fires once.
+        setPullRequestCreatedMinutesAgo(MINUTES_PAST_THE_WAIT);
+        agentRunSweepService.askForMissingReviews();
+        verify(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+
+        // Act and assert: one more sweep adds no fire, and the row counts the one ask.
+        agentRunSweepService.askForMissingReviews();
+        verify(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+        assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", HEAD_SHA, "review_fire_count", 1));
+    }
+
+    /** A new commit gets its own wait, however old the pull request is, so only its delivery asks for it. */
+    @Test
+    @DisplayName("A new commit on an older pull request is asked for by its delivery only, not by the sweeps around it")
+    void askForMissingReviews_newCommitOnAnOlderPullRequest_leavesTheAskToItsDelivery() {
+        // Arrange: the older head was asked for, and then a new commit moved the head on Kaya's row and on GitHub.
+        agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, HEAD_SHA);
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, head_pushed_at = now() WHERE id = ?",
+                NEW_HEAD_SHA, pullRequestId);
+        doReturn(Optional.of(openPullRequestAt(pullRequestOnGithub.authorLogin(), NEW_HEAD_SHA)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+
+        // Act and assert: a sweep before the new commit's delivery fires nothing and leaves the older head's ask.
+        agentRunSweepService.askForMissingReviews();
+        verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
+        assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", HEAD_SHA, "review_fire_count", 1));
+
+        // Act: the delivery records its ask for the new commit, and another sweep runs.
+        agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, NEW_HEAD_SHA);
+        agentRunSweepService.askForMissingReviews();
+
+        // Assert: the sweep fired nothing, and the delivery's ask is the first and only one for the new commit.
+        verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
+        assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", NEW_HEAD_SHA, "review_fire_count", 1));
+    }
+
+    /** A new commit whose delivery was lost is made up for after its own wait, and its asks count from one. */
+    @Test
+    @DisplayName("A new commit whose delivery was lost is asked for exactly once after its wait, as its first ask")
+    void askForMissingReviews_newCommitWhoseDeliveryWasLost_asksOnceAfterTheWait() {
+        // Arrange: the older head was asked for, a new commit moved the head longer than the wait ago, and no
+        // delivery asked for it.
+        agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, HEAD_SHA);
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, "
+                + "head_pushed_at = now() - make_interval(mins => ?) WHERE id = ?",
+                NEW_HEAD_SHA, MINUTES_PAST_THE_WAIT, pullRequestId);
+        doReturn(Optional.of(openPullRequestAt(pullRequestOnGithub.authorLogin(), NEW_HEAD_SHA)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+
+        // Act: two sweeps run one after the other.
+        agentRunSweepService.askForMissingReviews();
+        agentRunSweepService.askForMissingReviews();
+
+        // Assert: the sweeps fired once, and the row counts one ask for the new commit.
+        verify(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+        assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", NEW_HEAD_SHA, "review_fire_count", 1));
+    }
+
     /** A verdict that lands after the sweep read the row and before its claim keeps the head from another ask. */
     @Test
     @DisplayName("A verdict posted while the sweep reads GitHub keeps the sweep from asking for that head")
@@ -215,6 +302,33 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 pullRequestId)).isEqualTo(1L);
         verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
         assertThat(asks().get("review_fire_count")).isEqualTo(0);
+    }
+
+    /** Stores the build run's open pull request at the head, created the given minutes ago; returns the row's id. */
+    private UUID insertPullRequest(int createdMinutesAgo) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                      repository_full_name, number, url, head_branch, head_sha,
+                                                      created_at)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?,
+                        now() - make_interval(mins => ?))
+                RETURNING id
+                """, UUID.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
+                number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, HEAD_SHA, createdMinutesAgo);
+    }
+
+    /** Moves the moment Kaya recorded the pull request, which the wait for its first head counts from. */
+    private void setPullRequestCreatedMinutesAgo(int minutes) {
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET created_at = now() - make_interval(mins => ?) "
+                + "WHERE id = ?", minutes, pullRequestId);
+    }
+
+    /** The pull request as GitHub shows it: open at the head, into the default branch, from the same repository. */
+    private GithubPullRequestPayload openPullRequestAt(String authorLogin, String headSha) {
+        return new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, authorLogin, "MEMBER",
+                Instant.parse("2026-12-10T08:00:00Z"),
+                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "claude/review", "main", headSha,
+                APPROVAL_REPOSITORY, null, "main", NODE_ID, null, null, List.of());
     }
 
     /** The head last asked for and how often, as the pull request's row holds them. */
