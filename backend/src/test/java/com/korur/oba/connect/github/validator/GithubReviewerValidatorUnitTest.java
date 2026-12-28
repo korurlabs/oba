@@ -246,6 +246,30 @@ class GithubReviewerValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Requiring the node ID of a pull request before its merge state is read")
+    class EnsurePullRequestNodeIdSet {
+
+        @ParameterizedTest(name = "node ID \"{0}\"")
+        @NullAndEmptySource
+        @ValueSource(strings = " ")
+        @DisplayName("A missing or blank node ID is refused as unreachable")
+        void blankNodeId_isRefusedAsUnreachable(String nodeId) {
+            // Act and Assert: the refusal says GitHub gave no usable answer.
+            assertThat(assertThrows(BadGatewayException.class,
+                    () -> validator.ensurePullRequestNodeIdSet(nodeId, FULL_NAME, NUMBER)).getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+        }
+
+        @Test
+        @DisplayName("A set node ID passes")
+        void setNodeId_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> validator.ensurePullRequestNodeIdSet("PR_42", FULL_NAME, NUMBER))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
     @DisplayName("Requiring a complete answer to the merge state read")
     class EnsureMergeStateRead {
 

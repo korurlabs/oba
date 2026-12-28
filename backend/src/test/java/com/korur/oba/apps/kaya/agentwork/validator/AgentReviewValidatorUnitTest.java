@@ -1544,6 +1544,14 @@ class AgentReviewValidatorUnitTest {
                     new GithubMergeStatePayload(HEAD_SHA, warningOpen), NOW);
         }
 
+        @Test
+        @DisplayName("A warning read on another head than the recorded one is not due")
+        void readOnAnotherHead_isNotDue() {
+            // Act and Assert: the warning is not due.
+            assertThat(validator.isCodeQualityWarningDue(aHeadPushedSecondsAgo(60 * 60),
+                    new GithubMergeStatePayload(OLDER_HEAD_SHA, true), NOW)).isFalse();
+        }
+
         /** The wait is over once it has passed in full, so a sweep at that very moment reports. */
         @Test
         @DisplayName("A warning on a head pushed exactly 15 minutes ago is due")
