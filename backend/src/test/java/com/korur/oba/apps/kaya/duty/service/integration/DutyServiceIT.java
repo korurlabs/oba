@@ -429,17 +429,17 @@ class DutyServiceIT extends AbstractAgentIT {
         @Test
         @DisplayName("An agent starts no duty, even with an admin membership")
         void agentHoldingAdmin_isRefused() {
-            // Arrange
+            // Arrange: an agent whose membership is raised to admin.
             User agent = agentHoldingAdmin();
 
-            // Act and Assert
+            // Act and Assert: the agent is refused the action of managing duties, and no column changed.
             assertRefusedAsAgent(() -> dutyService.startDuty(agent, organizationId, dutyId, new DutyStartRequest(0)));
         }
 
         @Test
         @DisplayName("A start waits for an uncommitted change and is then refused as outdated")
         void uncommittedChange_isWaitedForAndRefusesTheStart() throws Exception {
-            // Arrange
+            // Arrange: an admin has a change of the duty's name ready.
             DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
 
             // Act: the start is sent while the change is not committed.
@@ -458,7 +458,7 @@ class DutyServiceIT extends AbstractAgentIT {
             Future<DutyDetailResponse> start = callWhileUncommitted(
                     () -> dutyService.stopDuty(admin, organizationId, dutyId), aStartOfVersionZero());
 
-            // Assert
+            // Assert: the duty is started, one version further, with the admin as approver.
             assertThat(start.get(60, TimeUnit.SECONDS).status()).isEqualTo(DutyStatus.ACTIVE);
             assertStoredDuty("Sample duty", "ACTIVE", 1L, admin);
         }
@@ -466,14 +466,14 @@ class DutyServiceIT extends AbstractAgentIT {
         @Test
         @DisplayName("A start that waits for a stop of a paused duty is refused, and the duty stays stopped")
         void uncommittedStopOfAPausedDuty_isWaitedForAndRefusesTheStart() throws Exception {
-            // Arrange
+            // Arrange: the duty is paused.
             storeStatus("PAUSED");
 
             // Act: the start names the version from before the stop.
             Future<DutyDetailResponse> start = callWhileUncommitted(
                     () -> dutyService.stopDuty(admin, organizationId, dutyId), aStartOfVersionZero());
 
-            // Assert
+            // Assert: the start is refused as outdated, and the duty stays stopped with its old approver.
             assertRefusedAsOutdated(start);
             assertStoredDuty("Sample duty", "STOPPED", 1L, person);
         }
@@ -490,14 +490,14 @@ class DutyServiceIT extends AbstractAgentIT {
             storeStatus("ACTIVE");
             User agent = agentHoldingAdmin();
 
-            // Act and Assert
+            // Act and Assert: the agent is refused the action of managing duties, and no column changed.
             assertRefusedAsAgent(() -> dutyService.stopDuty(agent, organizationId, dutyId));
         }
 
         @Test
         @DisplayName("A stop waits for an uncommitted change, then stops the newest version and keeps the change")
         void uncommittedChange_isWaitedForAndKept() throws Exception {
-            // Arrange
+            // Arrange: an active duty, and a change of its name.
             storeStatus("ACTIVE");
             DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
 
@@ -506,7 +506,7 @@ class DutyServiceIT extends AbstractAgentIT {
                     () -> dutyService.updateDuty(admin, organizationId, dutyId, change),
                     () -> dutyService.stopDuty(admin, organizationId, dutyId));
 
-            // Assert
+            // Assert: the stop is answered and stored on top of the change, with the admin as approver.
             DutyDetailResponse stoppedDuty = stop.get(60, TimeUnit.SECONDS);
             assertThat(stoppedDuty.status()).isEqualTo(DutyStatus.STOPPED);
             assertThat(stoppedDuty.name()).isEqualTo("Changed duty");

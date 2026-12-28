@@ -382,6 +382,8 @@ class DutyServiceImplUnitTest {
             assertThat(dutyDetail).isSameAs(describedDuty);
         }
 
+        // The row names only the last approver and a duty has no history, so once a start replaces the approver,
+        // this info line is the only record that names who approved the duty before.
         @Test
         @DisplayName("One info line keeps the previous approver and both versions, and nothing else")
         void startedDuty_logsThePreviousApproverAndBothVersions() {
@@ -524,6 +526,8 @@ class DutyServiceImplUnitTest {
             verifyNoMoreInteractions(dutyValidator);
         }
 
+        // The row holds only the last status and a duty has no history, so after a stop
+        // this info line is the only record of whether the duty was active or paused until then.
         @Test
         @DisplayName("One info line keeps the previous status and both versions, and nothing else")
         void stoppedDuty_logsThePreviousStatusAndBothVersions() {

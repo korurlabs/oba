@@ -1290,10 +1290,10 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("A member is refused and the duty stays as it was")
         void asMember_isRefusedForTheRole() throws Exception {
-            // Arrange
+            // Arrange: the duty has a status that the request would change.
             makeChangeable(dutyId);
 
-            // Act
+            // Act: a member sends the request.
             ResultActions answer = sendRefused(tenant, dutyId, jwtOf(tenant.member().getUser()));
 
             // Assert: the member is refused for the role.
@@ -1304,11 +1304,11 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("An agent is refused, even when its membership holds the admin role")
         void agentHoldingAdmin_isRefused() throws Exception {
-            // Arrange
+            // Arrange: the request would change the duty, and an agent holds the admin role.
             makeChangeable(dutyId);
             RequestPostProcessor agent = agentHoldingAdminRole();
 
-            // Act
+            // Act: the agent sends the request.
             ResultActions answer = sendRefused(tenant, dutyId, agent);
 
             // Assert: it is refused at the token for reaching Kaya.
@@ -1402,10 +1402,10 @@ class DutyControllerIT extends AbstractAgentIT {
             storeStatus(dutyId, storedStatus);
             jdbcTemplate.update("UPDATE kaya.duties SET version = 1 WHERE id = ?", dutyId);
 
-            // Act
+            // Act: the admin starts the duty with the outdated version.
             ResultActions answer = startRefused(admin, FIRST_VERSION);
 
-            // Assert
+            // Assert: the start is refused as based on an outdated version.
             answer.andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
         }
@@ -1414,7 +1414,7 @@ class DutyControllerIT extends AbstractAgentIT {
         @ValueSource(strings = {"{}", "{\"version\":null}"})
         @DisplayName("A version left out or sent as null is refused and named")
         void missingOrNullVersion_answers422NamingTheVersion(String body) throws Exception {
-            // Act
+            // Act: the admin starts the duty without a version value.
             ResultActions answer = startRefused(admin, body);
 
             // Assert: the version is reported as required.
@@ -1426,10 +1426,10 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("A body that is no JSON is refused as a bad request")
         void malformedJson_answers400() throws Exception {
-            // Act
+            // Act: the admin sends a body that breaks off after the name of the version.
             ResultActions answer = startRefused(admin, "{\"version\":");
 
-            // Assert
+            // Assert: the body is refused as a bad request.
             answer.andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
         }
@@ -1440,13 +1440,13 @@ class DutyControllerIT extends AbstractAgentIT {
                 "REPOSITORY_ARCHIVED, KAY_VAL_002"})
         @DisplayName("An agent, named person or repository that is not usable now refuses the start")
         void unusableReference_answers422(Obstacle obstacle, String errorCode) throws Exception {
-            // Arrange
+            // Arrange: the duty's agent, named person or repository is not usable now.
             putInTheWay(obstacle);
 
             // Act: the owner starts the duty, who opens every app without a grant.
             ResultActions answer = startRefused(ownerJwt(tenant), FIRST_VERSION);
 
-            // Assert
+            // Assert: the start is refused with the error of what is not usable.
             answer.andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value(errorCode));
         }
@@ -1461,7 +1461,7 @@ class DutyControllerIT extends AbstractAgentIT {
             // Act: the owner starts it with the version it has now.
             ResultActions answer = start(ownerJwt(tenant), "{\"version\":1}");
 
-            // Assert
+            // Assert: the answer and the stored row are those of the admin's start.
             answer.andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                     .andExpect(jsonPath("$.data.version").value(1))
@@ -1472,13 +1472,13 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("A repeated start with the first version is refused and the duty stays active")
         void repeatWithTheFirstVersion_answers409AndStaysActive() throws Exception {
-            // Arrange
+            // Arrange: the admin started the duty, which gave it the next version.
             start(admin, FIRST_VERSION).andExpect(status().isOk());
 
-            // Act
+            // Act: the admin starts it again with the first version.
             ResultActions answer = startRefused(admin, FIRST_VERSION);
 
-            // Assert
+            // Assert: the start is refused as outdated, and the duty is still active.
             answer.andExpect(status().isConflict())
                     .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
             assertEquals("ACTIVE", jdbcTemplate.queryForObject(
@@ -1525,10 +1525,10 @@ class DutyControllerIT extends AbstractAgentIT {
             stop(admin).andExpect(status().isOk());
             List<String> rowBefore = storedRowOf(dutyId);
 
-            // Act
+            // Act: the owner stops the duty again.
             ResultActions answer = stop(ownerJwt(tenant));
 
-            // Assert
+            // Assert: the duty is answered as stopped at the same version, and no column changed.
             answer.andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("STOPPED"))
                     .andExpect(jsonPath("$.data.version").value(1));
@@ -1539,11 +1539,11 @@ class DutyControllerIT extends AbstractAgentIT {
         @EnumSource(value = Obstacle.class, names = {"AGENT_DISABLED", "NAMED_PERSON_DISABLED", "REPOSITORY_ARCHIVED"})
         @DisplayName("A duty is stopped also when it could not be started now")
         void unusableReference_stillStops(Obstacle obstacle) throws Exception {
-            // Arrange
+            // Arrange: an active duty whose agent, named person or repository is not usable now.
             makeChangeable(dutyId);
             putInTheWay(obstacle);
 
-            // Act
+            // Act: the admin stops the duty.
             ResultActions answer = stop(admin);
 
             // Assert: the duty is stopped and keeps its approver.
