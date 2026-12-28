@@ -252,6 +252,25 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         assertNothingPosted();
     }
 
+    /** A person decides a change that leaves the folder, also when another file of it lies inside. */
+    @Test
+    @DisplayName("A file outside the folder of the review list's entry answers 422 KAY_AGW_051 and nothing is posted")
+    void post_folderEntryWithAFileOutside_answersTheRefusalAndPostsNothing() throws Exception {
+        // Arrange: the review list limits the agent to one folder, and the head changes a file in it and one outside.
+        agentReviewProperties.setRepositories(List.of(APPROVAL_REPOSITORY + ":apps/web"));
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("apps/web/page.tsx", null, "modified"),
+                        new GithubPullRequestFilePayload("backend/App.java", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "refs/heads/main", HEAD_SHA);
+
+        // Act and Assert: the approval is refused after the files of this head were read.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+        verify(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "refs/heads/main", HEAD_SHA);
+        assertNothingPosted();
+    }
+
     /**
      * A build run links its pull request with the head it finished on recorded as not checked, and only a read of
      * that head on GitHub clears the record. The approval reads it before it judges the pull request, so an approval
