@@ -19,7 +19,7 @@ class AgentConfigPathMatcherUnitTest {
 
     /**
      * Paths that steer an agent count as agent configuration: the top-level .github directory and anything under it, a
-     * .agents, .claude or .kaya directory at any depth and any file inside it, and AGENTS.md, CLAUDE.md,
+     * .agents, .claude, .codex or .kaya directory at any depth and any file inside it, and AGENTS.md, CLAUDE.md,
      * CLAUDE.local.md or .mcp.json in any directory, with names compared ignoring case.
      */
     @ParameterizedTest
@@ -30,6 +30,8 @@ class AgentConfigPathMatcherUnitTest {
             "apps/web/.agents/skills/x/SKILL.md",
             ".claude/settings.json",
             "backend/.claude/agents/reviewer.md",
+            ".Codex/hooks.json",
+            "tools/.codex/x",
             ".kaya/config.json",
             "tools/.kaya/hooks/record.sh",
             "AGENTS.md",
@@ -43,6 +45,7 @@ class AgentConfigPathMatcherUnitTest {
             ".Claude/settings.json",
             ".github",
             ".claude",
+            ".codex",
             ".kaya",
             "docs/.agents",
             "tools/.Claude"
@@ -67,6 +70,7 @@ class AgentConfigPathMatcherUnitTest {
             "docs/CLAUDE.md.txt",
             "docs/.github",
             ".claude-old",
+            ".codex-old",
             "mcp.json",
             ".agentsrc"
     })

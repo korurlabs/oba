@@ -30,6 +30,11 @@ public final class AgentReviewExceptionLogConstant {
                     + "repository={}, number={}, authorLogin={}, authorAssociation={}, organizationId={}";
     public static final String HEAD_MOVED =
             "Agent review refused, the head moved: repository={}, number={}, headSha={}, currentHeadSha={}";
+    public static final String RECORDED_HEAD_MOVED =
+            "Agent review refused, the recorded head moved while the approval was judged: repository={}, headSha={}, "
+                    + "firstHeadSha={}, currentHeadSha={}";
+    public static final String APPROVAL_DURING_OPEN_RUN =
+            "Agent review refused, an approval waits for the ticket's open run: repository={}, number={}, ticketId={}";
     public static final String REVIEW_SKIPPED_NO_REVIEWER =
             "No pull request review asked: no reviewer agent is configured. deliveryId={}, repository={}, number={}";
     public static final String AUTO_MERGE_RUN_NOT_FOUND =

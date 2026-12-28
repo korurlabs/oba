@@ -33,8 +33,11 @@ type ReviewRequest struct {
 
 // Review is the review GitHub stored, as Kaya answers a post (AgentReviewResponse). AutoMerge says
 // whether Kaya turned on auto-merge after an approval: ENABLED, NOT_REQUESTED or FAILED. FAILED can
-// also mean that Kaya could not judge the head or that an older auto-merge may still be on, so a
-// person checks the pull request. NOT_REQUESTED does not take a pull request out of the merge
+// also mean that Kaya could not judge the head, that an older auto-merge was not confirmed off
+// before the approval, that a request for changes or a run crossed the approval or could not be
+// ruled out, or, after a request for changes, that its record or the turn-off of an older auto-merge
+// failed. The pull request may still merge or already be queued, so a person checks it.
+// NOT_REQUESTED does not take a pull request out of the merge
 // queue. An older Kaya does not send AutoMerge, and then it is empty.
 type Review struct {
 	ReviewID  int64  `json:"reviewId"`

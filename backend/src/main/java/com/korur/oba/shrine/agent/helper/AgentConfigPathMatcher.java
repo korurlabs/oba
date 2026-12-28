@@ -19,9 +19,9 @@ import com.korur.oba.shrine.agent.constant.AgentConstant;
 /**
  * Finds the changed paths of a pull request that steer an agent working in
  * the repository: the top-level .github directory and everything under it, a
- * .agents, .claude or .kaya directory at any depth and every file inside it,
- * and a file named AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json in any
- * directory.
+ * .agents, .claude, .codex or .kaya directory at any depth and every file
+ * inside it, and a file named AGENTS.md, CLAUDE.md, CLAUDE.local.md or
+ * .mcp.json in any directory.
  *
  * The pull request approval view lists the matching paths, so the approver
  * sees that the pull request changes what the next agent reads.

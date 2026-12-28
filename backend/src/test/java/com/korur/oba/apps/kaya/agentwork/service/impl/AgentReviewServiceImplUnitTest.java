@@ -16,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.OngoingStubbing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -47,6 +48,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentReviewServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewPostRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
@@ -78,6 +80,7 @@ import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -101,8 +104,16 @@ class AgentReviewServiceImplUnitTest {
     private static final String LISTED_REPOSITORY = "korurlabs/oba";
     private static final int NUMBER = 42;
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+    private static final String OLDER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
+    private static final String NEWER_HEAD_SHA = "fedcba9876543210fedcba9876543210fedcba98";
     private static final String BODY = "backend/src/Foo.java:12 the null check is missing";
     private static final String REVIEW_URL = "https://github.com/korurlabs/oba/pull/42#pullrequestreview-80";
+    private static final String EARLIER_URL = "https://github.com/korurlabs/oba/pull/42#pullrequestreview-79";
+    // What a read of the row can meet when something crosses an approval.
+    private static final String OPEN_RUN = "an open run";
+    private static final String REQUEST_FOR_CHANGES = "a request for changes";
+    private static final String FAILED_READ = "a failed read";
+    private static final String NO_ROW = "no row";
     private static final String NODE_ID = "PR_kwDOAbc42";
     private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
     private static final String AGENT_DESCRIPTION =
@@ -134,6 +145,8 @@ class AgentReviewServiceImplUnitTest {
             .agentDetail(UserAgentDetail.builder().organizationId(organizationId).build()).build();
     private final AgentReviewPostRequest request =
             new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER, HEAD_SHA, AgentReviewEvent.APPROVE, BODY);
+    private final AgentReviewPostRequest requestForChanges = new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER,
+            HEAD_SHA, AgentReviewEvent.REQUEST_CHANGES, BODY);
     private final GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(NUMBER, "Build",
             GithubPullRequestState.OPEN, "octo-dev", "MEMBER", Instant.parse("2026-12-10T08:00:00Z"),
             "https://github.com/korurlabs/oba/pull/42", "feat/x", "main", HEAD_SHA, LISTED_REPOSITORY, null, "main",
@@ -143,8 +156,8 @@ class AgentReviewServiceImplUnitTest {
     private final UUID openingAgentId = UUID.randomUUID();
     private final AgentRun openingRun = AgentRun.builder().id(openingRunId).organizationId(organizationId)
             .agentUserId(openingAgentId).build();
-    private final AgentPullRequest agentPullRequest = AgentPullRequest.builder().organizationId(organizationId)
-            .agentRunId(openingRunId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA).build();
+    private final UUID ticketId = UUID.randomUUID();
+    private final AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA, null);
 
     private final UUID reviewerAgentUserId = UUID.randomUUID();
     private AgentReviewProperties properties;
@@ -182,6 +195,13 @@ class AgentReviewServiceImplUnitTest {
         when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
     }
 
+    /** An agent run's pull request at a recorded head, with the link of a request for changes or null. */
+    private AgentPullRequest anAgentPullRequestAt(String recordedHeadSha, String changesRequestedUrl) {
+        return AgentPullRequest.builder().organizationId(organizationId).ticketId(ticketId).agentRunId(openingRunId)
+                .repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(recordedHeadSha)
+                .changesRequestedUrl(changesRequestedUrl).build();
+    }
+
     /** An agent run's pull request whose head Kaya has not checked yet, as a run links it before the sweep. */
     private AgentPullRequest anAgentPullRequestNotCheckedYet() {
         return AgentPullRequest.builder().id(UUID.randomUUID()).organizationId(organizationId).agentRunId(openingRunId)
@@ -203,8 +223,8 @@ class AgentReviewServiceImplUnitTest {
     }
 
     /**
-     * A run of another agent than the reviewer opened the pull request, and Kaya cleared its approved head for
-     * auto-merge.
+     * A run of another agent than the reviewer opened the pull request, Kaya cleared its approved head for
+     * auto-merge, and the approval is recorded.
      */
     private void anAgentPullRequestKayaHasCleared() {
         when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
@@ -213,6 +233,8 @@ class AgentReviewServiceImplUnitTest {
         theRepositoryHasNoSizeCheck();
         when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
                 openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(true);
+        when(agentPullRequestRepository.recordReviewVerdict(eq(organizationId), eq(LISTED_REPOSITORY), eq(NUMBER),
+                eq(HEAD_SHA), anyString(), eq(NOW))).thenReturn(1);
     }
 
     // GitHub stores the approval of a head Kaya cleared, in a repository listed with a folder.
@@ -244,6 +266,64 @@ class AgentReviewServiceImplUnitTest {
         everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
         anAgentPullRequestKayaHasNotCleared();
         when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+    }
+
+    // An agent run opened the pull request, and GitHub stores the request for changes.
+    private void aRequestForChangesToAnAgentPullRequest() {
+        everyCheckPassesAndGithubStoresTheReview("REQUEST_CHANGES", "CHANGES_REQUESTED");
+        when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                .thenReturn(Optional.of(agentPullRequest));
+    }
+
+    // The ticket of an agent's pull request has an open run, for which the validator refuses the approval.
+    private void anApprovalIsRefusedDuringAnOpenRun() {
+        everyCheckPasses();
+        when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                .thenReturn(Optional.of(agentPullRequest));
+        when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)).thenReturn(true);
+        doThrow(new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN)).when(agentReviewValidator)
+                .ensureNoOpenRunForApproval(true, agentPullRequest);
+    }
+
+    /** Auto-merge is on, and GitHub refuses to turn it off. */
+    private void githubRefusesTheTurnOff() {
+        when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+        doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                .when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+    }
+
+    /** The row reads clean as often as given, and the read after those meets what crossed the approval. */
+    private void theReadAfterCleanOnesMeets(int cleanReads, String crossing) {
+        OngoingStubbing<Optional<AgentPullRequest>> rowReads = when(agentPullRequestRepository
+                .findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER));
+        for (int read = 0; read < cleanReads; read++) {
+            rowReads = rowReads.thenReturn(Optional.of(agentPullRequest));
+        }
+        switch (crossing) {
+            case REQUEST_FOR_CHANGES -> rowReads.thenReturn(Optional.of(anAgentPullRequestAt(HEAD_SHA, REVIEW_URL)));
+            case FAILED_READ -> rowReads.thenThrow(new IllegalStateException("database down"));
+            case NO_ROW -> rowReads.thenReturn(Optional.empty());
+            default -> {
+                // The read right before the post looks at no run, so one clean look fewer comes before the open run.
+                OngoingStubbing<Boolean> runReads = when(agentRunRepository.existsByTicketIdAndStateIn(ticketId,
+                        AgentRunConstant.OPEN_STATES));
+                for (int read = 1; read < cleanReads; read++) {
+                    runReads = runReads.thenReturn(false);
+                }
+                runReads.thenReturn(true);
+            }
+        }
+    }
+
+    // Kaya knew the pull request at an older head, and records another one while the approval is judged.
+    private void theRecordedHeadMovesFromAnOlderOneTo(String recordedHeadSha) {
+        when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                .thenReturn(Optional.of(anAgentPullRequestAt(OLDER_HEAD_SHA, null)),
+                        Optional.of(anAgentPullRequestAt(recordedHeadSha, null)));
+    }
+
+    private void verifyNothingIsPosted() {
+        verify(githubReviewerClient, never()).createReview(any(), anyInt(), any(), any(), any());
     }
 
     // Auto-merge was neither read nor turned off.
@@ -302,25 +382,28 @@ class AgentReviewServiceImplUnitTest {
             order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
             verifyAutoMergeIsLeftAlone();
+            // The approval was recorded, and the row was read before the post, before the enable and after it.
+            verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER, HEAD_SHA,
+                    "", NOW);
+            verify(agentPullRequestRepository, times(4)).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
+                    NUMBER);
         }
 
-        /** A request for changes asks for no merge, so agent pull requests are not even looked up. */
+        /** A person's pull request stays theirs, so a request for changes leaves its auto-merge as it is. */
         @Test
-        @DisplayName("A request for changes does not ask for auto-merge")
+        @DisplayName("A request for changes on a pull request no agent run opened leaves auto-merge alone")
         void requestForChanges_doesNotAskForAutoMerge() {
             // Arrange: GitHub stores a request for changes.
             everyCheckPassesAndGithubStoresTheReview("REQUEST_CHANGES", "CHANGES_REQUESTED");
-            AgentReviewPostRequest requestForChanges = new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER,
-                    HEAD_SHA, AgentReviewEvent.REQUEST_CHANGES, BODY);
 
             // Act: the agent posts its request for changes.
             AgentReviewResponse response = service.post(agent, requestForChanges);
 
-            // Assert: the review is answered, auto-merge was not asked for, and no agent pull request was looked up.
+            // Assert: the review is answered, the row was looked up, and auto-merge was neither asked for nor touched.
             assertThat(response.reviewId()).isEqualTo(80L);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
-            verify(agentPullRequestRepository, never()).findByRepositoryAndNumber(any(), any(), anyInt());
+            verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER);
             verifyAutoMergeIsLeftAlone();
         }
 
@@ -330,18 +413,16 @@ class AgentReviewServiceImplUnitTest {
         void reviewPosted_recordsTheReviewedHeadAfterThePost() {
             // Arrange: every check passes and GitHub stores a request for changes.
             everyCheckPassesAndGithubStoresTheReview("REQUEST_CHANGES", "CHANGES_REQUESTED");
-            AgentReviewPostRequest requestForChanges = new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER,
-                    HEAD_SHA, AgentReviewEvent.REQUEST_CHANGES, BODY);
 
             // Act: the agent posts its request for changes.
             service.post(agent, requestForChanges);
 
-            // Assert: the head was recorded as reviewed on the listed repository, after the post.
+            // Assert: the head was recorded as reviewed with the review's link, after the post.
             InOrder order = inOrder(githubReviewerClient, agentPullRequestRepository);
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "REQUEST_CHANGES",
                     BODY);
-            order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
-                    HEAD_SHA, NOW);
+            order.verify(agentPullRequestRepository).recordChangesRequest(organizationId, LISTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, REVIEW_URL, NOW);
         }
 
         /** The review stands on GitHub, so a failed record is logged and the post still answers. */
@@ -352,7 +433,7 @@ class AgentReviewServiceImplUnitTest {
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
             IllegalStateException failure = new IllegalStateException("database down");
             when(agentPullRequestRepository.recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER, HEAD_SHA,
-                    NOW)).thenThrow(failure);
+                    "", NOW)).thenThrow(failure);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -449,7 +530,7 @@ class AgentReviewServiceImplUnitTest {
             AgentReviewResponse response = service.post(agent, request);
 
             // Assert: no run was read, the clearance was asked without an agent, and auto-merge was not asked for.
-            verifyNoInteractions(agentRunRepository);
+            verify(agentRunRepository, never()).findById(any());
             verify(agentReviewValidator).isClearedForAutoMerge(namingNoRun, pullRequest, HEAD_SHA, LISTED_REPOSITORY,
                     null, AgentPullRequestSizeCheckState.ABSENT);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
@@ -472,6 +553,8 @@ class AgentReviewServiceImplUnitTest {
             when(agentRunRepository.findById(openingRunId)).thenReturn(Optional.of(openingRun));
             when(agentReviewValidator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
                     LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(true);
+            when(agentPullRequestRepository.recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER, HEAD_SHA,
+                    "", NOW)).thenReturn(1);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
@@ -527,12 +610,15 @@ class AgentReviewServiceImplUnitTest {
             service.post(agent, request);
 
             // Assert: after the head check a transaction opens, the row is read in it, and the transaction ends.
-            InOrder order = inOrder(agentPullRequestService, transactionManager, agentPullRequestRepository);
+            InOrder order = inOrder(agentPullRequestService, transactionManager, agentPullRequestRepository,
+                    agentReviewValidator);
             order.verify(agentPullRequestService).reconcile(notCheckedYet.getId());
             order.verify(transactionManager).getTransaction(any());
             order.verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
                     NUMBER);
             order.verify(transactionManager).commit(any());
+            order.verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT);
         }
 
         /**
@@ -604,8 +690,6 @@ class AgentReviewServiceImplUnitTest {
         @DisplayName("A request for changes on an outsider's pull request is refused and nothing is posted")
         void requestForChangesOnOutsidersPullRequest_isRefusedAndPostsNothing() {
             // Arrange: a request for changes on a pull request whose author is no member of the organization.
-            AgentReviewPostRequest requestForChanges = new AgentReviewPostRequest(REQUESTED_REPOSITORY, NUMBER,
-                    HEAD_SHA, AgentReviewEvent.REQUEST_CHANGES, BODY);
             when(agentReviewValidator.ensureRepositoryOrFolderListed(REQUESTED_REPOSITORY))
                     .thenReturn(LISTED_REPOSITORY);
             when(agentReviewValidator.ensurePullRequestExists(LISTED_REPOSITORY, NUMBER)).thenReturn(pullRequest);
@@ -860,7 +944,7 @@ class AgentReviewServiceImplUnitTest {
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
             order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
-                    HEAD_SHA, NOW);
+                    HEAD_SHA, "", NOW);
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
         }
 
@@ -986,6 +1070,305 @@ class AgentReviewServiceImplUnitTest {
             assertThat(thrown).isSameAs(failure);
             verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+        }
+
+        // The commits of an open run have no review, and an older auto-merge could merge them.
+        @Test
+        @DisplayName("An approval during an open run turns an older auto-merge off, is refused and posts nothing")
+        void approvalDuringAnOpenRun_turnsAutoMergeOffAndPostsNothing() {
+            // Arrange: the ticket's run is open, and an earlier approval left auto-merge on.
+            anApprovalIsRefusedDuringAnOpenRun();
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            ConflictException refusal = assertThrows(ConflictException.class, () -> service.post(agent, request));
+
+            // Assert: auto-merge went off before the refusal, and nothing was posted.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_RUN_OPEN.getCode());
+            InOrder order = inOrder(githubReviewerClient, agentReviewValidator);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(agentReviewValidator).ensureNoOpenRunForApproval(true, agentPullRequest);
+            verifyNothingIsPosted();
+        }
+
+        @Test
+        @DisplayName("An approval during an open run is refused the same way when the turn-off fails")
+        void approvalDuringAnOpenRunWithAFailedTurnOff_isRefusedAllTheSame() {
+            // Arrange: the ticket's run is open, and GitHub refuses the turn-off.
+            anApprovalIsRefusedDuringAnOpenRun();
+            githubRefusesTheTurnOff();
+
+            // Act: the agent posts its approval.
+            ConflictException refusal = assertThrows(ConflictException.class, () -> service.post(agent, request));
+
+            // Assert: the refusal is the same, nothing was posted, and the turn-off was sent.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_RUN_OPEN.getCode());
+            verifyNothingIsPosted();
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+        }
+
+        // The record comes before the turn-off, so an approval that crosses either sees it or is undone.
+        @Test
+        @DisplayName("A request for changes during an open run is posted, recorded, and then turns auto-merge off")
+        void requestForChangesDuringAnOpenRun_isRecordedBeforeAutoMergeGoesOff() {
+            // Arrange: the ticket's run is open, and an earlier approval left auto-merge on.
+            aRequestForChangesToAnAgentPullRequest();
+            lenient().when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(true);
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its request for changes.
+            AgentReviewResponse response = service.post(agent, requestForChanges);
+
+            // Assert: posted, recorded with its link, and only then auto-merge went off.
+            InOrder order = inOrder(githubReviewerClient, agentPullRequestRepository);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "REQUEST_CHANGES",
+                    BODY);
+            order.verify(agentPullRequestRepository).recordChangesRequest(organizationId, LISTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, REVIEW_URL, NOW);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+        }
+
+        // Without a link of its own a request for changes would look like none.
+        @Test
+        @DisplayName("A request for changes GitHub answers without a link is recorded with the link built from its id")
+        void requestForChangesWithoutALink_recordsTheLinkBuiltFromTheReviewId() {
+            // Arrange: GitHub stores the request for changes and leaves its link out.
+            aRequestForChangesToAnAgentPullRequest();
+            when(githubReviewerClient.createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "REQUEST_CHANGES", BODY))
+                    .thenReturn(new GithubReviewPayload(81L, "reviewer-agent-1", "User", "CHANGES_REQUESTED", BODY,
+                            HEAD_SHA, null, NOW));
+
+            // Act: the agent posts its request for changes.
+            service.post(agent, requestForChanges);
+
+            // Assert: the link names the pull request and the review.
+            verify(agentPullRequestRepository).recordChangesRequest(organizationId, LISTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, "https://github.com/korurlabs/oba/pull/42#pullrequestreview-81", NOW);
+        }
+
+        // An approval that is not on record may have crossed a request for changes.
+        @ParameterizedTest(name = "the record throws: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("An approval of a cleared head that is not on record turns auto-merge off and answers FAILED")
+        void approvalNotRecorded_turnsAutoMergeOffAndAnswersFailed(boolean recordThrows) {
+            // Arrange: Kaya cleared the head and auto-merge is on, but the record throws or finds another link.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+            OngoingStubbing<Integer> theRecord = when(agentPullRequestRepository.recordReviewVerdict(organizationId,
+                    LISTED_REPOSITORY, NUMBER, HEAD_SHA, "", NOW));
+            if (recordThrows) {
+                theRecord.thenThrow(new IllegalStateException("database down"));
+            } else {
+                theRecord.thenReturn(0);
+            }
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge was not turned on, and the older one went off.
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        @Test
+        @DisplayName("A request for changes whose turn-off fails is returned with FAILED")
+        void requestForChangesWithAFailedTurnOff_answersFailed() {
+            // Arrange: GitHub stores the request for changes and refuses the turn-off.
+            aRequestForChangesToAnAgentPullRequest();
+            githubRefusesTheTurnOff();
+
+            // Act: the agent posts its request for changes.
+            AgentReviewResponse response = service.post(agent, requestForChanges);
+
+            // Assert: the review came back with FAILED, and the turn-off was sent.
+            assertThat(response).isEqualTo(new AgentReviewResponse(80L, "CHANGES_REQUESTED", REVIEW_URL,
+                    AgentReviewAutoMerge.FAILED));
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+        }
+
+        // A later approval does not see a request for changes that is not on record, so a person must check.
+        @Test
+        @DisplayName("A request for changes whose record fails still turns auto-merge off and answers FAILED")
+        void requestForChangesNotRecorded_turnsAutoMergeOffAndAnswersFailed() {
+            // Arrange: auto-merge is on, and the database refuses the record.
+            aRequestForChangesToAnAgentPullRequest();
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+            when(agentPullRequestRepository.recordChangesRequest(organizationId, LISTED_REPOSITORY, NUMBER, HEAD_SHA,
+                    REVIEW_URL, NOW)).thenThrow(new IllegalStateException("database down"));
+
+            // Act: the agent posts its request for changes.
+            AgentReviewResponse response = service.post(agent, requestForChanges);
+
+            // Assert: auto-merge went off all the same, and a person is told to check.
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {OPEN_RUN, REQUEST_FOR_CHANGES, FAILED_READ, NO_ROW})
+        @DisplayName("What crosses the approval before auto-merge is turned on keeps it off and answers FAILED")
+        void approvalCrossedBeforeTheEnable_turnsNothingOnAndAnswersFailed(String crossing) {
+            // Arrange: Kaya cleared the head and auto-merge is on; the read after the record is not clean.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            theReadAfterCleanOnesMeets(2, crossing);
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge was not turned on, and the older one went off.
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        // The whole call keeps one copy of the row, so only a read in a transaction of its own sees what crossed.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {OPEN_RUN, REQUEST_FOR_CHANGES, FAILED_READ, NO_ROW})
+        @DisplayName("What crosses the approval while auto-merge is turned on turns it off again and answers FAILED")
+        void approvalCrossedDuringTheEnable_turnsAutoMergeOffAgain(String crossing) {
+            // Arrange: Kaya cleared the head, and only the read after the enable is not clean.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            theReadAfterCleanOnesMeets(3, crossing);
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the row was read in a new transaction before and after the enable, and auto-merge went off.
+            InOrder order = inOrder(githubReviewerClient, transactionManager, agentPullRequestRepository);
+            order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, "", NOW);
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
+                    NUMBER);
+            order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
+                    NUMBER);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        @Test
+        @DisplayName("When auto-merge cannot be turned off again, the answer is FAILED")
+        void approvalCrossedDuringTheEnableWithAFailedTurnOff_answersFailed() {
+            // Arrange: a request for changes crosses the enable, and GitHub refuses the turn-off.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            theReadAfterCleanOnesMeets(3, REQUEST_FOR_CHANGES);
+            githubRefusesTheTurnOff();
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: a person is told to check, and the turn-off was sent.
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+        }
+
+        // GitHub may have turned auto-merge on without answering.
+        @Test
+        @DisplayName("A failed enable is followed by the same read, and a request for changes turns auto-merge off")
+        void enableFailsAndChangesWereRequested_turnsAutoMergeOff() {
+            // Arrange: the enable gets no answer, and a request for changes crosses it.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            theReadAfterCleanOnesMeets(3, REQUEST_FOR_CHANGES);
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+            doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                    .when(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge went off after the failed enable.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        // The approval answers only the request for changes that stood before it.
+        @Test
+        @DisplayName("An approval reads the link of the last request for changes right before the post and clears it")
+        void requestForChangesBeforeTheApproval_isReadBeforeThePostAndCleared() {
+            // Arrange: the row gets a request for changes after its first read, and the approval's record clears it.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(agentPullRequest), Optional.of(anAgentPullRequestAt(HEAD_SHA, EARLIER_URL)),
+                            Optional.of(agentPullRequest));
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: read in a transaction of its own that ended before the post, then recorded with that link.
+            InOrder order = inOrder(transactionManager, agentPullRequestRepository, githubReviewerClient);
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(agentPullRequestRepository).findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY,
+                    NUMBER);
+            order.verify(transactionManager).commit(any());
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            order.verify(agentPullRequestRepository).recordReviewVerdict(organizationId, LISTED_REPOSITORY, NUMBER,
+                    HEAD_SHA, EARLIER_URL, NOW);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
+        }
+
+        @Test
+        @DisplayName("When the read right before the approval fails, the failure is thrown and nothing is posted")
+        void readBeforeThePostFails_throwsAndPostsNothing() {
+            // Arrange: the row is found, and the database does not answer the read before the post.
+            everyCheckPasses();
+            anAgentPullRequestKayaHasNotCleared();
+            theReadAfterCleanOnesMeets(1, FAILED_READ);
+
+            // Act and Assert: the failure came through, and nothing was posted.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.post(agent, request));
+            assertThat(thrown).hasMessage("database down");
+            verifyNothingIsPosted();
+        }
+
+        // The approval would clear a request for changes on a head it does not name.
+        @Test
+        @DisplayName("An approval whose pull request moves to another head while it is judged is refused, not posted")
+        void recordedHeadMovesToAnotherHead_isRefusedAndPostsNothing() {
+            // Arrange: Kaya records a newer head than the reviewed one between the two reads.
+            everyCheckPasses();
+            theRecordedHeadMovesFromAnOlderOneTo(NEWER_HEAD_SHA);
+            doThrow(new ConflictException(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED)).when(agentReviewValidator)
+                    .ensureRecordedHeadNotMoved(OLDER_HEAD_SHA, NEWER_HEAD_SHA, HEAD_SHA, LISTED_REPOSITORY);
+
+            // Act: the agent posts its approval.
+            ConflictException refusal = assertThrows(ConflictException.class, () -> service.post(agent, request));
+
+            // Assert: the head rule refused it, and nothing was posted.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
+            verifyNothingIsPosted();
+        }
+
+        @Test
+        @DisplayName("An approval whose pull request moves to the reviewed head while it is judged is posted")
+        void recordedHeadMovesToTheReviewedHead_isPosted() {
+            // Arrange: Kaya records the reviewed head between the two reads.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            theRecordedHeadMovesFromAnOlderOneTo(HEAD_SHA);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the move was checked against the reviewed head, and the approval was posted.
+            verify(agentReviewValidator).ensureRecordedHeadNotMoved(OLDER_HEAD_SHA, HEAD_SHA, HEAD_SHA,
+                    LISTED_REPOSITORY);
+            assertThat(response.reviewId()).isEqualTo(80L);
         }
     }
 
@@ -1207,12 +1590,52 @@ class AgentReviewServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Telling whether an open run holds the review of a pull request")
+    class IsReviewHeldByOpenRun {
+
+        /** Only an open run of the ticket holds the review of an agent's pull request. */
+        @ParameterizedTest(name = "open run: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("The review of an agent's pull request is held exactly while its ticket has an open run")
+        void agentPullRequest_isHeldOnlyDuringAnOpenRun(boolean openRun) {
+            // Arrange: an agent run opened the pull request, and its ticket has an open run or none.
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(agentPullRequest));
+            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(openRun);
+
+            // Act: a delivery asks whether the review is held.
+            boolean held = service.isReviewHeldByOpenRun(organizationId, LISTED_REPOSITORY, NUMBER);
+
+            // Assert: the open run alone decides.
+            assertThat(held).isEqualTo(openRun);
+        }
+
+        /** A person's pull request has no ticket whose runs could hold it. */
+        @Test
+        @DisplayName("The review of a pull request no agent run opened is not held, and no run is read")
+        void noRow_isNotHeldAndReadsNoRun() {
+            // Arrange: Kaya has no row of the pull request.
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.empty());
+
+            // Act: a delivery asks whether the review is held.
+            boolean held = service.isReviewHeldByOpenRun(organizationId, LISTED_REPOSITORY, NUMBER);
+
+            // Assert: the review is not held, and no run was read.
+            assertThat(held).isFalse();
+            verifyNoInteractions(agentRunRepository);
+        }
+    }
+
+    @Nested
     @DisplayName("Asking the reviewer agent again for a missing review")
     class AskForMissingReview {
 
         /** An agent's open pull request whose head was asked for once, 31 minutes ago. */
         private final AgentPullRequest askedOnce = AgentPullRequest.builder().id(UUID.randomUUID())
-                .organizationId(organizationId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA)
+                .organizationId(organizationId).ticketId(ticketId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER)
+                .headSha(HEAD_SHA)
                 .reviewFiredHeadSha(HEAD_SHA).reviewFiredAt(NOW.minusSeconds(31 * 60)).reviewFireCount(1).build();
 
         /** The head is due, GitHub shows the pull request, and the rules of a delivery ask for its review. */
@@ -1302,6 +1725,28 @@ class AgentReviewServiceImplUnitTest {
             verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
         }
 
+        /** An approval during an open run is refused, so the head keeps its asks; the folder limit still holds. */
+        @Test
+        @DisplayName("A due head whose ticket has an open run has the limit applied but is not claimed or asked for")
+        void openRun_appliesTheLimitAndAsksNothing() {
+            // Arrange: the head fits the folder and would be asked for, but its ticket has an open run.
+            theHeadInAFolderIs(AgentReviewFolderState.INSIDE);
+            when(agentReviewValidator.isReviewAskDue(askedOnce, reviewerAgentUserId, NOW)).thenReturn(true);
+            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(true);
+            lenient().when(agentReviewValidator.isOpenPullRequestReviewWanted(askedOnce, pullRequest,
+                    reviewerAgentUserId)).thenReturn(true);
+
+            // Act: the sweep asks for the pull request.
+            boolean asked = service.askForMissingReview(askedOnce);
+
+            // Assert: the limit was applied, and nothing was claimed or fired.
+            assertThat(asked).isFalse();
+            verify(agentPullRequestService).applyFolderLimit(organizationId, LISTED_REPOSITORY, NUMBER, "main",
+                    "main", HEAD_SHA, true);
+            verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
+        }
+
         /** The head that was judged is the head asked for, so GitHub is read only once. */
         @Test
         @DisplayName("A due and wanted head inside the folder is claimed and the reviewer fired after one read")
@@ -1334,7 +1779,7 @@ class AgentReviewServiceImplUnitTest {
             // Assert: nothing was read, claimed or fired.
             assertThat(asked).isFalse();
             verify(agentReviewValidator, never()).ensurePullRequestExists(any(), anyInt());
-            verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
+            verifyNoInteractions(agentPullRequestRepository, agentRunRepository, agentRoutineService);
         }
 
         /** A due head the rules of a delivery ask no review for is left alone. */

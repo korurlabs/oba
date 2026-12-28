@@ -256,27 +256,64 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
                             @Param("now") Instant now);
 
     /**
-     * Records the head the reviewer agent posted its verdict on, on the row of the pull request, matched as
-     * {@link #findIdOf} matches it, so the sweep never asks for a review of that head again. A pull request
+     * Records the head the reviewer agent posted its approval on, on the row of the pull request, matched as
+     * {@link #findIdOf} matches it, so the sweep never asks for a review of that head again, and clears the
+     * request for changes. It does so only while the row still holds the link the approval read before it was
+     * posted: a request for changes written since then stays, and the row keeps its reviewed head. A pull request
      * no agent run opened has no row and records nothing.
+     *
+     * The link is compared through coalesce with an empty string for none, because PostgreSQL cannot type a
+     * bound null. An update that waited for the row lock compares again with the committed link.
      *
      * @param organizationId     organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name", in any case
      * @param number             pull request number
      * @param headSha            the head the verdict was posted on
+     * @param earlierLink        the link of the request for changes the approval read, an empty string for none
      * @param now                the moment of the record
-     * @return 1 when the row exists, else 0
+     * @return 1 when the row exists and still holds the earlier link, else 0
      */
     @Modifying
     @Query("""
-            UPDATE AgentPullRequest p SET p.reviewedHeadSha = :headSha, p.updatedAt = :now
+            UPDATE AgentPullRequest p
+            SET p.reviewedHeadSha = :headSha, p.changesRequestedUrl = null, p.updatedAt = :now
             WHERE p.organizationId = :organizationId
               AND lower(p.repositoryFullName) = lower(:repositoryFullName)
               AND p.number = :number
+              AND coalesce(p.changesRequestedUrl, '') = :earlierLink
             """)
     int recordReviewVerdict(@Param("organizationId") UUID organizationId,
                             @Param("repositoryFullName") String repositoryFullName,
                             @Param("number") int number,
                             @Param("headSha") String headSha,
+                            @Param("earlierLink") String earlierLink,
                             @Param("now") Instant now);
+
+    /**
+     * Records the reviewer agent's request for changes on the row of the pull request, matched as
+     * {@link #findIdOf} matches it: the head it was posted on and its link, over any earlier one. A pull request
+     * no agent run opened has no row and records nothing.
+     *
+     * @param organizationId      organization that owns the GitHub integration
+     * @param repositoryFullName  repository as "owner/name", in any case
+     * @param number              pull request number
+     * @param headSha             the head the verdict was posted on
+     * @param changesRequestedUrl GitHub link of the request for changes
+     * @param now                 the moment of the record
+     * @return 1 when the row exists, else 0
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentPullRequest p
+            SET p.reviewedHeadSha = :headSha, p.changesRequestedUrl = :changesRequestedUrl, p.updatedAt = :now
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND p.number = :number
+            """)
+    int recordChangesRequest(@Param("organizationId") UUID organizationId,
+                             @Param("repositoryFullName") String repositoryFullName,
+                             @Param("number") int number,
+                             @Param("headSha") String headSha,
+                             @Param("changesRequestedUrl") String changesRequestedUrl,
+                             @Param("now") Instant now);
 }

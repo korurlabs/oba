@@ -315,10 +315,10 @@ public final class GithubConstant {
     public static final String AGENT_CONFIGURATION_CHECK_RUN_TITLE = "Changes agent configuration";
 
     public static final String AGENT_CONFIGURATION_CHECK_RUN_SUMMARY = "This commit changes files that steer the "
-            + "agents working in this repository, such as .github, .agents, .claude or .kaya, AGENTS.md, CLAUDE.md "
-            + "or .mcp.json. The Agents app refuses the agent's pushes to this pull request; a person reviews the "
-            + "change in the pull request approval view. Every later push to this pull request gets this check "
-            + "too, also one that undoes the change, because the CI of this commit already ran with it.";
+            + "agents working in this repository, such as .github, .agents, .claude, .codex or .kaya, AGENTS.md, "
+            + "CLAUDE.md or .mcp.json. The Agents app refuses the agent's pushes to this pull request; a person "
+            + "reviews the change in the pull request approval view. Every later push to this pull request gets this "
+            + "check too, also one that undoes the change, because the CI of this commit already ran with it.";
 
     // ── Push check run ──────────────────────────────────────────────────────
 

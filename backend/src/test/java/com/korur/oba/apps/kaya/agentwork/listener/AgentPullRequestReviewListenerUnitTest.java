@@ -191,6 +191,24 @@ class AgentPullRequestReviewListenerUnitTest {
             verifyNoInteractions(agentRoutineService, agentReviewService);
         }
 
+        /** An approval during an open run is refused, so asking for it would waste a session and one of the asks. */
+        @Test
+        @DisplayName("A wanted review of a pull request whose ticket has an open run fires and records nothing")
+        void heldByOpenRun_recordsAndFiresNothing() {
+            // Arrange: the delivery wants a review, but an open run of the ticket holds it.
+            GithubPullRequestEvent delivery = anOpenedPullRequest();
+            when(agentReviewValidator.isPullRequestReviewWanted(delivery, reviewerAgentUserId)).thenReturn(true);
+            when(agentReviewService.isReviewHeldByOpenRun(organizationId, REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the delivery arrives.
+            listener.onPullRequest(delivery);
+
+            // Assert: no ask was recorded, the description was left alone, and nothing was fired.
+            verify(agentReviewService).isReviewHeldByOpenRun(organizationId, REPOSITORY, NUMBER);
+            verifyNoMoreInteractions(agentReviewService);
+            verifyNoInteractions(agentRoutineService);
+        }
+
         /** A push to a draft can leave the folder while auto-merge is on, so the limit does not wait for a review. */
         @Test
         @DisplayName("A new head nobody wants reviewed still has the folder limit applied")

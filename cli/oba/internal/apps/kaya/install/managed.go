@@ -211,6 +211,7 @@ var cloudDenyRules = slices.Concat([]string{
 	"Edit(**/.agents/**)",
 	"Edit(**/.claude/**)",
 	"Edit(**/.kaya/**)",
+	"Edit(**/.codex/**)",
 	"Edit(**/AGENTS.md)",
 	"Edit(**/CLAUDE.md)",
 	"Edit(**/CLAUDE.local.md)",

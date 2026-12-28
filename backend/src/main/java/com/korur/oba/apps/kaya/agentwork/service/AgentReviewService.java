@@ -31,6 +31,10 @@ public interface AgentReviewService {
      * review list may limit the reviewer agent to is applied through {@link AgentPullRequestService#applyFolderLimit}.
      * Nothing is posted unless every check passes.
      *
+     * An approval of an agent's pull request waits for the end of the ticket's open run, whose commits nobody has
+     * reviewed yet: Kaya turns off an older auto-merge, refuses the approval and posts nothing. A request for changes
+     * is posted during a run too. It is kept with its link, and an older auto-merge is then turned off.
+     *
      * Before an approval of an agent's pull request is posted, Kaya judges whether the head may merge without a
      * person. When it may not, or could not be judged, Kaya first tries to turn off an auto-merge left on by an
      * earlier approval, because the new approval could merge the head at once. That does not take a pull request out
@@ -44,9 +48,10 @@ public interface AgentReviewService {
      * a person, as the repository's own size check on the approved head judges it where the repository has one. In a
      * repository listed with a folder, the rules of the default branch must also be sufficient, as
      * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#areBranchRulesSufficientForAutoMerge}
-     * decides.
-     * What became of auto-merge is part of the answer and never fails the post; only a failed lookup of the agent's
-     * pull request before an approval does, and then nothing is posted.
+     * decides. The approval clears only a request for changes that was on record before it was posted. When another
+     * one or a run crossed it, or Kaya cannot tell, auto-merge is not turned on, or is turned off again.
+     * What became of auto-merge is part of the answer and never fails the post; only a failed read of the agent's
+     * pull request or its open run before the post does, and then nothing is posted.
      *
      * @param user    the caller, the reviewer agent through its machine token
      * @param request the repository, the pull request number, the head the review was written on, the event and
@@ -62,13 +67,15 @@ public interface AgentReviewService {
      *         AGW_GITHUB_NOT_CONFIGURED for an organization without the GitHub integration;
      *         AGW_GITHUB_PULL_REQUEST_NOT_FOUND when GitHub has no such pull request
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         AGW_REVIEW_PULL_REQUEST_NOT_OPEN naming the state; AGW_REVIEW_HEAD_MOVED naming both commits
+     *         AGW_REVIEW_PULL_REQUEST_NOT_OPEN naming the state; AGW_REVIEW_HEAD_MOVED naming both commits, or
+     *         without them when the recorded head moves while an approval is judged; AGW_RUN_OPEN for an approval
+     *         while the ticket has an open run
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException
      *         INT_GITHUB_NOT_CONFIGURED when the reviewer account's token is blank
      * @throws com.korur.oba.connect.github.exception.GithubOutcomeUnknownException
      *         when GitHub may have stored the review without saying so
      * @throws RuntimeException
-     *         when the lookup of an approval's pull request in Kaya's database fails, with nothing posted: answered
+     *         when a read of the pull request in Kaya's database before the post fails, with nothing posted: answered
      *         503 GEN_UPS_004 for a database timeout, else 500 GEN_INT_001
      */
     AgentReviewResponse post(User user, AgentReviewPostRequest request);
@@ -89,6 +96,18 @@ public interface AgentReviewService {
     void recordReviewAsk(UUID organizationId, String repositoryFullName, int number, String headSha);
 
     /**
+     * Tells whether an open run of its ticket holds the reviewer agent's review of a pull request. Kaya refuses an
+     * approval during such a run, so an ask would spend a reviewer session, and one of the few asks a head may get,
+     * on a review that cannot be posted. A pull request no agent run opened has no ticket and is never held.
+     *
+     * @param organizationId     the organization of the pull request
+     * @param repositoryFullName the repository as "owner/name", in any case
+     * @param number             the pull request number
+     * @return true when an agent run opened the pull request and its ticket has an open run
+     */
+    boolean isReviewHeldByOpenRun(UUID organizationId, String repositoryFullName, int number);
+
+    /**
      * Asks the reviewer agent for a review of an agent run's open pull request whose head has no verdict
      * yet, so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it
      * waiting for good. The ask is made only when
@@ -98,7 +117,8 @@ public interface AgentReviewService {
      * reviewer's routine is fired, so a delivery or another instance's sweep that asked meanwhile is not repeated.
      *
      * A head without a recorded ask is due only once the wait has passed since Kaya recorded it, because its
-     * delivery may have asked before Kaya had the row.
+     * delivery may have asked before Kaya had the row. While the ticket has an open run nothing is asked, because Kaya
+     * would refuse the approval; a sweep after the run asks.
      *
      * In a repository listed with a folder, every call first applies the limit, also to a reviewed or refused head,
      * because the default branch or the list can change without an event. Only a head inside the folder is asked for.

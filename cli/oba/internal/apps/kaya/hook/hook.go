@@ -1241,7 +1241,7 @@ func agentConfigChanges(ctx context.Context, dir string) ([]string, error) {
 // folder, both in lower case. They are the lists of AgentConfigPathMatcher in the API, which lists
 // these paths for the person who approves a pull request.
 var (
-	agentConfigDirectories = map[string]bool{".agents": true, ".claude": true, ".kaya": true}
+	agentConfigDirectories = map[string]bool{".agents": true, ".claude": true, ".kaya": true, ".codex": true}
 	agentConfigFileNames   = map[string]bool{"agents.md": true, "claude.md": true, "claude.local.md": true, ".mcp.json": true}
 )
 

@@ -9,6 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -17,6 +18,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -171,6 +173,69 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         setHead(fixture.pullRequest(), HEAD_SHA, AgentPullRequestState.CLOSED);
         assertThat(agentPullRequestRepository.findFirstByTicketIdAndState(fixture.ticket(), AgentPullRequestState.OPEN))
                 .isEmpty();
+    }
+
+    // ── Verdicts of the reviewer agent ─────────────────────────────────────
+
+    /** The last request for changes is the one an approval must answer. */
+    @Test
+    @DisplayName("A request for changes writes its link and head on a row without a link, and a later one over them")
+    void recordChangesRequest_noLinkOrAnotherOne_writesItsLinkAndHead() {
+        // Arrange: an agent run's pull request has no verdict yet.
+        String repository = repository();
+        Fixture fixture = pullRequestFixture(repository);
+
+        // Act and Assert: the first request for changes stores its link and head in the one row.
+        assertThat(requestChanges(fixture, repository, HEAD_SHA, "first-link")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", "first-link")
+                .containsEntry("reviewed_head_sha", HEAD_SHA);
+
+        // Act and Assert: a later one on another head takes the place of the first.
+        assertThat(requestChanges(fixture, repository, "f".repeat(40), "second-link")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", "second-link")
+                .containsEntry("reviewed_head_sha", "f".repeat(40));
+    }
+
+    /** The approval did not answer a request for changes that crossed it. */
+    @Test
+    @DisplayName("An approval that read no link, or another one than the row holds, leaves the row's link and head")
+    void recordReviewVerdict_outdatedEarlierLink_keepsTheLinkAndTheReviewedHead() {
+        // Arrange: a request for changes stands on the pull request.
+        String repository = repository();
+        Fixture fixture = pullRequestFixture(repository);
+        requestChanges(fixture, repository, HEAD_SHA, "current-link");
+
+        // Act: two approvals of another head arrive, one that read no link and one that read an outdated link.
+        int afterNone = approve(fixture, repository, "f".repeat(40), "");
+        int afterAnother = approve(fixture, repository, "f".repeat(40), "outdated-link");
+
+        // Assert: neither changed a row, and the request for changes and its head stand.
+        assertThat(afterNone).isZero();
+        assertThat(afterAnother).isZero();
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", "current-link")
+                .containsEntry("reviewed_head_sha", HEAD_SHA);
+    }
+
+    /** Nothing crossed the approval, so it answers the request for changes it read. */
+    @Test
+    @DisplayName("An approval that read what the row holds, no link or the current one, records its head and no link")
+    void recordReviewVerdict_currentEarlierLink_recordsTheHeadAndClearsTheLink() {
+        // Arrange: an agent run's pull request has no verdict yet.
+        String repository = repository();
+        Fixture fixture = pullRequestFixture(repository);
+
+        // Act and Assert: an approval that read no link records its head and leaves no link.
+        assertThat(approve(fixture, repository, HEAD_SHA, "")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", null)
+                .containsEntry("reviewed_head_sha", HEAD_SHA);
+
+        // Arrange: a request for changes follows.
+        requestChanges(fixture, repository, HEAD_SHA, "current-link");
+
+        // Act and Assert: an approval that read its link records the new head and clears the link.
+        assertThat(approve(fixture, repository, "f".repeat(40), "current-link")).isEqualTo(1);
+        assertThat(verdictOf(fixture)).containsEntry("changes_requested_url", null)
+                .containsEntry("reviewed_head_sha", "f".repeat(40));
     }
 
     // ── Sweep reads and conditional updates ────────────────────────────────
@@ -413,6 +478,21 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         jdbc.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, "
                 + "state = ?::kaya_agent_pull_request_state_enum WHERE id = ?", headSha, state.name(),
                 pullRequest.getId());
+    }
+
+    private int requestChanges(Fixture fixture, String repository, String headSha, String link) {
+        return inTransaction(() -> agentPullRequestRepository.recordChangesRequest(fixture.organization(), repository,
+                NUMBER, headSha, link, now()));
+    }
+
+    private int approve(Fixture fixture, String repository, String headSha, String earlierLink) {
+        return inTransaction(() -> agentPullRequestRepository.recordReviewVerdict(fixture.organization(), repository,
+                NUMBER, headSha, earlierLink, now()));
+    }
+
+    private Map<String, Object> verdictOf(Fixture fixture) {
+        return jdbc.queryForMap("SELECT reviewed_head_sha, changes_requested_url FROM kaya.agent_pull_requests "
+                + "WHERE id = ?", fixture.pullRequest().getId());
     }
 
     private UUID organization() {
