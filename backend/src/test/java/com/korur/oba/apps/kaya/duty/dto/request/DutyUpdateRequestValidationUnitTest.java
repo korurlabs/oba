@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -137,5 +138,20 @@ class DutyUpdateRequestValidationUnitTest {
 
         // Assert: only that field is refused, for that reason.
         assertThat(refusals).containsExactly(field + ": " + message);
+    }
+
+    @ParameterizedTest(name = "[{index}] \"{0}\"")
+    @ValueSource(strings = {"", "  "})
+    @DisplayName("An empty or blank start time is reported as missing, next to the expected format")
+    void blankStartTime_isRefusedAsMissingAndMalformed(String startTime) {
+        // Arrange: a change that is complete except for the blank start time.
+        DutyUpdateRequest request = aDutyChangeWith("startTime", startTime);
+
+        // Act: the fields are checked.
+        Set<String> refusals = refusalsFor(request);
+
+        // Assert: the start time is refused for both reasons, and nothing else.
+        assertThat(refusals).containsExactlyInAnyOrder("startTime: " + DutyConstant.START_TIME_REQUIRED_MESSAGE,
+                "startTime: " + DutyConstant.START_TIME_PATTERN_MESSAGE);
     }
 }

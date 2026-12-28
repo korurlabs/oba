@@ -71,7 +71,7 @@ public record DutyUpdateRequest(
         UUID repositoryId,
 
         @Schema(description = "Time of day the duty is due, once a day, HH:mm in UTC", requiredMode = Schema.RequiredMode.REQUIRED, example = "06:30")
-        @NotNull(message = DutyConstant.START_TIME_REQUIRED_MESSAGE)
+        @NotBlank(message = DutyConstant.START_TIME_REQUIRED_MESSAGE)
         @Pattern(regexp = DutyConstant.START_TIME_PATTERN, message = DutyConstant.START_TIME_PATTERN_MESSAGE)
         String startTime,
 
