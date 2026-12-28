@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.dutyjournal.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
@@ -18,7 +19,7 @@ import com.korur.oba.apps.kaya.dutyjournal.entity.DutyJournalEntry;
  * Stores and reads the entries of the journals of duties.
  *
  * Bigger picture:
- * The journal is append-only, so nothing may call the delete methods this interface inherits.
+ * The journal is append-only, so nothing may call the update and delete methods this interface inherits.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -26,7 +27,8 @@ import com.korur.oba.apps.kaya.dutyjournal.entity.DutyJournalEntry;
  * @updated 2026-12-28
  */
 @Repository
-public interface DutyJournalEntryRepository extends JpaRepository<DutyJournalEntry, UUID> {
+public interface DutyJournalEntryRepository
+        extends JpaRepository<DutyJournalEntry, UUID>, JpaSpecificationExecutor<DutyJournalEntry> {
 
     /**
      * Purpose:
