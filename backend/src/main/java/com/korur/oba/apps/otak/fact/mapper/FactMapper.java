@@ -13,7 +13,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
-import com.korur.oba.apps.otak.fact.dto.response.FactPublicVersionResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
@@ -83,8 +83,8 @@ public class FactMapper {
      * @since 2026-12-27
      * @updated 2026-12-27
      */
-    public FactPublicVersionResponse toPublicVersionResponse(FactVersion version) {
-        return FactPublicVersionResponse.builder()
+    public FactVersionPublicResponse toVersionPublicResponse(FactVersion version) {
+        return FactVersionPublicResponse.builder()
                 .id(version.getId())
                 .key(version.getFact().getKey())
                 .versionNumber(version.getVersionNumber())

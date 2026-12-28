@@ -34,7 +34,7 @@ import java.util.UUID;
 import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
-import com.korur.oba.apps.otak.fact.dto.response.FactPublicVersionResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
@@ -188,17 +188,17 @@ class FactQueryServiceImplUnitTest {
             // The valid version is public.
             FactVersion version = aValidVersion(FactVisibility.PUBLIC);
             // It has an answer for public content, which holds no source.
-            FactPublicVersionResponse publicAnswer = FactPublicVersionResponse.builder().id(version.getId()).build();
-            when(factMapper.toPublicVersionResponse(version)).thenReturn(publicAnswer);
+            FactVersionPublicResponse publicAnswer = FactVersionPublicResponse.builder().id(version.getId()).build();
+            when(factMapper.toVersionPublicResponse(version)).thenReturn(publicAnswer);
 
             // Act: the fact is read for public content.
-            FactPublicVersionResponse answer = service.getValidPublic(organizationId, KEY);
+            FactVersionPublicResponse answer = service.getValidPublic(organizationId, KEY);
 
             // Assert: the reader gets the answer for public content, and the version was checked before it was mapped.
             assertThat(answer).isSameAs(publicAnswer);
             InOrder steps = inOrder(factValidator, factMapper);
             steps.verify(factValidator).ensurePublic(version);
-            steps.verify(factMapper).toPublicVersionResponse(version);
+            steps.verify(factMapper).toVersionPublicResponse(version);
         }
 
         @Test

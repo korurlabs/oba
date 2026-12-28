@@ -30,7 +30,7 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
  */
 @Builder
 @Schema(description = "Fact version for public content")
-public record FactPublicVersionResponse(
+public record FactVersionPublicResponse(
         @Schema(description = "Version id", example = "8a1d3c5e-2b4f-4e6a-9c7d-1f2e3a4b5c6d")
         UUID id,
         @Schema(description = "Key of the fact", example = "SAMPLE-KEY-A")

@@ -18,7 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
-import com.korur.oba.apps.otak.fact.dto.response.FactPublicVersionResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.entity.Fact;
 import com.korur.oba.apps.otak.fact.entity.FactVersion;
@@ -104,7 +104,7 @@ class FactMapperUnitTest {
 
     @Nested
     @DisplayName("Answering with a version for public content")
-    class ToPublicVersionResponse {
+    class ToVersionPublicResponse {
 
         @Test
         @DisplayName("The answer holds every value of the version except its source, and the key of its fact")
@@ -115,10 +115,10 @@ class FactMapperUnitTest {
             FactVersion version = aPublicVersionWithSource(versionId, createdAt);
 
             // Act: the version becomes an answer for public content.
-            FactPublicVersionResponse response = mapper.toPublicVersionResponse(version);
+            FactVersionPublicResponse response = mapper.toVersionPublicResponse(version);
 
             // Assert: all eight fields match.
-            assertThat(response).isEqualTo(new FactPublicVersionResponse(versionId, "SAMPLE-KEY", 2, "Sample text",
+            assertThat(response).isEqualTo(new FactVersionPublicResponse(versionId, "SAMPLE-KEY", 2, "Sample text",
                     END_DATE, FactVisibility.PUBLIC, FactStatus.APPROVED, createdAt));
         }
 
@@ -129,7 +129,7 @@ class FactMapperUnitTest {
             FactVersion version = aPublicVersionWithSource(UUID.randomUUID(), Instant.parse("2026-12-27T09:00:00Z"));
 
             // Act: the answer is written as the JSON a reader gets.
-            String json = JSON.writeValueAsString(mapper.toPublicVersionResponse(version));
+            String json = JSON.writeValueAsString(mapper.toVersionPublicResponse(version));
 
             // Assert: the text is there, but neither the key nor the value of the source.
             assertThat(json).contains("Sample text").doesNotContain("\"source\"", "Sample source");

@@ -35,7 +35,7 @@ import com.korur.oba.apps.otak.fact.constant.controller.FactControllerResponseCo
 import com.korur.oba.apps.otak.fact.dto.request.FactCreateRequest;
 import com.korur.oba.apps.otak.fact.dto.request.FactQueryRequest;
 import com.korur.oba.apps.otak.fact.dto.response.FactListResponse;
-import com.korur.oba.apps.otak.fact.dto.response.FactPublicVersionResponse;
+import com.korur.oba.apps.otak.fact.dto.response.FactVersionPublicResponse;
 import com.korur.oba.apps.otak.fact.dto.response.FactVersionResponse;
 import com.korur.oba.apps.otak.fact.service.FactQueryService;
 import com.korur.oba.apps.otak.fact.service.FactService;
@@ -229,7 +229,7 @@ public class FactController {
             @ApiResponse(responseCode = "422", description = "Malformed or too long key (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<FactPublicVersionResponse>> getValidPublicFact(
+    public ResponseEntity<CustomResponse<FactVersionPublicResponse>> getValidPublicFact(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable
             @Size(max = FactConstant.KEY_MAX_LENGTH, message = FactConstant.KEY_SIZE_MESSAGE)
@@ -238,7 +238,7 @@ public class FactController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 FactControllerLogConstant.VALID_PUBLIC_FACT_GET_REQUEST);
 
-        FactPublicVersionResponse response = factQueryService.getValidPublic(organizationId, key);
+        FactVersionPublicResponse response = factQueryService.getValidPublic(organizationId, key);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 FactControllerLogConstant.VALID_PUBLIC_FACT_GET_COMPLETED);

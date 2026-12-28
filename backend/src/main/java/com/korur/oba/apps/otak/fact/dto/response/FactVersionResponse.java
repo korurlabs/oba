@@ -23,7 +23,7 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
  * The key lives on the fact and the content on its versions, so the response joins them for the reader. Whoever
  * proposes a fact or decides on a version gets the stored version back, with its number and status. Whoever reads the
  * valid version of a key gets the same fields, and so does an administrator who lists every version of a fact in
- * {@link FactListResponse}. The read for public content answers with {@link FactPublicVersionResponse}, without the
+ * {@link FactListResponse}. The read for public content answers with {@link FactVersionPublicResponse}, without the
  * source.
  *
  * @docType STANDARD
