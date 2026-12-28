@@ -319,7 +319,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 pullRequestId, headSha);
         // Only the attempt on this head ended; one on a newer head stays open.
         AgentPullRequest closed = transactionTemplate.execute((TransactionStatus status) ->
-                closeAttemptOnHead(pullRequestId, headSha));
+                closeAttemptOnHead(lockOpen(pullRequestId), headSha));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_CLOSED,
                 pullRequestId, headSha, closed != null);
     }
@@ -331,7 +331,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 pullRequestId, headSha);
         // The ticket hears of a head once, and the head counts as left only when the comment is stored with it.
         Boolean leftNow = transactionTemplate.execute((TransactionStatus status) ->
-                leaveHeadToPersonOnce(pullRequestId, headSha, commentTemplate));
+                leaveHeadToPersonOnce(closeAttemptOnHead(lockOpen(pullRequestId), headSha), headSha, commentTemplate));
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEAVING_HANDLED,
                 pullRequestId, headSha, leftNow);
     }
@@ -367,8 +367,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         return step;
     }
 
-    private AgentPullRequest closeAttemptOnHead(UUID id, String headSha) {
-        AgentPullRequest pullRequest = lockOpen(id);
+    private AgentPullRequest closeAttemptOnHead(AgentPullRequest pullRequest, String headSha) {
         // The row's own head is not compared: a push during the attempt must not hide how it ended.
         if (pullRequest == null || !headSha.equalsIgnoreCase(pullRequest.getMergeStuckHeadSha())) {
             return null;
@@ -377,21 +376,20 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         return pullRequest;
     }
 
-    private boolean leaveHeadToPersonOnce(UUID id, String headSha, String commentTemplate) {
-        AgentPullRequest pullRequest = closeAttemptOnHead(id, headSha);
+    private boolean leaveHeadToPersonOnce(AgentPullRequest pullRequest, String headSha, String commentTemplate) {
         if (pullRequest == null || pullRequest.isMergeLeftToPerson()) {
             return false;
         }
         pullRequest.setMergeLeftToPerson(true);
         String comment = String.format(commentTemplate, pullRequest.getNumber(), headSha);
         // Logged as an error, because the reporter writes no comment when the agent or the ticket is gone.
-        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEFT_TO_PERSON, id,
-                headSha, comment);
-        UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
+        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEFT_TO_PERSON,
+                pullRequest.getId(), headSha, comment);
+        AgentRun openingRun = agentRunRepository.findById(pullRequest.getAgentRunId()).orElse(null);
         // The comment is written in the agent's name, so without the run's agent there is none.
-        if (agentUserId != null) {
-            agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
-                    comment);
+        if (agentRunValidator.isRunOfThePullRequestFound(openingRun, pullRequest)) {
+            agentRunTicketReporter.comment(pullRequest.getOrganizationId(), openingRun.getAgentUserId(),
+                    pullRequest.getTicketId(), comment);
         }
         return true;
     }

@@ -79,6 +79,9 @@ public final class AgentReviewServiceLogConstant {
     public static final String MERGE_FOLLOWED_UP = "Pull request followed up: agentPullRequestId={}, warningDue={}";
     public static final String MERGE_RETRYING = "Retrying a stuck merge: agentPullRequestId={}, headSha={}";
     public static final String MERGE_RETRIED = "Stuck merge retried: agentPullRequestId={}, headSha={}, clearance={}";
+    public static final String MERGE_NO_LONGER_ALLOWED =
+            "A cleared head may no longer merge by itself: agentPullRequestId={}, headSha={}, openAtThisHead={}, "
+                    + "leftToPerson={}, newRequestForChanges={}, flagged={}, openRun={}";
     public static final String HOSTED_CREDIT_CHECKING =
             "Checking an agent pull request description for the hosted credit: repository={}, number={}";
     public static final String HOSTED_CREDIT_CHECKED =

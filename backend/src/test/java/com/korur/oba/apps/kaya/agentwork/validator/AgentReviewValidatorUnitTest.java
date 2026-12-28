@@ -37,12 +37,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentReviewExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -1759,14 +1761,14 @@ class AgentReviewValidatorUnitTest {
         }
 
         private static Consumer<AgentPullRequest> seenStuck(Duration ago) {
-            return row -> row.setMergeStuckSince(NOW.minus(ago));
+            return (AgentPullRequest row) -> row.setMergeStuckSince(NOW.minus(ago));
         }
 
         private static Consumer<AgentPullRequest> attemptBegan(Duration ago) {
-            return seenStuck(ago).andThen(row -> row.setMergeRetryOpen(true));
+            return seenStuck(ago).andThen((AgentPullRequest row) -> row.setMergeRetryOpen(true));
         }
 
-        /** The row of an approved head first seen stuck twice the wait ago, with the given change. */
+        // The row of an approved head first seen stuck twice the wait ago, with the given change.
         private AgentPullRequest aStuckRow(Consumer<AgentPullRequest> change) {
             AgentPullRequest row = anAgentPullRequestAt(HEAD_SHA);
             row.setReviewedHeadSha(HEAD_SHA.toUpperCase());
@@ -1777,18 +1779,20 @@ class AgentReviewValidatorUnitTest {
         }
 
         static List<Arguments> steps() {
-            Consumer<AgentPullRequest> asItIs = row -> {};
-            Consumer<AgentPullRequest> notSeen = row -> row.setMergeStuckSince(null);
+            Consumer<AgentPullRequest> asItIs = (AgentPullRequest row) -> {};
+            Consumer<AgentPullRequest> notSeen = (AgentPullRequest row) -> row.setMergeStuckSince(null);
             GithubMergeStatePayload autoMergeOff = shows("CLEAN", true, false, false, false);
             GithubMergeStatePayload blocked = shows("BLOCKED", true, true, false, false);
             return List.of(
                     Arguments.of("GitHub shows another head", asItIs,
                             new GithubMergeStatePayload(OLDER_HEAD_SHA, false, true, "CLEAN", true, false),
                             AgentMergeRetryStep.NONE),
-                    Arguments.of("no head recorded", (Consumer<AgentPullRequest>) row -> row.setHeadSha(null), STUCK,
+                    Arguments.of("no head recorded",
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) -> row.setHeadSha(null), STUCK,
                             AgentMergeRetryStep.NONE),
                     Arguments.of("left to a person",
-                            (Consumer<AgentPullRequest>) row -> row.setMergeLeftToPerson(true), STUCK,
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) ->
+                                    row.setMergeLeftToPerson(true), STUCK,
                             AgentMergeRetryStep.NONE),
                     Arguments.of("attempt still running", attemptBegan(ALMOST_THE_WAIT), autoMergeOff,
                             AgentMergeRetryStep.NONE),
@@ -1804,13 +1808,15 @@ class AgentReviewValidatorUnitTest {
                             AgentMergeRetryStep.NONE),
                     Arguments.of("checks still run", asItIs, blocked, AgentMergeRetryStep.FORGET_SIGHTING),
                     Arguments.of("changes requested on the reviewed head",
-                            (Consumer<AgentPullRequest>) row -> row.setChangesRequestedUrl("https://github.com/r"),
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) ->
+                                    row.setChangesRequestedUrl("https://github.com/r"),
                             shows("CLEAN", false, true, false, false), AgentMergeRetryStep.FORGET_SIGHTING),
                     Arguments.of("no verdict on any head",
-                            (Consumer<AgentPullRequest>) row -> row.setReviewedHeadSha(null), STUCK,
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) -> row.setReviewedHeadSha(null), STUCK,
                             AgentMergeRetryStep.FORGET_SIGHTING),
                     Arguments.of("verdict on an older head",
-                            (Consumer<AgentPullRequest>) row -> row.setReviewedHeadSha(OLDER_HEAD_SHA), STUCK,
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) ->
+                                    row.setReviewedHeadSha(OLDER_HEAD_SHA), STUCK,
                             AgentMergeRetryStep.FORGET_SIGHTING),
                     Arguments.of("auto-merge off", asItIs, autoMergeOff, AgentMergeRetryStep.FORGET_SIGHTING),
                     Arguments.of("in the merge queue", asItIs, shows("CLEAN", true, true, true, false),
@@ -1819,7 +1825,8 @@ class AgentReviewValidatorUnitTest {
                             AgentMergeRetryStep.FORGET_SIGHTING),
                     Arguments.of("not stuck and never seen", notSeen, blocked, AgentMergeRetryStep.NONE),
                     Arguments.of("first sighting", notSeen, STUCK, AgentMergeRetryStep.RECORD_SIGHTING),
-                    Arguments.of("new head after the last attempt", (Consumer<AgentPullRequest>) row -> {
+                    Arguments.of("new head after the last attempt",
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) -> {
                         row.setMergeStuckHeadSha(OLDER_HEAD_SHA);
                         row.setMergeRetryCount(3);
                         row.setMergeRetryOpen(true);
@@ -1829,10 +1836,10 @@ class AgentReviewValidatorUnitTest {
                             AgentMergeRetryStep.NONE),
                     Arguments.of("exactly the wait", seenStuck(WAIT), STUCK, AgentMergeRetryStep.ATTEMPT),
                     Arguments.of("two attempts made",
-                            (Consumer<AgentPullRequest>) row -> row.setMergeRetryCount(2), STUCK,
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) -> row.setMergeRetryCount(2), STUCK,
                             AgentMergeRetryStep.ATTEMPT),
                     Arguments.of("three attempts made",
-                            (Consumer<AgentPullRequest>) row -> row.setMergeRetryCount(3), STUCK,
+                            (Consumer<AgentPullRequest>) (AgentPullRequest row) -> row.setMergeRetryCount(3), STUCK,
                             AgentMergeRetryStep.REPORT_LIMIT),
                     Arguments.of("a failing check that is not required", asItIs,
                             shows("UNSTABLE", true, true, false, false), AgentMergeRetryStep.ATTEMPT),
@@ -1848,6 +1855,85 @@ class AgentReviewValidatorUnitTest {
                                                        AgentMergeRetryStep expected) {
             // Act and Assert
             assertThat(validator.selectMergeRetryStep(aStuckRow(change), mergeState, NOW)).isEqualTo(expected);
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether a cleared head may still merge by itself")
+    class IsMergeStillAllowed {
+
+        private static final String EARLIER_REQUEST_URL = "https://github.com/korurlabs/oba/pull/42#earlier";
+        private static final String NEW_REQUEST_URL = "https://github.com/korurlabs/oba/pull/42#new";
+
+        // The row as read when the attempt began, or again later, with the given request for changes.
+        private AgentPullRequest aRowWithRequest(String changesRequestedUrl) {
+            AgentPullRequest row = anAgentPullRequestAt(HEAD_SHA);
+            row.setChangesRequestedUrl(changesRequestedUrl);
+            return row;
+        }
+
+        static List<Arguments> allowedRows() {
+            return List.of(
+                    Arguments.of("as it is", null, HEAD_SHA),
+                    Arguments.of("head in other letter case", null, HEAD_SHA.toUpperCase()),
+                    Arguments.of("an unchanged earlier request for changes", EARLIER_REQUEST_URL, HEAD_SHA));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("allowedRows")
+        @DisplayName("An open row at the judged head with nothing new since the snapshot may still merge")
+        void nothingNewSinceTheSnapshot_isAllowed(String when, String changesRequestedUrl, String head) {
+            // Arrange: the row is unchanged since the snapshot.
+            AgentPullRequest snapshot = aRowWithRequest(changesRequestedUrl);
+            AgentPullRequest row = aRowWithRequest(changesRequestedUrl);
+
+            // Act and Assert: the head may still merge.
+            assertThat(validator.isMergeStillAllowed(row, snapshot, head, false)).isTrue();
+        }
+
+        private static UnaryOperator<AgentPullRequest> changed(Consumer<AgentPullRequest> change) {
+            return (AgentPullRequest row) -> {
+                change.accept(row);
+                return row;
+            };
+        }
+
+        static List<Arguments> refusedRows() {
+            UnaryOperator<AgentPullRequest> asItIs = (AgentPullRequest row) -> row;
+            UnaryOperator<AgentPullRequest> gone = (AgentPullRequest row) -> null;
+            UnaryOperator<AgentPullRequest> newRequest =
+                    changed((AgentPullRequest row) -> row.setChangesRequestedUrl(NEW_REQUEST_URL));
+            return List.of(
+                    Arguments.of("row gone", null, gone, false),
+                    Arguments.of("not open", null,
+                            changed((AgentPullRequest row) -> row.setState(AgentPullRequestState.CLOSED)), false),
+                    Arguments.of("other head", null,
+                            changed((AgentPullRequest row) -> row.setHeadSha(OLDER_HEAD_SHA)), false),
+                    Arguments.of("left to a person", null,
+                            changed((AgentPullRequest row) -> row.setMergeLeftToPerson(true)), false),
+                    Arguments.of("a request for changes with none before", null, newRequest, false),
+                    Arguments.of("a request for changes other than the earlier one", EARLIER_REQUEST_URL, newRequest,
+                            false),
+                    Arguments.of("agent configuration changed", null,
+                            changed((AgentPullRequest row) -> row.setAgentConfigHeadSha(HEAD_SHA)), false),
+                    Arguments.of("unchecked push", null,
+                            changed((AgentPullRequest row) -> row.setUncheckedPushHeadSha(HEAD_SHA)), false),
+                    Arguments.of("head not checked", null,
+                            changed((AgentPullRequest row) -> row.setNotCheckedHeadSha(HEAD_SHA)), false),
+                    Arguments.of("open run", null, asItIs, true));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refusedRows")
+        @DisplayName("Each reason on its own keeps the head from merging by itself")
+        void oneReasonAgainstTheMerge_isRefused(String when, String earlierRequestUrl,
+                                                UnaryOperator<AgentPullRequest> change, boolean openRun) {
+            // Arrange: the row read now differs from the snapshot by the one reason.
+            AgentPullRequest snapshot = aRowWithRequest(earlierRequestUrl);
+            AgentPullRequest row = change.apply(aRowWithRequest(earlierRequestUrl));
+
+            // Act and Assert: the head may no longer merge.
+            assertThat(validator.isMergeStillAllowed(row, snapshot, HEAD_SHA, openRun)).isFalse();
         }
     }
 

@@ -371,7 +371,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 + "WHERE id = ?", String.class, pullRequestId)).isEqualTo(HEAD_SHA);
     }
 
-    /** The wait starts at the first sighting, and the attempt starts it again, so sweeps in a row send nothing more. */
+    // The wait starts at the first sighting, and the attempt starts it again, so sweeps in a row send nothing more.
     @Test
     @DisplayName("A stuck head is first only noted, then gets auto-merge off and on once after the wait")
     void reconcilePullRequests_stuckHead_turnsAutoMergeOffAndOnOnceAfterTheWait() {
@@ -400,7 +400,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 "merge_retry_count", 1, "merge_retry_open", false, "merge_left_to_person", false));
     }
 
-    /** A head left to a person is not tried again, so its ticket hears of it once. */
+    // A head left to a person is not tried again, so its ticket hears of it once.
     @Test
     @DisplayName("A turn-on that fails leaves one ticket comment, also after another sweep past the wait")
     void reconcilePullRequests_turnOnFails_tellsTheTicketOnce() {
@@ -425,7 +425,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 pullRequestId)).isEqualTo(1L);
     }
 
-    /** The reviewed head is approved, mergeable and cleared, with auto-merge on, but not in the merge queue. */
+    // The reviewed head is approved, mergeable and cleared, with auto-merge on, but not in the merge queue.
     private void anApprovedHeadIsStuck() {
         jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET reviewed_head_sha = ? WHERE id = ?", HEAD_SHA,
                 pullRequestId);
@@ -445,13 +445,13 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         doNothing().when(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
     }
 
-    /** Moves the last sighting or attempt back past the 5 minutes the sweep waits. */
+    // Moves the last sighting or attempt back past the 5 minutes the sweep waits.
     private void passTheMergeRetryWait() {
         jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET merge_stuck_since = now() - interval '6 minutes' "
                 + "WHERE id = ?", pullRequestId);
     }
 
-    /** What the pull request's row holds about its stuck head. */
+    // What the pull request's row holds about its stuck head.
     private Map<String, Object> mergeRetry() {
         return jdbcTemplate.queryForMap("SELECT merge_stuck_head_sha, merge_stuck_since IS NOT NULL AS waiting, "
                 + "merge_retry_count, merge_retry_open, merge_left_to_person FROM kaya.agent_pull_requests "

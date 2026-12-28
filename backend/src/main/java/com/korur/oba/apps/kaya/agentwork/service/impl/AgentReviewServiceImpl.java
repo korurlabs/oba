@@ -281,8 +281,26 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         AgentPullRequestClearance clearance = judgeClearance(agentPullRequest, snapshot.getOrganizationId(),
                 repository, pullRequest, new AgentReviewPostRequest(repository, pullRequest.number(),
                         pullRequest.headSha(), AgentReviewEvent.APPROVE, null));
-        // GitHub looks at the merge queue again when auto-merge is turned on anew.
-        turnAutoMergeOffAndOn(snapshot, pullRequest, clearance == AgentPullRequestClearance.CLEARED);
+        boolean cleared = clearance == AgentPullRequestClearance.CLEARED;
+        // Ask GitHub whether auto-merge is still on; without an answer a person may have turned it off.
+        Optional<Boolean> autoMergeOn = findWhetherAutoMergeIsOn(repository, pullRequest);
+        // Without an answer a head that may merge is left as it is, and a later sweep settles the open attempt.
+        boolean leftOpen = cleared && autoMergeOn.isEmpty() && isMergeStillAllowed(snapshot, pullRequest);
+        // GitHub looks at the merge queue again when auto-merge is turned off and on anew.
+        boolean offDue = !leftOpen && autoMergeOn.orElse(true);
+        boolean firstOff = offDue && switchAutoMerge(false, repository, pullRequest);
+        // An unconfirmed turn-off may have worked, so it does not stop the turn-on. A request for changes or a run
+        // can cross the attempt, so the row is read right before the turn-on.
+        boolean onDue = cleared && autoMergeOn.orElse(false) && isMergeStillAllowed(snapshot, pullRequest);
+        boolean turnedOn = onDue && switchAutoMerge(true, repository, pullRequest);
+        // They can cross the turn-on too, and GitHub may have acted without answering, so the row is read once more,
+        // and auto-merge goes off again when the head may no longer merge.
+        boolean stillAllowed = onDue && isMergeStillAllowed(snapshot, pullRequest);
+        boolean secondOff = onDue && !stillAllowed && switchAutoMerge(false, repository, pullRequest);
+        // Close an attempt that ended well, and leave any other head to a person. The last turn-off sent counts.
+        boolean allowedOrOff = stillAllowed || secondOff || !onDue && firstOff;
+        settleMergeRetry(snapshot.getId(), pullRequest.headSha(), leftOpen, !offDue || turnedOn && stillAllowed,
+                onDue && !turnedOn, allowedOrOff);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.MERGE_RETRIED,
                 snapshot.getId(), pullRequest.headSha(), clearance);
@@ -365,85 +383,46 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         }
     }
 
-    /** Turns auto-merge off, and on again only for a cleared head; an end that is not confirmed goes to a person. */
-    private void turnAutoMergeOffAndOn(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest,
-                                       boolean cleared) {
-        String repository = snapshot.getRepositoryFullName();
-        String headSha = pullRequest.headSha();
-        boolean autoMergeOn = true;
+    // Whether auto-merge is on; empty when GitHub did not answer.
+    private Optional<Boolean> findWhetherAutoMergeIsOn(String repository, GithubPullRequestPayload pullRequest) {
         try {
-            autoMergeOn = githubReviewerClient.isAutoMergeOn(repository, pullRequest.number());
+            return Optional.of(githubReviewerClient.isAutoMergeOn(repository, pullRequest.number()));
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error; a later sweep settles a cleared head, any other goes off.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_READ_FAILED,
-                    failure, repository, pullRequest.number(), headSha);
-            cleared = cleared && isMergeStillAllowed(snapshot, pullRequest);
-            if (cleared) {
-                return;
-            }
+                    failure, repository, pullRequest.number(), pullRequest.headSha());
+            return Optional.empty();
         }
-        // A person turned auto-merge off meanwhile, so it stays off.
-        if (!autoMergeOn) {
-            agentPullRequestService.closeMergeRetry(snapshot.getId(), headSha);
-            return;
-        }
-        // An unconfirmed turn-off may have worked, so a cleared head still gets its turn-on.
-        boolean confirmedOff = turnAutoMergeOff(repository, pullRequest);
-        // A request for changes or a run can cross the attempt, so the row is read right before and after the turn-on.
-        if (cleared && isMergeStillAllowed(snapshot, pullRequest)) {
-            try {
-                githubReviewerClient.enableAutoMerge(repository, pullRequest.number(), pullRequest.nodeId(), headSha);
-            } catch (RuntimeException failure) {
-                // rule-10-no-op -- reason: logged as an error, and a person is told on the ticket.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_FAILED,
-                        failure, repository, pullRequest.number(), headSha);
-                String lostComment = AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST;
-                // GitHub may have turned it on without answering.
-                if (!isMergeStillAllowed(snapshot, pullRequest) && !turnAutoMergeOff(repository, pullRequest)) {
-                    lostComment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
-                }
-                agentPullRequestService.leaveMergeToPerson(snapshot.getId(), headSha, lostComment);
-                return;
-            }
-            if (isMergeStillAllowed(snapshot, pullRequest)) {
-                agentPullRequestService.closeMergeRetry(snapshot.getId(), headSha);
-                return;
-            }
-            confirmedOff = turnAutoMergeOff(repository, pullRequest);
-        }
-        String comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED;
-        if (!confirmedOff) {
-            comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
-        }
-        agentPullRequestService.leaveMergeToPerson(snapshot.getId(), headSha, comment);
     }
 
-    /** Turns auto-merge off and tells whether GitHub confirmed it. */
-    private boolean turnAutoMergeOff(String repository, GithubPullRequestPayload pullRequest) {
+    // Turns auto-merge on for the judged head, or off, and tells whether GitHub confirmed it.
+    private boolean switchAutoMerge(boolean turnOn, String repository, GithubPullRequestPayload pullRequest) {
+        String failureMessage = AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED;
         try {
-            githubReviewerClient.disableAutoMerge(repository, pullRequest.number(), pullRequest.nodeId());
+            if (turnOn) {
+                failureMessage = AgentReviewServiceLogConstant.AUTO_MERGE_FAILED;
+                githubReviewerClient.enableAutoMerge(repository, pullRequest.number(), pullRequest.nodeId(),
+                        pullRequest.headSha());
+            } else {
+                githubReviewerClient.disableAutoMerge(repository, pullRequest.number(), pullRequest.nodeId());
+            }
             return true;
         } catch (RuntimeException failure) {
-            // rule-10-no-op -- reason: logged as an error; a head that may not merge is also left to a person.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED,
-                    failure, repository, pullRequest.number(), pullRequest.headSha());
+            // rule-10-no-op -- reason: logged as an error, and settling the attempt tells a person when it matters.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, failureMessage, failure, repository,
+                    pullRequest.number(), pullRequest.headSha());
             return false;
         }
     }
 
-    /** Tells from a new read of the row whether nothing since the snapshot keeps the head from merging by itself. */
+    // Tells from a new read of the row whether a cleared head may still merge by itself.
     private boolean isMergeStillAllowed(AgentPullRequest snapshot, GithubPullRequestPayload pullRequest) {
         try {
             return transactionTemplate.execute((TransactionStatus status) -> {
                 AgentPullRequest row = agentPullRequestRepository.findById(snapshot.getId()).orElse(null);
-                // A dismissed request for changes stays on the row and an approval clears it, so only a new one counts.
-                return row != null && row.getState() == AgentPullRequestState.OPEN
-                        && pullRequest.headSha().equalsIgnoreCase(row.getHeadSha()) && !row.isMergeLeftToPerson()
-                        && (row.getChangesRequestedUrl() == null
-                        || row.getChangesRequestedUrl().equals(snapshot.getChangesRequestedUrl()))
-                        && row.getAgentConfigHeadSha() == null && row.getUncheckedPushHeadSha() == null
-                        && row.getNotCheckedHeadSha() == null && !agentRunRepository.existsByTicketIdAndStateIn(
-                                row.getTicketId(), AgentRunConstant.OPEN_STATES);
+                boolean openRun = row != null && agentRunRepository.existsByTicketIdAndStateIn(row.getTicketId(),
+                        AgentRunConstant.OPEN_STATES);
+                return agentReviewValidator.isMergeStillAllowed(row, snapshot, pullRequest.headSha(), openRun);
             });
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error; the head counts as not allowed, so auto-merge goes off.
@@ -451,6 +430,26 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                     failure, snapshot.getRepositoryFullName(), pullRequest.number(), pullRequest.headSha());
             return false;
         }
+    }
+
+    private void settleMergeRetry(UUID id, String headSha, boolean leftOpen, boolean endedWell, boolean turnOnFailed,
+                                  boolean allowedOrOff) {
+        if (leftOpen) {
+            return;
+        }
+        // A person turned auto-merge off meanwhile, so it stays off; or it is on again for a head that may merge.
+        if (endedWell) {
+            agentPullRequestService.closeMergeRetry(id, headSha);
+            return;
+        }
+        String comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED;
+        // Auto-merge may be on for a head that may not merge, which matters more than a failed turn-on.
+        if (!allowedOrOff) {
+            comment = AgentPullRequestConstant.COMMENT_MERGE_NOT_CLEARED_STILL_ON;
+        } else if (turnOnFailed) {
+            comment = AgentPullRequestConstant.COMMENT_MERGE_TURN_ON_LOST;
+        }
+        agentPullRequestService.leaveMergeToPerson(id, headSha, comment);
     }
 
     /**
