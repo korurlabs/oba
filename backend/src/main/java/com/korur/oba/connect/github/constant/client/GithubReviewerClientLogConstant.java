@@ -25,5 +25,8 @@ public final class GithubReviewerClientLogConstant {
             + "unresolved threads={}, started by a bot={}, code quality warning open={}";
     public static final String MERGE_STATE_THREADS_UNREAD =
             "Pull request {} in {} has more than the {} review threads read; a code quality warning may be missed";
+    public static final String BRANCH_RULES_READING = "Reading the rules of branch {} for pull request {} in {}";
+    public static final String BRANCH_RULES_READ =
+            "Read the rules of branch {} for pull request {} in {}: rules={}, complete={}";
     public static final String DESCRIPTION_UPDATED = "Updated the description of pull request {} in {}";
 }

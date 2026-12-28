@@ -1,6 +1,7 @@
 package com.korur.oba.connect.github.client;
 
 // 1. Framework-level
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
@@ -16,12 +17,15 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
+import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeRequest;
 import com.korur.oba.connect.github.dto.api.GithubApiAutoMergeVariables;
+import com.korur.oba.connect.github.dto.api.GithubApiBranchRule;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRun;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRunList;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
@@ -63,12 +67,17 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * It can also read and replace a pull request's description (see {@link #findPullRequestDescription} and
  * {@link #updatePullRequestDescription}), because only a user with write access may edit one. And it can read the
  * check runs of one name on a commit (see {@link #listCheckRuns}), so the pull request it approved is judged with
- * the access that approved it.
+ * the access that approved it. It can also read the active rules of a branch (see {@link #listBranchRules}), which
+ * tell what GitHub requires before a pull request merges into it.
  * It also reads a pull request's head and whether a code quality warning is open on it (see {@link #readMergeState}).
  */
 public class GithubReviewerClient {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(GithubReviewerClient.class);
+
+    private static final ParameterizedTypeReference<List<GithubApiBranchRule>> BRANCH_RULE_LIST =
+            new ParameterizedTypeReference<>() {
+            };
 
     private final RestClient restClient;
     private final GithubReviewerProperties properties;
@@ -388,6 +397,48 @@ public class GithubReviewerClient {
     }
 
     /**
+     * Purpose:
+     * Reads the active rules of a branch, from the repository's and the organization's rulesets, with the reviewer
+     * account's token.
+     *
+     * Bigger picture:
+     * It only reads; what the rules mean for a pull request is the caller's decision. One page of
+     * {@link GithubConstant#ACTIVITY_PER_PAGE} rules is read. GitHub gives no total, so a full page is answered as
+     * incomplete. A rule GitHub sent without a type is kept with a null type, so the caller sees that a rule is
+     * unknown.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number, for the log
+     * @param branch   the branch's name, without "refs/heads/"
+     * @return the rules in GitHub's order, without any when the branch has none
+     * @throws InternalServerErrorException {@link ExceptionDomainGithubError#INT_GITHUB_NOT_CONFIGURED} when the
+     *                                      token is blank, {@link ExceptionInternalError#UNEXPECTED} when the
+     *                                      repository name is not "owner/name"; both before anything is sent
+     * @throws ApplicationException         a GHB error when GitHub refused the call, answered with an error, or
+     *                                      gave no answer
+     */
+    public GithubBranchRuleListPayload listBranchRules(String fullName, int number, String branch) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, BRANCH_RULES_READING, branch, number, fullName);
+        // Without the token nothing can be read, so nothing is sent.
+        githubReviewerValidator.ensureTokenSet(fullName, number);
+        // The branch's address needs both the owner and the name.
+        githubReviewerValidator.ensureOwnerAndName(fullName);
+        // The owner and the name are two path variables, because one variable would encode the "/" between them.
+        String[] repositoryName = fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        // Read one page of the rules that are active on the branch.
+        List<GithubApiBranchRule> activeRules = getBranchRules(fullName, repositoryName, number, branch);
+        // Keep what each rule requires, and whether rules may be missing.
+        GithubBranchRuleListPayload branchRules = buildBranchRuleList(activeRules);
+        loggingService.observe(LOG_PREFIX, LogLayer.CLIENT, BRANCH_RULES_READ, branch, number, fullName,
+                branchRules.rules().size(), branchRules.complete());
+        return branchRules;
+    }
+
+    /**
      * Sends the review with the reviewer account's token. Only an answer in the 4xx range proves GitHub stored
      * no review; a server error or a call without an answer may have stored one.
      */
@@ -580,6 +631,100 @@ public class GithubReviewerClient {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
             throw GithubErrorTranslator.unreachable();
         }
+    }
+
+    /**
+     * Purpose:
+     * Reads one page of the branch's active rules with the reviewer account's token.
+     *
+     * Bigger picture:
+     * The branch is a path variable, so a "/" or any other character in its name is encoded and cannot change the
+     * address. A non-2xx answer is translated as GitHub's other answers are, and a call without an answer is
+     * unreachable.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param fullName       the repository's "owner/name", for the log
+     * @param repositoryName the owner and the name
+     * @param number         the pull request number, for the log
+     * @param branch         the branch's name
+     * @return GitHub's answer, null when it had no body
+     * @throws ApplicationException a GHB error when GitHub refused the call, answered with an error, or gave no
+     *                              answer
+     */
+    private List<GithubApiBranchRule> getBranchRules(String fullName, String[] repositoryName, int number,
+                                                     String branch) {
+        try {
+            return restClient.get()
+                    .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_BRANCH_RULES)
+                            .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                            .build(repositoryName[0], repositoryName[1], branch))
+                    .headers((HttpHeaders headers) -> headers.setBearerAuth(properties.getToken().trim()))
+                    .retrieve()
+                    .body(BRANCH_RULE_LIST);
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, fullName, number,
+                    exception.getStatusCode().value());
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, fullName, number);
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    /**
+     * Purpose:
+     * Puts together the rules the caller gets: one for each entry GitHub sent, in its order.
+     *
+     * Bigger picture:
+     * No entry is dropped, because a rule that cannot be read still applies to the branch. A setting GitHub did not
+     * give reads as not set.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param activeRules the page as GitHub sent it; null when the answer had no body
+     * @return the rules, marked incomplete when the page is full
+     */
+    private static GithubBranchRuleListPayload buildBranchRuleList(List<GithubApiBranchRule> activeRules) {
+        // An answer without a body holds no rule.
+        if (activeRules == null) {
+            return new GithubBranchRuleListPayload(List.of(), true);
+        }
+        List<GithubBranchRulePayload> rules = new ArrayList<>();
+        // Keep every entry of the page, in GitHub's order.
+        for (GithubApiBranchRule activeRule : activeRules) {
+            // An empty entry is a rule of which nothing is known.
+            if (activeRule == null) {
+                rules.add(new GithubBranchRulePayload(null, false, 0, 0, false, false));
+                continue;
+            }
+            GithubApiBranchRule.Parameters settings = activeRule.parameters();
+            // A rule without settings is known by its type alone.
+            if (settings == null) {
+                rules.add(new GithubBranchRulePayload(activeRule.type(), false, 0, 0, false, false));
+                continue;
+            }
+            int requiredStatusCheckCount = 0;
+            // Only a rule on status checks lists the checks that must pass.
+            if (settings.requiredStatusChecks() != null) {
+                requiredStatusCheckCount = settings.requiredStatusChecks().size();
+            }
+            int requiredApprovingReviewCount = 0;
+            // Only a pull request rule says how many approvals are needed.
+            if (settings.requiredApprovingReviewCount() != null) {
+                requiredApprovingReviewCount = settings.requiredApprovingReviewCount();
+            }
+            rules.add(new GithubBranchRulePayload(activeRule.type(),
+                    Boolean.TRUE.equals(settings.strictRequiredStatusChecksPolicy()), requiredStatusCheckCount,
+                    requiredApprovingReviewCount, Boolean.TRUE.equals(settings.dismissStaleReviewsOnPush()),
+                    Boolean.TRUE.equals(settings.requireLastPushApproval())));
+        }
+        // A full page may be cut off, because GitHub does not say how many rules there are.
+        return new GithubBranchRuleListPayload(rules, activeRules.size() < GithubConstant.ACTIVITY_PER_PAGE);
     }
 
     /**

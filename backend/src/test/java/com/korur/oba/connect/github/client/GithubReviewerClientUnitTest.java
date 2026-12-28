@@ -39,11 +39,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 // 3. Java SDK
 import java.net.SocketTimeoutException;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.constant.client.GithubReviewerClientLogConstant;
+import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
+import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
@@ -78,6 +81,9 @@ class GithubReviewerClientUnitTest {
     private static final long GITHUB_ACTIONS_APP_ID = 15368L;
     private static final String CHECK_RUNS_URL = "https://api.github.com/repos/korurlabs/sandbox/commits/" + HEAD_SHA
             + "/check-runs?check_name=pr-size-limit&app_id=15368&per_page=100";
+    private static final String BRANCH = "main";
+    private static final String BRANCH_RULES_URL =
+            "https://api.github.com/repos/korurlabs/sandbox/rules/branches/main?per_page=100";
     private static final String DESCRIPTION =
             "Adds the null check.\n\n<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
 
@@ -714,6 +720,193 @@ class GithubReviewerClientUnitTest {
 
             // Assert: the refusal names GitHub as unreachable.
             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the active rules of a branch")
+    class ListBranchRules {
+
+        // GitHub answers the read of the rules of the main branch with this body.
+        private void gitHubShowsTheRules(String body) {
+            server.expect(once(), requestTo(BRANCH_RULES_URL))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body(body));
+        }
+
+        // A "/" in a branch name is encoded, so the name stays one part of the address.
+        @ParameterizedTest
+        @CsvSource({"main, main", "release/2.0, release%2F2.0"})
+        @DisplayName("The rules of the branch are read once with the reviewer token, one page of 100")
+        void validInput_readsTheRulesOfTheBranchWithTheReviewerToken(String branch, String branchInTheAddress) {
+            // Arrange: GitHub answers the read for the branch without a rule.
+            server.expect(once(), requestTo("https://api.github.com/repos/korurlabs/sandbox/rules/branches/"
+                            + branchInTheAddress + "?per_page=100"))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body("[]"));
+
+            // Act: the rules of the branch are read.
+            GithubBranchRuleListPayload branchRules = client.listBranchRules(FULL_NAME, NUMBER, branch);
+
+            // Assert: no rule came back, nothing is missing, and one read went out.
+            assertThat(branchRules.rules()).isEmpty();
+            assertThat(branchRules.complete()).isTrue();
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("Every rule comes back in GitHub's order, and a setting GitHub did not give reads as not set")
+        void rulesOfSeveralTypes_comeBackInOrderWithTheirSettings() {
+            // Arrange: a strict rule with two checks, a pull request rule, a rule without settings and a rule of a
+            // type with other settings.
+            gitHubShowsTheRules("[{\"type\":\"required_status_checks\",\"ruleset_id\":7,\"parameters\":{"
+                    + "\"strict_required_status_checks_policy\":true,\"required_status_checks\":["
+                    + "{\"context\":\"backend-build-test\",\"integration_id\":15368},"
+                    + "{\"context\":\"pr-size-limit\"}]}},"
+                    + "{\"type\":\"pull_request\",\"parameters\":{\"required_approving_review_count\":2,"
+                    + "\"dismiss_stale_reviews_on_push\":true,\"require_last_push_approval\":true}},"
+                    + "{\"type\":\"deletion\"},"
+                    + "{\"type\":\"merge_queue\",\"parameters\":{\"merge_method\":\"SQUASH\"}}]");
+
+            // Act: the rules of the branch are read.
+            GithubBranchRuleListPayload branchRules = client.listBranchRules(FULL_NAME, NUMBER, BRANCH);
+
+            // Assert: the four rules came back with their settings, as the whole list.
+            assertThat(branchRules.rules()).containsExactly(
+                    new GithubBranchRulePayload("required_status_checks", true, 2, 0, false, false),
+                    new GithubBranchRulePayload("pull_request", false, 0, 2, true, true),
+                    new GithubBranchRulePayload("deletion", false, 0, 0, false, false),
+                    new GithubBranchRulePayload("merge_queue", false, 0, 0, false, false));
+            assertThat(branchRules.complete()).isTrue();
+            server.verify();
+        }
+
+        // A rule nobody can name still applies to the branch, so it must not disappear.
+        @ParameterizedTest
+        @ValueSource(strings = {"null", "{\"parameters\":{\"required_approving_review_count\":0}}"})
+        @DisplayName("An empty entry and an entry without a type stay in the list with a null type")
+        void ruleWithoutAType_staysInTheListWithANullType(String entry) {
+            // Arrange: GitHub sends the entry before a rule with a type.
+            gitHubShowsTheRules("[" + entry + ",{\"type\":\"deletion\"}]");
+
+            // Act: the rules of the branch are read.
+            GithubBranchRuleListPayload branchRules = client.listBranchRules(FULL_NAME, NUMBER, BRANCH);
+
+            // Assert: the entry kept its place, with nothing set.
+            assertThat(branchRules.rules()).containsExactly(
+                    new GithubBranchRulePayload(null, false, 0, 0, false, false),
+                    new GithubBranchRulePayload("deletion", false, 0, 0, false, false));
+            server.verify();
+        }
+
+        // GitHub gives no total, so only a page that is not full proves that no rule is missing.
+        @ParameterizedTest
+        @CsvSource({"99, true", "100, false"})
+        @DisplayName("A full page of 100 rules answers an incomplete list, and one rule less a whole one")
+        void pageOfRules_isCompleteOnlyWhenNotFull(int ruleCount, boolean complete) {
+            // Arrange: GitHub sends that many rules.
+            gitHubShowsTheRules("[" + String.join(",", Collections.nCopies(ruleCount, "{\"type\":\"deletion\"}"))
+                    + "]");
+
+            // Act: the rules of the branch are read.
+            GithubBranchRuleListPayload branchRules = client.listBranchRules(FULL_NAME, NUMBER, BRANCH);
+
+            // Assert: every rule came back, and the list says whether rules may be missing.
+            assertThat(branchRules.rules()).hasSize(ruleCount);
+            assertThat(branchRules.complete()).isEqualTo(complete);
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("An answer without a body answers no rules and a whole list")
+        void answerWithoutBody_answersAnEmptyWholeList() {
+            // Arrange: GitHub answers without a body.
+            server.expect(once(), requestTo(BRANCH_RULES_URL)).andRespond(withStatus(HttpStatus.OK));
+
+            // Act: the rules of the branch are read.
+            GithubBranchRuleListPayload branchRules = client.listBranchRules(FULL_NAME, NUMBER, BRANCH);
+
+            // Assert: no rule came back, and nothing is missing.
+            assertThat(branchRules.rules()).isEmpty();
+            assertThat(branchRules.complete()).isTrue();
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A refused read answers refused credentials without the token in the refusal")
+        void forbidden_throwsCredentialsRefusedWithoutTheToken() {
+            // Arrange: GitHub refuses the read.
+            server.expect(once(), requestTo(BRANCH_RULES_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+            // Act: the rules of the branch are read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listBranchRules(FULL_NAME, NUMBER, BRANCH));
+
+            // Assert: the refusal names the cause, and no token.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED.getCode());
+            assertThat(String.valueOf(exception.getMessage())).doesNotContain(TOKEN);
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A server error answers unreachable")
+        void serverError_throwsUnreachable() {
+            // Arrange: GitHub answers with a server error.
+            server.expect(once(), requestTo(BRANCH_RULES_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act: the rules of the branch are read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listBranchRules(FULL_NAME, NUMBER, BRANCH));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A call without an answer answers unreachable")
+        void timeout_throwsUnreachable() {
+            // Arrange: GitHub does not answer in time.
+            server.expect(once(), requestTo(BRANCH_RULES_URL))
+                    .andRespond(withException(new SocketTimeoutException("Read timed out")));
+
+            // Act: the rules of the branch are read.
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listBranchRules(FULL_NAME, NUMBER, BRANCH));
+
+            // Assert: the refusal names GitHub as unreachable.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("A blank token answers not configured and sends nothing")
+        void blankToken_throwsNotConfiguredWithoutRequest() {
+            // Arrange: the token is blank.
+            properties.setToken("");
+
+            // Act: the rules of the branch are read.
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.listBranchRules(FULL_NAME, NUMBER, BRANCH));
+
+            // Assert: the refusal names the missing configuration, and no request went out.
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
+            server.verify();
+        }
+
+        // A name without an owner and a repository cannot be turned into an address.
+        @Test
+        @DisplayName("A repository name without an owner is refused before anything is sent")
+        void nameWithoutOwner_throwsUnexpectedWithoutRequest() {
+            // Act: the rules are read for a name with no "/".
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.listBranchRules("sandbox", NUMBER, BRANCH));
+
+            // Assert: the refusal is unexpected, and no request went out.
+            assertThat(exception.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode());
             server.verify();
         }
     }

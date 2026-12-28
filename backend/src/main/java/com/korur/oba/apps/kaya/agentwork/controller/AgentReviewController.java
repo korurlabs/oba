@@ -83,7 +83,8 @@ public class AgentReviewController {
             @ApiResponse(responseCode = "409", description = "The pull request is closed or merged (KAY_AGW_047), "
                     + "or its head is not the commit the review names (KAY_AGW_049)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), or a "
-                    + "repository the reviewer agent may not review (KAY_AGW_046)"),
+                    + "repository the reviewer agent may not review (KAY_AGW_046), or a head that is not known to "
+                    + "be inside the folder the reviewer agent is limited to (KAY_AGW_051)"),
             @ApiResponse(responseCode = "500", description = "Internal server error, or the reviewer account's "
                     + "token is not configured (GHB_INT_001)"),
             @ApiResponse(responseCode = "502", description = "GitHub refused the reviewer account's token "

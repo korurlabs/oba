@@ -60,6 +60,9 @@ public final class GithubConstant {
     public static final String PATH_WORKFLOW_RUN_JOBS = "/repos/{owner}/{repo}/actions/runs/{runId}/jobs";
     // Answers 302 with a Location that serves the plain text log for one minute.
     public static final String PATH_JOB_LOGS = "/repos/{owner}/{repo}/actions/jobs/{jobId}/logs";
+    // The active rules of one branch, from the repository's and the organization's rulesets, as a top-level array
+    // without a total (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).
+    public static final String PATH_BRANCH_RULES = "/repos/{owner}/{repo}/rules/branches/{branch}";
     // GitHub's GraphQL API; auto-merge can be turned on and off only through it.
     public static final String PATH_GRAPHQL = "/graphql";
 
@@ -143,7 +146,7 @@ public final class GithubConstant {
     public static final int SEARCH_MAX_RESULTS = 1000;
     public static final int FIRST_PAGE = 1;
     // GitHub's largest page for the open and closed pull request, review, comment, commit, file, workflow
-    // run and job lists.
+    // run, job and branch rule lists.
     public static final int ACTIVITY_PER_PAGE = 100;
     // 1000 reviews or comments of one pull request; a longer thread is read up to there.
     public static final int ACTIVITY_MAX_PAGES = 10;
@@ -237,6 +240,13 @@ public final class GithubConstant {
     public static final String PEM_PKCS8_HEADER = "-----BEGIN PRIVATE KEY-----";
     public static final String PEM_PKCS8_FOOTER = "-----END PRIVATE KEY-----";
     public static final String KEY_ALGORITHM_RSA = "RSA";
+
+    // ── Branch rules ────────────────────────────────────────────────────────
+    // GitHub's own names of the rule types that decide how a pull request reaches a branch
+    // (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch).
+    public static final String BRANCH_RULE_TYPE_MERGE_QUEUE = "merge_queue";
+    public static final String BRANCH_RULE_TYPE_REQUIRED_STATUS_CHECKS = "required_status_checks";
+    public static final String BRANCH_RULE_TYPE_PULL_REQUEST = "pull_request";
 
     // ── Human approval check run ────────────────────────────────────────────
 
