@@ -1,6 +1,9 @@
 package com.korur.oba.apps.kaya.duty.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -8,15 +11,20 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.constant.service.DutyServiceLogConstant;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyQueryRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
+import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.mapper.DutyMapper;
+import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.duty.validator.DutyValidator;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -26,11 +34,12 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Reads duties for a person through the duty validator and shapes them with the duty mapper.
+ * Reads duties for a person, one through the duty validator and a page of them through the duty repository, and shapes
+ * them with the duty mapper.
  *
  * Bigger picture:
  * An agent is refused before the lookup, so a refused read tells nothing about a duty, not even whether it exists. One
- * read-only transaction covers the duty and the names the mapper looks up for it.
+ * read-only transaction covers the duties and the names the mapper looks up for them.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -44,9 +53,11 @@ public class DutyQueryServiceImpl implements DutyQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DutyQueryServiceImpl.class);
 
+    private final DutyRepository dutyRepository;
     private final DutyValidator dutyValidator;
     private final DutyMapper dutyMapper;
     private final AgentValidator agentValidator;
+    private final SortResolver sortResolver;
     private final LoggingService loggingService;
 
     @Override
@@ -62,5 +73,24 @@ public class DutyQueryServiceImpl implements DutyQueryService {
         // Record that the duty was read.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_READ, dutyId);
         return dutyDetail;
+    }
+
+    @Override
+    public Page<DutyListResponse> listDuties(User user, UUID organizationId, DutyQueryRequest request) {
+        // Record which page is asked for; the log context already says who asks and where.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTIES_LISTING,
+                request.getPage(), request.getAmount());
+        // A duty sets what an agent does every day, so only a person lists them here, whatever role an agent has.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        // The page to read, always newest first.
+        Pageable pageable = sortResolver.toPageable(request);
+        // Only the duties of the organization are read and counted; those of another one stay unseen.
+        Page<Duty> duties = dutyRepository.findByOrganizationId(organizationId, pageable);
+        // Show the whole page at once, so its names are looked up together instead of once per duty.
+        List<DutyListResponse> rows = dutyMapper.toListResponses(organizationId, duties.getContent());
+        // Record how many duties came back, to explain a list that looks too short.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTIES_LISTED, rows.size());
+        // The rows keep the paging and the total of the stored page.
+        return new PageImpl<>(rows, duties.getPageable(), duties.getTotalElements());
     }
 }
