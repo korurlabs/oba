@@ -42,9 +42,9 @@ public class AgentReviewProperties {
      * The repositories the reviewer agent may review, as configured. GitHub names are compared ignoring case.
      *
      * An entry is "owner/name" for a whole repository, or "owner/name:folder" for one folder of it, such as
-     * "korurlabs/example:apps/web". With a folder the agent reviews only pull requests that stay inside it,
-     * Kaya turns automatic merge on only where the rules of the default branch are sufficient, and plans wait for an
-     * administrator, as their decisions check no folder.
+     * "korurlabs/example:apps/web". With a folder the agent reviews only pull requests that stay inside it and
+     * decides only plans whose whole file scope is the folder or below it; any other plan waits for an administrator.
+     * For such an entry Kaya turns automatic merge on only where the rules of the default branch are sufficient.
      */
     private List<String> repositories = new ArrayList<>();
 
