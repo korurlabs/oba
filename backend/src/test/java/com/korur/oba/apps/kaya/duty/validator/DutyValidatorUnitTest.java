@@ -150,6 +150,40 @@ class DutyValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Looking up one duty of the organization to start or stop it")
+    class EnsureDutyExistsForUpdate {
+
+        @Test
+        @DisplayName("A duty of the organization is returned as read under the lock")
+        void dutyOfTheOrganization_isReturnedLocked() {
+            // Arrange: the locking read finds the duty of the organization.
+            Duty lockedDuty = Duty.builder().id(dutyId).organizationId(organizationId).build();
+            when(dutyRepository.findByIdAndOrganizationIdForUpdate(dutyId, organizationId))
+                    .thenReturn(Optional.of(lockedDuty));
+
+            // Act: the duty is looked up.
+            Duty foundDuty = dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId);
+
+            // Assert: the locked duty comes back.
+            assertThat(foundDuty).isSameAs(lockedDuty);
+        }
+
+        @Test
+        @DisplayName("A duty the organization does not have is refused as not found, without details")
+        void noSuchDuty_isRefusedAsNotFound() {
+            // Arrange: the organization has no duty with the id.
+            when(dutyRepository.findByIdAndOrganizationIdForUpdate(dutyId, organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the lookup answers not found with the duty's own code and echoes nothing.
+            assertThatThrownBy(() -> dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_001");
+                        assertThat(refusal.getErrorValues()).isNull();
+                    });
+        }
+    }
+
+    @Nested
     @DisplayName("Checking which version a change is based on")
     class EnsureVersion {
 

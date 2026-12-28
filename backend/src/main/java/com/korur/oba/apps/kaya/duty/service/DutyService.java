@@ -9,13 +9,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyStartRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Creates and changes the duties of an organization for a person.
+ * Creates, changes, starts and stops the duties of an organization for a person.
  *
  * Bigger picture:
  * The write side of the duty domain. It refuses an agent itself, but not a person with too low a role: the caller must
@@ -81,4 +82,57 @@ public interface DutyService {
      *         was read here
      */
     DutyDetailResponse updateDuty(User user, UUID organizationId, UUID dutyId, DutyUpdateRequest request);
+
+    /**
+     * Purpose:
+     * Makes a duty active and makes the person who starts it its approver.
+     *
+     * Bigger picture:
+     * Whoever starts a duty lets its agent work on the goal, so the start is refused when the duty changed after the
+     * person read it. The agent, the named person and the repository are checked in that order, because each may have
+     * become unusable since they were chosen. Starting an active duty checks none of them and changes nothing: the
+     * approver and the version stay.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param user           the person who starts the duty and becomes its approver
+     * @param organizationId the organization of the request
+     * @param dutyId         the duty id
+     * @param request        the version of the duty the person read
+     * @return the active duty with its current version
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
+     *         no such duty, KAY_NF_001 when it no longer has the repository
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_DTY_002 when the person read
+     *         another version than the stored one, also when the duty is already active
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_003, KAY_DTY_004, APP_VAL_002
+     *         or KAY_VAL_002 when the agent, the named person or the repository cannot be used now
+     */
+    DutyDetailResponse startDuty(User user, UUID organizationId, UUID dutyId, DutyStartRequest request);
+
+    /**
+     * Purpose:
+     * Stops a duty, whatever its status is. The approver stays as it is.
+     *
+     * Bigger picture:
+     * This is the emergency button, so it asks for no version and does not check the agent, the named person or the
+     * repository. A change that is being saved is waited for, and the newest state is stopped. Stopping a stopped duty
+     * changes nothing and keeps the version, so a start that is already waiting can still make the duty active after
+     * it; another stop then stops it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param user           the person who stops the duty
+     * @param organizationId the organization of the request
+     * @param dutyId         the duty id
+     * @return the stopped duty with its current version
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
+     *         no such duty
+     */
+    DutyDetailResponse stopDuty(User user, UUID organizationId, UUID dutyId);
 }

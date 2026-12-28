@@ -7,6 +7,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -16,9 +19,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -28,9 +33,11 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.duty.constant.service.DutyServiceLogConstant;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyStartRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.mapper.DutyMapper;
 import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.validator.DutyValidator;
@@ -47,8 +54,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Proves that a duty is created or changed only after every check, that the caller becomes its approver and that the log
- * of a change keeps the previous one.
+ * Proves that a duty is created, changed or started only after every check, that the caller becomes its approver, that a
+ * stop needs no check of its references and that the log keeps what a change, start or stop replaced.
  *
  * Bigger picture:
  * The checks themselves and the copied fields have their own tests; this one covers how the service joins them.
@@ -59,7 +66,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @updated 2026-12-28
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Creating and changing duties")
+@DisplayName("Creating, changing, starting and stopping duties")
 class DutyServiceImplUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
@@ -291,6 +298,273 @@ class DutyServiceImplUnitTest {
 
             // Act and Assert: the refusal reaches the caller, and the duty was neither changed nor stored.
             assertThatThrownBy(() -> dutyService.updateDuty(user, organizationId, dutyId, request)).isSameAs(refusal);
+            verifyNoInteractions(dutyMapper, dutyRepository);
+        }
+    }
+
+    @Nested
+    @DisplayName("Starting one duty of the organization")
+    class StartDuty {
+
+        private final DutyStartRequest startRequest = new DutyStartRequest(4);
+
+        // The organization has the duty in this status, and the locking read returns it.
+        private void aLockedDuty(DutyStatus status) {
+            storedDuty.setStatus(status);
+            storedDuty.setOrganizationId(organizationId);
+            storedDuty.setAgentUserId(UUID.randomUUID());
+            storedDuty.setNamedUserId(UUID.randomUUID());
+            storedDuty.setRepositoryId(UUID.randomUUID());
+            when(dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId)).thenReturn(storedDuty);
+        }
+
+        // The locked duty can be saved.
+        private void aLockedDutyThatCanBeSaved(DutyStatus status) {
+            aLockedDuty(status);
+            when(dutyRepository.saveAndFlush(storedDuty)).thenReturn(savedDuty);
+        }
+
+        // The start of the stopped duty answers with the refusal, and the duty is neither changed nor stored.
+        private void assertStartRefusedWithoutAChange(RuntimeException refusal) {
+            assertThatThrownBy(() -> dutyService.startDuty(user, organizationId, dutyId, startRequest)).isSameAs(refusal);
+            assertThat(storedDuty.getStatus()).isEqualTo(DutyStatus.STOPPED);
+            assertThat(storedDuty.getApproverUserId()).isEqualTo(previousApproverUserId);
+            verifyNoInteractions(dutyMapper, dutyRepository);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = DutyStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+        @DisplayName("A stopped or paused duty becomes active, with the person who starts it as its approver")
+        void inactiveDuty_becomesActiveWithTheCallerAsApprover(DutyStatus status) {
+            // Arrange: someone else approved the duty, which is not active.
+            aLockedDutyThatCanBeSaved(status);
+
+            // Act: the duty is started.
+            dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: the saved duty is active and names the caller.
+            verify(dutyRepository).saveAndFlush(storedDuty);
+            assertThat(storedDuty.getStatus()).isEqualTo(DutyStatus.ACTIVE);
+            assertThat(storedDuty.getApproverUserId()).isEqualTo(user.getId());
+        }
+
+        @Test
+        @DisplayName("The version, then the duty's own agent, person and repository are checked before the save")
+        void inactiveDuty_checksItsOwnReferencesBeforeTheSave() {
+            // Arrange: the duty is stopped.
+            aLockedDutyThatCanBeSaved(DutyStatus.STOPPED);
+
+            // Act: the duty is started.
+            dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: the lookup comes first, and each check gets the organization and the id the duty holds.
+            InOrder steps = inOrder(dutyValidator, dutyRepository);
+            steps.verify(dutyValidator).ensureDutyExistsForUpdate(organizationId, dutyId);
+            steps.verify(dutyValidator).ensureVersion(storedDuty, 4);
+            steps.verify(dutyValidator).ensureAgentUsable(organizationId, storedDuty.getAgentUserId());
+            steps.verify(dutyValidator).ensureNamedUserUsable(organizationId, storedDuty.getNamedUserId());
+            steps.verify(dutyValidator).ensureRepositoryUsable(organizationId, storedDuty.getRepositoryId());
+            steps.verify(dutyRepository).saveAndFlush(storedDuty);
+        }
+
+        @Test
+        @DisplayName("The started duty is shown as it was saved")
+        void startedDuty_isShownAsSaved() {
+            // Arrange: the saved duty has its own description.
+            aLockedDutyThatCanBeSaved(DutyStatus.STOPPED);
+            DutyDetailResponse describedDuty = DutyDetailResponse.builder().id(dutyId).build();
+            when(dutyMapper.toDetailResponse(savedDuty)).thenReturn(describedDuty);
+
+            // Act: the duty is started.
+            DutyDetailResponse dutyDetail = dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: the caller sees the saved duty.
+            assertThat(dutyDetail).isSameAs(describedDuty);
+        }
+
+        // The row names only the last approver and a duty has no history, so once a start replaces the approver,
+        // this info line is the only record that names who approved the duty before.
+        @Test
+        @DisplayName("One info line keeps the previous approver and both versions, and nothing else")
+        void startedDuty_logsThePreviousApproverAndBothVersions() {
+            // Arrange: someone else approved the duty at version 4, and the save raises it to 5.
+            aLockedDutyThatCanBeSaved(DutyStatus.STOPPED);
+
+            // Act: the duty is started.
+            dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: the line holds exactly these four values, and there is no second one.
+            verify(loggingService).info(any(), eq(LogLayer.SERVICE), eq(DutyServiceLogConstant.DUTY_START_SAVED),
+                    eq(dutyId), eq(previousApproverUserId), eq(4L), eq(5L));
+            verify(loggingService, times(1)).info(any(), any(), any(), any(Object[].class));
+        }
+
+        @Test
+        @DisplayName("An active duty keeps its approver, and its references are not checked again")
+        void activeDuty_keepsItsApproverWithoutReferenceChecks() {
+            // Arrange: the duty is already active.
+            aLockedDutyThatCanBeSaved(DutyStatus.ACTIVE);
+
+            // Act: the duty is started again.
+            dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: only the lookup and the version are checked, and the duty stays as it was.
+            verify(dutyValidator).ensureDutyExistsForUpdate(organizationId, dutyId);
+            verify(dutyValidator).ensureVersion(storedDuty, 4);
+            verifyNoMoreInteractions(dutyValidator);
+            assertThat(storedDuty.getStatus()).isEqualTo(DutyStatus.ACTIVE);
+            assertThat(storedDuty.getApproverUserId()).isEqualTo(previousApproverUserId);
+        }
+
+        @Test
+        @DisplayName("An agent is refused before any duty is looked up")
+        void agentCaller_isRefusedBeforeTheLookup() {
+            // Arrange: the caller is an agent, which may not manage duties.
+            ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
+            doThrow(refusal).when(agentValidator)
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+
+            // Act and Assert: the agent gets the refusal, and nothing was looked up or stored.
+            assertThatThrownBy(() -> dutyService.startDuty(user, organizationId, dutyId, startRequest)).isSameAs(refusal);
+            verifyNoInteractions(dutyValidator, dutyMapper, dutyRepository);
+        }
+
+        @ParameterizedTest
+        @EnumSource(DutyStatus.class)
+        @DisplayName("A start based on an outdated version stores nothing, also for an active duty")
+        void outdatedVersion_storesNothing(DutyStatus status) {
+            // Arrange: the duty was saved after the person read it.
+            aLockedDuty(status);
+            ConflictException refusal = new ConflictException(ExceptionDomainKayaError.STA_DUTY_VERSION_OUTDATED);
+            doThrow(refusal).when(dutyValidator).ensureVersion(storedDuty, 4);
+
+            // Act and Assert: the refusal reaches the caller, and the duty was neither changed nor stored.
+            assertThatThrownBy(() -> dutyService.startDuty(user, organizationId, dutyId, startRequest)).isSameAs(refusal);
+            assertThat(storedDuty.getStatus()).isEqualTo(status);
+            assertThat(storedDuty.getApproverUserId()).isEqualTo(previousApproverUserId);
+            verifyNoInteractions(dutyMapper, dutyRepository);
+        }
+
+        @Test
+        @DisplayName("A duty whose agent cannot do its runs is not started")
+        void unusableAgent_storesNothing() {
+            // Arrange: the agent of the duty cannot be used.
+            aLockedDuty(DutyStatus.STOPPED);
+            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_AGENT_NOT_ACTIVE);
+            doThrow(refusal).when(dutyValidator).ensureAgentUsable(organizationId, storedDuty.getAgentUserId());
+
+            // Act and Assert: the start is refused without a change.
+            assertStartRefusedWithoutAChange(refusal);
+        }
+
+        @Test
+        @DisplayName("A duty whose named person cannot act on it is not started")
+        void unusableNamedUser_storesNothing() {
+            // Arrange: the named person of the duty cannot be used.
+            aLockedDuty(DutyStatus.STOPPED);
+            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
+            doThrow(refusal).when(dutyValidator).ensureNamedUserUsable(organizationId, storedDuty.getNamedUserId());
+
+            // Act and Assert: the start is refused without a change.
+            assertStartRefusedWithoutAChange(refusal);
+        }
+
+        @Test
+        @DisplayName("A duty whose repository takes no new work is not started")
+        void unusableRepository_storesNothing() {
+            // Arrange: the repository of the duty is archived.
+            aLockedDuty(DutyStatus.STOPPED);
+            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED);
+            doThrow(refusal).when(dutyValidator).ensureRepositoryUsable(organizationId, storedDuty.getRepositoryId());
+
+            // Act and Assert: the start is refused without a change.
+            assertStartRefusedWithoutAChange(refusal);
+        }
+    }
+
+    @Nested
+    @DisplayName("Stopping one duty of the organization")
+    class StopDuty {
+
+        // The organization has the duty in this status, and it can be locked and saved.
+        private void aLockedDutyThatCanBeSaved(DutyStatus status) {
+            storedDuty.setStatus(status);
+            when(dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId)).thenReturn(storedDuty);
+            when(dutyRepository.saveAndFlush(storedDuty)).thenReturn(savedDuty);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = DutyStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "STOPPED")
+        @DisplayName("An active or paused duty becomes stopped, keeps its approver and is shown as saved")
+        void runningDuty_becomesStoppedAndKeepsItsApprover(DutyStatus status) {
+            // Arrange: the saved duty has its own description.
+            aLockedDutyThatCanBeSaved(status);
+            DutyDetailResponse describedDuty = DutyDetailResponse.builder().id(dutyId).build();
+            when(dutyMapper.toDetailResponse(savedDuty)).thenReturn(describedDuty);
+
+            // Act: the duty is stopped.
+            DutyDetailResponse dutyDetail = dutyService.stopDuty(user, organizationId, dutyId);
+
+            // Assert: the saved duty is stopped, its approver is unchanged and the caller sees it.
+            verify(dutyRepository).saveAndFlush(storedDuty);
+            assertThat(storedDuty.getStatus()).isEqualTo(DutyStatus.STOPPED);
+            assertThat(storedDuty.getApproverUserId()).isEqualTo(previousApproverUserId);
+            assertThat(dutyDetail).isSameAs(describedDuty);
+        }
+
+        @Test
+        @DisplayName("Nothing but the locking lookup can refuse a stop")
+        void stoppedByAPerson_checksOnlyThatTheDutyExists() {
+            // Arrange: the duty is active.
+            aLockedDutyThatCanBeSaved(DutyStatus.ACTIVE);
+
+            // Act: the duty is stopped.
+            dutyService.stopDuty(user, organizationId, dutyId);
+
+            // Assert: no version and no reference is checked.
+            verify(dutyValidator).ensureDutyExistsForUpdate(organizationId, dutyId);
+            verifyNoMoreInteractions(dutyValidator);
+        }
+
+        // The row holds only the last status and a duty has no history, so after a stop
+        // this info line is the only record of whether the duty was active or paused until then.
+        @Test
+        @DisplayName("One info line keeps the previous status and both versions, and nothing else")
+        void stoppedDuty_logsThePreviousStatusAndBothVersions() {
+            // Arrange: the duty is active at version 4, and the save raises it to 5.
+            aLockedDutyThatCanBeSaved(DutyStatus.ACTIVE);
+
+            // Act: the duty is stopped.
+            dutyService.stopDuty(user, organizationId, dutyId);
+
+            // Assert: the line holds exactly these four values, and there is no second one.
+            verify(loggingService).info(any(), eq(LogLayer.SERVICE), eq(DutyServiceLogConstant.DUTY_STOP_SAVED),
+                    eq(dutyId), eq(DutyStatus.ACTIVE), eq(4L), eq(5L));
+            verify(loggingService, times(1)).info(any(), any(), any(), any(Object[].class));
+        }
+
+        @Test
+        @DisplayName("An agent is refused before any duty is looked up")
+        void agentCaller_isRefusedBeforeTheLookup() {
+            // Arrange: the caller is an agent, which may not manage duties.
+            ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
+            doThrow(refusal).when(agentValidator)
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+
+            // Act and Assert: the agent gets the refusal, and nothing was looked up or stored.
+            assertThatThrownBy(() -> dutyService.stopDuty(user, organizationId, dutyId)).isSameAs(refusal);
+            verifyNoInteractions(dutyValidator, dutyMapper, dutyRepository);
+        }
+
+        @Test
+        @DisplayName("A duty the organization does not have stores nothing")
+        void unknownDuty_storesNothing() {
+            // Arrange: the organization has no duty with the id.
+            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+            when(dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId)).thenThrow(refusal);
+
+            // Act and Assert: the refusal reaches the caller, and nothing was stored.
+            assertThatThrownBy(() -> dutyService.stopDuty(user, organizationId, dutyId)).isSameAs(refusal);
             verifyNoInteractions(dutyMapper, dutyRepository);
         }
     }

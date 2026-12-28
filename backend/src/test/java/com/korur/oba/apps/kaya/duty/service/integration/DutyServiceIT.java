@@ -12,6 +12,9 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
+// 2. Third-party
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -22,9 +25,18 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyStartRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
@@ -44,8 +56,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Proves creating and changing a duty against the real schema: what is stored and answered, that an agent creates none,
- * and that no change is overwritten.
+ * Proves creating, changing, starting and stopping a duty against the real schema: what is stored and answered, that an
+ * agent does none of it, that no change is overwritten and in which order simultaneous writes take effect.
  *
  * Bigger picture:
  * The id, the times and the version of a duty come from the real write, so no mock can show them. The duties that exist
@@ -57,7 +69,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @since 2026-12-28
  * @updated 2026-12-28
  */
-@DisplayName("Creating and changing duties, against the database")
+@DisplayName("Creating, changing, starting and stopping duties, against the database")
 class DutyServiceIT extends AbstractAgentIT {
 
     @Autowired
@@ -107,6 +119,92 @@ class DutyServiceIT extends AbstractAgentIT {
     // Every column of the stored duty as one text, so any changed value shows.
     private String storedRowOf(UUID id) {
         return jdbcTemplate.queryForObject("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, id);
+    }
+
+    private void storeStatus(String status) {
+        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", status, dutyId);
+    }
+
+    // The name, status, version and approver of the duty as they are stored.
+    private void assertStoredDuty(String name, String status, long version, User approver) {
+        assertThat(jdbcTemplate.queryForMap("SELECT name, status::text AS status, version, approver_user_id "
+                + "FROM kaya.duties WHERE id = ?", dutyId).values())
+                .containsExactly(name, status, version, approver.getId());
+    }
+
+    // The agent of the duty, its membership raised to admin, so only its being an agent speaks against it.
+    private User agentHoldingAdmin() {
+        jdbcTemplate.update("UPDATE shrine.organization_members SET role = "
+                + "'ADMIN'::shrine_organization_member_role_enum WHERE user_id = ?", agentUserId);
+        return userRepository.findById(agentUserId).orElseThrow();
+    }
+
+    private void assertRefusedAsAgent(ThrowingCallable call) {
+        String storedRow = storedRowOf(dutyId);
+        assertThatThrownBy(call).isInstanceOf(ForbiddenException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "AGT_SEC_002")
+                .hasFieldOrPropertyWithValue("errorValues",
+                        Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_DUTY_MANAGE));
+        assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
+    }
+
+    // Runs the first work in a transaction of its own and keeps it open until the second call, on another thread,
+    // waits for it; then commits. Answers the second call once it has ended.
+    private Future<DutyDetailResponse> callWhileUncommitted(Runnable firstWork,
+            Callable<DutyDetailResponse> secondCall) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch worked = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        AtomicInteger holderPid = new AtomicInteger();
+        try {
+            Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager)
+                    .executeWithoutResult((TransactionStatus transaction) -> {
+                        try {
+                            firstWork.run();
+                            // Stays zero when the work fails.
+                            holderPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                        } finally {
+                            worked.countDown();
+                        }
+                        awaitOrFail(commit);
+                    }));
+            assertThat(worked.await(30, TimeUnit.SECONDS)).as("the first transaction did its work").isTrue();
+            if (holderPid.get() == 0) {
+                // Fails the test with the cause of the failed work.
+                holder.get(30, TimeUnit.SECONDS);
+            }
+            Future<DutyDetailResponse> waiter = pool.submit(secondCall);
+            awaitBlockedBy(holderPid.get(), waiter);
+            commit.countDown();
+            holder.get(60, TimeUnit.SECONDS);
+            pool.shutdown();
+            assertThat(pool.awaitTermination(60, TimeUnit.SECONDS)).as("the second call ended").isTrue();
+            return waiter;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // Only PostgreSQL can tell that the second call reached the lock the first transaction holds.
+    private void awaitBlockedBy(int holderPid, Future<?> waiter) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (count("SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))", holderPid) == 0) {
+            assertThat(waiter.isDone()).as("the second call ended without waiting for the first one").isFalse();
+            assertThat(System.nanoTime()).as("waiting for the second call to be blocked").isLessThan(deadline);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+    }
+
+    // A test that fails before the release must not leave a transaction holding the duty.
+    private static void awaitOrFail(CountDownLatch latch) {
+        try {
+            if (!latch.await(60, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("the test never released its transaction");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Nested
@@ -280,6 +378,26 @@ class DutyServiceIT extends AbstractAgentIT {
         }
 
         @Test
+        @DisplayName("A change that read the active duty before it was stopped fails, and the duty stays stopped")
+        void stopCommittedBetweenReadAndWrite_failsAndKeepsTheDutyStopped() {
+            // Arrange: an active duty, and an independent transaction for the stop.
+            storeStatus("ACTIVE");
+            DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
+            TransactionTemplate ownTransaction = new TransactionTemplate(transactionManager);
+            TransactionTemplate otherTransaction = new TransactionTemplate(transactionManager);
+            otherTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+            // Act and Assert: the duty read first is still held as active at version 0 when the change is written.
+            assertThatThrownBy(() -> ownTransaction.executeWithoutResult((TransactionStatus own) -> {
+                assertThat(dutyRepository.findByIdAndOrganizationId(dutyId, organizationId)).isPresent();
+                otherTransaction.executeWithoutResult(
+                        (TransactionStatus other) -> dutyService.stopDuty(admin, organizationId, dutyId));
+                dutyService.updateDuty(admin, organizationId, dutyId, change);
+            })).isInstanceOf(OptimisticLockingFailureException.class);
+            assertStoredDuty("Sample duty", "STOPPED", 1L, person);
+        }
+
+        @Test
         @DisplayName("A save that changes nothing by the person who is already the approver keeps the version")
         void unchangedSaveByTheApprover_keepsTheRow() {
             // Arrange: the change repeats what is stored.
@@ -292,6 +410,121 @@ class DutyServiceIT extends AbstractAgentIT {
             // Assert: the version is the old one, and no column changed, the time of the last change included.
             assertThat(dutyDetail.version()).isZero();
             assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
+        }
+    }
+
+    @Nested
+    @DisplayName("Starting one duty of the organization")
+    class StartDuty {
+
+        private Callable<DutyDetailResponse> aStartOfVersionZero() {
+            return () -> dutyService.startDuty(admin, organizationId, dutyId, new DutyStartRequest(0));
+        }
+
+        private void assertRefusedAsOutdated(Future<DutyDetailResponse> start) {
+            assertThatThrownBy(() -> start.get(60, TimeUnit.SECONDS)).cause()
+                    .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_002");
+        }
+
+        @Test
+        @DisplayName("An agent starts no duty, even with an admin membership")
+        void agentHoldingAdmin_isRefused() {
+            // Arrange: an agent whose membership is raised to admin.
+            User agent = agentHoldingAdmin();
+
+            // Act and Assert: the agent is refused the action of managing duties, and no column changed.
+            assertRefusedAsAgent(() -> dutyService.startDuty(agent, organizationId, dutyId, new DutyStartRequest(0)));
+        }
+
+        @Test
+        @DisplayName("A start waits for an uncommitted change and is then refused as outdated")
+        void uncommittedChange_isWaitedForAndRefusesTheStart() throws Exception {
+            // Arrange: an admin has a change of the duty's name ready.
+            DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
+
+            // Act: the start is sent while the change is not committed.
+            Future<DutyDetailResponse> start = callWhileUncommitted(
+                    () -> dutyService.updateDuty(admin, organizationId, dutyId, change), aStartOfVersionZero());
+
+            // Assert: the refusal is that of the version, and only the change is stored.
+            assertRefusedAsOutdated(start);
+            assertStoredDuty("Changed duty", "STOPPED", 1L, admin);
+        }
+
+        @Test
+        @DisplayName("A start that waits for a stop of a stopped duty takes effect after it")
+        void uncommittedStopOfAStoppedDuty_isWaitedForAndTheDutyStarts() throws Exception {
+            // Act: the start is sent while a stop, which changes nothing, holds the duty.
+            Future<DutyDetailResponse> start = callWhileUncommitted(
+                    () -> dutyService.stopDuty(admin, organizationId, dutyId), aStartOfVersionZero());
+
+            // Assert: the duty is started, one version further, with the admin as approver.
+            assertThat(start.get(60, TimeUnit.SECONDS).status()).isEqualTo(DutyStatus.ACTIVE);
+            assertStoredDuty("Sample duty", "ACTIVE", 1L, admin);
+        }
+
+        @Test
+        @DisplayName("A start that waits for a stop of a paused duty is refused, and the duty stays stopped")
+        void uncommittedStopOfAPausedDuty_isWaitedForAndRefusesTheStart() throws Exception {
+            // Arrange: the duty is paused.
+            storeStatus("PAUSED");
+
+            // Act: the start names the version from before the stop.
+            Future<DutyDetailResponse> start = callWhileUncommitted(
+                    () -> dutyService.stopDuty(admin, organizationId, dutyId), aStartOfVersionZero());
+
+            // Assert: the start is refused as outdated, and the duty stays stopped with its old approver.
+            assertRefusedAsOutdated(start);
+            assertStoredDuty("Sample duty", "STOPPED", 1L, person);
+        }
+    }
+
+    @Nested
+    @DisplayName("Stopping one duty of the organization")
+    class StopDuty {
+
+        @Test
+        @DisplayName("An agent stops no duty, even with an admin membership")
+        void agentHoldingAdmin_isRefused() {
+            // Arrange: an active duty, which a stop would change.
+            storeStatus("ACTIVE");
+            User agent = agentHoldingAdmin();
+
+            // Act and Assert: the agent is refused the action of managing duties, and no column changed.
+            assertRefusedAsAgent(() -> dutyService.stopDuty(agent, organizationId, dutyId));
+        }
+
+        @Test
+        @DisplayName("A stop waits for an uncommitted change, then stops the newest version and keeps the change")
+        void uncommittedChange_isWaitedForAndKept() throws Exception {
+            // Arrange: an active duty, and a change of its name.
+            storeStatus("ACTIVE");
+            DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
+
+            // Act: the stop is sent while the change is not committed.
+            Future<DutyDetailResponse> stop = callWhileUncommitted(
+                    () -> dutyService.updateDuty(admin, organizationId, dutyId, change),
+                    () -> dutyService.stopDuty(admin, organizationId, dutyId));
+
+            // Assert: the stop is answered and stored on top of the change, with the admin as approver.
+            DutyDetailResponse stoppedDuty = stop.get(60, TimeUnit.SECONDS);
+            assertThat(stoppedDuty.status()).isEqualTo(DutyStatus.STOPPED);
+            assertThat(stoppedDuty.name()).isEqualTo("Changed duty");
+            assertThat(stoppedDuty.version()).isEqualTo(2);
+            assertStoredDuty("Changed duty", "STOPPED", 2L, admin);
+        }
+
+        @Test
+        @DisplayName("A stop waits for an uncommitted start and leaves the duty stopped")
+        void uncommittedStart_isWaitedForAndTheDutyStops() throws Exception {
+            // Act: the stop is sent while the start is not committed.
+            Future<DutyDetailResponse> stop = callWhileUncommitted(
+                    () -> dutyService.startDuty(admin, organizationId, dutyId, new DutyStartRequest(0)),
+                    () -> dutyService.stopDuty(admin, organizationId, dutyId));
+
+            // Assert: the stop applies to the started duty and keeps who started it.
+            assertThat(stop.get(60, TimeUnit.SECONDS).status()).isEqualTo(DutyStatus.STOPPED);
+            assertStoredDuty("Sample duty", "STOPPED", 2L, admin);
         }
     }
 }
