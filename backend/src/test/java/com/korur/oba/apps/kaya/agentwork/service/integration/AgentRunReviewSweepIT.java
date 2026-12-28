@@ -231,6 +231,28 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", NEW_HEAD_SHA, "review_fire_count", 1));
     }
 
+    /** A new commit whose delivery was lost is made up for after its own wait, and its asks count from one. */
+    @Test
+    @DisplayName("A new commit whose delivery was lost is asked for exactly once after its wait, as its first ask")
+    void askForMissingReviews_newCommitWhoseDeliveryWasLost_asksOnceAfterTheWait() {
+        // Arrange: the older head was asked for, a new commit moved the head longer than the wait ago, and no
+        // delivery asked for it.
+        agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, HEAD_SHA);
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, "
+                + "head_pushed_at = now() - make_interval(mins => ?) WHERE id = ?",
+                NEW_HEAD_SHA, MINUTES_PAST_THE_WAIT, pullRequestId);
+        doReturn(Optional.of(openPullRequestAt(pullRequestOnGithub.authorLogin(), NEW_HEAD_SHA)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+
+        // Act: two sweeps run one after the other.
+        agentRunSweepService.askForMissingReviews();
+        agentRunSweepService.askForMissingReviews();
+
+        // Assert: the sweeps fired once, and the row counts one ask for the new commit.
+        verify(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+        assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", NEW_HEAD_SHA, "review_fire_count", 1));
+    }
+
     /** A verdict that lands after the sweep read the row and before its claim keeps the head from another ask. */
     @Test
     @DisplayName("A verdict posted while the sweep reads GitHub keeps the sweep from asking for that head")
