@@ -8,6 +8,7 @@ package com.korur.oba.apps.kaya.agentwork.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
 
 /**
@@ -115,4 +116,18 @@ public interface AgentPullRequestService {
      */
     AgentReviewFolderState applyFolderLimit(UUID organizationId, String repositoryFullName, int number, String baseRef,
                                             String defaultBranch, String headSha, boolean reviewWanted);
+
+    /**
+     * Reports an open code quality warning on the head of an agent's open pull request once: one ticket comment
+     * and one failing check run. A pull request that ended, whose head moved since it was read, or whose head was
+     * reported before is left alone. The head is recorded and commented before the check run is posted, so a post
+     * that fails is thrown and is not tried again for this head.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param snapshot the pull request's row as read when its head was found with an open warning
+     */
+    void reportCodeQualityWarning(AgentPullRequest snapshot);
 }
