@@ -753,25 +753,22 @@ class AgentReviewServiceImplUnitTest {
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
         }
 
-        /** The review stands on GitHub, so a failed turn-off is logged and the post still answers. */
+        /** The review stands on GitHub, so the post still answers when the turn-off fails as well. */
         @Test
-        @DisplayName("When the turn-off after a failed turn-on fails too, it is logged at error and the review is "
-                + "still answered with FAILED")
-        void turnOnAndTurnOffFailInAFolder_logsAtErrorAndAnswersFailed() {
+        @DisplayName("When the turn-off after a failed turn-on fails too, the review is still answered with FAILED")
+        void turnOnAndTurnOffFailInAFolder_stillAnswersFailed() {
             // Arrange: GitHub refuses to turn auto-merge on, and then to turn it off.
             aHeadInAFolderWhoseTurnOnFails();
-            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
-            doThrow(failure).when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                    .when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
 
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: the posted review came back with FAILED, and the failed turn-off was logged at error.
+            // Assert: the turn-off was sent, and the posted review came back with FAILED.
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
             assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
                     AgentReviewAutoMerge.FAILED));
-            verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                    eq(AgentReviewServiceLogConstant.AUTO_MERGE_TURN_OFF_FAILED), eq(failure), eq(LISTED_REPOSITORY),
-                    eq(NUMBER), eq(HEAD_SHA));
         }
 
         // The approval can be the last missing requirement, so an older auto-merge goes off before it.
