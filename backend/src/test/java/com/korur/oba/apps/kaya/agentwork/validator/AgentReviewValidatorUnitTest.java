@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
@@ -1359,6 +1360,56 @@ class AgentReviewValidatorUnitTest {
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
             assertThat(refusal.getErrorValues())
                     .isEqualTo(Map.of("headSha", OLDER_HEAD_SHA, "currentHeadSha", HEAD_SHA));
+        }
+    }
+
+    @Nested
+    @DisplayName("Holding an approval back during an open run")
+    class EnsureNoOpenRunForApproval {
+
+        @Test
+        @DisplayName("An approval during an open run is refused with KAY_AGW_016")
+        void openRun_isRefused() {
+            // Act: the ticket of the approved pull request has an open run.
+            ConflictException refusal = assertThrows(ConflictException.class,
+                    () -> validator.ensureNoOpenRunForApproval(true, anAgentPullRequestAt(HEAD_SHA)));
+
+            // Assert: the refusal names the open run.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_RUN_OPEN.getCode());
+        }
+
+        @Test
+        @DisplayName("An approval without an open run passes, also for a pull request no agent run opened")
+        void noOpenRun_passes() {
+            // Act and Assert: the check passes without reading the pull request.
+            assertThatCode(() -> validator.ensureNoOpenRunForApproval(false, null)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring that the recorded head did not move past the reviewed one")
+    class EnsureRecordedHeadNotMoved {
+
+        @Test
+        @DisplayName("A recorded head that moved to another one is refused with KAY_AGW_049 naming both commits")
+        void movedToAnotherHead_isRefusedNamingBothCommits() {
+            // Act: the record moves from the reviewed head to another one.
+            ConflictException refusal = assertThrows(ConflictException.class,
+                    () -> validator.ensureRecordedHeadNotMoved(HEAD_SHA, OLDER_HEAD_SHA, HEAD_SHA, REPOSITORY));
+
+            // Assert: the refusal names the reviewed head and the recorded one.
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
+            assertThat(refusal.getErrorValues())
+                    .isEqualTo(Map.of("headSha", HEAD_SHA, "currentHeadSha", OLDER_HEAD_SHA));
+        }
+
+        @ParameterizedTest(name = "from {0} to {1}")
+        @CsvSource({OLDER_HEAD_SHA + "," + OLDER_HEAD_SHA, OLDER_HEAD_SHA + "," + HEAD_SHA, ","})
+        @DisplayName("A recorded head that did not move, moved to the reviewed one or is unknown passes")
+        void notMovedPastTheReviewedHead_passes(String firstHeadSha, String freshHeadSha) {
+            // Act and Assert: the check passes.
+            assertThatCode(() -> validator.ensureRecordedHeadNotMoved(firstHeadSha, freshHeadSha, HEAD_SHA,
+                    REPOSITORY)).doesNotThrowAnyException();
         }
     }
 

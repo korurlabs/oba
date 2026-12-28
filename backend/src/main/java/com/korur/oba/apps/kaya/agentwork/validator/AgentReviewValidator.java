@@ -264,6 +264,47 @@ public class AgentReviewValidator {
     }
 
     /**
+     * Ensures the ticket of an approved pull request has no open run, whose commits the reviewer agent has not seen.
+     *
+     * @param openRunExists whether an approval meets an open run
+     * @param pullRequest   the agent run's pull request; read only when there is an open run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_OPEN} when there is an open run
+     */
+    public void ensureNoOpenRunForApproval(boolean openRunExists, AgentPullRequest pullRequest) {
+        // The reviewer agent approves once the run has ended.
+        if (openRunExists) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AgentReviewExceptionLogConstant.APPROVAL_DURING_OPEN_RUN, pullRequest.getRepositoryFullName(),
+                    pullRequest.getNumber(), pullRequest.getTicketId());
+            throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN);
+        }
+    }
+
+    /**
+     * Ensures the head Kaya recorded did not move past the reviewed one while the approval was judged, because the
+     * approval would then clear a request for changes on a newer head. A record that catches up with the reviewed
+     * head passes.
+     *
+     * @param firstHeadSha    the recorded head when the post began
+     * @param freshHeadSha    the recorded head right before the post
+     * @param reviewedHeadSha the head commit the request names
+     * @param repository      the repository as the review list spells it
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_REVIEW_HEAD_MOVED} naming the reviewed and the
+     *                           recorded commit
+     */
+    public void ensureRecordedHeadNotMoved(String firstHeadSha, String freshHeadSha, String reviewedHeadSha,
+                                           String repository) {
+        // The record moved, and not to the commit the agent read; a row without a known head has none to compare.
+        if (freshHeadSha != null && !freshHeadSha.equals(firstHeadSha) && !freshHeadSha.equals(reviewedHeadSha)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.RECORDED_HEAD_MOVED,
+                    repository, reviewedHeadSha, firstHeadSha, freshHeadSha);
+            throw new ConflictException(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED,
+                    Map.of(AgentReviewConstant.FIELD_HEAD_SHA, reviewedHeadSha,
+                            AgentReviewConstant.FIELD_CURRENT_HEAD_SHA, freshHeadSha));
+        }
+    }
+
+    /**
      * Tells whether the pull request's author is an active member of the organization, at least a MEMBER, whom
      * GitHub also knows in the repository.
      *

@@ -26,9 +26,11 @@ public record AgentReviewResponse(
         String url,
         @Schema(description = "What became of GitHub's auto-merge; the review is posted in every case. ENABLED: turned "
                 + "on for the approved head. NOT_REQUESTED: not asked for; on an agent's pull request that is not "
-                + "cleared, GitHub also showed the setting as off or accepted turning it off, but a pull request "
-                + "already in the merge queue stays there. FAILED: not turned on, the head could not be judged, or an "
-                + "older auto-merge was not confirmed off before the approval; the pull request may still merge or "
+                + "cleared or got a request for changes, GitHub also showed the setting as off or accepted turning it "
+                + "off, but a pull request already in the merge queue stays there. FAILED: not turned on, the head "
+                + "could not be judged, an older auto-merge was not confirmed off before the approval, a request for "
+                + "changes or a run crossed the approval or could not be ruled out, or, after a request for changes, "
+                + "its record or the turn-off of an older auto-merge failed; the pull request may still merge or "
                 + "already be queued, so a person checks it",
                 example = "ENABLED", requiredMode = Schema.RequiredMode.REQUIRED)
         AgentReviewAutoMerge autoMerge

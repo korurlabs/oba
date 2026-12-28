@@ -44,8 +44,8 @@ public final class AgentReviewServiceLogConstant {
     public static final String SIZE_CHECK_READ =
             "Size check of an approved agent pull request read: repository={}, number={}, headSha={}, sizeCheck={}";
     public static final String VERDICT_RECORD_FAILED =
-            "The head of a posted agent review was not recorded; the sweep may ask for its review again: "
-                    + "repository={}, number={}, headSha={}";
+            "The verdict of a posted agent review was not recorded; the sweep may ask for its review again, and "
+                    + "after a request for changes a person must check it: repository={}, number={}, headSha={}";
     public static final String APPROVAL_LINK_CHANGED =
             "An approval was not recorded, because the link of the last request for changes is not the one read before "
                     + "it was posted: repository={}, number={}, headSha={}";

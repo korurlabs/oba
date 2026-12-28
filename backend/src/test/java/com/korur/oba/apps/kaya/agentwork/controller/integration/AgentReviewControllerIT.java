@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -27,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -485,5 +487,78 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         order.verify(githubReviewerClient).createReview(APPROVAL_REPOSITORY, number, HEAD_SHA, "APPROVE",
                 "src/App.java:3 looks right");
         verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+    }
+
+    // The row of a build run's pull request at the reviewed head, which Kaya read and did not flag.
+    private UUID linkedPullRequest(BuildRun build) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                      repository_full_name, number, url, head_branch, head_sha,
+                                                      author_login)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?)
+                RETURNING id
+                """, UUID.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
+                number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, HEAD_SHA, memberLogin);
+    }
+
+    private void assertVerdictStored(UUID pullRequestId, String reviewedHeadSha, String changesRequestedUrl) {
+        Map<String, Object> verdict = jdbcTemplate.queryForMap("SELECT reviewed_head_sha, changes_requested_url "
+                + "FROM kaya.agent_pull_requests WHERE id = ?", pullRequestId);
+        assertEquals(reviewedHeadSha, verdict.get("reviewed_head_sha"));
+        assertEquals(changesRequestedUrl, verdict.get("changes_requested_url"));
+    }
+
+    // The open run can still push commits the reviewer agent has not read.
+    @Test
+    @DisplayName("The approval of an agent run's pull request while a build is queued answers 409 KAY_AGW_016, posts "
+            + "nothing and stores no verdict")
+    void post_approvalWhileABuildIsQueued_answers409AndPostsNothing() throws Exception {
+        // Arrange: a build run of the pull request's ticket is queued, and auto-merge is off.
+        UUID pullRequestId = linkedPullRequest(queuedBuildRun(fireableAgent()));
+        doReturn(false).when(githubReviewerClient).isAutoMergeOn(APPROVAL_REPOSITORY, number);
+
+        // Act and Assert: the approval is refused, and neither GitHub nor the row holds a verdict.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_016"));
+        assertNothingPosted();
+        assertVerdictStored(pullRequestId, null, null);
+    }
+
+    // A request for changes stands until a later approval answers it.
+    @Test
+    @DisplayName("A request for changes stores its link and turns auto-merge off, and a later approval clears the "
+            + "link and turns auto-merge on")
+    void post_requestForChangesThenApproval_storesAndClearsTheLink() throws Exception {
+        // Arrange: another agent's build run finished, and its pull request is small, without a size check, and has
+        // auto-merge on.
+        BuildRun build = queuedBuildRun(fireableAgent());
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        UUID pullRequestId = linkedPullRequest(build);
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,
+                "MEMBER", Instant.parse("2026-12-10T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/"
+                + number, "claude/review", "main", HEAD_SHA, APPROVAL_REPOSITORY, null, "main", NODE_ID, 40, 10,
+                List.of()))).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+        doReturn(new GithubCheckRunListPayload(List.of(), true)).when(githubReviewerClient)
+                .listCheckRuns(APPROVAL_REPOSITORY, number, HEAD_SHA, SIZE_CHECK_NAME, GITHUB_ACTIONS_APP_ID);
+        doReturn(true).when(githubReviewerClient).isAutoMergeOn(APPROVAL_REPOSITORY, number);
+        doNothing().when(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+        doNothing().when(githubReviewerClient).enableAutoMerge(any(), anyInt(), any(), any());
+
+        // Act and Assert: the request for changes is stored with its link, and auto-merge goes off.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("REQUEST_CHANGES", HEAD_SHA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.autoMerge").value("NOT_REQUESTED"));
+        assertVerdictStored(pullRequestId, HEAD_SHA, REVIEW_URL);
+        verify(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
+
+        // Act and Assert: the later approval clears the link, and auto-merge is turned on and left on.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.autoMerge").value("ENABLED"));
+        assertVerdictStored(pullRequestId, HEAD_SHA, null);
+        verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
+        verify(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
     }
 }

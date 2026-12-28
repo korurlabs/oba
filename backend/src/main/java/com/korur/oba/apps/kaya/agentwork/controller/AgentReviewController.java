@@ -81,7 +81,9 @@ public class AgentReviewController {
             @ApiResponse(responseCode = "404", description = "The organization has no GitHub connection "
                     + "(KAY_AGW_040), or GitHub has no such pull request (KAY_AGW_042)"),
             @ApiResponse(responseCode = "409", description = "The pull request is closed or merged (KAY_AGW_047), "
-                    + "or its head is not the commit the review names (KAY_AGW_049)"),
+                    + "its head is not the commit the review names or moved while the approval was judged "
+                    + "(KAY_AGW_049), or an approval while the ticket of an agent's pull request has an open run "
+                    + "(KAY_AGW_016)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), or a "
                     + "repository the reviewer agent may not review (KAY_AGW_046), or a head that is not known to "
                     + "be inside the folder the reviewer agent is limited to (KAY_AGW_051)"),
