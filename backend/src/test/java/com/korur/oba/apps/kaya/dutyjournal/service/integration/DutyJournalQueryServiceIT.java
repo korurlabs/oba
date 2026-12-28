@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.dutyjournal.service.integration;
 
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +48,9 @@ class DutyJournalQueryServiceIT extends ObaIntegrationTest {
     @Autowired
     private DutyJournalQueryService dutyJournalQueryService;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
     private UUID organizationId;
     private UUID agentUserId;
     private UUID personId;
@@ -70,6 +75,17 @@ class DutyJournalQueryServiceIT extends ObaIntegrationTest {
     // A stored entry of the duty that was written at the given time.
     private UUID anEntryWrittenAt(Instant createdAt) {
         return DutyJournalFixture.insertEntry(jdbcTemplate, organizationId, dutyId, runId, createdAt);
+    }
+
+    // Reads the latest entries while the database may not walk an index. The index of the journal ends with the id, so
+    // walking it would give entries of the same time in id order even if the read did not ask for that order.
+    private List<DutyJournalEntry> findLatestEntriesWithoutIndexOrder() {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            jdbcTemplate.execute("SET LOCAL enable_indexscan = off");
+            jdbcTemplate.execute("SET LOCAL enable_indexonlyscan = off");
+            jdbcTemplate.execute("SET LOCAL enable_bitmapscan = off");
+            return dutyJournalQueryService.findLatestEntries(organizationId, dutyId);
+        });
     }
 
     @Nested
@@ -104,8 +120,8 @@ class DutyJournalQueryServiceIT extends ObaIntegrationTest {
             // PostgreSQL orders ids as their text reads, while Java compares them as signed numbers.
             entriesByIdDescending.sort(Comparator.comparing(UUID::toString).reversed());
 
-            // Act: the latest entries of the duty are read
-            List<DutyJournalEntry> latestEntries = dutyJournalQueryService.findLatestEntries(organizationId, dutyId);
+            // Act: the latest entries of the duty are read, without the help of the index order
+            List<DutyJournalEntry> latestEntries = findLatestEntriesWithoutIndexOrder();
 
             // Assert: the entry with the highest id comes first
             assertThat(latestEntries).extracting(DutyJournalEntry::getId)
