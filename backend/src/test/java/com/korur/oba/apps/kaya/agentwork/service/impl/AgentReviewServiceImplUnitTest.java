@@ -202,6 +202,22 @@ class AgentReviewServiceImplUnitTest {
                 openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).thenReturn(true);
     }
 
+    // GitHub stores the approval of a head Kaya cleared, in a repository listed with a folder.
+    private void aClearedHeadInAFolder() {
+        everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+        anAgentPullRequestKayaHasCleared();
+        when(agentReviewFolderValidator.isLimitedToFolder(LISTED_REPOSITORY)).thenReturn(true);
+    }
+
+    // The branch rules let the cleared head of a folder entry merge by itself, but GitHub refuses the turn-on.
+    private void aHeadInAFolderWhoseTurnOnFails() {
+        aClearedHeadInAFolder();
+        when(agentReviewValidator.areBranchRulesSufficientForAutoMerge(LISTED_REPOSITORY, NUMBER, "main"))
+                .thenReturn(true);
+        doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                .when(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+    }
+
     // Another agent's run opened the pull request, and Kaya did not clear its approved head for auto-merge.
     private void anAgentPullRequestKayaHasNotCleared() {
         anAgentPullRequestOfAnotherAgentsRun();
@@ -544,9 +560,11 @@ class AgentReviewServiceImplUnitTest {
             // Act: the agent posts its approval.
             AgentReviewResponse response = service.post(agent, request);
 
-            // Assert: the posted review comes back, and auto-merge is reported as failed.
+            // Assert: the posted review comes back, and auto-merge is reported as failed; a whole repository
+            // gets no turn-off.
             assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
                     AgentReviewAutoMerge.FAILED));
+            verify(githubReviewerClient, never()).disableAutoMerge(any(), anyInt(), any());
         }
 
         /** A refused caller reaches neither GitHub nor the reviewer account. */
@@ -613,14 +631,15 @@ class AgentReviewServiceImplUnitTest {
             verifyNoInteractions(githubReviewerClient, agentPullRequestRepository);
         }
 
-        /** A person merges in a repository limited to a folder, even a head every other rule clears. */
+        /** Only the branch rules stop a later head from merging, so without them a person merges in a folder. */
         @Test
-        @DisplayName("An approval in a folder turns an older auto-merge off before it and never turns one on")
-        void approvalInAFolder_neverTurnsAutoMergeOnAndTurnsAnOlderOneOff() {
-            // Arrange: every other rule clears the head, the entry has a folder, and auto-merge is still on.
-            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
-            anAgentPullRequestKayaHasCleared();
-            when(agentReviewFolderValidator.isLimitedToFolder(LISTED_REPOSITORY)).thenReturn(true);
+        @DisplayName("An approval in a folder with insufficient branch rules turns an older auto-merge off before it "
+                + "and turns none on")
+        void approvalInAFolderWithInsufficientBranchRules_turnsAnOlderAutoMergeOffAndTurnsNoneOn() {
+            // Arrange: the head of a folder entry is cleared, its branch rules are insufficient, and auto-merge is on.
+            aClearedHeadInAFolder();
+            when(agentReviewValidator.areBranchRulesSufficientForAutoMerge(LISTED_REPOSITORY, NUMBER, "main"))
+                    .thenReturn(false);
             when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
 
             // Act: the agent posts its approval.
@@ -632,6 +651,124 @@ class AgentReviewServiceImplUnitTest {
             order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
             verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
             assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+        }
+
+        /** Sufficient rules of the default branch protect the folder, so the pull request needs no person. */
+        @Test
+        @DisplayName("An approval in a folder with sufficient rules of the default branch turns on auto-merge")
+        void approvalInAFolderWithSufficientBranchRules_enablesAutoMerge() {
+            // Arrange: the head of a folder entry is cleared, and the rules of its default branch are sufficient.
+            aClearedHeadInAFolder();
+            when(agentReviewValidator.areBranchRulesSufficientForAutoMerge(LISTED_REPOSITORY, NUMBER, "main"))
+                    .thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the rules were judged after the clearance and before the approval, and auto-merge was turned on.
+            InOrder order = inOrder(agentReviewValidator, githubReviewerClient);
+            order.verify(agentReviewValidator).isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA,
+                    LISTED_REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT);
+            order.verify(agentReviewValidator).areBranchRulesSufficientForAutoMerge(LISTED_REPOSITORY, NUMBER, "main");
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
+            verifyAutoMergeIsLeftAlone();
+        }
+
+        /** Rules nobody could read prove nothing, so the head counts as not judged. */
+        @Test
+        @DisplayName("When the branch rules of a folder cannot be read, an older auto-merge goes off before the "
+                + "approval and the answer is FAILED")
+        void branchRulesNotRead_turnsAutoMergeOffAndAnswersFailed() {
+            // Arrange: the head of a folder entry is cleared, GitHub does not answer the rules, and auto-merge is on.
+            aClearedHeadInAFolder();
+            when(agentReviewValidator.areBranchRulesSufficientForAutoMerge(LISTED_REPOSITORY, NUMBER, "main"))
+                    .thenThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE));
+            when(githubReviewerClient.isAutoMergeOn(LISTED_REPOSITORY, NUMBER)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge went off before the posted approval, was not turned on, and the answer is FAILED.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            order.verify(githubReviewerClient).createReview(LISTED_REPOSITORY, NUMBER, HEAD_SHA, "APPROVE", BODY);
+            verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
+            assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
+                    AgentReviewAutoMerge.FAILED));
+        }
+
+        /** A whole repository needs no protection of a folder, so it costs no further read. */
+        @Test
+        @DisplayName("An approval in a whole repository never asks for the branch rules")
+        void approvalInAWholeRepository_neverAsksForTheBranchRules() {
+            // Arrange: the head is cleared, and the entry has no folder.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasCleared();
+            when(agentReviewFolderValidator.isLimitedToFolder(LISTED_REPOSITORY)).thenReturn(false);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: auto-merge was turned on without a look at the branch rules.
+            verify(agentReviewValidator, never()).areBranchRulesSufficientForAutoMerge(any(), anyInt(), any());
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.ENABLED);
+        }
+
+        /** Only a cleared head proves that GitHub named the default branch whose rules would be read. */
+        @Test
+        @DisplayName("An approval in a folder of a head that is not cleared never asks for the branch rules")
+        void unclearedHeadInAFolder_neverAsksForTheBranchRules() {
+            // Arrange: the entry has a folder, and Kaya did not clear the head.
+            everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
+            anAgentPullRequestKayaHasNotCleared();
+            // The clearance is refused first, so the folder is never asked for; lenient keeps the situation readable.
+            lenient().when(agentReviewFolderValidator.isLimitedToFolder(LISTED_REPOSITORY)).thenReturn(true);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the branch rules were not looked at, and a person merges.
+            verify(agentReviewValidator, never()).areBranchRulesSufficientForAutoMerge(any(), anyInt(), any());
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.NOT_REQUESTED);
+        }
+
+        /** A cleared head kept an older auto-merge on, which must not outlive the failed turn-on in a folder. */
+        @Test
+        @DisplayName("When auto-merge cannot be turned on in a folder, one turn-off follows and the answer is FAILED")
+        void turnOnFailsInAFolder_turnsAutoMergeOffOnceAndAnswersFailed() {
+            // Arrange: the head may merge by itself, but GitHub refuses to turn auto-merge on.
+            aHeadInAFolderWhoseTurnOnFails();
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: one turn-off came after the turn-on, without a read, and a person is told to check.
+            InOrder order = inOrder(githubReviewerClient);
+            order.verify(githubReviewerClient).enableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID, HEAD_SHA);
+            order.verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            verify(githubReviewerClient).disableAutoMerge(any(), anyInt(), any());
+            verify(githubReviewerClient, never()).isAutoMergeOn(any(), anyInt());
+            assertThat(response.autoMerge()).isEqualTo(AgentReviewAutoMerge.FAILED);
+        }
+
+        /** The review stands on GitHub, so the post still answers when the turn-off fails as well. */
+        @Test
+        @DisplayName("When the turn-off after a failed turn-on fails too, the review is still answered with FAILED")
+        void turnOnAndTurnOffFailInAFolder_stillAnswersFailed() {
+            // Arrange: GitHub refuses to turn auto-merge on, and then to turn it off.
+            aHeadInAFolderWhoseTurnOnFails();
+            doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                    .when(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+
+            // Act: the agent posts its approval.
+            AgentReviewResponse response = service.post(agent, request);
+
+            // Assert: the turn-off was sent, and the posted review came back with FAILED.
+            verify(githubReviewerClient).disableAutoMerge(LISTED_REPOSITORY, NUMBER, NODE_ID);
+            assertThat(response).isEqualTo(new AgentReviewResponse(80L, "APPROVED", REVIEW_URL,
+                    AgentReviewAutoMerge.FAILED));
         }
 
         // The approval can be the last missing requirement, so an older auto-merge goes off before it.

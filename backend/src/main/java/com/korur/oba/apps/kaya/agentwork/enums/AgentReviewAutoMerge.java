@@ -12,8 +12,9 @@ public enum AgentReviewAutoMerge {
     // Auto-merge was not asked for: the review asked for changes, no agent run opened the pull request, or Kaya has
     // not cleared the pull request (Kaya cannot find the run that opened it, the reviewer agent's own run opened it,
     // its head is not the approved one, a guard flagged it, it does not merge into the default branch, the
-    // repository's size check has not passed on the approved head, or, without that check, it changes more lines
-    // than an agent's pull request may merge without a person). On an agent's pull request that is not cleared, GitHub
+    // repository's size check has not passed on the approved head, without that check it changes more lines than an
+    // agent's pull request may merge without a person, or the repository is listed with a folder and the rules of its
+    // default branch are not sufficient). On an agent's pull request that is not cleared, GitHub
     // also showed the auto-merge setting as off, or accepted turning it off. A pull request already in the merge
     // queue stays there.
     NOT_REQUESTED,

@@ -20,5 +20,8 @@ public final class GithubReviewerClientLogConstant {
     public static final String AUTO_MERGE_READ = "Read the auto-merge of pull request {} in {}: on={}";
     public static final String AUTO_MERGE_DISABLING = "Turning off auto-merge of pull request {} in {}";
     public static final String AUTO_MERGE_DISABLED = "Turned off auto-merge of pull request {} in {}";
+    public static final String BRANCH_RULES_READING = "Reading the rules of branch {} for pull request {} in {}";
+    public static final String BRANCH_RULES_READ =
+            "Read the rules of branch {} for pull request {} in {}: rules={}, complete={}";
     public static final String DESCRIPTION_UPDATED = "Updated the description of pull request {} in {}";
 }
