@@ -69,8 +69,7 @@ import static com.korur.oba.connect.github.constant.client.GithubReviewerClientL
  * check runs of one name on a commit (see {@link #listCheckRuns}), so the pull request it approved is judged with
  * the access that approved it. It can also read the active rules of a branch (see {@link #listBranchRules}), which
  * tell what GitHub requires before a pull request merges into it.
- * It also reads a pull request's head, whether a code quality warning is open on it and whether it can merge (see
- * {@link #readMergeState}).
+ * It also reads a pull request's head, merge state and open code quality warning (see {@link #readMergeState}).
  */
 public class GithubReviewerClient {
 
@@ -307,8 +306,8 @@ public class GithubReviewerClient {
         boolean approved = GithubConstant.REVIEW_DECISION_APPROVED.equals(pullRequest.reviewDecision());
         // GitHub names an auto-merge only while it is on.
         boolean autoMergeOn = pullRequest.autoMergeRequest() != null;
-        // The counts show a bot login that is not recognised, which would otherwise look like no warning; the
-        // merge state shows why a pull request does not merge.
+        // The counts show a bot login that is not recognised, which would otherwise look like no warning.
+        // The merge state shows why a pull request does not merge.
         loggingService.info(LOG_PREFIX, LogLayer.CLIENT, MERGE_STATE_READ, number, fullName, unresolvedThreads.size(),
                 botLogins.size(), warningOpen, pullRequest.mergeStateStatus(), autoMergeOn,
                 pullRequest.isInMergeQueue());

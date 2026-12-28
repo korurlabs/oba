@@ -9,7 +9,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 
 /**
  * Write operations of the loop on a pull request an agent run opened: the head, the end of the
@@ -132,4 +134,55 @@ public interface AgentPullRequestService {
      * @param snapshot the pull request's row as read when its head was found with an open warning
      */
     void reportCodeQualityWarning(AgentPullRequest snapshot);
+
+    /**
+     * Purpose:
+     * Chooses what the sweep does next about a pull request that may be stuck outside the merge queue, and stores it.
+     *
+     * Bigger picture:
+     * The step is committed before this returns, so a crash or a second instance never leads to an extra attempt.
+     * NONE, with nothing stored, also answers for an ended pull request and for an attempt during an open run.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param pullRequestId the pull request's row
+     * @param mergeState    what GitHub shows on the pull request now
+     * @return the step the caller has to carry out
+     */
+    AgentMergeRetryStep advanceMergeRetry(UUID pullRequestId, GithubMergeStatePayload mergeState);
+
+    /**
+     * Purpose:
+     * Stores that the attempt on a head ended, so a later sweep does not take it for a lost one.
+     *
+     * Bigger picture:
+     * An attempt on another head stays open.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param pullRequestId the pull request's row
+     * @param headSha       the head the attempt was made on
+     */
+    void closeMergeRetry(UUID pullRequestId, String headSha);
+
+    /**
+     * Purpose:
+     * Leaves the merge of a head to a person, with one ticket comment per head.
+     *
+     * Bigger picture:
+     * A push during the attempt does not hide the report. A failure is thrown and stores nothing.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param pullRequestId   the pull request's row
+     * @param headSha         the head the attempts were made on
+     * @param commentTemplate the comment, with a place for the pull request number and one for the head
+     */
+    void leaveMergeToPerson(UUID pullRequestId, String headSha, String commentTemplate);
 }

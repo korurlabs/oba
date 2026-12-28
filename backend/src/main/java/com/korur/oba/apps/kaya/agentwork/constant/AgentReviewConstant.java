@@ -178,17 +178,10 @@ public final class AgentReviewConstant {
      */
     public static final Duration CODE_QUALITY_WARNING_WAIT = Duration.ofMinutes(15);
 
-    // ── Merge retry ─────────────────────────────────────────────────────────
-
-    /**
-     * How long a pull request has to be stuck outside the merge queue before auto-merge is turned off and on, and
-     * the time an attempt has to store its end.
-     */
+    /** How long a head is stuck outside the merge queue before an attempt, and how long an attempt may stay open. */
     public static final Duration MERGE_RETRY_WAIT = Duration.ofMinutes(5);
 
-    /**
-     * Attempts on one head, after which it is left to a person.
-     */
+    /** Attempts on one head, after which it is left to a person. */
     public static final int MERGE_RETRY_LIMIT = 3;
 
     // ── Credit in a pull request description ────────────────────────────────

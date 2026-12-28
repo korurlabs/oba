@@ -78,9 +78,8 @@ public final class GithubConstant {
     // expected head (https://docs.github.com/en/graphql/reference/pulls). Only the errors of the answer are read.
     public static final String DISABLE_AUTO_MERGE_MUTATION = "mutation($pullRequestId: ID!) { "
             + "disablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId}) { clientMutationId } }";
-    // Reads the head of one pull request, whether it can merge, and who opened each of its first 100 review threads,
-    // the most one page holds.
-    // It selects no text of a comment, so none can reach a log or a ticket.
+    // Reads the head of one pull request, whether it can merge, and who opened each of its first 100 review threads
+    // (the most one page holds). It selects no text of a comment, so none can reach a log or a ticket.
     public static final String MERGE_STATE_QUERY = "query($pullRequestId: ID!) { node(id: $pullRequestId) { "
             + "... on PullRequest { headRefOid reviewDecision mergeStateStatus isInMergeQueue "
             + "autoMergeRequest { enabledAt } reviewThreads(first: 100) { pageInfo { hasNextPage } "

@@ -17,22 +17,16 @@ public enum AgentMergeRetryStep {
 
     // Nothing to do or to store.
     NONE,
-
     // An attempt without a stored end left auto-merge on or the pull request queued, so it is closed.
     CLOSE_ATTEMPT,
-
     // An attempt without a stored end left auto-merge off, so a person is told.
     REPORT_LOST_ATTEMPT,
-
     // The head is no longer stuck, so the wait starts again at the next sighting.
     FORGET_SIGHTING,
-
     // The head is seen stuck for the first time, so the wait starts.
     RECORD_SIGHTING,
-
     // The head is still stuck after the last allowed attempt, so a person is told.
     REPORT_LIMIT,
-
     // Auto-merge is turned off and on again.
     ATTEMPT
 }

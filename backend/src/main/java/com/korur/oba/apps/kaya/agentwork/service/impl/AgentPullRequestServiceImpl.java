@@ -27,6 +27,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServic
 import com.korur.oba.apps.kaya.agentwork.dto.internal.CiVerdictInternal;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
@@ -40,12 +41,14 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -105,6 +108,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final GithubApprovalsClient githubApprovalsClient;
     private final GithubReviewerClient githubReviewerClient;
     private final AgentReviewFolderValidator agentReviewFolderValidator;
+    private final AgentReviewValidator agentReviewValidator;
     private final AgentConfigPathMatcher agentConfigPathMatcher;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TransactionTemplate transactionTemplate;
@@ -293,6 +297,109 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 AgentPullRequestServiceLogConstant.CODE_QUALITY_WARNING_HANDLED, snapshot.getId(),
                 snapshot.getHeadSha(), reported);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AgentMergeRetryStep advanceMergeRetry(UUID pullRequestId, GithubMergeStatePayload mergeState) {
+        // Log the start, so a step that stops halfway can still be traced to its head.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_ADVANCING,
+                pullRequestId, mergeState.headSha());
+        // The step is stored before anything is sent to GitHub, so a crash can never lead to an extra attempt.
+        AgentMergeRetryStep step = transactionTemplate.execute((TransactionStatus status) ->
+                storeNextMergeRetryStep(pullRequestId, mergeState));
+        // Record the step, to explain what the sweep did about the pull request.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_ADVANCED,
+                pullRequestId, mergeState.headSha(), step);
+        return step;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void closeMergeRetry(UUID pullRequestId, String headSha) {
+        // Log the start, so an attempt that stays open can still be traced.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_CLOSING,
+                pullRequestId, headSha);
+        // Only the attempt on this head ended; one on a newer head stays open.
+        AgentPullRequest closed = transactionTemplate.execute((TransactionStatus status) ->
+                closeAttemptOnHead(pullRequestId, headSha));
+        // Record whether the head still was the one the attempt belongs to.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_RETRY_CLOSED,
+                pullRequestId, headSha, closed != null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void leaveMergeToPerson(UUID pullRequestId, String headSha, String commentTemplate) {
+        // Log the start, so a report that stops halfway can still be traced to its head.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEAVING,
+                pullRequestId, headSha);
+        // The ticket hears of a head once, and the head counts as left only when the comment is stored with it.
+        Boolean leftNow = transactionTemplate.execute((TransactionStatus status) ->
+                leaveHeadToPersonOnce(pullRequestId, headSha, commentTemplate));
+        // Record whether this call left the head, to explain a comment that was not repeated.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEAVING_HANDLED,
+                pullRequestId, headSha, leftNow);
+    }
+
+    private AgentMergeRetryStep storeNextMergeRetryStep(UUID id, GithubMergeStatePayload mergeState) {
+        AgentPullRequest pullRequest = lockOpen(id);
+        if (pullRequest == null) {
+            return AgentMergeRetryStep.NONE;
+        }
+        // The time is read under the lock, because waiting for another instance can take a while.
+        Instant now = clock.instant();
+        AgentMergeRetryStep step = agentReviewValidator.selectMergeRetryStep(pullRequest, mergeState, now);
+        // An open run may still push, so its head is not helped into the queue; a later sweep tries again.
+        if (step == AgentMergeRetryStep.ATTEMPT && hasOpenRun(pullRequest.getTicketId())) {
+            return AgentMergeRetryStep.NONE;
+        }
+        if (step == AgentMergeRetryStep.RECORD_SIGHTING) {
+            // What was counted for another head says nothing about this one.
+            if (!pullRequest.getHeadSha().equalsIgnoreCase(pullRequest.getMergeStuckHeadSha())) {
+                pullRequest.setMergeRetryCount(0);
+                pullRequest.setMergeRetryOpen(false);
+                pullRequest.setMergeLeftToPerson(false);
+            }
+            pullRequest.setMergeStuckHeadSha(pullRequest.getHeadSha());
+            pullRequest.setMergeStuckSince(now);
+        } else if (step == AgentMergeRetryStep.FORGET_SIGHTING) {
+            pullRequest.setMergeStuckSince(null);
+        } else if (step == AgentMergeRetryStep.ATTEMPT) {
+            pullRequest.setMergeRetryCount(pullRequest.getMergeRetryCount() + 1);
+            pullRequest.setMergeStuckSince(now);
+            pullRequest.setMergeRetryOpen(true);
+        }
+        return step;
+    }
+
+    private AgentPullRequest closeAttemptOnHead(UUID id, String headSha) {
+        AgentPullRequest pullRequest = lockOpen(id);
+        // The row's own head is not compared: a push during the attempt must not hide how it ended.
+        if (pullRequest == null || !headSha.equalsIgnoreCase(pullRequest.getMergeStuckHeadSha())) {
+            return null;
+        }
+        pullRequest.setMergeRetryOpen(false);
+        return pullRequest;
+    }
+
+    private boolean leaveHeadToPersonOnce(UUID id, String headSha, String commentTemplate) {
+        AgentPullRequest pullRequest = closeAttemptOnHead(id, headSha);
+        if (pullRequest == null || pullRequest.isMergeLeftToPerson()) {
+            return false;
+        }
+        pullRequest.setMergeLeftToPerson(true);
+        String comment = String.format(commentTemplate, pullRequest.getNumber(), headSha);
+        // Logged as an error, because the reporter writes no comment when the agent or the ticket is gone.
+        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.MERGE_LEFT_TO_PERSON, id,
+                headSha, comment);
+        UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
+        // The comment is written in the agent's name, so without the run's agent there is none.
+        if (agentUserId != null) {
+            agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                    comment);
+        }
+        return true;
     }
 
     private boolean reportCodeQualityWarningOnce(UUID id, String headSha) {

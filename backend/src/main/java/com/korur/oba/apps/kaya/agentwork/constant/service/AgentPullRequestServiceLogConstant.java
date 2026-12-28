@@ -95,4 +95,11 @@ public final class AgentPullRequestServiceLogConstant {
             "Code quality check run not posted, the approvals App is not configured: pullRequestId={}, headSha={}";
     public static final String CODE_QUALITY_WARNING_HANDLED =
             "Open code quality warning handled: pullRequestId={}, headSha={}, reported={}";
+    public static final String MERGE_RETRY_ADVANCING = "Advancing the merge retry: pullRequestId={}, headSha={}";
+    public static final String MERGE_RETRY_ADVANCED = "Advanced the merge retry: pullRequestId={}, headSha={}, step={}";
+    public static final String MERGE_RETRY_CLOSING = "Closing a merge attempt: pullRequestId={}, headSha={}";
+    public static final String MERGE_RETRY_CLOSED = "Closed a merge attempt: pullRequestId={}, headSha={}, closed={}";
+    public static final String MERGE_LEAVING = "Leaving a merge to a person: pullRequestId={}, headSha={}";
+    public static final String MERGE_LEAVING_HANDLED = "Merge handover done: pullRequestId={}, headSha={}, leftNow={}";
+    public static final String MERGE_LEFT_TO_PERSON = "Merge left to a person: pullRequestId={}, headSha={}, reason={}";
 }
