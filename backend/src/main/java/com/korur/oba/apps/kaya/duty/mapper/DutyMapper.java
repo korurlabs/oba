@@ -8,15 +8,20 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
+import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
@@ -56,7 +61,7 @@ public class DutyMapper {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27
-     * @updated 2026-12-27
+     * @updated 2026-12-28
      * @param duty the duty
      * @return the duty's detail page
      */
@@ -66,7 +71,8 @@ public class DutyMapper {
                 List.of(duty.getAgentUserId(), duty.getNamedUserId(), duty.getApproverUserId()));
 
         // The repository the runs work in, an archived one included
-        Map<UUID, String> repositoryNames = findRepositoryNames(duty.getOrganizationId(), duty.getRepositoryId());
+        Map<UUID, String> repositoryNames = findRepositoryNames(duty.getOrganizationId(),
+                List.of(duty.getRepositoryId()));
 
         return DutyDetailResponse.builder()
                 .id(duty.getId())
@@ -84,6 +90,42 @@ public class DutyMapper {
                 .createdAt(duty.getCreatedAt())
                 .updatedAt(duty.getUpdatedAt())
                 .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps the duties of a page to the rows of the list, in the given order, with the agent, the named person, the
+     * approver and the repository of each by name.
+     *
+     * Bigger picture:
+     * All users of the page are read in one lookup and all repositories in another, however many duties it holds. The
+     * caller names the organization, because an empty page has no duty to read it from; {@link #toDetailResponse}
+     * always has a duty and reads it there. A user who left and an archived repository keep their name; an id the
+     * organization does not know gives a reference with a null name.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param organizationId the organization the duties belong to
+     * @param duties         the duties of the page, in the order to keep; may be empty
+     * @return one row per duty, in the same order
+     */
+    public List<DutyListResponse> toListResponses(UUID organizationId, List<Duty> duties) {
+        // The agent, the named person and the approver of every duty, each user once
+        Set<UUID> people = selectPeople(duties);
+
+        // Their names in one lookup; one who left still answers for the duty by name
+        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, people);
+
+        // The repository of every duty, each once
+        Set<UUID> repositories = selectRepositories(duties);
+
+        // Their names in one lookup, archived ones included
+        Map<UUID, String> repositoryNames = findRepositoryNames(organizationId, repositories);
+
+        // One row per duty, in the given order
+        return buildRows(duties, userNames, repositoryNames);
     }
 
     /**
@@ -145,13 +187,68 @@ public class DutyMapper {
         duty.setStartTime(LocalTime.parse(request.startTime()));
     }
 
-    private Map<UUID, String> findRepositoryNames(UUID organizationId, UUID repositoryId) {
+    private Set<UUID> selectPeople(List<Duty> duties) {
+        Set<UUID> people = new LinkedHashSet<>();
+        // Every duty names an agent, a person and an approver; a user named more than once is looked up once.
+        for (Duty duty : duties) {
+            people.add(duty.getAgentUserId());
+            people.add(duty.getNamedUserId());
+            people.add(duty.getApproverUserId());
+        }
+        return people;
+    }
+
+    private Set<UUID> selectRepositories(List<Duty> duties) {
+        Set<UUID> repositories = new LinkedHashSet<>();
+        // Every duty works in one repository; one shared by several duties is looked up once.
+        for (Duty duty : duties) {
+            repositories.add(duty.getRepositoryId());
+        }
+        return repositories;
+    }
+
+    private Map<UUID, String> findRepositoryNames(UUID organizationId, Collection<UUID> repositories) {
         Map<UUID, String> repositoryNames = new HashMap<>();
-        // Note the name of the repository found; one the organization does not have leaves the names empty.
-        for (Repository repository : repositoryQueryService.getEntitiesByIds(organizationId, List.of(repositoryId))) {
+        // Note the name of every repository found; one the organization does not have gets no entry.
+        for (Repository repository : repositoryQueryService.getEntitiesByIds(organizationId, repositories)) {
             repositoryNames.put(repository.getId(), repository.getName());
         }
         return repositoryNames;
+    }
+
+    private List<DutyListResponse> buildRows(List<Duty> duties, Map<UUID, String> userNames,
+                                             Map<UUID, String> repositoryNames) {
+        List<DutyListResponse> rows = new ArrayList<>();
+        // Describe every duty, in the order given; a name that was not found stays null.
+        for (Duty duty : duties) {
+            rows.add(DutyListResponse.builder()
+                    .id(duty.getId())
+                    .name(duty.getName())
+                    .workflowName(duty.getWorkflowName())
+                    .maxRunsPerDay(duty.getMaxRunsPerDay())
+                    .status(duty.getStatus())
+                    .agent(DutyReferenceResponse.builder()
+                            .id(duty.getAgentUserId())
+                            .name(userNames.get(duty.getAgentUserId()))
+                            .build())
+                    .namedUser(DutyReferenceResponse.builder()
+                            .id(duty.getNamedUserId())
+                            .name(userNames.get(duty.getNamedUserId()))
+                            .build())
+                    .approver(DutyReferenceResponse.builder()
+                            .id(duty.getApproverUserId())
+                            .name(userNames.get(duty.getApproverUserId()))
+                            .build())
+                    .repository(DutyReferenceResponse.builder()
+                            .id(duty.getRepositoryId())
+                            .name(repositoryNames.get(duty.getRepositoryId()))
+                            .build())
+                    .startTime(duty.getStartTime())
+                    .createdAt(duty.getCreatedAt())
+                    .updatedAt(duty.getUpdatedAt())
+                    .build());
+        }
+        return rows;
     }
 
     private DutyReferenceResponse buildReference(UUID id, Map<UUID, String> names) {
