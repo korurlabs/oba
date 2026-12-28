@@ -338,6 +338,8 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         doReturn(Optional.of(new GithubComparisonPayload("ahead",
                 List.of(new GithubPullRequestFilePayload("backend/App.java", null, "modified")), true)))
                 .when(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "main", HEAD_SHA);
+        // Arrange: no run is open, so the sweep also reads the CI of the head, which has not started yet.
+        doReturn(List.of()).when(githubClient).listWorkflowRuns(APPROVAL_REPOSITORY, HEAD_SHA);
         // Arrange: GitHub shows an open warning on the head, and takes the check run.
         doReturn(true).when(githubReviewerClient).isTokenSet();
         doReturn(new GithubMergeStatePayload(HEAD_SHA, true)).when(githubReviewerClient)
