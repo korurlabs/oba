@@ -22,7 +22,9 @@ import (
 
 // exitReviewStale ends a post that the API refused with a 409 and an agent work code: the pull
 // request moved on from the head the review was written for, or it closed, so the review is about
-// code that is no longer the pull request. A plan decision ends with it on a 409 with a plan code:
+// code that is no longer the pull request. An approval ends with it too while the ticket of an agent's
+// pull request has an open run, whose commits nobody has reviewed yet.
+// A plan decision ends with it on a 409 with a plan code:
 // a newer version came, or the plan was decided already. A change command ends with it on a 409
 // with a config code: the pack version left review, or the pack moved on from the version it was
 // proposed on. It is the status the agent-run commands end with when a run cannot go on, so a
@@ -40,12 +42,15 @@ const postHelp = "Posts the review in --body-file, or on stdin with --body-file 
 	"check the pull request before you post again. It prints the review's link and, when Kaya reports it, " +
 	"whether Kaya turned on auto-merge of the pull request after an APPROVE (auto-merge: ENABLED, " +
 	"NOT_REQUESTED or FAILED); with --json the review as Kaya sent it. FAILED means that GitHub did not " +
-	"turn auto-merge on, that Kaya could not judge the head, or that an older auto-merge may still be on: " +
-	"the pull request may still merge, so a person checks it. NOT_REQUESTED says nothing about the merge " +
+	"turn auto-merge on, that Kaya could not judge the head, that an older auto-merge was not confirmed off " +
+	"before the approval, or that a request for changes or a run crossed the approval or could not be ruled out. " +
+	"After a REQUEST_CHANGES it means that its record or the turn-off of an older auto-merge failed. The pull request " +
+	"may still merge or already be queued, so a person checks it. NOT_REQUESTED says nothing about the merge " +
 	"queue: a pull request already in it stays there.\n\n" +
 	machineHelp +
 	"Exit codes: 0 posted; 4 the pull request moved on from --head-sha or closed (KAY_AGW_...), so review " +
-	"its new head or stop; 2 not found; 3 refused; 1 any other error.\n\n" +
+	"its new head or stop, or an APPROVE came while the ticket of an agent's pull request has an open run " +
+	"(KAY_AGW_016), so nothing is posted: stop; 2 not found; 3 refused; 1 any other error.\n\n" +
 	"  oba kaya agent-review post --repository org/repo --number 12 --head-sha <sha> --event REQUEST_CHANGES --body-file review.md"
 
 // machineHelp is the part of every help text on the credential the call sends.
