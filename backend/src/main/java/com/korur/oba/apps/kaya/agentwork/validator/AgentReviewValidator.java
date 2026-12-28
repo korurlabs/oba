@@ -29,6 +29,7 @@ import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubLabelPayload;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
@@ -463,6 +464,57 @@ public class AgentReviewValidator {
         }
         // A head asked for less than the wait ago may still get its verdict from that ask.
         return !agentPullRequest.getReviewFiredAt().isAfter(latestMomentPastTheWait);
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the sweep follows an agent run's pull request until its merge, as GitHub shows it now.
+     *
+     * Bigger picture:
+     * The review threads are read only when this holds, so a pull request that is not followed costs no such read.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param agentPullRequest the row Kaya keeps for the pull request, with the head it recorded
+     * @param pullRequest      the pull request as read from GitHub now
+     * @return true when it is open and no draft, at the recorded head, and its author is an active member
+     */
+    public boolean isMergeFollowed(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest) {
+        return pullRequest.state() == GithubPullRequestState.OPEN && agentPullRequest.getHeadSha() != null
+                && agentPullRequest.getHeadSha().equalsIgnoreCase(pullRequest.headSha())
+                && isAuthorAnActiveMember(pullRequest.authorLogin(), pullRequest.authorAssociation(),
+                        agentPullRequest.getOrganizationId());
+    }
+
+    /**
+     * Purpose:
+     * Tells whether an open code quality warning on the row's head is due to be reported, which is once per head.
+     *
+     * Bigger picture:
+     * The sweep reports only {@link AgentReviewConstant#CODE_QUALITY_WARNING_WAIT} after the head's push, or else after
+     * Kaya recorded the row, because the open thread may still belong to the previous commit.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param agentPullRequest the row Kaya keeps for the pull request, with its head and the head last reported
+     * @param mergeState       what GitHub shows on the pull request, with the head it was read on
+     * @param now              the moment the report would be made
+     * @return true when a warning is open on the row's head, which was not reported yet and has had its wait
+     */
+    public boolean isCodeQualityWarningDue(AgentPullRequest agentPullRequest, GithubMergeStatePayload mergeState,
+                                           Instant now) {
+        String headSha = agentPullRequest.getHeadSha();
+        // A warning seen on another head says nothing about this one, and a head is reported only once.
+        if (!mergeState.codeQualityWarningOpen() || !headSha.equalsIgnoreCase(mergeState.headSha())
+                || headSha.equalsIgnoreCase(agentPullRequest.getCodeQualityHeadSha())) {
+            return false;
+        }
+        return !selectHeadRecordedAt(agentPullRequest)
+                .isAfter(now.minus(AgentReviewConstant.CODE_QUALITY_WARNING_WAIT));
     }
 
     /**

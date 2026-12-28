@@ -75,6 +75,8 @@ public final class AgentReviewServiceLogConstant {
     public static final String REVIEW_ASKED =
             "Pull request review asked again by the sweep: agentPullRequestId={}, agentUserId={}, repository={}, "
                     + "number={}, headSha={}, fired={}";
+    public static final String MERGE_FOLLOWING_UP = "Following up an agent pull request: agentPullRequestId={}";
+    public static final String MERGE_FOLLOWED_UP = "Pull request followed up: agentPullRequestId={}, warningDue={}";
     public static final String HOSTED_CREDIT_CHECKING =
             "Checking an agent pull request description for the hosted credit: repository={}, number={}";
     public static final String HOSTED_CREDIT_CHECKED =

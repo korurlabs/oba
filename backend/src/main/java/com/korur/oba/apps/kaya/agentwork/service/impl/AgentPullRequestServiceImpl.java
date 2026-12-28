@@ -278,6 +278,63 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         return state;
     }
 
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void reportCodeQualityWarning(AgentPullRequest snapshot) {
+        // Log the start, so a report that stops halfway can still be traced to its head.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentPullRequestServiceLogConstant.CODE_QUALITY_WARNING_REPORTING, snapshot.getId(),
+                snapshot.getNumber(), snapshot.getHeadSha());
+        // The ticket hears of a head once, before GitHub is asked for anything, so it never waits for the check run.
+        boolean reported = reportCodeQualityWarningOnce(snapshot.getId(), snapshot.getHeadSha());
+        // The agent's session watches the checks of the pull request, so the head itself says so too.
+        postCodeQualityCheckRun(snapshot, reported);
+        // Record whether this call reported the head, to explain a warning that was not repeated.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentPullRequestServiceLogConstant.CODE_QUALITY_WARNING_HANDLED, snapshot.getId(),
+                snapshot.getHeadSha(), reported);
+    }
+
+    private boolean reportCodeQualityWarningOnce(UUID id, String headSha) {
+        return Boolean.TRUE.equals(transactionTemplate.execute((TransactionStatus status) -> {
+            // Since the read without a lock, the pull request may have ended, moved or been reported.
+            AgentPullRequest pullRequest = lockOpen(id);
+            if (pullRequest == null || headSha == null || !headSha.equalsIgnoreCase(pullRequest.getHeadSha())
+                    || headSha.equalsIgnoreCase(pullRequest.getCodeQualityHeadSha())) {
+                return false;
+            }
+            // Recorded even when no comment can be written, so the same head is not reported on every sweep.
+            pullRequest.setCodeQualityHeadSha(headSha);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.CODE_QUALITY_WARNING_REPORTED, id, pullRequest.getNumber(),
+                    headSha);
+            UUID agentUserId = findAgentWhoOpenedThePullRequest(pullRequest);
+            // The comment is written in the agent's name, so without the run's agent there is none.
+            if (agentUserId != null) {
+                agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                        String.format(AgentPullRequestConstant.COMMENT_CODE_QUALITY_WARNING, pullRequest.getNumber(),
+                                headSha));
+            }
+            return true;
+        }));
+    }
+
+    private void postCodeQualityCheckRun(AgentPullRequest snapshot, boolean reported) {
+        // A head that was not reported now gets no check run either.
+        if (!reported) {
+            return;
+        }
+        // Without the approvals App, the only App oba posts check runs as, the ticket comment is the whole report.
+        if (!githubApprovalsClient.isConfigured()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.CODE_QUALITY_CHECK_RUN_NOT_CONFIGURED, snapshot.getId(),
+                    snapshot.getHeadSha());
+            return;
+        }
+        githubApprovalsClient.createCodeQualityCheckRun(snapshot.getRepositoryFullName(), snapshot.getHeadSha(),
+                snapshot.getId().toString());
+    }
+
     private UUID findPullRequestToLimit(boolean limited, UUID organizationId, String repository, int number) {
         // GitHub may be read and changed only for the organization the integration is set up for.
         if (!limited || !githubClient.isEnabledFor(organizationId)) {

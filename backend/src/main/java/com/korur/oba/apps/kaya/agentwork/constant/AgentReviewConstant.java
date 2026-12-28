@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.agentwork.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -170,6 +171,12 @@ public final class AgentReviewConstant {
      * The kind a fire text names when it asks for the review of a pull request.
      */
     public static final String PULL_REQUEST_REVIEW_FIRE_KIND = "PR_REVIEW";
+
+    /**
+     * How long after a push an open code quality warning is not reported yet: the review thread of the previous
+     * commit stays unresolved until GitHub has analysed the new one, which takes several minutes.
+     */
+    public static final Duration CODE_QUALITY_WARNING_WAIT = Duration.ofMinutes(15);
 
     // ── Credit in a pull request description ────────────────────────────────
 

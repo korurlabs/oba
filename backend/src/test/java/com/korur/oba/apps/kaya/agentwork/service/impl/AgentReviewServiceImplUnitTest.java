@@ -55,6 +55,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
@@ -69,7 +70,9 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
+import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -89,6 +92,10 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class AgentReviewServiceImplUnitTest {
@@ -160,7 +167,12 @@ class AgentReviewServiceImplUnitTest {
     void setUp() {
         properties = new AgentReviewProperties();
         properties.setAgentUserId(reviewerAgentUserId);
-        service = new AgentReviewServiceImpl(agentReviewValidator, agentReviewFolderValidator, githubReviewerClient,
+        service = aServiceWith(agentReviewValidator);
+    }
+
+    // The service with every collaborator mocked but the given validator.
+    private AgentReviewServiceImpl aServiceWith(AgentReviewValidator validator) {
+        return new AgentReviewServiceImpl(validator, agentReviewFolderValidator, githubReviewerClient,
                 agentPullRequestRepository, agentRunRepository, agentPullRequestService,
                 new AgentRunMapper(mock(KayaUserQueryService.class),
                         mock(UserQueryService.class), mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class),
@@ -1374,6 +1386,206 @@ class AgentReviewServiceImplUnitTest {
             // Assert: the ask was recorded for that pull request and head at the current time.
             verify(agentPullRequestRepository).recordReviewAsk(organizationId, LISTED_REPOSITORY, NUMBER, HEAD_SHA,
                     NOW);
+        }
+    }
+
+    // The rules that stop the follow-up are the point here, so the real validator applies them.
+    @Nested
+    @DisplayName("Following an agent's pull request until its merge")
+    class FollowUpOnMerge {
+
+        private static final String OTHER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
+
+        @Mock
+        private GithubClient githubClient;
+        @Mock
+        private OrganizationMemberQueryService organizationMemberQueryService;
+
+        // An agent's open pull request, recorded an hour ago and never reported.
+        private final AgentPullRequest followed = AgentPullRequest.builder().id(UUID.randomUUID())
+                .organizationId(organizationId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA)
+                .createdAt(NOW.minusSeconds(60 * 60)).build();
+
+        // Every rule holds and a warning is open on the head, so each test changes only the fact it is about.
+        @BeforeEach
+        void anOpenWarningIsDue() {
+            properties.setRepositories(List.of(LISTED_REPOSITORY));
+            service = aServiceWith(new AgentReviewValidator(githubClient, githubReviewerClient,
+                    organizationMemberQueryService, properties, loggingService));
+            lenient().when(agentPullRequestRepository.findById(followed.getId())).thenReturn(Optional.of(followed));
+            lenient().when(githubReviewerClient.isTokenSet()).thenReturn(true);
+            lenient().when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, "octo-dev"))
+                    .thenReturn(Optional.of(OrganizationMember.builder().role(OrganizationMemberRole.MEMBER)
+                            .status(OrganizationMemberStatus.ACTIVE).build()));
+            githubShows(GithubPullRequestState.OPEN, HEAD_SHA);
+            githubShowsTheMergeState(HEAD_SHA, true);
+        }
+
+        // GitHub shows the member's pull request in the state, at the head.
+        private void githubShows(GithubPullRequestState state, String headSha) {
+            lenient().when(githubClient.getPullRequest(LISTED_REPOSITORY, NUMBER)).thenReturn(Optional.of(
+                    new GithubPullRequestPayload(NUMBER, "Build", state, "octo-dev", "MEMBER", NOW, REVIEW_URL,
+                            "feat/x", "main", headSha, LISTED_REPOSITORY, null, "main", NODE_ID, 120, 30, List.of())));
+        }
+
+        // The review threads were read on the head, with or without an open warning.
+        private void githubShowsTheMergeState(String headSha, boolean warningOpen) {
+            lenient().when(githubReviewerClient.readMergeState(LISTED_REPOSITORY, NUMBER, NODE_ID))
+                    .thenReturn(new GithubMergeStatePayload(headSha, warningOpen));
+        }
+
+        // The review threads were not read, so nothing was reported either.
+        private void verifyStoppedBeforeTheReviewThreads() {
+            verify(githubReviewerClient, never()).readMergeState(any(), anyInt(), any());
+            verifyNoInteractions(agentPullRequestService);
+        }
+
+        // The sweep's loop holds a copy from before the head check, so the row is read in its own transaction.
+        @Test
+        @DisplayName("A due warning is reported with the row as the head check left it")
+        void dueWarning_isReportedWithTheRowReadInItsOwnTransaction() {
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: the row was read inside a transaction that ended before the report, which got that row.
+            InOrder order = inOrder(transactionManager, agentPullRequestRepository, agentPullRequestService);
+            order.verify(transactionManager).getTransaction(any());
+            order.verify(agentPullRequestRepository).findById(followed.getId());
+            order.verify(transactionManager).commit(any());
+            order.verify(agentPullRequestService).reportCodeQualityWarning(followed);
+        }
+
+        @Test
+        @DisplayName("A warning that is not due is not reported")
+        void notDue_reportsNothing() {
+            // Arrange: the head was pushed a minute ago.
+            followed.setHeadPushedAt(NOW.minusSeconds(60));
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: nothing was reported.
+            verifyNoInteractions(agentPullRequestService);
+        }
+
+        // The head check before this may have found the end of the pull request.
+        @ParameterizedTest(name = "row exists: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("A pull request that is closed or gone is not read on GitHub")
+        void closedOrMissingRow_readsNothing(boolean rowExists) {
+            // Arrange: the row is closed, or there is none.
+            followed.setState(AgentPullRequestState.CLOSED);
+            if (!rowExists) {
+                when(agentPullRequestRepository.findById(followed.getId())).thenReturn(Optional.empty());
+            }
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: GitHub was not read.
+            verifyNoInteractions(githubClient);
+            verifyStoppedBeforeTheReviewThreads();
+        }
+
+        // Only a repository listed as a whole is followed.
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"korurlabs/other", LISTED_REPOSITORY + ":apps/web"})
+        @DisplayName("A pull request of a repository that is not listed, or listed with a folder, is not read")
+        void repositoryNotListedAsAWhole_readsNothing(String listEntry) {
+            // Arrange: the review list holds only this entry.
+            properties.setRepositories(List.of(listEntry));
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: GitHub was not read.
+            verifyNoInteractions(githubClient);
+            verifyStoppedBeforeTheReviewThreads();
+        }
+
+        // The review threads are read with the reviewer account's token, so without it nothing is read at all.
+        @Test
+        @DisplayName("Without the reviewer account's token nothing is read")
+        void noToken_readsNothing() {
+            // Arrange: the token is blank.
+            when(githubReviewerClient.isTokenSet()).thenReturn(false);
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: GitHub was not read.
+            verifyNoInteractions(githubClient);
+            verifyStoppedBeforeTheReviewThreads();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = GithubPullRequestState.class, names = {"DRAFT", "CLOSED"})
+        @DisplayName("A pull request GitHub shows as a draft or closed stops before its review threads are read")
+        void draftOrClosedOnGithub_stops(GithubPullRequestState state) {
+            // Arrange: GitHub shows the state.
+            githubShows(state, HEAD_SHA);
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: the review threads were not read.
+            verifyStoppedBeforeTheReviewThreads();
+        }
+
+        // A newer push is checked by the next sweep first.
+        @Test
+        @DisplayName("Another head on GitHub than the recorded one stops before the review threads are read")
+        void anotherHeadOnGithub_stops() {
+            // Arrange: a push moved the head after the head check.
+            githubShows(GithubPullRequestState.OPEN, OTHER_HEAD_SHA);
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: the review threads were not read.
+            verifyStoppedBeforeTheReviewThreads();
+        }
+
+        @Test
+        @DisplayName("An author who is no active member stops before the review threads are read")
+        void authorIsNoActiveMember_stops() {
+            // Arrange: the author's login is on no membership.
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, "octo-dev"))
+                    .thenReturn(Optional.empty());
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: the review threads were not read.
+            verifyStoppedBeforeTheReviewThreads();
+        }
+
+        // A warning read on another head says nothing about the recorded one.
+        @Test
+        @DisplayName("A warning read on another head is not reported")
+        void anotherHeadInTheMergeState_reportsNothing() {
+            // Arrange: a push landed between the two reads of GitHub.
+            githubShowsTheMergeState(OTHER_HEAD_SHA, true);
+
+            // Act: the sweep follows the pull request.
+            service.followUpOnMerge(followed.getId());
+
+            // Assert: nothing was reported.
+            verifyNoInteractions(agentPullRequestService);
+        }
+
+        // The sweep logs the failure, so it must reach it.
+        @Test
+        @DisplayName("A failed read of the review threads is thrown and reports nothing")
+        void mergeStateReadFails_isThrown() {
+            // Arrange: GitHub cannot be reached for the review threads.
+            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+            when(githubReviewerClient.readMergeState(LISTED_REPOSITORY, NUMBER, NODE_ID)).thenThrow(failure);
+
+            // Act and Assert: the sweep gets that failure, and nothing was reported.
+            assertThat(assertThrows(BadGatewayException.class, () -> service.followUpOnMerge(followed.getId())))
+                    .isSameAs(failure);
+            verifyNoInteractions(agentPullRequestService);
         }
     }
 

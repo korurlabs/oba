@@ -3,11 +3,13 @@ package com.korur.oba.connect.github.client;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,12 +37,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
 
 // 4. Internal
+import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
 import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
@@ -49,6 +54,7 @@ import com.korur.oba.connect.github.mock_data.GithubMocks;
 import com.korur.oba.connect.github.properties.GithubReviewerProperties;
 import com.korur.oba.connect.github.validator.GithubReviewerValidator;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -1127,6 +1133,126 @@ class GithubReviewerClientUnitTest {
             assertThat(exception.getErrorCode())
                     .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
             server.verify();
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the head and an open code quality warning")
+    class ReadMergeState {
+
+        // GitHub's answer for the head with these review threads.
+        private static String aMergeState(String threads, boolean moreThreads) {
+            return "{\"data\":{\"node\":{\"headRefOid\":\"" + HEAD_SHA + "\",\"reviewThreads\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":" + moreThreads + "},\"nodes\":[" + threads + "]}}}}";
+        }
+
+        // A review thread that an account of this type opened.
+        private static String aThread(boolean resolved, String authorType, String login) {
+            return "{\"isResolved\":" + resolved + ",\"comments\":{\"nodes\":[{\"author\":{\"__typename\":\""
+                    + authorType + "\",\"login\":\"" + login + "\"}}]}}";
+        }
+
+        // GitHub takes the query once, with the reviewer token and no variable but the node ID.
+        private void gitHubAnswers(HttpStatus status, String body) {
+            server.expect(once(), requestTo(GRAPHQL_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json("{\"query\":\"" + GithubConstant.MERGE_STATE_QUERY
+                            + "\",\"variables\":{\"pullRequestId\":\"" + NODE_ID + "\"}}", JsonCompareMode.STRICT))
+                    .andRespond(withStatus(status).contentType(MediaType.APPLICATION_JSON).body(body));
+        }
+
+        // Reads the merge state and expects this refusal.
+        private void assertRefused(String nodeId, ExceptionDomainGithubError error) {
+            ApplicationException refusal = assertThrows(ApplicationException.class,
+                    () -> client.readMergeState(FULL_NAME, NUMBER, nodeId));
+            assertThat(refusal.getErrorCode()).isEqualTo(error.getCode());
+        }
+
+        static List<Named<String>> threadsWithoutAWarning() {
+            return List.of(
+                    Named.of("a person's thread", aThread(false, "User", "github-code-quality")),
+                    Named.of("another bot's thread", aThread(false, "Bot", "dependabot")),
+                    Named.of("no author", "{\"isResolved\":false,\"comments\":{\"nodes\":[{\"author\":null}]}}"),
+                    Named.of("no comment", "{\"isResolved\":false,\"comments\":{\"nodes\":[]}}"),
+                    Named.of("no thread", ""));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"github-code-quality", "github-code-quality[bot]"})
+        @DisplayName("An unresolved thread of the analysis is an open warning, under both forms of its login")
+        void openWarning_isReportedWithTheHead(String login) {
+            // Arrange: the analysis opened a thread after a person did.
+            gitHubAnswers(HttpStatus.OK, aMergeState(aThread(false, "User", "octocat") + ","
+                    + aThread(false, "Bot", login), false));
+
+            // Act and Assert: the warning is open on the head.
+            assertThat(client.readMergeState(FULL_NAME, NUMBER, NODE_ID))
+                    .isEqualTo(new GithubMergeStatePayload(HEAD_SHA, true));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("threadsWithoutAWarning")
+        @DisplayName("A thread the analysis did not open is no warning")
+        void otherThread_isNoWarning(String threads) {
+            // Arrange: GitHub shows only this.
+            gitHubAnswers(HttpStatus.OK, aMergeState(threads, false));
+
+            // Act and Assert: no warning is open.
+            assertThat(client.readMergeState(FULL_NAME, NUMBER, NODE_ID).codeQualityWarningOpen()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A resolved thread of the analysis is no open warning")
+        void resolvedWarning_isNotOpen() {
+            // Arrange: the warning was resolved.
+            gitHubAnswers(HttpStatus.OK, aMergeState(aThread(true, "Bot", "github-code-quality"), false));
+
+            // Act and Assert: no warning is open.
+            assertThat(client.readMergeState(FULL_NAME, NUMBER, NODE_ID).codeQualityWarningOpen()).isFalse();
+        }
+
+        @Test
+        @DisplayName("More threads than were read, without a warning among them, count as no open warning")
+        void moreThreadsWithoutAWarning_isNoOpenWarning() {
+            // Arrange: GitHub has more threads than the one it shows.
+            gitHubAnswers(HttpStatus.OK, aMergeState(aThread(false, "User", "octocat"), true));
+
+            // Act and Assert: no warning is open among the threads that were read.
+            assertThat(client.readMergeState(FULL_NAME, NUMBER, NODE_ID).codeQualityWarningOpen()).isFalse();
+        }
+
+        @Test
+        @DisplayName("A 200 answer with GraphQL errors answers unreachable")
+        void answerWithErrors_throwsUnreachable() {
+            // Arrange: GitHub refuses the query with status 200.
+            gitHubAnswers(HttpStatus.OK, "{\"data\":{\"node\":null},\"errors\":[{\"message\":\"Not accessible\"}]}");
+
+            // Act and Assert: the read fails as unreachable.
+            assertRefused(NODE_ID, ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+        }
+
+        @Test
+        @DisplayName("A token GitHub refuses answers refused credentials")
+        void unauthorized_throwsCredentialsRefused() {
+            // Arrange: GitHub refuses the token.
+            gitHubAnswers(HttpStatus.UNAUTHORIZED, "{}");
+
+            // Act and Assert: the read fails as refused credentials.
+            assertRefused(NODE_ID, ExceptionDomainGithubError.UPS_GITHUB_CREDENTIALS_REFUSED);
+        }
+
+        @ParameterizedTest(name = "token \"{0}\", node ID \"{1}\"")
+        @CsvSource(nullValues = "null", value = {"'', PR_42, INT_GITHUB_NOT_CONFIGURED",
+                "ghp_1, null, UPS_GITHUB_UNREACHABLE", "ghp_1, '', UPS_GITHUB_UNREACHABLE",
+                "ghp_1, ' ', UPS_GITHUB_UNREACHABLE"})
+        @DisplayName("Without a token or a node ID nothing is sent")
+        void noTokenOrNodeId_isRefusedWithoutRequest(String token, String nodeId, ExceptionDomainGithubError error) {
+            // Arrange: the environment holds this token; the server fails any request.
+            properties.setToken(token);
+
+            // Act and Assert: the refusal names what is missing.
+            assertRefused(nodeId, error);
         }
     }
 }

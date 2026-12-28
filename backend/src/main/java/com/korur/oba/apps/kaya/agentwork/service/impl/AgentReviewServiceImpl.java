@@ -28,6 +28,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestClearance;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestSizeCheckState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewEvent;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewFolderState;
@@ -40,6 +41,7 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentReviewService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -241,6 +243,24 @@ public class AgentReviewServiceImpl implements AgentReviewService {
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void followUpOnMerge(UUID pullRequestId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.MERGE_FOLLOWING_UP,
+                pullRequestId);
+
+        // The sweep's loop shares one persistence context, so only a read in its own transaction sees the head check.
+        AgentPullRequest agentPullRequest = transactionTemplate.execute((TransactionStatus status) ->
+                agentPullRequestRepository.findById(pullRequestId).orElse(null));
+        // Read the review threads only of a pull request that Kaya follows and that GitHub shows ready at its head.
+        GithubMergeStatePayload mergeState = findMergeStateWhenFollowed(agentPullRequest);
+        // The building agent does not see a warning in a review thread by itself, so it is told once per head.
+        boolean warningDue = reportCodeQualityWarningWhenDue(agentPullRequest, mergeState);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.MERGE_FOLLOWED_UP,
+                pullRequestId, warningDue);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void removeHostedCredit(UUID organizationId, String repositoryFullName, int number) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.HOSTED_CREDIT_CHECKING,
                 repositoryFullName, number);
@@ -254,6 +274,35 @@ public class AgentReviewServiceImpl implements AgentReviewService {
 
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.HOSTED_CREDIT_CHECKED,
                 repositoryFullName, number, removed);
+    }
+
+    /** Reads what GitHub shows on a followed pull request; null when Kaya does not follow it. */
+    private GithubMergeStatePayload findMergeStateWhenFollowed(AgentPullRequest agentPullRequest) {
+        // Kaya's own facts come first, so these cost no read; a missing token is no error on every sweep.
+        if (agentPullRequest == null || agentPullRequest.getState() != AgentPullRequestState.OPEN
+                || !agentReviewValidator.isRepositoryListed(agentPullRequest.getRepositoryFullName())
+                || !githubReviewerClient.isTokenSet()) {
+            return null;
+        }
+        GithubPullRequestPayload pullRequest = agentReviewValidator.ensurePullRequestExists(
+                agentPullRequest.getRepositoryFullName(), agentPullRequest.getNumber());
+        // A draft, a moved head or an outsider's pull request is not read any further.
+        if (!agentReviewValidator.isMergeFollowed(agentPullRequest, pullRequest)) {
+            return null;
+        }
+        return githubReviewerClient.readMergeState(agentPullRequest.getRepositoryFullName(),
+                agentPullRequest.getNumber(), pullRequest.nodeId());
+    }
+
+    private boolean reportCodeQualityWarningWhenDue(AgentPullRequest agentPullRequest,
+                                                    GithubMergeStatePayload mergeState) {
+        // A pull request that is not followed was not read, and a warning that is not due is left for a later sweep.
+        if (mergeState == null
+                || !agentReviewValidator.isCodeQualityWarningDue(agentPullRequest, mergeState, clock.instant())) {
+            return false;
+        }
+        agentPullRequestService.reportCodeQualityWarning(agentPullRequest);
+        return true;
     }
 
     /**

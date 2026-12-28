@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -84,6 +85,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -2176,6 +2178,137 @@ class AgentPullRequestServiceImplUnitTest {
         private void verifyNothingReported() {
             verifyNoInteractions(agentRunTicketReporter);
             verify(githubApprovalsClient, never()).createBehindCheckRun(any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Reporting an open code quality warning to the agent that builds")
+    class ReportCodeQualityWarning {
+
+        @Test
+        @DisplayName("A head with an open warning gets one ticket comment and one check run, also when reported twice")
+        void openWarning_isCommentedAndCheckedOncePerHead() {
+            // Arrange: the pull request is open on the head that was read.
+            stubRowAndRun(true);
+
+            // Act: two sweeps report the same head.
+            service.reportCodeQualityWarning(snapshotOn(HEAD_SHA));
+            service.reportCodeQualityWarning(snapshotOn(HEAD_SHA));
+
+            // Assert: the head is recorded, commented and checked once.
+            verifyRecordedAndCommentedOnce(HEAD_SHA);
+            verifyCheckedOnce(HEAD_SHA);
+        }
+
+        @Test
+        @DisplayName("A new head with an open warning is reported again")
+        void newHeadWithAnOpenWarning_isReportedAgain() {
+            // Arrange: an earlier head was reported, and the pull request moved to a new one.
+            pullRequest.setCodeQualityHeadSha(HEAD_SHA);
+            pullRequest.setHeadSha(OTHER_SHA);
+            stubRowAndRun(true);
+
+            // Act: the new head is reported.
+            service.reportCodeQualityWarning(snapshotOn(OTHER_SHA));
+
+            // Assert: the new head is recorded, commented and checked.
+            verifyRecordedAndCommentedOnce(OTHER_SHA);
+            verifyCheckedOnce(OTHER_SHA);
+        }
+
+        @Test
+        @DisplayName("Without the approvals App the ticket comment is the whole report")
+        void approvalsAppNotConfigured_commentsWithoutACheckRun() {
+            // Arrange: no App is set up to post check runs as.
+            stubRowAndRun(false);
+
+            // Act: the head is reported.
+            service.reportCodeQualityWarning(snapshotOn(HEAD_SHA));
+
+            // Assert: the head is recorded and commented, and no check run is posted.
+            verifyRecordedAndCommentedOnce(HEAD_SHA);
+            verify(githubApprovalsClient, never()).createCodeQualityCheckRun(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A check run that cannot be posted is thrown after the comment is stored, and not tried again")
+        void checkRunPostFails_isThrownAfterTheCommentAndNotTriedAgain() {
+            // Arrange: GitHub gives no definite answer to the check run.
+            stubRowAndRun(true);
+            when(githubApprovalsClient.createCodeQualityCheckRun(REPOSITORY, HEAD_SHA, pullRequest.getId().toString()))
+                    .thenThrow(new GithubOutcomeUnknownException());
+
+            // Act: the first report fails on the check run, and the next sweep reports the head again.
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> service.reportCodeQualityWarning(snapshotOn(HEAD_SHA)));
+            service.reportCodeQualityWarning(snapshotOn(HEAD_SHA));
+
+            // Assert: the comment was committed before the only post, and the head stays recorded.
+            InOrder steps = inOrder(agentRunTicketReporter, transactionManager, githubApprovalsClient);
+            steps.verify(agentRunTicketReporter).comment(any(), any(), any(), any());
+            steps.verify(transactionManager).commit(any());
+            steps.verify(githubApprovalsClient).createCodeQualityCheckRun(any(), any(), any());
+            verifyRecordedAndCommentedOnce(HEAD_SHA);
+            verifyCheckedOnce(HEAD_SHA);
+        }
+
+        @Test
+        @DisplayName("Without the agent of the run the head is recorded and checked, but not commented")
+        void agentOfTheRunUnknown_recordsAndChecksWithoutAComment() {
+            // Arrange: the run that opened the pull request is gone.
+            stubRowAndRun(true);
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.empty());
+
+            // Act: the head is reported.
+            service.reportCodeQualityWarning(snapshotOn(HEAD_SHA));
+
+            // Assert: the check run is the whole report.
+            assertEquals(HEAD_SHA, pullRequest.getCodeQualityHeadSha());
+            verifyNoInteractions(agentRunTicketReporter);
+            verifyCheckedOnce(HEAD_SHA);
+        }
+
+        @ParameterizedTest(name = "{0} on {1}")
+        @CsvSource({"MERGED, " + HEAD_SHA, "CLOSED, " + HEAD_SHA, "OPEN, " + OTHER_SHA})
+        @DisplayName("A pull request that ended or moved to another head since it was read reports nothing")
+        void endedOrMovedSinceTheRead_reportsNothing(AgentPullRequestState state, String headSha) {
+            // Arrange: the row changed after the head was read.
+            pullRequest.setState(state);
+            pullRequest.setHeadSha(headSha);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            // Act: the head that was read is reported.
+            service.reportCodeQualityWarning(snapshotOn(HEAD_SHA));
+
+            // Assert: nothing is recorded, commented or posted.
+            assertNull(pullRequest.getCodeQualityHeadSha());
+            verifyNoInteractions(agentRunTicketReporter, githubApprovalsClient);
+        }
+
+        // The row as a sweep read it, apart from the row that is locked later.
+        private AgentPullRequest snapshotOn(String headSha) {
+            AgentPullRequest snapshot = openPullRequest(ORGANIZATION_ID, TICKET_ID, openingRun.getId());
+            snapshot.setId(pullRequest.getId());
+            snapshot.setHeadSha(headSha);
+            return snapshot;
+        }
+
+        private void stubRowAndRun(boolean approvalsAppConfigured) {
+            when(githubApprovalsClient.isConfigured()).thenReturn(approvalsAppConfigured);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+        }
+
+        private void verifyRecordedAndCommentedOnce(String headSha) {
+            assertEquals(headSha, pullRequest.getCodeQualityHeadSha());
+            verify(agentRunTicketReporter, times(1)).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_CODE_QUALITY_WARNING, 7, headSha));
+            verifyNoMoreInteractions(agentRunTicketReporter);
+        }
+
+        private void verifyCheckedOnce(String headSha) {
+            verify(githubApprovalsClient, times(1)).createCodeQualityCheckRun(REPOSITORY, headSha,
+                    pullRequest.getId().toString());
         }
     }
 }
