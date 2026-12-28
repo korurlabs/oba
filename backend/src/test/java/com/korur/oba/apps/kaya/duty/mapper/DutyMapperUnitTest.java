@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
@@ -35,7 +36,8 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 
 /**
  * Purpose:
- * Proves that a duty is shown with every field, and with the people, the agent and the repository it names.
+ * Proves that a duty is shown with every field, and with the people, the agent and the repository it names, and that a
+ * change replaces only what a person may set.
  *
  * Bigger picture:
  * Every field of the sample duty has its own value, so a field that is left out or mixed up fails here.
@@ -43,10 +45,10 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-28
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Showing a duty")
+@DisplayName("Showing and changing a duty")
 class DutyMapperUnitTest {
 
     private static final LocalTime START_TIME = LocalTime.of(6, 30);
@@ -173,6 +175,57 @@ class DutyMapperUnitTest {
             // Assert: both references carry the id and a null name.
             assertThat(dutyDetail.approver()).isEqualTo(new DutyReferenceResponse(approverUserId, null));
             assertThat(dutyDetail.repository()).isEqualTo(new DutyReferenceResponse(repositoryId, null));
+        }
+    }
+
+    @Nested
+    @DisplayName("Copying a requested change onto a duty")
+    class UpdateEntity {
+
+        private final UUID newAgentUserId = UUID.randomUUID();
+        private final UUID newNamedUserId = UUID.randomUUID();
+        private final UUID newRepositoryId = UUID.randomUUID();
+
+        // A change of every field, with an em space, a normal space and a line break around the texts.
+        private final DutyUpdateRequest change = new DutyUpdateRequest("\u2003Changed duty ", " Changed\ngoal\n",
+                "changed-workflow", 9, newAgentUserId, newNamedUserId, newRepositoryId, "23:45", 6);
+
+        @Test
+        @DisplayName("Everything a person may set is replaced, and the texts lose the spaces around them")
+        void changeOfEveryField_replacesEveryFieldAndStripsTheTexts() {
+            // Arrange: a stored duty with other values.
+            Duty duty = aDutyApprovedBy(approverUserId);
+
+            // Act: the change is copied onto the duty.
+            dutyMapper.updateEntity(duty, change);
+
+            // Assert
+            // The texts are stripped; the line break inside the goal stays.
+            assertThat(duty.getName()).isEqualTo("Changed duty");
+            assertThat(duty.getGoal()).isEqualTo("Changed\ngoal");
+            // Every other field holds the requested value.
+            assertThat(duty.getWorkflowName()).isEqualTo("changed-workflow");
+            assertThat(duty.getMaxRunsPerDay()).isEqualTo(9);
+            assertThat(duty.getAgentUserId()).isEqualTo(newAgentUserId);
+            assertThat(duty.getNamedUserId()).isEqualTo(newNamedUserId);
+            assertThat(duty.getRepositoryId()).isEqualTo(newRepositoryId);
+            assertThat(duty.getStartTime()).isEqualTo(LocalTime.of(23, 45));
+        }
+
+        @Test
+        @DisplayName("The status, the approver, the version and the organization stay as they are")
+        void changeOfEveryField_leavesWhatAClientMayNotChoose() {
+            // Arrange: an active duty of the organization at version 7; the change names version 6.
+            Duty duty = aDutyApprovedBy(approverUserId);
+
+            // Act: the change is copied onto the duty.
+            dutyMapper.updateEntity(duty, change);
+
+            // Assert: none of the four was touched.
+            assertThat(duty.getStatus()).isEqualTo(DutyStatus.ACTIVE);
+            assertThat(duty.getApproverUserId()).isEqualTo(approverUserId);
+            assertThat(duty.getVersion()).isEqualTo(7);
+            assertThat(duty.getOrganizationId()).isEqualTo(organizationId);
         }
     }
 }

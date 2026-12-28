@@ -110,6 +110,9 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
 
     // ── Duties (KAY_DTY) ─────────────────────────────────────────────────────
     NOT_DUTY_FOUND("KAY_DTY_001", "The duty was not found.", ExceptionCategory.NOT),
+    STA_DUTY_VERSION_OUTDATED("KAY_DTY_002", "The duty was changed by someone else. Reload it and try again.", ExceptionCategory.STA),
+    VAL_DUTY_AGENT_NOT_ACTIVE("KAY_DTY_003", "The agent of a duty must be an active agent of the organization.", ExceptionCategory.VAL),
+    VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON("KAY_DTY_004", "The named person of a duty must be an active person of the organization.", ExceptionCategory.VAL),
 
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.

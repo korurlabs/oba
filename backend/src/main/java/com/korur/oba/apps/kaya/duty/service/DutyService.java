@@ -1,0 +1,58 @@
+package com.korur.oba.apps.kaya.duty.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
+import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Purpose:
+ * Changes the duties of an organization for a person.
+ *
+ * Bigger picture:
+ * The write side of the duty domain. It refuses an agent itself, but not a person with too low a role: the caller must
+ * check the role, the app access and the rules on the request fields first.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-28
+ * @updated 2026-12-28
+ */
+public interface DutyService {
+
+    /**
+     * Purpose:
+     * Replaces everything a person may set on a duty and makes that person its approver. The status stays as it is.
+     *
+     * Bigger picture:
+     * The goal tells an agent what to do every day, so whoever changes it answers for it. A new agent, named person or
+     * repository must be usable; one that stays is not checked. A save that changes nothing keeps the version.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param user           the person who changes the duty and becomes its approver
+     * @param organizationId the organization of the request
+     * @param dutyId         the duty id
+     * @param request        the full new state, with the version the client read
+     * @return the changed duty with its new version
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
+     *         no such duty, KAY_NF_001 when it does not have the new repository
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_DTY_002 when the change is based on
+     *         another version than the stored one
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_003, KAY_DTY_004, APP_VAL_002
+     *         or KAY_VAL_002 when the new agent, named person or repository cannot be used
+     * @throws org.springframework.dao.OptimisticLockingFailureException when another change was saved after the duty
+     *         was read here
+     */
+    DutyDetailResponse updateDuty(User user, UUID organizationId, UUID dutyId, DutyUpdateRequest request);
+}
