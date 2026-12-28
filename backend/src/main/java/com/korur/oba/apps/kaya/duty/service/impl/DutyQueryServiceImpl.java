@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -35,11 +37,12 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Reads duties for a person, one through the duty validator and a page of them through the duty repository, and shapes
- * them with the duty mapper.
+ * them with the duty mapper. For another Kaya domain it finds or locks a duty through the duty repository.
  *
  * Bigger picture:
- * An agent is refused before the lookup, so a refused read tells nothing about a duty, not even whether it exists. One
- * read-only transaction covers the duties and the names the mapper looks up for them.
+ * In a read for a person an agent is refused before the lookup, so a refused read tells nothing about a duty, not even
+ * whether it exists. One read-only transaction covers the duties and the names the mapper looks up for them. The lock
+ * is the exception: it runs in the caller's read-write transaction, which holds it.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -92,5 +95,30 @@ public class DutyQueryServiceImpl implements DutyQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTIES_LISTED, rows.size());
         // The rows keep the paging and the total of the stored page.
         return new PageImpl<>(rows, duties.getPageable(), duties.getTotalElements());
+    }
+
+    @Override
+    public Optional<Duty> findDuty(UUID organizationId, UUID dutyId) {
+        // Record which duty is looked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_FINDING, dutyId);
+        // Only a duty of the organization is found; any other id is an empty answer.
+        Optional<Duty> duty = dutyRepository.findByIdAndOrganizationId(dutyId, organizationId);
+        // Record whether the duty was there.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_LOOKED_UP, dutyId,
+                duty.isPresent());
+        return duty;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockDuty(UUID organizationId, UUID dutyId) {
+        // Record which duty is about to be locked, to explain a caller that waits here.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_LOCKING, dutyId);
+        // Wait for a change of the duty that is being saved, then hold its row until the caller's transaction ends.
+        boolean locked = dutyRepository.lockByIdAndOrganizationId(dutyId, organizationId).isPresent();
+        // Record whether there was a duty to lock.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_LOCK_ANSWERED, dutyId,
+                locked);
+        return locked;
     }
 }

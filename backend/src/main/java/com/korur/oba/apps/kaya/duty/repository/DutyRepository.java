@@ -77,6 +77,30 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
 
     /**
      * Purpose:
+     * Locks the row of a duty of the organization until the transaction ends, and reads only its id.
+     *
+     * Bigger picture:
+     * No duty is loaded, so unlike {@link #findByIdAndOrganizationIdForUpdate} this is safe after an earlier read of
+     * the duty in the same transaction. A duty that is already loaded keeps its old values. A duty of another
+     * organization is not found, the same as an unknown id, so its existence does not leak.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param id             the duty id
+     * @param organizationId the organization of the duty
+     * @return the id of the locked duty, empty when the organization has no duty with that id
+     */
+    @Query(value = """
+            SELECT id FROM kaya.duties
+            WHERE id = :id AND organization_id = :organizationId
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockByIdAndOrganizationId(@Param("id") UUID id, @Param("organizationId") UUID organizationId);
+
+    /**
+     * Purpose:
      * Finds one page of the duties of the organization.
      *
      * Bigger picture:
