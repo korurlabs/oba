@@ -111,6 +111,23 @@ public interface AgentReviewService {
     boolean askForMissingReview(AgentPullRequest agentPullRequest);
 
     /**
+     * Purpose:
+     * Follows an agent run's open pull request until its merge: an open code quality warning is reported when
+     * {@link com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator#isCodeQualityWarningDue} finds it due.
+     *
+     * Bigger picture:
+     * For the sweep, which logs a thrown failure. A pull request that ended, moved or is a draft, whose repository is
+     * not listed as a whole, or whose author is no active member is left alone; without the reviewer token all are.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param pullRequestId the row of the pull request, read again here
+     */
+    void followUpOnMerge(UUID pullRequestId);
+
+    /**
      * Removes the credit line that the hosted environment of the agents' cloud sessions appends to the description of
      * every pull request a session opens or edits, before the reviewer agent is asked to review it. The repository
      * forbids crediting a tool in a description, so the reviewer agent would request changes on every agent pull

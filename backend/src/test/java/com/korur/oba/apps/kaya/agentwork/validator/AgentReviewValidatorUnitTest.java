@@ -48,6 +48,7 @@ import com.korur.oba.connect.github.dto.GithubBranchRulePayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubLabelPayload;
+import com.korur.oba.connect.github.dto.GithubMergeStatePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
@@ -1574,6 +1575,156 @@ class AgentReviewValidatorUnitTest {
 
             // Act and Assert: off the review list the head is not due.
             assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), reviewerAgentId, NOW)).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether the sweep follows a pull request until its merge")
+    class IsMergeFollowed {
+
+        // Makes the author's login a membership of the given status.
+        private void authorIsAMember(OrganizationMemberStatus status) {
+            when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
+                    .thenReturn(Optional.of(member(OrganizationMemberRole.MEMBER, status)));
+        }
+
+        // The recorded head is the same commit in whatever case it is written.
+        @ParameterizedTest(name = "recorded head {0}")
+        @ValueSource(strings = {HEAD_SHA, "0123456789ABCDEF0123456789ABCDEF01234567"})
+        @DisplayName("An open pull request at the recorded head by an active member is followed")
+        void openAtTheRecordedHeadByAnActiveMember_isFollowed(String recordedHeadSha) {
+            // Arrange: the row holds the head, and the author is an active member.
+            AgentPullRequest recorded = anAgentPullRequestNeverAsked();
+            recorded.setHeadSha(recordedHeadSha);
+            authorIsAMember(OrganizationMemberStatus.ACTIVE);
+
+            // Act and Assert: the pull request is followed.
+            assertThat(validator.isMergeFollowed(recorded, pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN)))
+                    .isTrue();
+        }
+
+        // Only an open pull request that is ready can still be merged.
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = GithubPullRequestState.class, names = "OPEN", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A pull request that is a draft, closed or merged is not followed")
+        void notOpen_isNotFollowed(GithubPullRequestState state) {
+            // Act and Assert: the pull request is not followed.
+            assertThat(validator.isMergeFollowed(anAgentPullRequestNeverAsked(), pullRequest(state, AUTHOR_LOGIN)))
+                    .isFalse();
+        }
+
+        // What Kaya knows about another commit says nothing about the head GitHub shows.
+        @ParameterizedTest(name = "recorded head {0}")
+        @NullSource
+        @ValueSource(strings = OLDER_HEAD_SHA)
+        @DisplayName("A pull request at another head than the recorded one, or with none recorded, is not followed")
+        void notAtTheRecordedHead_isNotFollowed(String recordedHeadSha) {
+            // Arrange: the row holds another head, or none.
+            AgentPullRequest recorded = anAgentPullRequestNeverAsked();
+            recorded.setHeadSha(recordedHeadSha);
+
+            // Act and Assert: the pull request is not followed.
+            assertThat(validator.isMergeFollowed(recorded, pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN)))
+                    .isFalse();
+        }
+
+        // A login alone is not enough: the membership behind it must be active.
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = OrganizationMemberStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A pull request whose author is no active member is not followed")
+        void authorNoActiveMember_isNotFollowed(OrganizationMemberStatus status) {
+            // Arrange: the author's membership is not active.
+            authorIsAMember(status);
+
+            // Act and Assert: the pull request is not followed.
+            assertThat(validator.isMergeFollowed(anAgentPullRequestNeverAsked(),
+                    pullRequest(GithubPullRequestState.OPEN, AUTHOR_LOGIN))).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Whether an open code quality warning is due to be reported")
+    class IsCodeQualityWarningDue {
+
+        // The row of an old pull request whose head was pushed the given seconds ago.
+        private AgentPullRequest aHeadPushedSecondsAgo(long seconds) {
+            AgentPullRequest pushed = anAgentPullRequestNeverAsked();
+            pushed.setHeadPushedAt(NOW.minusSeconds(seconds));
+            return pushed;
+        }
+
+        // Whether the warning is due now, when GitHub shows the row's head with or without an open warning.
+        private boolean isDueNow(AgentPullRequest agentPullRequest, boolean warningOpen) {
+            return validator.isCodeQualityWarningDue(agentPullRequest,
+                    new GithubMergeStatePayload(HEAD_SHA, warningOpen), NOW);
+        }
+
+        @Test
+        @DisplayName("A warning read on another head than the recorded one is not due")
+        void readOnAnotherHead_isNotDue() {
+            // Act and Assert: the warning is not due.
+            assertThat(validator.isCodeQualityWarningDue(aHeadPushedSecondsAgo(60 * 60),
+                    new GithubMergeStatePayload(OLDER_HEAD_SHA, true), NOW)).isFalse();
+        }
+
+        // The wait is over once it has passed in full, so a sweep at that very moment reports.
+        @Test
+        @DisplayName("A warning on a head pushed exactly 15 minutes ago is due")
+        void pushedExactlyTheWaitAgo_isDue() {
+            // Act and Assert: the warning is due.
+            assertThat(isDueNow(aHeadPushedSecondsAgo(15 * 60), true)).isTrue();
+        }
+
+        // The open thread may still belong to the previous commit until the new one is analysed.
+        @Test
+        @DisplayName("A warning on a head pushed a second less than 15 minutes ago is not due")
+        void pushedInsideTheWait_isNotDue() {
+            // Act and Assert: the warning is not due, although the pull request itself is old.
+            assertThat(isDueNow(aHeadPushedSecondsAgo(15 * 60 - 1), true)).isFalse();
+        }
+
+        // A head that never moved has no push time, so the wait counts from when Kaya recorded the pull request.
+        @Test
+        @DisplayName("Without a push time the 15 minutes count from the creation of the pull request")
+        void noPushTime_countsFromTheCreation() {
+            // Arrange: one pull request was recorded exactly the wait ago, another a second later.
+            AgentPullRequest pastTheWait = anAgentPullRequestNeverAskedCreatedAt(NOW.minusSeconds(15 * 60));
+            AgentPullRequest insideTheWait = anAgentPullRequestNeverAskedCreatedAt(NOW.minusSeconds(15 * 60 - 1));
+
+            // Act and Assert: only the first one is due.
+            assertThat(isDueNow(pastTheWait, true)).isTrue();
+            assertThat(isDueNow(insideTheWait, true)).isFalse();
+        }
+
+        // One report per head is enough, in whatever case the commit is written.
+        @Test
+        @DisplayName("A head that was already reported is not due again")
+        void headAlreadyReported_isNotDue() {
+            // Arrange: this very head was reported before.
+            AgentPullRequest reported = aHeadPushedSecondsAgo(60 * 60);
+            reported.setCodeQualityHeadSha(HEAD_SHA.toUpperCase());
+
+            // Act and Assert: the warning is not due.
+            assertThat(isDueNow(reported, true)).isFalse();
+        }
+
+        // A push that did not fix the warning is told to the agent again.
+        @Test
+        @DisplayName("A new head is due although an earlier head was reported")
+        void earlierHeadReported_isDue() {
+            // Arrange: the report was about the head before this one.
+            AgentPullRequest pushedAgain = aHeadPushedSecondsAgo(60 * 60);
+            pushedAgain.setCodeQualityHeadSha(OLDER_HEAD_SHA);
+
+            // Act and Assert: the warning is due.
+            assertThat(isDueNow(pushedAgain, true)).isTrue();
+        }
+
+        @Test
+        @DisplayName("A head without an open warning is not due")
+        void noOpenWarning_isNotDue() {
+            // Act and Assert: nothing is due.
+            assertThat(isDueNow(aHeadPushedSecondsAgo(60 * 60), false)).isFalse();
         }
     }
 

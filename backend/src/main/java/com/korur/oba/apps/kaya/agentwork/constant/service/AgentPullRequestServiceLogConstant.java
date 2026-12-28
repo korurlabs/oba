@@ -87,4 +87,12 @@ public final class AgentPullRequestServiceLogConstant {
             "Head does not fit the review folder, reported once: repository={}, number={}, headSha={}, state={}";
     public static final String BEHIND_POST_FAILED =
             "Behind check run not posted: repository={}, number={}, headSha={}, state={}";
+    public static final String CODE_QUALITY_WARNING_REPORTING =
+            "Reporting an open code quality warning: pullRequestId={}, number={}, headSha={}";
+    public static final String CODE_QUALITY_WARNING_REPORTED =
+            "Open code quality warning on a head, reported once: pullRequestId={}, number={}, headSha={}";
+    public static final String CODE_QUALITY_CHECK_RUN_NOT_CONFIGURED =
+            "Code quality check run not posted, the approvals App is not configured: pullRequestId={}, headSha={}";
+    public static final String CODE_QUALITY_WARNING_HANDLED =
+            "Open code quality warning handled: pullRequestId={}, headSha={}, reported={}";
 }

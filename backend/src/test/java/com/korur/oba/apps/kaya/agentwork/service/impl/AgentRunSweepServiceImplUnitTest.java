@@ -67,6 +67,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -445,6 +446,66 @@ class AgentRunSweepServiceImplUnitTest {
         private void approvedWithoutBuild(AgentPlanVersion... plans) {
             when(agentPlanVersionRepository.findApprovedWithoutBuild(PlanReviewState.APPROVED, AgentRunKind.BUILD,
                     AgentRunConstant.OPEN_STATES)).thenReturn(List.of(plans));
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the open agent pull requests on GitHub and following each until its merge")
+    class ReconcilePullRequests {
+
+        private final AgentPullRequest first = openPullRequest(ORGANIZATION_ID, TICKET_ID, UUID.randomUUID());
+        private final AgentPullRequest second = openPullRequest(ORGANIZATION_ID, TICKET_ID, UUID.randomUUID());
+        private final IllegalStateException failure = new IllegalStateException("GitHub unavailable");
+
+        @BeforeEach
+        void twoOpenPullRequestsWithGithub() {
+            when(agentPullRequestRepository.findAllByStateOrderByCreatedAtAsc(AgentPullRequestState.OPEN))
+                    .thenReturn(List.of(first, second));
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+        }
+
+        // The follow-up needs the head the read settled, so it comes second.
+        @Test
+        @DisplayName("Each pull request is followed right after it was read")
+        void openPullRequests_areFollowedAfterTheRead() {
+            // Act and Assert: the sweep reads both.
+            assertEquals(2, service.reconcilePullRequests());
+
+            // Assert: each was followed after its own read.
+            InOrder order = inOrder(agentPullRequestService, agentReviewService);
+            order.verify(agentPullRequestService).reconcile(first.getId());
+            order.verify(agentReviewService).followUpOnMerge(first.getId());
+            order.verify(agentPullRequestService).reconcile(second.getId());
+            order.verify(agentReviewService).followUpOnMerge(second.getId());
+        }
+
+        // The read already succeeded, so a failed follow-up changes neither the count nor the next one.
+        @Test
+        @DisplayName("A failed follow-up still counts as read and leaves the next one followed")
+        void followUpFails_stillCountsAsReadAndFollowsTheNext() {
+            // Arrange: following the first pull request fails.
+            doThrow(failure).when(agentReviewService).followUpOnMerge(first.getId());
+
+            // Act and Assert: both count as read.
+            assertEquals(2, service.reconcilePullRequests());
+
+            // Assert: the second pull request was followed.
+            verify(agentReviewService).followUpOnMerge(second.getId());
+        }
+
+        // A pull request whose read failed has no settled head to follow.
+        @Test
+        @DisplayName("A pull request whose read failed is not followed in that sweep")
+        void readFails_skipsTheFollowUp() {
+            // Arrange: reading the first pull request fails.
+            doThrow(failure).when(agentPullRequestService).reconcile(first.getId());
+
+            // Act and Assert: only the second counts as read.
+            assertEquals(1, service.reconcilePullRequests());
+
+            // Assert: only the second was followed.
+            verify(agentReviewService, never()).followUpOnMerge(first.getId());
+            verify(agentReviewService).followUpOnMerge(second.getId());
         }
     }
 

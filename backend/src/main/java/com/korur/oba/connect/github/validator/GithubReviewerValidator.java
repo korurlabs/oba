@@ -7,11 +7,15 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
+import com.korur.oba.connect.github.dto.api.GithubApiGraphqlError;
+import com.korur.oba.connect.github.dto.api.GithubApiMergeStateAnswer;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequestAutoMerge;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -31,6 +35,7 @@ import static com.korur.oba.connect.github.constant.validator.GithubReviewerVali
  * the account's token is set and that the repository name holds an owner and a name; after it, that GitHub's
  * answer names the stored review. After auto-merge is turned on or off, that GitHub's answer holds no error. After
  * auto-merge is read, that GitHub's answer is the open pull request that was asked for.
+ * Before the merge state is read, that the node ID is known; after it, that GitHub's answer is complete.
  *
  * Each failure is a server fault, not a refused request: the caller has already checked the agent, the
  * repository and the pull request. So every failure is logged at error. The token is never logged.
@@ -170,6 +175,104 @@ public class GithubReviewerValidator {
                     answer);
             throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
         }
+    }
+
+    /**
+     * Purpose:
+     * Ensures the pull request's node ID is known before its merge state is read.
+     *
+     * Bigger picture:
+     * GitHub gives every pull request one, so a missing one fails; skipping it would hide one that is never followed.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param pullRequestNodeId GitHub's global node ID of the pull request
+     * @param fullName          the repository's "owner/name", for the log
+     * @param number            the pull request number, for the log
+     * @throws BadGatewayException {@link ExceptionDomainGithubError#UPS_GITHUB_UNREACHABLE} when the ID is blank
+     */
+    public void ensurePullRequestNodeIdSet(String pullRequestNodeId, String fullName, int number) {
+        // A blank ID names no pull request.
+        if (pullRequestNodeId == null || pullRequestNodeId.isBlank()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MERGE_STATE_NODE_ID_MISSING, fullName, number);
+            throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Ensures GitHub's answer to the merge state read holds no error and every part that decides about a warning.
+     *
+     * Bigger picture:
+     * A missing part would read as no warning. The answer is never logged, because people outside may have written
+     * parts of it: only the messages of its errors, or the name of the missing part.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-28
+     * @updated 2026-12-28
+     * @param answer   GitHub's answer, null when it had no body
+     * @param fullName the repository's "owner/name", for the log
+     * @param number   the pull request number, for the log
+     * @throws BadGatewayException {@link ExceptionDomainGithubError#UPS_GITHUB_UNREACHABLE} when the answer holds an
+     *                             error or lacks a part
+     */
+    public void ensureMergeStateRead(GithubApiMergeStateAnswer answer, String fullName, int number) {
+        // Errors come first, because they explain the parts that are missing.
+        if (answer != null && answer.errors() != null && !answer.errors().isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MERGE_STATE_REFUSED, fullName, number,
+                    findErrorMessages(answer.errors()));
+            throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+        }
+        // A complete answer lacks nothing.
+        String missingPart = findMissingPart(answer);
+        if (missingPart != null) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, MERGE_STATE_INCOMPLETE, fullName, number, missingPart);
+            throw new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+        }
+    }
+
+    private static List<String> findErrorMessages(List<GithubApiGraphqlError> errors) {
+        List<String> errorMessages = new ArrayList<>();
+        // An empty entry in the list says nothing.
+        for (GithubApiGraphqlError error : errors) {
+            if (error != null) {
+                errorMessages.add(error.message());
+            }
+        }
+        return errorMessages;
+    }
+
+    /** Finds the name of the first part missing from the answer, null when the answer is complete. */
+    private static String findMissingPart(GithubApiMergeStateAnswer answer) {
+        // GitHub answers a null node for an ID it does not know, and one without a head for no pull request.
+        if (answer == null || answer.data() == null || answer.data().node() == null) {
+            return PART_NODE;
+        }
+        String headSha = answer.data().node().headRefOid();
+        if (headSha == null || headSha.isBlank()) {
+            return PART_HEAD;
+        }
+        GithubApiMergeStateAnswer.ReviewThreads threads = answer.data().node().reviewThreads();
+        if (threads == null || threads.nodes() == null) {
+            return PART_THREADS;
+        }
+        // Without it, unread threads would go unnoticed.
+        if (threads.pageInfo() == null || threads.pageInfo().hasNextPage() == null) {
+            return PART_NEXT_PAGE;
+        }
+        // One incomplete thread is enough, because it may be the warning; who opened a resolved one does not matter.
+        for (GithubApiMergeStateAnswer.ReviewThread thread : threads.nodes()) {
+            if (thread == null || thread.isResolved() == null) {
+                return PART_RESOLVED;
+            }
+            if (!thread.isResolved() && (thread.comments() == null || thread.comments().nodes() == null)) {
+                return PART_COMMENTS;
+            }
+        }
+        return null;
     }
 
     /**

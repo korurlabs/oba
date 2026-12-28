@@ -26,8 +26,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * repeated once and then fails as lost, a run past its deadline times out, a run whose ticket is
  * gone, DONE or unassigned is cancelled, an approved plan whose BUILD run was never queued gets it,
  * a queued run held back by the busy cap or the fire budget is fired once there is room, every
- * open pull request of an agent run is read on GitHub to catch a lost delivery, and the reviewer
- * agent is asked again for a review of a head that still has no verdict.
+ * open pull request of an agent run is read on GitHub to catch a lost delivery and report an open code
+ * quality warning, and the reviewer agent is asked again for a review of a head without a verdict.
  *
  * Every instance runs the sweep: each change is a conditional update that names the state it read,
  * so a second instance finds the run changed and does nothing. A step that fails is logged as an

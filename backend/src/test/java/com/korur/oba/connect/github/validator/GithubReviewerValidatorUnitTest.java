@@ -23,11 +23,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collections;
 import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlAnswer;
 import com.korur.oba.connect.github.dto.api.GithubApiGraphqlError;
+import com.korur.oba.connect.github.dto.api.GithubApiMergeStateAnswer;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequestAutoMerge;
 import com.korur.oba.connect.github.dto.api.GithubApiReview;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -234,6 +236,117 @@ class GithubReviewerValidatorUnitTest {
             // Act and Assert: an answer with an error is refused.
             assertRefused(new GithubApiGraphqlAnswer(
                     List.of(new GithubApiGraphqlError("FORBIDDEN", "Resource not accessible"))));
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring the node ID of a pull request before its merge state is read")
+    class EnsurePullRequestNodeIdSet {
+
+        @ParameterizedTest(name = "node ID \"{0}\"")
+        @NullAndEmptySource
+        @ValueSource(strings = " ")
+        @DisplayName("A missing or blank node ID is refused as unreachable")
+        void blankNodeId_isRefusedAsUnreachable(String nodeId) {
+            // Act and Assert: the refusal says GitHub gave no usable answer.
+            assertThat(assertThrows(BadGatewayException.class,
+                    () -> validator.ensurePullRequestNodeIdSet(nodeId, FULL_NAME, NUMBER)).getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+        }
+
+        @Test
+        @DisplayName("A set node ID passes")
+        void setNodeId_passes() {
+            // Act and Assert: nothing is thrown.
+            assertThatCode(() -> validator.ensurePullRequestNodeIdSet("PR_42", FULL_NAME, NUMBER))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    @DisplayName("Requiring a complete answer to the merge state read")
+    class EnsureMergeStateRead {
+
+        static final GithubApiMergeStateAnswer.PageInfo LAST_PAGE = new GithubApiMergeStateAnswer.PageInfo(false);
+
+        // GitHub's answer for this head with this page of review threads.
+        private static GithubApiMergeStateAnswer anAnswer(String headSha, GithubApiMergeStateAnswer.PageInfo page,
+                                                          List<GithubApiMergeStateAnswer.ReviewThread> threads) {
+            return new GithubApiMergeStateAnswer(new GithubApiMergeStateAnswer.Data(
+                    new GithubApiMergeStateAnswer.PullRequest(headSha,
+                            new GithubApiMergeStateAnswer.ReviewThreads(page, threads))), null);
+        }
+
+        // A thread whose comments GitHub left out.
+        private static List<GithubApiMergeStateAnswer.ReviewThread> aThreadWithoutComments(Boolean resolved) {
+            return List.of(new GithubApiMergeStateAnswer.ReviewThread(resolved, null));
+        }
+
+        // Checks the answer and expects it to be refused as unreachable.
+        private void assertRefused(GithubApiMergeStateAnswer answer) {
+            BadGatewayException refusal = assertThrows(BadGatewayException.class,
+                    () -> validator.ensureMergeStateRead(answer, FULL_NAME, NUMBER));
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+        }
+
+        static List<Named<GithubApiMergeStateAnswer>> answersWithoutAPullRequest() {
+            return List.of(
+                    Named.of("no data", new GithubApiMergeStateAnswer(null, null)),
+                    Named.of("no node", new GithubApiMergeStateAnswer(new GithubApiMergeStateAnswer.Data(null), null)),
+                    Named.of("no head", anAnswer(null, LAST_PAGE, List.of())));
+        }
+
+        static List<Named<GithubApiMergeStateAnswer>> answersWithIncompleteThreads() {
+            return List.of(
+                    Named.of("no threads", new GithubApiMergeStateAnswer(new GithubApiMergeStateAnswer.Data(
+                            new GithubApiMergeStateAnswer.PullRequest(HEAD_SHA, null)), null)),
+                    Named.of("no thread list", anAnswer(HEAD_SHA, LAST_PAGE, null)),
+                    Named.of("no page info", anAnswer(HEAD_SHA, null, List.of())),
+                    Named.of("no flag", anAnswer(HEAD_SHA, new GithubApiMergeStateAnswer.PageInfo(null), List.of())),
+                    Named.of("a null thread", anAnswer(HEAD_SHA, LAST_PAGE, Collections.singletonList(null))),
+                    Named.of("no isResolved", anAnswer(HEAD_SHA, LAST_PAGE, aThreadWithoutComments(null))),
+                    Named.of("no comments", anAnswer(HEAD_SHA, LAST_PAGE, aThreadWithoutComments(false))));
+        }
+
+        @Test
+        @DisplayName("No answer is refused as unreachable")
+        void noAnswer_isRefusedAsUnreachable() {
+            // Act and Assert: an answer without a body is refused.
+            assertRefused(null);
+        }
+
+        @Test
+        @DisplayName("An answer with errors is refused as unreachable, also with complete data")
+        void answerWithErrors_isRefusedAsUnreachable() {
+            // Act and Assert: the error decides, whatever was read next to it.
+            assertRefused(new GithubApiMergeStateAnswer(anAnswer(HEAD_SHA, LAST_PAGE, List.of()).data(),
+                    List.of(new GithubApiGraphqlError("FORBIDDEN", "Resource not accessible"))));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("answersWithoutAPullRequest")
+        @DisplayName("An answer without the pull request or its head is refused as unreachable")
+        void noPullRequestOrHead_isRefusedAsUnreachable(GithubApiMergeStateAnswer answer) {
+            // Act and Assert: the answer is refused.
+            assertRefused(answer);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("answersWithIncompleteThreads")
+        @DisplayName("An answer with incomplete review threads is refused as unreachable")
+        void incompleteThreads_isRefusedAsUnreachable(GithubApiMergeStateAnswer answer) {
+            // Act and Assert: the answer is refused.
+            assertRefused(answer);
+        }
+
+        // Who opened a resolved thread does not matter, so its comments may be missing.
+        @Test
+        @DisplayName("A complete answer passes")
+        void completeAnswer_passes() {
+            // Act and Assert: a head with one resolved thread passes.
+            assertThatCode(() -> validator.ensureMergeStateRead(
+                    anAnswer(HEAD_SHA, LAST_PAGE, aThreadWithoutComments(true)), FULL_NAME, NUMBER))
+                    .doesNotThrowAnyException();
         }
     }
 }
