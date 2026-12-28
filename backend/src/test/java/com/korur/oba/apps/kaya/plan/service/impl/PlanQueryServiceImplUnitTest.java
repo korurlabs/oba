@@ -29,6 +29,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
@@ -111,7 +112,8 @@ class PlanQueryServiceImplUnitTest {
                 new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader,
                         agentChatInputQueryService, sessionQueryService, new DeliveryProposalProperties("https://kaya.example.com/")),
                 new LoggingService(), new SortResolver(new LoggingService()),
-                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
+                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class),
+                mock(AgentReviewFolderValidator.class));
     }
 
     /** The terminal's question for the plans of its session, without a sort of its own, as the CLI sends it. */

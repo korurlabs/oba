@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
@@ -109,7 +110,8 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
                 sessionQueryService, kayaUserQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
                 new LoggingService(), new SortResolver(new LoggingService()),
-                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
+                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class),
+                mock(AgentReviewFolderValidator.class));
         organization = IdentityMocks.organization(OrganizationStatus.ACTIVE);
         reader = IdentityMocks.user("ada@example.com");
     }

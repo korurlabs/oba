@@ -3,9 +3,12 @@ package com.korur.oba.apps.kaya.plan.service.impl;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -24,8 +27,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentReviewProperties;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
@@ -46,6 +52,7 @@ import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -62,11 +69,14 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * One version of an agent's plan as the reviewer agent reads it through
- * {@link PlanQueryServiceImpl#getAgentPlanReview}. The reviewer check and the plan checks run for real; only the
- * reads are mocked.
+ * {@link PlanQueryServiceImpl#getAgentPlanReview}. The reviewer check, the folder check and the plan checks
+ * run for real; only the reads are mocked.
  */
 @ExtendWith(MockitoExtension.class)
 class PlanQueryServiceImplUnitReviewerAgentTest {
+
+    private static final String WHOLE_REPOSITORY = "korurlabs/oba";
+    private static final String FOLDER_REPOSITORY = "korurlabs/example";
 
     @Mock
     private PlanRepository planRepository;
@@ -76,6 +86,8 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
     private RepositoryQueryService repositoryQueryService;
     @Mock
     private AgentTicketReader agentTicketReader;
+    @Mock
+    private AgentPlanVersionRepository agentPlanVersionRepository;
 
     private PlanQueryServiceImpl planQueryService;
 
@@ -87,10 +99,12 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
         LoggingService loggingService = new LoggingService();
         AgentReviewProperties properties = new AgentReviewProperties();
         properties.setAgentUserId(reviewer.getId());
-        properties.setRepositories(List.of("korurlabs/oba"));
+        properties.setRepositories(List.of(WHOLE_REPOSITORY, FOLDER_REPOSITORY + ":apps/web"));
         AgentReviewValidator agentReviewValidator = new AgentReviewValidator(mock(GithubClient.class),
                 mock(GithubReviewerClient.class), mock(OrganizationMemberQueryService.class), properties,
                 loggingService);
+        AgentReviewFolderValidator agentReviewFolderValidator = new AgentReviewFolderValidator(properties,
+                mock(GithubApprovalsClient.class), agentPlanVersionRepository, agentTicketReader, loggingService);
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository,
                 mock(PlanFeedbackRepository.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
                 repositoryQueryService, mock(OrganizationAccessQueryService.class),
@@ -99,7 +113,8 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                         mock(KayaUserQueryService.class), agentTicketReader, mock(AgentChatInputQueryService.class),
                         mock(SessionQueryService.class), new DeliveryProposalProperties("https://kaya.example.com/")),
                 loggingService, new SortResolver(loggingService),
-                new PlanValidator(planVersionRepository, loggingService), agentReviewValidator);
+                new PlanValidator(planVersionRepository, loggingService), agentReviewValidator,
+                agentReviewFolderValidator);
     }
 
     private User agent(UUID id) {
@@ -122,13 +137,41 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
         return version;
     }
 
+    /** A version of a plan in korurlabs/example, of which only apps/web is listed, stored with this file scope. */
+    private PlanVersion givenVersionWithFileScope(Plan plan, int number, String... fileScope) {
+        PlanVersion version = givenVersion(plan, number);
+        when(repositoryQueryService.getOwnerAndName(organizationId, plan.getRepositoryId()))
+                .thenReturn(FOLDER_REPOSITORY);
+        AgentPlanVersion scope = AgentPlanVersion.builder().organizationId(organizationId).ticketId(plan.getTicketId())
+                .planVersionId(version.getId()).repositoryFullName(FOLDER_REPOSITORY).fileScope(fileScope).build();
+        when(agentPlanVersionRepository.findByPlanVersionId(version.getId())).thenReturn(Optional.of(scope));
+        return version;
+    }
+
+    /** The plan's ticket is live and leads to a pull request, so only the file scope can cause a refusal. */
+    private AgentTicketView givenLiveTicket(Plan plan) {
+        AgentTicketView ticket = new AgentTicketView(plan.getTicketId(), "ACME-241", "Add the review",
+                "The description", null, false, UUID.randomUUID(), organizationId, false);
+        when(agentTicketReader.findLive(organizationId, plan.getTicketId())).thenReturn(Optional.of(ticket));
+        return ticket;
+    }
+
     @Nested
     @DisplayName("Reading an agent plan version for the reviewer agent")
     class GetAgentPlanReview {
 
+        static List<Named<String[]>> outsideScopes() {
+            return List.of(
+                    Named.of("one path outside", new String[]{"apps/web/a.ts", "backend/App.java"}),
+                    Named.of("an empty file scope", new String[]{}),
+                    Named.of("a path with ..", new String[]{"apps/web/../api"}),
+                    Named.of("a folder that starts the same", new String[]{"apps/website"}));
+        }
+
         @Test
         @DisplayName("The reviewer agent reads the version's text, the plan's ticket, the repository as owner/name "
-                + "and whether the version is the latest")
+                + "and whether the version is the latest; for a repository listed as a whole the file scope is not "
+                + "read")
         void reviewerOnALatestVersion_returnsTheVersionWithTicketAndRepository() {
             // Arrange: an agent plan at version 2 for a live ticket, in the repository GitHub names korurlabs/oba.
             Plan plan = givenPlan(PlanKind.AGENT, 2);
@@ -148,6 +191,47 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
             assertEquals(new AgentPlanReviewResponse(plan.getId(), version.getId(), true, PlanReviewState.OPEN,
                     new AgentPlanReviewTicketResponse("ACME-241", "Add the review", "The description"),
                     "korurlabs/oba", "# Plan"), response);
+            // Assert: a repository listed as a whole needs no look at the file scope.
+            verifyNoInteractions(agentPlanVersionRepository);
+        }
+
+        @Test
+        @DisplayName("For a repository listed with a folder the reviewer agent reads the version when every path of "
+                + "the file scope is the folder or below it")
+        void everyPathInsideTheFolder_returnsTheVersion() {
+            // Arrange: an agent plan whose version stays inside apps/web, for a live ticket.
+            Plan plan = givenPlan(PlanKind.AGENT, 1);
+            PlanVersion version = givenVersionWithFileScope(plan, 1, "apps/web", "apps/web/src/a.ts");
+            AgentTicketView ticket = givenLiveTicket(plan);
+            when(agentTicketReader.findAllByIds(organizationId, List.of(plan.getTicketId())))
+                    .thenReturn(Map.of(plan.getTicketId(), ticket));
+
+            // Act: the reviewer agent reads the version.
+            AgentPlanReviewResponse response = planQueryService.getAgentPlanReview(reviewer, plan.getId(),
+                    version.getId());
+
+            // Assert: the response carries the version, the ticket and the repository.
+            assertEquals(new AgentPlanReviewResponse(plan.getId(), version.getId(), true, PlanReviewState.OPEN,
+                    new AgentPlanReviewTicketResponse("ACME-241", "Add the review", "The description"),
+                    FOLDER_REPOSITORY, "# Plan"), response);
+        }
+
+        @ParameterizedTest
+        @MethodSource("outsideScopes")
+        @DisplayName("For a repository listed with a folder the read is refused with KAY_AGW_051 when the file scope "
+                + "is not known to stay inside it, so the plan waits for an admin")
+        void fileScopeNotInsideTheFolder_isRefused(String[] fileScope) {
+            // Arrange: an agent plan whose version has this file scope.
+            Plan plan = givenPlan(PlanKind.AGENT, 1);
+            PlanVersion version = givenVersionWithFileScope(plan, 1, fileScope);
+            givenLiveTicket(plan);
+
+            // Act: the reviewer agent reads the version.
+            ValidationException refusal = assertThrows(ValidationException.class,
+                    () -> planQueryService.getAgentPlanReview(reviewer, plan.getId(), version.getId()));
+
+            // Assert: the refusal names the folder.
+            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
         }
 
         @Test
