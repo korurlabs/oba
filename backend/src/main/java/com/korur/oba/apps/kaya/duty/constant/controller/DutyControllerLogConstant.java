@@ -20,4 +20,6 @@ public final class DutyControllerLogConstant {
 
     public static final String DUTY_GET_REQUEST = "Received request to get duty";
     public static final String DUTY_GET_COMPLETED = "Get duty request completed";
+    public static final String DUTY_CREATE_REQUEST = "Received request to create duty";
+    public static final String DUTY_CREATE_COMPLETED = "Create duty request completed";
 }
