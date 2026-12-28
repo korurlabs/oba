@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
@@ -36,8 +37,8 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 
 /**
  * Purpose:
- * Proves that a duty is shown with every field, and with the people, the agent and the repository it names, and that a
- * change replaces only what a person may set.
+ * Proves that a duty is shown with every field, and with the people, the agent and the repository it names, that a new
+ * duty is created from what a person chose, and that a change replaces only what a person may set.
  *
  * Bigger picture:
  * Every field of the sample duty has its own value, so a field that is left out or mixed up fails here.
@@ -48,7 +49,7 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
  * @updated 2026-12-28
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Showing and changing a duty")
+@DisplayName("Showing, creating and changing a duty")
 class DutyMapperUnitTest {
 
     private static final LocalTime START_TIME = LocalTime.of(6, 30);
@@ -175,6 +176,47 @@ class DutyMapperUnitTest {
             // Assert: both references carry the id and a null name.
             assertThat(dutyDetail.approver()).isEqualTo(new DutyReferenceResponse(approverUserId, null));
             assertThat(dutyDetail.repository()).isEqualTo(new DutyReferenceResponse(repositoryId, null));
+        }
+    }
+
+    @Nested
+    @DisplayName("Building a new duty from a request")
+    class ToEntity {
+
+        // Every field chosen, with an em space, a normal space and a line break around the texts.
+        private final DutyCreateRequest request = new DutyCreateRequest("\u2003New duty ", " New\ngoal\n",
+                "new-workflow", 4, agentUserId, namedUserId, repositoryId, "23:45");
+
+        @Test
+        @DisplayName("A new duty holds everything the person chose, and the texts lose the spaces around them")
+        void requestWithEveryField_carriesEveryFieldAndStripsTheTexts() {
+            // Act: the duty is built for the organization.
+            Duty duty = dutyMapper.toEntity(organizationId, request);
+
+            // Assert
+            // The texts are stripped; the line break inside the goal stays.
+            assertThat(duty.getName()).isEqualTo("New duty");
+            assertThat(duty.getGoal()).isEqualTo("New\ngoal");
+            // Every other field holds the requested value.
+            assertThat(duty.getWorkflowName()).isEqualTo("new-workflow");
+            assertThat(duty.getMaxRunsPerDay()).isEqualTo(4);
+            assertThat(duty.getAgentUserId()).isEqualTo(agentUserId);
+            assertThat(duty.getNamedUserId()).isEqualTo(namedUserId);
+            assertThat(duty.getRepositoryId()).isEqualTo(repositoryId);
+            assertThat(duty.getStartTime()).isEqualTo(LocalTime.of(23, 45));
+        }
+
+        @Test
+        @DisplayName("A new duty belongs to the organization, is stopped, and has no approver and no id yet")
+        void anyRequest_buildsAStoppedDutyWithoutApproverAndId() {
+            // Act: the duty is built for the organization.
+            Duty duty = dutyMapper.toEntity(organizationId, request);
+
+            // Assert: only the organization and the status are set besides the choices.
+            assertThat(duty.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(duty.getStatus()).isEqualTo(DutyStatus.STOPPED);
+            assertThat(duty.getApproverUserId()).isNull();
+            assertThat(duty.getId()).isNull();
         }
     }
 
