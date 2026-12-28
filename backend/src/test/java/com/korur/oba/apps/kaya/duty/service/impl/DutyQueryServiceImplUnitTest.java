@@ -10,6 +10,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -18,14 +22,19 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.duty.dto.request.DutyQueryRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
+import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.mapper.DutyMapper;
+import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.validator.DutyValidator;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -36,8 +45,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Proves that a duty is shown only after the check that the organization has it, and that an agent is refused before the
- * duty is looked up.
+ * Proves that a duty is shown only after the check that the organization has it, that a page of duties keeps the paging
+ * of what is stored, and that an agent is refused before anything is read.
  *
  * Bigger picture:
  * The checks themselves and the shape of the answer have their own tests; this one covers how the service joins them.
@@ -54,6 +63,12 @@ class DutyQueryServiceImplUnitTest {
     private final UUID organizationId = UUID.randomUUID();
     private final UUID dutyId = UUID.randomUUID();
     private final User user = User.builder().id(UUID.randomUUID()).build();
+
+    @Mock
+    private DutyRepository dutyRepository;
+
+    @Mock
+    private SortResolver sortResolver;
 
     @Mock
     private DutyValidator dutyValidator;
@@ -116,6 +131,50 @@ class DutyQueryServiceImplUnitTest {
             assertThatThrownBy(() -> dutyQueryService.getDuty(user, organizationId, dutyId)).isSameAs(refusal);
             // No duty was looked up and nothing was mapped.
             verifyNoInteractions(dutyValidator, dutyMapper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the duties of the organization")
+    class ListDuties {
+
+        private final DutyQueryRequest request = new DutyQueryRequest();
+
+        @Test
+        @DisplayName("A page holds the rows of the stored duties, with the paging and the total of the stored page")
+        void storedPage_isShownWithItsPagingAndTotal() {
+            // Arrange
+            // The second page of two, out of five duties of the organization.
+            Pageable pageable = PageRequest.of(1, 2);
+            List<Duty> duties = List.of(Duty.builder().id(dutyId).organizationId(organizationId).build());
+            when(sortResolver.toPageable(request)).thenReturn(pageable);
+            when(dutyRepository.findByOrganizationId(organizationId, pageable))
+                    .thenReturn(new PageImpl<>(duties, pageable, 5));
+            // The mapper describes them for that organization.
+            List<DutyListResponse> describedDuties = List.of(DutyListResponse.builder().id(dutyId).build());
+            when(dutyMapper.toListResponses(organizationId, duties)).thenReturn(describedDuties);
+
+            // Act: the duties are listed.
+            Page<DutyListResponse> page = dutyQueryService.listDuties(user, organizationId, request);
+
+            // Assert: the rows are those of the mapper, on the stored page.
+            assertThat(page.getContent()).isEqualTo(describedDuties);
+            assertThat(page.getTotalElements()).isEqualTo(5);
+            assertThat(page.getPageable()).isEqualTo(pageable);
+        }
+
+        @Test
+        @DisplayName("An agent is refused before any duty is read")
+        void agentCaller_isRefusedBeforeAnyRead() {
+            // Arrange: the caller is an agent, which may not manage duties.
+            ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
+            doThrow(refusal).when(agentValidator)
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+
+            // Act and Assert: the agent gets the refusal.
+            assertThatThrownBy(() -> dutyQueryService.listDuties(user, organizationId, request)).isSameAs(refusal);
+            // Nothing was paged, read or mapped.
+            verifyNoInteractions(dutyRepository, sortResolver, dutyMapper);
         }
     }
 }

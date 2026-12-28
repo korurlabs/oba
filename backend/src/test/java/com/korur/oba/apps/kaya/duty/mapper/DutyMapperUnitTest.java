@@ -22,12 +22,14 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
+import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
@@ -37,8 +39,8 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 
 /**
  * Purpose:
- * Proves that a duty is shown with every field, and with the people, the agent and the repository it names, that a new
- * duty is created from what a person chose, and that a change replaces only what a person may set.
+ * Proves that a duty is shown, alone or as a row of the list, with the people, the agent and the repository it names,
+ * that a new duty is created from what a person chose, and that a change replaces only what a person may set.
  *
  * Bigger picture:
  * Every field of the sample duty has its own value, so a field that is left out or mixed up fails here.
@@ -176,6 +178,93 @@ class DutyMapperUnitTest {
             // Assert: both references carry the id and a null name.
             assertThat(dutyDetail.approver()).isEqualTo(new DutyReferenceResponse(approverUserId, null));
             assertThat(dutyDetail.repository()).isEqualTo(new DutyReferenceResponse(repositoryId, null));
+        }
+    }
+
+    @Nested
+    @DisplayName("Showing the duties of a page as rows of the list")
+    class ToListResponses {
+
+        @Test
+        @DisplayName("Every field of a row comes from its duty, and the agent, both people and the repository are named")
+        void dutyWithEveryField_carriesEveryFieldAndTheFourNames() {
+            // Arrange
+            // A duty whose agent, named person and approver are three different users.
+            Duty duty = aDutyApprovedBy(approverUserId);
+            // The organization knows all three users and the repository.
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(agentUserId, namedUserId, approverUserId)))
+                    .thenReturn(Map.of(agentUserId, "Sample Agent", namedUserId, "Ada Example",
+                            approverUserId, "Ben Example"));
+            when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
+                    .thenReturn(List.of(aRepository()));
+
+            // Act: the page is shown.
+            List<DutyListResponse> rows = dutyMapper.toListResponses(organizationId, List.of(duty));
+
+            // Assert: the one row holds every value of the duty and the four names.
+            assertThat(rows).containsExactly(new DutyListResponse(duty.getId(), "Sample duty", "sample-workflow", 3,
+                    DutyStatus.ACTIVE,
+                    new DutyReferenceResponse(agentUserId, "Sample Agent"),
+                    new DutyReferenceResponse(namedUserId, "Ada Example"),
+                    new DutyReferenceResponse(approverUserId, "Ben Example"),
+                    new DutyReferenceResponse(repositoryId, "village"),
+                    START_TIME, CREATED_AT, UPDATED_AT));
+        }
+
+        @Test
+        @DisplayName("Duties keep their order, with one lookup of all people and one of all repositories")
+        void twoDuties_keepTheOrderWithOneLookupEach() {
+            // Arrange
+            // Two duties that share no user and no repository.
+            Duty first = aDutyApprovedBy(approverUserId);
+            Duty second = aDutyApprovedBy(UUID.randomUUID());
+            second.setAgentUserId(UUID.randomUUID());
+            second.setNamedUserId(UUID.randomUUID());
+            second.setRepositoryId(UUID.randomUUID());
+
+            // Act: the page is shown.
+            List<DutyListResponse> rows = dutyMapper.toListResponses(organizationId, List.of(first, second));
+
+            // Assert
+            // The rows come in the order of the duties.
+            assertThat(rows).hasSize(2);
+            assertThat(rows.get(0).id()).isEqualTo(first.getId());
+            assertThat(rows.get(1).id()).isEqualTo(second.getId());
+            // The users of both duties were asked for at once, and so were both repositories.
+            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(organizationId,
+                    Set.of(agentUserId, namedUserId, approverUserId, second.getAgentUserId(),
+                            second.getNamedUserId(), second.getApproverUserId()));
+            verify(repositoryQueryService, times(1)).getEntitiesByIds(organizationId,
+                    Set.of(repositoryId, second.getRepositoryId()));
+        }
+
+        @Test
+        @DisplayName("A user or repository the organization does not know keeps its id and has no name")
+        void unknownUserAndRepository_keepTheIdWithoutAName() {
+            // Arrange
+            // A duty whose approver and repository the organization does not know.
+            Duty duty = aDutyApprovedBy(approverUserId);
+            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
+                    .thenReturn(Map.of(agentUserId, "Sample Agent", namedUserId, "Ada Example"));
+            when(repositoryQueryService.getEntitiesByIds(any(), any())).thenReturn(List.of());
+
+            // Act: the page is shown.
+            List<DutyListResponse> rows = dutyMapper.toListResponses(organizationId, List.of(duty));
+
+            // Assert: both references carry the id and a null name.
+            assertThat(rows.get(0).approver()).isEqualTo(new DutyReferenceResponse(approverUserId, null));
+            assertThat(rows.get(0).repository()).isEqualTo(new DutyReferenceResponse(repositoryId, null));
+        }
+
+        @Test
+        @DisplayName("A page without duties has no rows")
+        void noDuties_givesNoRows() {
+            // Act: an empty page is shown.
+            List<DutyListResponse> rows = dutyMapper.toListResponses(organizationId, List.of());
+
+            // Assert: there is nothing to list.
+            assertThat(rows).isEmpty();
         }
     }
 
