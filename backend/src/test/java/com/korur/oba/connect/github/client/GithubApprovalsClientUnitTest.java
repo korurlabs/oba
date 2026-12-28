@@ -2,6 +2,7 @@ package com.korur.oba.connect.github.client;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -396,13 +397,14 @@ class GithubApprovalsClientUnitTest {
     }
 
     @Nested
+    @DisplayName("Marking a head that lacks commits of the default branch")
     class CreateBehindCheckRun {
 
         /**
-         * The branch behind check is posted finished with conclusion failure on the head, under its own name,
-         * title and summary and with the agent pull request's ID as external ID; GitHub's ID is returned.
+         * It has its own name, title and summary, and the agent pull request's ID as external ID.
          */
         @Test
+        @DisplayName("The check is posted as failed on the head that is behind, and its ID is returned")
         void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
             // Arrange
             expectToken();

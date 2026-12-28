@@ -90,15 +90,15 @@ public class AgentPullRequestReviewListener {
         // gets a review.
         boolean reviewWanted = agentReviewValidator.isPullRequestReviewWanted(event, reviewerAgentUserId);
         // A new head must fit the folder the reviewer agent is limited to, whether or not a review is wanted.
-        boolean insideFolder = isDeliveredHeadInsideFolder(event, reviewWanted);
+        boolean insideFolder = applyFolderLimitToDeliveredHead(event, reviewWanted);
         // Ask the reviewer's routine to review the delivered head; any other delivery fires nothing.
-        fireTheReviewerWhenWanted(event, reviewerAgentUserId, reviewWanted && insideFolder);
+        fireTheReviewerWhenWanted(event, reviewerAgentUserId, reviewWanted, insideFolder);
     }
 
     /**
      * Applies the folder limit to a delivered head and tells whether the reviewer agent may review it.
      */
-    private boolean isDeliveredHeadInsideFolder(GithubPullRequestEvent event, boolean reviewWanted) {
+    private boolean applyFolderLimitToDeliveredHead(GithubPullRequestEvent event, boolean reviewWanted) {
         GithubDeliveryContext context = event.context();
         // Any other action, such as closed or labeled, brings no head to judge.
         if (!AgentReviewConstant.PULL_REQUEST_REVIEW_ACTIONS.contains(context.action())) {
@@ -114,9 +114,9 @@ public class AgentPullRequestReviewListener {
      * it: a reviewer without a usable routine at debug, a routine that did not start at error.
      */
     private void fireTheReviewerWhenWanted(GithubPullRequestEvent event, UUID reviewerAgentUserId,
-                                           boolean reviewWanted) {
-        // A delivery that brings nothing to review fires nothing.
-        if (!reviewWanted) {
+                                           boolean reviewWanted, boolean insideFolder) {
+        // A delivery that brings nothing to review, or a head a person must review, fires nothing.
+        if (!reviewWanted || !insideFolder) {
             return;
         }
         GithubDeliveryContext context = event.context();

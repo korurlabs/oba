@@ -267,9 +267,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         GithubPullRequestPayload refused = findRefused(agentPullRequest, state, repositoryFullName, number, baseRef,
                 defaultBranch, headSha);
         // A head not known to fit may not merge by itself, also when it was reviewed or reported before.
-        boolean autoMergeOff = isAutoMergeTurnedOff(refused, state, repositoryFullName, number, headSha);
+        boolean autoMergeOff = turnOffAutoMergeWhenRefused(refused, state, repositoryFullName, number, headSha);
         // The ticket hears of a head once, and only after automatic merge is off, so a failure is tried again in full.
-        boolean reported = isReportedNow(agentPullRequest, autoMergeOff, state, headSha);
+        boolean reported = reportRefusedHeadOnce(agentPullRequest, autoMergeOff, state, headSha);
         // The agent can update a head that is only behind, so the head itself says so too.
         postBehindCheckRun(agentPullRequest, reported, state, repositoryFullName, number, headSha);
         // Record the answer, to explain why the agent did or did not review.
@@ -324,8 +324,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         return null;
     }
 
-    private boolean isAutoMergeTurnedOff(GithubPullRequestPayload refused, AgentReviewFolderState state,
-                                         String repository, int number, String headSha) {
+    private boolean turnOffAutoMergeWhenRefused(GithubPullRequestPayload refused, AgentReviewFolderState state,
+                                                String repository, int number, String headSha) {
         // Nothing was refused, so automatic merge stays as it is.
         if (refused == null) {
             return false;
@@ -351,8 +351,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
     }
 
-    private boolean isReportedNow(UUID agentPullRequest, boolean autoMergeOff, AgentReviewFolderState state,
-                                  String headSha) {
+    private boolean reportRefusedHeadOnce(UUID agentPullRequest, boolean autoMergeOff, AgentReviewFolderState state,
+                                          String headSha) {
         // An unread head may still fit, so it is never stored or reported.
         if (!autoMergeOff || state == AgentReviewFolderState.UNREAD) {
             return false;

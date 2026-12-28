@@ -170,14 +170,13 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         // Only a repository listed with a folder has its pull request read before it is known to be due.
         GithubPullRequestPayload pullRequestToLimit = findPullRequestToLimit(agentPullRequest);
         // The folder limit holds for every head, also a reviewed or refused one, so it comes before the due check.
-        boolean insideFolder = isInsideFolder(agentPullRequest, pullRequestToLimit);
+        boolean insideFolder = applyFolderLimitWhenLimited(agentPullRequest, pullRequestToLimit);
         // Only a head without a verdict, not asked for within the wait nor as often as allowed, is due; Kaya's own
         // record decides, so a pull request of a whole repository that is not due costs no GitHub read.
-        boolean askDue = insideFolder
-                && agentReviewValidator.isReviewAskDue(agentPullRequest, reviewerAgentUserId, now);
+        boolean askDue = agentReviewValidator.isReviewAskDue(agentPullRequest, reviewerAgentUserId, now);
         // A due head is asked for by the rules of a GitHub delivery, applied to the pull request as GitHub shows it.
         boolean reviewWanted = isReviewWantedOnGithubWhenDue(agentPullRequest, pullRequestToLimit,
-                reviewerAgentUserId, askDue);
+                reviewerAgentUserId, insideFolder, askDue);
         // Claim the ask and fire the reviewer's routine with the head to review.
         boolean asked = askTheReviewerWhenWanted(agentPullRequest, reviewerAgentUserId, now, reviewWanted);
 
@@ -320,7 +319,8 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      *
      * @return true when the head is inside the folder, or when there is no limit to apply
      */
-    private boolean isInsideFolder(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequestToLimit) {
+    private boolean applyFolderLimitWhenLimited(AgentPullRequest agentPullRequest,
+                                                GithubPullRequestPayload pullRequestToLimit) {
         // Without a folder every file may be reviewed.
         if (pullRequestToLimit == null) {
             return true;
@@ -335,13 +335,14 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * Tells whether the rules of a delivery ask for the review of a due pull request as GitHub shows it. A pull
      * request read for the folder limit is not read again, so the head asked for is the head that was judged.
      *
-     * @return true when the head is due and {@link AgentReviewValidator#isOpenPullRequestReviewWanted} holds
+     * @return true when the head is inside, due and {@link AgentReviewValidator#isOpenPullRequestReviewWanted} holds
      */
     private boolean isReviewWantedOnGithubWhenDue(AgentPullRequest agentPullRequest,
                                                   GithubPullRequestPayload pullRequestToLimit,
-                                                  UUID reviewerAgentUserId, boolean askDue) {
-        // A head that is not due is not read on GitHub.
-        if (!askDue) {
+                                                  UUID reviewerAgentUserId, boolean insideFolder,
+                                                  boolean askDue) {
+        // A person reviews a head that is not inside the folder, and a head that is not due is not read on GitHub.
+        if (!insideFolder || !askDue) {
             return false;
         }
         GithubPullRequestPayload pullRequest = pullRequestToLimit;

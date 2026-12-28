@@ -594,7 +594,7 @@ class AgentReviewServiceImplUnitTest {
         @ParameterizedTest(name = "{0}")
         @EnumSource(AgentReviewEvent.class)
         @DisplayName("A review of a head that is not inside the folder is refused after the limit was applied")
-        void post_notInsideTheFolder_postsNothing(AgentReviewEvent event) {
+        void notInsideTheFolder_postsNothing(AgentReviewEvent event) {
             // Arrange: every other check passes, and the head is outside the folder.
             everyCheckPasses();
             when(agentPullRequestService.applyFolderLimit(organizationId, LISTED_REPOSITORY, NUMBER, "main", "main",
@@ -616,7 +616,7 @@ class AgentReviewServiceImplUnitTest {
         /** A person merges in a repository limited to a folder, even a head every other rule clears. */
         @Test
         @DisplayName("An approval in a folder turns an older auto-merge off before it and never turns one on")
-        void post_approvalInAFolder_neverTurnsAutoMergeOnAndTurnsAnOlderOneOff() {
+        void approvalInAFolder_neverTurnsAutoMergeOnAndTurnsAnOlderOneOff() {
             // Arrange: every other rule clears the head, the entry has a folder, and auto-merge is still on.
             everyCheckPassesAndGithubStoresTheReview("APPROVE", "APPROVED");
             anAgentPullRequestKayaHasCleared();
@@ -884,7 +884,7 @@ class AgentReviewServiceImplUnitTest {
         /** A repository without a folder has no limit, so the sweep costs what it did before. */
         @Test
         @DisplayName("A due head of a whole repository is read once and no folder limit is applied")
-        void askForMissingReview_wholeRepository_readsNothingMore() {
+        void wholeRepository_readsNothingMore() {
             // Arrange: the head is due and wanted, and its repository is listed as a whole.
             theHeadIsDueAndWanted();
 
@@ -899,7 +899,7 @@ class AgentReviewServiceImplUnitTest {
         /** The default branch can move after the verdict, so a head that is not due is limited as well. */
         @Test
         @DisplayName("A head in a folder that needs no ask still has the limit applied")
-        void askForMissingReview_reviewedOrRefusedHead_stillAppliesTheLimit() {
+        void reviewedOrRefusedHead_stillAppliesTheLimit() {
             // Arrange: the head fits the folder now, but was refused before, has its verdict and is not due.
             askedOnce.setReviewedHeadSha(HEAD_SHA);
             askedOnce.setFolderRefusedHeadSha(HEAD_SHA);
@@ -919,7 +919,7 @@ class AgentReviewServiceImplUnitTest {
         /** A refusal is no verdict, so a head that fits after the folder changed gets its review. */
         @Test
         @DisplayName("A head refused before that fits the folder now is asked for")
-        void askForMissingReview_refusedHeadThatFitsAgain_isAskedFor() {
+        void refusedHeadThatFitsAgain_isAskedFor() {
             // Arrange: the head was reported as outside before, fits now, and is due and wanted.
             askedOnce.setFolderRefusedHeadSha(HEAD_SHA);
             theHeadInAFolderIs(AgentReviewFolderState.INSIDE);
@@ -935,7 +935,7 @@ class AgentReviewServiceImplUnitTest {
         @ParameterizedTest(name = "{0}")
         @EnumSource(value = AgentReviewFolderState.class, names = "INSIDE", mode = EnumSource.Mode.EXCLUDE)
         @DisplayName("A head that is not inside the folder is not claimed or asked for")
-        void askForMissingReview_notInside_asksNothing(AgentReviewFolderState state) {
+        void notInside_asksNothing(AgentReviewFolderState state) {
             // Arrange: the head is not known to fit the folder, and would be asked for if it did.
             theHeadInAFolderIs(state);
             lenient().when(agentReviewValidator.isReviewAskDue(askedOnce, reviewerAgentUserId, NOW)).thenReturn(true);
@@ -955,7 +955,7 @@ class AgentReviewServiceImplUnitTest {
         /** The head that was judged is the head asked for, so GitHub is read only once. */
         @Test
         @DisplayName("A due and wanted head inside the folder is claimed and the reviewer fired after one read")
-        void askForMissingReview_inside_asksAsForAWholeRepository() {
+        void inside_asksAsForAWholeRepository() {
             // Arrange: the head fits the folder, is due and wanted, and the claim succeeds.
             theHeadInAFolderIs(AgentReviewFolderState.INSIDE);
             theHeadIsDueAndWanted();

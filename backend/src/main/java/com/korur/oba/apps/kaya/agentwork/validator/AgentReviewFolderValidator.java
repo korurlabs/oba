@@ -63,7 +63,7 @@ public class AgentReviewFolderValidator {
     public boolean isLimitedToFolder(String repository) {
         // A repository that is not listed has no folder either.
         AgentReviewRepositoryInternal listed = agentReviewProperties.findListedRepository(repository).orElse(null);
-        return listed != null && listed.folder() != null;
+        return isFolderEntry(listed);
     }
 
     /**
@@ -151,6 +151,10 @@ public class AgentReviewFolderValidator {
         // A person decides a plan that is not inside the folder.
         refuseWhenOutside(isPlanInsideFolder(organizationId, repository, planVersionId),
                 AgentReviewExceptionLogConstant.PLAN_OUTSIDE_FOLDER, repository, planVersionId);
+    }
+
+    private boolean isFolderEntry(AgentReviewRepositoryInternal listed) {
+        return listed != null && listed.folder() != null;
     }
 
     private boolean isComparisonNeeded(AgentReviewRepositoryInternal listed, String baseRef, String defaultBranch,
