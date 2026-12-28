@@ -1431,7 +1431,7 @@ class AgentReviewServiceImplUnitTest {
         // The review threads were read on the head, with or without an open warning.
         private void githubShowsTheMergeState(String headSha, boolean warningOpen) {
             lenient().when(githubReviewerClient.readMergeState(LISTED_REPOSITORY, NUMBER, NODE_ID))
-                    .thenReturn(new GithubMergeStatePayload(headSha, warningOpen));
+                    .thenReturn(new GithubMergeStatePayload(headSha, warningOpen, false, "BLOCKED", false, false));
         }
 
         // The review threads were not read, so nothing was reported either.

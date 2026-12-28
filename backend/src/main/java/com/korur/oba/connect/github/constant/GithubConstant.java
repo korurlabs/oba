@@ -78,11 +78,19 @@ public final class GithubConstant {
     // expected head (https://docs.github.com/en/graphql/reference/pulls). Only the errors of the answer are read.
     public static final String DISABLE_AUTO_MERGE_MUTATION = "mutation($pullRequestId: ID!) { "
             + "disablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId}) { clientMutationId } }";
-    // Reads the head of one pull request and who opened each of its first 100 review threads, the most one page holds.
+    // Reads the head of one pull request, whether it can merge, and who opened each of its first 100 review threads,
+    // the most one page holds.
     // It selects no text of a comment, so none can reach a log or a ticket.
     public static final String MERGE_STATE_QUERY = "query($pullRequestId: ID!) { node(id: $pullRequestId) { "
-            + "... on PullRequest { headRefOid reviewThreads(first: 100) { pageInfo { hasNextPage } "
+            + "... on PullRequest { headRefOid reviewDecision mergeStateStatus isInMergeQueue "
+            + "autoMergeRequest { enabledAt } reviewThreads(first: 100) { pageInfo { hasNextPage } "
             + "nodes { isResolved comments(first: 1) { nodes { author { __typename login } } } } } } } }";
+    public static final String REVIEW_DECISION_APPROVED = "APPROVED";
+    // The merge states in which GitHub lets a pull request merge: a failing check that is not required (UNSTABLE)
+    // and a pre-receive hook (HAS_HOOKS) do not block it.
+    public static final Set<String> MERGEABLE_STATES = Set.of("CLEAN", "UNSTABLE", "HAS_HOOKS");
+    // GitHub is still computing the merge state, so this says nothing about the pull request.
+    public static final String MERGE_STATE_UNKNOWN = "UNKNOWN";
     public static final String AUTHOR_TYPE_BOT = "Bot";
     // The App that writes the code quality warnings; its login is also seen with BOT_LOGIN_SUFFIX.
     public static final String CODE_QUALITY_LOGIN = "github-code-quality";

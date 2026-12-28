@@ -23,15 +23,21 @@ import java.util.List;
  * @author oba-agent-1
  * @since 2026-12-28
  * @updated 2026-12-28
- * @param data   the pull request's head and review threads; null when GitHub refused the query
+ * @param data   the pull request's head, merge state and review threads; null when GitHub refused the query
  * @param errors what GitHub refused; null when it refused nothing
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiMergeStateAnswer(@JsonProperty("data") Data data,
                                         @JsonProperty("errors") List<GithubApiGraphqlError> errors) {
     public record Data(@JsonProperty("node") PullRequest node) {}
+    // The review decision is null when no review is required, the auto-merge when it is off.
     public record PullRequest(@JsonProperty("headRefOid") String headRefOid,
+                              @JsonProperty("reviewDecision") String reviewDecision,
+                              @JsonProperty("mergeStateStatus") String mergeStateStatus,
+                              @JsonProperty("isInMergeQueue") Boolean isInMergeQueue,
+                              @JsonProperty("autoMergeRequest") AutoMergeRequest autoMergeRequest,
                               @JsonProperty("reviewThreads") ReviewThreads reviewThreads) {}
+    public record AutoMergeRequest(@JsonProperty("enabledAt") String enabledAt) {}
     public record ReviewThreads(@JsonProperty("pageInfo") PageInfo pageInfo,
                                 @JsonProperty("nodes") List<ReviewThread> nodes) {}
     public record PageInfo(@JsonProperty("hasNextPage") Boolean hasNextPage) {}

@@ -272,9 +272,14 @@ class GithubReviewerValidatorUnitTest {
         // GitHub's answer for this head with this page of review threads.
         private static GithubApiMergeStateAnswer anAnswer(String headSha, GithubApiMergeStateAnswer.PageInfo page,
                                                           List<GithubApiMergeStateAnswer.ReviewThread> threads) {
+            return anAnswer(headSha, "CLEAN", false, new GithubApiMergeStateAnswer.ReviewThreads(page, threads));
+        }
+
+        // GitHub's answer with this merge state and queue flag, without a review decision and an auto-merge.
+        private static GithubApiMergeStateAnswer anAnswer(String headSha, String mergeState, Boolean queued,
+                                                          GithubApiMergeStateAnswer.ReviewThreads threads) {
             return new GithubApiMergeStateAnswer(new GithubApiMergeStateAnswer.Data(
-                    new GithubApiMergeStateAnswer.PullRequest(headSha,
-                            new GithubApiMergeStateAnswer.ReviewThreads(page, threads))), null);
+                    new GithubApiMergeStateAnswer.PullRequest(headSha, null, mergeState, queued, null, threads)), null);
         }
 
         // A thread whose comments GitHub left out.
@@ -296,10 +301,18 @@ class GithubReviewerValidatorUnitTest {
                     Named.of("no head", anAnswer(null, LAST_PAGE, List.of())));
         }
 
+        static List<Named<GithubApiMergeStateAnswer>> answersWithoutAMergeField() {
+            GithubApiMergeStateAnswer.ReviewThreads noThreads =
+                    new GithubApiMergeStateAnswer.ReviewThreads(LAST_PAGE, List.of());
+            return List.of(
+                    Named.of("no merge state", anAnswer(HEAD_SHA, null, false, noThreads)),
+                    Named.of("a blank merge state", anAnswer(HEAD_SHA, " ", false, noThreads)),
+                    Named.of("no queue flag", anAnswer(HEAD_SHA, "CLEAN", null, noThreads)));
+        }
+
         static List<Named<GithubApiMergeStateAnswer>> answersWithIncompleteThreads() {
             return List.of(
-                    Named.of("no threads", new GithubApiMergeStateAnswer(new GithubApiMergeStateAnswer.Data(
-                            new GithubApiMergeStateAnswer.PullRequest(HEAD_SHA, null)), null)),
+                    Named.of("no threads", anAnswer(HEAD_SHA, "CLEAN", false, null)),
                     Named.of("no thread list", anAnswer(HEAD_SHA, LAST_PAGE, null)),
                     Named.of("no page info", anAnswer(HEAD_SHA, null, List.of())),
                     Named.of("no flag", anAnswer(HEAD_SHA, new GithubApiMergeStateAnswer.PageInfo(null), List.of())),
@@ -332,6 +345,14 @@ class GithubReviewerValidatorUnitTest {
         }
 
         @ParameterizedTest(name = "{0}")
+        @MethodSource("answersWithoutAMergeField")
+        @DisplayName("An answer without the merge state or the merge queue flag is refused as unreachable")
+        void noMergeStateOrQueueFlag_isRefusedAsUnreachable(GithubApiMergeStateAnswer answer) {
+            // Act and Assert: the answer is refused.
+            assertRefused(answer);
+        }
+
+        @ParameterizedTest(name = "{0}")
         @MethodSource("answersWithIncompleteThreads")
         @DisplayName("An answer with incomplete review threads is refused as unreachable")
         void incompleteThreads_isRefusedAsUnreachable(GithubApiMergeStateAnswer answer) {
@@ -341,7 +362,7 @@ class GithubReviewerValidatorUnitTest {
 
         // Who opened a resolved thread does not matter, so its comments may be missing.
         @Test
-        @DisplayName("A complete answer passes")
+        @DisplayName("A complete answer passes, also without a review decision and an auto-merge")
         void completeAnswer_passes() {
             // Act and Assert: a head with one resolved thread passes.
             assertThatCode(() -> validator.ensureMergeStateRead(

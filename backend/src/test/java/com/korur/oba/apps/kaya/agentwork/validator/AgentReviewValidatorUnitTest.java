@@ -1670,7 +1670,7 @@ class AgentReviewValidatorUnitTest {
         // Whether the warning is due now, when GitHub shows the row's head with or without an open warning.
         private boolean isDueNow(AgentPullRequest agentPullRequest, boolean warningOpen) {
             return validator.isCodeQualityWarningDue(agentPullRequest,
-                    new GithubMergeStatePayload(HEAD_SHA, warningOpen), NOW);
+                    new GithubMergeStatePayload(HEAD_SHA, warningOpen, false, "BLOCKED", false, false), NOW);
         }
 
         @Test
@@ -1678,7 +1678,7 @@ class AgentReviewValidatorUnitTest {
         void readOnAnotherHead_isNotDue() {
             // Act and Assert: the warning is not due.
             assertThat(validator.isCodeQualityWarningDue(aHeadPushedSecondsAgo(60 * 60),
-                    new GithubMergeStatePayload(OLDER_HEAD_SHA, true), NOW)).isFalse();
+                    new GithubMergeStatePayload(OLDER_HEAD_SHA, true, false, "BLOCKED", false, false), NOW)).isFalse();
         }
 
         // The wait is over once it has passed in full, so a sweep at that very moment reports.
