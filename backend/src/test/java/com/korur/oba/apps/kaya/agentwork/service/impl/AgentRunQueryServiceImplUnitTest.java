@@ -10,7 +10,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,6 +22,7 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,10 +31,15 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentWaitingTicket;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentChatInputRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
@@ -52,10 +57,11 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
-import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -76,6 +82,7 @@ class AgentRunQueryServiceImplUnitTest {
     private static final String DESCRIPTION = "Export the board as CSV.";
     private static final String REPOSITORY = "korurlabs/sandbox";
     private static final String BRANCH = "claude/ops-12";
+    private static final Instant DEADLINE = Instant.parse("2026-12-28T17:01:00Z");
     private static final int MAX_PUSHES = 3;
     private static final String SESSION_ID = "session_01BuildRun";
     private static final String PLAN_SESSION_ID = "session_01PlanRun";
@@ -103,6 +110,8 @@ class AgentRunQueryServiceImplUnitTest {
     private GithubClient githubClient;
     @Mock
     private AgentChatInputQueryService agentChatInputQueryService;
+    @Mock
+    private DutyQueryService dutyQueryService;
 
     private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
     private final AgentRunProperties agentRunProperties = new AgentRunProperties();
@@ -119,7 +128,7 @@ class AgentRunQueryServiceImplUnitTest {
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(agentRunRepository, loggingService),
                 agentPullRequestRepository, agentPullRequestProperties, agentRunProperties, githubApprovalsClient,
-                githubClient, loggingService, agentChatInputQueryService);
+                githubClient, loggingService, agentChatInputQueryService, dutyQueryService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 
@@ -232,23 +241,109 @@ class AgentRunQueryServiceImplUnitTest {
     class GetBrief {
 
         @Test
-        @DisplayName("The brief of a duty run is refused with KAY_AGW_018, because the run names no ticket to serve")
-        void dutyRun_isRefusedAsARunWithoutATicket() {
+        @DisplayName("The brief of a duty run holds the goal and the workflow of its duty, and no ticket, branch or plan")
+        void dutyRun_servesTheGoalAndWorkflowOfItsDuty() {
             // Arrange
-            // A duty run of the agent is running, and a duty run names no ticket.
+            // The agent's session has started a run of a duty.
             User agent = agentIn(organizationId);
-            AgentRun dutyRun = AgentPullRequestMocks.run(organizationId, null, agent.getId(), AgentRunKind.DUTY,
-                    AgentRunState.RUNNING);
-            when(agentRunRepository.findByIdAndOrganizationId(dutyRun.getId(), organizationId))
-                    .thenReturn(Optional.of(dutyRun));
-            when(agentTicketReader.findLive(organizationId, null)).thenReturn(Optional.empty());
+            AgentRun dutyRun = aRunningRun(agent, null, AgentRunKind.DUTY);
+            dutyRun.setDutyId(UUID.randomUUID());
+            // The duty names its goal and its own workflow.
+            Duty duty = Duty.builder().id(dutyRun.getDutyId()).goal("Sample goal").workflowName("sample-workflow")
+                    .build();
+            when(dutyQueryService.findDuty(organizationId, dutyRun.getDutyId())).thenReturn(Optional.of(duty));
 
             // Act: the agent's session asks for the brief.
-            Throwable refusal = catchThrowable(() -> service.getBrief(agent, dutyRun.getId()));
+            AgentRunBriefResponse brief = service.getBrief(agent, dutyRun.getId());
 
-            // Assert: the session gets a conflict and not a server error.
-            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
+            // Assert
+            // The brief names the run, its people and the work of the duty, and leaves the rest empty.
+            assertThat(brief).isEqualTo(AgentRunBriefResponse.builder().runId(dutyRun.getId()).kind(AgentRunKind.DUTY)
+                    .deadlineAt(DEADLINE).agentUserId(agent.getId()).agentName("Builder").ownerName("Ada Lovelace")
+                    .workflowPath(".agents/workflows/sample-workflow.md").goal("Sample goal").ticket(null)
+                    .repository(null).branch(null).approvedPlan(null).earlierPlans(List.of()).chatInputs(List.of())
+                    .build());
+            // No ticket, plan or chat input was read.
+            verifyNoInteractions(agentTicketReader, agentPlanReader, agentChatInputQueryService);
+        }
+
+        @Test
+        @DisplayName("The brief of a build run holds its ticket, approved plan, repository and branch, and no goal")
+        void buildRun_servesItsTicketAndApprovedPlanWithoutAGoal() {
+            // Arrange
+            // The agent's session has started a build of an approved plan.
+            User agent = agentIn(organizationId);
+            AgentRun buildRun = aRunningRun(agent, ticketId, AgentRunKind.BUILD);
+            buildRun.setPlanId(planId);
+            AgentTicketRef servedTicket = theOpenTicketOf(buildRun);
+            // The plan a person approved names the repository.
+            AgentPlanVersionView approvedPlan = new AgentPlanVersionView(
+                    AgentPlanVersion.builder().repositoryFullName(REPOSITORY).build(), "Plan text", null, null, null,
+                    List.of());
+            when(agentPlanReader.find(planId)).thenReturn(Optional.of(approvedPlan));
+            AgentPlanVersionRef servedPlan = AgentPlanVersionRef.builder().versionNumber(2).build();
+            when(agentRunMapper.toPlanVersionRef(approvedPlan)).thenReturn(servedPlan);
+
+            // Act: the agent's session asks for the brief.
+            AgentRunBriefResponse brief = service.getBrief(agent, buildRun.getId());
+
+            // Assert
+            // The brief names the ticket, the plan and where to push, and no goal.
+            assertThat(brief).isEqualTo(AgentRunBriefResponse.builder().runId(buildRun.getId())
+                    .kind(AgentRunKind.BUILD).deadlineAt(DEADLINE).agentUserId(agent.getId()).agentName("Builder")
+                    .ownerName("Ada Lovelace").workflowPath(".agents/workflows/agent-run-build.md").goal(null)
+                    .ticket(servedTicket).repository(REPOSITORY).branch(BRANCH).approvedPlan(servedPlan)
+                    .earlierPlans(List.of()).chatInputs(List.of()).build());
+            // No duty was read.
+            verifyNoInteractions(dutyQueryService);
+        }
+
+        @Test
+        @DisplayName("The brief of a plan run holds the earlier plans and chat inputs, and no approved plan or goal")
+        void planRun_servesEarlierPlansAndChatInputsWithoutAnApprovedPlan() {
+            // Arrange
+            // The agent's session has started a plan run.
+            User agent = agentIn(organizationId);
+            AgentRun planRun = aRunningRun(agent, ticketId, AgentRunKind.PLAN);
+            AgentTicketRef servedTicket = theOpenTicketOf(planRun);
+            // The ticket has an earlier plan, and a person asked something of the agent.
+            List<AgentPlanVersionRef> earlierPlans = List.of(AgentPlanVersionRef.builder().versionNumber(1).build());
+            when(agentRunMapper.toPlanVersionRefs(List.of())).thenReturn(earlierPlans);
+            List<AgentChatInputRef> chatInputs = List.of(AgentChatInputRef.builder().text("Keep it small.").build());
+            when(agentChatInputQueryService.findNewestChatInputs(organizationId, ticketId)).thenReturn(chatInputs);
+
+            // Act: the agent's session asks for the brief.
+            AgentRunBriefResponse brief = service.getBrief(agent, planRun.getId());
+
+            // Assert: the brief names what a new plan must answer, and no repository, branch, plan or goal.
+            assertThat(brief).isEqualTo(AgentRunBriefResponse.builder().runId(planRun.getId()).kind(AgentRunKind.PLAN)
+                    .deadlineAt(DEADLINE).agentUserId(agent.getId()).agentName("Builder").ownerName("Ada Lovelace")
+                    .workflowPath(".agents/workflows/agent-run-plan.md").goal(null).ticket(servedTicket)
+                    .repository(null).branch(null).approvedPlan(null).earlierPlans(earlierPlans)
+                    .chatInputs(chatInputs).build());
+        }
+
+        // A started run of the agent, whose owner is a person with a name.
+        private AgentRun aRunningRun(User agent, UUID ticketOfRun, AgentRunKind kind) {
+            AgentRun run = AgentPullRequestMocks.run(organizationId, ticketOfRun, agent.getId(), kind,
+                    AgentRunState.RUNNING);
+            run.setDeadlineAt(DEADLINE);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
+                    .thenReturn(Optional.of(run));
+            User owner = User.builder().id(run.getAgentOwnerUserId()).build();
+            when(userQueryService.getUserEntityById(run.getAgentOwnerUserId())).thenReturn(owner);
+            when(agentRunMapper.toDisplayName(agent)).thenReturn("Builder");
+            when(agentRunMapper.toDisplayName(owner)).thenReturn("Ada Lovelace");
+            return run;
+        }
+
+        // The run's ticket is open, and this is how the brief serves it.
+        private AgentTicketRef theOpenTicketOf(AgentRun run) {
+            AgentTicketView openTicket = ticket("OPS-12", TITLE, DESCRIPTION);
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(openTicket));
+            AgentTicketRef servedTicket = AgentTicketRef.builder().id(ticketId).key("OPS-12").build();
+            when(agentRunMapper.toTicketRef(openTicket, run)).thenReturn(servedTicket);
+            return servedTicket;
         }
     }
 

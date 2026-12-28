@@ -70,6 +70,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * - A person can retry or cancel a run in {@link TicketAgentRunController}, and follows every run of the
  *   organization in {@link AgentRunListController}.
  *
+ * A duty run works for a standing duty a person approved and has no ticket. Its session starts it here too, follows
+ * the duty's goal and workflow from the brief, and ends it with {@link #finishRun} or {@link #failRun}.
+ *
  * It is a separate class because its caller is not a person in the browser but the session, which has no
  * JWT. Every call carries the machine token an admin registered for the agent, and the base path sits under
  * /kaya/delivery, which only a machine token may call. The token names the organization and the machine's
@@ -96,9 +99,10 @@ public class AgentRunController {
 
     /**
      * Returns the next run of the calling agent without starting it: the agent's oldest queued run on a
-     * ticket that does not wait for another ticket whose build changes the same files, or 204 when there is
-     * none. A queued duty run is never returned, however old it is. The call changes nothing; the session
-     * starts the returned run with {@link #startRun}.
+     * ticket that does not wait for another ticket whose build changes the same files. Only without one is it
+     * the agent's oldest queued duty run, also when that one is older, and 204 when neither waits. A duty run is
+     * returned without a ticket and a workflow; its brief names the workflow. The call changes nothing; the
+     * session starts the returned run with {@link #startRun}.
      *
      * A session that a fire started does not need this call: its fire text
      * ({@link com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText}) names the run, and the session calls
@@ -110,13 +114,13 @@ public class AgentRunController {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27
-     * @updated 2026-12-27
+     * @updated 2026-12-28
      */
     @GetMapping("/next")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get next agent run",
-            description = "Returns the caller's oldest QUEUED run that waits for no other ticket, never a duty run, "
-                    + "or 204 when none waits or the caller is not an agent")
+            description = "Returns the caller's oldest QUEUED run on a ticket that waits for no other ticket, without "
+                    + "one its oldest QUEUED duty run, or 204 when neither waits or the caller is not an agent")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "204", description = "No run waits"),
@@ -203,27 +207,31 @@ public class AgentRunController {
      * and of the person it works for, which every comment of the run starts with; the path of the workflow
      * file the run follows; the ticket with the title and description the run serves. A build or fix run also
      * gets the repository and branch to push to and the approved plan; a plan run gets every earlier plan
-     * version of the ticket with the feedback people gave on it, so a new plan answers that feedback.
+     * version of the ticket with the feedback people gave on it, so a new plan answers that feedback. A duty
+     * run gets the goal and the workflow of its duty, and no ticket, repository, branch or plan.
      *
      * What a start changes, as {@link AgentRunService#start} does it:
      * - the run moves from {@link com.korur.oba.apps.kaya.agentwork.enums.AgentRunState#QUEUED} to
      *   {@link com.korur.oba.apps.kaya.agentwork.enums.AgentRunState#RUNNING} and records the session, a
      *   deadline after which the sweep times it out, and the ticket text it serves, so a later edit of the
      *   ticket cannot steer a build;
-     * - the ticket moves from TODO to in progress in the agent's name;
+     * - the ticket moves from TODO to in progress in the agent's name; a duty run has no ticket to move;
      * - the agent's audit trail records the start.
-     * A run whose ticket is gone, done or no longer assigned to the agent is cancelled instead, and a run
-     * whose repository's release does not deliver its workflow fails instead.
+     * A run whose ticket is gone, done or no longer assigned to the agent is cancelled instead, and so is a
+     * duty run whose duty is stopped, paused, gone or given to another agent. A run whose repository's release
+     * does not deliver its workflow fails instead.
      *
      * With the brief, the session follows the workflow file: a plan run proposes a plan with
-     * {@link #submitPlan}, a build run pushes the branch and opens a pull request, and every run ends with
+     * {@link #submitPlan}, a build run pushes the branch and opens a pull request, a duty run works on the
+     * goal of its duty, and every run ends with
      * {@link #finishRun} or {@link #failRun}.
      */
     @PostMapping("/{runId}/start")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Start agent run",
             description = "Moves the caller's QUEUED run to RUNNING with the session's id and URL, moves the "
-                    + "ticket to IN_PROGRESS in the agent's name and returns the brief. Of two starts that race, "
+                    + "ticket to IN_PROGRESS in the agent's name and returns the brief. A duty run has no ticket: "
+                    + "its brief holds the goal and workflow of its duty. Of two starts that race, "
                     + "the second gets 409 and its session ends")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -240,8 +248,10 @@ public class AgentRunController {
                     + "closed and the run was cancelled (KAY_AGW_018), the agent runs as many runs as it may "
                     + "(KAY_AGW_020), the current release of the run's repository does not deliver its workflow "
                     + "and the run failed (KAY_AGW_026), the run waits for the build of another ticket that "
-                    + "changes the same files (KAY_AGW_034), or the session is not the one the run's fire "
-                    + "started, or no fire named one, while Kaya requires it (KAY_AGW_044)"),
+                    + "changes the same files (KAY_AGW_034), the session is not the one the run's fire "
+                    + "started, or no fire named one, while Kaya requires it (KAY_AGW_044), or the duty of a "
+                    + "duty run is stopped, paused, gone or belongs to another agent and the run was cancelled "
+                    + "(KAY_AGW_052)"),
             @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
                     + "an HTTPS URL, or a release number below 1 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

@@ -46,6 +46,8 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -83,6 +85,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final GithubClient githubClient;
     private final LoggingService loggingService;
     private final AgentChatInputQueryService agentChatInputQueryService;
+    private final DutyQueryService dutyQueryService;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -136,18 +139,22 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     /**
      * A plan run serves every earlier version of the ticket with all feedback people gave on it, so a replan
-     * answers the requested changes and the line comments. Every other run serves the approved plan, its
-     * repository and the run's branch.
+     * answers the requested changes and the line comments. A build or fix run serves the approved plan, its
+     * repository and the run's branch. A duty run serves the goal of its duty and none of these.
      *
      * Only a plan run is served what people asked of the agent about the ticket in Updates; a build or fix run
      * gets none, so their words reach code only inside a plan a person approved.
      *
-     * Every run is served the path of its kind's workflow; its start checked that the repository's current
-     * signed release delivers that file.
+     * Every run is served the path of its kind's workflow, and a duty run that of its duty's workflow; its start
+     * checked that the repository's current signed release delivers that file.
      */
     @Override
     public AgentRunBriefResponse getBrief(User agent, UUID runId) {
         AgentRun run = getRunOfAgent(agent, runId);
+        // A duty run has no ticket to serve, so its brief is built from its duty.
+        if (run.getKind() == AgentRunKind.DUTY) {
+            return buildBriefOfDutyRun(agent, run);
+        }
         AgentTicketView ticket = agentRunValidator.ensureTicketOpen(
                 agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
         User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
@@ -161,20 +168,63 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         // A plan run reads what people asked of the agent about the ticket; every other run reads none.
         List<AgentChatInputRef> chatInputs = findChatInputsForPlanRun(run);
 
-        return new AgentRunBriefResponse(
-                run.getId(),
-                run.getKind(),
-                run.getDeadlineAt(),
-                agent.getId(),
-                agentRunMapper.toDisplayName(agent),
-                agentRunMapper.toDisplayName(owner),
-                AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()),
-                agentRunMapper.toTicketRef(ticket, run),
-                approvedPlan == null ? null : approvedPlan.row().getRepositoryFullName(),
-                planRun ? null : branchOf(ticket),
-                approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
-                earlierPlans,
-                chatInputs);
+        // What every run on a ticket is served; the goal belongs to duty runs and stays null.
+        AgentRunBriefResponse.AgentRunBriefResponseBuilder brief = AgentRunBriefResponse.builder()
+                .runId(run.getId())
+                .kind(run.getKind())
+                .deadlineAt(run.getDeadlineAt())
+                .agentUserId(agent.getId())
+                .agentName(agentRunMapper.toDisplayName(agent))
+                .ownerName(agentRunMapper.toDisplayName(owner))
+                .workflowPath(AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()))
+                .ticket(agentRunMapper.toTicketRef(ticket, run))
+                .earlierPlans(earlierPlans)
+                .chatInputs(chatInputs);
+        // A build or fix run is also told which plan it follows and where it may push.
+        addApprovedPlanToBrief(brief, run, approvedPlan, branchOf(ticket));
+        return brief.build();
+    }
+
+    // The brief of a duty run: the goal and the workflow its duty holds now. It names no ticket, repository, branch or
+    // plan, because a duty run has none.
+    private AgentRunBriefResponse buildBriefOfDutyRun(User agent, AgentRun run) {
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.BRIEF_OF_DUTY_RUN_BUILDING,
+                run.getId(), run.getDutyId());
+        Duty duty = agentRunValidator.ensureDutyOfRun(
+                dutyQueryService.findDuty(run.getOrganizationId(), run.getDutyId()), run);
+        User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
+        AgentRunBriefResponse brief = AgentRunBriefResponse.builder()
+                .runId(run.getId())
+                .kind(run.getKind())
+                .deadlineAt(run.getDeadlineAt())
+                .agentUserId(agent.getId())
+                .agentName(agentRunMapper.toDisplayName(agent))
+                .ownerName(agentRunMapper.toDisplayName(owner))
+                .workflowPath(String.format(AgentWorkflowConstant.DUTY_WORKFLOW_PATH_FORMAT, duty.getWorkflowName()))
+                .goal(duty.getGoal())
+                .earlierPlans(List.of())
+                .chatInputs(List.of())
+                .build();
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.BRIEF_OF_DUTY_RUN_BUILT,
+                run.getId(), run.getDutyId());
+        return brief;
+    }
+
+    // Adds the approved plan, its repository and the ticket's branch to the brief of a build or fix run. A plan run
+    // has no approved plan and pushes nothing, so all three stay null.
+    private void addApprovedPlanToBrief(AgentRunBriefResponse.AgentRunBriefResponseBuilder brief, AgentRun run,
+                                        AgentPlanVersionView approvedPlan, String ticketBranch) {
+        // Only a plan run comes without an approved plan.
+        if (approvedPlan == null) {
+            return;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentRunQueryServiceLogConstant.APPROVED_PLAN_OF_BRIEF_ADDING, run.getId(), run.getPlanId());
+        brief.repository(approvedPlan.row().getRepositoryFullName())
+                .branch(ticketBranch)
+                .approvedPlan(agentRunMapper.toPlanVersionRef(approvedPlan));
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentRunQueryServiceLogConstant.APPROVED_PLAN_OF_BRIEF_ADDED, run.getId(), run.getPlanId());
     }
 
     /**

@@ -55,7 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * wanted, and the start and every end of the run take the duty's row before the run's row.
  *
  * Bigger picture:
- * A test about the end of a run stores the RUNNING run directly, so it does not depend on the start.
+ * A test about the end of a run stores the RUNNING run directly, so it does not depend on the start. Only the test that
+ * finishes a started run goes through both, to prove that a started duty run can end without a ticket.
  *
  * @docType STANDARD
  * @author oba-agent-1
