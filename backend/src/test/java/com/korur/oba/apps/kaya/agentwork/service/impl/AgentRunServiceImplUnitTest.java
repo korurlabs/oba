@@ -87,6 +87,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
@@ -192,6 +193,8 @@ class AgentRunServiceImplUnitTest {
     private AgentRunQueryService agentRunQueryService;
     @Mock
     private UserQueryService userQueryService;
+    @Mock
+    private DutyQueryService dutyQueryService;
 
     private AgentRunServiceImpl service;
 
@@ -218,7 +221,8 @@ class AgentRunServiceImplUnitTest {
                 repositoryQueryService, agentRunProperties, agentRoutineService, agentTicketLock,
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
-                githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService);
+                githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService,
+                dutyQueryService);
     }
 
     // ---------- fixtures ----------

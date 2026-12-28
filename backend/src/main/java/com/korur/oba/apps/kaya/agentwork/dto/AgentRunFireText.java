@@ -17,7 +17,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
  * @param v      the format version
  * @param runId  the run
  * @param kind   the run kind
- * @param ticket the ticket key
+ * @param ticket the ticket key; null for a duty run, which has no ticket, and the JSON then holds the key with null
  */
 public record AgentRunFireText(int v, UUID runId, AgentRunKind kind, String ticket) {
 }

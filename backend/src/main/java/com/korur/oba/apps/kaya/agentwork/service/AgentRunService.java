@@ -70,8 +70,11 @@ public interface AgentRunService {
      * Claims the next run of an agent for a fire, in its own transaction, serialised per agent. The next
      * run is the QUEUED run that was never fired and waits for nothing, ordered CI_FIX, FIX, BUILD, PLAN,
      * DUTY, then oldest first. Nothing is claimed while the agent has as many busy runs as it may, or its
-     * routine used its fires of the hour. A run whose ticket was deleted meanwhile is cancelled instead. A
-     * DUTY run is passed over: it stays QUEUED and unfired, and the next run gets the turn.
+     * routine used its fires of the hour. A run whose ticket was deleted meanwhile is cancelled instead, and
+     * so is a DUTY run whose duty is no longer ACTIVE or has another agent. A run whose workflow the current
+     * release of its repository does not deliver ends as FAILED; a DUTY run needs it in the repository of its
+     * duty, ACTIVE and on github.com. After each of these the next run gets the turn. The fire text of a DUTY
+     * run names no ticket.
      *
      * @param organizationId the organization of the agent
      * @param agentUserId    the agent

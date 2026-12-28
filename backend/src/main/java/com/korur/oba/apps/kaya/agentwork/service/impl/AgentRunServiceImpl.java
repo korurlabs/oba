@@ -60,6 +60,9 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditActorKind;
@@ -139,6 +142,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentRunTicketReporter agentRunTicketReporter;
     private final AgentRunQueryService agentRunQueryService;
     private final UserQueryService userQueryService;
+    private final DutyQueryService dutyQueryService;
 
     @Override
     @Transactional
@@ -327,16 +331,23 @@ public class AgentRunServiceImpl implements AgentRunService {
                 agentRunRepository.findUnfiredQueued(organizationId, agentUserId, AgentRunState.QUEUED));
         queued.sort(Comparator.comparingInt((AgentRun run) -> AgentRunConstant.FIRE_ORDER.indexOf(run.getKind())));
         for (AgentRun run : queued) {
-            // A duty run has no ticket, which would read as a deleted one, so it is left QUEUED and unfired.
+            Duty duty = null;
+            String ticketKey = null;
             if (run.getKind() == AgentRunKind.DUTY) {
-                continue;
+                // A duty run has no ticket, which would read as a deleted one, so its duty decides whether it fires.
+                duty = findDutyThatWantsRunOrCancel(run);
+                if (duty == null) {
+                    continue;
+                }
+            } else {
+                Optional<AgentTicketView> ticket = findTicket(run);
+                if (ticket.isEmpty()) {
+                    cancel(run, AgentRunConstant.REASON_TICKET_DELETED);
+                    continue;
+                }
+                ticketKey = ticket.get().key();
             }
-            Optional<AgentTicketView> ticket = findTicket(run);
-            if (ticket.isEmpty()) {
-                cancel(run, AgentRunConstant.REASON_TICKET_DELETED);
-                continue;
-            }
-            if (!workflowReleasedOrFail(run)) {
+            if (!workflowReleasedOrFail(run, duty)) {
                 continue;
             }
             // Only a claim sets fired_at, and the claims of one agent wait for its fire lock, so a claim that
@@ -349,7 +360,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_CLAIMED_FOR_FIRE,
                     organizationId, agentUserId, run.getId(), run.getKind());
             String fireText = JsonUtil.toJson(new AgentRunFireText(AgentRunConstant.FIRE_TEXT_VERSION, run.getId(),
-                    run.getKind(), ticket.get().key()));
+                    run.getKind(), ticketKey));
             return Optional.of(new AgentRunFireClaim(run.getId(), fireText));
         }
         return noRunToFire(organizationId, agentUserId, AgentRunServiceLogConstant.SKIP_NOTHING_QUEUED);
@@ -1097,17 +1108,61 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * Whether the current signed release of the run's repository delivers the workflow of the run's kind, the
-     * file its brief names. The session follows that file as the release delivers it, which the delivery
-     * restores when the branch changed it, so a run whose release lacks it cannot start: it ends as FAILED,
-     * its ticket goes back to TODO with a comment that names the path, and a run that was fired frees its
-     * agent's slot for the next run.
+     * The duty of a QUEUED duty run while the duty still wants the run: it is ACTIVE and its agent is still the
+     * run's agent. Otherwise the run is cancelled, because a person stopped the duty, or because the duty was
+     * paused, given to another agent or is gone.
      *
-     * @return true when the release delivers it; false when not, whether the run failed now or had ended before
+     * The duty is read without a lock. A duty stopped just after this read may still fire the run once.
+     *
+     * @return the duty, or null when it no longer wants the run
+     */
+    private Duty findDutyThatWantsRunOrCancel(AgentRun run) {
+        Duty duty = dutyQueryService.findDuty(run.getOrganizationId(), run.getDutyId()).orElse(null);
+        // An active duty wants the run of the agent it names now.
+        if (duty != null && duty.getStatus() == DutyStatus.ACTIVE
+                && duty.getAgentUserId().equals(run.getAgentUserId())) {
+            return duty;
+        }
+        // A person's stop is told apart from every other change of the duty.
+        String reason = AgentRunConstant.REASON_DUTY_CHANGED;
+        if (duty != null && duty.getStatus() == DutyStatus.STOPPED) {
+            reason = AgentRunConstant.REASON_DUTY_STOPPED;
+        }
+        cancel(run, reason);
+        return null;
+    }
+
+    /**
+     * The workflow gate of a ticket run, which has no duty.
      */
     private boolean workflowReleasedOrFail(AgentRun run) {
-        String workflowPath = AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind());
-        if (isReleased(run, workflowPath)) {
+        return workflowReleasedOrFail(run, null);
+    }
+
+    /**
+     * Whether the current signed release of the run's repository delivers the run's workflow: the workflow of
+     * its kind, the file its brief names, or for a duty run the workflow its duty names. The session follows
+     * that file as the release delivers it, which the delivery
+     * restores when the branch changed it, so a run whose release lacks it cannot start: it ends as FAILED,
+     * its ticket goes back to TODO with a comment that names the path, and a run that was fired frees its
+     * agent's slot for the next run. A duty run has no ticket, so its end is only logged.
+     *
+     * @param run  the run
+     * @param duty the duty of a duty run, null for a ticket run
+     * @return true when the release delivers it; false when not, whether the run failed now or had ended before
+     */
+    private boolean workflowReleasedOrFail(AgentRun run, Duty duty) {
+        String workflowPath;
+        boolean released;
+        if (duty == null) {
+            workflowPath = AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind());
+            released = isReleased(run, workflowPath);
+        } else {
+            // Each duty names its own workflow, and only a release of the duty's own repository counts.
+            workflowPath = String.format(AgentWorkflowConstant.DUTY_WORKFLOW_PATH_FORMAT, duty.getWorkflowName());
+            released = isReleasedForDuty(run, duty, workflowPath);
+        }
+        if (released) {
             return true;
         }
         lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
@@ -1150,6 +1205,43 @@ public class AgentRunServiceImpl implements AgentRunService {
                 return true;
             }
         }
+        return false;
+    }
+
+    /**
+     * Whether the newest release of the duty's own repository holds the path. The repository must be ACTIVE and on
+     * github.com under a name GitHub allows, because the session works in it by that name. A release of another
+     * repository never counts. The log names what is missing, and never the remote, which may hold any text.
+     */
+    private boolean isReleasedForDuty(AgentRun run, Duty duty, String path) {
+        // Find the duty's repository among those of the organization.
+        RepositoryResponse dutyRepository = null;
+        for (RepositoryResponse repository : repositoryQueryService.getRepositories(run.getOrganizationId())) {
+            if (repository.id().equals(duty.getRepositoryId())) {
+                dutyRepository = repository;
+            }
+        }
+        // Name the first thing that keeps the session from working there with the workflow.
+        String cause;
+        if (dutyRepository == null || dutyRepository.status() != RepositoryStatus.ACTIVE) {
+            cause = AgentWorkflowServiceLogConstant.CAUSE_REPOSITORY_NOT_ACTIVE;
+        } else if (RemoteUrlHelper.findGithubFullName(dutyRepository.remoteUrl()).isEmpty()) {
+            cause = AgentWorkflowServiceLogConstant.CAUSE_REPOSITORY_NOT_ON_GITHUB;
+        } else {
+            Release latest = releaseQueryService.findLatest(run.getOrganizationId(), dutyRepository.id()).orElse(null);
+            if (latest == null) {
+                cause = AgentWorkflowServiceLogConstant.CAUSE_NO_RELEASE;
+            } else {
+                for (ReleaseEntry entry : latest.getManifest()) {
+                    if (entry.path().equals(path)) {
+                        return true;
+                    }
+                }
+                cause = AgentWorkflowServiceLogConstant.CAUSE_WORKFLOW_NOT_IN_RELEASE;
+            }
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentWorkflowServiceLogConstant.DUTY_WORKFLOW_NOT_USABLE,
+                run.getId(), duty.getId(), duty.getRepositoryId(), path, cause);
         return false;
     }
 

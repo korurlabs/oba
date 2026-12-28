@@ -6,6 +6,7 @@ package com.korur.oba.apps.kaya.repository.helper;
 
 // 3. Java SDK
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,6 +26,11 @@ public final class RemoteUrlHelper {
 
     private static final Pattern URL_FORM = Pattern.compile(RepositoryConstant.REMOTE_URL_FORM_PATTERN);
     private static final Pattern SCP_FORM = Pattern.compile(RepositoryConstant.REMOTE_SCP_FORM_PATTERN);
+
+    private static final Pattern GITHUB_FORM = Pattern.compile(
+            Pattern.quote(RepositoryConstant.GITHUB_HOST + RepositoryConstant.PATH_SEPARATOR)
+                    + "(" + RepositoryConstant.GITHUB_OWNER_PATTERN + RepositoryConstant.PATH_SEPARATOR
+                    + RepositoryConstant.GITHUB_NAME_PATTERN + ")");
 
     private RemoteUrlHelper() {
         throw new UnsupportedOperationException(CommonConstant.UTILITY_CLASS_MESSAGE);
@@ -83,6 +89,30 @@ public final class RemoteUrlHelper {
         return candidate.length() > RepositoryConstant.NAME_MAX_LENGTH
                 ? candidate.substring(0, RepositoryConstant.NAME_MAX_LENGTH)
                 : candidate;
+    }
+
+    /**
+     * Returns the "owner/name" a repository has on GitHub.
+     *
+     * A stored remote may hold characters GitHub never allows, such as shell syntax, so only a remote whose
+     * owner and name follow GitHub's rules gets a name.
+     *
+     * Example: github.com/korurlabs/village becomes korurlabs/village.
+     *
+     * @param normalizedRemoteUrl a remote returned by normalize, may be null
+     * @return the owner and name, or empty when the remote is null, is on another host than github.com, has a
+     *         deeper path or holds a character GitHub does not allow there
+     */
+    public static Optional<String> findGithubFullName(String normalizedRemoteUrl) {
+        if (normalizedRemoteUrl == null) {
+            return Optional.empty();
+        }
+        Matcher matcher = GITHUB_FORM.matcher(normalizedRemoteUrl);
+        // The whole remote must match, so a trailing line break is refused too.
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(matcher.group(1));
     }
 
     private static String normalizePath(String rawPath) {
