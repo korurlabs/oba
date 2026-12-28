@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
 
     private static final String AGENT_PLAN_REVIEWS = "/kaya/delivery/agent-plan-reviews";
+    private static final String FOLDER_ENTRY = APPROVAL_REPOSITORY + ":apps/web";
 
     @Autowired
     private AgentReviewProperties agentReviewProperties;
@@ -81,13 +82,18 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
 
     /** Version 1 of the ticket's AGENT plan, written by the ticket's plan run, decided as asked. */
     private AgentPlanFixture.Stored plan(String ticketId, AgentPlanFixture.Decision decision) {
+        return plan(ticketId, decision, null);
+    }
+
+    /** The same version 1, with the files the plan expects to change, or null for none. */
+    private AgentPlanFixture.Stored plan(String ticketId, AgentPlanFixture.Decision decision, String[] fileScope) {
         UUID run = UUID.fromString(jdbcTemplate.queryForObject("""
                 SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid
                 ORDER BY created_at ASC LIMIT 1
                 """, String.class, ticketId));
         return AgentPlanFixture.insert(jdbcTemplate, UUID.fromString(tenant.id()), UUID.fromString(ticketId),
                 UUID.fromString(planAgentId), run, APPROVAL_REPOSITORY, "b".repeat(64), decision,
-                UUID.fromString(ownerUserId(tenant)), null);
+                UUID.fromString(ownerUserId(tenant)), fileScope);
     }
 
     private static String verdict(AgentPlanFixture.Stored stored, String decision, String comment) {
@@ -277,5 +283,80 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAY_PLN_002"));
         assertStillOpen(plan.planId());
+    }
+
+    @Test
+    @DisplayName("A plan whose whole file scope is inside the listed folder is read and approved by the reviewer "
+            + "agent, and the BUILD run is queued")
+    void post_folderEntryWithThePlanInside_answers201AndQueuesTheBuild() throws Exception {
+        // Arrange: the review list limits the agent to one folder, and the plan names the folder and a file in it.
+        agentReviewProperties.setRepositories(List.of(FOLDER_ENTRY));
+        String ticketId = ticketWithEndedPlanRun();
+        AgentPlanFixture.Stored plan = plan(ticketId, AgentPlanFixture.Decision.NONE,
+                new String[] {"apps/web", "apps/web/src/a.ts"});
+
+        // Act and Assert: the reviewer agent reads the version and approves it.
+        mockMvc.perform(asAgent(machineToken,
+                        get(AGENT_PLAN_REVIEWS + "/" + plan.planId() + "/versions/" + plan.planVersionId()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.versionId").value(plan.planVersionId().toString()));
+        mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(plan, "APPROVE", null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.decision").value("APPROVE"));
+
+        // Assert: the plan is approved in the reviewer agent's name, and one BUILD run is queued.
+        Map<String, Object> stored = stored(plan.planId());
+        assertEquals("APPROVED", stored.get("state"));
+        assertEquals(reviewerAgentId, stored.get("decided_by"));
+        awaitRunsOfKind(ticketId, "BUILD", 1L);
+    }
+
+    @Test
+    @DisplayName("A plan with one path outside the listed folder answers 422 KAY_AGW_051 on the read and the "
+            + "verdict, and stays open")
+    void post_folderEntryWithAPathOutside_answers422AndLeavesThePlanOpen() throws Exception {
+        // Arrange: the review list limits the agent to one folder, and the plan names a file in it and one outside.
+        agentReviewProperties.setRepositories(List.of(FOLDER_ENTRY));
+        String ticketId = ticketWithEndedPlanRun();
+        AgentPlanFixture.Stored plan = plan(ticketId, AgentPlanFixture.Decision.NONE,
+                new String[] {"apps/web/a.ts", "backend/App.java"});
+
+        // Act and Assert: the read and the verdict are refused.
+        mockMvc.perform(asAgent(machineToken,
+                        get(AGENT_PLAN_REVIEWS + "/" + plan.planId() + "/versions/" + plan.planVersionId()), null))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+        mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(plan, "APPROVE", null)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+
+        // Assert: nobody decided the plan.
+        assertStillOpen(plan.planId());
+    }
+
+    @Test
+    @DisplayName("When a new version leaves the listed folder, its verdict answers 422 KAY_AGW_051, the replaced "
+            + "version's answers 409 KAY_PLN_001 and the plan stays open")
+    void post_folderEntryWithANewVersionOutside_refusesBothVersions() throws Exception {
+        // Arrange: version 1 stays inside the listed folder, and version 2, which replaced it, leaves it.
+        agentReviewProperties.setRepositories(List.of(FOLDER_ENTRY));
+        String ticketId = ticketWithEndedPlanRun();
+        AgentPlanFixture.Stored first = plan(ticketId, AgentPlanFixture.Decision.NONE,
+                new String[] {"apps/web/a.ts"});
+        AgentPlanFixture.Stored second = AgentPlanFixture.addVersion(jdbcTemplate, UUID.fromString(tenant.id()),
+                UUID.fromString(ticketId), UUID.fromString(planAgentId),
+                UUID.fromString(runIdOf(ticketId, planAgentId)), first.planId(), 2, APPROVAL_REPOSITORY,
+                "b".repeat(64), new String[] {"backend/App.java"});
+
+        // Act and Assert: the new version is a person's to decide, and the replaced one takes no verdict any more.
+        mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(second, "APPROVE", null)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+        mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(first, "APPROVE", null)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_PLN_001"));
+
+        // Assert: nobody decided the plan.
+        assertStillOpen(first.planId());
     }
 }

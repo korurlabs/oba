@@ -68,8 +68,9 @@ public interface PlanService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization has
      *         no such plan, the plan is not an AGENT plan, or the plan has no such version
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_046 when the plan's
-     *         repository is not on the reviewer agent's review list; KAY_PLN_002 for a REQUEST_CHANGES without a
-     *         comment
+     *         repository is not on the reviewer agent's review list; KAY_AGW_051 when the list names only a folder of
+     *         the repository and the version's file scope is not known to be inside it; KAY_PLN_002 for a
+     *         REQUEST_CHANGES without a comment
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_001 when the version is not
      *         the latest; KAY_PLN_005 when the plan is already decided
      */

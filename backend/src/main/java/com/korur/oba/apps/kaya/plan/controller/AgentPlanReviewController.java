@@ -85,7 +85,8 @@ public class AgentPlanReviewController {
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the token's organization, "
                     + "the plan is not an agent's plan, or the plan has no such version"),
             @ApiResponse(responseCode = "422", description = "KAY_AGW_046: the plan's repository is not on the "
-                    + "reviewer agent's review list"),
+                    + "reviewer agent's review list; KAY_AGW_051: the version's file scope is not known to be "
+                    + "inside the folder the reviewer agent is limited to"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPlanReviewResponse>> getAgentPlanReview(
@@ -132,7 +133,8 @@ public class AgentPlanReviewController {
                     + "KAY_PLN_005: the plan is already decided"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: planId, versionId or decision missing, "
                     + "or a comment longer than 4000 characters; KAY_PLN_002: a REQUEST_CHANGES without a comment; "
-                    + "KAY_AGW_046: the plan's repository is not on the reviewer agent's review list"),
+                    + "KAY_AGW_046: the plan's repository is not on the reviewer agent's review list; KAY_AGW_051: the "
+                    + "version's file scope is not known to be inside the folder the reviewer agent is limited to"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPlanReviewDecisionResponse>> decideAgentPlan(

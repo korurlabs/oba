@@ -112,30 +112,10 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Ensures the whole repository is in the review list and returns it as the list spells it. It serves the plans; a
-     * pull request is checked with {@link #ensureRepositoryOrFolderListed}. GitHub names are compared ignoring case,
-     * as GitHub does; an empty list refuses every repository.
-     *
-     * @param repository the repository the request names, as "owner/name"
-     * @return the repository as the review list spells it
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_REVIEW_REPOSITORY_NOT_ALLOWED} naming the
-     *                             repository
-     */
-    public String ensureRepositoryListed(String repository) {
-        String listed = findListedSpelling(repository);
-        // A listed repository goes on as the list spells it.
-        if (listed != null) {
-            return listed;
-        }
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.REPOSITORY_NOT_ALLOWED,
-                repository);
-        throw new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED,
-                Map.of(AgentReviewConstant.FIELD_REPOSITORY, repository));
-    }
-
-    /**
-     * Ensures the review list names the repository, as a whole or limited to a folder. It serves the pull requests,
-     * whose files the caller must then check against the folder.
+     * Ensures the review list names the repository, as a whole or limited to a folder. It serves pull requests and
+     * plans. Every caller must also check the folder with {@link AgentReviewFolderValidator}, because this check alone
+     * accepts an entry with a folder. GitHub names are compared ignoring case, as GitHub does; an empty list refuses
+     * every repository.
      *
      * @param repository the repository the request names, as "owner/name"
      * @return the repository as the review list spells it
@@ -155,15 +135,15 @@ public class AgentReviewValidator {
     }
 
     /**
-     * Tells whether the whole repository is in the review list, compared as {@link #ensureRepositoryListed} compares
-     * it. A new version of an agent's plan uses it to decide whether to ask the reviewer agent at all, where a refusal
-     * would have nobody to answer.
+     * Tells whether the whole repository is in the review list, compared ignoring case. The sweep uses it to
+     * follow the merge of agent pull requests only in repositories listed as a whole, where a refusal would have nobody
+     * to answer.
      *
-     * @param repository the repository as "owner/name", null when a plan names none any more
-     * @return true when the reviewer agent may review plans for the repository; false for a null repository
+     * @param repository the repository as "owner/name", or null
+     * @return true only for a repository listed without a folder; false for a null repository
      */
     public boolean isRepositoryListed(String repository) {
-        // A plan that names no repository any more is on no list.
+        // A missing name is on no list.
         if (repository == null) {
             return false;
         }
@@ -920,7 +900,7 @@ public class AgentReviewValidator {
      */
     private String findListedSpelling(String repository) {
         Optional<AgentReviewRepositoryInternal> listed = agentReviewProperties.findListedRepository(repository);
-        // The callers do not check the folder, so an entry with one must not stand for the whole repository.
+        // The caller does not check the folder, so an entry with one must not stand for the whole repository.
         if (listed.isEmpty() || listed.get().folder() != null) {
             return null;
         }

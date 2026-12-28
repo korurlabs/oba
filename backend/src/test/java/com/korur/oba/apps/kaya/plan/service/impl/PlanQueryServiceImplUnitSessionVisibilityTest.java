@@ -37,6 +37,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
@@ -128,7 +129,8 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
                 new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader,
                         agentChatInputQueryService, sessionQueryService, new DeliveryProposalProperties("https://kaya.example.com/")),
                 new LoggingService(), new SortResolver(new LoggingService()),
-                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class));
+                new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class),
+                mock(AgentReviewFolderValidator.class));
     }
 
     /** Reads only the given users' sessions. */

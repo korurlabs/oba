@@ -369,66 +369,19 @@ class AgentReviewValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Allowing only the repositories on the review list")
-    class EnsureRepositoryListed {
+    @DisplayName("Allowing the pull requests and plans of repositories listed as a whole or with a folder")
+    class EnsureRepositoryOrFolderListed {
 
         /** GitHub names are compared ignoring case, and the list's spelling is used from then on. */
         @Test
-        @DisplayName("A listed repository in another case passes and comes back as the list spells it")
+        @DisplayName("A repository listed as a whole in another case passes and comes back as the list spells it")
         void listedInAnotherCase_returnsTheListSpelling() {
             // Act: the repository is checked in lower case.
-            String repository = validator.ensureRepositoryListed(REPOSITORY);
+            String repository = validator.ensureRepositoryOrFolderListed(REPOSITORY);
 
             // Assert: the list's spelling, trimmed, comes back.
             assertThat(repository).isEqualTo("KorurLabs/Oba");
         }
-
-        /** A repository off the list is refused with its name. */
-        @Test
-        @DisplayName("A repository off the list is refused with KAY_AGW_046 naming it")
-        void notListed_isRefusedNamingTheRepository() {
-            // Act: another repository is checked.
-            ValidationException refusal = assertThrows(ValidationException.class,
-                    () -> validator.ensureRepositoryListed("korurlabs/other"));
-
-            // Assert: the refusal names the repository.
-            assertThat(refusal.getErrorCode())
-                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
-            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", "korurlabs/other"));
-        }
-
-        /** An empty list refuses every repository. */
-        @Test
-        @DisplayName("An empty list refuses every repository")
-        void emptyList_refusesAll() {
-            // Arrange: the environment set no repositories.
-            properties.setRepositories(List.of());
-
-            // Act and Assert: the repository is refused.
-            assertThrows(ValidationException.class, () -> validator.ensureRepositoryListed(REPOSITORY));
-        }
-
-        /** The callers do not check the folder, so its entry must not let the agent review the whole repository. */
-        @Test
-        @DisplayName("A repository listed with a folder is refused with KAY_AGW_046 naming it")
-        void listedWithFolder_isRefusedNamingTheRepository() {
-            // Arrange: the repository is listed with a folder.
-            properties.setRepositories(List.of("korurlabs/example:apps/web"));
-
-            // Act: the repository is checked.
-            ValidationException refusal = assertThrows(ValidationException.class,
-                    () -> validator.ensureRepositoryListed("korurlabs/example"));
-
-            // Assert: the refusal names the repository.
-            assertThat(refusal.getErrorCode())
-                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
-            assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", "korurlabs/example"));
-        }
-    }
-
-    @Nested
-    @DisplayName("Allowing the pull requests of repositories listed as a whole or with a folder")
-    class EnsureRepositoryOrFolderListed {
 
         /** The caller checks the folder itself, so its entry passes here. */
         @Test
@@ -454,13 +407,24 @@ class AgentReviewValidatorUnitTest {
                     .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
             assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", "korurlabs/other"));
         }
+
+        /** An empty list refuses every repository. */
+        @Test
+        @DisplayName("An empty list refuses every repository")
+        void emptyList_refusesAll() {
+            // Arrange: the environment set no repositories.
+            properties.setRepositories(List.of());
+
+            // Act and Assert: the repository is refused.
+            assertThrows(ValidationException.class, () -> validator.ensureRepositoryOrFolderListed(REPOSITORY));
+        }
     }
 
     @Nested
-    @DisplayName("Telling whether a repository is on the review list")
+    @DisplayName("Telling whether a repository is on the review list as a whole")
     class IsRepositoryListed {
 
-        /** A webhook delivery names the repository as GitHub spells it, which may differ in case from the list. */
+        /** A pull request's row can name the repository in another case than the list. */
         @Test
         @DisplayName("A listed repository in another case is listed")
         void listedInAnotherCase_isTrue() {
@@ -468,7 +432,7 @@ class AgentReviewValidatorUnitTest {
             assertThat(validator.isRepositoryListed(REPOSITORY)).isTrue();
         }
 
-        /** A repository off the list is not listed, and nothing is refused, since a delivery has nobody to answer. */
+        /** A repository off the list is not listed, and nothing is refused, since the sweep has nobody to answer. */
         @Test
         @DisplayName("A repository off the list is not listed")
         void notListed_isFalse() {
@@ -476,7 +440,7 @@ class AgentReviewValidatorUnitTest {
             assertThat(validator.isRepositoryListed("korurlabs/other")).isFalse();
         }
 
-        /** A plan that names no repository any more is on no list, so no reviewer is asked for it. */
+        /** A missing name is on no list, and it is answered without an error. */
         @Test
         @DisplayName("No repository is not listed")
         void noRepository_isFalse() {
@@ -484,14 +448,14 @@ class AgentReviewValidatorUnitTest {
             assertThat(validator.isRepositoryListed(null)).isFalse();
         }
 
-        /** The callers do not check the folder, so no review is asked for in a repository listed with one. */
+        /** The caller does not check the folder, so no merge is followed in a repository listed with one. */
         @Test
-        @DisplayName("A repository listed with a folder is not listed, and a whole one beside it stays listed")
+        @DisplayName("A repository listed with a folder is not listed as a whole, and a whole one beside it is")
         void listedWithFolder_isFalseAndTheWholeOneBesideItIsTrue() {
             // Arrange: one repository is listed with a folder, another as a whole.
             properties.setRepositories(List.of("korurlabs/example:apps/web", "KorurLabs/Oba"));
 
-            // Act and Assert: only the whole repository is on the list.
+            // Act and Assert: only the repository without a folder is listed as a whole.
             assertThat(validator.isRepositoryListed("korurlabs/example")).isFalse();
             assertThat(validator.isRepositoryListed(REPOSITORY)).isTrue();
         }
