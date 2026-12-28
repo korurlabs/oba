@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -1970,6 +1971,25 @@ class AgentPullRequestServiceImplUnitTest {
             stubOnGithub(stateOnGithub, headOnGithub);
 
             assertEquals(AgentReviewFolderState.OUTSIDE, applyLimit(true));
+
+            verifyNoInteractions(githubReviewerClient);
+            verifyNothingReported();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"release, main", "main, release"})
+        @DisplayName("A late delivery for an old base or default branch changes nothing, though the head is the same")
+        void lateDeliveryForAnOldBase_changesNothing(String baseRef, String defaultBranch) {
+            when(agentReviewFolderValidator.isLimitedToFolder(REPOSITORY)).thenReturn(true);
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+            when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
+                    .thenReturn(Optional.of(pullRequest.getId()));
+            when(agentReviewFolderValidator.judgePullRequest(REPOSITORY, 7, baseRef, defaultBranch, HEAD_SHA))
+                    .thenReturn(AgentReviewFolderState.OUTSIDE);
+            stubOnGithub(GithubPullRequestState.OPEN, HEAD_SHA);
+
+            assertEquals(AgentReviewFolderState.OUTSIDE, service.applyFolderLimit(ORGANIZATION_ID, REPOSITORY, 7,
+                    baseRef, defaultBranch, HEAD_SHA, true));
 
             verifyNoInteractions(githubReviewerClient);
             verifyNothingReported();

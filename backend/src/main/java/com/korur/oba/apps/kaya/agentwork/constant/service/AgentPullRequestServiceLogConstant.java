@@ -76,7 +76,7 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String FOLDER_LIMIT_APPLIED =
             "Applied the review folder: repository={}, number={}, headSha={}, state={}, reported={}";
     public static final String FOLDER_HEAD_NOT_CURRENT =
-            "Pull request ended or has another head than judged: repository={}, number={}, headSha={}, state={}";
+            "Pull request ended, or its head or base changed since: repository={}, number={}, headSha={}, state={}";
     public static final String FOLDER_NOT_APPLIED =
             "Pull request not read for the review folder: repository={}, number={}, headSha={}, state={}";
     public static final String AUTO_MERGE_UNREAD =

@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -262,8 +263,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // Find out whether this very head fits the folder.
         AgentReviewFolderState state = judgeHead(limited, agentPullRequest, reviewWanted, organizationId,
                 repositoryFullName, number, baseRef, defaultBranch, headSha);
-        // A late delivery for an old head must not undo what holds for a newer one.
-        GithubPullRequestPayload refused = findRefused(agentPullRequest, state, repositoryFullName, number, headSha);
+        // A late delivery for an old head or an old base branch must not undo what holds now.
+        GithubPullRequestPayload refused = findRefused(agentPullRequest, state, repositoryFullName, number, baseRef,
+                defaultBranch, headSha);
         // A head not known to fit may not merge by itself, also when it was reviewed or reported before.
         boolean autoMergeOff = isAutoMergeTurnedOff(refused, state, repositoryFullName, number, headSha);
         // The ticket hears of a head once, and only after automatic merge is off, so a failure is tried again in full.
@@ -297,16 +299,19 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     private GithubPullRequestPayload findRefused(UUID agentPullRequest, AgentReviewFolderState state,
-                                                 String repository, int number, String headSha) {
+                                                 String repository, int number, String baseRef,
+                                                 String defaultBranch, String headSha) {
         // A head that fits, and a pull request no agent opened, are left alone.
         if (agentPullRequest == null || state == AgentReviewFolderState.INSIDE) {
             return null;
         }
         try {
             GithubPullRequestPayload onGithub = githubClient.getPullRequest(repository, number).orElseThrow();
-            // An ended pull request merges no more, and a newer head is judged on its own.
+            // An ended pull request merges no more, and a newer head or another base is judged on its own.
             if (onGithub.state() != GithubPullRequestState.MERGED && onGithub.state() != GithubPullRequestState.CLOSED
-                    && headSha != null && headSha.equalsIgnoreCase(onGithub.headSha())) {
+                    && headSha != null && headSha.equalsIgnoreCase(onGithub.headSha())
+                    && Objects.equals(baseRef, onGithub.baseRef())
+                    && Objects.equals(defaultBranch, onGithub.defaultBranch())) {
                 return onGithub;
             }
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE,

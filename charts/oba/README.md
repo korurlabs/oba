@@ -205,8 +205,8 @@ An entry `owner/name:folder` in `KAYA_AGENT_REVIEW_REPOSITORIES` limits the revi
 
 - **Outside the folder:** the agent does not review a pull request when any changed path, old or new, is not below the folder, when GitHub cuts the file list off or gives it only in part, or when it merges into another branch than the default branch. A person reviews it.
 - **Behind:** the branch must hold the latest commits of the default branch. Otherwise it is behind and gets no review until the default branch is merged into it.
-- **Merging and plans:** for now a person merges every pull request, also an approved one, and plans wait for an administrator.
-- **Before you list a folder:** the files are read through the approvals GitHub App (`KAZAN_APPROVALS_GITHUB_*`), so it must be set up for the repository. Give the default branch a ruleset that the reviewer account cannot bypass, that requires an approval and that dismisses approvals on a push. Take queued pull requests out of a merge queue by hand, because turning automatic merge off does not do that.
+- **Merging and plans:** for now Kaya turns automatic merge on for no pull request there, also not for an approved one, and plans wait for an administrator. A member can still turn it on for their own pull request, and the agent's approval can then complete that merge.
+- **Before you list a folder:** the files are read through the approvals GitHub App (`KAZAN_APPROVALS_GITHUB_*`), so it must be set up for the repository. Give the default branch a ruleset that the reviewer account cannot bypass, that requires an approval, that dismisses approvals on a push, and that requires the most recent push to be approved by someone other than the person who pushed it. Take queued pull requests out of a merge queue by hand, because turning automatic merge off does not do that.
 - **A repository that is listed as a whole:** take it off the list, let that rollout finish, then add the entry with the folder.
 
 The chart sets `SPRING_PROFILES_ACTIVE=prod` and `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=60.0`.
