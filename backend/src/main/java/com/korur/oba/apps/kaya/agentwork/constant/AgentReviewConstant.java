@@ -144,6 +144,14 @@ public final class AgentReviewConstant {
     public static final Set<String> ACCEPTED_AUTHOR_ASSOCIATIONS =
             Set.of("OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR");
 
+    // ── Review link ─────────────────────────────────────────────────────────
+
+    /**
+     * Stands between a pull request's link and the id of a review in GitHub's link to that review. It builds the link
+     * of a request for changes that GitHub answered without one, so every request keeps a link of its own.
+     */
+    public static final String REVIEW_LINK_FRAGMENT = "#pullrequestreview-";
+
     // ── Asking for a review ─────────────────────────────────────────────────
 
     /**

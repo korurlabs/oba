@@ -46,6 +46,21 @@ public final class AgentReviewServiceLogConstant {
     public static final String VERDICT_RECORD_FAILED =
             "The head of a posted agent review was not recorded; the sweep may ask for its review again: "
                     + "repository={}, number={}, headSha={}";
+    public static final String APPROVAL_LINK_CHANGED =
+            "An approval was not recorded, because the link of the last request for changes is not the one read before "
+                    + "it was posted: repository={}, number={}, headSha={}";
+    public static final String AUTO_MERGE_RECHECK_FAILED =
+            "Reading an approved agent pull request again failed; it may not merge without a person: repository={}, "
+                    + "number={}, headSha={}";
+    public static final String AUTO_MERGE_WITHHELD =
+            "An approved agent pull request may not merge without a person: repository={}, number={}, headSha={}, "
+                    + "rowFound={}, changesRequested={}, openRun={}";
+    public static final String REVIEW_HOLD_CHECKING =
+            "Checking whether an open run holds a review: organizationId={}, repository={}, number={}";
+    public static final String REVIEW_HOLD_CHECKED =
+            "Open run that holds a review checked: repository={}, number={}, held={}";
+    public static final String REVIEW_ASK_HELD =
+            "No pull request review asked while the ticket has an open run: agentPullRequestId={}, headSha={}";
     public static final String REVIEW_ASK_RECORDING =
             "Recording a pull request review ask: organizationId={}, repository={}, number={}, headSha={}";
     public static final String REVIEW_ASK_RECORDED =
