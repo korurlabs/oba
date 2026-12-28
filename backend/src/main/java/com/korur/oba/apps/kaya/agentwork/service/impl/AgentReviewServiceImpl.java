@@ -194,17 +194,16 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     @Override
     @Transactional(readOnly = true)
     public boolean isReviewHeldByOpenRun(UUID organizationId, String repositoryFullName, int number) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_HOLD_CHECKING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_HOLD_CHECKING,
                 organizationId, repositoryFullName, number);
 
         // A person's pull request has no row, so no run can hold its review.
         Optional<AgentPullRequest> agentPullRequest =
                 agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repositoryFullName, number);
         // An open run of the ticket may still change the head, so its review waits for the end of that run.
-        boolean held = agentPullRequest.isPresent() && agentRunRepository.existsByTicketIdAndStateIn(
-                agentPullRequest.get().getTicketId(), AgentRunConstant.OPEN_STATES);
+        boolean held = isTicketInAnOpenRun(agentPullRequest);
 
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_HOLD_CHECKED,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_HOLD_CHECKED,
                 repositoryFullName, number, held);
         return held;
     }
@@ -488,6 +487,16 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         return true;
     }
 
+    /** Tells whether the ticket of an agent run's pull request has an open run. */
+    private boolean isTicketInAnOpenRun(Optional<AgentPullRequest> agentPullRequest) {
+        // A pull request no agent run opened has no ticket, so no run is looked up.
+        if (agentPullRequest.isEmpty()) {
+            return false;
+        }
+        return agentRunRepository.existsByTicketIdAndStateIn(agentPullRequest.get().getTicketId(),
+                AgentRunConstant.OPEN_STATES);
+    }
+
     /** Tells whether the review approves an agent run's pull request whose ticket has an open run. */
     private boolean isApprovalDuringOpenRun(Optional<AgentPullRequest> agentPullRequest,
                                             AgentReviewPostRequest request) {
@@ -617,7 +626,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                 if (rowNow.isPresent() && !changesRequested && !openRun) {
                     return AgentPullRequestClearance.CLEARED;
                 }
-                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_WITHHELD,
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_WITHHELD,
                         repository, request.number(), request.headSha(), rowNow.isPresent(), changesRequested,
                         openRun);
                 return AgentPullRequestClearance.NOT_CLEARED;

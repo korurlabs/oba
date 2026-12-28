@@ -67,8 +67,9 @@ public interface AgentReviewService {
      *         AGW_GITHUB_NOT_CONFIGURED for an organization without the GitHub integration;
      *         AGW_GITHUB_PULL_REQUEST_NOT_FOUND when GitHub has no such pull request
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         AGW_REVIEW_PULL_REQUEST_NOT_OPEN naming the state; AGW_REVIEW_HEAD_MOVED naming both commits, also when
-     *         the head moves while an approval is judged; AGW_RUN_OPEN for an approval while the ticket has an open run
+     *         AGW_REVIEW_PULL_REQUEST_NOT_OPEN naming the state; AGW_REVIEW_HEAD_MOVED naming both commits, or
+     *         without them when the recorded head moves while an approval is judged; AGW_RUN_OPEN for an approval
+     *         while the ticket has an open run
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException
      *         INT_GITHUB_NOT_CONFIGURED when the reviewer account's token is blank
      * @throws com.korur.oba.connect.github.exception.GithubOutcomeUnknownException

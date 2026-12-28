@@ -60,7 +60,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * organization, which only an administrator of that organization sets, and on GitHub's author association.
  *
  * Every refusal here answers a request the agent may not make, an expected 4xx and no server fault, so it is
- * logged at warn. An auto-merge withheld from an approval is no refusal and is logged at info. A webhook
+ * logged at warn, except an approval during an open run and a recorded head that moved, which are logged at info.
+ * An auto-merge withheld from an approval is no refusal and is logged at info. A webhook
  * delivery or a sweep that asks for no review has nobody to answer, so it is refused nothing, and only a missing
  * reviewer agent is logged, at debug. A blank token of the reviewer account is a server fault and is logged at error, the same way
  * the pull request approvals log a missing key of their GitHub App.
@@ -273,7 +274,7 @@ public class AgentReviewValidator {
     public void ensureNoOpenRunForApproval(boolean openRunExists, AgentPullRequest pullRequest) {
         // The reviewer agent approves once the run has ended.
         if (openRunExists) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     AgentReviewExceptionLogConstant.APPROVAL_DURING_OPEN_RUN, pullRequest.getRepositoryFullName(),
                     pullRequest.getNumber(), pullRequest.getTicketId());
             throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN);
@@ -289,18 +290,16 @@ public class AgentReviewValidator {
      * @param freshHeadSha    the recorded head right before the post
      * @param reviewedHeadSha the head commit the request names
      * @param repository      the repository as the review list spells it
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_REVIEW_HEAD_MOVED} naming the reviewed and the
-     *                           recorded commit
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_REVIEW_HEAD_MOVED} when the record moved to
+     *                           another commit than the reviewed one
      */
     public void ensureRecordedHeadNotMoved(String firstHeadSha, String freshHeadSha, String reviewedHeadSha,
                                            String repository) {
         // The record moved, and not to the commit the agent read; a row without a known head has none to compare.
         if (freshHeadSha != null && !freshHeadSha.equals(firstHeadSha) && !freshHeadSha.equals(reviewedHeadSha)) {
-            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.RECORDED_HEAD_MOVED,
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.RECORDED_HEAD_MOVED,
                     repository, reviewedHeadSha, firstHeadSha, freshHeadSha);
-            throw new ConflictException(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED,
-                    Map.of(AgentReviewConstant.FIELD_HEAD_SHA, reviewedHeadSha,
-                            AgentReviewConstant.FIELD_CURRENT_HEAD_SHA, freshHeadSha));
+            throw new ConflictException(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED);
         }
     }
 

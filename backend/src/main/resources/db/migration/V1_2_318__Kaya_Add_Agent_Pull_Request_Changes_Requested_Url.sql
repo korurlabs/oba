@@ -9,4 +9,4 @@
 --                                              for changes (null after an approval or before a verdict).
 
 ALTER TABLE kaya.agent_pull_requests
-    ADD COLUMN changes_requested_url TEXT;
+    ADD COLUMN changes_requested_url TEXT NULL;

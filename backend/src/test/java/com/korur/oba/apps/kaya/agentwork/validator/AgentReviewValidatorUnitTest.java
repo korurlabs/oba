@@ -1391,16 +1391,15 @@ class AgentReviewValidatorUnitTest {
     class EnsureRecordedHeadNotMoved {
 
         @Test
-        @DisplayName("A recorded head that moved to another one is refused with KAY_AGW_049 naming both commits")
-        void movedToAnotherHead_isRefusedNamingBothCommits() {
+        @DisplayName("A recorded head that moved to another one is refused with KAY_AGW_049 and no further values")
+        void movedToAnotherHead_isRefusedWithoutFurtherValues() {
             // Act: the record moves from the reviewed head to another one.
             ConflictException refusal = assertThrows(ConflictException.class,
                     () -> validator.ensureRecordedHeadNotMoved(HEAD_SHA, OLDER_HEAD_SHA, HEAD_SHA, REPOSITORY));
 
-            // Assert: the refusal names the reviewed head and the recorded one.
+            // Assert: the refusal carries its code alone; the commits stay in the log.
             assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
-            assertThat(refusal.getErrorValues())
-                    .isEqualTo(Map.of("headSha", HEAD_SHA, "currentHeadSha", OLDER_HEAD_SHA));
+            assertThat(refusal.getErrorValues()).isNullOrEmpty();
         }
 
         @ParameterizedTest(name = "from {0} to {1}")
