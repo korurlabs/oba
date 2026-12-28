@@ -95,6 +95,18 @@ public interface AgentReviewService {
     void recordReviewAsk(UUID organizationId, String repositoryFullName, int number, String headSha);
 
     /**
+     * Tells whether an open run of its ticket holds the reviewer agent's review of a pull request. Kaya refuses an
+     * approval during such a run, so an ask would spend a reviewer session, and one of the few asks a head may get,
+     * on a review that cannot be posted. A pull request no agent run opened has no ticket and is never held.
+     *
+     * @param organizationId     the organization of the pull request
+     * @param repositoryFullName the repository as "owner/name", in any case
+     * @param number             the pull request number
+     * @return true when an agent run opened the pull request and its ticket has an open run
+     */
+    boolean isReviewHeldByOpenRun(UUID organizationId, String repositoryFullName, int number);
+
+    /**
      * Asks the reviewer agent for a review of an agent run's open pull request whose head has no verdict
      * yet, so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it
      * waiting for good. The ask is made only when
@@ -104,7 +116,8 @@ public interface AgentReviewService {
      * reviewer's routine is fired, so a delivery or another instance's sweep that asked meanwhile is not repeated.
      *
      * A head without a recorded ask is due only once the wait has passed since Kaya recorded it, because its
-     * delivery may have asked before Kaya had the row.
+     * delivery may have asked before Kaya had the row. While the ticket has an open run nothing is asked, because Kaya
+     * would refuse the approval; a sweep after the run asks.
      *
      * In a repository listed with a folder, every call first applies the limit, also to a reviewed or refused head,
      * because the default branch or the list can change without an event. Only a head inside the folder is asked for.

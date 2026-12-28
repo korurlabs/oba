@@ -49,6 +49,9 @@ import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
  * therefore applies {@link AgentPullRequestService#applyFolderLimit}, also when no review is wanted, because a push
  * can take an agent's pull request with auto-merge on out of the folder. Only a head inside it is asked for.
  *
+ * While the ticket of an agent's pull request has an open run, {@link AgentReviewService#isReviewHeldByOpenRun} holds
+ * the ask: nothing is recorded or fired, and a sweep after the run asks.
+ *
  * Before the fire the ask is recorded on the row of an agent run's pull request through
  * {@link AgentReviewService#recordReviewAsk}, so the sweep, which asks again for a head that still has no verdict
  * after a lost delivery or a failed reviewer session, does not ask for the same head before its wait has passed.
@@ -122,6 +125,14 @@ public class AgentPullRequestReviewListener {
             return;
         }
         GithubDeliveryContext context = event.context();
+        // Kaya refuses an approval while the ticket has an open run, so the ask is left to a sweep after that run.
+        if (agentReviewService.isReviewHeldByOpenRun(context.organizationId(), context.repositoryFullName(),
+                event.number())) {
+            loggingService.debug(LOG_PREFIX, LogLayer.HANDLER,
+                    AgentPullRequestReviewListenerLogConstant.REVIEW_HELD_BY_OPEN_RUN, context.deliveryId(),
+                    context.repositoryFullName(), event.number(), event.headSha());
+            return;
+        }
         // Record the ask first, so the sweep does not ask for the same head again before its wait has passed.
         agentReviewService.recordReviewAsk(context.organizationId(), context.repositoryFullName(), event.number(),
                 event.headSha());

@@ -192,6 +192,24 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isReviewHeldByOpenRun(UUID organizationId, String repositoryFullName, int number) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_HOLD_CHECKING,
+                organizationId, repositoryFullName, number);
+
+        // A person's pull request has no row, so no run can hold its review.
+        Optional<AgentPullRequest> agentPullRequest =
+                agentPullRequestRepository.findByRepositoryAndNumber(organizationId, repositoryFullName, number);
+        // An open run of the ticket may still change the head, so its review waits for the end of that run.
+        boolean held = agentPullRequest.isPresent() && agentRunRepository.existsByTicketIdAndStateIn(
+                agentPullRequest.get().getTicketId(), AgentRunConstant.OPEN_STATES);
+
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_HOLD_CHECKED,
+                repositoryFullName, number, held);
+        return held;
+    }
+
+    @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public boolean askForMissingReview(AgentPullRequest agentPullRequest) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_ASK_CHECKING,
@@ -208,8 +226,9 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         boolean insideFolder = applyFolderLimitWhenLimited(agentPullRequest, pullRequestToLimit);
 
         // A head without a verdict is due once the wait since its last ask, or else since Kaya recorded it, has
-        // passed, up to the allowed asks. Only Kaya's record is read, so a whole repository costs no GitHub read here.
-        boolean askDue = agentReviewValidator.isReviewAskDue(agentPullRequest, reviewerAgentUserId, now);
+        // passed, up to the allowed asks, and while its ticket has no open run. Only Kaya's record is read, so a whole
+        // repository costs no GitHub read here.
+        boolean askDue = isReviewAskDueWithoutOpenRun(agentPullRequest, reviewerAgentUserId, now);
         // A due head is asked for by the rules of a GitHub delivery, applied to the pull request as GitHub shows it.
         boolean reviewWanted = isReviewWantedOnGithubWhenDue(agentPullRequest, pullRequestToLimit,
                 reviewerAgentUserId, insideFolder, askDue);
@@ -365,6 +384,26 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                 agentPullRequest.getRepositoryFullName(), agentPullRequest.getNumber(), pullRequestToLimit.baseRef(),
                 pullRequestToLimit.defaultBranch(), pullRequestToLimit.headSha(), true)
                 == AgentReviewFolderState.INSIDE;
+    }
+
+    /**
+     * Tells whether a review ask is due for the row's head and no open run of its ticket holds it, because Kaya would
+     * refuse an approval during that run.
+     */
+    private boolean isReviewAskDueWithoutOpenRun(AgentPullRequest agentPullRequest, UUID reviewerAgentUserId,
+                                                 Instant now) {
+        // A head that is not due needs no look at the runs.
+        if (!agentReviewValidator.isReviewAskDue(agentPullRequest, reviewerAgentUserId, now)) {
+            return false;
+        }
+        // Nothing is claimed for a held head, so a sweep after the run still has every ask left.
+        if (agentRunRepository.existsByTicketIdAndStateIn(agentPullRequest.getTicketId(),
+                AgentRunConstant.OPEN_STATES)) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_ASK_HELD,
+                    agentPullRequest.getId(), agentPullRequest.getHeadSha());
+            return false;
+        }
+        return true;
     }
 
     /**

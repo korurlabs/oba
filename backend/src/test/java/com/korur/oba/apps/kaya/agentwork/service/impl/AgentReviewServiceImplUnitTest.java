@@ -1381,12 +1381,52 @@ class AgentReviewServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Telling whether an open run holds the review of a pull request")
+    class IsReviewHeldByOpenRun {
+
+        /** Only an open run of the ticket holds the review of an agent's pull request. */
+        @ParameterizedTest(name = "open run: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("The review of an agent's pull request is held exactly while its ticket has an open run")
+        void agentPullRequest_isHeldOnlyDuringAnOpenRun(boolean openRun) {
+            // Arrange: an agent run opened the pull request, and its ticket has an open run or none.
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.of(agentPullRequest));
+            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(openRun);
+
+            // Act: a delivery asks whether the review is held.
+            boolean held = service.isReviewHeldByOpenRun(organizationId, LISTED_REPOSITORY, NUMBER);
+
+            // Assert: the open run alone decides.
+            assertThat(held).isEqualTo(openRun);
+        }
+
+        /** A person's pull request has no ticket whose runs could hold it. */
+        @Test
+        @DisplayName("The review of a pull request no agent run opened is not held, and no run is read")
+        void noRow_isNotHeldAndReadsNoRun() {
+            // Arrange: Kaya has no row of the pull request.
+            when(agentPullRequestRepository.findByRepositoryAndNumber(organizationId, LISTED_REPOSITORY, NUMBER))
+                    .thenReturn(Optional.empty());
+
+            // Act: a delivery asks whether the review is held.
+            boolean held = service.isReviewHeldByOpenRun(organizationId, LISTED_REPOSITORY, NUMBER);
+
+            // Assert: the review is not held, and no run was read.
+            assertThat(held).isFalse();
+            verifyNoInteractions(agentRunRepository);
+        }
+    }
+
+    @Nested
     @DisplayName("Asking the reviewer agent again for a missing review")
     class AskForMissingReview {
 
         /** An agent's open pull request whose head was asked for once, 31 minutes ago. */
         private final AgentPullRequest askedOnce = AgentPullRequest.builder().id(UUID.randomUUID())
-                .organizationId(organizationId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER).headSha(HEAD_SHA)
+                .organizationId(organizationId).ticketId(ticketId).repositoryFullName(LISTED_REPOSITORY).number(NUMBER)
+                .headSha(HEAD_SHA)
                 .reviewFiredHeadSha(HEAD_SHA).reviewFiredAt(NOW.minusSeconds(31 * 60)).reviewFireCount(1).build();
 
         /** The head is due, GitHub shows the pull request, and the rules of a delivery ask for its review. */
@@ -1476,6 +1516,28 @@ class AgentReviewServiceImplUnitTest {
             verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
         }
 
+        /** An approval during an open run is refused, so the head keeps its asks; the folder limit still holds. */
+        @Test
+        @DisplayName("A due head whose ticket has an open run has the limit applied but is not claimed or asked for")
+        void openRun_appliesTheLimitAndAsksNothing() {
+            // Arrange: the head fits the folder and would be asked for, but its ticket has an open run.
+            theHeadInAFolderIs(AgentReviewFolderState.INSIDE);
+            when(agentReviewValidator.isReviewAskDue(askedOnce, reviewerAgentUserId, NOW)).thenReturn(true);
+            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(true);
+            lenient().when(agentReviewValidator.isOpenPullRequestReviewWanted(askedOnce, pullRequest,
+                    reviewerAgentUserId)).thenReturn(true);
+
+            // Act: the sweep asks for the pull request.
+            boolean asked = service.askForMissingReview(askedOnce);
+
+            // Assert: the limit was applied, and nothing was claimed or fired.
+            assertThat(asked).isFalse();
+            verify(agentPullRequestService).applyFolderLimit(organizationId, LISTED_REPOSITORY, NUMBER, "main",
+                    "main", HEAD_SHA, true);
+            verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
+        }
+
         /** The head that was judged is the head asked for, so GitHub is read only once. */
         @Test
         @DisplayName("A due and wanted head inside the folder is claimed and the reviewer fired after one read")
@@ -1508,7 +1570,7 @@ class AgentReviewServiceImplUnitTest {
             // Assert: nothing was read, claimed or fired.
             assertThat(asked).isFalse();
             verify(agentReviewValidator, never()).ensurePullRequestExists(any(), anyInt());
-            verifyNoInteractions(agentPullRequestRepository, agentRoutineService);
+            verifyNoInteractions(agentPullRequestRepository, agentRunRepository, agentRoutineService);
         }
 
         /** A due head the rules of a delivery ask no review for is left alone. */

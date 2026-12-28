@@ -91,9 +91,10 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         jdbcTemplate.update("UPDATE shrine.organization_members SET github_login = ? WHERE id = ?", memberLogin,
                 tenant.owner().getId());
 
-        // An agent's build run opened the pull request at the head longer than the wait ago, and no review was asked
-        // for it yet, so the sweep is due to ask.
+        // An agent's build run opened the pull request at the head longer than the wait ago and has ended, and no
+        // review was asked for it yet, so the sweep is due to ask.
         build = queuedBuildRun(fireableAgent());
+        endBuildRun();
         number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
         pullRequestId = insertPullRequest(MINUTES_PAST_THE_WAIT);
 
@@ -206,6 +207,28 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", HEAD_SHA, "review_fire_count", 1));
     }
 
+    /** An approval during an open run is refused, so the ask waits for the run and is then made once. */
+    @Test
+    @DisplayName("A due head is not asked for while its ticket has an open run, and once by the next sweep after it")
+    void askForMissingReviews_openRun_asksOnceAfterItEnded() {
+        // Arrange: the wait since Kaya recorded the head has passed, but the ticket's run is open.
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'QUEUED'::kaya_agent_run_state_enum, "
+                + "finished_at = NULL WHERE id = ?::uuid", build.runId());
+
+        // Act and assert: a sweep during the run fires nothing and records no ask.
+        agentRunSweepService.askForMissingReviews();
+        verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
+        assertThat(asks().get("review_fire_count")).isEqualTo(0);
+
+        // Act: the run ends, and the next sweep runs.
+        endBuildRun();
+        agentRunSweepService.askForMissingReviews();
+
+        // Assert: the reviewer's routine was fired once, and the row counts the one ask.
+        verify(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+        assertThat(asks()).isEqualTo(Map.of("review_fired_head_sha", HEAD_SHA, "review_fire_count", 1));
+    }
+
     /** A new commit gets its own wait, however old the pull request is, so only its delivery asks for it. */
     @Test
     @DisplayName("A new commit on an older pull request is asked for by its delivery only, not by the sweeps around it")
@@ -302,6 +325,12 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 pullRequestId)).isEqualTo(1L);
         verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
         assertThat(asks().get("review_fire_count")).isEqualTo(0);
+    }
+
+    /** Ends the build run, because an open run of the ticket holds back every ask for a review. */
+    private void endBuildRun() {
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
     }
 
     /** Stores the build run's open pull request at the head, created the given minutes ago; returns the row's id. */
