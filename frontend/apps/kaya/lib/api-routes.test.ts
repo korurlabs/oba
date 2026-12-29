@@ -164,4 +164,17 @@ describe("platform routes", () => {
     expect(API_ROUTES.organizations.agents("o-1")).toBe("/organizations/o-1/agents");
     expect(API_ROUTES.organizations.agents("a/b")).toBe("/organizations/a%2Fb/agents");
   });
+
+  /**
+   * The route of the members' app access keeps the platform path outside /kaya, with the
+   * organization id encoded.
+   */
+  test("the app access of the organization's members keeps the platform path", () => {
+    expect(API_ROUTES.organizations.appAccess("o-1")).toBe(
+      "/organizations/o-1/app-grants/app-access"
+    );
+    expect(API_ROUTES.organizations.appAccess("a/b")).toBe(
+      "/organizations/a%2Fb/app-grants/app-access"
+    );
+  });
 });

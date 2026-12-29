@@ -127,13 +127,16 @@ export const machineTokenCreatedResponseSchema = z.object({
 
 /**
  * An agent of the organization as the platform lists it, read only for what
- * Kaya needs: its id, which is its user's id, its name and its status. The
- * platform lists agents apart from the people, and only to an OWNER or ADMIN.
+ * Kaya needs: its id, which is its user's id, its name, its status and the apps
+ * it may open. The apps are plain strings, so an app that Kaya does not know
+ * cannot break the parse, and a row without them is still read. The platform
+ * lists agents apart from the people, and only to an OWNER or ADMIN.
  */
 export const machineAgentSchema = z.object({
   id: z.string(),
   name: z.string(),
   status: userStatusSchema,
+  apps: z.array(z.string()).optional(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
