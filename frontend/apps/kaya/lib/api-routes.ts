@@ -63,6 +63,7 @@ export const API_ROUTES = {
     detail: (dutyId: string) => `/kaya/duties/${encodeURIComponent(dutyId)}`,
     start: (dutyId: string) => `/kaya/duties/${encodeURIComponent(dutyId)}/start`,
     stop: (dutyId: string) => `/kaya/duties/${encodeURIComponent(dutyId)}/stop`,
+    journal: (dutyId: string) => `/kaya/duties/${encodeURIComponent(dutyId)}/journal`,
   },
   stream: "/kaya/stream",
   repositories: {

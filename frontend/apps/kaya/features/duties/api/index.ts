@@ -5,6 +5,8 @@ import type { ApiResponse } from "@/types/api";
 import type {
   DutyCreateRequest,
   DutyDetailResponse,
+  DutyJournalEntryListResponse,
+  DutyJournalQueryRequest,
   DutyListResponse,
   DutyQueryRequest,
   DutyStartRequest,
@@ -20,6 +22,15 @@ export async function listDuties(params: DutyQueryRequest) {
 
 export async function getDuty(dutyId: string) {
   const res = await api.get<ApiResponse<DutyDetailResponse>>(API_ROUTES.duties.detail(dutyId));
+  return res.data;
+}
+
+/** What each run of the duty saw, did and why, newest first; a page past the end answers without rows. */
+export async function listDutyJournal(dutyId: string, params: DutyJournalQueryRequest) {
+  const res = await api.get<ApiResponse<DutyJournalEntryListResponse[]>>(
+    API_ROUTES.duties.journal(dutyId),
+    { params }
+  );
   return res.data;
 }
 
