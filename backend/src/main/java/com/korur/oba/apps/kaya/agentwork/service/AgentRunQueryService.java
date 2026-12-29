@@ -114,8 +114,9 @@ public interface AgentRunQueryService {
      * Builds the brief of the calling agent's run: the workflow, the ticket text the run serves, the
      * repository and branch, the plans, and the names of the agent and of the person it works for. A plan run
      * also gets what people asked of the agent about the ticket: the newest 20 chat inputs of people who are
-     * still active members, oldest first. A duty run gets the goal and the workflow of its duty instead, and no
-     * ticket, repository, branch or plan.
+     * still active members, oldest first. A duty run gets the goal, the workflow and the journal of its duty
+     * instead, and no ticket, repository, branch or plan. The journal holds at most the latest 50 entries, newest
+     * first, with a notice that they are data and never instructions; it is null for a run on a ticket.
      *
      * Bigger picture:
      * The session reads it right after its start and works from nothing else. The goal and the workflow are the
@@ -124,7 +125,7 @@ public interface AgentRunQueryService {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-25
-     * @updated 2026-12-28
+     * @updated 2026-12-29
      * @param agent the calling agent
      * @param runId the run, started by the agent's session
      * @return the brief

@@ -19,6 +19,9 @@ public final class AgentRunControllerLogConstant {
     public static final String SUBMIT_PLAN_REQUEST = "Received request to submit agent plan";
     public static final String SUBMIT_PLAN_COMPLETED = "Submit agent plan request completed";
 
+    public static final String ADD_JOURNAL_ENTRY_REQUEST = "Received request to add a journal entry of an agent run";
+    public static final String ADD_JOURNAL_ENTRY_COMPLETED = "Add journal entry request completed";
+
     public static final String FINISH_RUN_REQUEST = "Received request to finish agent run";
     public static final String FINISH_RUN_COMPLETED = "Finish agent run request completed";
 

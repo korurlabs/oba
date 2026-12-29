@@ -31,6 +31,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPushAllowanceQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunJournalEntryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
@@ -38,6 +39,8 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.dutyjournal.dto.internal.DutyJournalTextsInternal;
+import com.korur.oba.apps.kaya.dutyjournal.service.DutyJournalService;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -50,8 +53,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller an agent's hosted session calls while it works on its own runs: the next run to start, the
- * start that serves the brief, the plan of a plan run, the finish or failure that ends a run, and whether the
- * session may push to a branch. It is the agent's side of the agent loop; people use
+ * start that serves the brief, the plan of a plan run, the journal entries of a duty run, the finish or failure
+ * that ends a run, and whether the session may push to a branch. It is the agent's side of the agent loop; people use
  * {@link TicketAgentWorkController}, {@link TicketAgentRunController} and {@link AgentRunListController}.
  *
  * The agent loop, step by step:
@@ -71,14 +74,15 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *   organization in {@link AgentRunListController}.
  *
  * A duty run works for a standing duty a person approved and has no ticket. Its session starts it here too, follows
- * the duty's goal and workflow from the brief, and ends it with {@link #finishRun} or {@link #failRun}.
+ * the duty's goal and workflow from the brief, which also serves the latest entries of the duty's journal, writes
+ * what it saw, did and why with {@link #addJournalEntry}, and ends it with {@link #finishRun} or {@link #failRun}.
  *
  * It is a separate class because its caller is not a person in the browser but the session, which has no
  * JWT. Every call carries the machine token an admin registered for the agent, and the base path sits under
  * /kaya/delivery, which only a machine token may call. The token names the organization and the machine's
  * user, so the request carries no X-Organization-ID, and the machine's user, the agent, is the caller. The
- * work goes to {@link AgentRunService} and {@link AgentRunQueryService} with that agent, where the people's
- * controllers pass an organization, a board and a ticket.
+ * work goes to {@link AgentRunService}, {@link AgentRunQueryService} and {@link DutyJournalService} with that
+ * agent, where the people's controllers pass an organization, a board and a ticket.
  *
  * A run is found only in the caller's own organization and only for the agent it belongs to: a person's
  * machine finds no run, and another agent's machine is refused with 403, so a session steered by text it
@@ -88,13 +92,14 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RequiredArgsConstructor
 @RequestMapping("/kaya/delivery/agent-runs")
 @Tag(name = "Agent Runs", description = "An agent session's own runs, authenticated by the agent's machine token: "
-        + "next, start, plan, finish, fail and push allowance")
+        + "next, start, plan, journal, finish, fail and push allowance")
 public class AgentRunController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunController.class);
 
     private final AgentRunService agentRunService;
     private final AgentRunQueryService agentRunQueryService;
+    private final DutyJournalService dutyJournalService;
     private final LoggingService loggingService;
 
     /**
@@ -208,7 +213,8 @@ public class AgentRunController {
      * file the run follows; the ticket with the title and description the run serves. A build or fix run also
      * gets the repository and branch to push to and the approved plan; a plan run gets every earlier plan
      * version of the ticket with the feedback people gave on it, so a new plan answers that feedback. A duty
-     * run gets the goal and the workflow of its duty, and no ticket, repository, branch or plan.
+     * run gets the goal, the workflow and the latest journal entries of its duty, and no ticket, repository,
+     * branch or plan.
      *
      * What a start changes, as {@link AgentRunService#start} does it:
      * - the run moves from {@link com.korur.oba.apps.kaya.agentwork.enums.AgentRunState#QUEUED} to
@@ -223,7 +229,7 @@ public class AgentRunController {
      *
      * With the brief, the session follows the workflow file: a plan run proposes a plan with
      * {@link #submitPlan}, a build run pushes the branch and opens a pull request, a duty run works on the
-     * goal of its duty, and every run ends with
+     * goal of its duty and writes its journal with {@link #addJournalEntry}, and every run ends with
      * {@link #finishRun} or {@link #failRun}.
      */
     @PostMapping("/{runId}/start")
@@ -231,8 +237,8 @@ public class AgentRunController {
     @Operation(summary = "Start agent run",
             description = "Moves the caller's QUEUED run to RUNNING with the session's id and URL, moves the "
                     + "ticket to IN_PROGRESS in the agent's name and returns the brief. A duty run has no ticket: "
-                    + "its brief holds the goal and workflow of its duty. Of two starts that race, "
-                    + "the second gets 409 and its session ends")
+                    + "its brief holds the goal, workflow and latest journal entries of its duty. "
+                    + "Of two starts that race, the second gets 409 and its session ends")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
@@ -312,6 +318,62 @@ public class AgentRunController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SUBMIT_PLAN_COMPLETED);
 
         return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_PLAN_SUBMITTED, response);
+    }
+
+    /**
+     * Adds one entry to the journal of the duty the calling agent's RUNNING duty run works for: what the session
+     * saw, what it did and why. The next runs of that duty read the entry in their brief.
+     *
+     * The duty is the one of the run, never one the caller names, so a session cannot write into the journal of
+     * another duty. The request is not bean validated: a failed bean validation logs the rejected value, and these
+     * texts may repeat what a customer wrote. {@link DutyJournalService#addEntry} checks the texts and the run.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param user    the calling agent
+     * @param runId   the run that adds the entry
+     * @param request the three texts of the entry
+     * @return 201 with a message and no data
+     */
+    @PostMapping("/{runId}/journal")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Add agent run journal entry",
+            description = "Adds what the session saw, what it did and why to the journal of the duty of the caller's "
+                    + "RUNNING duty run. The texts are stored exactly as sent, and the brief of later runs of the duty "
+                    + "serves them as data. A run adds at most 20 entries. The answer has no data")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Malformed body, or a run id that is not a UUID"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access, or the run belongs to another agent (KAY_AGW_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAY_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run works on a ticket (KAY_AGW_053), is not RUNNING, "
+                    + "as after a stop of its duty (KAY_AGW_019), its duty is stopped, paused, gone or belongs to "
+                    + "another agent (KAY_AGW_054), or the run already added 20 entries (KAY_DTY_008)"),
+            @ApiResponse(responseCode = "422", description = "The observation (KAY_DTY_005), the action (KAY_DTY_006) "
+                    + "or the reason (KAY_DTY_007) is missing, holds only spaces or separators, is longer than 2,000 "
+                    + "characters, or holds a NUL character or an unpaired surrogate"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> addJournalEntry(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody AgentRunJournalEntryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.ADD_JOURNAL_ENTRY_REQUEST);
+
+        DutyJournalTextsInternal texts =
+                new DutyJournalTextsInternal(request.observation(), request.action(), request.reason());
+        dutyJournalService.addEntry(user, runId, texts);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.ADD_JOURNAL_ENTRY_COMPLETED);
+
+        return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_JOURNAL_ENTRY_ADDED);
     }
 
     /**
