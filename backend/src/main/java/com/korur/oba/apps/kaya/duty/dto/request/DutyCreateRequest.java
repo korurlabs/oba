@@ -29,7 +29,7 @@ import com.korur.oba.dojo.constant.CommonConstant;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @Schema(description = "Duty create request")
 public record DutyCreateRequest(
@@ -57,6 +57,11 @@ public record DutyCreateRequest(
         @Min(value = DutyConstant.RUNS_PER_DAY_MIN, message = DutyConstant.RUNS_PER_DAY_MESSAGE)
         @Max(value = DutyConstant.RUNS_PER_DAY_MAX, message = DutyConstant.RUNS_PER_DAY_MESSAGE)
         int maxRunsPerDay,
+
+        @Schema(description = "Most plan runs of tickets the duty may start in one week, 0 to 20; 0 lets it start none", requiredMode = Schema.RequiredMode.REQUIRED, example = "3")
+        @Min(value = DutyConstant.TICKET_STARTS_PER_WEEK_MIN, message = DutyConstant.TICKET_STARTS_PER_WEEK_MESSAGE)
+        @Max(value = DutyConstant.TICKET_STARTS_PER_WEEK_MAX, message = DutyConstant.TICKET_STARTS_PER_WEEK_MESSAGE)
+        int maxTicketStartsPerWeek,
 
         @Schema(description = "Agent that does the runs", requiredMode = Schema.RequiredMode.REQUIRED, example = "8a1d3c5e-2b4f-4e6a-9c7d-1f2e3a4b5c6d")
         @NotNull(message = DutyConstant.AGENT_REQUIRED_MESSAGE)

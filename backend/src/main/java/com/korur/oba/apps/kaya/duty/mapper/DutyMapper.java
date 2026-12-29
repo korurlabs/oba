@@ -41,7 +41,7 @@ import com.korur.oba.dojo.util.TextUtil;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @Component
 @RequiredArgsConstructor
@@ -61,7 +61,7 @@ public class DutyMapper {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27
-     * @updated 2026-12-28
+     * @updated 2026-12-29
      * @param duty the duty
      * @return the duty's detail page
      */
@@ -80,6 +80,7 @@ public class DutyMapper {
                 .goal(duty.getGoal())
                 .workflowName(duty.getWorkflowName())
                 .maxRunsPerDay(duty.getMaxRunsPerDay())
+                .maxTicketStartsPerWeek(duty.getMaxTicketStartsPerWeek())
                 .version(duty.getVersion())
                 .status(duty.getStatus())
                 .agent(buildReference(duty.getAgentUserId(), userNames))
@@ -106,7 +107,7 @@ public class DutyMapper {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
-     * @updated 2026-12-28
+     * @updated 2026-12-29
      * @param organizationId the organization the duties belong to
      * @param duties         the duties of the page, in the order to keep; may be empty
      * @return one row per duty, in the same order
@@ -139,7 +140,7 @@ public class DutyMapper {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
-     * @updated 2026-12-28
+     * @updated 2026-12-29
      * @param organizationId the organization that owns the duty
      * @param request        what the person chose
      * @return the new duty, not stored yet and without an approver
@@ -152,6 +153,7 @@ public class DutyMapper {
                 .goal(TextUtil.strip(request.goal()))
                 .workflowName(request.workflowName())
                 .maxRunsPerDay(request.maxRunsPerDay())
+                .maxTicketStartsPerWeek(request.maxTicketStartsPerWeek())
                 .agentUserId(request.agentUserId())
                 .namedUserId(request.namedUserId())
                 .repositoryId(request.repositoryId())
@@ -170,7 +172,7 @@ public class DutyMapper {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
-     * @updated 2026-12-28
+     * @updated 2026-12-29
      * @param duty    the stored duty, changed in place
      * @param request the full new state
      */
@@ -180,6 +182,7 @@ public class DutyMapper {
         duty.setGoal(TextUtil.strip(request.goal()));
         duty.setWorkflowName(request.workflowName());
         duty.setMaxRunsPerDay(request.maxRunsPerDay());
+        duty.setMaxTicketStartsPerWeek(request.maxTicketStartsPerWeek());
         duty.setAgentUserId(request.agentUserId());
         duty.setNamedUserId(request.namedUserId());
         duty.setRepositoryId(request.repositoryId());
@@ -226,6 +229,7 @@ public class DutyMapper {
                     .name(duty.getName())
                     .workflowName(duty.getWorkflowName())
                     .maxRunsPerDay(duty.getMaxRunsPerDay())
+                    .maxTicketStartsPerWeek(duty.getMaxTicketStartsPerWeek())
                     .status(duty.getStatus())
                     .agent(DutyReferenceResponse.builder()
                             .id(duty.getAgentUserId())

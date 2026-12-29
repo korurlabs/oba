@@ -2,8 +2,8 @@ package com.korur.oba.apps.kaya.duty.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the duty services. They carry ids, statuses, versions, calendar days, paging values,
- * counts and yes or no answers only, never the name or the goal of a duty.
+ * Holds the log messages of the duty services. They carry ids, statuses, versions, weekly limits of ticket starts,
+ * calendar days, paging values, counts and yes or no answers only, never the name or the goal of a duty.
  *
  * Bigger picture:
  * Kept final with a private constructor to prevent instantiation or extension.
@@ -25,11 +25,12 @@ public final class DutyServiceLogConstant {
     public static final String DUTY_LOCKING = "Locking duty {}";
     public static final String DUTY_LOCK_ANSWERED = "Answered the lock of duty {}, locked: {}";
     public static final String DUTY_CREATING = "Creating a duty";
-    public static final String DUTY_STORED = "Stored new duty {}";
+    public static final String DUTY_STORED = "Stored new duty {}, ticket starts per week: {}";
     public static final String DUTY_CREATED = "Created duty {}";
     public static final String DUTY_UPDATING = "Updating duty {}";
     public static final String DUTY_UPDATED = "Updated duty {}";
-    public static final String DUTY_SAVED = "Saved duty {}, approved by {} before, from version {} to {}";
+    public static final String DUTY_SAVED = "Saved duty {}, approved by {} before, from version {} to {}, "
+            + "ticket starts per week from {} to {}";
     public static final String DUTY_STARTING = "Starting duty {}";
     public static final String DUTY_STARTED = "Started duty {}";
     public static final String DUTY_START_SAVED =

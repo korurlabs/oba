@@ -35,7 +35,7 @@ import com.korur.oba.apps.kaya.duty.constant.DutyConstant;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @DisplayName("Checking the fields of a duty change")
 class DutyUpdateRequestValidationUnitTest {
@@ -49,6 +49,7 @@ class DutyUpdateRequestValidationUnitTest {
         values.put("goal", "Sample goal");
         values.put("workflowName", "sample-workflow");
         values.put("maxRunsPerDay", 1);
+        values.put("maxTicketStartsPerWeek", 1);
         values.put("agentUserId", UUID.randomUUID());
         values.put("namedUserId", UUID.randomUUID());
         values.put("repositoryId", UUID.randomUUID());
@@ -56,6 +57,7 @@ class DutyUpdateRequestValidationUnitTest {
         values.put(field, value);
         return new DutyUpdateRequest((String) values.get("name"), (String) values.get("goal"),
                 (String) values.get("workflowName"), (int) values.get("maxRunsPerDay"),
+                (int) values.get("maxTicketStartsPerWeek"),
                 (UUID) values.get("agentUserId"), (UUID) values.get("namedUserId"),
                 (UUID) values.get("repositoryId"), (String) values.get("startTime"), 3L);
     }
@@ -77,6 +79,8 @@ class DutyUpdateRequestValidationUnitTest {
                 Arguments.of("longest goal", "goal", "a".repeat(4000)),
                 Arguments.of("longest workflow name", "workflowName", "a".repeat(64)),
                 Arguments.of("most runs per day", "maxRunsPerDay", 10),
+                Arguments.of("no ticket starts per week", "maxTicketStartsPerWeek", 0),
+                Arguments.of("most ticket starts per week", "maxTicketStartsPerWeek", 20),
                 Arguments.of("first minute of the day", "startTime", "00:00"),
                 Arguments.of("last minute of the day", "startTime", "23:59"));
     }
@@ -116,6 +120,8 @@ class DutyUpdateRequestValidationUnitTest {
                 Arguments.of("workflow name of 65 characters", "workflowName", "a".repeat(65), DutyConstant.WORKFLOW_NAME_PATTERN_MESSAGE),
                 Arguments.of("no runs per day", "maxRunsPerDay", 0, DutyConstant.RUNS_PER_DAY_MESSAGE),
                 Arguments.of("eleven runs per day", "maxRunsPerDay", 11, DutyConstant.RUNS_PER_DAY_MESSAGE),
+                Arguments.of("minus one ticket starts per week", "maxTicketStartsPerWeek", -1, DutyConstant.TICKET_STARTS_PER_WEEK_MESSAGE),
+                Arguments.of("twenty-one ticket starts per week", "maxTicketStartsPerWeek", 21, DutyConstant.TICKET_STARTS_PER_WEEK_MESSAGE),
                 Arguments.of("missing agent", "agentUserId", null, DutyConstant.AGENT_REQUIRED_MESSAGE),
                 Arguments.of("missing named person", "namedUserId", null, DutyConstant.NAMED_USER_REQUIRED_MESSAGE),
                 Arguments.of("missing repository", "repositoryId", null, DutyConstant.REPOSITORY_REQUIRED_MESSAGE),

@@ -115,7 +115,7 @@ class DutyServiceIT extends AbstractAgentIT {
         UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.duties WHERE id = ?",
                 UUID.class, dutyId);
         return new DutyUpdateRequest(name, "Sample goal", DutyFixture.WORKFLOW_NAME, DutyFixture.MAX_RUNS_PER_DAY,
-                agentUserId, person.getId(), repositoryId, "06:30", 0);
+                0, agentUserId, person.getId(), repositoryId, "06:30", 0);
     }
 
     // What another person's save leaves behind: a new name and the next version.
@@ -220,8 +220,8 @@ class DutyServiceIT extends AbstractAgentIT {
 
         // A valid new duty of the given agent, naming the member, in the given repository.
         private DutyCreateRequest aNewDutyFor(UUID dutyAgentUserId, UUID repositoryId) {
-            return new DutyCreateRequest("New duty", "New goal", "new-workflow", 3, dutyAgentUserId, person.getId(),
-                    repositoryId, "23:45");
+            return new DutyCreateRequest("New duty", "New goal", "new-workflow", 3, 4, dutyAgentUserId,
+                    person.getId(), repositoryId, "23:45");
         }
 
         @Test
@@ -240,7 +240,8 @@ class DutyServiceIT extends AbstractAgentIT {
             // The answer holds the chosen values, version 0, the status STOPPED and the admin as approver.
             assertThat(dutyDetail).usingRecursiveComparison().ignoringFields("id", "createdAt", "updatedAt")
                     .isEqualTo(DutyDetailResponse.builder().name("New duty").goal("New goal")
-                            .workflowName("new-workflow").maxRunsPerDay(3).version(0).status(DutyStatus.STOPPED)
+                            .workflowName("new-workflow").maxRunsPerDay(3).maxTicketStartsPerWeek(4).version(0)
+                            .status(DutyStatus.STOPPED)
                             .agent(new DutyReferenceResponse(dutyAgentUserId, dutyAgentName))
                             .namedUser(new DutyReferenceResponse(person.getId(), person.getEmail()))
                             .approver(new DutyReferenceResponse(admin.getId(), admin.getEmail()))
@@ -248,12 +249,13 @@ class DutyServiceIT extends AbstractAgentIT {
                             .startTime(LocalTime.of(23, 45)).build());
             // The row of the answered id belongs to the organization of the request and holds the same values.
             Map<String, Object> storedDuty = jdbcTemplate.queryForMap("""
-                    SELECT name, goal, workflow_name, max_runs_per_day, version, status::text AS status, agent_user_id,
-                           named_user_id, approver_user_id, repository_id, start_time::text AS start_time
+                    SELECT name, goal, workflow_name, max_runs_per_day, max_ticket_starts_per_week, version,
+                           status::text AS status, agent_user_id, named_user_id, approver_user_id,
+                           repository_id, start_time::text AS start_time
                     FROM kaya.duties WHERE id = ? AND organization_id = ?
                     """, dutyDetail.id(), organizationId);
-            assertThat(storedDuty.values()).containsExactly("New duty", "New goal", "new-workflow", 3, 0L, "STOPPED",
-                    dutyAgentUserId, person.getId(), admin.getId(), repositoryId, "23:45:00");
+            assertThat(storedDuty.values()).containsExactly("New duty", "New goal", "new-workflow", 3, 4, 0L,
+                    "STOPPED", dutyAgentUserId, person.getId(), admin.getId(), repositoryId, "23:45:00");
             // The answered times are the stored ones; the database keeps moments to the microsecond.
             assertThat(dutyDetail.createdAt()).isCloseTo(jdbcTemplate.queryForObject(
                     "SELECT created_at FROM kaya.duties WHERE id = ?", Timestamp.class, dutyDetail.id()).toInstant(),
@@ -304,7 +306,7 @@ class DutyServiceIT extends AbstractAgentIT {
                     .getUser();
             UUID newRepositoryId = DutyFixture.insertRepository(jdbcTemplate, organizationId);
             DutyUpdateRequest change = new DutyUpdateRequest(" Changed duty ", "Changed\ngoal", "changed-workflow", 7,
-                    newAgentUserId, newPerson.getId(), newRepositoryId, "23:45", 0);
+                    5, newAgentUserId, newPerson.getId(), newRepositoryId, "23:45", 0);
 
             // Act: the admin changes the duty.
             DutyDetailResponse dutyDetail = dutyService.updateDuty(admin, organizationId, dutyId, change);
@@ -313,7 +315,8 @@ class DutyServiceIT extends AbstractAgentIT {
             // The answer holds the new values, the next version, the admin as approver and the old status.
             assertThat(dutyDetail).usingRecursiveComparison().ignoringFields("createdAt", "updatedAt")
                     .isEqualTo(DutyDetailResponse.builder().id(dutyId).name("Changed duty").goal("Changed\ngoal")
-                            .workflowName("changed-workflow").maxRunsPerDay(7).version(1).status(DutyStatus.ACTIVE)
+                            .workflowName("changed-workflow").maxRunsPerDay(7).maxTicketStartsPerWeek(5).version(1)
+                            .status(DutyStatus.ACTIVE)
                             .agent(new DutyReferenceResponse(newAgentUserId, newAgentName))
                             .namedUser(new DutyReferenceResponse(newPerson.getId(), newPerson.getEmail()))
                             .approver(new DutyReferenceResponse(admin.getId(), admin.getEmail()))
@@ -321,12 +324,13 @@ class DutyServiceIT extends AbstractAgentIT {
                             .startTime(LocalTime.of(23, 45)).build());
             // The stored row holds the same values.
             Map<String, Object> storedDuty = jdbcTemplate.queryForMap("""
-                    SELECT name, goal, workflow_name, max_runs_per_day, version, status::text AS status, agent_user_id,
-                           named_user_id, approver_user_id, repository_id, start_time::text AS start_time
+                    SELECT name, goal, workflow_name, max_runs_per_day, max_ticket_starts_per_week, version,
+                           status::text AS status, agent_user_id, named_user_id, approver_user_id,
+                           repository_id, start_time::text AS start_time
                     FROM kaya.duties WHERE id = ? AND organization_id = ?
                     """, dutyId, organizationId);
-            assertThat(storedDuty.values()).containsExactly("Changed duty", "Changed\ngoal", "changed-workflow", 7, 1L,
-                    "ACTIVE", newAgentUserId, newPerson.getId(), admin.getId(), newRepositoryId, "23:45:00");
+            assertThat(storedDuty.values()).containsExactly("Changed duty", "Changed\ngoal", "changed-workflow", 7, 5,
+                    1L, "ACTIVE", newAgentUserId, newPerson.getId(), admin.getId(), newRepositoryId, "23:45:00");
             // The answered time of the change is the stored one; the database keeps moments to the microsecond.
             assertThat(dutyDetail.updatedAt()).isCloseTo(jdbcTemplate.queryForObject(
                     "SELECT updated_at FROM kaya.duties WHERE id = ?", Timestamp.class, dutyId).toInstant(),

@@ -87,8 +87,9 @@ public class DutyServiceImpl implements DutyService {
         duty.setApproverUserId(user.getId());
         // Write the duty now, so the answer carries its generated id and times.
         Duty savedDuty = dutyRepository.saveAndFlush(duty);
-        // Record the new duty as a business event.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STORED, savedDuty.getId());
+        // Record the new duty with its weekly limit of ticket starts, because the row keeps only the last limit.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STORED, savedDuty.getId(),
+                savedDuty.getMaxTicketStartsPerWeek());
         // Show the new duty with the names of its agent, its people and its repository.
         DutyDetailResponse dutyDetail = dutyMapper.toDetailResponse(savedDuty);
         // Record that the duty was created.
@@ -109,18 +110,21 @@ public class DutyServiceImpl implements DutyService {
         dutyValidator.ensureVersion(duty, request.version());
         // Refuse a new agent, named person or repository the duty cannot use.
         dutyValidator.ensureChangedReferencesUsable(duty, request);
-        // Keep who approved the duty until now and its version, because the save replaces both.
+        // Keep who approved the duty until now, its version and its weekly limit, because the change replaces them.
         UUID previousApproverUserId = duty.getApproverUserId();
         long previousVersion = duty.getVersion();
+        int previousTicketStartsPerWeek = duty.getMaxTicketStartsPerWeek();
         // Replace everything a person may set.
         dutyMapper.updateEntity(duty, request);
         // Whoever changes the duty answers for what its agent does from now on.
         duty.setApproverUserId(user.getId());
         // Write the change now, so the answer carries the new version and the time of the change.
         Duty savedDuty = dutyRepository.saveAndFlush(duty);
-        // Record who approved the duty before, because the row names only the last approver.
+        // Record who approved the duty before and its old and new weekly limit, because the row keeps only the last
+        // approver and limit, and a raised limit lets the duty start more work.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_SAVED, dutyId,
-                previousApproverUserId, previousVersion, savedDuty.getVersion());
+                previousApproverUserId, previousVersion, savedDuty.getVersion(), previousTicketStartsPerWeek,
+                savedDuty.getMaxTicketStartsPerWeek());
         // Show the changed duty with the names of its agent, its people and its repository.
         DutyDetailResponse dutyDetail = dutyMapper.toDetailResponse(savedDuty);
         // Record that the duty was changed.

@@ -64,7 +64,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 class DutyControllerIT extends AbstractAgentIT {
 
@@ -183,7 +183,8 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("An admin reads every field of a duty, with its agent, people and repository by name")
         void asAdmin_answersEveryStoredField() throws Exception {
-            // Arrange: the repository the duty was stored with.
+            // Arrange: a person raised the weekly limit of ticket starts, and the duty has a repository.
+            DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 6);
             UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.duties WHERE id = ?",
                     UUID.class, dutyId);
 
@@ -198,6 +199,7 @@ class DutyControllerIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.data.goal").value("Sample goal"))
                     .andExpect(jsonPath("$.data.workflowName").value(DutyFixture.WORKFLOW_NAME))
                     .andExpect(jsonPath("$.data.maxRunsPerDay").value(DutyFixture.MAX_RUNS_PER_DAY))
+                    .andExpect(jsonPath("$.data.maxTicketStartsPerWeek").value(6))
                     .andExpect(jsonPath("$.data.version").value(0))
                     .andExpect(jsonPath("$.data.status").value("STOPPED"))
                     .andExpect(jsonPath("$.data.agent.id").value(agentUserId.toString()))
@@ -390,6 +392,7 @@ class DutyControllerIT extends AbstractAgentIT {
             body.put("goal", "New goal");
             body.put("workflowName", "new-workflow");
             body.put("maxRunsPerDay", 3);
+            body.put("maxTicketStartsPerWeek", 4);
             body.put("agentUserId", agentUserId);
             body.put("namedUserId", person.getId());
             body.put("repositoryId", repositoryId);
@@ -440,6 +443,7 @@ class DutyControllerIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.data.goal").value("New goal"))
                     .andExpect(jsonPath("$.data.workflowName").value("new-workflow"))
                     .andExpect(jsonPath("$.data.maxRunsPerDay").value(3))
+                    .andExpect(jsonPath("$.data.maxTicketStartsPerWeek").value(4))
                     .andExpect(jsonPath("$.data.version").value(0))
                     .andExpect(jsonPath("$.data.status").value("STOPPED"))
                     .andExpect(jsonPath("$.data.agent.id").value(agentUserId.toString()))
@@ -613,6 +617,29 @@ class DutyControllerIT extends AbstractAgentIT {
                             .value(ExceptionConstant.MSG_REQUIRED_VALUE));
         }
 
+        // 0 is a valid limit, so a missing one must be refused and never be taken as 0.
+        @ParameterizedTest(name = "sent as null: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("A weekly limit of ticket starts left out or sent as null is refused and named")
+        void missingOrNullWeeklyLimit_answers422NamingTheLimit(boolean sentAsNull) throws Exception {
+            // Arrange: the body holds no number for the limit.
+            Map<String, Object> body = aNewDuty();
+            if (sentAsNull) {
+                body.put("maxTicketStartsPerWeek", null);
+            } else {
+                body.remove("maxTicketStartsPerWeek");
+            }
+
+            // Act: an admin creates the duty.
+            ResultActions answer = createRefused(admin, body);
+
+            // Assert: the limit is reported as required.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.maxTicketStartsPerWeek")
+                            .value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
         @Test
         @DisplayName("A body that is no JSON is refused as a bad request")
         void malformedJson_answers400() throws Exception {
@@ -680,6 +707,7 @@ class DutyControllerIT extends AbstractAgentIT {
             body.put("goal", "Changed goal");
             body.put("workflowName", "changed-workflow");
             body.put("maxRunsPerDay", 7);
+            body.put("maxTicketStartsPerWeek", 5);
             body.put("agentUserId", agentUserId);
             body.put("namedUserId", person.getId());
             body.put("repositoryId", storedRepositoryId());
@@ -741,6 +769,7 @@ class DutyControllerIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.data.goal").value("Changed goal"))
                     .andExpect(jsonPath("$.data.workflowName").value("changed-workflow"))
                     .andExpect(jsonPath("$.data.maxRunsPerDay").value(7))
+                    .andExpect(jsonPath("$.data.maxTicketStartsPerWeek").value(5))
                     .andExpect(jsonPath("$.data.version").value(1))
                     .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                     .andExpect(jsonPath("$.data.agent.id").value(newAgentUserId.toString()))
@@ -852,6 +881,29 @@ class DutyControllerIT extends AbstractAgentIT {
             answer.andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                     .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        // 0 is a valid limit, so a missing one must be refused and never be taken as 0.
+        @ParameterizedTest(name = "sent as null: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("A weekly limit of ticket starts left out or sent as null is refused and named")
+        void missingOrNullWeeklyLimit_answers422NamingTheLimit(boolean sentAsNull) throws Exception {
+            // Arrange: the body holds no number for the limit.
+            Map<String, Object> body = aChange();
+            if (sentAsNull) {
+                body.put("maxTicketStartsPerWeek", null);
+            } else {
+                body.remove("maxTicketStartsPerWeek");
+            }
+
+            // Act: an admin changes the duty.
+            ResultActions answer = updateRefused(admin, dutyId, body);
+
+            // Assert: the limit is reported as required.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.maxTicketStartsPerWeek")
+                            .value(ExceptionConstant.MSG_REQUIRED_VALUE));
         }
 
         @Test
@@ -991,9 +1043,10 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("An admin gets every field of a row, with names and without the goal and the version")
         void asAdmin_answersEveryFieldOfTheRow() throws Exception {
-            // Arrange: the approver differs from the named person.
+            // Arrange: the approver differs from the named person, and the weekly limit of ticket starts was raised.
             User approver = tenant.admin().getUser();
             jdbcTemplate.update("UPDATE kaya.duties SET approver_user_id = ? WHERE id = ?", approver.getId(), dutyId);
+            DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 6);
             UUID repositoryId = storedRepositoryId();
 
             // Act: an admin lists the duties.
@@ -1008,6 +1061,7 @@ class DutyControllerIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.data[0].name").value("Sample duty"))
                     .andExpect(jsonPath("$.data[0].workflowName").value(DutyFixture.WORKFLOW_NAME))
                     .andExpect(jsonPath("$.data[0].maxRunsPerDay").value(DutyFixture.MAX_RUNS_PER_DAY))
+                    .andExpect(jsonPath("$.data[0].maxTicketStartsPerWeek").value(6))
                     .andExpect(jsonPath("$.data[0].status").value("STOPPED"))
                     .andExpect(jsonPath("$.data[0].agent.id").value(agentUserId.toString()))
                     .andExpect(jsonPath("$.data[0].agent.name").value(agentName))

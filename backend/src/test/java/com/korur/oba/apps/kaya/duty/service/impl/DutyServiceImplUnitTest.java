@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
@@ -86,13 +87,13 @@ class DutyServiceImplUnitTest {
     private final UUID dutyId = UUID.randomUUID();
     private final UUID previousApproverUserId = UUID.randomUUID();
     private final User user = User.builder().id(UUID.randomUUID()).build();
-    private final DutyUpdateRequest request = new DutyUpdateRequest("Changed duty", "Changed goal", "workflow", 1,
+    private final DutyUpdateRequest request = new DutyUpdateRequest("Changed duty", "Changed goal", "workflow", 1, 5,
             UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "06:30", 4);
 
     // The duty as stored, and as the save returns it with its version raised.
     private final Duty storedDuty = Duty.builder().id(dutyId).approverUserId(previousApproverUserId).version(4)
-            .startTime(START_TIME).build();
-    private final Duty savedDuty = Duty.builder().id(dutyId).version(5).build();
+            .maxTicketStartsPerWeek(2).startTime(START_TIME).build();
+    private final Duty savedDuty = Duty.builder().id(dutyId).version(5).maxTicketStartsPerWeek(5).build();
 
     @Mock
     private DutyRepository dutyRepository;
@@ -135,12 +136,12 @@ class DutyServiceImplUnitTest {
     @DisplayName("Creating a duty for the organization")
     class CreateDuty {
 
-        private final DutyCreateRequest createRequest = new DutyCreateRequest("New duty", "New goal", "workflow", 1,
+        private final DutyCreateRequest createRequest = new DutyCreateRequest("New duty", "New goal", "workflow", 1, 4,
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "06:30");
 
         // The duty as built from the request, still without an approver, and as the save returns it with its id.
         private final Duty newDuty = Duty.builder().organizationId(organizationId).build();
-        private final Duty createdDuty = Duty.builder().id(UUID.randomUUID()).build();
+        private final Duty createdDuty = Duty.builder().id(UUID.randomUUID()).maxTicketStartsPerWeek(4).build();
 
         // The duty of the request can be built and saved.
         private void aDutyThatCanBeStored() {
@@ -189,6 +190,22 @@ class DutyServiceImplUnitTest {
 
             // Assert: the caller sees the saved duty.
             assertThat(dutyDetail).isSameAs(describedDuty);
+        }
+
+        // The row keeps only the last limit, so this info line is the only record of the limit a duty started with.
+        @Test
+        @DisplayName("One info line keeps the id and the weekly limit of ticket starts, and nothing else")
+        void allowedDuty_logsItsIdAndWeeklyLimit() {
+            // Arrange: the duty is saved with a limit of 4.
+            aDutyThatCanBeStored();
+
+            // Act: the duty is created.
+            dutyService.createDuty(user, organizationId, createRequest);
+
+            // Assert: the line holds exactly these two values, and there is no second one.
+            verify(loggingService).info(any(), eq(LogLayer.SERVICE), eq(DutyServiceLogConstant.DUTY_STORED),
+                    eq(createdDuty.getId()), eq(4));
+            verify(loggingService, times(1)).info(any(), any(), any(), any(Object[].class));
         }
 
         @Test
@@ -275,17 +292,23 @@ class DutyServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("One info line keeps the previous approver and both versions, and nothing else")
-        void allowedChange_logsThePreviousApproverAndBothVersions() {
-            // Arrange: someone else approved the duty at version 4, and the save raises it to 5.
+        @DisplayName("One info line keeps the previous approver, both versions and both weekly limits, and nothing else")
+        void allowedChange_logsThePreviousApproverBothVersionsAndBothLimits() {
+            // Arrange
+            // Someone else approved the duty at version 4 with a limit of 2, and the save raises the version to 5.
             aDutyThatCanBeSaved();
+            // Copying the change replaces the limit on the duty itself, so the old one must be read before.
+            doAnswer(copy -> {
+                storedDuty.setMaxTicketStartsPerWeek(5);
+                return null;
+            }).when(dutyMapper).updateEntity(storedDuty, request);
 
             // Act: the duty is changed.
             dutyService.updateDuty(user, organizationId, dutyId, request);
 
-            // Assert: the line holds exactly these four values, and there is no second one.
+            // Assert: the line holds exactly these six values, and there is no second one.
             verify(loggingService).info(any(), eq(LogLayer.SERVICE), eq(DutyServiceLogConstant.DUTY_SAVED),
-                    eq(dutyId), eq(previousApproverUserId), eq(4L), eq(5L));
+                    eq(dutyId), eq(previousApproverUserId), eq(4L), eq(5L), eq(2), eq(5));
             verify(loggingService, times(1)).info(any(), any(), any(), any(Object[].class));
         }
 

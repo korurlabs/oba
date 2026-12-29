@@ -32,6 +32,10 @@ public record DutyListResponse(
         @Schema(description = "Most runs the duty may start in one day, 1 to 10", example = "1")
         int maxRunsPerDay,
 
+        @Schema(description = "Most plan runs of tickets the duty may start in one week, 0 to 20; 0 lets it start none",
+                example = "3")
+        int maxTicketStartsPerWeek,
+
         // Enums
         @Schema(description = "Whether the duty starts runs", example = "STOPPED")
         DutyStatus status,
