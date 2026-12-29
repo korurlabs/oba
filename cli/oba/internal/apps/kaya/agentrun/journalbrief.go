@@ -23,6 +23,9 @@ func printJournal(out io.Writer, journal Journal) {
 	}
 	_, _ = fmt.Fprintf(out, "%s%s\n", indent, journalNotice)
 	for _, entry := range journal.Entries {
+		// The time stays in UTC as the API sent it, unlike the local time that commands for a person
+		// show: the reader is an agent's session, which compares it with the brief's Deadline, printed
+		// in UTC as well.
 		_, _ = fmt.Fprintf(out, "\n%s- %s by run %s\n", indent, guardrail.OneLine(entry.CreatedAt), guardrail.OneLine(entry.RunID))
 		journalText(out, "Observation", entry.Observation)
 		journalText(out, "Action", entry.Action)
