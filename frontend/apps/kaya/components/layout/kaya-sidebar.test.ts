@@ -30,6 +30,7 @@ describe("the menu", () => {
       "Sessions",
       "Plans",
       "Runs",
+      "Duties",
       "Lessons",
       "Claude accounts",
       "Repositories",
@@ -51,6 +52,7 @@ describe("the menu", () => {
     const hrefOf = (label: string) => NAV_ITEMS.find((item) => item.label === label)?.href;
     expect(hrefOf("Plans")).toBe("/plans");
     expect(hrefOf("Runs")).toBe("/runs");
+    expect(hrefOf("Duties")).toBe("/duties");
     expect(hrefOf("Lessons")).toBe("/lessons");
     expect(hrefOf("Claude accounts")).toBe("/accounts");
     expect(hrefOf("Repositories")).toBe("/repositories");

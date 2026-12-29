@@ -234,6 +234,65 @@
     },
     "agentUnknown": "an unknown agent"
   },
+  "duties": {
+    "title": "Duties",
+    "all": "All duties",
+    "pageNoun": "duties",
+    "loading": "Loading",
+    "loadError": "This page could not be loaded",
+    "cannotShow": "The duties cannot be shown",
+    "notFound": "This duty does not exist",
+    "reloadFailed": "The latest reload failed, showing the previous data: {reason}",
+    "emptyTitle": "No duties yet",
+    "emptyDescription": "This organization has no standing duties.",
+    "emptyPageTitle": "No duties on this page",
+    "emptyPageDescription": "The list ends before this page. Open Duties in the menu to go to the first page.",
+    "fields": {
+      "name": "Name",
+      "status": "Status",
+      "agent": "Agent",
+      "dailyTime": "Daily time",
+      "namedUser": "Told about problems",
+      "repository": "Repository",
+      "workflow": "Workflow",
+      "runsPerDay": "Runs a day, at most",
+      "ticketStartsPerWeek": "Ticket starts in 7 days, at most",
+      "goal": "Goal"
+    },
+    "status": {
+      "ACTIVE": "Active",
+      "PAUSED": "Paused by the Agents app",
+      "STOPPED": "Stopped"
+    },
+    "daily": "{time} UTC{zone, select, UTC {} other { ({local} {zone})}}",
+    "unnamedAgent": "The agent",
+    "actions": {
+      "label": "Start or stop this duty",
+      "goBack": "Go back",
+      "start": {
+        "button": "Start duty",
+        "title": "Start {name}?",
+        "description": "{agent} will work on this duty on its own, once a day at {daily}. The first time is {next}. It works towards the goal on this page, with at most {runs, plural, one {# run} other {# runs}} a day and {tickets, plural, =0 {no ticket starts} one {# ticket start} other {# ticket starts}} in 7 days. You become the approver of this duty. It goes on until someone stops it."
+      },
+      "stop": {
+        "button": "Stop duty",
+        "title": "Stop {name}?",
+        "description": "This duty starts no new runs from now on. If one of its runs is queued or running, that run is cancelled now: the agent stops working on it, and its session ends. Runs of tickets that this duty already started go on; cancel those on the ticket. The duty stays stopped until a person starts it again."
+      }
+    },
+    "errors": {
+      "KAY_DTY_001": "This duty does not exist in this organization.",
+      "KAY_DTY_002": "This duty was changed, started or stopped after this page read it, so this request changed nothing. Go back and read its status, goal, workflow and limits again.",
+      "KAY_DTY_003": "The agent of this duty is not active in this organization, so the duty was not started.",
+      "KAY_DTY_004": "The person told about problems is not an active member of this organization, so the duty was not started.",
+      "APP_VAL_002": "The agent or the person told about problems has no access to the Agents app. An admin or owner can grant it.",
+      "KAY_VAL_002": "The repository of this duty is archived, so the duty was not started.",
+      "KAY_NF_001": "The repository of this duty no longer exists in this organization, so the duty was not started.",
+      "ORG_SEC_003": "Only an admin or owner can see, start and stop duties.",
+      "AGT_SEC_002": "An agent cannot see, start or stop duties. Only a person can.",
+      "GEN_API_001": "The address of this page does not name a duty."
+    }
+  },
   "pages": {
     "description": "The agents log of your organization: every Claude Code session, its subagents and the skills they loaded.",
     "titles": {
@@ -245,6 +304,8 @@
       "plan": "Plan",
       "runs": "Runs",
       "ticketRuns": "Agent runs",
+      "duties": "Duties",
+      "duty": "Duty",
       "lessons": "Lessons",
       "lesson": "Lesson",
       "accounts": "Claude accounts",
@@ -295,6 +356,7 @@
       "sessions": "Sessions",
       "plans": "Plans",
       "runs": "Runs",
+      "duties": "Duties",
       "lessons": "Lessons",
       "accounts": "Claude accounts",
       "repositories": "Repositories",
