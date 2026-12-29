@@ -166,6 +166,10 @@ func TestToken_saysWhyKagiFailed(t *testing.T) {
 			script: `printf 'Error: access denied\nto /kaya/recorder\n' >&2; exit 1`,
 			want:   "kagi could not read KAYA_RECORDER_TOKEN: access denied to /kaya/recorder (exit status 1)",
 		},
+		"escape sequences and control characters are removed": {
+			script: `printf '\033[31mError: \033[0maccess\000 denied\n' >&2; exit 1`,
+			want:   "kagi could not read KAYA_RECORDER_TOKEN: access denied (exit status 1)",
+		},
 		"a long reason is cut": {
 			script: "echo '" + strings.Repeat("é", maxKagiReason+1) + "' >&2; exit 1",
 			want:   "kagi could not read KAYA_RECORDER_TOKEN: " + strings.Repeat("é", maxKagiReason) + "... (exit status 1)",

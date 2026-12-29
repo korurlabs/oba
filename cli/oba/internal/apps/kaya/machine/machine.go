@@ -27,6 +27,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/internal/cloudmarker"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
+	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
 const (
@@ -243,14 +244,15 @@ func Token(ctx context.Context) (string, error) {
 }
 
 // kagiFailed says why kagi did not hand over the machine token, in kagi's own words where it gave
-// any: its exit status alone tells the user nothing they can act on. The reason is put on one
-// line, since it ends up in one-line hook output and in an environment variable.
+// any: its exit status alone tells the user nothing they can act on. The reason is sanitized and
+// put on one line, since it ends up in the terminal, the session context and an environment
+// variable, which cannot hold a NUL byte.
 func kagiFailed(err error) error {
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
 		return fmt.Errorf("oba could not run kagi to read %s: %w", EnvToken, err)
 	}
-	reason := strings.TrimPrefix(strings.Join(strings.Fields(string(exitErr.Stderr)), " "), "Error: ")
+	reason := strings.TrimPrefix(guardrail.OneLine(string(exitErr.Stderr)), "Error: ")
 	if strings.Contains(reason, "kagi login") {
 		return ErrKagiSignedOut
 	}

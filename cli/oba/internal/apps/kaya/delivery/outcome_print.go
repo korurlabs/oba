@@ -34,6 +34,13 @@ func Summary(checkout *Checkout, out Outcome, state State) string {
 	return line
 }
 
+// SignedOutLine says that the session runs on the cached release because the user is signed out of
+// Kagi. Kaya itself may be fine then, so the line does not call it unreachable.
+func SignedOutLine(number int, createdAt string) string {
+	return fmt.Sprintf("Kaya was not asked for a newer config release: %v. Until then, this session runs on config release %d of %s.",
+		machine.ErrKagiSignedOut, number, createdAt)
+}
+
 // Details are the lines that explain a state beyond the summary.
 func Details(out Outcome) []string {
 	var lines []string
@@ -51,8 +58,7 @@ func Details(out Outcome) []string {
 		}
 	}
 	if errors.Is(out.Offline, machine.ErrKagiSignedOut) && out.Active > 0 {
-		// Kaya itself may be fine here, so the line does not call it unreachable.
-		lines = append(lines, fmt.Sprintf("Kaya was not asked for a newer config release: %v. Until then, this session runs on config release %d of %s.", out.Offline, out.Active, out.ActiveCreatedAt))
+		lines = append(lines, SignedOutLine(out.Active, out.ActiveCreatedAt))
 	} else if out.Offline != nil && out.Active > 0 {
 		lines = append(lines, fmt.Sprintf("Kaya is unreachable or its newest release was not taken (%v); this session runs on config release %d of %s.", out.Offline, out.Active, out.ActiveCreatedAt))
 	} else if out.Offline != nil {
