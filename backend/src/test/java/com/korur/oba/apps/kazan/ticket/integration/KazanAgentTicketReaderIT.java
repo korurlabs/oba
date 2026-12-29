@@ -437,13 +437,13 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
             AgentTicketOrigin agentsOrigin = agentTicketReader.findOrigin(organization, agentsTicket).orElseThrow();
 
             // Assert: both are taken.
-            assertThat(personsOrigin.assigned()).isTrue();
-            assertThat(agentsOrigin.assigned()).isTrue();
+            assertThat(personsOrigin.everAssigned()).isTrue();
+            assertThat(agentsOrigin.everAssigned()).isTrue();
         }
 
         @Test
-        @DisplayName("A removed assignee leaves the ticket free")
-        void removedAssignee_readsAsNotAssigned() {
+        @DisplayName("A removed assignee still counts, so the ticket reads as assigned before")
+        void removedAssignee_readsAsEverAssigned() {
             // Arrange: a person was on the ticket and was removed.
             UUID ticketId = ticket(board, "TODO", false);
             assign(ticketId, person());
@@ -452,8 +452,8 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
             // Act: read its origin.
             AgentTicketOrigin origin = agentTicketReader.findOrigin(organization, ticketId).orElseThrow();
 
-            // Assert: nobody is on it.
-            assertThat(origin.assigned()).isFalse();
+            // Assert: it was assigned once.
+            assertThat(origin.everAssigned()).isTrue();
         }
 
         @Test
