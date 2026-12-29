@@ -172,9 +172,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         return planRunStartedByDuty(organization, ticket, agent, startingDuty, AgentRunState.SUCCEEDED);
     }
 
-    /**
-     * Saves a plan run of a ticket that a standing duty started, in the given state.
-     */
+    // Saves a plan run of a ticket that a standing duty started, in the given state.
     private AgentRun planRunStartedByDuty(UUID organization, UUID ticket, UUID agent, UUID startingDuty,
                                           AgentRunState state) {
         return agentRunRepository.saveAndFlush(AgentRun.builder()

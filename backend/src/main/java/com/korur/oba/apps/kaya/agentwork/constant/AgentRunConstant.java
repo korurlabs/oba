@@ -305,9 +305,17 @@ public final class AgentRunConstant {
     public static final Duration MIN_RETRY_AFTER = Duration.ofSeconds(1);
 
     /**
-     * The rolling window in which the ticket starts of a duty count towards its weekly maximum. It moves with
-     * the clock instead of following the calendar week, so a duty can not use the maximum of two weeks around
-     * a Monday.
+     * Purpose:
+     * The rolling window in which the ticket starts of a duty count towards its weekly maximum.
+     *
+     * Bigger picture:
+     * It moves with the clock instead of following the calendar week, so a duty can not use the maximum of two
+     * weeks around a Monday.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
      */
     public static final Duration DUTY_TICKET_START_WINDOW = Duration.ofDays(7);
 
