@@ -495,6 +495,31 @@ public final class AgentRunConstant {
     public static final String NOTICE_LABEL_ASSIGNED_BY = "Assigned by";
 
     /**
+     * Label of the line in a duty notice that mentions the duty's named person. It stays a constant, because
+     * mention tokens in a label are not neutralised.
+     */
+    public static final String NOTICE_LABEL_NAMED_PERSON = "Named person";
+
+    /**
+     * Text of a duty notice when the session reported a failure. Everyone who reads Updates sees the duty notice
+     * texts, so they hold nothing of the goal, the journal or the failure detail.
+     */
+    public static final String DUTY_NOTICE_RUN_FAILED = "The run failed. An ADMIN, an OWNER or the agent's owner can "
+            + "see it under Runs in the Agents app.";
+
+    /**
+     * Text of a duty notice when the run passed its deadline. Everyone who reads Updates sees it.
+     */
+    public static final String DUTY_NOTICE_RUN_TIMED_OUT = "The run did not finish before its deadline. "
+            + "An ADMIN, an OWNER or the agent's owner can see it under Runs in the Agents app.";
+
+    /**
+     * Text of a duty notice when no session ever started the run. Everyone who reads Updates sees it.
+     */
+    public static final String DUTY_NOTICE_RUN_NEVER_STARTED = "The run ended before it started. "
+            + "An ADMIN, an OWNER or the agent's owner can see it under Runs in the Agents app.";
+
+    /**
      * The agent is not one that may start: it has no routine, or its owner no longer qualifies.
      */
     public static final String NO_PLAN_RUN_REASON_AGENT_NOT_STARTABLE = "the agent cannot be started. It needs a "

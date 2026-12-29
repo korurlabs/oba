@@ -73,11 +73,14 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentDutyRunFailure;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.event.AgentDutyRunFailedEvent;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentDutyRunNoticeRequester;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
@@ -235,7 +238,8 @@ class AgentRunServiceImplUnitTest {
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService,
-                dutyQueryService, new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService));
+                dutyQueryService, new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService),
+                new AgentDutyRunNoticeRequester(applicationEventPublisher, loggingService));
     }
 
     // ---------- fixtures ----------
@@ -300,6 +304,11 @@ class AgentRunServiceImplUnitTest {
         dutyRun.setTicketId(null);
         dutyRun.setDutyId(UUID.randomUUID());
         return dutyRun;
+    }
+
+    // What a failed duty run asks for, so that its named person is told.
+    private AgentDutyRunFailedEvent noticeOf(AgentRun dutyRun, AgentDutyRunFailure failure) {
+        return new AgentDutyRunFailedEvent(organizationId, dutyRun.getId(), dutyRun.getDutyId(), agentId, failure);
     }
 
     private User agent() {
@@ -1006,9 +1015,10 @@ class AgentRunServiceImplUnitTest {
             // Act: the agent's next run is claimed.
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
-            // Assert: nothing is fired.
+            // Assert: nothing is fired, and the cancel is no failure to tell anybody about.
             assertThat(claim).isEmpty();
             verify(agentRunRepository, never()).claimForFire(any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -1023,8 +1033,9 @@ class AgentRunServiceImplUnitTest {
             // Act: the agent's next run is claimed.
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
-            // Assert: nothing is fired.
+            // Assert: nothing is fired, and the cancel is no failure to tell anybody about.
             assertThat(claim).isEmpty();
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @ParameterizedTest
@@ -1067,12 +1078,32 @@ class AgentRunServiceImplUnitTest {
             assertThat(claim).isEmpty();
             verify(agentRunRepository, never()).claimForFire(any(), any(), any());
             verifyNoInteractions(agentTicketLock, agentRunTicketReporter);
+            // The named person is to be told that the run never started.
+            verify(applicationEventPublisher).publishEvent(noticeOf(dutyRun, AgentDutyRunFailure.NEVER_STARTED));
             // The duty row is taken after the fire lock and before the run row.
             InOrder order = inOrder(agentRunRepository, dutyQueryService);
             order.verify(agentRunRepository).lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agentId);
             order.verify(dutyQueryService).lockDuty(organizationId, dutyRun.getDutyId());
             order.verify(agentRunRepository).end(eq(dutyRun.getId()), eq(AgentRunState.FAILED),
                     eq(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED), isNull(), any(), any());
+        }
+
+        @Test
+        @DisplayName("A duty run that ended before its missing workflow could fail it asks for no notice")
+        void dutyRunWithoutAWorkflowEndedMeanwhile_asksForNoNotice() {
+            // Arrange: the duty's workflow is not released, and the run has ended by the time the claim fails it.
+            slotsAndBudgetFree();
+            AgentRun dutyRun = aQueuedDutyRun();
+            dutyOf(dutyRun, DutyStatus.ACTIVE, agentId);
+            queued(dutyRun);
+            endsNow(dutyRun.getId(), AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, 0);
+
+            // Act: the agent's next run is claimed.
+            Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
+
+            // Assert: nothing is fired, and nobody is told.
+            assertThat(claim).isEmpty();
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 
@@ -1088,7 +1119,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun dutyRun = aQueuedDutyRun();
 
             // Act: the run ends this way.
-            endRun(dutyRun, end);
+            endRun(dutyRun, end, 1);
 
             // Assert: the duty row is taken first.
             InOrder order = inOrder(dutyQueryService, agentRunRepository);
@@ -1105,42 +1136,93 @@ class AgentRunServiceImplUnitTest {
         }
 
         @ParameterizedTest
+        @CsvSource({
+                "FAIL, FAILED",
+                "REFUSED_FIRE, NEVER_STARTED",
+                "UNSENDABLE_FIRE, NEVER_STARTED"
+        })
+        @DisplayName("A duty run that fails asks once for the notice that says how it failed")
+        void failedDutyRun_asksForItsNotice(RunEnd end, AgentDutyRunFailure failure) {
+            // Arrange: a duty run.
+            AgentRun dutyRun = aQueuedDutyRun();
+
+            // Act: the run fails this way.
+            endRun(dutyRun, end, 1);
+
+            // Assert: the named person is to be told once.
+            verify(applicationEventPublisher).publishEvent(noticeOf(dutyRun, failure));
+        }
+
+        @Test
+        @DisplayName("A duty run that succeeds asks for no notice")
+        void successfulDutyRun_asksForNoNotice() {
+            // Arrange: a duty run.
+            AgentRun dutyRun = aQueuedDutyRun();
+
+            // Act: its session finishes it.
+            endRun(dutyRun, RunEnd.FINISH, 1);
+
+            // Assert: nobody is told of a failure.
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = RunEnd.class, names = {"FAIL", "REFUSED_FIRE", "UNSENDABLE_FIRE"})
+        @DisplayName("A duty run that another call ended first asks for no notice")
+        void dutyRunEndedMeanwhile_asksForNoNotice(RunEnd end) {
+            // Arrange: a duty run.
+            AgentRun dutyRun = aQueuedDutyRun();
+
+            // Act: the run is failed this way after it has already ended.
+            Throwable refusal = catchThrowable(() -> endRun(dutyRun, end, 0));
+
+            // Assert: only the session is told that its run had ended, and no notice is asked for.
+            if (end == RunEnd.FAIL) {
+                assertThat(refusal).isInstanceOf(ConflictException.class);
+            } else {
+                assertThat(refusal).isNull();
+            }
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @ParameterizedTest
         @EnumSource(RunEnd.class)
-        @DisplayName("A ticket run locks no duty")
+        @DisplayName("A ticket run locks no duty and asks for no duty notice")
         void ticketRun_locksNoDuty(RunEnd end) {
             // Arrange: a fix run on a ticket, which finishes without a pull request of its own.
             AgentRun fixRun = run(AgentRunKind.FIX, AgentRunState.QUEUED);
 
             // Act: the run ends this way.
-            endRun(fixRun, end);
+            endRun(fixRun, end, 1);
 
-            // Assert: no duty is read or locked.
+            // Assert: no duty is read or locked, and no duty notice is asked for.
             verifyNoInteractions(dutyQueryService);
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
         }
 
-        // Ends the run the given way, from the state that way ends a run from.
-        private void endRun(AgentRun run, RunEnd end) {
+        // Ends the run the given way, from the state that way ends a run from. No row means it had ended before.
+        private void endRun(AgentRun run, RunEnd end, int rows) {
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             switch (end) {
                 case FINISH -> {
                     running(run);
                     when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
-                            AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+                            AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(rows);
                     service.finish(agent(), run.getId(), null);
                 }
                 case FAIL -> {
                     running(run);
                     when(agentRunRepository.endAndClear(run.getId(), AgentRunState.FAILED, "VERIFICATION_FAILED", null,
-                            AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+                            AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(rows);
                     service.fail(agent(), run.getId(), new AgentRunFailRequest("VERIFICATION_FAILED", null));
                 }
                 case REFUSED_FIRE -> {
-                    endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
+                    endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, rows);
                     service.recordFire(run.getId(),
                             new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null, null));
                 }
                 case UNSENDABLE_FIRE -> {
-                    endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_SKIPPED, 1);
+                    endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_SKIPPED, rows);
                     service.failUnfireable(run.getId());
                 }
             }
@@ -1386,6 +1468,7 @@ class AgentRunServiceImplUnitTest {
                     AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, AgentRunKind.FIX,
                     ".agents/workflows/agent-run-fix.md"));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
         }
 
         /**
@@ -1888,11 +1971,12 @@ class AgentRunServiceImplUnitTest {
             // Act: the agent's session asks to start the run.
             Throwable refusal = refusalOfTheStart(dutyRun);
 
-            // Assert: the session is told to stop, and the run was cancelled and never started.
+            // Assert: the session is told to stop, and the run was cancelled, never started and asks for no notice.
             assertRefusedWith(refusal, "KAY_AGW_052");
             verify(agentRunRepository).end(eq(dutyRun.getId()), eq(AgentRunState.CANCELLED), eq(reason), isNull(),
                     any(), any());
             assertNeverStarted();
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -2032,6 +2116,8 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository).end(eq(dutyRun.getId()), eq(AgentRunState.FAILED),
                     eq(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED), isNull(), any(), any());
             assertNeverStarted();
+            // The named person is to be told that the run never started.
+            verify(applicationEventPublisher).publishEvent(noticeOf(dutyRun, AgentDutyRunFailure.NEVER_STARTED));
             // The start locks the duty, and so does the failed end, in the same transaction.
             verify(dutyQueryService, times(2)).lockDuty(organizationId, dutyRun.getDutyId());
         }
@@ -2615,6 +2701,7 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_RUN_FAILED, AgentRunKind.BUILD, REASON, SESSION_URL));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
         }
 
         // One agent's session must never end another agent's run.
@@ -3202,10 +3289,15 @@ class AgentRunServiceImplUnitTest {
         }
 
         @ParameterizedTest
-        @EnumSource(value = AgentRunState.class, names = {"RUNNING", "QUEUED"})
+        @CsvSource({
+                "RUNNING, DUTY_STOPPED",
+                "QUEUED, DUTY_STOPPED",
+                "RUNNING, DUTY_CHANGED",
+                "QUEUED, DUTY_CHANGED"
+        })
         @DisplayName("A running run and a fired queued run each hold one of the agent's slots, so their cancel requests "
-                + "the agent's next fire")
-        void runHoldingASlot_isCancelledAndTheAgentsNextFireIsRequested(AgentRunState state) {
+                + "the agent's next fire, and no notice, because a cancel is no failure")
+        void runHoldingASlot_isCancelledAndTheAgentsNextFireIsRequested(AgentRunState state, String reason) {
             // Arrange
             // The duty has one open run, which was fired a minute ago and so holds a slot.
             AgentRun dutyRun = aQueuedDutyRun();
@@ -3214,13 +3306,14 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organizationId, dutyRun.getDutyId(),
                     AgentRunConstant.OPEN_STATES)).thenReturn(List.of(dutyRun));
             // The run is still open when the cancel ends it.
-            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DUTY_STOPPED, 1);
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, reason, 1);
 
-            // Act: the open runs of the stopped duty are cancelled.
-            service.cancelOpenRunsOfDuty(organizationId, dutyRun.getDutyId(), AgentRunConstant.REASON_DUTY_STOPPED);
+            // Act: the open runs of the duty are cancelled.
+            service.cancelOpenRunsOfDuty(organizationId, dutyRun.getDutyId(), reason);
 
-            // Assert: the freed slot is offered to the agent's next run.
+            // Assert: the freed slot is offered to the agent's next run, and nobody is told of a failure.
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
         }
 
         @Test

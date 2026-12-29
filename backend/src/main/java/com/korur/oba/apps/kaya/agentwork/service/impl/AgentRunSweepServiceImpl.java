@@ -27,10 +27,12 @@ import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLo
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentDutyRunFailure;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentDutyRunNoticeRequester;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
@@ -80,6 +82,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentRunService agentRunService;
     private final AgentReviewService agentReviewService;
+    private final AgentDutyRunNoticeRequester agentDutyRunNoticeRequester;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -341,6 +344,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
         agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(),
                 String.format(AgentPullRequestConstant.COMMENT_FIRE_LOST, run.getKind(), run.getFireCount(),
                         sessionUrlOf(run)));
+        agentDutyRunNoticeRequester.requestNoticeOfDutyRun(run, AgentDutyRunFailure.NEVER_STARTED);
         return true;
     }
 
@@ -356,6 +360,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
                 run.getAgentUserId()));
         agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(),
                 String.format(AgentPullRequestConstant.COMMENT_TIMED_OUT, run.getKind(), sessionUrlOf(run)));
+        agentDutyRunNoticeRequester.requestNoticeOfDutyRun(run, AgentDutyRunFailure.TIMED_OUT);
         return true;
     }
 

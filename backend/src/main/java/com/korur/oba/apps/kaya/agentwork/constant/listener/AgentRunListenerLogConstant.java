@@ -35,4 +35,12 @@ public final class AgentRunListenerLogConstant {
                     + "organizationId={}, versionId={}, reviewerAgentUserId={}";
     public static final String CHANGE_REVIEW_SKIPPED_REFUSED =
             "No config change review asked: the change waits for a person. versionId={}, reason={}";
+    public static final String DUTY_NOTICE_PUBLISHING =
+            "Publishing the notice of a failed duty run: runId={}, dutyId={}, failure={}";
+    public static final String DUTY_NOTICE_PUBLISHED =
+            "Notice of a failed duty run published: runId={}, dutyId={}, failure={}";
+    public static final String DUTY_NOTICE_DUTY_GONE =
+            "No notice of a failed duty run published, the duty is gone: runId={}, dutyId={}, failure={}";
+    public static final String DUTY_NOTICE_FAILED =
+            "Notice of a failed duty run raised an error: runId={}, dutyId={}, failure={}";
 }

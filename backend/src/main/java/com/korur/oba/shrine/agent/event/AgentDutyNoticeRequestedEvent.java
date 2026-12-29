@@ -8,6 +8,7 @@ package com.korur.oba.shrine.agent.event;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 
 /**
  * Purpose:
@@ -22,6 +23,8 @@ import java.util.UUID;
  * the same event again adds no second mention.
  *
  * Rules for a publisher:
+ * - Always pass the run id. A null one is refused with an {@link IllegalArgumentException}, because without it all
+ *   such notices of an agent would count as one, and only the first would be posted.
  * - Publish outside a transaction, or let the exception escape. The notice joins an open transaction and marks it
  *   rollback-only when it fails, so a publisher that catches the exception inside its transaction loses its own
  *   writes at the commit.
@@ -47,4 +50,11 @@ public record AgentDutyNoticeRequestedEvent(UUID organizationId,
                                             String text,
                                             String recipientLabel,
                                             UUID recipientUserId) {
+
+    public AgentDutyNoticeRequestedEvent {
+        // A run gets one notice, so a notice without its run would be taken for a repeat of another one
+        if (runId == null) {
+            throw new IllegalArgumentException(AgentConstant.DUTY_NOTICE_RUN_ID_MISSING);
+        }
+    }
 }
