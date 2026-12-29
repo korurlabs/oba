@@ -17,7 +17,7 @@ func newGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, r, err := start(cmd)
+			c, r, err := startAsAgentSession(cmd)
 			if err != nil {
 				return err
 			}

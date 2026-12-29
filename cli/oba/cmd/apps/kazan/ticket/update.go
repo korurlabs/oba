@@ -66,7 +66,7 @@ func newUpdateCmd() *cobra.Command {
 	f.StringVar(&backlogRetired, "backlog", "", "removed: use 'oba kazan ticket move'")
 	_ = f.MarkHidden("sprint")
 	_ = f.MarkHidden("backlog")
-	cmd.SetHelpFunc(fieldHelp(updateHelp, ticket.UpdateSchema, false))
+	cmd.SetHelpFunc(fieldHelp(updateHelp, ticket.UpdateSchema, false, helpAsSignedIn))
 	return cmd
 }
 
