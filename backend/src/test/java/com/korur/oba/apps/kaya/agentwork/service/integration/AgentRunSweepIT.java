@@ -7,13 +7,16 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.servlet.MvcResult;
 
 // 2. Third-party
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -261,6 +264,45 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         assertEquals("TIMED_OUT", run.get("state"));
         assertEquals("DEADLINE_PASSED", run.get("failure_reason"));
         assertNotNull(run.get("finished_at"));
+    }
+
+    @Test
+    @DisplayName("A fired duty run that never starts is fired once more, then fails as lost and blocks no new run of "
+            + "its duty")
+    void firedDutyRunThatNeverStarts_isFiredAgainThenFailsAsLost() throws Exception {
+        // Arrange
+        // An active duty of a fireable agent has a queued run that was fired once, longer ago than a start may take.
+        String agentId = fireableAgent();
+        UUID dutyId = insertActiveDuty(agentId);
+        String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET fire_count = 1, "
+                + "fire_status = 'FIRED'::shrine_agent_routine_fire_status_enum, "
+                + "fired_at = now() - interval '16 minutes' WHERE id = ?::uuid", runId);
+
+        // Act: the sweep recovers the fire, and the run is fired a second time.
+        agentRunSweepService.recoverFires();
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            Map<String, Object> refired = run(runId);
+            assertEquals(2, ((Number) refired.get("fire_count")).intValue(), "the run is fired a second time");
+            assertEquals("FIRED", refired.get("fire_status"), "the second fire is recorded");
+        });
+        String stateAfterTheSecondFire = (String) run(runId).get("state");
+        // The session of the second fire does not start the run in time either.
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET fired_at = now() - interval '16 minutes' WHERE id = ?::uuid",
+                runId);
+        agentRunSweepService.recoverFires();
+
+        // Assert
+        // The run waited after its second fire and failed only once that fire had expired too.
+        assertEquals("QUEUED", stateAfterTheSecondFire);
+        Awaitility.await().atMost(Duration.ofSeconds(15))
+                .untilAsserted(() -> assertEquals("FAILED", run(runId).get("state")));
+        Map<String, Object> lost = run(runId);
+        assertEquals("FIRE_LOST", lost.get("failure_reason"));
+        assertNotNull(lost.get("finished_at"));
+        // The duty takes a new run, which the one open run per duty would refuse while the lost run was open.
+        String nextRunId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
+        assertEquals("QUEUED", run(nextRunId).get("state"));
     }
 
     /**

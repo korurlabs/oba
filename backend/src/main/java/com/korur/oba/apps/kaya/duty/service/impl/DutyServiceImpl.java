@@ -8,9 +8,15 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.duty.constant.service.DutyServiceLogConstant;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyStartRequest;
@@ -31,7 +37,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Creates, changes, starts and stops duties for a person through the duty validator and the duty mapper.
+ * Creates, changes, starts and stops duties for a person. A start records from which day the duty is due, and a stop
+ * also ends the open run of the duty through {@link AgentRunService}.
  *
  * Bigger picture:
  * Every check runs before a duty is built or touched, so a refused request stores nothing. A change of the fields takes
@@ -39,12 +46,13 @@ import com.korur.oba.shrine.identity.entity.User;
  * lock the row, so they run one after the other and each decides on the newest state. A stop therefore does not fail on
  * a change saved at the same moment, and a change based on the duty before it was stopped cannot make it active again.
  * A start that waits for a stop is refused when that stop changed the duty. A stop of a stopped duty raises no version,
- * so a start that waits for it can still take effect.
+ * so a start that waits for it can still take effect. A stop and the cancel of the run are one transaction, so
+ * both take effect or neither does.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @Service
 @RequiredArgsConstructor
@@ -56,6 +64,8 @@ public class DutyServiceImpl implements DutyService {
     private final DutyValidator dutyValidator;
     private final DutyMapper dutyMapper;
     private final AgentValidator agentValidator;
+    private final AgentRunService agentRunService;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     @Override
@@ -132,8 +142,10 @@ public class DutyServiceImpl implements DutyService {
         // Keep who approved the duty until now and its version, because the start may replace both.
         UUID previousApproverUserId = duty.getApproverUserId();
         long previousVersion = duty.getVersion();
-        // Make the duty active, unless it already is.
-        activateDuty(user, duty);
+        // Find the first day the duty is due, so the days it was not active are not caught up.
+        LocalDate firstDueDay = selectFirstDueDay(duty);
+        // Make the duty active from that day, unless it already is active.
+        activateDuty(user, duty, firstDueDay);
         // Write the start now, so the answer carries the new version; a duty that was already active is not written.
         Duty savedDuty = dutyRepository.saveAndFlush(duty);
         // Record who approved the duty before, because the row names only the last approver.
@@ -165,6 +177,9 @@ public class DutyServiceImpl implements DutyService {
         // Record the status before, because the row holds only the last one.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STOP_SAVED, dutyId,
                 previousStatus, previousVersion, savedDuty.getVersion());
+        // End the run that is still open, so the agent does no more work for the duty; a duty that was already stopped
+        // can have one left over.
+        agentRunService.cancelOpenRunsOfDuty(organizationId, dutyId, AgentRunConstant.REASON_DUTY_STOPPED);
         // Show the stopped duty with the names of its agent, its people and its repository.
         DutyDetailResponse dutyDetail = dutyMapper.toDetailResponse(savedDuty);
         // Record that the duty was stopped.
@@ -174,26 +189,64 @@ public class DutyServiceImpl implements DutyService {
 
     /**
      * Purpose:
-     * Makes a duty that is not active yet active, with the person who starts it as its approver.
+     * Answers from which day a duty that starts now is due: today when its start time has not passed yet, otherwise
+     * tomorrow.
      *
      * Bigger picture:
-     * An active duty is left as it is, so a repeated start neither replaces its approver nor fails on an agent, a named
-     * person or a repository that became unusable later.
+     * The day and the start time are both in UTC, not in the business zone. The clock is read once, so a start around
+     * midnight cannot combine the day before with the time after it. A start exactly at the start time still counts for
+     * today.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param duty the duty that starts
+     * @return the first calendar day in UTC on which the duty is due
+     */
+    private LocalDate selectFirstDueDay(Duty duty) {
+        // Record for which duty the first day is worked out.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.FIRST_DUE_DAY_SELECTING,
+                duty.getId());
+        // Take the day and the time of day from the same moment.
+        OffsetDateTime now = clock.instant().atOffset(ZoneOffset.UTC);
+        LocalDate firstDueDay;
+        // A start time that has passed today is not caught up, so the duty is first due tomorrow.
+        if (now.toLocalTime().isAfter(duty.getStartTime())) {
+            firstDueDay = now.toLocalDate().plusDays(1);
+        } else {
+            firstDueDay = now.toLocalDate();
+        }
+        // Record the day, to explain why a duty did not run on the day it was started.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.FIRST_DUE_DAY_SELECTED,
+                duty.getId(), firstDueDay);
+        return firstDueDay;
+    }
+
+    /**
+     * Purpose:
+     * Makes a duty that is not active yet active and due from the given day, with the person who starts it as its
+     * approver.
+     *
+     * Bigger picture:
+     * An active duty is left as it is, so a repeated start replaces neither its approver nor its first due day, and
+     * does not fail on an agent, a named person or a repository that became unusable later.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
-     * @updated 2026-12-28
-     * @param user the person who starts the duty
-     * @param duty the locked duty, in the version the person read
+     * @updated 2026-12-29
+     * @param user        the person who starts the duty
+     * @param duty        the locked duty, in the version the person read
+     * @param firstDueDay the calendar day in UTC from which the duty is due when this start makes it active
      */
-    private void activateDuty(User user, Duty duty) {
+    private void activateDuty(User user, Duty duty, LocalDate firstDueDay) {
         // Keep the status the duty had until now for the closing log line.
         DutyStatus previousStatus = duty.getStatus();
         // Record which duty is about to become active and what it was.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_ACTIVATING, duty.getId(),
                 previousStatus);
-        // Only a duty that is not active yet needs usable references and a new approver.
+        // Only a duty that is not active yet needs usable references, a new approver and a new first due day.
         if (previousStatus != DutyStatus.ACTIVE) {
             // Refuse an agent that could not do the runs now.
             dutyValidator.ensureAgentUsable(duty.getOrganizationId(), duty.getAgentUserId());
@@ -203,6 +256,8 @@ public class DutyServiceImpl implements DutyService {
             dutyValidator.ensureRepositoryUsable(duty.getOrganizationId(), duty.getRepositoryId());
             // Whoever starts the duty answers for what its agent does from now on.
             duty.setApproverUserId(user.getId());
+            // Replace the day of an earlier start, so the days in between are not caught up.
+            duty.setDueFrom(firstDueDay);
             duty.setStatus(DutyStatus.ACTIVE);
         }
         // Record that the duty is active, with the status before, which tells a repeated start apart.

@@ -61,7 +61,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @RestController
 @RequiredArgsConstructor
@@ -246,7 +246,8 @@ public class DutyController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Stop duty",
             description = "Makes a duty of the organization STOPPED, whatever its status is. It takes no body and no "
-                    + "version, and the approver stays. Stopping a STOPPED duty changes nothing")
+                    + "version, and the approver stays. The open run of the duty, queued or running, is cancelled "
+                    + "too. Stopping a STOPPED duty changes nothing on the duty, but cancels a run that is still open")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Duty stopped, or already STOPPED"),
             @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "

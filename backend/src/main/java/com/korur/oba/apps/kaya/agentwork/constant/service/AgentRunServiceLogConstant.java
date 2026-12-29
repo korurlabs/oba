@@ -39,6 +39,10 @@ public final class AgentRunServiceLogConstant {
             "Agent run started: runId={}, agentUserId={}, kind={}, sessionId={}";
     public static final String RUN_CANCELLED =
             "Agent run cancelled: runId={}, ticketId={}, agentUserId={}, reason={}";
+    public static final String OPEN_RUNS_OF_DUTY_CANCELLING =
+            "Cancelling the open runs of a duty: organizationId={}, dutyId={}, reason={}";
+    public static final String OPEN_RUNS_OF_DUTY_CANCELLED =
+            "Open runs of a duty cancelled: organizationId={}, dutyId={}, openRunsFound={}";
     public static final String RUN_FAILED =
             "Agent run failed: runId={}, ticketId={}, agentUserId={}, reason={}";
     public static final String RUN_FINISHED =

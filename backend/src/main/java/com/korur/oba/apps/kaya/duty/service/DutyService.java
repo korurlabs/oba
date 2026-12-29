@@ -16,7 +16,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Creates, changes, starts and stops the duties of an organization for a person.
+ * Creates, changes, starts and stops the duties of an organization for a person. A stop also ends the open run of the
+ * duty.
  *
  * Bigger picture:
  * The write side of the duty domain. It refuses an agent itself, but not a person with too low a role: the caller must
@@ -25,7 +26,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 public interface DutyService {
 
@@ -85,18 +86,19 @@ public interface DutyService {
 
     /**
      * Purpose:
-     * Makes a duty active and makes the person who starts it its approver.
+     * Makes a duty active, makes the person who starts it its approver and records from which day it is due.
      *
      * Bigger picture:
      * Whoever starts a duty lets its agent work on the goal, so the start is refused when the duty changed after the
      * person read it. The agent, the named person and the repository are checked in that order, because each may have
      * become unusable since they were chosen. Starting an active duty checks none of them and changes nothing: the
-     * approver and the version stay.
+     * approver, the first due day and the version stay. Any other duty is due from today in UTC when its start time has
+     * not passed yet, otherwise from tomorrow, so the days it was not active are not caught up.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
-     * @updated 2026-12-28
+     * @updated 2026-12-29
      * @param user           the person who starts the duty and becomes its approver
      * @param organizationId the organization of the request
      * @param dutyId         the duty id
@@ -114,18 +116,20 @@ public interface DutyService {
 
     /**
      * Purpose:
-     * Stops a duty, whatever its status is. The approver stays as it is.
+     * Stops a duty, whatever its status is, and cancels its open run. The approver stays as it is.
      *
      * Bigger picture:
      * This is the emergency button, so it asks for no version and does not check the agent, the named person or the
-     * repository. A change that is being saved is waited for, and the newest state is stopped. Stopping a stopped duty
-     * changes nothing and keeps the version, so a start that is already waiting can still make the duty active after
-     * it; another stop then stops it.
+     * repository. A change that is being saved is waited for, and the newest state is stopped. The open run, queued or
+     * running, is cancelled in the same transaction, so its session can neither start nor finish it afterwards; a run
+     * that has ended keeps its end. Stopping a stopped duty changes nothing on the duty and keeps the version, but
+     * cancels a run that is still open. A start that is already waiting can still make the duty active after it;
+     * another stop then stops it.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
-     * @updated 2026-12-28
+     * @updated 2026-12-29
      * @param user           the person who stops the duty
      * @param organizationId the organization of the request
      * @param dutyId         the duty id
