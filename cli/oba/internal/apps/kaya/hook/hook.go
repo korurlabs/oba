@@ -663,8 +663,12 @@ func belowRootWarning(checkout *delivery.Checkout, in hookInput) (string, error)
 }
 
 // offlineLine tells the agent that the launcher did not reach Kaya and the session runs on the
-// cached release, with the launcher's reason.
+// cached release, with the launcher's reason. The reason arrives as text in an environment
+// variable, so a missing Kagi sign-in is recognised by the text of its error.
 func offlineLine(number int, createdAt, reason string) string {
+	if reason == machine.ErrKagiSignedOut.Error() {
+		return delivery.SignedOutLine(number, createdAt)
+	}
 	return fmt.Sprintf("Kaya is unreachable; this session runs on config release %d of %s. (%s)", number, createdAt, reason)
 }
 
