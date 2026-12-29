@@ -568,6 +568,77 @@ class AgentRunValidatorUnitTest {
     }
 
     @Nested
+    @DisplayName("Ensuring a plan names the repository of the duty that started its ticket")
+    class EnsureRepositoryOfStartingDuty {
+
+        private final UUID startingDutyId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A plan for the repository of the duty passes")
+        void repositoryOfTheDuty_passes() {
+            // Arrange: a plan that names the repository the duty works in.
+            AgentRun planRun = aPlanRun();
+            RepositoryResponse planRepository = aListedRepository();
+            Duty duty = Duty.builder().id(startingDutyId).repositoryId(planRepository.id()).build();
+
+            // Act: the repository of the plan is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureRepositoryOfStartingDuty(planRun,
+                    planRepository, startingDutyId, Optional.of(duty)));
+
+            // Assert: the plan may be stored.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("A plan for another repository is refused with KAY_AGW_055")
+        void anotherRepository_isRefused() {
+            // Arrange: a plan that names another repository than the one the duty works in.
+            AgentRun planRun = aPlanRun();
+            RepositoryResponse planRepository = aListedRepository();
+            Duty duty = Duty.builder().id(startingDutyId).repositoryId(UUID.randomUUID()).build();
+
+            // Act: the repository of the plan is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureRepositoryOfStartingDuty(planRun,
+                    planRepository, startingDutyId, Optional.of(duty)));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A plan whose starting duty is gone is refused with KAY_AGW_055")
+        void dutyGone_isRefused() {
+            // Arrange: a plan on a ticket whose starting duty is no longer stored.
+            AgentRun planRun = aPlanRun();
+            RepositoryResponse planRepository = aListedRepository();
+
+            // Act: the repository of the plan is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureRepositoryOfStartingDuty(planRun,
+                    planRepository, startingDutyId, Optional.empty()));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        // A plan run of the ticket.
+        private AgentRun aPlanRun() {
+            return AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId).kind(AgentRunKind.PLAN).build();
+        }
+
+        // An active repository of the organization's list.
+        private RepositoryResponse aListedRepository() {
+            return new RepositoryResponse(UUID.randomUUID(), "sandbox", "github.com/korurlabs/sandbox", null,
+                    RepositoryStatus.ACTIVE, Instant.EPOCH, Instant.EPOCH);
+        }
+    }
+
+    @Nested
     @DisplayName("Asking whether the run that opened an agent's pull request still exists")
     class IsRunOfThePullRequestFound {
 

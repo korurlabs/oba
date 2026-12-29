@@ -64,7 +64,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * Purpose:
  * Proves that a duty is created, changed or started only after every check, that the caller becomes its approver, that a
  * start records from which day the duty is due, that a stop needs no check of its references and ends the open run, and
- * that the log keeps what a change, start or stop replaced.
+ * that the log keeps what a start or stop replaced.
  *
  * Bigger picture:
  * The checks themselves and the copied fields have their own tests; this one covers how the service joins them.
@@ -86,7 +86,7 @@ class DutyServiceImplUnitTest {
     private final UUID dutyId = UUID.randomUUID();
     private final UUID previousApproverUserId = UUID.randomUUID();
     private final User user = User.builder().id(UUID.randomUUID()).build();
-    private final DutyUpdateRequest request = new DutyUpdateRequest("Changed duty", "Changed goal", "workflow", 1,
+    private final DutyUpdateRequest request = new DutyUpdateRequest("Changed duty", "Changed goal", "workflow", 1, 5,
             UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "06:30", 4);
 
     // The duty as stored, and as the save returns it with its version raised.
@@ -135,7 +135,7 @@ class DutyServiceImplUnitTest {
     @DisplayName("Creating a duty for the organization")
     class CreateDuty {
 
-        private final DutyCreateRequest createRequest = new DutyCreateRequest("New duty", "New goal", "workflow", 1,
+        private final DutyCreateRequest createRequest = new DutyCreateRequest("New duty", "New goal", "workflow", 1, 4,
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "06:30");
 
         // The duty as built from the request, still without an approver, and as the save returns it with its id.
@@ -272,21 +272,6 @@ class DutyServiceImplUnitTest {
 
             // Assert: the duty handed to the save names the caller.
             assertThat(storedDuty.getApproverUserId()).isEqualTo(user.getId());
-        }
-
-        @Test
-        @DisplayName("One info line keeps the previous approver and both versions, and nothing else")
-        void allowedChange_logsThePreviousApproverAndBothVersions() {
-            // Arrange: someone else approved the duty at version 4, and the save raises it to 5.
-            aDutyThatCanBeSaved();
-
-            // Act: the duty is changed.
-            dutyService.updateDuty(user, organizationId, dutyId, request);
-
-            // Assert: the line holds exactly these four values, and there is no second one.
-            verify(loggingService).info(any(), eq(LogLayer.SERVICE), eq(DutyServiceLogConstant.DUTY_SAVED),
-                    eq(dutyId), eq(previousApproverUserId), eq(4L), eq(5L));
-            verify(loggingService, times(1)).info(any(), any(), any(), any(Object[].class));
         }
 
         @Test

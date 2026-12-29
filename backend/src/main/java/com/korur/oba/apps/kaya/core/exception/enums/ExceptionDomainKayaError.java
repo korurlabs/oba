@@ -161,7 +161,8 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_REVIEW_OUTSIDE_FOLDER("KAY_AGW_051", "The reviewer agent may decide only what lies inside its folder of this repository. A person decides this one.", ExceptionCategory.VAL),
     AGW_RUN_DUTY_NOT_WANTED("KAY_AGW_052", "The duty of this agent run is stopped, paused, gone or belongs to another agent, so the run was cancelled.", ExceptionCategory.STA),
     AGW_RUN_NOT_DUTY_RUN("KAY_AGW_053", "This agent run works on a ticket, so it is not a duty run.", ExceptionCategory.STA),
-    AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT("KAY_AGW_054", "The duty of this agent run is stopped, paused, gone or belongs to another agent, so the run may no longer write for it.", ExceptionCategory.STA);
+    AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT("KAY_AGW_054", "The duty of this agent run is stopped, paused, gone or belongs to another agent, so the run may no longer write for it.", ExceptionCategory.STA),
+    AGW_PLAN_REPOSITORY_NOT_OF_DUTY("KAY_AGW_055", "The plan must name the repository of the duty that started the work on this ticket.", ExceptionCategory.VAL);
 
     // KAY_BRN_001 to KAY_BRN_003 are retired: they refused approvals and cancellations of branch runs, which no longer exist.
 

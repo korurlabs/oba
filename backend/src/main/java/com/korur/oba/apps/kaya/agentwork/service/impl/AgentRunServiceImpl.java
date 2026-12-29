@@ -499,6 +499,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         // The plan is filed under the ticket's title, so the ticket must still be live.
         AgentTicketView ticket = agentRunValidator.ensureTicketOpen(
                 agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
+        // A person chose the repository a duty works in, so a ticket a duty started is planned only there.
+        ensureRepositoryOfTheStartingDuty(run, repository);
         // A ticket worked without a pull request (a drill, an incident with a playbook) may change no file.
         agentRunValidator.ensureFileScopeGiven(run, request.fileScope(), ticket.withoutPullRequest());
 
@@ -544,6 +546,27 @@ public class AgentRunServiceImpl implements AgentRunService {
         // Show the session the new version, open for review.
         return agentRunMapper.toPlanVersionResponse(new AgentPlanVersionView(version, planVersion.getContent(),
                 planVersion.getContentSha256(), PlanReviewState.OPEN, null, List.of()));
+    }
+
+    /**
+     * Refuses a plan outside the repository of the duty that started the work on the run's ticket. The duty is found
+     * by the ticket and not by the run, so a later plan run of the ticket is held to it too. The caller holds the
+     * ticket row and a duty row is always locked before a ticket row, so the duty is read without a lock.
+     */
+    private void ensureRepositoryOfTheStartingDuty(AgentRun run, RepositoryResponse repository) {
+        // Record which run's plan is checked, for which ticket and repository.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.STARTING_DUTY_CHECKING,
+                run.getId(), run.getTicketId(), repository.id());
+        UUID startingDutyId = agentRunRepository.findStartingDutyId(run.getOrganizationId(), run.getTicketId())
+                .orElse(null);
+        // A ticket no duty started may be planned in any repository agents may work in, so no duty is read.
+        if (startingDutyId != null) {
+            agentRunValidator.ensureRepositoryOfStartingDuty(run, repository, startingDutyId,
+                    dutyQueryService.findDuty(run.getOrganizationId(), startingDutyId));
+        }
+        // Record the duty the plan was held to, null for a ticket no duty started.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.STARTING_DUTY_CHECKED,
+                run.getId(), startingDutyId);
     }
 
     /**

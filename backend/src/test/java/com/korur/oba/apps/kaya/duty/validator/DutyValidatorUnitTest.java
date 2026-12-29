@@ -62,7 +62,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Duty rules")
@@ -372,8 +372,8 @@ class DutyValidatorUnitTest {
 
         // A change of the duty to these references.
         private DutyUpdateRequest aChangeTo(UUID agent, UUID namedUser, UUID repository) {
-            return new DutyUpdateRequest("Sample duty", "Sample goal", "sample-workflow", 1, agent, namedUser, repository,
-                    "06:30", 3L);
+            return new DutyUpdateRequest("Sample duty", "Sample goal", "sample-workflow", 1, 0, agent, namedUser,
+                    repository, "06:30", 3L);
         }
 
         @Test

@@ -544,6 +544,34 @@ public class AgentRunValidator {
     }
 
     /**
+     * Purpose:
+     * Ensures a plan names the repository of the duty that started the work on its ticket.
+     *
+     * Bigger picture:
+     * A person chose the repository a duty works in. A ticket the duty started may not lead to a plan, and later a
+     * build, in another repository. When the duty is gone, its repository is unknown, so the plan is refused too.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param run        the plan run
+     * @param repository the listed repository the plan names
+     * @param dutyId     the duty that started the work on the ticket
+     * @param duty       that duty as stored now, empty when it is gone
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_PLAN_REPOSITORY_NOT_OF_DUTY}
+     */
+    public void ensureRepositoryOfStartingDuty(AgentRun run, RepositoryResponse repository, UUID dutyId,
+                                               Optional<Duty> duty) {
+        if (duty.isPresent() && duty.get().getRepositoryId().equals(repository.id())) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_OF_DUTY,
+                run.getId(), dutyId, repository.id());
+        throw new ValidationException(ExceptionDomainKayaError.AGW_PLAN_REPOSITORY_NOT_OF_DUTY);
+    }
+
+    /**
      * Ensures every file scope entry is a path or directory prefix inside the repository. The scope is
      * compared with other tickets' scopes to hold builds on shared files, so an entry that climbs out of
      * the repository or is spelled two ways would let two builds touch the same files.

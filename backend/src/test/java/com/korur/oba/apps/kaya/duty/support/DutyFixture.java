@@ -24,7 +24,7 @@ import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 public final class DutyFixture {
 
@@ -71,6 +71,13 @@ public final class DutyFixture {
                 RETURNING id
                 """, UUID.class, organizationId, WORKFLOW_NAME, MAX_RUNS_PER_DAY, status.name(), agentUserId,
                 personId, personId, repositoryId, START_TIME);
+    }
+
+    // Sets the weekly ticket start limit of a stored duty, which the database may refuse. It is apart from the inserts,
+    // so they also work on a schema that does not have the column yet.
+    public static void updateMaxTicketStartsPerWeek(JdbcTemplate jdbc, UUID dutyId, int maxTicketStartsPerWeek) {
+        jdbc.update("UPDATE kaya.duties SET max_ticket_starts_per_week = ? WHERE id = ?", maxTicketStartsPerWeek,
+                dutyId);
     }
 
     // Stores an unfired run of the duty in the given state, without a ticket, a session or a deadline.

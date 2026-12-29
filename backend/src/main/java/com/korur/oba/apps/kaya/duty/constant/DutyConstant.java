@@ -6,13 +6,13 @@ package com.korur.oba.apps.kaya.duty.constant;
  * It also holds the name of the entity field that orders the list of duties.
  *
  * Bigger picture:
- * The lengths, the runs per day and the workflow name pattern equal the columns and checks of kaya.duties, so a value
- * the database would refuse is refused as a broken rule on its field.
+ * The lengths, the runs per day, the ticket starts per week and the workflow name pattern equal the columns and checks
+ * of kaya.duties, so a value the database would refuse is refused as a broken rule on its field.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 public final class DutyConstant {
 
@@ -24,6 +24,8 @@ public final class DutyConstant {
     public static final int WORKFLOW_NAME_MAX_LENGTH = 64;
     public static final int RUNS_PER_DAY_MIN = 1;
     public static final int RUNS_PER_DAY_MAX = 10;
+    public static final int TICKET_STARTS_PER_WEEK_MIN = 0;
+    public static final int TICKET_STARTS_PER_WEEK_MAX = 20;
 
     // At least one character that is not a space of any kind. A blank check alone lets no-break spaces through, and
     // a text of only those reads as empty.
@@ -40,6 +42,7 @@ public final class DutyConstant {
     public static final String WORKFLOW_NAME_REQUIRED_MESSAGE = "Workflow name is required";
     public static final String WORKFLOW_NAME_PATTERN_MESSAGE = "Workflow name must be 1 to 64 lower-case letters, digits and hyphens, and must not start with a hyphen";
     public static final String RUNS_PER_DAY_MESSAGE = "Runs per day must be from 1 to 10";
+    public static final String TICKET_STARTS_PER_WEEK_MESSAGE = "Ticket starts per week must be from 0 to 20";
     public static final String AGENT_REQUIRED_MESSAGE = "Agent is required";
     public static final String NAMED_USER_REQUIRED_MESSAGE = "Named person is required";
     public static final String REPOSITORY_REQUIRED_MESSAGE = "Repository is required";

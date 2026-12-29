@@ -157,9 +157,10 @@ public interface AgentRunService {
      *         STA_AGENT_PLAN_STORED_IN_PARALLEL when another version of the ticket was stored meanwhile
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED when the repository is not an ACTIVE repository of the
-     *         organization's Kaya repository list, VAL_AGENT_PLAN_FILE_SCOPE_INVALID, or
-     *         VAL_AGENT_PLAN_FILE_SCOPE_REQUIRED when the file scope is empty and the ticket is not worked
-     *         without a pull request (a drill, or an incident with a playbook)
+     *         organization's Kaya repository list, VAL_AGENT_PLAN_FILE_SCOPE_INVALID, KAY_AGW_055 when a duty
+     *         started the work on the ticket and the repository is not the one of that duty, or the duty is
+     *         gone, or VAL_AGENT_PLAN_FILE_SCOPE_REQUIRED when the file scope is empty and the ticket is not
+     *         worked without a pull request (a drill, or an incident with a playbook)
      */
     AgentPlanVersionResponse submitPlan(User agent, UUID runId, AgentPlanSubmitRequest request);
 

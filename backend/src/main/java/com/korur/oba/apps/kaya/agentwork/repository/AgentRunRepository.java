@@ -130,6 +130,31 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
                                                               @Param("states") Collection<AgentRunState> states);
 
     /**
+     * Purpose:
+     * Finds the standing duty that started the work on a ticket of the organization.
+     *
+     * Bigger picture:
+     * Only the plan run a duty started names that duty. A later plan run and the build run of the ticket do not, so
+     * every run of the ticket is searched and the oldest one that names a duty answers. The query is written out
+     * because a derived one turns a null ticket into IS NULL; here a null finds nothing.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param organizationId the organization of the runs
+     * @param ticketId       the ticket
+     * @return the id of the duty, empty when no duty started a run of the ticket
+     */
+    @Query("""
+            SELECT r.startedByDutyId FROM AgentRun r
+            WHERE r.organizationId = :organizationId AND r.ticketId = :ticketId AND r.startedByDutyId IS NOT NULL
+            ORDER BY r.createdAt ASC, r.id ASC LIMIT 1
+            """)
+    Optional<UUID> findStartingDutyId(@Param("organizationId") UUID organizationId,
+                                      @Param("ticketId") UUID ticketId);
+
+    /**
      * Counts the runs of one kind a ticket created since a moment, in any state.
      *
      * @param ticketId the ticket

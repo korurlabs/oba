@@ -48,7 +48,7 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Showing, creating and changing a duty")
@@ -82,6 +82,7 @@ class DutyMapperUnitTest {
                 .goal("Sample goal")
                 .workflowName("sample-workflow")
                 .maxRunsPerDay(3)
+                .maxTicketStartsPerWeek(12)
                 .agentUserId(agentUserId)
                 .namedUserId(namedUserId)
                 .approverUserId(approverId)
@@ -127,6 +128,7 @@ class DutyMapperUnitTest {
             assertThat(dutyDetail.goal()).isEqualTo("Sample goal");
             assertThat(dutyDetail.workflowName()).isEqualTo("sample-workflow");
             assertThat(dutyDetail.maxRunsPerDay()).isEqualTo(3);
+            assertThat(dutyDetail.maxTicketStartsPerWeek()).isEqualTo(12);
             assertThat(dutyDetail.version()).isEqualTo(7);
             assertThat(dutyDetail.status()).isEqualTo(DutyStatus.ACTIVE);
             // Each reference carries its own id and name.
@@ -211,6 +213,7 @@ class DutyMapperUnitTest {
             assertThat(row.name()).isEqualTo("Sample duty");
             assertThat(row.workflowName()).isEqualTo("sample-workflow");
             assertThat(row.maxRunsPerDay()).isEqualTo(3);
+            assertThat(row.maxTicketStartsPerWeek()).isEqualTo(12);
             assertThat(row.status()).isEqualTo(DutyStatus.ACTIVE);
             // Each reference carries its own id and name.
             assertThat(row.agent()).isEqualTo(new DutyReferenceResponse(agentUserId, "Sample Agent"));
@@ -317,7 +320,7 @@ class DutyMapperUnitTest {
 
         // Every field chosen, with an em space, a normal space and a line break around the texts.
         private final DutyCreateRequest request = new DutyCreateRequest("\u2003New duty ", " New\ngoal\n",
-                "new-workflow", 4, agentUserId, namedUserId, repositoryId, "23:45");
+                "new-workflow", 4, 13, agentUserId, namedUserId, repositoryId, "23:45");
 
         @Test
         @DisplayName("A new duty holds everything the person chose, and the texts lose the spaces around them")
@@ -332,6 +335,7 @@ class DutyMapperUnitTest {
             // Every other field holds the requested value.
             assertThat(duty.getWorkflowName()).isEqualTo("new-workflow");
             assertThat(duty.getMaxRunsPerDay()).isEqualTo(4);
+            assertThat(duty.getMaxTicketStartsPerWeek()).isEqualTo(13);
             assertThat(duty.getAgentUserId()).isEqualTo(agentUserId);
             assertThat(duty.getNamedUserId()).isEqualTo(namedUserId);
             assertThat(duty.getRepositoryId()).isEqualTo(repositoryId);
@@ -362,7 +366,7 @@ class DutyMapperUnitTest {
 
         // A change of every field, with an em space, a normal space and a line break around the texts.
         private final DutyUpdateRequest change = new DutyUpdateRequest("\u2003Changed duty ", " Changed\ngoal\n",
-                "changed-workflow", 9, newAgentUserId, newNamedUserId, newRepositoryId, "23:45", 6);
+                "changed-workflow", 9, 14, newAgentUserId, newNamedUserId, newRepositoryId, "23:45", 6);
 
         @Test
         @DisplayName("Everything a person may set is replaced, and the texts lose the spaces around them")
@@ -380,6 +384,7 @@ class DutyMapperUnitTest {
             // Every other field holds the requested value.
             assertThat(duty.getWorkflowName()).isEqualTo("changed-workflow");
             assertThat(duty.getMaxRunsPerDay()).isEqualTo(9);
+            assertThat(duty.getMaxTicketStartsPerWeek()).isEqualTo(14);
             assertThat(duty.getAgentUserId()).isEqualTo(newAgentUserId);
             assertThat(duty.getNamedUserId()).isEqualTo(newNamedUserId);
             assertThat(duty.getRepositoryId()).isEqualTo(newRepositoryId);

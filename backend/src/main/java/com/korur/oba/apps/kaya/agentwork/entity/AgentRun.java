@@ -80,6 +80,13 @@ public class AgentRun extends BaseEntity {
     private UUID dutyId;
 
     /**
+     * Standing duty that started the plan run of a ticket; null for every run no duty started. The run works for the
+     * ticket, not for that duty.
+     */
+    @Column(name = "started_by_duty_id", nullable = true, updatable = false)
+    private UUID startedByDutyId;
+
+    /**
      * Agent user that does the run.
      */
     @Column(name = "agent_user_id", nullable = false, updatable = false)

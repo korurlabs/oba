@@ -40,6 +40,9 @@ public final class AgentRunExceptionLogConstant {
             "Agent run retry refused, its agent is not assigned or cannot be started: ticketId={}, agentUserId={}";
     public static final String PLAN_REPOSITORY_NOT_ALLOWED =
             "Agent plan refused, the repository is not allowed for agent runs: runId={}, repository={}";
+    public static final String PLAN_REPOSITORY_NOT_OF_DUTY =
+            "Agent plan refused, the repository is not the one of the duty that started the ticket, or that duty is "
+                    + "gone: runId={}, dutyId={}, repositoryId={}";
     public static final String PLAN_FILE_SCOPE_INVALID =
             "Agent plan refused, a file scope entry is not a repository path: runId={}";
     public static final String PLAN_FILE_SCOPE_EMPTY =

@@ -150,6 +150,17 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         return id;
     }
 
+    /** Stores a QUEUED run that names the duty that started it, with a kind and ticket the database may refuse. */
+    private UUID runStartedByDuty(UUID organization, UUID ticket, UUID startingDuty, UUID agent, String kind) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, started_by_duty_id, agent_user_id,
+                                                     agent_owner_user_id, kind)
+                VALUES (?, ?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum)
+                """, id, organization, ticket, startingDuty, agent, agentOwner, kind);
+        return id;
+    }
+
     /** Stores version 1 of the ticket's AGENT plan, approved by the agent's owner, and returns its agent data row. */
     private UUID plan(UUID organization, UUID ticket, UUID agent, UUID run) {
         return AgentPlanFixture.insertApproved(jdbc, organization, ticket, agent, run, "example/repository",
@@ -384,6 +395,98 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
 
         // Act and Assert: a PLAN run without a ticket is queued without a refusal.
         assertDoesNotThrow(() -> run(organization, null, agent, "PLAN", "QUEUED"));
+    }
+
+    @Test
+    @DisplayName("A PLAN run of a ticket records the duty that started it")
+    void planRunStartedByDuty_isStored() {
+        // Arrange
+        // An organization has a ticket and a duty.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID ticket = ticket(organization, agent);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+
+        // Act: a PLAN run of the ticket that the duty started is queued.
+        UUID run = runStartedByDuty(organization, ticket, duty, agent, "PLAN");
+
+        // Assert: the run holds the duty.
+        assertEquals(duty, jdbc.queryForObject("SELECT started_by_duty_id FROM kaya.agent_runs WHERE id = ?",
+                UUID.class, run));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BUILD", "FIX"})
+    @DisplayName("A run of a ticket that is not a PLAN run cannot name a starting duty")
+    void runOtherThanPlanStartedByDuty_isRefused(String kind) {
+        // Arrange
+        // An organization has a ticket and a duty.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID ticket = ticket(organization, agent);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+
+        // Act: a run of that kind that names the starting duty is queued.
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> runStartedByDuty(organization, ticket, duty, agent, kind));
+
+        // Assert: the check on the starting duty refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage()
+                .contains("agent_runs_started_by_duty_id_plan_ticket_ck"));
+    }
+
+    @Test
+    @DisplayName("A DUTY run cannot name a starting duty")
+    void dutyRunStartedByDuty_isRefused() {
+        // Arrange
+        // An agent has a duty.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+
+        // Act: a run of the duty is given that duty as its starting duty.
+        UUID run = DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, AgentRunState.QUEUED);
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE kaya.agent_runs SET started_by_duty_id = ? WHERE id = ?", duty, run));
+
+        // Assert: the check on the starting duty refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage()
+                .contains("agent_runs_started_by_duty_id_plan_ticket_ck"));
+    }
+
+    @Test
+    @DisplayName("A PLAN run without a ticket cannot name a starting duty")
+    void planRunWithoutTicketStartedByDuty_isRefused() {
+        // Arrange
+        // An agent has a duty.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, agentOwner);
+
+        // Act: a PLAN run without a ticket that names the starting duty is queued.
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> runStartedByDuty(organization, null, duty, agent, "PLAN"));
+
+        // Assert: the check on the starting duty refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage()
+                .contains("agent_runs_started_by_duty_id_plan_ticket_ck"));
+    }
+
+    @Test
+    @DisplayName("A starting duty that does not exist is refused")
+    void planRunStartedByUnknownDuty_isRefused() {
+        // Arrange
+        // An organization has a ticket and no duty.
+        UUID organization = organization();
+        UUID agent = user();
+        UUID ticket = ticket(organization, agent);
+
+        // Act: a PLAN run that names an unknown starting duty is queued.
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> runStartedByDuty(organization, ticket, UUID.randomUUID(), agent, "PLAN"));
+
+        // Assert: the foreign key refuses it.
+        assertTrue(thrown.getMostSpecificCause().getMessage().contains("agent_runs_started_by_duty_id_fk"));
     }
 
     /**

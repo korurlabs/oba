@@ -43,7 +43,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-29
  */
 class DutyTablesIT extends ObaIntegrationTest {
 
@@ -127,6 +127,35 @@ class DutyTablesIT extends ObaIntegrationTest {
         }
 
         @Test
+        @DisplayName("A duty stored without a ticket start limit may start no ticket")
+        void dutyInsertedWithoutTicketStartLimit_hasLimitZero() {
+            // Arrange and Act: a duty is stored by SQL that names no ticket start limit
+            UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+
+            // Assert: the column default made the limit 0
+            assertThat(jdbcTemplate.queryForObject("SELECT max_ticket_starts_per_week FROM kaya.duties WHERE id = ?",
+                    Integer.class, dutyId)).isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {0, 20})
+        @DisplayName("A duty allows 0 and 20 ticket starts a week")
+        void ticketStartsPerWeekAtABound_isStored(int maxTicketStartsPerWeek) {
+            // Arrange: a stored duty
+            UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+
+            // Act: its ticket start limit is set
+            DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, maxTicketStartsPerWeek);
+
+            // Assert: the column and the entity both hold that limit
+            assertThat(jdbcTemplate.queryForObject("SELECT max_ticket_starts_per_week FROM kaya.duties WHERE id = ?",
+                    Integer.class, dutyId)).isEqualTo(maxTicketStartsPerWeek);
+            transaction.executeWithoutResult(status -> assertThat(
+                    entityManager.find(Duty.class, dutyId).getMaxTicketStartsPerWeek())
+                    .isEqualTo(maxTicketStartsPerWeek));
+        }
+
+        @Test
         @DisplayName("A start time is stored as the time of day it is, without a zone conversion")
         void startTime_readsBackAndIsStoredUnchanged() {
             // Arrange: a duty that is due at a given time
@@ -184,6 +213,18 @@ class DutyTablesIT extends ObaIntegrationTest {
             // Act and Assert: the duty is refused by the rule on its daily limit
             assertRefused(() -> DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId,
                     DutyFixture.WORKFLOW_NAME, maxRunsPerDay), "duties_max_runs_per_day_ck");
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {-1, 21})
+        @DisplayName("A duty allows at least 0 and at most 20 ticket starts a week")
+        void ticketStartsPerWeekOutsideZeroToTwenty_isRefused(int maxTicketStartsPerWeek) {
+            // Arrange: a stored duty
+            UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+
+            // Act and Assert: the limit is refused by the rule on the ticket starts
+            assertRefused(() -> DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId,
+                    maxTicketStartsPerWeek), "duties_max_ticket_starts_per_week_ck");
         }
 
         @ParameterizedTest
