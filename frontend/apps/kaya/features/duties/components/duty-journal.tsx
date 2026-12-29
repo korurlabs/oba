@@ -70,6 +70,12 @@ export function DutyJournal({ dutyId }: { dutyId: string }) {
     heading.current?.focus();
   };
 
+  const retry = () => {
+    void refetch();
+    // The button gives way to the loading state, which would drop a keyboard user's place.
+    heading.current?.focus();
+  };
+
   return (
     <section className="flex flex-col gap-3" aria-labelledby="duty-journal-title">
       {/* The page scrolls below the app's header; the margin keeps the focus ring off that edge. */}
@@ -81,7 +87,7 @@ export function DutyJournal({ dutyId }: { dutyId: string }) {
         <LoadError
           title={t("loadError")}
           message={errorText(error)}
-          onRetry={() => void refetch()}
+          onRetry={retry}
           retryLabel={tGate("tryAgain")}
         />
       ) : !data ? (
