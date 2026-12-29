@@ -32,6 +32,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -1789,29 +1790,267 @@ class AgentRunServiceImplUnitTest {
             assertThat(startedRun.getState()).isEqualTo(AgentRunState.RUNNING);
         }
 
-        @Test
-        @DisplayName("A session that starts a duty run is refused with KAY_AGW_050 before any lock, and the run is not "
-                + "ended")
-        void dutyRun_answersConflictAndLeavesTheRunQueued() {
-            // Arrange: a duty run of the agent is queued.
+        // A queued duty run of the organization that a session may ask to start.
+        private AgentRun aStoredDutyRun() {
             AgentRun dutyRun = aQueuedDutyRun();
             when(agentRunRepository.findByIdAndOrganizationId(dutyRun.getId(), organizationId))
                     .thenReturn(Optional.of(dutyRun));
+            return dutyRun;
+        }
 
-            // Act: a session of the agent asks to start it.
-            Throwable refusal = catchThrowable(
-                    () -> service.start(agent(), dutyRun.getId(), SESSION_ID, SESSION_URL, null));
+        // The same run, which is still queued once the start holds its locks.
+        private AgentRun aDutyRunStillQueuedUnderTheLock() {
+            AgentRun dutyRun = aStoredDutyRun();
+            when(agentRunRepository.findStateById(dutyRun.getId())).thenReturn(Optional.of(AgentRunState.QUEUED));
+            return dutyRun;
+        }
 
-            // Assert
-            // The answer says that duty runs are switched off.
+        // The duty wants the run, and its own repository releases the workflow it names.
+        private void anActiveDutyWithAReleasedWorkflow(AgentRun dutyRun) {
+            Duty duty = dutyOf(dutyRun, DutyStatus.ACTIVE, agentId);
+            listed(dutyRepositoryOf(duty, DUTY_REMOTE, RepositoryStatus.ACTIVE));
+            releasedIn(duty.getRepositoryId(), DUTY_WORKFLOW_PATH);
+        }
+
+        private Throwable refusalOfTheStart(AgentRun run) {
+            return catchThrowable(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null));
+        }
+
+        private void assertRefusedWith(Throwable refusal, String errorCode) {
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_050"));
-            // The run is neither ended nor started, and no lock was taken.
-            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+                    assertThat(exception.getErrorCode()).isEqualTo(errorCode));
+        }
+
+        private void assertNeverStarted() {
             verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                     any(), any());
+        }
+
+        private void assertNeverEnded() {
+            verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("The run of an active duty starts with the duty deadline and no ticket text, locked as fire, duty, "
+                + "run")
+        void activeDuty_startsTheRunWithoutATicket() {
+            // Arrange
+            // An active duty wants the run and its workflow is released.
+            AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
+            anActiveDutyWithAReleasedWorkflow(dutyRun);
+            // The start stores the two hours a duty run may take and no ticket text.
+            startsAndReloads(dutyRun, Duration.ofHours(2), null, null, null);
+
+            // Act: the agent's session starts the run.
+            AgentRun startedRun = service.start(agent(), dutyRun.getId(), SESSION_ID, SESSION_URL, null);
+
+            // Assert
+            // The run is running.
+            assertThat(startedRun.getState()).isEqualTo(AgentRunState.RUNNING);
+            // The duty is read only after its lock, and the run row is written last.
+            InOrder order = inOrder(agentRunRepository, dutyQueryService);
+            order.verify(agentRunRepository).lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agentId);
+            order.verify(dutyQueryService).lockDuty(organizationId, dutyRun.getDutyId());
+            order.verify(dutyQueryService).findDuty(organizationId, dutyRun.getDutyId());
+            order.verify(agentRunRepository).start(eq(dutyRun.getId()), any(), any(), any(), any(), any(), any(),
+                    any(), any(), any(), any());
+            // No ticket is locked or read.
+            verifyNoInteractions(agentTicketLock, agentTicketReader);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "STOPPED, false, DUTY_STOPPED",
+                "PAUSED, false, DUTY_CHANGED",
+                "ACTIVE, true, DUTY_CHANGED",
+                ", false, DUTY_CHANGED"
+        })
+        @DisplayName("A run its duty no longer wants is cancelled with the reason and refused with KAY_AGW_052, also "
+                + "when the agent is busy")
+        void dutyNoLongerWantsTheRun_cancelsItAndRefuses(DutyStatus status, boolean givenToAnotherAgent,
+                String reason) {
+            // Arrange
+            // The duty was stopped, paused or given to another agent after the fire. Without a status it is gone.
+            AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
+            UUID dutyAgentId = agentId;
+            if (givenToAnotherAgent) {
+                dutyAgentId = UUID.randomUUID();
+            }
+            if (status != null) {
+                dutyOf(dutyRun, status, dutyAgentId);
+            }
+            // The agent already runs as many runs as it may, which must not keep the unwanted run queued.
+            lenient().when(agentRunRepository.countByAgentUserIdAndState(agentId, AgentRunState.RUNNING))
+                    .thenReturn((long) agentRunProperties.getMaxBusyRunsPerAgent());
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, reason, 1);
+
+            // Act: the agent's session asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert: the session is told to stop, and the run was cancelled and never started.
+            assertRefusedWith(refusal, "KAY_AGW_052");
+            verify(agentRunRepository).end(eq(dutyRun.getId()), eq(AgentRunState.CANCELLED), eq(reason), isNull(),
+                    any(), any());
+            assertNeverStarted();
+        }
+
+        @Test
+        @DisplayName("The cancel of a fired duty run frees the agent for its next run")
+        void firedRunOfAStoppedDuty_asksForTheAgentsNextFire() {
+            // Arrange: a run was fired, and a person stopped its duty before the session asked to start it.
+            AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
+            dutyRun.setFiredAt(NOW.minus(Duration.ofMinutes(1)));
+            dutyOf(dutyRun, DutyStatus.STOPPED, agentId);
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DUTY_STOPPED, 1);
+
+            // Act: the agent's session asks to start the run.
+            refusalOfTheStart(dutyRun);
+
+            // Assert: the agent's next run is asked for.
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentRunState.class, names = "QUEUED", mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("A duty run that is not queued is refused with KAY_AGW_017 before any lock")
+        void dutyRunNotQueued_isRefused(AgentRunState state) {
+            // Arrange: the run has started or ended before.
+            AgentRun dutyRun = aStoredDutyRun();
+            dutyRun.setState(state);
+
+            // Act: the agent's session asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert: nothing is locked, ended or started.
+            assertRefusedWith(refusal, "KAY_AGW_017");
             verify(agentRunRepository, never()).lockFires(anyString());
-            verifyNoInteractions(agentTicketLock, applicationEventPublisher);
+            assertNeverEnded();
+            assertNeverStarted();
+        }
+
+        @Test
+        @DisplayName("A run another session started while this start waited is refused with KAY_AGW_017 and goes on, "
+                + "although its duty was stopped")
+        void runStartedWhileTheStartWaited_isRefusedAndNotEnded() {
+            // Arrange
+            // The run was read as queued, and it is running once the locks are held.
+            AgentRun dutyRun = aStoredDutyRun();
+            when(agentRunRepository.findStateById(dutyRun.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            // A person stopped the duty meanwhile, which the refused start does not even read.
+            lenient().when(dutyQueryService.findDuty(organizationId, dutyRun.getDutyId())).thenReturn(Optional.of(
+                    Duty.builder().id(dutyRun.getDutyId()).agentUserId(agentId).status(DutyStatus.STOPPED).build()));
+
+            // Act: the second session asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert: the run of the first session is left alone.
+            assertRefusedWith(refusal, "KAY_AGW_017");
+            assertNeverEnded();
+            assertNeverStarted();
+        }
+
+        @Test
+        @DisplayName("A duty run that leaves the queue just before it is written is refused with KAY_AGW_017")
+        void dutyRunLeavesTheQueueBeforeTheWrite_isRefused() {
+            // Arrange
+            // The duty wants the run, but the run is no longer queued when it is written.
+            AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
+            anActiveDutyWithAReleasedWorkflow(dutyRun);
+            when(agentRunRepository.start(eq(dutyRun.getId()), any(), any(), any(), any(), any(), any(), any(), any(),
+                    any(), any())).thenReturn(0);
+            // Read again, the run is running.
+            AgentRun runOfTheFirstSession = run(AgentRunKind.DUTY, AgentRunState.RUNNING);
+            when(agentRunRepository.findById(dutyRun.getId())).thenReturn(Optional.of(runOfTheFirstSession));
+
+            // Act: the agent's session asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert: the start is refused and ends nothing.
+            assertRefusedWith(refusal, "KAY_AGW_017");
+            assertNeverEnded();
+        }
+
+        @Test
+        @DisplayName("The duty run of another agent is refused with KAY_AGW_001 before any lock")
+        void dutyRunOfAnotherAgent_isForbidden() {
+            // Arrange: the run belongs to another agent of the organization.
+            AgentRun dutyRun = aStoredDutyRun();
+            dutyRun.setAgentUserId(UUID.randomUUID());
+
+            // Act: the agent's session asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert: the start is forbidden, and nothing is locked or ended.
+            assertThat(refusal).isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
+            verify(agentRunRepository, never()).lockFires(anyString());
+            verifyNoInteractions(dutyQueryService);
+            assertNeverEnded();
+        }
+
+        @Test
+        @DisplayName("Once required, another session than the fired one is refused a duty run with KAY_AGW_044 before "
+                + "any lock")
+        void anotherSessionStartsTheDutyRunWhileRequired_isRefused() {
+            // Arrange: only the fired session may start a run, and the fire of the run started another session.
+            agentRunProperties.setRequireRunSession(true);
+            AgentRun dutyRun = aStoredDutyRun();
+            dutyRun.setFiredSessionId("session_01Fired");
+
+            // Act: another session of the agent asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert: the run waits for its own session, and nothing is locked.
+            assertRefusedWith(refusal, "KAY_AGW_044");
+            verify(agentRunRepository, never()).lockFires(anyString());
+            verifyNoInteractions(dutyQueryService);
+            assertNeverEnded();
+        }
+
+        @Test
+        @DisplayName("A duty run whose workflow is not released ends as failed, and KAY_AGW_026 names that workflow")
+        void dutyWorkflowNotReleased_failsTheRunAndNamesTheWorkflow() {
+            // Arrange: the release of the duty's repository delivers another workflow only.
+            AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
+            Duty duty = dutyOf(dutyRun, DutyStatus.ACTIVE, agentId);
+            listed(dutyRepositoryOf(duty, DUTY_REMOTE, RepositoryStatus.ACTIVE));
+            releasedIn(duty.getRepositoryId(), ".agents/workflows/other-workflow.md");
+            endsNow(dutyRun.getId(), AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, 1);
+
+            // Act: the agent's session asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert
+            // The refusal names the workflow of the duty.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_026");
+                assertThat(exception.getErrorValues())
+                        .containsEntry(AgentWorkflowConstant.FIELD_WORKFLOW, "sample-workflow");
+            });
+            // The run ended as failed and never started.
+            verify(agentRunRepository).end(eq(dutyRun.getId()), eq(AgentRunState.FAILED),
+                    eq(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED), isNull(), any(), any());
+            assertNeverStarted();
+            // The start locks the duty, and so does the failed end, in the same transaction.
+            verify(dutyQueryService, times(2)).lockDuty(organizationId, dutyRun.getDutyId());
+        }
+
+        @Test
+        @DisplayName("A duty run of a busy agent is refused with KAY_AGW_020 and stays queued")
+        void busyAgentWithAWantedDutyRun_leavesTheRunQueued() {
+            // Arrange: the duty wants the run, and the agent already runs as many runs as it may.
+            AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
+            dutyOf(dutyRun, DutyStatus.ACTIVE, agentId);
+            when(agentRunRepository.countByAgentUserIdAndState(agentId, AgentRunState.RUNNING))
+                    .thenReturn((long) agentRunProperties.getMaxBusyRunsPerAgent());
+
+            // Act: the agent's session asks to start the run.
+            Throwable refusal = refusalOfTheStart(dutyRun);
+
+            // Assert: the run is neither ended nor started.
+            assertRefusedWith(refusal, "KAY_AGW_020");
+            assertNeverEnded();
+            assertNeverStarted();
         }
     }
 

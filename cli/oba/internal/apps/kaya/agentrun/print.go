@@ -20,8 +20,12 @@ func PrintNext(out io.Writer, run *Run) {
 		_, _ = fmt.Fprintln(out, "No run is queued.")
 		return
 	}
-	_, _ = fmt.Fprintf(out, "Run %s (%s) on ticket %s is %s.\n", guardrail.OneLine(run.ID), guardrail.OneLine(run.Kind),
-		guardrail.OneLine(run.TicketID), guardrail.OneLine(run.State))
+	onTicket := ""
+	if run.TicketID != "" {
+		onTicket = " on ticket " + guardrail.OneLine(run.TicketID)
+	}
+	_, _ = fmt.Fprintf(out, "Run %s (%s)%s is %s.\n", guardrail.OneLine(run.ID), guardrail.OneLine(run.Kind),
+		onTicket, guardrail.OneLine(run.State))
 	printWorkflow(out, *run)
 	_, _ = fmt.Fprintf(out, "Start it with: oba kaya agent-run start --id %s\n", guardrail.OneLine(run.ID))
 }
@@ -57,11 +61,12 @@ func PrintPlanVersion(out io.Writer, plan PlanVersion) {
 }
 
 // PrintBrief prints the brief of a started run: the facts the session acts on first, then the
-// workflow text and the material the run works from. The workflow printed is the one the
-// checkout's verified release delivers (see ReleasedWorkflow), never the work tree's file.
+// workflow text and the material the run works from: the goal of a duty run, or the ticket and
+// plans of any other. The workflow printed is the one the checkout's verified release delivers
+// (see ReleasedWorkflow), never the work tree's file.
 func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	// A fact the brief leaves out, such as the repository and branch of a plan run, is not printed.
+	// A fact the brief leaves out, such as the repository and branch of a plan or duty run, is not printed.
 	fact := func(label, value string) {
 		if strings.TrimSpace(value) != "" {
 			_, _ = fmt.Fprintf(w, "%s:\t%s\n", label, guardrail.OneLine(value))
@@ -72,7 +77,9 @@ func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 	fact("Deadline", b.DeadlineAt)
 	fact("Agent", b.AgentName)
 	fact("Owner", b.OwnerName)
-	fact("Ticket", b.Ticket.Key+" "+b.Ticket.Title)
+	if b.Ticket != nil {
+		fact("Ticket", b.Ticket.Key+" "+b.Ticket.Title)
+	}
 	fact("Repository", b.Repository)
 	fact("Branch", b.Branch)
 	fact("Workflow", workflow.Path+" of config release "+strconv.Itoa(workflow.ReleaseNumber))
@@ -83,11 +90,17 @@ func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 
 	heading(out, fmt.Sprintf("Workflow %s of config release %d", workflow.Path, workflow.ReleaseNumber))
 	block(out, indent, workflow.Content)
-	heading(out, "Ticket "+b.Ticket.Key)
-	block(out, indent, b.Ticket.Title)
-	if strings.TrimSpace(b.Ticket.Description) != "" {
-		_, _ = fmt.Fprintln(out)
-		block(out, indent, b.Ticket.Description)
+	if strings.TrimSpace(b.Goal) != "" {
+		heading(out, "Goal")
+		block(out, indent, b.Goal)
+	}
+	if b.Ticket != nil {
+		heading(out, "Ticket "+b.Ticket.Key)
+		block(out, indent, b.Ticket.Title)
+		if strings.TrimSpace(b.Ticket.Description) != "" {
+			_, _ = fmt.Fprintln(out)
+			block(out, indent, b.Ticket.Description)
+		}
 	}
 	if b.ApprovedPlan != nil {
 		heading(out, fmt.Sprintf("Approved plan version %d", b.ApprovedPlan.VersionNumber))

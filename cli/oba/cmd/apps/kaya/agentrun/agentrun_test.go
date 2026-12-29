@@ -54,6 +54,23 @@ func TestRunCommandsStopOnConflict(t *testing.T) {
 	}
 }
 
+// TestStartStopsWhenTheDutyNoLongerWantsTheRun checks that a start Kaya refuses because the run's
+// duty is stopped, paused or given to another agent exits with the run-stopped status, 4, and
+// prints Kaya's code and message and no brief.
+func TestStartStopsWhenTheDutyNoLongerWantsTheRun(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("POST "+startPath, http.StatusConflict,
+		`{"success":false,"error":{"code":"KAY_AGW_052","message":"The run was cancelled."}}`)
+
+	out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "s")
+	if code := exitCode(err); code != 4 {
+		t.Fatalf("exit %d (%v), want 4", code, err)
+	}
+	if out != "" || errOut != "Error: KAY_AGW_052: The run was cancelled.\n" {
+		t.Errorf("stdout %q, stderr %q", out, errOut)
+	}
+}
+
 // A 409 without an agent work code, such as a concurrent update, says nothing about the run: the
 // session must not stop working on it, so the exit status is the plain failure.
 func TestRunCommandsDoNotStopOnAnotherConflict(t *testing.T) {
@@ -216,6 +233,33 @@ func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 	}
 	if release, sent := got["releaseNumber"]; !sent || release != nil {
 		t.Errorf("--json releaseNumber = %v (present %v), want null as Kaya sent it", release, sent)
+	}
+}
+
+// TestNextPrintsADutyRunWithoutATicket checks that next prints a duty run without a ticket or a
+// workflow, which only its brief names, and that --json keeps both null as Kaya sent them.
+func TestNextPrintsADutyRunWithoutATicket(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+runsPath+"/next", http.StatusOK, dutyRunJSON)
+	flush := captureJSON(t)
+
+	out, _, err := run(t, "agent-run", "next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Run " + idRun + " (DUTY) is QUEUED.\n" +
+		"Start it with: oba kaya agent-run start --id " + idRun + "\n"
+	if out != want {
+		t.Errorf("output = %q\nwant     %q", out, want)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(flush()), &got); err != nil || got["id"] != idRun || got["kind"] != "DUTY" {
+		t.Errorf("--json = %v (%v)", got, err)
+	}
+	for _, field := range []string{"ticketId", "workflowPath"} {
+		if value, sent := got[field]; !sent || value != nil {
+			t.Errorf("--json %s = %v (present %v), want null as Kaya sent it", field, value, sent)
+		}
 	}
 }
 

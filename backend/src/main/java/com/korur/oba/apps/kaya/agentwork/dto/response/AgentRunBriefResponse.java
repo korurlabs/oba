@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.agentwork.dto.response;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Builder;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -21,9 +22,13 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
  * A plan run is also served what people asked of the agent about the ticket in Updates, see
  * {@link AgentChatInputRef}. A build or fix run never is: input reaches code only inside a plan a person approved.
  *
+ * A duty run works for a standing duty and not on a ticket. It is served the duty's goal and workflow, and no ticket,
+ * repository, branch or plan.
+ *
  * The workflow itself reaches the session through the signed release of its repository, which restores a
  * delivered file a branch changed, so the brief names its path and carries no text of its own.
  */
+@Builder
 @Schema(description = "Brief of a started agent run")
 public record AgentRunBriefResponse(
         @Schema(description = "ID of the run", example = "3f6c2b1e-8d4a-4f7e-9a21-5b7c0d9e1f23")
@@ -41,14 +46,18 @@ public record AgentRunBriefResponse(
         @Schema(description = "Path of the workflow the run follows, as the repository's signed release delivers it",
                 example = ".agents/workflows/agent-run-build.md")
         String workflowPath,
-        @Schema(description = "Ticket with the text the run serves")
+        @Schema(description = "Goal of the duty the run works for; null for a run on a ticket", nullable = true,
+                example = "Keep the dependencies of the repository up to date.")
+        String goal,
+        @Schema(description = "Ticket with the text the run serves; null for a duty run", nullable = true)
         AgentTicketRef ticket,
-        @Schema(description = "Repository of the approved plan; null for a plan run", nullable = true,
+        @Schema(description = "Repository of the approved plan; null for a plan or duty run", nullable = true,
                 example = "korurlabs/sandbox")
         String repository,
-        @Schema(description = "Branch to push to; null for a plan run", nullable = true, example = "claude/kzn-311")
+        @Schema(description = "Branch to push to; null for a plan or duty run", nullable = true,
+                example = "claude/kzn-311")
         String branch,
-        @Schema(description = "The approved plan; null for a plan run", nullable = true)
+        @Schema(description = "The approved plan; null for a plan or duty run", nullable = true)
         AgentPlanVersionRef approvedPlan,
         @Schema(description = "Every earlier plan version of the ticket with all feedback given on it; empty for "
                 + "other runs")

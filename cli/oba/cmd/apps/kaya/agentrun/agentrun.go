@@ -19,8 +19,8 @@ import (
 
 // exitRunStopped ends a run command whose run cannot go on, so the session stops working on it
 // instead of retrying: the API refused the call with a 409 and an agent work code (no longer
-// queued, its ticket closed, the agent busy), or a start refused the run's workflow or the
-// session's policy and reported the run as failed.
+// queued, its ticket closed, its duty no longer wants it, the agent busy), or a start refused the
+// run's workflow or the session's policy and reported the run as failed.
 const exitRunStopped = 4
 
 const (
@@ -62,7 +62,8 @@ func NewCmd() *cobra.Command {
 	nextCmd := &cobra.Command{
 		Use:   "next",
 		Short: "Take the next run queued for this agent",
-		Long: "Takes the next run queued for this agent and prints its id, kind and workflow. When none is queued it " +
+		Long: "Takes the next run queued for this agent and prints its id, kind and workflow. For a duty run it " +
+			"prints no workflow; the brief of 'start' names it. When none is queued it " +
 			"prints 'No run is queued.' and exits 0; with --json it prints null.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -75,7 +76,8 @@ func NewCmd() *cobra.Command {
 		Use:   "start",
 		Short: "Start a run and print its brief",
 		Long: "Starts run --id in this session and prints its brief: the run's facts, the workflow text with " +
-			"its config release and SHA-256, the ticket and the plans. With --json it prints the brief as " +
+			"its config release and SHA-256, the ticket and the plans, or the goal of a duty run. " +
+			"With --json it prints the brief as " +
 			"the API sent it, with the workflow added as \"workflow\": path, releaseNumber, sha256 and " +
 			"content.\n\n" + workflowHelp + "\n\n" + policyHelp + "\n\n" +
 			"The session is --session-id, else " + machine.EnvRemoteSessionID + ".\n\n" +

@@ -43,6 +43,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -51,6 +52,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
@@ -345,38 +347,122 @@ class AgentRunValidatorUnitTest {
         }
     }
 
+    // A run that works for a duty and names no ticket.
+    private AgentRun aDutyRun() {
+        return AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId).dutyId(UUID.randomUUID())
+                .kind(AgentRunKind.DUTY).state(AgentRunState.QUEUED).build();
+    }
+
     @Nested
-    @DisplayName("Refusing the start of a duty run while duty runs are switched off")
-    class EnsureNotDutyRun {
+    @DisplayName("Refusing the start of a run its duty no longer wants")
+    class DutyNotWanted {
 
         @Test
-        @DisplayName("A duty run is refused with KAY_AGW_050")
-        void dutyRun_isRefused() {
-            // Arrange: a queued run of a duty.
-            AgentRun dutyRun = AgentRun.builder().id(UUID.randomUUID()).dutyId(UUID.randomUUID())
-                    .kind(AgentRunKind.DUTY).state(AgentRunState.QUEUED).build();
+        @DisplayName("The refusal is KAY_AGW_052 without values, and the log names the run and its duty")
+        void dutyRun_isRefusedAndLogged() {
+            // Arrange: a run whose duty no longer wants it.
+            AgentRun dutyRun = aDutyRun();
 
-            // Act: the run is checked before its start.
-            Throwable refusal = catchThrowable(() -> validator.ensureNotDutyRun(dutyRun));
+            // Act: the refusal is asked for.
+            ConflictException refusal = validator.dutyNotWanted(dutyRun);
 
-            // Assert: the start is refused, because duty runs are switched off.
-            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_050"));
+            // Assert: the session gets the code only, and the ids are in the log.
+            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_052");
+            assertThat(refusal.getErrorValues()).isNull();
+            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.RUN_OF_DUTY_NOT_STARTED), eq(dutyRun.getId()),
+                    eq(dutyRun.getDutyId()));
         }
+    }
 
-        @ParameterizedTest
-        @EnumSource(value = AgentRunKind.class, mode = EnumSource.Mode.EXCLUDE, names = "DUTY")
-        @DisplayName("A run of any other kind passes, so runs on tickets start as before")
-        void runOfAnotherKind_passes(AgentRunKind ticketRunKind) {
-            // Arrange: a queued run on a ticket.
-            AgentRun ticketRun = AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId)
-                    .kind(ticketRunKind).state(AgentRunState.QUEUED).build();
+    @Nested
+    @DisplayName("Checking that a run is still queued once its duty is locked")
+    class EnsureStillQueued {
 
-            // Act: the run is checked before its start.
-            Throwable refusal = catchThrowable(() -> validator.ensureNotDutyRun(ticketRun));
+        @Test
+        @DisplayName("A run that is still queued may start")
+        void runStillQueued_passes() {
+            // Arrange: a queued duty run.
+            AgentRun dutyRun = aDutyRun();
+
+            // Act: the stored state is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureStillQueued(dutyRun, Optional.of(AgentRunState.QUEUED)));
 
             // Assert: the start goes on.
             assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentRunState.class, mode = EnumSource.Mode.EXCLUDE, names = "QUEUED")
+        @DisplayName("A run that left the queue is refused with KAY_AGW_017 without values, and the log names its state")
+        void runLeftTheQueue_isRefusedAndLogged(AgentRunState storedState) {
+            // Arrange: a run that was read as queued and has left the queue since.
+            AgentRun dutyRun = aDutyRun();
+
+            // Act: the stored state is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureStillQueued(dutyRun, Optional.of(storedState)));
+
+            // Assert: the session gets the code only, and the stored state is in the log.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_017");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.RUN_NOT_QUEUED), eq(dutyRun.getId()), eq(storedState));
+        }
+
+        @Test
+        @DisplayName("A run that is gone is refused with KAY_AGW_012")
+        void runGone_isNotFound() {
+            // Arrange: a run that is no longer stored.
+            AgentRun dutyRun = aDutyRun();
+
+            // Act: the stored state is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureStillQueued(dutyRun, Optional.empty()));
+
+            // Assert: the run is not found.
+            assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the duty of a duty run")
+    class EnsureDutyOfRun {
+
+        @Test
+        @DisplayName("The duty of the run is returned")
+        void dutyFound_isReturned() {
+            // Arrange: a duty run and its duty.
+            AgentRun dutyRun = aDutyRun();
+            Duty duty = Duty.builder().id(dutyRun.getDutyId()).build();
+
+            // Act: the duty is asked for.
+            Duty dutyOfTheRun = validator.ensureDutyOfRun(Optional.of(duty), dutyRun);
+
+            // Assert: it is the run's duty.
+            assertThat(dutyOfTheRun).isSameAs(duty);
+        }
+
+        @Test
+        @DisplayName("A missing duty is a server failure without values, and the log names the run and the duty")
+        void dutyMissing_isAServerFailureAndLogged() {
+            // Arrange: a duty run whose duty is missing.
+            AgentRun dutyRun = aDutyRun();
+
+            // Act: the duty is asked for.
+            Throwable failure = catchThrowable(() -> validator.ensureDutyOfRun(Optional.empty(), dutyRun));
+
+            // Assert: the caller gets the general server error, and the ids are in the log.
+            assertThat(failure).isInstanceOfSatisfying(InternalServerErrorException.class,
+                    (InternalServerErrorException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("GEN_INT_001");
+                        assertThat(exception.getErrorValues()).isNull();
+                    });
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.RUN_DUTY_MISSING), eq(dutyRun.getId()), eq(dutyRun.getDutyId()));
         }
     }
 
