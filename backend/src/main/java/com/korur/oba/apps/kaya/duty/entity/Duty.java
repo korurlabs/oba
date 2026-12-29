@@ -19,6 +19,7 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
 
@@ -38,7 +39,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-29
  */
 @Entity
 @Table(name = "duties", schema = "kaya")
@@ -105,4 +106,9 @@ public class Duty extends BaseEntity {
     // Time of day in UTC at which the duty is due, once a day.
     @Column(name = "start_time", nullable = false)
     private LocalTime startTime;
+
+    // Calendar day in UTC from which the duty is due, so days it was stopped are not caught up.
+    // Null for a duty without a recorded start.
+    @Column(name = "due_from", nullable = true)
+    private LocalDate dueFrom;
 }
