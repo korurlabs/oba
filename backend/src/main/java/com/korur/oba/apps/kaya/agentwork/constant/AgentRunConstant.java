@@ -370,7 +370,7 @@ public final class AgentRunConstant {
     public static final String REASON_CANCELLED_BY_USER = "CANCELLED_BY_USER";
 
     /**
-     * A person stopped the duty before its queued run started.
+     * A person stopped the duty while its run was open, queued or running.
      */
     public static final String REASON_DUTY_STOPPED = "DUTY_STOPPED";
 

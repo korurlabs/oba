@@ -783,6 +783,27 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
     }
 
+    @Override
+    @Transactional
+    public void cancelOpenRunsOfDuty(UUID organizationId, UUID dutyId, String reason) {
+        // Record which duty loses its open run and why, to explain a run that ended without its session.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.OPEN_RUNS_OF_DUTY_CANCELLING,
+                organizationId, dutyId, reason);
+        // Hold the duty before its run, the order a start and a finish keep, so none of them waits for the other
+        // in a circle.
+        dutyQueryService.lockDuty(organizationId, dutyId);
+        // Read the open runs only under that lock, so a start or a finish that came first is seen.
+        List<AgentRun> openRuns = agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organizationId, dutyId,
+                AgentRunConstant.OPEN_STATES);
+        // End every open run of the duty; the database allows one at most, and a run that ended keeps its end.
+        for (AgentRun openRun : openRuns) {
+            cancel(openRun, reason);
+        }
+        // Record how many open runs the duty had, to explain a stop that cancelled nothing.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.OPEN_RUNS_OF_DUTY_CANCELLED,
+                organizationId, dutyId, openRuns.size());
+    }
+
     /**
      * Takes the ticket row before any of its runs, the order a start keeps, for a person's cancel and a change
      * of the ticket that cancels its runs. A call that ends one run on its own keeps the same order through
@@ -1113,8 +1134,9 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     // The duty a duty run works for, or null for a ticket run and for a duty that is gone. A fire claim reads it
-    // without a lock, so a duty stopped just after that read may still fire the run once; the start locks the duty
-    // first and cancels such a run.
+    // without a lock, so a duty stopped or changed just after that read may still fire the run once. A stop cancels
+    // the open run itself, so the start of that session is refused; after a pause or a change of agent the start
+    // locks the duty first and cancels the run.
     private Duty findDutyOfDutyRun(AgentRun run) {
         // A ticket run works for no duty, so none is looked up.
         if (run.getKind() != AgentRunKind.DUTY) {

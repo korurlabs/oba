@@ -287,6 +287,26 @@ public interface AgentRunService {
     void cancelOpenRuns(UUID organizationId, UUID ticketId, String reason);
 
     /**
+     * Purpose:
+     * Cancels the open run of a duty, QUEUED or RUNNING, in the caller's transaction, so its session can neither
+     * start nor finish it afterwards.
+     *
+     * Bigger picture:
+     * The duty row is locked before any run row, as a start and a finish do. A run that ended before keeps its end,
+     * and a duty without an open run changes nothing; neither is an error, so the caller's own change still commits.
+     * A cancelled run that held one of its agent's slots lets the agent's next queued run fire after the commit.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param organizationId the duty's organization
+     * @param dutyId         the duty
+     * @param reason         the reason code the run records
+     */
+    void cancelOpenRunsOfDuty(UUID organizationId, UUID dutyId, String reason);
+
+    /**
      * Queues the run a committed decision on the ticket's AGENT plan asks for: a BUILD run for an approved
      * version, which waits when another ticket builds on the same files, or a new PLAN run for a version a
      * person requested changes on, unless the ticket

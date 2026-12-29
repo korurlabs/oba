@@ -105,6 +105,31 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
                                                @Param("states") Collection<AgentRunState> states);
 
     /**
+     * Purpose:
+     * Finds the runs of a duty of the organization in some states.
+     *
+     * Bigger picture:
+     * The query is written out because a derived one turns a null duty into IS NULL, which would match the ticket
+     * runs of the organization; here a null finds nothing.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param organizationId the organization of the duty
+     * @param dutyId         the duty
+     * @param states         the states that count, QUEUED and RUNNING for an open run
+     * @return the runs of the duty in one of the states
+     */
+    @Query("""
+            SELECT r FROM AgentRun r
+            WHERE r.organizationId = :organizationId AND r.dutyId = :dutyId AND r.state IN :states
+            """)
+    List<AgentRun> findAllByOrganizationIdAndDutyIdAndStateIn(@Param("organizationId") UUID organizationId,
+                                                              @Param("dutyId") UUID dutyId,
+                                                              @Param("states") Collection<AgentRunState> states);
+
+    /**
      * Counts the runs of one kind a ticket created since a moment, in any state.
      *
      * @param ticketId the ticket
