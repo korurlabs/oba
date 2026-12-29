@@ -57,14 +57,33 @@ public class AgentDutyRunNoticeRequester {
      * @param failure how the run failed
      */
     public void requestNoticeOfDutyRun(AgentRun run, AgentDutyRunFailure failure) {
+        // Record which run asks and how it failed, so a notice that never arrived can be traced.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, AgentDutyRunNoticeRequesterLogConstant.REQUESTING_NOTICE,
+                run.getId(), run.getDutyId(), failure);
+        // Ask for the notice after the commit; only a run that works for a duty has a named person to tell.
+        boolean noticeRequested = publishTheFailureOfTheDutyRun(run, failure);
+        // Record whether a notice was asked for, so a run on a ticket that got none is explained.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                AgentDutyRunNoticeRequesterLogConstant.NOTICE_REQUEST_HANDLED, run.getId(), run.getDutyId(), failure,
+                noticeRequested);
+    }
+
+    /**
+     * Publishes the {@link AgentDutyRunFailedEvent} of a run that works for a duty; a run of any other kind has no
+     * named person to tell.
+     *
+     * @return whether the notice was asked for
+     */
+    private boolean publishTheFailureOfTheDutyRun(AgentRun run, AgentDutyRunFailure failure) {
         // Only a duty names a person to tell; a run on a ticket reports on its ticket.
         if (run.getKind() != AgentRunKind.DUTY) {
-            return;
+            return false;
         }
         applicationEventPublisher.publishEvent(new AgentDutyRunFailedEvent(run.getOrganizationId(), run.getId(),
                 run.getDutyId(), run.getAgentUserId(), failure));
         // This line still names the run when the notice itself is lost after the commit.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentDutyRunNoticeRequesterLogConstant.NOTICE_REQUESTED,
                 run.getId(), run.getDutyId(), failure);
+        return true;
     }
 }

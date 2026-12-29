@@ -12,6 +12,10 @@ public final class AgentDutyRunNoticeRequesterLogConstant {
         // Private constructor to prevent instantiation
     }
 
+    public static final String REQUESTING_NOTICE =
+            "Asking for the notice of a failed run: runId={}, dutyId={}, failure={}";
+    public static final String NOTICE_REQUEST_HANDLED =
+            "Request for the notice of a failed run handled: runId={}, dutyId={}, failure={}, noticeRequested={}";
     public static final String NOTICE_REQUESTED =
             "Notice of a failed duty run asked for: runId={}, dutyId={}, failure={}";
 }
