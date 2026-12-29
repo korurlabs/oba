@@ -13,6 +13,7 @@ public final class AgentRunControllerResponseConstant {
     public static final String RESPONSE_NEXT_RUN_RETRIEVED = "Next agent run retrieved successfully";
     public static final String RESPONSE_RUN_STARTED = "Agent run started successfully";
     public static final String RESPONSE_PLAN_SUBMITTED = "Agent plan submitted successfully";
+    public static final String RESPONSE_JOURNAL_ENTRY_ADDED = "Journal entry added successfully";
     public static final String RESPONSE_RUN_FINISHED = "Agent run finished successfully";
     public static final String RESPONSE_RUN_FAILED = "Agent run failure recorded successfully";
     public static final String RESPONSE_RUN_RETRIED = "Agent run queued again successfully";
