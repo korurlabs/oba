@@ -80,8 +80,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * one over the send rate, rolls the new update back.
  *
  * An agent posts no update itself: its runs write its daily update card, one per agent and business day, through
- * the same create and edit, and its notices and morning reminder reply under that card's channel entry. A person's
- * reply in that thread that mentions the agent is kept as input for the agent's next plan of one ticket, through
+ * the same create and edit, and its notices about tickets and duty runs and its morning reminder reply under that
+ * card's channel entry, or under its plain message of the day while it has no card. A person's reply in that
+ * thread that mentions the agent is kept as input for the agent's next plan of one ticket, through
  * {@link AgentChatInputWriter}, and the agent answers it in the thread.
  */
 @Service
@@ -252,6 +253,38 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         // Record the reply that carries the notice, none when it was skipped, and who was mentioned.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_NOTICE_POSTED,
                 agent.getId(), ticket.getKey(), postedNoticeId, recipientsWhoCanRead);
+    }
+
+    @Override
+    @Transactional
+    public void postAgentDutyNotice(User agent, UUID organizationId, UUID runId, String text, String recipientLabel,
+                                    UUID recipientUserId) {
+        // Record which agent posts a notice about which duty run for whom, so a notice that never shows can be traced.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_DUTY_NOTICE_POSTING,
+                agent.getId(), runId, recipientUserId);
+        // The lock comes before every read, so a repeated notice of the run waits and then finds the first reply.
+        dailyUpdateRepository.lockAgentCard(String.format(DailyUpdateConstant.AGENT_CARD_LOCK_KEY, agent.getId()));
+        // The notice goes to the Updates channel, where the agent's other notices of the day are.
+        UUID updatesChannelId = chatChannelQueryService.findDailyUpdateChannelId(organizationId).orElse(null);
+        // The named person counts only when they can read that channel, have an active account and may open Kazan.
+        List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId,
+                List.of(recipientUserId));
+        // A notice nobody would read is refused before anything is posted, so the caller learns that nobody was told.
+        dailyUpdateValidator.ensureDutyNoticeCanBeSent(organizationId, runId, updatesChannelId, recipientsWhoCanRead);
+        // The notice goes under the agent's card of today, else under its plain message of the day, as every notice
+        // does; the check above has decided that it is posted.
+        UUID todaysAgentMessageId = findOrPostTodaysAgentMessage(true, agent, organizationId, updatesChannelId,
+                businessCalendar.today());
+        // The reply mentions the named person after the label, then says that it is about a duty run and what
+        // happened.
+        String noticeReply = buildNoticeReply(DailyUpdateConstant.AGENT_DUTY_NOTICE_SUBJECT, text, recipientLabel,
+                recipientsWhoCanRead);
+        // The run names the nonce, so a repeated notice gets the first reply back from the chat.
+        UUID postedNoticeId = replyUnderTodaysAgentMessage(todaysAgentMessageId, agent, organizationId, noticeReply,
+                String.format(DailyUpdateConstant.AGENT_DUTY_NOTICE_NONCE, runId));
+        // Record the reply that carries the notice.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_DUTY_NOTICE_POSTED,
+                agent.getId(), runId, postedNoticeId);
     }
 
     @Override
@@ -648,30 +681,31 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
 
     /**
      * The text of the notice's reply: on the first line the label with a mention of each recipient, written as a
-     * person writes a mention in the chat, and below it the ticket's key and the text. The mentions lead, so
-     * nothing in the text, such as a code block left open, can hide them.
+     * person writes a mention in the chat, and below it the notice's subject and the text. The subject is the
+     * ticket's key, or {@link DailyUpdateConstant#AGENT_DUTY_NOTICE_SUBJECT} for a duty run, which has no ticket. The
+     * mentions lead, so nothing in the text, such as a code block left open, can hide them.
      *
-     * The text can carry what the agent's session reported, such as its link, and the key starts with a board's
-     * prefix, which may hold any characters. So every {@link ChatConstant#TOKEN_START} in the key and the text
+     * The text can carry what the agent's session reported, such as its link, and a ticket's key starts with a board's
+     * prefix, which may hold any characters. So every {@link ChatConstant#TOKEN_START} in the subject and the text
      * becomes {@link DailyUpdateConstant#AGENT_NOTICE_SAFE_LESS_THAN_SIGN}: with no token start left, neither
      * can mention anybody beyond the recipients or refer to a ticket, which the chat would refuse the whole reply
      * for when the agent cannot open it. That holds inside code or not, and wherever the text is cut. Only the
-     * text is cut, so the mentions and the key always fit in one chat message.
+     * text is cut, so the mentions and the subject always fit in one chat message. The label is written as given.
      */
-    private String buildNoticeReply(String ticketKey, String text, String recipientLabel,
+    private String buildNoticeReply(String noticeSubject, String text, String recipientLabel,
                                     List<UUID> recipientsWhoCanRead) {
         List<String> mentions = new ArrayList<>();
         // Mention each person who must act.
         for (UUID recipientUserId : recipientsWhoCanRead) {
             mentions.add(ChatConstant.TOKEN_USER_PREFIX + recipientUserId + ChatConstant.TOKEN_SUFFIX);
         }
-        // The key's board prefix may hold a token start, so the key starts no token either.
-        String keyWithoutTokens = ticketKey.replace(ChatConstant.TOKEN_START,
+        // A ticket key's board prefix may hold a token start, so the subject starts no token either.
+        String subjectWithoutTokens = noticeSubject.replace(ChatConstant.TOKEN_START,
                 DailyUpdateConstant.AGENT_NOTICE_SAFE_LESS_THAN_SIGN);
         String replyBeforeTheText = String.format(DailyUpdateConstant.AGENT_NOTICE_PEOPLE_AND_TICKET_LINES,
                 recipientLabel, String.join(DailyUpdateConstant.AGENT_NOTICE_MENTION_SEPARATOR, mentions),
-                keyWithoutTokens);
-        // The text gets what the chat's limit leaves after the mentions and the key, and never less than nothing:
+                subjectWithoutTokens);
+        // The text gets what the chat's limit leaves after the mentions and the subject, and never less than nothing:
         // mentions that fill the limit alone are more than the chat accepts, and it refuses the reply for them.
         int roomForTheText = Math.max(0, ChatConstant.MAX_CONTENT_LENGTH - replyBeforeTheText.length()
                 - DailyUpdateConstant.AGENT_NOTICE_ELLIPSIS.length());

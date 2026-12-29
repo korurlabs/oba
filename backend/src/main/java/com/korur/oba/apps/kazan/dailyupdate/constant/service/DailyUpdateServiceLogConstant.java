@@ -16,6 +16,27 @@ public final class DailyUpdateServiceLogConstant {
     public static final String DAILY_UPDATE_NUDGE_CREATED = "Daily update nudge sent: {}. Organization: {}, recipient: {}, day: {}";
     public static final String AGENT_NOTICE_POSTING = "Agent notice posting: agent {}, ticket {}, recipients {}";
     public static final String AGENT_NOTICE_POSTED = "Agent notice posted: agent {}, ticket {}, reply {}, mentioned {}";
+
+    /**
+     * Log message for when an agent starts to post the notice about a duty run.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    public static final String AGENT_DUTY_NOTICE_POSTING = "Agent duty notice posting: agent {}, run {}, recipient {}";
+
+    /**
+     * Log message for when the notice about a duty run is posted, with the reply that carries it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    public static final String AGENT_DUTY_NOTICE_POSTED = "Agent duty notice posted: agent {}, run {}, reply {}";
+
     public static final String AGENT_CARD_PHASE_RECORDING = "Agent card phase recording: agent {}, ticket {}, phase {}";
     public static final String AGENT_CARD_PHASE_RECORDED = "Agent card phase recorded: agent {}, ticket {}, phase {}, card {}";
     public static final String AGENT_REMINDER_POSTING = "Agent reminder posting: agent {}, tickets {}";
