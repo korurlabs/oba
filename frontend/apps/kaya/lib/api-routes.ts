@@ -17,6 +17,8 @@ export const API_ROUTES = {
       `/organizations/${encodeURIComponent(organizationId)}/members`,
     agents: (organizationId: string) =>
       `/organizations/${encodeURIComponent(organizationId)}/agents`,
+    appAccess: (organizationId: string) =>
+      `/organizations/${encodeURIComponent(organizationId)}/app-grants/app-access`,
   },
   sessions: {
     list: "/kaya/sessions",
@@ -85,7 +87,8 @@ export const API_ROUTES = {
     list: (repositoryId: string) => `/kaya/repositories/${encodeURIComponent(repositoryId)}/packs`,
   },
   releases: {
-    list: (repositoryId: string) => `/kaya/repositories/${encodeURIComponent(repositoryId)}/releases`,
+    list: (repositoryId: string) =>
+      `/kaya/repositories/${encodeURIComponent(repositoryId)}/releases`,
     detail: (repositoryId: string, number: number) =>
       `/kaya/repositories/${encodeURIComponent(repositoryId)}/releases/${number}`,
   },

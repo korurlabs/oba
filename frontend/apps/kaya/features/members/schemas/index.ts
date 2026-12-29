@@ -32,5 +32,20 @@ export const memberResponseSchema = z
     status: member.status,
   }));
 
+/**
+ * The apps an ACTIVE member of the organization may open, whatever the grant
+ * that gives them. The apps are read as plain strings, so an app that Kaya does
+ * not know cannot break the parse. The shared `memberAppAccessSchema` is not
+ * used because it also requires a role from a fixed list: Kaya does not need
+ * the role here, and one it does not know would refuse the whole list.
+ */
+export const appAccessResponseSchema = z.object({
+  userId: z.string(),
+  /** The first and last name, or the email of a member without a name. */
+  fullName: z.string(),
+  apps: z.array(z.string()),
+});
+
 // ── Inferred Types ──────────────────────────────────────────────────
+export type AppAccessResponse = z.infer<typeof appAccessResponseSchema>;
 export type MemberResponse = z.output<typeof memberResponseSchema>;
