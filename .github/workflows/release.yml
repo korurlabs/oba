@@ -7,6 +7,7 @@ name: Release
 #   - the Artifact Hub metadata, on the same OCI repository under the tag artifacthub.io
 #   - a GitHub release with the chart package
 #
+# Only a commit on main is released: a tag on any other commit fails the first job.
 # The chart is pushed only after every image is, so no chart version names a missing image.
 # Each image is scanned before it is pushed, and an image with a CRITICAL or HIGH vulnerability
 # that has a fixed version is never pushed, unless .trivyignore.yaml accepts that vulnerability
@@ -46,6 +47,26 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
+      # The full commit history, so that origin/main is there to check the tagged commit against.
+      # File contents of older commits are not needed for that.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      # A release reaches production and everyone who installs Oba, so only a commit that was
+      # reviewed and merged into main may be released. Every other job needs this one, so nothing
+      # is built or published before the check passes.
+      - name: The tagged commit is on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tag '$GITHUB_REF_NAME' names commit $(git rev-parse HEAD), which is not on main. Merge it first, then tag the commit on main with the next version."
+            exit 1
+          fi
+
       - name: Derive the version from the tag
         id: version
         env:

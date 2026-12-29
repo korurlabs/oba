@@ -16,7 +16,7 @@ A release is one Git tag. Pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a release
 
 4. Watch the Release workflow in the Actions tab. When it is green, edit the generated release notes on GitHub if they need it.
 
-A tag that is not `vX.Y.Z` or `vX.Y.Z-<prerelease>` fails the first job and publishes nothing. To redo a failed release, fix the cause on `main` and cut the next patch version; do not move a pushed tag.
+Only a commit on `main` can be released. A tag on any other commit, or a tag that is not `vX.Y.Z` or `vX.Y.Z-<prerelease>`, fails the first job and publishes nothing. An urgent fix goes through `main` as well, so it ships together with everything merged before it. To redo a failed release, fix the cause on `main` and cut the next patch version; do not move a pushed tag.
 
 ## What gets published
 
