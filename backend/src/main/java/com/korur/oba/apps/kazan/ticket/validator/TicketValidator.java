@@ -446,10 +446,8 @@ public class TicketValidator {
         throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
     }
 
-    /**
-     * Whether the ticket is the next one of a repeated drill or of a renewed expiration. Only a drill holds drill
-     * details and only an expiration ticket holds expiration details, so either may be missing.
-     */
+    // Whether the ticket is the next one of a repeated drill or of a renewed expiration. Only a drill holds drill
+    // details and only an expiration ticket holds expiration details, so either may be missing.
     private static boolean isFollowingAnEarlierTicket(Ticket ticket) {
         TicketDrill drill = ticket.getDrill();
         TicketExpiration expiration = ticket.getExpiration();

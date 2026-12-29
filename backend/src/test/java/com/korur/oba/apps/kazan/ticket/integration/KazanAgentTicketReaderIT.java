@@ -378,11 +378,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
     @DisplayName("Reading where a ticket comes from and whether it is free")
     class FindOrigin {
 
-        private AgentTicketOrigin originOf(UUID ticketId) {
-            return agentTicketReader.findOrigin(organization, ticketId).orElseThrow();
-        }
-
-        /** An expiration ticket, which the database accepts only with its expiry fields. */
+        // An expiration ticket, which the database accepts only with its expiry fields.
         private UUID expirationTicket() {
             UUID id = UUID.randomUUID();
             jdbc.update("""
@@ -405,7 +401,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
                     ticketId);
 
             // Act: read its origin.
-            AgentTicketOrigin origin = originOf(ticketId);
+            AgentTicketOrigin origin = agentTicketReader.findOrigin(organization, ticketId).orElseThrow();
 
             // Assert: every fact matches the row.
             assertThat(origin).isEqualTo(
@@ -421,7 +417,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
                     + "(SELECT id FROM kazan.system_actors WHERE type = 'OBA') WHERE id = ?", ticketId);
 
             // Act: read its origin.
-            AgentTicketOrigin origin = originOf(ticketId);
+            AgentTicketOrigin origin = agentTicketReader.findOrigin(organization, ticketId).orElseThrow();
 
             // Assert: no user is named.
             assertThat(origin.createdByUserId()).isNull();
@@ -437,8 +433,8 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
             assign(agentsTicket, agent(organization));
 
             // Act: read both origins.
-            AgentTicketOrigin personsOrigin = originOf(personsTicket);
-            AgentTicketOrigin agentsOrigin = originOf(agentsTicket);
+            AgentTicketOrigin personsOrigin = agentTicketReader.findOrigin(organization, personsTicket).orElseThrow();
+            AgentTicketOrigin agentsOrigin = agentTicketReader.findOrigin(organization, agentsTicket).orElseThrow();
 
             // Assert: both are taken.
             assertThat(personsOrigin.assigned()).isTrue();
@@ -454,7 +450,7 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
             jdbc.update("UPDATE kazan.ticket_assignees SET deleted = TRUE WHERE ticket_id = ?", ticketId);
 
             // Act: read its origin.
-            AgentTicketOrigin origin = originOf(ticketId);
+            AgentTicketOrigin origin = agentTicketReader.findOrigin(organization, ticketId).orElseThrow();
 
             // Assert: nobody is on it.
             assertThat(origin.assigned()).isFalse();
@@ -467,15 +463,18 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
             UUID earlier = ticket(board, "DONE", false);
             UUID firstDrill = drillTicket(board, organization);
             UUID firstExpiration = expirationTicket();
-            boolean firstDrillFollows = originOf(firstDrill).successor();
-            boolean firstExpirationFollows = originOf(firstExpiration).successor();
+            boolean firstDrillFollows = agentTicketReader.findOrigin(organization, firstDrill)
+                    .orElseThrow().successor();
+            boolean firstExpirationFollows = agentTicketReader.findOrigin(organization, firstExpiration)
+                    .orElseThrow().successor();
             jdbc.update("UPDATE kazan.tickets SET drill_previous_ticket_id = ? WHERE id = ?", earlier, firstDrill);
             jdbc.update("UPDATE kazan.tickets SET expiration_previous_ticket_id = ? WHERE id = ?", earlier,
                     firstExpiration);
 
             // Act: read the two again once they follow the earlier ticket.
-            boolean drillFollows = originOf(firstDrill).successor();
-            boolean expirationFollows = originOf(firstExpiration).successor();
+            boolean drillFollows = agentTicketReader.findOrigin(organization, firstDrill).orElseThrow().successor();
+            boolean expirationFollows = agentTicketReader.findOrigin(organization, firstExpiration)
+                    .orElseThrow().successor();
 
             // Assert: they are successors only with an earlier ticket.
             assertThat(firstDrillFollows).isFalse();

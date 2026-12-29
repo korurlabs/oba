@@ -113,7 +113,7 @@ public class KazanAgentTicketReader implements AgentTicketReader {
         return ticketAssigneeRepository.findUserIdsOfKind(ticketId, organizationId, UserKind.AGENT);
     }
 
-    /** The ticket while it sits in the organization and is not deleted; without a ticket id nothing is read. */
+    // The ticket while it sits in the organization and is not deleted; without a ticket id nothing is read.
     private Optional<AgentTicketProjection> findLiveTicket(UUID organizationId, UUID ticketId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 KazanAgentTicketReaderLogConstant.LIVE_TICKET_FINDING, ticketId);
@@ -134,7 +134,7 @@ public class KazanAgentTicketReader implements AgentTicketReader {
         return liveTicket;
     }
 
-    /** Who made the ticket, when, whether anyone is on it now and whether it follows an earlier ticket. */
+    // Who made the ticket, when, whether anyone is on it now and whether it follows an earlier ticket.
     private Optional<AgentTicketOrigin> buildOrigin(UUID ticketId, Optional<AgentTicketProjection> liveTicket) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 KazanAgentTicketReaderLogConstant.ORIGIN_BUILDING, ticketId);

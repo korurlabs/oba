@@ -33,10 +33,12 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 /**
+ * Purpose:
  * Puts an agent on its own free ticket against Kazan's tables on the Flyway-migrated database, through the bean
  * agent work gets, {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketAssigner}, inside a transaction
  * of the caller as agent work calls it.
  *
+ * Bigger picture:
  * The assignment must not be announced to agent work. The agent has an owner and a routine and the organization
  * has its workflows, so an announcement in a person's name would queue a run. An announcement in an agent's name
  * queues none, so the test also looks for the event itself. The routine's secret cannot be decrypted, so a queued
@@ -80,7 +82,7 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
                 "KAZAN"));
     }
 
-    /** A routine makes the agent one that can be started; its secret is no ciphertext, so no fire leaves the test. */
+    // A routine makes the agent one that can be started; its secret is no ciphertext, so no fire leaves the test.
     private void giveAgentARoutine(UUID routineAgentUserId) {
         jdbcTemplate.update("INSERT INTO shrine.agent_routines (organization_id, user_id, routine_id, "
                         + "routine_secret_encrypted, routine_secret_prefix) VALUES (?, ?, ?, ?, ?)",
@@ -108,7 +110,7 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
         return id;
     }
 
-    /** Every assignee row of the ticket, removed ones included, as the user and whether it was removed. */
+    // Every assignee row of the ticket, removed ones included, as the user and whether it was removed.
     private List<String> assigneeRows(UUID ticketId) {
         return jdbcTemplate.queryForList("SELECT user_id::text || ':' || deleted::text FROM kazan.ticket_assignees "
                 + "WHERE ticket_id = ? ORDER BY 1", String.class, ticketId);
@@ -122,28 +124,6 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
     @Nested
     @DisplayName("Putting an agent on its own free ticket for its duty")
     class AssignForDutyStart {
-
-        private void assertNotFoundAndNothingAssigned(UUID ticketId) {
-            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
-                    .isInstanceOfSatisfying(NotFoundException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode()));
-            assertThat(assigneeRows(ticketId)).isEmpty();
-        }
-
-        private void assertUnexpectedAndAssigneesKept(UUID ticketId, UUID userId) {
-            List<String> before = assigneeRows(ticketId);
-            assertThatThrownBy(() -> assignInTransaction(ticketId, userId))
-                    .isInstanceOfSatisfying(InternalServerErrorException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
-            assertThat(assigneeRows(ticketId)).isEqualTo(before);
-        }
-
-        private void assertNoAccessAndNothingAssigned(UUID ticketId, UUID userId) {
-            assertThatThrownBy(() -> assignInTransaction(ticketId, userId))
-                    .isInstanceOfSatisfying(ValidationException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS.getCode()));
-            assertThat(assigneeRows(ticketId)).isEmpty();
-        }
 
         @Test
         @DisplayName("The agent's own ticket gets exactly one assignee, the agent, unannounced and with no run queued")
@@ -166,8 +146,12 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
             // Arrange: the agent's ticket was deleted.
             UUID ticketId = ticket(boardId, agentUserId, true);
 
-            // Act and Assert: it is not found.
-            assertNotFoundAndNothingAssigned(ticketId);
+            // Act and Assert: it is not found, and nobody is assigned.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException ex) ->
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode()));
+            assertThat(assigneeRows(ticketId)).isEmpty();
         }
 
         @Test
@@ -176,8 +160,12 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
             // Arrange: a ticket on a board of another organization that names the agent as creator.
             UUID ticketId = ticket(board(newTenant().organization().getId()), agentUserId, false);
 
-            // Act and Assert: it is not found.
-            assertNotFoundAndNothingAssigned(ticketId);
+            // Act and Assert: it is not found, and nobody is assigned.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException ex) ->
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode()));
+            assertThat(assigneeRows(ticketId)).isEmpty();
         }
 
         @Test
@@ -185,9 +173,14 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
         void ticketOfAnotherCreator_isRefused() {
             // Arrange: a person made the ticket.
             UUID ticketId = ticket(boardId, tenant.member().getUser().getId(), false);
+            // Who is on the ticket before the call.
+            List<String> before = assigneeRows(ticketId);
 
-            // Act and Assert: it is refused.
-            assertUnexpectedAndAssigneesKept(ticketId, agentUserId);
+            // Act and Assert: it is refused as a server failure, and the assignees stay as they were.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+            assertThat(assigneeRows(ticketId)).isEqualTo(before);
         }
 
         @Test
@@ -197,9 +190,14 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
             UUID ticketId = ticket(boardId, agentUserId, false);
             jdbcTemplate.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?, ?)",
                     UUID.randomUUID(), ticketId, tenant.member().getUser().getId());
+            // Who is on the ticket before the call.
+            List<String> before = assigneeRows(ticketId);
 
-            // Act and Assert: it is refused.
-            assertUnexpectedAndAssigneesKept(ticketId, agentUserId);
+            // Act and Assert: it is refused as a server failure, and the assignees stay as they were.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+            assertThat(assigneeRows(ticketId)).isEqualTo(before);
         }
 
         @Test
@@ -210,8 +208,12 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
                     AgentProvider.ANTHROPIC));
             UUID ticketId = ticket(boardId, withoutKazan, false);
 
-            // Act and Assert: it is refused for its access.
-            assertNoAccessAndNothingAssigned(ticketId, withoutKazan);
+            // Act and Assert: it is refused for its access, and nobody is assigned.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, withoutKazan))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException ex) ->
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS.getCode()));
+            assertThat(assigneeRows(ticketId)).isEmpty();
         }
 
         @Test
@@ -220,9 +222,14 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
             // Arrange: a person with access to Kazan made the ticket.
             UUID personUserId = tenant.member().getUser().getId();
             UUID ticketId = ticket(boardId, personUserId, false);
+            // Who is on the ticket before the call.
+            List<String> before = assigneeRows(ticketId);
 
-            // Act and Assert: it is refused.
-            assertUnexpectedAndAssigneesKept(ticketId, personUserId);
+            // Act and Assert: it is refused as a server failure, and the assignees stay as they were.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, personUserId))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+            assertThat(assigneeRows(ticketId)).isEqualTo(before);
         }
 
         @Test
@@ -232,8 +239,12 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
             UUID foreignAgentUserId = agentWithKazan(newTenant());
             UUID ticketId = ticket(boardId, foreignAgentUserId, false);
 
-            // Act and Assert: it has no access in this organization.
-            assertNoAccessAndNothingAssigned(ticketId, foreignAgentUserId);
+            // Act and Assert: it has no access in this organization, and nobody is assigned.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, foreignAgentUserId))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException ex) ->
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS.getCode()));
+            assertThat(assigneeRows(ticketId)).isEmpty();
         }
 
         @Test

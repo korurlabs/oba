@@ -415,8 +415,9 @@ class TicketValidatorUnitTest {
         void noTicket_throwsTicketNotFound() {
             // Act and Assert: the missing ticket is refused with the not found code.
             assertThatThrownBy(() -> ticketValidator.ensureLiveTicketFound(Optional.empty(), UUID.randomUUID()))
-                    .isInstanceOfSatisfying(NotFoundException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode()));
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException ex) ->
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode()));
         }
     }
 
@@ -426,18 +427,11 @@ class TicketValidatorUnitTest {
 
         private final UUID agentUserId = UUID.randomUUID();
 
-        /** A ticket this user made. */
+        // A ticket this user made.
         private Ticket aTicketMadeBy(UUID creatorUserId, UserKind creatorKind) {
             Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
             ticket.setCreatedBy(User.builder().id(creatorUserId).kind(creatorKind).build());
             return ticket;
-        }
-
-        /** The refusal of a ticket that is not the agent's own free one: a server failure, not a client's mistake. */
-        private void assertRefusedAsUnexpected(Ticket ticket, boolean assigned) {
-            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, assigned))
-                    .isInstanceOfSatisfying(InternalServerErrorException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
 
         @Test
@@ -474,8 +468,10 @@ class TicketValidatorUnitTest {
             // Arrange: somebody else made the ticket.
             Ticket ticket = aTicketMadeBy(UUID.randomUUID(), creatorKind);
 
-            // Act and Assert: it is refused.
-            assertRefusedAsUnexpected(ticket, false);
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
 
         @Test
@@ -484,8 +480,10 @@ class TicketValidatorUnitTest {
             // Arrange: the ticket has no creating user.
             Ticket ticket = ticket(TicketType.INCIDENT, TicketStatus.TODO);
 
-            // Act and Assert: it is refused.
-            assertRefusedAsUnexpected(ticket, false);
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
 
         @Test
@@ -494,8 +492,10 @@ class TicketValidatorUnitTest {
             // Arrange: the agent made the ticket, and somebody is on it.
             Ticket ticket = aTicketMadeBy(agentUserId, UserKind.AGENT);
 
-            // Act and Assert: it is refused.
-            assertRefusedAsUnexpected(ticket, true);
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, true))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
 
         @Test
@@ -505,8 +505,10 @@ class TicketValidatorUnitTest {
             Ticket ticket = aTicketMadeBy(agentUserId, UserKind.AGENT);
             ticket.setDrill(TicketDrill.builder().previousTicketId(UUID.randomUUID()).build());
 
-            // Act and Assert: it is refused.
-            assertRefusedAsUnexpected(ticket, false);
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
 
         @Test
@@ -516,8 +518,10 @@ class TicketValidatorUnitTest {
             Ticket ticket = aTicketMadeBy(agentUserId, UserKind.AGENT);
             ticket.setExpiration(TicketExpiration.builder().previousTicketId(UUID.randomUUID()).build());
 
-            // Act and Assert: it is refused.
-            assertRefusedAsUnexpected(ticket, false);
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
     }
 
@@ -545,8 +549,8 @@ class TicketValidatorUnitTest {
             // Act and Assert: the missing agent is refused as a server failure.
             assertThatThrownBy(() -> ticketValidator.ensureAgentOfOrganization(Optional.empty(), UUID.randomUUID(),
                     UUID.randomUUID()))
-                    .isInstanceOfSatisfying(InternalServerErrorException.class, ex -> assertThat(ex.getErrorCode())
-                            .isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
     }
 

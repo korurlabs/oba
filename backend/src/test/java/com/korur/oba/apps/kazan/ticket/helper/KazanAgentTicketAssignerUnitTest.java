@@ -45,8 +45,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
+ * Purpose:
  * What putting an agent on its own free ticket stores, and that a refusal stores nothing, through
- * {@link KazanAgentTicketAssigner}. The rules of each check are the validators' own tests.
+ * {@link KazanAgentTicketAssigner}.
+ *
+ * Bigger picture:
+ * The rules of each check are the validators' own tests.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -85,7 +89,7 @@ class KazanAgentTicketAssignerUnitTest {
     @DisplayName("Putting an agent on its own free ticket for its duty")
     class AssignForDutyStart {
 
-        /** The organization has the live ticket, the lock holds it and nobody is on it. */
+        // The organization has the live ticket, the lock holds it and nobody is on it.
         private Ticket aLockedFreeTicket() {
             Ticket ticket = Ticket.builder().id(ticketId).build();
             when(ticketRepository.lockByIdAndOrganizationId(ticketId, organizationId))
@@ -96,7 +100,7 @@ class KazanAgentTicketAssignerUnitTest {
             return ticket;
         }
 
-        /** The id names an agent of the organization. */
+        // The id names an agent of the organization.
         private User anAgentOfTheOrganization() {
             User agent = User.builder().id(agentUserId).build();
             when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.of(agent));

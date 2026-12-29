@@ -94,7 +94,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.key");
     }
 
-    /** A second ROUTINE agent on the board; returns its id. */
+    // A second ROUTINE agent on the board; returns its id.
     private String boardAgentId() throws Exception {
         String callerId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN");
         mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/members"), ownerJwt(tenant),
@@ -103,7 +103,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         return callerId;
     }
 
-    /** A second ROUTINE agent on the board, acting with its own token; returns the token. */
+    // A second ROUTINE agent on the board, acting with its own token; returns the token.
     private String boardAgentToken() throws Exception {
         return issueToken(tenant, boardAgentId());
     }

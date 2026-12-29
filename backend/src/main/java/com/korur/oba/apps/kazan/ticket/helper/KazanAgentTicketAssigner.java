@@ -92,7 +92,7 @@ public class KazanAgentTicketAssigner implements AgentTicketAssigner {
                 KazanAgentTicketAssignerLogConstant.DUTY_START_ASSIGNED, ticketId, agentUserId);
     }
 
-    /** The ticket the lock holds; empty when the organization has no such ticket or it is deleted. */
+    // The ticket the lock holds; empty when the organization has no such ticket or it is deleted.
     private Optional<Ticket> findLockedTicket(UUID ticketId, Optional<UUID> lockedTicketId) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 KazanAgentTicketAssignerLogConstant.LOCKED_TICKET_FINDING, ticketId);
