@@ -280,6 +280,21 @@
         "description": "This duty starts no new runs from now on. If one of its runs is queued or running, that run is cancelled now: the agent stops working on it, and its session ends. Runs of tickets that this duty already started go on; cancel those on the ticket. The duty stays stopped until a person starts it again."
       }
     },
+    "form": {
+      "validation": {
+        "nameRequired": "Give the duty a name.",
+        "nameTooLong": "A name has at most {max} characters.",
+        "goalRequired": "Describe the goal.",
+        "goalTooLong": "A goal has at most {max} characters.",
+        "hiddenCharacter": "This text holds a character that cannot be seen or that changes how text is shown. Remove it, or type the text again.",
+        "workflowName": "Use 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit.",
+        "wholeNumber": "Enter a whole number from {min} to {max}.",
+        "agentRequired": "Choose the agent.",
+        "namedUserRequired": "Choose the person.",
+        "repositoryRequired": "Choose the repository.",
+        "startTime": "Enter a time from 00:00 to 23:59."
+      }
+    },
     "errors": {
       "KAY_DTY_001": "This duty does not exist in this organization.",
       "KAY_DTY_002": "This duty was changed, started or stopped after this page read it, so this request changed nothing. Go back and read its status, goal, workflow and limits again.",
