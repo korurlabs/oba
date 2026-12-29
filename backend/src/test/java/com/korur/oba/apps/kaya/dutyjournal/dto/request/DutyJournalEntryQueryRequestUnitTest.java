@@ -106,6 +106,20 @@ class DutyJournalEntryQueryRequestUnitTest {
             assertThat(pageable.getPageSize()).isEqualTo(10);
             assertThat(pageable.getSort()).isEqualTo(NEWEST_FIRST);
         }
+
+        @Test
+        @DisplayName("Without a page or an amount, the first 25 entries are read")
+        void noPageOrAmount_readsTheFirstTwentyFive() {
+            // Arrange: a request that names no page and no amount
+            DutyJournalEntryQueryRequest request = new DutyJournalEntryQueryRequest();
+
+            // Act: build the page to read
+            Pageable pageable = request.toPageable();
+
+            // Assert: it is the first page, which counts from zero here, with 25 entries
+            assertThat(pageable.getPageNumber()).isZero();
+            assertThat(pageable.getPageSize()).isEqualTo(25);
+        }
     }
 
     @Nested
@@ -184,6 +198,21 @@ class DutyJournalEntryQueryRequestUnitTest {
             // Assert: only the maximum of the amount is named
             assertThat(violations).extracting(ConstraintViolation::getMessage)
                     .containsExactly(CommonConstant.AMOUNT_MAX_MESSAGE);
+        }
+
+        @Test
+        @DisplayName("A sort direction other than asc or desc is refused, although the journal ignores a valid one")
+        void unknownSortDirection_isRefused() {
+            // Arrange: a request with a direction that does not exist
+            DutyJournalEntryQueryRequest request = new DutyJournalEntryQueryRequest();
+            request.setSortDirection("sideways");
+
+            // Act: check the request
+            Set<ConstraintViolation<DutyJournalEntryQueryRequest>> violations = findViolations(request);
+
+            // Assert: only the direction is refused
+            assertThat(violations).extracting(ConstraintViolation::getMessage)
+                    .containsExactly(CommonConstant.SORT_DIRECTION_MESSAGE);
         }
     }
 }
