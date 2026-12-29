@@ -57,6 +57,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketOrigin;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
@@ -77,6 +78,7 @@ class AgentRunValidatorUnitTest {
     private final UUID ticketId = UUID.randomUUID();
     private final UUID agentId = UUID.randomUUID();
     private final UUID organizationId = UUID.randomUUID();
+    private final Instant dutyRunStartedAt = Instant.parse("2026-12-29T08:00:00Z");
 
     @BeforeEach
     void setUp() {
@@ -1160,6 +1162,357 @@ class AgentRunValidatorUnitTest {
 
             // Assert: it does not.
             assertThat(ticketWaitsForAPlan).isFalse();
+        }
+    }
+
+    // A duty run that is running: it names the agent which works on it and the moment it started.
+    private AgentRun aRunningDutyRun() {
+        return AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId).dutyId(UUID.randomUUID())
+                .kind(AgentRunKind.DUTY).state(AgentRunState.RUNNING).agentUserId(agentId).startedAt(dutyRunStartedAt)
+                .build();
+    }
+
+    // A ticket a duty run may start, as far as its origin goes: the run's agent made it after the run started,
+    // it never had an assignee and it follows no earlier ticket.
+    private AgentTicketOrigin anAllowedOrigin() {
+        return new AgentTicketOrigin(agentId, dutyRunStartedAt.plusSeconds(60), false, false);
+    }
+
+    @Nested
+    @DisplayName("Ensuring a duty has a ticket start left")
+    class EnsureDutyHasTicketStartsLeft {
+
+        @Test
+        @DisplayName("A duty with one start fewer than its maximum may start a ticket")
+        void oneBelowTheMaximum_passes() {
+            // Arrange: a duty that may start three tickets.
+            Duty duty = Duty.builder().id(UUID.randomUUID()).maxTicketStartsPerWeek(3).build();
+
+            // Act: the duty is checked after two starts.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureDutyHasTicketStartsLeft(duty, UUID.randomUUID(), 2));
+
+            // Assert: it may start one more.
+            assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest(name = "maximum {0}, started {1}")
+        @CsvSource({"3, 3", "3, 4", "0, 0"})
+        @DisplayName("A duty that used its maximum, also a maximum of none, is refused with KAY_DTY_009")
+        void noStartLeft_isRefused(int maximum, long startsInWindow) {
+            // Arrange: a duty with this maximum.
+            Duty duty = Duty.builder().id(UUID.randomUUID()).maxTicketStartsPerWeek(maximum).build();
+
+            // Act: the duty is checked after that many starts.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureDutyHasTicketStartsLeft(duty, UUID.randomUUID(), startsInWindow));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_009");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring the ticket to start is found")
+    class EnsureTicketToStartFound {
+
+        @Test
+        @DisplayName("A live ticket passes")
+        void liveTicket_passes() {
+            // Arrange: the ticket exists and is not deleted.
+            boolean live = true;
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureTicketToStartFound(live, UUID.randomUUID(), ticketId));
+
+            // Assert: the start goes on.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("A ticket that is not found is refused with KAY_AGW_039 without values")
+        void ticketNotFound_isRefused() {
+            // Arrange: the ticket does not exist or was deleted.
+            boolean live = false;
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureTicketToStartFound(live, UUID.randomUUID(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_039");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring the agent of the duty run made the ticket")
+    class EnsureTicketMadeByAgentOfRun {
+
+        @Test
+        @DisplayName("A ticket the agent of the run made passes, and its origin is returned")
+        void ticketOfTheAgent_returnsTheOrigin() {
+            // Arrange: a ticket that the agent of the run made.
+            AgentTicketOrigin origin = anAllowedOrigin();
+
+            // Act: the creator of the ticket is checked.
+            AgentTicketOrigin checkedOrigin = validator.ensureTicketMadeByAgentOfRun(Optional.of(origin),
+                    aRunningDutyRun(), ticketId);
+
+            // Assert: the same origin comes back.
+            assertThat(checkedOrigin).isSameAs(origin);
+        }
+
+        @Test
+        @DisplayName("A ticket that another user made is refused with KAY_DTY_010")
+        void ticketOfAnotherUser_isRefused() {
+            // Arrange: a ticket that someone else made.
+            AgentTicketOrigin origin = new AgentTicketOrigin(UUID.randomUUID(), dutyRunStartedAt.plusSeconds(60),
+                    false, false);
+
+            // Act: the creator of the ticket is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureTicketMadeByAgentOfRun(Optional.of(origin),
+                    aRunningDutyRun(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A ticket that a system actor made has no creator and is refused with KAY_DTY_010")
+        void ticketWithoutACreator_isRefused() {
+            // Arrange: a ticket without a creator.
+            AgentTicketOrigin origin = new AgentTicketOrigin(null, dutyRunStartedAt.plusSeconds(60), false, false);
+
+            // Act: the creator of the ticket is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureTicketMadeByAgentOfRun(Optional.of(origin),
+                    aRunningDutyRun(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A ticket whose origin is gone is refused with KAY_DTY_010")
+        void noOrigin_isRefused() {
+            // Arrange: the ticket is gone, so it has no origin.
+            Optional<AgentTicketOrigin> origin = Optional.empty();
+
+            // Act: the creator of the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureTicketMadeByAgentOfRun(origin, aRunningDutyRun(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring the ticket to start never had a run")
+    class EnsureTicketNeverHadRun {
+
+        @Test
+        @DisplayName("A ticket without a run passes")
+        void noRun_passes() {
+            // Arrange: the ticket has no run.
+            Optional<AgentRun> newestRun = Optional.empty();
+
+            // Act: the runs of the ticket are checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureTicketNeverHadRun(newestRun, UUID.randomUUID(), ticketId));
+
+            // Assert: the start goes on.
+            assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest
+        @EnumSource(AgentRunState.class)
+        @DisplayName("A ticket with an earlier run, in any state, is refused with KAY_DTY_012")
+        void earlierRun_isRefused(AgentRunState state) {
+            // Arrange: the ticket had a run that is now in this state.
+            AgentRun earlierRun = AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId).state(state).build();
+
+            // Act: the runs of the ticket are checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureTicketNeverHadRun(Optional.of(earlierRun), UUID.randomUUID(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_012");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring the ticket to start is a new one of the duty run")
+    class EnsureNewTicketOfDutyRun {
+
+        @Test
+        @DisplayName("A ticket made after the run started passes")
+        void createdAfterTheStart_passes() {
+            // Arrange: a new ticket, made during the run.
+            AgentTicketOrigin origin = anAllowedOrigin();
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureNewTicketOfDutyRun(origin, aRunningDutyRun(), ticketId));
+
+            // Assert: it may be started.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("A ticket made at the instant the run started passes")
+        void createdAtTheStart_passes() {
+            // Arrange: a ticket made at the very instant the run started.
+            AgentTicketOrigin origin = new AgentTicketOrigin(agentId, dutyRunStartedAt, false, false);
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureNewTicketOfDutyRun(origin, aRunningDutyRun(), ticketId));
+
+            // Assert: it may be started.
+            assertThat(refusal).isNull();
+        }
+
+        @Test
+        @DisplayName("A ticket made before the run started is refused with KAY_DTY_010")
+        void createdBeforeTheStart_isRefused() {
+            // Arrange: a ticket that is older than the run.
+            AgentTicketOrigin origin = new AgentTicketOrigin(agentId, dutyRunStartedAt.minusMillis(1), false, false);
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureNewTicketOfDutyRun(origin, aRunningDutyRun(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A run without a start time starts no ticket and is refused with KAY_DTY_010")
+        void runWithoutAStartTime_isRefused() {
+            // Arrange: a duty run that names no start time, and a ticket that is otherwise new.
+            AgentRun dutyRun = aRunningDutyRun();
+            dutyRun.setStartedAt(null);
+            AgentTicketOrigin origin = anAllowedOrigin();
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureNewTicketOfDutyRun(origin, dutyRun, ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A ticket that ever had an assignee is refused with KAY_DTY_010")
+        void everAssigned_isRefused() {
+            // Arrange: a ticket that someone was assigned to.
+            AgentTicketOrigin origin = new AgentTicketOrigin(agentId, dutyRunStartedAt.plusSeconds(60), true, false);
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureNewTicketOfDutyRun(origin, aRunningDutyRun(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A ticket that follows an earlier ticket is refused with KAY_DTY_010")
+        void successor_isRefused() {
+            // Arrange: a ticket that follows an earlier one.
+            AgentTicketOrigin origin = new AgentTicketOrigin(agentId, dutyRunStartedAt.plusSeconds(60), false, true);
+
+            // Act: the ticket is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureNewTicketOfDutyRun(origin, aRunningDutyRun(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring the ticket to start is in TODO")
+    class EnsureTicketToStartInTodo {
+
+        @Test
+        @DisplayName("A ticket in TODO passes")
+        void ticketInTodo_passes() {
+            // Arrange: a ticket that waits to be worked on.
+            AgentTicketView ticket = aTicketIn(AgentTicketStage.TODO);
+
+            // Act: the stage is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureTicketToStartInTodo(Optional.of(ticket),
+                    UUID.randomUUID(), ticketId));
+
+            // Assert: it may be started.
+            assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentTicketStage.class, mode = EnumSource.Mode.EXCLUDE, names = "TODO")
+        @DisplayName("A ticket in any other stage is refused with KAY_DTY_011")
+        void ticketOutsideTodo_isRefused(AgentTicketStage stage) {
+            // Arrange: a ticket in another stage than TODO.
+            AgentTicketView ticket = aTicketIn(stage);
+
+            // Act: the stage is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureTicketToStartInTodo(Optional.of(ticket),
+                    UUID.randomUUID(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_011");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A ticket that is gone is refused with KAY_DTY_011")
+        void noTicket_isRefused() {
+            // Arrange: the ticket can no longer be read.
+            Optional<AgentTicketView> ticket = Optional.empty();
+
+            // Act: the stage is checked.
+            Throwable refusal = catchThrowable(
+                    () -> validator.ensureTicketToStartInTodo(ticket, UUID.randomUUID(), ticketId));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_011");
+                assertThat(exception.getErrorValues()).isNull();
+            });
         }
     }
 
