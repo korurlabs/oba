@@ -53,3 +53,16 @@ export function exactDateTimeText(
     timeZone,
   }).format(date);
 }
+
+/** The next moment a daily `HH:mm` in UTC is due; exactly at that time still counts, as on the server. */
+export function nextTimeOfDayUtc(time: string, now: number): Date {
+  const next = new Date(`${new Date(now).toISOString().slice(0, 10)}T${time}:00Z`);
+  if (next.getTime() < now) next.setUTCDate(next.getUTCDate() + 1);
+  return next;
+}
+
+/** The short name of the time zone at that moment, as "GMT+3" or "UTC"; daylight saving changes it. */
+export function zoneName(date: Date, timeZone?: string): string {
+  const format = new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "short" });
+  return format.formatToParts(date).find((part) => part.type === "timeZoneName")?.value ?? "";
+}

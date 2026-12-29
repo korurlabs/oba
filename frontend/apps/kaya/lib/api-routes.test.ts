@@ -134,6 +134,17 @@ describe("agent run routes", () => {
   });
 });
 
+describe("duty routes", () => {
+  /** An id with a slash or question mark is encoded, so it stays one path segment. */
+  test("list, detail, start and stop, with the id encoded", () => {
+    expect(API_ROUTES.duties.list).toBe("/kaya/duties");
+    expect(API_ROUTES.duties.detail("d-1")).toBe("/kaya/duties/d-1");
+    expect(API_ROUTES.duties.detail("../x")).toBe("/kaya/duties/..%2Fx");
+    expect(API_ROUTES.duties.start("a/b")).toBe("/kaya/duties/a%2Fb/start");
+    expect(API_ROUTES.duties.stop("a?b")).toBe("/kaya/duties/a%3Fb/stop");
+  });
+});
+
 describe("platform routes", () => {
   /**
    * The user and members routes keep the platform paths outside /kaya, with the organization id
