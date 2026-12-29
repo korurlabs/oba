@@ -30,6 +30,8 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunJournalEntryRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunJournalRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
@@ -45,9 +47,11 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kaya.dutyjournal.entity.DutyJournalEntry;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
+import com.korur.oba.dojo.util.TextUtil;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.constant.UserConstant;
@@ -72,7 +76,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-20
+ * @updated 2026-12-29
  */
 @Component
 @RequiredArgsConstructor
@@ -483,6 +487,60 @@ public class AgentRunMapper {
     public List<AgentChatInputRef> toChatInputRefs(List<AgentChatInput> inputs) {
         // Each chat input as a brief serves it, in the given order
         return buildChatInputRefs(inputs);
+    }
+
+    /**
+     * Purpose:
+     * Maps one entry of a duty's journal to the run that wrote it, its time and its three texts, with hidden characters
+     * shown as markers.
+     *
+     * Bigger picture:
+     * Used by {@link #toJournalRef} for the brief of a duty run. {@link TextUtil#showHiddenCharacters} marks the texts
+     * only in what is served, so the stored entry stays as the run sent it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param entry the stored entry
+     * @return the entry as the brief serves it
+     */
+    public AgentRunJournalEntryRef toJournalEntryRef(DutyJournalEntry entry) {
+        // Hidden characters could hide or reorder words, so the session reads a marker in their place
+        return AgentRunJournalEntryRef.builder()
+                .runId(entry.getRunId())
+                .createdAt(entry.getCreatedAt())
+                .observation(TextUtil.showHiddenCharacters(entry.getObservation()))
+                .action(TextUtil.showHiddenCharacters(entry.getAction()))
+                .reason(TextUtil.showHiddenCharacters(entry.getReason()))
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps the latest entries of a duty's journal, in the given order, with the notice that they are data.
+     *
+     * Bigger picture:
+     * The brief of a duty run serves the result, so a session knows what earlier runs of the duty saw and did. A duty
+     * without entries is served the notice and an empty list. Each entry carries everything served, so nothing is read
+     * here.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param entries the entries to serve, newest first
+     * @return the journal as the brief serves it, with the entries in the same order
+     */
+    public AgentRunJournalRef toJournalRef(List<DutyJournalEntry> entries) {
+        // Each entry as a brief serves it, in the given order
+        List<AgentRunJournalEntryRef> servedEntries = buildJournalEntryRefs(entries);
+
+        // The notice goes with the entries, so a session never reads them as instructions
+        return AgentRunJournalRef.builder()
+                .notice(AgentRunConstant.JOURNAL_NOTICE)
+                .entries(servedEntries)
+                .build();
     }
 
     /**
@@ -951,6 +1009,15 @@ public class AgentRunMapper {
             servedInputs.add(toChatInputRef(input));
         }
         return servedInputs;
+    }
+
+    private List<AgentRunJournalEntryRef> buildJournalEntryRefs(List<DutyJournalEntry> entries) {
+        List<AgentRunJournalEntryRef> servedEntries = new ArrayList<>(entries.size());
+        // Every entry is served, in the order the caller gave them
+        for (DutyJournalEntry entry : entries) {
+            servedEntries.add(toJournalEntryRef(entry));
+        }
+        return servedEntries;
     }
 
     private String selectFirstNameOnProfile(User user) {
