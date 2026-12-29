@@ -40,20 +40,25 @@ public interface TicketAssigneeRepository extends SoftDeleteRepository<TicketAss
 
     /**
      * Purpose:
-     * Tells whether a ticket has a live assignee, a person or an agent.
+     * Tells whether a ticket has, or once had, an assignee, a person or an agent.
      *
      * Bigger picture:
-     * The Hibernate @SoftDelete filter applies, so a removed assignee does not count and the ticket reads as
-     * free again.
+     * A removed assignee counts, so a person who took an agent off the ticket is not overruled. Uses a native
+     * query because the Hibernate @SoftDelete filter hides removed assignees.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
      * @updated 2026-12-29
      * @param ticketId ID of the ticket
-     * @return true when at least one assignee is on the ticket
+     * @return true when at least one assignee is or was on the ticket
      */
-    boolean existsByTicket_Id(UUID ticketId);
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM kazan.ticket_assignees
+                WHERE ticket_id = :ticketId)
+            """, nativeQuery = true)
+    boolean existsByTicketIdWithDeleted(@Param("ticketId") UUID ticketId);
 
     /**
      * Deletes all assignees for the specified ticket.

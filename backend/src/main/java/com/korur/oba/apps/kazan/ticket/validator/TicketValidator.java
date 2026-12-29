@@ -388,7 +388,7 @@ public class TicketValidator {
 
     /**
      * Purpose:
-     * Ensures an agent made the ticket itself and nobody is assigned to it yet.
+     * Ensures an agent made the ticket itself and nobody is or was assigned to it.
      *
      * Bigger picture:
      * An agent may be put to work without a person only on its own free ticket. A next drill or expiration ticket
@@ -402,14 +402,14 @@ public class TicketValidator {
      * @updated 2026-12-29
      * @param ticket      the locked ticket
      * @param agentUserId the agent to put on the ticket
-     * @param assigned    whether the ticket has an assignee, read while the ticket is locked
+     * @param assigned    whether the ticket has or ever had an assignee, read while the ticket is locked
      * @throws InternalServerErrorException with {@link ExceptionInternalError#UNEXPECTED} if the ticket is not the
-     *         agent's own, follows an earlier ticket or is assigned
+     *         agent's own, follows an earlier ticket or is or was assigned
      */
     public void ensureUnassignedTicketOfAgent(Ticket ticket, UUID agentUserId, boolean assigned) {
         // A ticket a system actor made has no creator, so it is no agent's own.
         boolean madeByTheAgent = ticket.getCreatedBy() != null && ticket.getCreatedBy().getId().equals(agentUserId);
-        // The agent's own first ticket, with nobody on it, may be given to the agent.
+        // The agent's own first ticket, which nobody is or was on, may be given to the agent.
         if (madeByTheAgent && !assigned && !isFollowingAnEarlierTicket(ticket)) {
             return;
         }

@@ -12,8 +12,8 @@ import java.util.UUID;
 
 /**
  * Purpose:
- * Where a live ticket comes from and whether it is still free: who made it, when, whether anyone is assigned
- * to it and whether it follows an earlier ticket.
+ * Where a live ticket comes from and whether anyone ever took it on: who made it, when, whether anyone is or
+ * was assigned to it and whether it follows an earlier ticket.
  *
  * Bigger picture:
  * An agent may only be put on a ticket it made itself, so agent work asks for these facts through
@@ -27,10 +27,10 @@ import java.util.UUID;
  * @param createdByUserId the user who made the ticket, a person or an agent, also when that user was deleted
  *                        since; null when a system actor made it
  * @param createdAt       when the ticket was made
- * @param assigned        whether the ticket has an assignee now, a person or an agent; a removed assignee does
- *                        not count
+ * @param everAssigned    whether the ticket has or ever had an assignee, a person or an agent; a removed assignee
+ *                        counts, so a person who took an agent off the ticket is not overruled
  * @param successor       whether the ticket follows an earlier drill or expiration ticket. Such a ticket gets
  *                        the creator of the earlier one, so its creator does not prove who made it
  */
-public record AgentTicketOrigin(UUID createdByUserId, Instant createdAt, boolean assigned, boolean successor) {
+public record AgentTicketOrigin(UUID createdByUserId, Instant createdAt, boolean everAssigned, boolean successor) {
 }

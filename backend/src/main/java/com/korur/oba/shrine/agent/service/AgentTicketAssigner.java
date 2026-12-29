@@ -28,7 +28,7 @@ public interface AgentTicketAssigner {
 
     /**
      * Purpose:
-     * Puts an agent on a ticket the agent made itself and nobody is assigned to.
+     * Puts an agent on a ticket the agent made itself and that never had an assignee, a removed one included.
      *
      * Bigger picture:
      * Runs only inside the caller's transaction, so the assignment and the run the caller queues are stored together
@@ -44,10 +44,13 @@ public interface AgentTicketAssigner {
      * @param agentUserId    the agent
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if the agent may not open Kazan in
      *         the organization
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has no such ticket
-     *         or it is deleted
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has no such ticket,
+     *         it is deleted, or the agent is not a member of the ticket's board
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException if the agent's role on the ticket's
+     *         board is below MEMBER
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException if the ticket is not
-     *         the agent's own, follows an earlier ticket or is assigned, or the user is no agent of the organization
+     *         the agent's own, follows an earlier ticket or is or was assigned, or the user is no agent of the
+     *         organization
      * @throws org.springframework.transaction.IllegalTransactionStateException if the caller has no transaction
      */
     void assignForDutyStart(UUID organizationId, UUID ticketId, UUID agentUserId);

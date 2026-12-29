@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
+import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.ticket.constant.helper.KazanAgentTicketAssignerLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -36,7 +38,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  *
  * Bigger picture:
  * Only Kaya's start of a ticket by a duty may call it, and no controller may: it does not know who asks, only that
- * the user is an agent of the organization and the ticket is the agent's own and free. It publishes no
+ * the user is an agent of the organization with at least the role MEMBER on the ticket's board, and the ticket is the
+ * agent's own and never had an assignee. It publishes no
  * {@link com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent}: agent work would queue a second run for
  * it, and the inbox would tell the agent about the assignment it asked for.
  *
@@ -56,6 +59,7 @@ public class KazanAgentTicketAssigner implements AgentTicketAssigner {
     private final TicketValidator ticketValidator;
     private final AppAccessValidator appAccessValidator;
     private final UserQueryService userQueryService;
+    private final BoardAccessService boardAccessService;
     private final LoggingService loggingService;
 
     @Override
@@ -71,13 +75,16 @@ public class KazanAgentTicketAssigner implements AgentTicketAssigner {
         // Read the ticket the lock holds; a deleted one or another organization's is refused as not found.
         Optional<Ticket> lockedTicket = findLockedTicket(ticketId, lockedTicketId);
         Ticket ticket = ticketValidator.ensureLiveTicketFound(lockedTicket, ticketId);
-        // Asked only while the ticket is held, so an assignment that was in progress is seen.
-        boolean assigned = ticketAssigneeRepository.existsByTicket_Id(ticketId);
-        // Without a person asking for it, an agent gets only its own ticket that nobody works on.
-        ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, assigned);
+        // Asked only while the ticket is held, so an assignment that was in progress is seen; a removed one counts too.
+        boolean everAssigned = ticketAssigneeRepository.existsByTicketIdWithDeleted(ticketId);
+        // Without a person asking for it, an agent gets only its own ticket that nobody is or was assigned to.
+        ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, everAssigned);
         // Only an agent of this organization is put on the ticket, never a person.
         Optional<User> agentOfOrganization = userQueryService.findAgent(organizationId, agentUserId);
         User agent = ticketValidator.ensureAgentOfOrganization(agentOfOrganization, ticketId, agentUserId);
+        // An agent that was taken off the ticket's board, or may only view it, gets no work there.
+        boardAccessService.verifyBoardAccess(
+                organizationId, ticket.getBoard().getId(), agentUserId, BoardMemberRole.MEMBER);
         // Put the agent on the ticket as its only assignee.
         ticket.getAssignees().add(TicketAssignee.builder()
                 .ticket(ticket)
