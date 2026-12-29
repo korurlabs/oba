@@ -24,7 +24,7 @@ import com.korur.oba.apps.kaya.dutyjournal.entity.DutyJournalEntry;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @Repository
 public interface DutyJournalEntryRepository
@@ -48,4 +48,22 @@ public interface DutyJournalEntryRepository
      */
     List<DutyJournalEntry> findTop50ByOrganizationIdAndDutyIdOrderByCreatedAtDescIdDesc(
             UUID organizationId, UUID dutyId);
+
+    /**
+     * Purpose:
+     * Counts the entries one run added to the journal of its duty.
+     *
+     * Bigger picture:
+     * A run may add only a limited number of entries. The count is a safe basis for that maximum only while the caller
+     * holds the lock on the duty: without it, two adds at the same moment can both count the same free place and both
+     * take it. So lock the duty first and count after it, in the same transaction.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param runId the run whose entries are counted
+     * @return the number of entries of the run, 0 when it has none
+     */
+    long countByRunId(UUID runId);
 }
