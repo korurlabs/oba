@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
 
@@ -78,6 +79,12 @@ public final class DutyFixture {
     public static void updateMaxTicketStartsPerWeek(JdbcTemplate jdbc, UUID dutyId, int maxTicketStartsPerWeek) {
         jdbc.update("UPDATE kaya.duties SET max_ticket_starts_per_week = ? WHERE id = ?", maxTicketStartsPerWeek,
                 dutyId);
+    }
+
+    // Sets the last settled day of a stored duty, which the entity never writes. It is apart from the inserts, so they
+    // also work on a schema that does not have the column yet.
+    public static void updateLastRunDay(JdbcTemplate jdbc, UUID dutyId, LocalDate lastRunDay) {
+        jdbc.update("UPDATE kaya.duties SET last_run_day = ? WHERE id = ?", lastRunDay, dutyId);
     }
 
     // Stores an unfired run of the duty in the given state, without a ticket, a session or a deadline.
