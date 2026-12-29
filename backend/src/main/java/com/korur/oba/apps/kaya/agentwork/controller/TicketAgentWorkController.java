@@ -64,7 +64,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * that owner answers for the agent and its session usage pays for the run. An agent token is refused with
  * 403 AGT_SEC_002 on every call, the read included, because Kaya's web API serves people; a start also
  * refuses an agent whatever its role, because a start lets an agent work in the repository, so a session
- * steered by text it read must never start work.
+ * steered by text it read must never start work through this endpoint.
  */
 @RestController
 @RequiredArgsConstructor
