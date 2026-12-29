@@ -71,6 +71,10 @@ public class Duty extends BaseEntity {
     @Column(name = "max_runs_per_day", nullable = false)
     private int maxRunsPerDay;
 
+    // Most plan runs of tickets the duty may start in one week, 0 to 20; 0 lets it start none.
+    @Column(name = "max_ticket_starts_per_week", nullable = false)
+    private int maxTicketStartsPerWeek;
+
     // Agent user that does the runs.
     @Column(name = "agent_user_id", nullable = false)
     private UUID agentUserId;
