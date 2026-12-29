@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -3170,6 +3171,79 @@ class AgentRunServiceImplUnitTest {
 
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verify(agentRunRepository, never()).claimForFire(any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        /**
+         * The duty is locked before its open runs are read, the order a start and a finish keep, and no agent's fire
+         * lock is taken, which a start holds while it waits for the duty.
+         */
+        @Test
+        void cancelOpenRunsOfDuty_locksTheDutyBeforeReadingItsRuns() {
+            UUID dutyId = UUID.randomUUID();
+            when(agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organizationId, dutyId,
+                    AgentRunConstant.OPEN_STATES)).thenReturn(List.of());
+
+            service.cancelOpenRunsOfDuty(organizationId, dutyId, AgentRunConstant.REASON_DUTY_STOPPED);
+
+            InOrder order = inOrder(dutyQueryService, agentRunRepository);
+            order.verify(dutyQueryService).lockDuty(organizationId, dutyId);
+            order.verify(agentRunRepository).findAllByOrganizationIdAndDutyIdAndStateIn(organizationId, dutyId,
+                    AgentRunConstant.OPEN_STATES);
+            verifyNoInteractions(agentTicketLock, applicationEventPublisher);
+        }
+
+        /**
+         * A RUNNING run and a fired QUEUED run each hold one of the agent's slots, so their cancel requests the agent's
+         * next fire.
+         */
+        @ParameterizedTest
+        @EnumSource(value = AgentRunState.class, names = {"RUNNING", "QUEUED"})
+        void cancelOpenRunsOfDuty_runHoldingASlot_cancelsItAndAsksForTheAgentsNextFire(AgentRunState state) {
+            AgentRun dutyRun = aQueuedDutyRun();
+            dutyRun.setState(state);
+            dutyRun.setFiredAt(NOW.minus(Duration.ofMinutes(1)));
+            when(agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organizationId, dutyRun.getDutyId(),
+                    AgentRunConstant.OPEN_STATES)).thenReturn(List.of(dutyRun));
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DUTY_STOPPED, 1);
+
+            service.cancelOpenRunsOfDuty(organizationId, dutyRun.getDutyId(), AgentRunConstant.REASON_DUTY_STOPPED);
+
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        /**
+         * A QUEUED run that was never fired holds no slot, so it ends CANCELLED and no fire is requested.
+         */
+        @Test
+        void cancelOpenRunsOfDuty_unfiredQueuedRun_cancelsItAndAsksForNothing() {
+            AgentRun dutyRun = aQueuedDutyRun();
+            when(agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organizationId, dutyRun.getDutyId(),
+                    AgentRunConstant.OPEN_STATES)).thenReturn(List.of(dutyRun));
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DUTY_STOPPED, 1);
+
+            service.cancelOpenRunsOfDuty(organizationId, dutyRun.getDutyId(), AgentRunConstant.REASON_DUTY_STOPPED);
+
+            verify(agentRunRepository).end(dutyRun.getId(), AgentRunState.CANCELLED,
+                    AgentRunConstant.REASON_DUTY_STOPPED, null, AgentRunConstant.OPEN_STATES, NOW);
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        /**
+         * A run that ended after it was read keeps that end: the cancel does not fail, so the stop of the duty is not
+         * rolled back, and no fire is requested.
+         */
+        @Test
+        void cancelOpenRunsOfDuty_runEndedMeanwhile_neitherThrowsNorAsksForAFire() {
+            AgentRun dutyRun = aQueuedDutyRun();
+            dutyRun.setState(AgentRunState.RUNNING);
+            when(agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organizationId, dutyRun.getDutyId(),
+                    AgentRunConstant.OPEN_STATES)).thenReturn(List.of(dutyRun));
+            endsNow(dutyRun.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_DUTY_STOPPED, 0);
+
+            assertThatCode(() -> service.cancelOpenRunsOfDuty(organizationId, dutyRun.getDutyId(),
+                    AgentRunConstant.REASON_DUTY_STOPPED)).doesNotThrowAnyException();
+
             verifyNoInteractions(applicationEventPublisher);
         }
     }

@@ -3,14 +3,15 @@ package com.korur.oba.apps.kaya.duty.service.impl;
 // 1. Framework-level
 
 // 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -27,9 +28,16 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.duty.constant.service.DutyServiceLogConstant;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyCreateRequest;
@@ -55,7 +63,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Proves that a duty is created, changed or started only after every check, that the caller becomes its approver, that a
- * stop needs no check of its references and that the log keeps what a change, start or stop replaced.
+ * start records from which day the duty is due, that a stop needs no check of its references and ends the open run, and
+ * that the log keeps what a change, start or stop replaced.
  *
  * Bigger picture:
  * The checks themselves and the copied fields have their own tests; this one covers how the service joins them.
@@ -63,11 +72,15 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Creating, changing, starting and stopping duties")
 class DutyServiceImplUnitTest {
+
+    // The moment of the fixed clock, before the start time of the stored duty.
+    private static final Instant NOW = Instant.parse("2026-11-30T05:00:00Z");
+    private static final LocalTime START_TIME = LocalTime.of(6, 30);
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID dutyId = UUID.randomUUID();
@@ -77,7 +90,8 @@ class DutyServiceImplUnitTest {
             UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "06:30", 4);
 
     // The duty as stored, and as the save returns it with its version raised.
-    private final Duty storedDuty = Duty.builder().id(dutyId).approverUserId(previousApproverUserId).version(4).build();
+    private final Duty storedDuty = Duty.builder().id(dutyId).approverUserId(previousApproverUserId).version(4)
+            .startTime(START_TIME).build();
     private final Duty savedDuty = Duty.builder().id(dutyId).version(5).build();
 
     @Mock
@@ -93,10 +107,23 @@ class DutyServiceImplUnitTest {
     private AgentValidator agentValidator;
 
     @Mock
+    private AgentRunService agentRunService;
+
+    @Mock
     private LoggingService loggingService;
 
-    @InjectMocks
     private DutyServiceImpl dutyService;
+
+    @BeforeEach
+    void setUp() {
+        dutyService = aServiceAt(NOW);
+    }
+
+    // The service with a UTC clock that stands still at the given moment.
+    private DutyServiceImpl aServiceAt(Instant moment) {
+        return new DutyServiceImpl(dutyRepository, dutyValidator, dutyMapper, agentValidator, agentRunService,
+                Clock.fixed(moment, ZoneOffset.UTC), loggingService);
+    }
 
     // The organization has the duty, and it can be saved.
     private void aDutyThatCanBeSaved() {
@@ -480,6 +507,64 @@ class DutyServiceImplUnitTest {
             // Act and Assert: the start is refused without a change.
             assertStartRefusedWithoutAChange(refusal);
         }
+
+        @ParameterizedTest(name = "a start at {0} of a duty due at {1} is first due on {2}")
+        @CsvSource({
+                "2026-11-30T05:00:00Z, 06:30, 2026-11-30",
+                "2026-11-30T06:30:00Z, 06:30, 2026-11-30",
+                "2026-11-30T06:30:01Z, 06:30, 2026-12-01",
+                "2026-12-31T23:59:30Z, 06:30, 2027-01-01",
+                "2026-12-31T00:00:00Z, 00:00, 2026-12-31"
+        })
+        @DisplayName("A started duty is due today in UTC until its start time has passed, and from tomorrow after it")
+        void startTime_decidesBetweenTodayAndTomorrow(Instant moment, LocalTime startTime, LocalDate firstDueDay) {
+            // Arrange: the stopped duty was never started, and the clock stands at the given moment.
+            aLockedDutyThatCanBeSaved(DutyStatus.STOPPED);
+            storedDuty.setStartTime(startTime);
+            dutyService = aServiceAt(moment);
+
+            // Act: the duty is started.
+            dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: the duty handed to the save holds the expected day.
+            assertThat(storedDuty.getDueFrom()).isEqualTo(firstDueDay);
+        }
+
+        @ParameterizedTest(name = "{0} duty started at {1} is due from {2}")
+        @CsvSource({
+                "STOPPED, 2026-11-30T05:00:00Z, 2026-11-30",
+                "STOPPED, 2026-11-30T07:00:00Z, 2026-12-01",
+                "PAUSED, 2026-11-30T05:00:00Z, 2026-11-30",
+                "PAUSED, 2026-11-30T07:00:00Z, 2026-12-01"
+        })
+        @DisplayName("A start after a week's stop or pause replaces the old day, so the missed days are not caught up")
+        void earlierDueDay_isReplaced(DutyStatus status, Instant moment, LocalDate firstDueDay) {
+            // Arrange: the duty has not been active for a week and still holds the day of its earlier start.
+            aLockedDutyThatCanBeSaved(status);
+            storedDuty.setDueFrom(LocalDate.parse("2026-11-23"));
+            dutyService = aServiceAt(moment);
+
+            // Act: the duty is started.
+            dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: the old day is gone.
+            assertThat(storedDuty.getDueFrom()).isEqualTo(firstDueDay);
+        }
+
+        @Test
+        @DisplayName("A repeated start of an active duty keeps the day from which it is due")
+        void activeDuty_keepsItsDueDay() {
+            // Arrange: the duty has been active for a week.
+            aLockedDutyThatCanBeSaved(DutyStatus.ACTIVE);
+            LocalDate earlierDueDay = LocalDate.parse("2026-11-23");
+            storedDuty.setDueFrom(earlierDueDay);
+
+            // Act: the duty is started again.
+            dutyService.startDuty(user, organizationId, dutyId, startRequest);
+
+            // Assert: the day is unchanged.
+            assertThat(storedDuty.getDueFrom()).isEqualTo(earlierDueDay);
+        }
     }
 
     @Nested
@@ -526,6 +611,38 @@ class DutyServiceImplUnitTest {
             verifyNoMoreInteractions(dutyValidator);
         }
 
+        @ParameterizedTest
+        @EnumSource(DutyStatus.class)
+        @DisplayName("The stop is written first and then ends the open run, also for a duty that is already stopped")
+        void anyDuty_cancelsItsOpenRunAfterTheSave(DutyStatus status) {
+            // Arrange: the organization has the duty.
+            aLockedDutyThatCanBeSaved(status);
+
+            // Act: the duty is stopped.
+            dutyService.stopDuty(user, organizationId, dutyId);
+
+            // Assert: the run is cancelled after the save, because a person stopped the duty.
+            InOrder steps = inOrder(dutyRepository, agentRunService);
+            steps.verify(dutyRepository).saveAndFlush(storedDuty);
+            steps.verify(agentRunService).cancelOpenRunsOfDuty(organizationId, dutyId,
+                    AgentRunConstant.REASON_DUTY_STOPPED);
+        }
+
+        @Test
+        @DisplayName("A stop keeps the day from which the duty was due")
+        void stoppedDuty_keepsItsDueDay() {
+            // Arrange: the duty is active and has been due for a week.
+            aLockedDutyThatCanBeSaved(DutyStatus.ACTIVE);
+            LocalDate earlierDueDay = LocalDate.parse("2026-11-23");
+            storedDuty.setDueFrom(earlierDueDay);
+
+            // Act: the duty is stopped.
+            dutyService.stopDuty(user, organizationId, dutyId);
+
+            // Assert: the day is unchanged.
+            assertThat(storedDuty.getDueFrom()).isEqualTo(earlierDueDay);
+        }
+
         // The row holds only the last status and a duty has no history, so after a stop
         // this info line is the only record of whether the duty was active or paused until then.
         @Test
@@ -553,7 +670,7 @@ class DutyServiceImplUnitTest {
 
             // Act and Assert: the agent gets the refusal, and nothing was looked up or stored.
             assertThatThrownBy(() -> dutyService.stopDuty(user, organizationId, dutyId)).isSameAs(refusal);
-            verifyNoInteractions(dutyValidator, dutyMapper, dutyRepository);
+            verifyNoInteractions(dutyValidator, dutyMapper, dutyRepository, agentRunService);
         }
 
         @Test
@@ -563,9 +680,9 @@ class DutyServiceImplUnitTest {
             NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
             when(dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId)).thenThrow(refusal);
 
-            // Act and Assert: the refusal reaches the caller, and nothing was stored.
+            // Act and Assert: the refusal reaches the caller, and nothing was stored or cancelled.
             assertThatThrownBy(() -> dutyService.stopDuty(user, organizationId, dutyId)).isSameAs(refusal);
-            verifyNoInteractions(dutyMapper, dutyRepository);
+            verifyNoInteractions(dutyMapper, dutyRepository, agentRunService);
         }
     }
 }
