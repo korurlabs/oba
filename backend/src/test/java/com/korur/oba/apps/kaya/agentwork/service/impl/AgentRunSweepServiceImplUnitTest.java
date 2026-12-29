@@ -32,9 +32,11 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentDutyRunFailure;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.event.AgentDutyRunFailedEvent;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentDutyRunNoticeRequester;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
@@ -179,6 +181,8 @@ class AgentRunSweepServiceImplUnitTest {
             order.verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_FIRE_LOST, AgentRunKind.BUILD, MAX_FIRES_PER_RUN,
                             AgentRunConstant.NO_SESSION_URL));
+            // Its ticket was told, so no duty notice is asked for.
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
         }
 
         /**
@@ -244,7 +248,7 @@ class AgentRunSweepServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A lost fire of a duty run locks the duty before the run ends, and no ticket")
+        @DisplayName("A lost fire of a duty run locks the duty, and no ticket, before its end and asks for a notice")
         void lostFireOfADutyRun_locksTheDutyBeforeTheRunEnds() {
             // Arrange: a duty run whose fires are used up without a start.
             AgentRun dutyRun = forADuty(firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16)));
@@ -260,6 +264,24 @@ class AgentRunSweepServiceImplUnitTest {
             order.verify(agentRunRepository).end(dutyRun.getId(), AgentRunState.FAILED,
                     AgentPullRequestConstant.REASON_FIRE_LOST, null, AgentRunConstant.QUEUED_STATES, AT);
             verifyNoInteractions(agentTicketLock);
+            // The named person is to be told that the run never started.
+            verify(applicationEventPublisher).publishEvent(noticeOf(dutyRun, AgentDutyRunFailure.NEVER_STARTED));
+        }
+
+        @Test
+        @DisplayName("A lost fire of a duty run that another instance changed first asks for no notice")
+        void dutyRunChangedByAnotherInstanceFirst_asksForNoNotice() {
+            // Arrange: a duty run whose fires are used up, which another instance changed after the sweep read it.
+            AgentRun dutyRun = forADuty(firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16)));
+            when(agentRunRepository.end(dutyRun.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST,
+                    null, AgentRunConstant.QUEUED_STATES, AT)).thenReturn(0);
+
+            // Act: the sweep recovers the fires.
+            int endedRuns = service.recoverFires();
+
+            // Assert: nothing is asked for, neither a notice nor a fire.
+            assertEquals(0, endedRuns);
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -313,6 +335,8 @@ class AgentRunSweepServiceImplUnitTest {
                             "https://claude.ai/code/session_overdue"));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(ORGANIZATION_ID,
                     AGENT_USER_ID));
+            // Its ticket was told, so no duty notice is asked for.
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
         }
 
         /**
@@ -332,10 +356,13 @@ class AgentRunSweepServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A time-out of a duty run locks the duty before the run ends, and no ticket")
+        @DisplayName("A time-out of a duty run locks the duty, and no ticket, before its end and asks for a notice")
         void timeOutOfADutyRun_locksTheDutyBeforeTheRunEnds() {
             // Arrange: a running duty run past its deadline.
             AgentRun dutyRun = forADuty(overdueRun());
+            when(agentRunRepository.end(dutyRun.getId(), AgentRunState.TIMED_OUT,
+                    AgentPullRequestConstant.REASON_DEADLINE_PASSED, null, AgentRunConstant.OPEN_STATES, AT))
+                    .thenReturn(1);
 
             // Act: the sweep ends the overdue runs.
             service.endOverdueRuns();
@@ -346,6 +373,25 @@ class AgentRunSweepServiceImplUnitTest {
             order.verify(agentRunRepository).end(dutyRun.getId(), AgentRunState.TIMED_OUT,
                     AgentPullRequestConstant.REASON_DEADLINE_PASSED, null, AgentRunConstant.OPEN_STATES, AT);
             verifyNoInteractions(agentTicketLock);
+            // The named person is to be told that the run timed out.
+            verify(applicationEventPublisher).publishEvent(noticeOf(dutyRun, AgentDutyRunFailure.TIMED_OUT));
+        }
+
+        @Test
+        @DisplayName("An overdue duty run that finished meanwhile asks for no notice")
+        void dutyRunFinishedMeanwhile_asksForNoNotice() {
+            // Arrange: a duty run past its deadline, which finished after the sweep read it.
+            AgentRun dutyRun = forADuty(overdueRun());
+            when(agentRunRepository.end(dutyRun.getId(), AgentRunState.TIMED_OUT,
+                    AgentPullRequestConstant.REASON_DEADLINE_PASSED, null, AgentRunConstant.OPEN_STATES, AT))
+                    .thenReturn(0);
+
+            // Act: the sweep ends the overdue runs.
+            int endedRuns = service.endOverdueRuns();
+
+            // Assert: nothing is asked for, neither a notice nor a fire.
+            assertEquals(0, endedRuns);
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
@@ -651,6 +697,12 @@ class AgentRunSweepServiceImplUnitTest {
         run.setTicketId(null);
         run.setDutyId(UUID.randomUUID());
         return run;
+    }
+
+    // What a failed duty run asks for, so that its named person is told.
+    private static AgentDutyRunFailedEvent noticeOf(AgentRun dutyRun, AgentDutyRunFailure failure) {
+        return new AgentDutyRunFailedEvent(ORGANIZATION_ID, dutyRun.getId(), dutyRun.getDutyId(), AGENT_USER_ID,
+                failure);
     }
 
     private static Instant minutesAgo(long minutes) {
