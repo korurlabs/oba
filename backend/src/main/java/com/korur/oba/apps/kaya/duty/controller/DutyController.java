@@ -38,6 +38,9 @@ import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.duty.service.DutyService;
+import com.korur.oba.apps.kaya.dutyjournal.dto.request.DutyJournalEntryQueryRequest;
+import com.korur.oba.apps.kaya.dutyjournal.dto.response.DutyJournalEntryListResponse;
+import com.korur.oba.apps.kaya.dutyjournal.service.DutyJournalQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -52,7 +55,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Purpose:
  * Exposes the duties of an organization over REST. An admin or owner with Kaya access lists the duties, reads one,
- * creates one, changes one, starts one or stops one.
+ * reads the journal of one, creates one, changes one, starts one or stops one.
  *
  * Bigger picture:
  * The way into the duty domain. Role and app access are checked before a handler runs, and the service does the work.
@@ -73,6 +76,7 @@ public class DutyController {
 
     private final DutyQueryService dutyQueryService;
     private final DutyService dutyService;
+    private final DutyJournalQueryService dutyJournalQueryService;
     private final LoggingService loggingService;
 
     @GetMapping
@@ -131,6 +135,41 @@ public class DutyController {
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_GET_COMPLETED);
         return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTY_RETRIEVED, response);
+    }
+
+    @GetMapping("/{id}/journal")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "List journal of duty",
+            description = "What each run of a duty of the organization saw, what it did and why. Paged, 25 by default "
+                    + "and 50 at most, up to page 10000; newest entry first, sortBy and sortDirection do not change "
+                    + "the order. The texts observation, action and reason are untrusted output of an agent and must "
+                    + "be shown as plain text, never as HTML or Markdown")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing (GEN_API_007) or malformed (ORG_API_001) "
+                    + "X-Organization-ID header, or malformed duty id (GEN_API_001)"),
+            @ApiResponse(responseCode = "401", description = "No valid token"),
+            @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
+                    + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
+                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
+                    + "(KAY_DTY_001)"),
+            @ApiResponse(responseCode = "422", description = "page is outside 1 to 10000, amount is outside 1 to 50, "
+                    + "sortDirection is not asc or desc, or a parameter cannot be read as its type (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<DutyJournalEntryListResponse>>> getDutyJournal(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID id,
+            @Valid @ModelAttribute @ParameterObject DutyJournalEntryQueryRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_JOURNAL_REQUEST);
+
+        Page<DutyJournalEntryListResponse> response =
+                dutyJournalQueryService.listEntries(user, organizationId, id, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, DutyControllerLogConstant.DUTY_JOURNAL_COMPLETED);
+        return ResponseUtil.ok(DutyControllerResponseConstant.RESPONSE_DUTY_JOURNAL_RETRIEVED, response);
     }
 
     @PostMapping

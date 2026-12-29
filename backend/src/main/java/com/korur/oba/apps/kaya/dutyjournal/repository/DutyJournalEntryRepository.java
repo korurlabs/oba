@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kaya.dutyjournal.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
@@ -48,6 +50,24 @@ public interface DutyJournalEntryRepository
      */
     List<DutyJournalEntry> findTop50ByOrganizationIdAndDutyIdOrderByCreatedAtDescIdDesc(
             UUID organizationId, UUID dutyId);
+
+    /**
+     * Purpose:
+     * Reads one page of the journal of a duty, in the order the pageable names.
+     *
+     * Bigger picture:
+     * The organization is part of the search, so a duty of another organization gives an empty page.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param organizationId the organization that owns the duty
+     * @param dutyId         the duty whose journal is read
+     * @param pageable       the page, its size and the order
+     * @return the entries of the page, with the total number of entries of the duty
+     */
+    Page<DutyJournalEntry> findByOrganizationIdAndDutyId(UUID organizationId, UUID dutyId, Pageable pageable);
 
     /**
      * Purpose:

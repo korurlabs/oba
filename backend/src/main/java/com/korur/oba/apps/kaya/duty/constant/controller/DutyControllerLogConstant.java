@@ -6,12 +6,13 @@ package com.korur.oba.apps.kaya.duty.constant.controller;
  *
  * Bigger picture:
  * They mark the arrival and the completion of a request. The id of a duty, and the paging values and the count of a
- * list, are in the messages of the service; the name and the goal of a duty are never logged.
+ * list, are in the messages of the service; the name and the goal of a duty and the texts of its journal are never
+ * logged.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 public final class DutyControllerLogConstant {
 
@@ -30,4 +31,6 @@ public final class DutyControllerLogConstant {
     public static final String DUTY_STOP_COMPLETED = "Stop duty request completed";
     public static final String DUTY_LIST_REQUEST = "Received request to list the duties";
     public static final String DUTY_LIST_COMPLETED = "List duties request completed";
+    public static final String DUTY_JOURNAL_REQUEST = "Received request to list the journal of a duty";
+    public static final String DUTY_JOURNAL_COMPLETED = "List journal of a duty request completed";
 }
