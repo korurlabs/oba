@@ -13,6 +13,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -21,10 +23,12 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.helper.AgentDutyRunNoticeRequesterLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentDutyRunFailure;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.event.AgentDutyRunFailedEvent;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +61,10 @@ class AgentDutyRunNoticeRequesterUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentDutyRunFailedEvent(dutyRun.getOrganizationId(),
                     dutyRun.getId(), dutyRun.getDutyId(), dutyRun.getAgentUserId(), failure));
             verifyNoMoreInteractions(applicationEventPublisher);
+            // This line is the only trace of a notice that is lost before it is handled.
+            verify(loggingService).info(any(), eq(LogLayer.HELPER),
+                    eq(AgentDutyRunNoticeRequesterLogConstant.NOTICE_REQUESTED), eq(dutyRun.getId()),
+                    eq(dutyRun.getDutyId()), eq(failure));
         }
 
         @ParameterizedTest

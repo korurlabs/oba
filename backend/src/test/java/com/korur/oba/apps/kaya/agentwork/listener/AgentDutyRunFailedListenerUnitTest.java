@@ -7,6 +7,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 // 2. Third-party
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -16,12 +17,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -30,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,7 +47,9 @@ import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.event.AgentDutyNoticeRequestedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
@@ -67,6 +73,12 @@ class AgentDutyRunFailedListenerUnitTest {
 
     @InjectMocks
     private AgentDutyRunFailedListener listener;
+
+    // A failing test must not leave its context on the thread for the next one.
+    @AfterEach
+    void clearLoggingContext() {
+        LoggingMdc.clearManagedContext();
+    }
 
     @Nested
     @DisplayName("Publishing the notice after the run's end is stored")
@@ -146,6 +158,30 @@ class AgentDutyRunFailedListenerUnitTest {
             verify(loggingService).error(any(), eq(LogLayer.HANDLER),
                     eq(AgentRunListenerLogConstant.DUTY_NOTICE_DUTY_GONE), eq(runId), eq(dutyId),
                     eq(AgentDutyRunFailure.NEVER_STARTED));
+        }
+
+        @Test
+        @DisplayName("A notice logs under a request id and the organization, and a failed one leaves neither behind")
+        void loggingContext_isSetDuringTheNoticeAndClearedAfterIt() {
+            // Arrange: the notice fails, and the context is noted while it is being sent.
+            aDutyWithANamedPerson();
+            List<String> requestIds = new ArrayList<>();
+            List<String> organizations = new ArrayList<>();
+            doAnswer((InvocationOnMock invocation) -> {
+                requestIds.add(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                organizations.add(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID));
+                throw new TooManyRequestsException();
+            }).when(applicationEventPublisher).publishEvent(any(AgentDutyNoticeRequestedEvent.class));
+
+            // Act: the failed end of the run is handled.
+            listener.onDutyRunFailed(aFailedRun(AgentDutyRunFailure.FAILED));
+
+            // Assert: the notice was sent under a request id and the duty's organization.
+            assertThat(requestIds).hasSize(1).doesNotContainNull();
+            assertThat(organizations).containsExactly(organizationId.toString());
+            // The next task on this thread starts without a context.
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_ORGANIZATION_ID)).isNull();
         }
 
         // In the ending transaction or on its thread, a failed notice could undo the end or hold its locks longer.

@@ -1153,6 +1153,19 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(noticeOf(dutyRun, failure));
         }
 
+        @Test
+        @DisplayName("A duty run that succeeds asks for no notice")
+        void successfulDutyRun_asksForNoNotice() {
+            // Arrange: a duty run.
+            AgentRun dutyRun = aQueuedDutyRun();
+
+            // Act: its session finishes it.
+            endRun(dutyRun, RunEnd.FINISH, 1);
+
+            // Assert: nobody is told of a failure.
+            verify(applicationEventPublisher, never()).publishEvent(any(AgentDutyRunFailedEvent.class));
+        }
+
         @ParameterizedTest
         @EnumSource(value = RunEnd.class, names = {"FAIL", "REFUSED_FIRE", "UNSENDABLE_FIRE"})
         @DisplayName("A duty run that another call ended first asks for no notice")
