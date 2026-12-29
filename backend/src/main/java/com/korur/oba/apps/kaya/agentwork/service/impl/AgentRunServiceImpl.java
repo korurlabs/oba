@@ -41,11 +41,13 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentDutyRunFailure;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentDutyRunNoticeRequester;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
@@ -145,6 +147,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final UserQueryService userQueryService;
     private final DutyQueryService dutyQueryService;
     private final AgentRunTicketOrDutyLock agentRunTicketOrDutyLock;
+    private final AgentDutyRunNoticeRequester agentDutyRunNoticeRequester;
 
     @Override
     @Transactional
@@ -619,6 +622,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         endForCall(run, AgentRunState.FAILED, request.reason(), request.detail(), AgentRunConstant.RUNNING_STATES);
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FAILED_BY_SESSION,
                 runId, run.getTicketId(), run.getAgentUserId(), request.reason());
+        agentDutyRunNoticeRequester.requestNoticeOfDutyRun(run, AgentDutyRunFailure.FAILED);
         String sessionUrl = run.getSessionUrl() == null ? AgentRunConstant.NO_SESSION_URL : run.getSessionUrl();
         reportFailure(run, String.format(AgentRunConstant.COMMENT_RUN_FAILED, run.getKind(), request.reason(),
                 sessionUrl));
@@ -1067,8 +1071,8 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * Ends a claimed run as FAILED and reports it on its ticket. A run that ended meanwhile, by a cancel,
-     * keeps that end and is not reported.
+     * Ends a claimed run as FAILED and reports it on its ticket, or for a duty run asks for the notice to the
+     * person named for the duty. A run that ended meanwhile, by a cancel, keeps that end and is not reported.
      */
     private void failClaimedRun(UUID runId, String reason, String commentFormat) {
         AgentRun run = agentRunRepository.findById(runId)
@@ -1082,6 +1086,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FAILED,
                 runId, run.getTicketId(), run.getAgentUserId(), reason);
         reportFailure(run, String.format(commentFormat, run.getKind()));
+        agentDutyRunNoticeRequester.requestNoticeOfDutyRun(run, AgentDutyRunFailure.NEVER_STARTED);
     }
 
     /**
@@ -1266,7 +1271,8 @@ public class AgentRunServiceImpl implements AgentRunService {
      * that file as the release delivers it, which the delivery
      * restores when the branch changed it, so a run whose release lacks it cannot start: it ends as FAILED,
      * its ticket goes back to TODO with a comment that names the path, and a run that was fired frees its
-     * agent's slot for the next run. A duty run has no ticket, so its end is only logged.
+     * agent's slot for the next run. A duty run has no ticket, so its end asks for the notice
+     * to the person named for the duty.
      *
      * @param run  the run
      * @param duty the duty of a duty run, null for a ticket run
@@ -1294,6 +1300,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 run.getId(), run.getTicketId(), run.getAgentUserId(), workflowPath);
         reportFailure(run, String.format(AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, run.getKind(),
                 workflowPath));
+        agentDutyRunNoticeRequester.requestNoticeOfDutyRun(run, AgentDutyRunFailure.NEVER_STARTED);
         if (run.getFiredAt() != null) {
             applicationEventPublisher.publishEvent(
                     new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));

@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentDutyRunNoticeRequester;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
@@ -132,7 +133,8 @@ class AgentRunSweepServiceImplUnitTest {
                 properties, agentRunTicketReporter,
                 new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService), githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
-                agentPlanVersionRepository, agentRunService, agentReviewService);
+                agentPlanVersionRepository, agentRunService, agentReviewService,
+                new AgentDutyRunNoticeRequester(applicationEventPublisher, loggingService));
     }
 
     @Nested
