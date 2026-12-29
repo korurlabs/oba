@@ -148,4 +148,7 @@ public final class AgentConstant {
 
     // Label of the line in an agent's notice that mentions the agent's owner, who answers for the agent's work.
     public static final String NOTICE_LABEL_OWNER = "Owner";
+
+    // Refusal of a duty notice that names no run: without the run, all such notices of an agent would count as one.
+    public static final String DUTY_NOTICE_RUN_ID_MISSING = "A duty notice needs the id of its run";
 }
