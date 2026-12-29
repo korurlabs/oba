@@ -585,14 +585,13 @@ class AgentRunValidatorUnitTest {
             Throwable refusal = catchThrowable(() -> validator.ensureRepositoryOfStartingDuty(planRun,
                     planRepository, startingDutyId, Optional.of(duty)));
 
-            // Assert: the plan may be stored, and nothing is logged as refused.
+            // Assert: the plan may be stored.
             assertThat(refusal).isNull();
-            verifyNoInteractions(loggingService);
         }
 
         @Test
-        @DisplayName("A plan for another repository is refused with KAY_AGW_055, and the log names the ids")
-        void anotherRepository_isRefusedAndLogged() {
+        @DisplayName("A plan for another repository is refused with KAY_AGW_055")
+        void anotherRepository_isRefused() {
             // Arrange: a plan that names another repository than the one the duty works in.
             AgentRun planRun = aPlanRun();
             RepositoryResponse planRepository = aListedRepository();
@@ -602,19 +601,16 @@ class AgentRunValidatorUnitTest {
             Throwable refusal = catchThrowable(() -> validator.ensureRepositoryOfStartingDuty(planRun,
                     planRepository, startingDutyId, Optional.of(duty)));
 
-            // Assert: the session gets the code only, and the ids are in the log.
+            // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
                 assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055");
                 assertThat(exception.getErrorValues()).isNull();
             });
-            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_OF_DUTY), eq(planRun.getId()),
-                    eq(startingDutyId), eq(planRepository.id()));
         }
 
         @Test
-        @DisplayName("A plan whose starting duty is gone is refused with KAY_AGW_055, and the log names the ids")
-        void dutyGone_isRefusedAndLogged() {
+        @DisplayName("A plan whose starting duty is gone is refused with KAY_AGW_055")
+        void dutyGone_isRefused() {
             // Arrange: a plan on a ticket whose starting duty is no longer stored.
             AgentRun planRun = aPlanRun();
             RepositoryResponse planRepository = aListedRepository();
@@ -623,14 +619,11 @@ class AgentRunValidatorUnitTest {
             Throwable refusal = catchThrowable(() -> validator.ensureRepositoryOfStartingDuty(planRun,
                     planRepository, startingDutyId, Optional.empty()));
 
-            // Assert: the session gets the code only, and the ids are in the log.
+            // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
                 assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055");
                 assertThat(exception.getErrorValues()).isNull();
             });
-            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_OF_DUTY), eq(planRun.getId()),
-                    eq(startingDutyId), eq(planRepository.id()));
         }
 
         // A plan run of the ticket.

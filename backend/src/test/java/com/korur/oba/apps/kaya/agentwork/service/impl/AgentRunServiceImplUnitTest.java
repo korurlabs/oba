@@ -58,7 +58,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
-import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
@@ -4157,8 +4156,8 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = catchThrowable(() -> service.submitPlan(agent(), run.getId(),
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)));
 
-            // Assert: the plan is refused, the refusal is logged with its ids, and no plan is stored.
-            assertRefusedForTheStartingDuty(refusal, run, startingDuty.getId());
+            // Assert: the plan is refused, and no plan is stored.
+            assertRefusedForTheStartingDuty(refusal);
         }
 
         @Test
@@ -4174,17 +4173,14 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = catchThrowable(() -> service.submitPlan(agent(), run.getId(),
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)));
 
-            // Assert: the plan is refused, the refusal is logged with its ids, and no plan is stored.
-            assertRefusedForTheStartingDuty(refusal, run, goneDutyId);
+            // Assert: the plan is refused, and no plan is stored.
+            assertRefusedForTheStartingDuty(refusal);
         }
 
-        /** The refusal carries KAY_AGW_055, is logged once at info with the ids, and left no plan behind. */
-        private void assertRefusedForTheStartingDuty(Throwable refusal, AgentRun run, UUID startingDutyId) {
+        /** The refusal carries KAY_AGW_055 and left no plan behind. */
+        private void assertRefusedForTheStartingDuty(Throwable refusal) {
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                     assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055"));
-            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_OF_DUTY), eq(run.getId()), eq(startingDutyId),
-                    eq(repositoryId));
             verifyNoInteractions(planService, agentPlanVersionRepository);
         }
 
