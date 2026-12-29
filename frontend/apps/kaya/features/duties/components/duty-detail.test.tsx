@@ -99,6 +99,7 @@ test.each([
   ["KAY_DTY_001", "This duty does not exist", appMessages.duties.errors.KAY_DTY_001],
   ["GEN_API_001", "This duty does not exist", appMessages.duties.errors.GEN_API_001],
   ["ORG_SEC_003", "The duties cannot be shown", appMessages.duties.errors.ORG_SEC_003],
+  ["AGT_SEC_002", "The duties cannot be shown", appMessages.duties.errors.AGT_SEC_002],
 ])("a read refused with %s says so and offers another try", async (code, title, reason) => {
   answer.error = new KayaApiError("The server says no", 400, code);
   const screen = await open();

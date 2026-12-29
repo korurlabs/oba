@@ -7,7 +7,7 @@ import sharedMessages from "@oba/shared/locales/en";
 import { KayaApiError } from "@/lib/api/errors";
 import appMessages from "@/locales/en.json";
 
-import { DutyLoadError, DutyStatusBadge, useDutyErrorText, useDutyTimes } from "./duty-parts";
+import { DutyStatusBadge, useDutyErrorText, useDutyTimes } from "./duty-parts";
 
 const messages = { ...sharedMessages, ...appMessages };
 const markup = (node: ReactElement, timeZone = "UTC") =>
@@ -46,8 +46,19 @@ test.each([
   expect(markup(<DutyStatusBadge status={status} />)).toContain(`>${label}<`);
 });
 
-test.each(Object.entries(appMessages.duties.errors))("%s reads as its text", (code, text) => {
-  expect(markup(<ErrorText error={refusal(code)} />)).toBe(text);
+test.each([
+  "KAY_DTY_001",
+  "KAY_DTY_002",
+  "KAY_DTY_003",
+  "KAY_DTY_004",
+  "APP_VAL_002",
+  "KAY_VAL_002",
+  "KAY_NF_001",
+  "ORG_SEC_003",
+  "AGT_SEC_002",
+  "GEN_API_001",
+] as const)("%s reads as its text", (code) => {
+  expect(markup(<ErrorText error={refusal(code)} />)).toBe(appMessages.duties.errors[code]);
 });
 
 test("a code without a text, and an error without a code, read as everywhere in Kaya", () => {
@@ -55,15 +66,4 @@ test("a code without a text, and an error without a code, read as everywhere in 
   expect(markup(<ErrorText error={refusal("KAY_CFG_004")} />)).toBe(known);
   expect(markup(<ErrorText error={refusal("KAY_NEW_999")} />)).toBe("The server says no");
   expect(markup(<ErrorText error={new Error("Broken")} />)).toBe("Broken");
-});
-
-test.each([
-  ["ORG_SEC_003", "The duties cannot be shown"],
-  ["AGT_SEC_002", "The duties cannot be shown"],
-  ["KAY_DTY_001", "This duty does not exist"],
-  ["GEN_API_001", "This duty does not exist"],
-  ["GEN_INT_001", "This page could not be loaded"],
-])("a page refused with %s is titled %s", (code, title) => {
-  const html = markup(<DutyLoadError error={refusal(code)} onRetry={() => undefined} />);
-  expect(html).toContain(`${title}</div>`);
 });
