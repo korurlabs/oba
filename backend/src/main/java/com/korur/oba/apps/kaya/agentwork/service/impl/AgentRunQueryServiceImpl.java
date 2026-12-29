@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -37,6 +38,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
@@ -86,6 +88,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final LoggingService loggingService;
     private final AgentChatInputQueryService agentChatInputQueryService;
     private final DutyQueryService dutyQueryService;
+    private final AgentRunTicketOrDutyLock agentRunTicketOrDutyLock;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -100,6 +103,36 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 : agentRunRepository.findByIdAndOrganizationId(runId, organizationId);
         AgentRun run = agentRunValidator.ensureRunFound(found, runId, organizationId);
         agentRunValidator.ensureRunOfCaller(run, agent.getId());
+        return run;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AgentRun lockRunningDutyRun(User agent, UUID runId) {
+        // Record which run is about to be locked, to explain a caller that waits here.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.RUNNING_DUTY_RUN_LOCKING,
+                runId);
+        // Only the agent's own run, in its own organization, may write for a duty.
+        AgentRun run = getRunOfAgent(agent, runId);
+        // A run on a ticket has no duty to write for, so it is refused before anything is locked.
+        agentRunValidator.ensureDutyRun(run);
+        // A run that has not started or has already ended is refused before anything is locked.
+        agentRunValidator.ensureRunning(run);
+        // Wait for a change of the duty that is being saved, then keep the duty as it is until the caller is done. The
+        // duty comes before the run, as when a run ends, so the two never wait for each other.
+        agentRunTicketOrDutyLock.lockBeforeTheRun(run);
+        // Keep the run from ending until the caller is done. An empty answer means the run is gone; it is ignored on
+        // purpose, because the check right below refuses a run that is gone.
+        agentRunRepository.lockByIdAndOrganizationId(run.getId(), run.getOrganizationId());
+        // The run may have ended while this call waited, so its state is read again and only a running run goes on.
+        agentRunValidator.ensureStillRunning(run, agentRunRepository.findStateById(run.getId()));
+        // Read the duty only now that it is locked, because a duty read earlier would still show its old values.
+        Optional<Duty> duty = dutyQueryService.findDuty(run.getOrganizationId(), run.getDutyId());
+        // A duty that is stopped, paused, gone or given to another agent takes no more writes from this run.
+        agentRunValidator.ensureDutyActiveForRun(duty, run);
+        // Record that the run and its duty are held for the caller.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.RUNNING_DUTY_RUN_LOCKED,
+                runId);
         return run;
     }
 

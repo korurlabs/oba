@@ -91,6 +91,10 @@ public final class AgentRunExceptionLogConstant {
             "Agent run start refused and the run cancelled, its duty no longer wants it: runId={}, dutyId={}";
     public static final String RUN_DUTY_MISSING =
             "The duty of an agent run is missing: runId={}, dutyId={}";
+    public static final String RUN_NOT_DUTY_RUN =
+            "Agent run call refused, the run is not a duty run: runId={}, kind={}";
+    public static final String RUN_DUTY_NOT_ACTIVE_FOR_AGENT =
+            "Agent run call refused, its duty is stopped, paused, gone or belongs to another agent: runId={}, dutyId={}";
     public static final String RUN_NOT_FIRED_SESSION =
             "Agent run start from another session than the one the fire started: runId={}, agentUserId={}, "
                     + "required={}";

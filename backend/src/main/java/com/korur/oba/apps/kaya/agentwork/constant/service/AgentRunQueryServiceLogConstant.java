@@ -11,6 +11,10 @@ public final class AgentRunQueryServiceLogConstant {
         // Private constructor to prevent instantiation
     }
 
+    public static final String RUNNING_DUTY_RUN_LOCKING =
+            "Locking a running duty run and its duty: runId={}";
+    public static final String RUNNING_DUTY_RUN_LOCKED =
+            "Running duty run and its duty locked: runId={}";
     public static final String OLDEST_QUEUED_RUN_FINDING =
             "Finding the oldest queued run an agent may start: agentUserId={}";
     public static final String OLDEST_QUEUED_RUN_FOUND =

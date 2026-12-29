@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -44,6 +45,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -463,6 +465,105 @@ class AgentRunValidatorUnitTest {
                     });
             verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
                     eq(AgentRunExceptionLogConstant.RUN_DUTY_MISSING), eq(dutyRun.getId()), eq(dutyRun.getDutyId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring a run is a duty run")
+    class EnsureDutyRun {
+
+        @Test
+        @DisplayName("A duty run passes")
+        void dutyRun_passes() {
+            // Arrange: a duty run.
+            AgentRun dutyRun = aDutyRun();
+
+            // Act: the run is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureDutyRun(dutyRun));
+
+            // Assert: it may go on.
+            assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentRunKind.class, mode = EnumSource.Mode.EXCLUDE, names = "DUTY")
+        @DisplayName("A run that works on a ticket is refused with KAY_AGW_053 without values")
+        void ticketRun_isRefused(AgentRunKind kind) {
+            // Arrange: a run of a kind that works on a ticket.
+            AgentRun ticketRun = AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId).kind(kind).build();
+
+            // Act: the run is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureDutyRun(ticketRun));
+
+            // Assert: the session gets the code only.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_053");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("Ensuring the duty of a run is still active for its agent")
+    class EnsureDutyActiveForRun {
+
+        @Test
+        @DisplayName("An active duty of the run's agent passes")
+        void activeDutyOfTheAgent_passes() {
+            // Arrange: a duty run and its duty, active for the agent of the run.
+            AgentRun dutyRun = aDutyRunOfTheAgent();
+            Duty duty = Duty.builder().id(dutyRun.getDutyId()).agentUserId(agentId).status(DutyStatus.ACTIVE).build();
+
+            // Act: the duty is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureDutyActiveForRun(Optional.of(duty), dutyRun));
+
+            // Assert: the run may write for it.
+            assertThat(refusal).isNull();
+        }
+
+        @ParameterizedTest(name = "{0}, given to another agent: {1}")
+        @CsvSource({"STOPPED, false", "PAUSED, false", "ACTIVE, true"})
+        @DisplayName("A stopped, paused or reassigned duty is refused with KAY_AGW_054")
+        void dutyNoLongerActiveForTheAgent_isRefused(DutyStatus status, boolean givenToAnotherAgent) {
+            // Arrange: a duty run whose duty was stopped, paused or given to another agent.
+            AgentRun dutyRun = aDutyRunOfTheAgent();
+            UUID dutyAgentId = agentId;
+            if (givenToAnotherAgent) {
+                dutyAgentId = UUID.randomUUID();
+            }
+            Duty duty = Duty.builder().id(dutyRun.getDutyId()).agentUserId(dutyAgentId).status(status).build();
+
+            // Act: the duty is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureDutyActiveForRun(Optional.of(duty), dutyRun));
+
+            // Assert: the session gets the code only, without the ids.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        @Test
+        @DisplayName("A duty that is gone is refused with KAY_AGW_054")
+        void dutyGone_isRefused() {
+            // Arrange: a duty run whose duty is no longer stored.
+            AgentRun dutyRun = aDutyRunOfTheAgent();
+
+            // Act: the duty is checked.
+            Throwable refusal = catchThrowable(() -> validator.ensureDutyActiveForRun(Optional.empty(), dutyRun));
+
+            // Assert: the session gets the code only, without the ids.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054");
+                assertThat(exception.getErrorValues()).isNull();
+            });
+        }
+
+        // A duty run that names the agent which works on it.
+        private AgentRun aDutyRunOfTheAgent() {
+            AgentRun dutyRun = aDutyRun();
+            dutyRun.setAgentUserId(agentId);
+            return dutyRun;
         }
     }
 
