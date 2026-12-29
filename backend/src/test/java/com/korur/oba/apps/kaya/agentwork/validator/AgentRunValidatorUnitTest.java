@@ -1579,7 +1579,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"2026-12-29, true", "2026-12-30, false", ", false"})
+        @CsvSource({"2026-12-28, true", "2026-12-29, true", "2026-12-30, false", ", false"})
         @DisplayName("A duty is due from its first day on, and never without one")
         void firstDay_decidesWhetherItIsDue(LocalDate dueFrom, boolean expected) {
             // Arrange: a duty that is due from that day.
@@ -1593,7 +1593,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @ParameterizedTest
-        @CsvSource({", true", "2026-12-28, true", "2026-12-29, false"})
+        @CsvSource({", true", "2026-12-28, true", "2026-12-29, false", "2026-12-30, false"})
         @DisplayName("A day is settled once: a duty settled today is not due again until tomorrow")
         void settledDay_decidesWhetherItIsDue(LocalDate lastRunDay, boolean expected) {
             // Arrange: a duty whose last settled day is that day.
@@ -1602,7 +1602,7 @@ class AgentRunValidatorUnitTest {
             // Act: ask today, after the start time.
             boolean due = validator.isDailyStartDue(duty, today.atTime(12, 0));
 
-            // Assert: only today's settled day stops the start.
+            // Assert: a settled day of today or later stops the start.
             assertThat(due).isEqualTo(expected);
         }
 
