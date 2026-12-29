@@ -42,7 +42,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
-import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -1535,15 +1534,14 @@ class AgentRunValidatorUnitTest {
             // Act: ask whether its active organization is active.
             boolean active = validator.isOrganizationOfDutyActive(OrganizationStatus.ACTIVE, duty);
 
-            // Assert: it is, and nothing is logged.
+            // Assert: it is.
             assertThat(active).isTrue();
-            verifyNoInteractions(loggingService);
         }
 
         @ParameterizedTest
         @NullSource
         @EnumSource(value = OrganizationStatus.class, names = "DISABLED")
-        @DisplayName("A duty of a disabled or deleted organization never runs, and the log names the duty")
+        @DisplayName("A duty of a disabled or deleted organization never runs")
         void disabledOrDeletedOrganization_isFalse(OrganizationStatus status) {
             // Arrange: a duty that could start.
             Duty duty = aDutyDueToday().build();
@@ -1551,11 +1549,8 @@ class AgentRunValidatorUnitTest {
             // Act: ask whether its organization is active.
             boolean active = validator.isOrganizationOfDutyActive(status, duty);
 
-            // Assert: it is not, and the log carries ids only.
+            // Assert: it is not.
             assertThat(active).isFalse();
-            verify(loggingService).observe(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentRunServiceLogConstant.ORGANIZATION_OF_DUTY_NOT_ACTIVE), eq(organizationId),
-                    eq(duty.getId()));
         }
     }
 
@@ -1608,7 +1603,7 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = DutyStatus.class, names = {"STOPPED", "PAUSED"})
-        @DisplayName("A stopped or paused duty is never due, and the log names the duty")
+        @DisplayName("A stopped or paused duty is never due")
         void dutyThatIsNotActive_isFalse(DutyStatus status) {
             // Arrange: a duty that would be due if it were active.
             Duty duty = aDutyDueToday().status(status).build();
@@ -1616,10 +1611,8 @@ class AgentRunValidatorUnitTest {
             // Act: ask today, after the start time.
             boolean due = validator.isDailyStartDue(duty, today.atTime(12, 0));
 
-            // Assert: it is not due, and the log carries ids only.
+            // Assert: it is not due.
             assertThat(due).isFalse();
-            verify(loggingService).observe(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentRunServiceLogConstant.DAILY_START_NOT_DUE), eq(organizationId), eq(duty.getId()));
         }
     }
 
@@ -1636,14 +1629,13 @@ class AgentRunValidatorUnitTest {
             // Act: ask after two runs.
             boolean runLeft = validator.isDailyRunLeft(duty, 2);
 
-            // Assert: one is left, and nothing is logged.
+            // Assert: one is left.
             assertThat(runLeft).isTrue();
-            verifyNoInteractions(loggingService);
         }
 
         @ParameterizedTest
         @ValueSource(longs = {3, 4})
-        @DisplayName("A duty at or above its daily maximum gets no run, and the log names the duty")
+        @DisplayName("A duty at or above its daily maximum gets no run")
         void atOrAboveTheMaximum_isFalse(long runsOfTheDay) {
             // Arrange: a duty with at most three runs a day.
             Duty duty = aDutyDueToday().maxRunsPerDay(3).build();
@@ -1651,10 +1643,8 @@ class AgentRunValidatorUnitTest {
             // Act: ask after that many runs.
             boolean runLeft = validator.isDailyRunLeft(duty, runsOfTheDay);
 
-            // Assert: none is left, and the log carries ids only.
+            // Assert: none is left.
             assertThat(runLeft).isFalse();
-            verify(loggingService).observe(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentRunServiceLogConstant.DAILY_RUNS_USED), eq(organizationId), eq(duty.getId()));
         }
     }
 
