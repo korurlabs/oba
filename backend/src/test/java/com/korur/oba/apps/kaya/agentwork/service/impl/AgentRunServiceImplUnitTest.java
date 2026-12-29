@@ -58,6 +58,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
@@ -4086,6 +4087,143 @@ class AgentRunServiceImplUnitTest {
                                 .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
                     });
             verifyNoInteractions(planService, agentPlanVersionRepository);
+        }
+
+        /** A running plan run whose plan for korurlabs/sandbox passes every check up to the ticket row. */
+        private AgentRun aRunningPlanRunThatReachesTheTicketRow() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("korurlabs/sandbox");
+            when(agentTicketLock.lock(organizationId, ticketId)).thenReturn(true);
+            return run;
+        }
+
+        /** The same run on a ticket that is still live, whose work the given duty started. */
+        private AgentRun aRunningPlanRunOfATicketStartedBy(UUID startingDutyId) {
+            AgentRun run = aRunningPlanRunThatReachesTheTicketRow();
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
+            when(agentRunRepository.findStartingDutyId(organizationId, ticketId))
+                    .thenReturn(Optional.of(startingDutyId));
+            return run;
+        }
+
+        /** A duty of the organization that works in the given repository. */
+        private Duty aDutyThatWorksIn(UUID dutyRepositoryId) {
+            return Duty.builder().id(UUID.randomUUID()).organizationId(organizationId).repositoryId(dutyRepositoryId)
+                    .build();
+        }
+
+        @Test
+        @DisplayName("A plan for the repository of the duty that started the ticket is stored")
+        void repositoryOfTheStartingDuty_storesThePlan() {
+            // Arrange
+            // A running plan run submits a plan that passes every other check.
+            AgentRun run = aRunningPlanRunWhosePlanIsStoredAsVersion(1);
+            // The duty that started the ticket works in the repository the plan names.
+            Duty startingDuty = aDutyThatWorksIn(repositoryId);
+            when(agentRunRepository.findStartingDutyId(organizationId, ticketId))
+                    .thenReturn(Optional.of(startingDuty.getId()));
+            when(dutyQueryService.findDuty(organizationId, startingDuty.getId()))
+                    .thenReturn(Optional.of(startingDuty));
+
+            // Act: the agent submits its plan.
+            service.submitPlan(agent(), run.getId(), new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT,
+                    FILE_SCOPE));
+
+            // Assert: the plan is stored.
+            verify(agentPlanVersionRepository).saveAndFlush(any(AgentPlanVersion.class));
+            // The duty was found only once the ticket row was held.
+            InOrder checkOrder = inOrder(agentTicketLock, agentRunRepository, dutyQueryService);
+            checkOrder.verify(agentTicketLock).lock(organizationId, ticketId);
+            checkOrder.verify(agentRunRepository).findStartingDutyId(organizationId, ticketId);
+            checkOrder.verify(dutyQueryService).findDuty(organizationId, startingDuty.getId());
+            // The duty row is never locked: the ticket row is already held, and a duty is locked before a ticket.
+            verify(dutyQueryService, never()).lockDuty(any(), any());
+        }
+
+        @Test
+        @DisplayName("A plan for another repository than the one of the duty that started the ticket is refused")
+        void repositoryOtherThanTheStartingDutys_isRefusedAndStoresNoPlan() {
+            // Arrange
+            // The duty that started the ticket works in another repository than the plan names.
+            Duty startingDuty = aDutyThatWorksIn(UUID.randomUUID());
+            AgentRun run = aRunningPlanRunOfATicketStartedBy(startingDuty.getId());
+            when(dutyQueryService.findDuty(organizationId, startingDuty.getId()))
+                    .thenReturn(Optional.of(startingDuty));
+
+            // Act: the agent submits its plan.
+            Throwable refusal = catchThrowable(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)));
+
+            // Assert: the plan is refused, the refusal is logged with its ids, and no plan is stored.
+            assertRefusedForTheStartingDuty(refusal, run, startingDuty.getId());
+        }
+
+        @Test
+        @DisplayName("A plan is refused when the duty that started the ticket is gone")
+        void startingDutyGone_isRefusedAndStoresNoPlan() {
+            // Arrange
+            // The duty that started the ticket no longer exists, so its repository is unknown.
+            UUID goneDutyId = UUID.randomUUID();
+            AgentRun run = aRunningPlanRunOfATicketStartedBy(goneDutyId);
+            when(dutyQueryService.findDuty(organizationId, goneDutyId)).thenReturn(Optional.empty());
+
+            // Act: the agent submits its plan.
+            Throwable refusal = catchThrowable(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)));
+
+            // Assert: the plan is refused, the refusal is logged with its ids, and no plan is stored.
+            assertRefusedForTheStartingDuty(refusal, run, goneDutyId);
+        }
+
+        /** The refusal carries KAY_AGW_055, is logged once at info with the ids, and left no plan behind. */
+        private void assertRefusedForTheStartingDuty(Throwable refusal, AgentRun run, UUID startingDutyId) {
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055"));
+            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_OF_DUTY), eq(run.getId()), eq(startingDutyId),
+                    eq(repositoryId));
+            verifyNoInteractions(planService, agentPlanVersionRepository);
+        }
+
+        @Test
+        @DisplayName("A plan of a ticket no duty started is stored without reading a duty")
+        void ticketNoDutyStarted_storesThePlanAndReadsNoDuty() {
+            // Arrange
+            // A running plan run submits a plan that passes every other check.
+            AgentRun run = aRunningPlanRunWhosePlanIsStoredAsVersion(1);
+            // No run of the ticket names a duty.
+            when(agentRunRepository.findStartingDutyId(organizationId, ticketId)).thenReturn(Optional.empty());
+
+            // Act: the agent submits its plan.
+            service.submitPlan(agent(), run.getId(), new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT,
+                    FILE_SCOPE));
+
+            // Assert: the plan is stored and no duty was read.
+            verify(agentPlanVersionRepository).saveAndFlush(any(AgentPlanVersion.class));
+            verifyNoInteractions(dutyQueryService);
+        }
+
+        @Test
+        @DisplayName("A run that ended before the ticket row was held is refused as not running, and no duty is read")
+        void runEndedMeanwhile_isRefusedAsNotRunningAndReadsNoDuty() {
+            // Arrange
+            // The run was running when the agent submitted, and a person cancelled it before the ticket row was held.
+            AgentRun run = aRunningPlanRunThatReachesTheTicketRow();
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.CANCELLED));
+
+            // Act: the agent submits its plan.
+            Throwable refusal = catchThrowable(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)));
+
+            // Assert: the run is refused as not running.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+            // The starting duty was neither looked up nor read, and no plan is stored.
+            verify(agentRunRepository, never()).findStartingDutyId(any(), any());
+            verifyNoInteractions(dutyQueryService, planService, agentPlanVersionRepository);
         }
     }
 

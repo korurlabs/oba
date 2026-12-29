@@ -63,6 +63,10 @@ public final class AgentRunServiceLogConstant {
             "Submitting an agent plan: runId={}, agentUserId={}";
     public static final String PLAN_SUBMITTED =
             "Agent plan submitted: runId={}, ticketId={}, planId={}, versionNumber={}, superseded={}";
+    public static final String STARTING_DUTY_CHECKING =
+            "Checking an agent plan against the duty that started its ticket: runId={}, ticketId={}, repositoryId={}";
+    public static final String STARTING_DUTY_CHECKED =
+            "Agent plan checked against the duty that started its ticket: runId={}, dutyId={}";
 
     // Skips: nothing is wrong, the change starts nothing.
     public static final String NO_RUN_QUEUED =

@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 // 2. Third-party
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -20,6 +21,8 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
+import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.shrine.agent.service.AgentChatInputWriter;
@@ -52,6 +55,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     private static final String PLANS = "/kaya/plans";
     private static final String ROLE_REFUSED = "GEN_SEC_003";
     private static final String GITHUB_REPOSITORY_NOT_FOUND = "KAY_AGW_041";
+    private static final String REPOSITORY_NOT_OF_DUTY = "KAY_AGW_055";
 
     @Autowired
     private GithubClient githubClient;
@@ -319,6 +323,101 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertEquals(0L, count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid",
                 secondTicketId));
         assertEquals("RUNNING", run(secondRunId).get("state"));
+    }
+
+    @Test
+    @DisplayName("A plan outside the repository of the duty that started the ticket is refused and not stored")
+    void repositoryOtherThanTheStartingDutys_isRefusedAndStoresNoPlan() throws Exception {
+        // Arrange
+        // A duty that works in the approval repository started the ticket.
+        startTheTicketByADutyOfTheApprovalRepository();
+        // Another repository is open to agents too: ACTIVE in Kaya and in the GitHub installation.
+        String otherRepository = anotherRepositoryOpenToAgents();
+
+        // Act: the running plan run submits a plan for the other repository.
+        ResultActions answer = submitPlan(planRunId, otherRepository);
+
+        // Assert
+        // The refusal names no values.
+        answer.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(REPOSITORY_NOT_OF_DUTY))
+                .andExpect(jsonPath("$.error.errorValues").doesNotExist());
+        // The ticket keeps only the plan stored before, and the run may submit again.
+        assertEquals(1L, storedPlanVersions());
+        assertEquals("RUNNING", run(planRunId).get("state"));
+    }
+
+    @Test
+    @DisplayName("A plan for the repository of the duty that started the ticket is stored")
+    void repositoryOfTheStartingDuty_storesThePlan() throws Exception {
+        // Arrange: a duty that works in the approval repository started the ticket.
+        startTheTicketByADutyOfTheApprovalRepository();
+
+        // Act: the running plan run submits a plan for that repository.
+        ResultActions answer = submitPlan(planRunId, APPROVAL_REPOSITORY);
+
+        // Assert: the plan is stored as the ticket's next version.
+        answer.andExpect(status().isCreated());
+        assertEquals(2L, storedPlanVersions());
+    }
+
+    @Test
+    @DisplayName("A later plan run that names no duty is still held to the repository of the duty that started the ticket")
+    void laterPlanRunOfATicketADutyStarted_isRefusedOutsideTheDutysRepository() throws Exception {
+        // Arrange
+        // A duty that works in the approval repository started the ticket.
+        startTheTicketByADutyOfTheApprovalRepository();
+        String otherRepository = anotherRepositoryOpenToAgents();
+        // An admin asks for changes, which queues a second plan run.
+        finishPlanRun();
+        decideAsAdmin("REQUEST_CHANGES", "Keep the old lookup.").andExpect(status().is2xxSuccessful());
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(2L, runsOfKind("PLAN")));
+        String laterRunId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = 'PLAN'::kaya_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, planRunId);
+        awaitFired(laterRunId);
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + laterRunId + "/start"),
+                        "{\"sessionId\":\"session-later\"}"))
+                .andExpect(status().isOk());
+        // The second run itself names no duty.
+        assertNull(jdbcTemplate.queryForObject("SELECT started_by_duty_id FROM kaya.agent_runs WHERE id = ?::uuid",
+                UUID.class, laterRunId));
+
+        // Act: the second run submits a plan for the other repository.
+        ResultActions answer = submitPlan(laterRunId, otherRepository);
+
+        // Assert: the plan is refused and not stored.
+        answer.andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(REPOSITORY_NOT_OF_DUTY));
+        assertEquals(1L, storedPlanVersions());
+    }
+
+    // Marks the plan run of the setup as started by a new ACTIVE duty that works in the approval repository.
+    private void startTheTicketByADutyOfTheApprovalRepository() {
+        UUID organizationId = tenant.organization().getId();
+        UUID approvalRepositoryId = jdbcTemplate.queryForObject(
+                "SELECT id FROM kaya.repositories WHERE organization_id = ? AND remote_url = ?", UUID.class,
+                organizationId, "github.com/" + APPROVAL_REPOSITORY);
+        UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, UUID.fromString(agentId),
+                tenant.admin().getUser().getId(), DutyStatus.ACTIVE, approvalRepositoryId);
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_by_duty_id = ? WHERE id = ?::uuid", dutyId, planRunId);
+    }
+
+    // Opens a second repository to agents, ACTIVE in Kaya and listed by the GitHub installation; returns its name.
+    private String anotherRepositoryOpenToAgents() {
+        String otherRepository = "korurlabs/other-" + uniqueSuffix().substring(0, 8);
+        listActiveRepository(otherRepository);
+        doReturn(List.of(new GithubRepositoryPayload(1L, APPROVAL_REPOSITORY, true),
+                new GithubRepositoryPayload(2L, otherRepository, true))).when(githubClient).listRepositories();
+        return otherRepository;
+    }
+
+    private ResultActions submitPlan(String runId, String repository) throws Exception {
+        return mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"),
+                "{\"repository\":\"" + repository + "\",\"content\":\"# Plan\",\"fileScope\":[\"src/\"]}"));
+    }
+
+    private long storedPlanVersions() {
+        return count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid", ticketId);
     }
 
     /**

@@ -296,7 +296,8 @@ public class AgentRunController {
                     + "run (KAY_AGW_022), or another version of the ticket was stored at the same time "
                     + "(KAY_AGW_024)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), a "
-                    + "repository agent runs may not work in (KAY_AGW_009), a file scope entry that is not a "
+                    + "repository agent runs may not work in (KAY_AGW_009), a repository other than the one of the "
+                    + "duty that started the work on the ticket (KAY_AGW_055), a file scope entry that is not a "
                     + "repository path (KAY_AGW_006), an empty file scope on a ticket that is not worked "
                     + "without a pull request (a drill, or an incident with a playbook) (KAY_AGW_043), or a repository Kaya archived (KAY_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
