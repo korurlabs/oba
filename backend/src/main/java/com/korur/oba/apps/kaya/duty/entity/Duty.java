@@ -9,6 +9,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -115,4 +116,10 @@ public class Duty extends BaseEntity {
     // Null for a duty without a recorded start.
     @Column(name = "due_from", nullable = true)
     private LocalDate dueFrom;
+
+    // Calendar day in UTC whose daily start is settled, null until a day is settled.
+    // The entity never writes it, so a save of an older copy of the duty cannot bring an earlier day back.
+    @Column(name = "last_run_day", nullable = true, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private LocalDate lastRunDay;
 }

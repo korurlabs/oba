@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.duty.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.UUID;
 
 // 4. Internal
@@ -17,11 +18,12 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Creates, changes, starts and stops the duties of an organization for a person. A stop also ends the open run of the
- * duty.
+ * duty. For the server itself it settles the day whose daily start of a duty is done.
  *
  * Bigger picture:
- * The write side of the duty domain. It refuses an agent itself, but not a person with too low a role: the caller must
- * check the role, the app access and the rules on the request fields first.
+ * The write side of the duty domain. What it does for a person it refuses to an agent itself, but not to a person with
+ * too low a role: the caller must check the role, the app access and the rules on the request fields first.
+ * {@link #settleRunDay} is the exception: it takes no user and checks no access, so no request may reach it unchecked.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -139,4 +141,29 @@ public interface DutyService {
      *         no such duty
      */
     DutyDetailResponse stopDuty(User user, UUID organizationId, UUID dutyId);
+
+    /**
+     * Purpose:
+     * Settles the daily start of a duty for a day, so that no other call settles the same day again.
+     *
+     * Bigger picture:
+     * Of several calls for one day only one gets true, and only that one may act on the day. The settled day never
+     * moves back. The call takes no user and checks no access: the server calls it, not a person. It changes neither
+     * the version nor the time of the last change, so a person's save does not conflict with it. A
+     * {@link com.korur.oba.apps.kaya.duty.entity.Duty} loaded earlier in the transaction keeps its old lastRunDay, so
+     * the caller runs every check on the duty before this call.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param organizationId the organization of the duty
+     * @param dutyId         the duty id
+     * @param day            the calendar day in UTC to settle
+     * @return true when this call settled the day; false when that day or a later one was settled before, or when the
+     *         organization has no such duty
+     * @throws org.springframework.transaction.IllegalTransactionStateException when the caller has no transaction,
+     *         because the day must be settled together with what the caller does for it
+     */
+    boolean settleRunDay(UUID organizationId, UUID dutyId, LocalDate day);
 }

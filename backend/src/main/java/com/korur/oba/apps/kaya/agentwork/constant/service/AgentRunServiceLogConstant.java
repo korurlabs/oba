@@ -104,6 +104,12 @@ public final class AgentRunServiceLogConstant {
             "Building the ticket comment of the duty that starts work: dutyId={}";
     public static final String COMMENT_OF_STARTING_DUTY_BUILT =
             "Ticket comment of the duty that starts work built: dutyId={}";
+    public static final String ORGANIZATION_OF_DUTY_NOT_ACTIVE =
+            "Organization of a duty is not active: organizationId={}, dutyId={}";
+    public static final String DAILY_START_NOT_DUE =
+            "Daily start of a duty is not due: organizationId={}, dutyId={}";
+    public static final String DAILY_RUNS_USED =
+            "Duty used its runs of the day: organizationId={}, dutyId={}";
     public static final String SKIP_PLAN_NOT_LATEST = "the plan is no longer the latest version";
     public static final String SKIP_PLAN_NOT_DECIDED = "the plan is not decided";
     public static final String SKIP_TICKET_DONE = "the ticket is done or gone";

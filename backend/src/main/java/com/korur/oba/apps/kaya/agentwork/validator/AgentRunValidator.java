@@ -11,6 +11,8 @@ import org.hibernate.exception.ConstraintViolationException;
 // 3. Java SDK
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,6 +56,7 @@ import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 
 /**
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
@@ -64,7 +67,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * the run may not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
  * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, whether an
  * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
- * branch, and logs a merge or an assignment that does not and a push request without a session id.
+ * branch, and logs a merge or an assignment that does not and a push request without a session id. In the same way it
+ * tells whether a duty gets its daily run: its organization is active, its start is due and a run of the day is left.
  */
 @Component
 @RequiredArgsConstructor
@@ -1321,6 +1325,87 @@ public class AgentRunValidator {
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                 AgentRunExceptionLogConstant.DUTY_TICKET_START_LIMIT_REACHED, runId, duty.getId(), startsInWindow);
         throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_START_LIMIT_REACHED);
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the organization of a duty is active.
+     *
+     * Bigger picture:
+     * A daily start has no signed-in person whose access was checked, so the state of the organization is checked
+     * here. A deleted organization has no status and counts as not active.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param status the status of the duty's organization, null when the organization is gone
+     * @param duty   the duty, named in the log
+     * @return true only for {@link OrganizationStatus#ACTIVE}; false otherwise, which is logged
+     */
+    public boolean isOrganizationOfDutyActive(OrganizationStatus status, Duty duty) {
+        // Only an active organization gets runs.
+        if (status == OrganizationStatus.ACTIVE) {
+            return true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR,
+                AgentRunServiceLogConstant.ORGANIZATION_OF_DUTY_NOT_ACTIVE, duty.getOrganizationId(), duty.getId());
+        return false;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the daily start of a duty is due and not settled yet.
+     *
+     * Bigger picture:
+     * A start that was missed stays due until the UTC day ends, and never on a later day. The settled day keeps a
+     * second start away, also when two servers ask at the same moment, as long as the duty was read under its lock.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param duty     the duty as stored now
+     * @param nowInUtc the present day and time in UTC, the zone of the duty's start time and days
+     * @return true when the duty must start today and has not yet; false otherwise, which is logged
+     */
+    public boolean isDailyStartDue(Duty duty, LocalDateTime nowInUtc) {
+        LocalDate today = nowInUtc.toLocalDate();
+        // An active duty is due from its first day on, once its start time has come and while today is not settled.
+        if (duty.getStatus() == DutyStatus.ACTIVE
+                && duty.getDueFrom() != null && !duty.getDueFrom().isAfter(today)
+                && !nowInUtc.toLocalTime().isBefore(duty.getStartTime())
+                && (duty.getLastRunDay() == null || duty.getLastRunDay().isBefore(today))) {
+            return true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.DAILY_START_NOT_DUE,
+                duty.getOrganizationId(), duty.getId());
+        return false;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether a duty may get one more run today.
+     *
+     * Bigger picture:
+     * Every run costs an agent session, so a person sets on the duty how many it may have in one day.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param duty         the duty
+     * @param runsOfTheDay the runs the duty already has today, in any state
+     * @return true while the duty has fewer runs than its daily maximum; false otherwise, which is logged
+     */
+    public boolean isDailyRunLeft(Duty duty, long runsOfTheDay) {
+        // One more run still fits in the maximum of the day.
+        if (runsOfTheDay < duty.getMaxRunsPerDay()) {
+            return true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.DAILY_RUNS_USED,
+                duty.getOrganizationId(), duty.getId());
+        return false;
     }
 
     /**

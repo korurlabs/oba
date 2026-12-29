@@ -6,6 +6,8 @@ import org.springframework.data.domain.Page;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,19 +20,20 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Reads the duties of an organization: for a person one duty in full or a page of them as rows, and for another Kaya
- * domain the duty itself or a lock on its row.
+ * Reads duties: for a person one duty of an organization in full or a page of them as rows, for another Kaya domain the
+ * duty itself or a lock on its row, and for a job of the server the due duties of all organizations.
  *
  * Bigger picture:
  * The read side of the duty domain. Other domains read duties through it, never through the duty table. For a person's
  * read the caller's role and app access are checked before it runs, so it does not check them again; it only adds that
  * the caller is a person, because a duty sets what an agent does every day. The reads for another domain take no user
- * and check no access: that domain has decided that it may act on the duty.
+ * and check no access: that domain has decided that it may act on the duty. Every read is limited to one organization,
+ * except the list of due duties, which a request must never use.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 public interface DutyQueryService {
 
@@ -118,4 +121,22 @@ public interface DutyQueryService {
      *         because the lock would be released at once
      */
     boolean lockDuty(UUID organizationId, UUID dutyId);
+
+    /**
+     * Purpose:
+     * Lists the active duties of all organizations that are due from the given day or an earlier one.
+     *
+     * Bigger picture:
+     * Only a job of the server may call this, never a request: the list spans all organizations, takes no user and
+     * checks no access. A stopped or paused duty and a duty without a first due day are not on it. The list tells
+     * neither whether the start time has passed nor whether the day is settled; the caller checks that per duty.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param day the calendar day in UTC on which the duties are due at the latest
+     * @return the due duties in the order of their ids, empty when there are none
+     */
+    List<Duty> listActiveDutiesDueBy(LocalDate day);
 }

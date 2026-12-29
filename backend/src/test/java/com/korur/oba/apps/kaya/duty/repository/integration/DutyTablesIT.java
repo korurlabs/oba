@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,6 +72,10 @@ class DutyTablesIT extends ObaIntegrationTest {
 
     // A duty that is not stored yet and leaves its status to the default.
     private Duty aDuty() {
+        return aDutyBuilder().build();
+    }
+
+    private Duty.DutyBuilder<?, ?> aDutyBuilder() {
         return Duty.builder()
                 .organizationId(organizationId)
                 .name("Sample duty")
@@ -81,8 +86,7 @@ class DutyTablesIT extends ObaIntegrationTest {
                 .agentUserId(agentUserId)
                 .namedUserId(personId)
                 .approverUserId(personId)
-                .repositoryId(DutyFixture.insertRepository(jdbcTemplate, organizationId))
-                .build();
+                .repositoryId(DutyFixture.insertRepository(jdbcTemplate, organizationId));
     }
 
     private void assertRefused(ThrowingCallable write, String constraint) {
@@ -199,6 +203,43 @@ class DutyTablesIT extends ObaIntegrationTest {
             // Assert: the stored version went from 0 to 1
             assertThat(jdbcTemplate.queryForObject("SELECT version FROM kaya.duties WHERE id = ?", Long.class,
                     duty.getId())).isEqualTo(1L);
+        }
+
+        @Test
+        @DisplayName("A new duty has no settled day, and storing it through the entity writes none")
+        void newDutyWithASettledDay_storesNoDay() {
+            // Arrange: a duty that is not stored yet but already holds a day
+            Duty duty = aDutyBuilder().lastRunDay(LocalDate.of(2027, 1, 15)).build();
+
+            // Act: the duty is stored
+            transaction.executeWithoutResult(status -> entityManager.persist(duty));
+
+            // Assert: the column is empty
+            assertThat(jdbcTemplate.queryForObject("SELECT last_run_day FROM kaya.duties WHERE id = ?",
+                    LocalDate.class, duty.getId())).isNull();
+        }
+
+        @Test
+        @DisplayName("Changing a duty through the entity leaves its settled day as it is")
+        void changedDutyWithAnOlderCopy_keepsTheSettledDay() {
+            // Arrange: a stored duty without a settled day
+            Duty duty = aDuty();
+            transaction.executeWithoutResult(status -> entityManager.persist(duty));
+            LocalDate settledDay = LocalDate.of(2027, 1, 15);
+
+            // Act: the day is settled after the duty was read, and then the older copy is changed
+            transaction.executeWithoutResult(status -> {
+                Duty olderCopy = entityManager.find(Duty.class, duty.getId());
+                DutyFixture.updateLastRunDay(jdbcTemplate, duty.getId(), settledDay);
+                olderCopy.setName("Changed duty");
+            });
+
+            // Assert: the change is stored, and the entity reads the settled day
+            transaction.executeWithoutResult(status -> {
+                Duty stored = entityManager.find(Duty.class, duty.getId());
+                assertThat(stored.getName()).isEqualTo("Changed duty");
+                assertThat(stored.getLastRunDay()).isEqualTo(settledDay);
+            });
         }
     }
 

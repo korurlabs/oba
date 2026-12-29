@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +23,7 @@ import com.korur.oba.apps.kaya.duty.dto.request.DutyQueryRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.mapper.DutyMapper;
 import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
@@ -37,7 +39,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Reads duties for a person, one through the duty validator and a page of them through the duty repository, and shapes
- * them with the duty mapper. For another Kaya domain it finds or locks a duty through the duty repository.
+ * them with the duty mapper. For another Kaya domain it finds or locks a duty through the duty repository, and for a
+ * job of the server it lists the due duties of all organizations.
  *
  * Bigger picture:
  * In a read for a person an agent is refused before the lookup, so a refused read tells nothing about a duty, not even
@@ -47,7 +50,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @Service
 @RequiredArgsConstructor
@@ -120,5 +123,18 @@ public class DutyQueryServiceImpl implements DutyQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_LOCK_ANSWERED, dutyId,
                 locked);
         return locked;
+    }
+
+    @Override
+    public List<Duty> listActiveDutiesDueBy(LocalDate day) {
+        // Record for which day the due duties are asked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUE_DUTIES_LISTING, day);
+        // A job has no organization, so the active duties of every organization are read.
+        List<Duty> dueDuties = dutyRepository.findAllByStatusAndDueFromLessThanEqualOrderByIdAsc(DutyStatus.ACTIVE,
+                day);
+        // Record how many duties are due, to explain a day on which nothing starts.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUE_DUTIES_LISTED,
+                dueDuties.size(), day);
+        return dueDuties;
     }
 }

@@ -63,8 +63,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Proves that a duty is created, changed or started only after every check, that the caller becomes its approver, that a
- * start records from which day the duty is due, that a stop needs no check of its references and ends the open run, and
- * that the log keeps what a start or stop replaced.
+ * start records from which day the duty is due, that a stop needs no check of its references and ends the open run,
+ * that the log keeps what a start or stop replaced, and that settling a day tells whether this call settled it.
  *
  * Bigger picture:
  * The checks themselves and the copied fields have their own tests; this one covers how the service joins them.
@@ -75,7 +75,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @updated 2026-12-29
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Creating, changing, starting and stopping duties")
+@DisplayName("Creating, changing, starting, stopping and settling duties")
 class DutyServiceImplUnitTest {
 
     // The moment of the fixed clock, before the start time of the stored duty.
@@ -668,6 +668,27 @@ class DutyServiceImplUnitTest {
             // Act and Assert: the refusal reaches the caller, and nothing was stored or cancelled.
             assertThatThrownBy(() -> dutyService.stopDuty(user, organizationId, dutyId)).isSameAs(refusal);
             verifyNoInteractions(dutyMapper, dutyRepository, agentRunService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Settling the daily start of a duty for a day")
+    class SettleRunDay {
+
+        private final LocalDate day = LocalDate.parse("2026-11-30");
+
+        @ParameterizedTest
+        @CsvSource({"1, true", "0, false"})
+        @DisplayName("One changed row means that this call settled the day, and no changed row that it did not")
+        void changedRows_tellWhetherTheDayWasSettled(int changedRows, boolean expectedAnswer) {
+            // Arrange: the update of this duty of the organization changes that many rows.
+            when(dutyRepository.settleRunDay(dutyId, organizationId, day)).thenReturn(changedRows);
+
+            // Act: the day is settled.
+            boolean settled = dutyService.settleRunDay(organizationId, dutyId, day);
+
+            // Assert: the caller is told whether this call settled it.
+            assertThat(settled).isEqualTo(expectedAnswer);
         }
     }
 }

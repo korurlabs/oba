@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.duty.service.impl;
 
 // 1. Framework-level
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -38,16 +39,18 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Creates, changes, starts and stops duties for a person. A start records from which day the duty is due, and a stop
- * also ends the open run of the duty through {@link AgentRunService}.
+ * also ends the open run of the duty through {@link AgentRunService}. For the server itself it settles the day whose
+ * daily start of a duty is done.
  *
  * Bigger picture:
- * Every check runs before a duty is built or touched, so a refused request stores nothing. A change of the fields takes
- * no row lock: the version of the duty already refuses the second of two simultaneous changes. A start and a stop do
- * lock the row, so they run one after the other and each decides on the newest state. A stop therefore does not fail on
- * a change saved at the same moment, and a change based on the duty before it was stopped cannot make it active again.
- * A start that waits for a stop is refused when that stop changed the duty. A stop of a stopped duty raises no version,
- * so a start that waits for it can still take effect. A stop and the cancel of the run are one transaction, so
- * both take effect or neither does.
+ * In a write for a person every check runs before a duty is built or touched, so a refused request stores nothing.
+ * A change of the fields takes no row lock: the version of the duty already refuses the second of two simultaneous
+ * changes. A start and a stop do lock the row, so they run one after the other and each decides on the newest state. A
+ * stop therefore does not fail on a change saved at the same moment, and a change based on the duty before it was
+ * stopped cannot make it active again. A start that waits for a stop is refused when that stop changed the duty. A stop
+ * of a stopped duty raises no version, so a start that waits for it can still take effect. A stop and the cancel of the
+ * run are one transaction, so both take effect or neither does. Settling a day takes no user and checks no access. It
+ * is one update in the caller's transaction that leaves the version alone, so it does not disturb a person's change.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -189,6 +192,19 @@ public class DutyServiceImpl implements DutyService {
         // Record that the duty was stopped.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STOPPED, dutyId);
         return dutyDetail;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean settleRunDay(UUID organizationId, UUID dutyId, LocalDate day) {
+        // Record which day of which duty is about to be settled.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.RUN_DAY_SETTLING, day, dutyId);
+        // Only the first call for the day changes the row, so two servers cannot both act on it.
+        boolean settled = dutyRepository.settleRunDay(dutyId, organizationId, day) == 1;
+        // Record whether this call settled the day, to explain a caller that does nothing for it.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.RUN_DAY_SETTLE_ANSWERED, day,
+                dutyId, settled);
+        return settled;
     }
 
     /**
