@@ -61,9 +61,9 @@ func PrintPlanVersion(out io.Writer, plan PlanVersion) {
 }
 
 // PrintBrief prints the brief of a started run: the facts the session acts on first, then the
-// workflow text and the material the run works from: the goal of a duty run, or the ticket and
-// plans of any other. The workflow printed is the one the checkout's verified release delivers
-// (see ReleasedWorkflow), never the work tree's file.
+// workflow text and the material the run works from: the goal of a duty run and the latest journal
+// entries of its duty, or the ticket and plans of any other. The workflow printed is the one the
+// checkout's verified release delivers (see ReleasedWorkflow), never the work tree's file.
 func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	// A fact the brief leaves out, such as the repository and branch of a plan or duty run, is not printed.
@@ -93,6 +93,9 @@ func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 	if strings.TrimSpace(b.Goal) != "" {
 		heading(out, "Goal")
 		block(out, indent, b.Goal)
+	}
+	if b.Journal != nil {
+		printJournal(out, *b.Journal)
 	}
 	if b.Ticket != nil {
 		heading(out, "Ticket "+b.Ticket.Key)
