@@ -47,6 +47,8 @@ git tag -a oba-cli/v0.4.0 -m "oba CLI 0.4.0"
 git push origin oba-cli/v0.4.0
 ```
 
+Only a commit on `main` can be released. A tag on any other commit fails the first job and publishes nothing.
+
 | What | Where |
 |---|---|
 | Archives for macOS and Linux on amd64 and arm64, checksums, `install.sh` | release `vX.Y.Z` of `korurlabs/oba-cli` |
