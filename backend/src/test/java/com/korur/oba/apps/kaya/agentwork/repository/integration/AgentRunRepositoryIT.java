@@ -583,6 +583,25 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
+    @DisplayName("A lookup that names no ticket finds no starting duty")
+    void startingDutyWithoutATicket_isEmpty() {
+        // Arrange
+        // A duty started a run of a ticket of the organization.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket, agent, duty);
+
+        // Act: the starting duty is looked up without a ticket.
+        Optional<UUID> startingDuty = agentRunRepository.findStartingDutyId(organization, null);
+
+        // Assert: the null does not leave the ticket out of the search.
+        assertThat(startingDuty).isEmpty();
+    }
+
+    @Test
     @DisplayName("A plan run without a ticket cannot name a starting duty")
     void planRunWithoutTicketStartedByDuty_isRefused() {
         // Arrange

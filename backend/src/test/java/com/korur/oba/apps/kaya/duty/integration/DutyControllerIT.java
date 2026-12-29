@@ -640,6 +640,24 @@ class DutyControllerIT extends AbstractAgentIT {
                             .value(ExceptionConstant.MSG_REQUIRED_VALUE));
         }
 
+        @ParameterizedTest
+        @ValueSource(ints = {-1, 21})
+        @DisplayName("A weekly limit of ticket starts below 0 or above 20 is refused and named")
+        void weeklyLimitOutOfRange_answers422NamingTheLimit(int maxTicketStartsPerWeek) throws Exception {
+            // Arrange: the limit is outside its range.
+            Map<String, Object> body = aNewDuty();
+            body.put("maxTicketStartsPerWeek", maxTicketStartsPerWeek);
+
+            // Act: an admin creates the duty.
+            ResultActions answer = createRefused(admin, body);
+
+            // Assert: the range of the limit is reported, and nothing is stored.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.maxTicketStartsPerWeek")
+                            .value(DutyConstant.TICKET_STARTS_PER_WEEK_MESSAGE));
+        }
+
         @Test
         @DisplayName("A body that is no JSON is refused as a bad request")
         void malformedJson_answers400() throws Exception {
@@ -904,6 +922,24 @@ class DutyControllerIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                     .andExpect(jsonPath("$.error.errorValues.maxTicketStartsPerWeek")
                             .value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {-1, 21})
+        @DisplayName("A weekly limit of ticket starts below 0 or above 20 is refused and named")
+        void weeklyLimitOutOfRange_answers422NamingTheLimit(int maxTicketStartsPerWeek) throws Exception {
+            // Arrange: the limit is outside its range.
+            Map<String, Object> body = aChange();
+            body.put("maxTicketStartsPerWeek", maxTicketStartsPerWeek);
+
+            // Act: an admin changes the duty.
+            ResultActions answer = updateRefused(admin, dutyId, body);
+
+            // Assert: the range of the limit is reported, and nothing is changed.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues.maxTicketStartsPerWeek")
+                            .value(DutyConstant.TICKET_STARTS_PER_WEEK_MESSAGE));
         }
 
         @Test
