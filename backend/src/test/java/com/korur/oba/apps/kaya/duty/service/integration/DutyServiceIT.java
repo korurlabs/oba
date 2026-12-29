@@ -21,7 +21,11 @@ import static org.assertj.core.api.Assertions.within;
 
 // 3. Java SDK
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
@@ -67,7 +71,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @DisplayName("Creating, changing, starting and stopping duties, against the database")
 class DutyServiceIT extends AbstractAgentIT {
@@ -80,6 +84,9 @@ class DutyServiceIT extends AbstractAgentIT {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private Clock clock;
 
     private Tenant tenant;
     private UUID organizationId;
@@ -424,6 +431,57 @@ class DutyServiceIT extends AbstractAgentIT {
         private void assertRefusedAsOutdated(Future<DutyDetailResponse> start) {
             assertThatThrownBy(() -> start.get(60, TimeUnit.SECONDS)).cause()
                     .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_002");
+        }
+
+        // The day a duty with the fixture's start time is first due when it starts now, in UTC.
+        private LocalDate firstDueDayNow() {
+            OffsetDateTime now = clock.instant().atOffset(ZoneOffset.UTC);
+            if (now.toLocalTime().isAfter(DutyFixture.START_TIME)) {
+                return now.toLocalDate().plusDays(1);
+            }
+            return now.toLocalDate();
+        }
+
+        private LocalDate storedDueDay() {
+            return jdbcTemplate.queryForObject("SELECT due_from FROM kaya.duties WHERE id = ?", LocalDate.class,
+                    dutyId);
+        }
+
+        // What a start a week ago left behind on the duty.
+        private void storeDueDayOfAWeekAgo() {
+            jdbcTemplate.update("UPDATE kaya.duties SET due_from = ? WHERE id = ?",
+                    clock.instant().atOffset(ZoneOffset.UTC).toLocalDate().minusWeeks(1), dutyId);
+        }
+
+        @Test
+        @DisplayName("A start of a duty that was stopped for a week stores a new first due day, not the old one")
+        void dutyStoppedForAWeek_isDueFromTheStart() {
+            // Arrange: the stopped duty still holds the day of its start a week ago.
+            storeDueDayOfAWeekAgo();
+            // The day is worked out before and after the call, because the start may cross the start time.
+            LocalDate dayBeforeTheCall = firstDueDayNow();
+
+            // Act: the admin starts the duty.
+            dutyService.startDuty(admin, organizationId, dutyId, new DutyStartRequest(0));
+
+            // Assert: the stored day is that of this start.
+            LocalDate dayAfterTheCall = firstDueDayNow();
+            assertThat(storedDueDay()).isIn(dayBeforeTheCall, dayAfterTheCall);
+        }
+
+        @Test
+        @DisplayName("A repeated start of an active duty changes no column, its first due day included")
+        void activeDuty_keepsItsRow() {
+            // Arrange: the duty was started, and its first due day now lies a week back.
+            DutyDetailResponse started = dutyService.startDuty(admin, organizationId, dutyId, new DutyStartRequest(0));
+            storeDueDayOfAWeekAgo();
+            String storedRow = storedRowOf(dutyId);
+
+            // Act: the duty is started again.
+            dutyService.startDuty(admin, organizationId, dutyId, new DutyStartRequest(started.version()));
+
+            // Assert: the whole row is as it was.
+            assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
         }
 
         @Test

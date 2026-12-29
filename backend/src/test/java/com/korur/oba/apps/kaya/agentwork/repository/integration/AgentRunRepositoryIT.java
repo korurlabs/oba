@@ -391,6 +391,68 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(openRuns).extracting(AgentRun::getId).containsExactly(openRun.getId());
     }
 
+    @Test
+    @DisplayName("A lookup of a duty's open runs finds its open run, not its ended run or another duty's run")
+    void openRunsOfADuty_areItsOwnOpenRuns() {
+        // Arrange
+        // A duty has an ended run and a queued one.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        DutyFixture.insertRun(jdbc, organization, duty, agent, owner, AgentRunState.FAILED);
+        UUID openRun = DutyFixture.insertRun(jdbc, organization, duty, agent, owner, AgentRunState.QUEUED);
+        // Another duty of the agent has a running run.
+        UUID otherDuty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        DutyFixture.insertRun(jdbc, organization, otherDuty, agent, owner, AgentRunState.RUNNING);
+
+        // Act: the open runs of the first duty are looked up.
+        List<AgentRun> openRuns = agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organization, duty,
+                AgentRunConstant.OPEN_STATES);
+
+        // Assert: only its queued run is found.
+        assertThat(openRuns).extracting(AgentRun::getId).containsExactly(openRun);
+    }
+
+    @Test
+    @DisplayName("A lookup of a duty's open runs by another organization finds nothing")
+    void openRunsOfADutyOfAnotherOrganization_areNone() {
+        // Arrange
+        // A duty of one organization has a running run.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        DutyFixture.insertRun(jdbc, organization, duty, agent, owner, AgentRunState.RUNNING);
+        UUID otherOrganization = organization();
+
+        // Act: the other organization looks up the open runs of that duty.
+        List<AgentRun> openRuns = agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(otherOrganization,
+                duty, AgentRunConstant.OPEN_STATES);
+
+        // Assert: no run is found.
+        assertThat(openRuns).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A lookup of open runs without a duty finds no ticket run")
+    void openRunsOfNoDuty_areNone() {
+        // Arrange
+        // A ticket has a queued run, which names no duty.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.QUEUED);
+
+        // Act: the open runs of a null duty are looked up.
+        List<AgentRun> openRuns = agentRunRepository.findAllByOrganizationIdAndDutyIdAndStateIn(organization, null,
+                AgentRunConstant.OPEN_STATES);
+
+        // Assert: no run is found.
+        assertThat(openRuns).isEmpty();
+    }
+
     /**
      * An agent plan version and a pull request stored with every column read back equal to what was saved,
      * the pending review comments and held paths an older release wrote included, since those columns stay
