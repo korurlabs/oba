@@ -308,9 +308,13 @@ public class DailyUpdateValidator {
     }
 
     /**
+     * Purpose:
      * Ensures the notice about an agent's duty run can be posted: the organization has an Updates channel and the
-     * person the notice names can read it. Unlike {@link #isAgentNoticeAllowed}, which skips a notice, this refuses
-     * it with an exception: only the caller knows the run, so the caller must learn that nobody was told.
+     * person the notice names can read it.
+     *
+     * Bigger picture:
+     * Unlike {@link #isAgentNoticeAllowed}, which skips a notice, this refuses it with an exception: only the
+     * caller knows the run, so the caller must learn that nobody was told.
      *
      * @docType STANDARD
      * @author oba-agent-1

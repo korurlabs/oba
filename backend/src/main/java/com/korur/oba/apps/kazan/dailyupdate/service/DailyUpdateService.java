@@ -126,10 +126,12 @@ public interface DailyUpdateService {
                          String recipientLabel, Collection<UUID> recipientUserIds);
 
     /**
+     * Purpose:
      * Posts an agent's notice about one of its duty runs in the organization's Updates channel, in the agent's name,
      * as a reply under the agent's card of today, or under its plain message of the day when it has no card. A duty
      * run has no ticket, so the notice records no phase and writes no card line.
      *
+     * Bigger picture:
      * The reply is written by the rules of {@link #postAgentNotice}, with
      * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_DUTY_NOTICE_SUBJECT} in the
      * place of the ticket's key: tokens in the text mention nobody. The label is written as given, so it must never

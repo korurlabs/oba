@@ -260,7 +260,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     public void postAgentDutyNotice(User agent, UUID organizationId, UUID runId, String text, String recipientLabel,
                                     UUID recipientUserId) {
         // Record which agent posts a notice about which duty run for whom, so a notice that never shows can be traced.
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_DUTY_NOTICE_POSTING,
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_DUTY_NOTICE_POSTING,
                 agent.getId(), runId, recipientUserId);
         // The lock comes before every read, so a repeated notice of the run waits and then finds the first reply.
         dailyUpdateRepository.lockAgentCard(String.format(DailyUpdateConstant.AGENT_CARD_LOCK_KEY, agent.getId()));

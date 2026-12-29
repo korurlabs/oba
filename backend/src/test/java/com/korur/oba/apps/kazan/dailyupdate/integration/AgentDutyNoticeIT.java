@@ -25,10 +25,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * A notice about an agent's duty run is one reply in the thread under the agent's message of the day in the
- * organization's Updates channel, in the agent's name, which mentions the person named for the duty. The event is
- * published outside a transaction and handled inside the call, so a notice that cannot be posted reaches the
- * publisher and leaves no message.
+ * Purpose:
+ * Proves that a notice about an agent's duty run is one reply in the thread under the agent's message of the day in
+ * the organization's Updates channel, in the agent's name, which mentions the person named for the duty.
+ *
+ * Bigger picture:
+ * The {@link AgentDutyNoticeRequestedEvent} is published outside a transaction and handled inside the call, so a
+ * notice that cannot be posted reaches the publisher and leaves no message.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-29
+ * @updated 2026-12-29
  */
 class AgentDutyNoticeIT extends AbstractAgentIT {
 
@@ -52,10 +60,8 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
         runId = UUID.randomUUID();
     }
 
-    /**
-     * Gives the organization its Updates channel and returns its id. A tenant is built through the repositories, so
-     * its organization has no channels until one is inserted.
-     */
+    // Gives the organization its Updates channel and returns its id. A tenant is built through the repositories, so
+    // its organization has no channels until one is inserted.
     private UUID insertUpdatesChannel() {
         UUID updatesChannelId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, "
@@ -64,7 +70,7 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
         return updatesChannelId;
     }
 
-    /** Publishes the request for the run's notice outside a transaction, so it is posted when this returns. */
+    // Publishes the request for the run's notice outside a transaction, so it is posted when this returns.
     private void publishNotice(User namedPerson) {
         eventPublisher.publishEvent(new AgentDutyNoticeRequestedEvent(organizationId, runId, agentId, NOTICE, LABEL,
                 namedPerson.getId()));
@@ -74,7 +80,7 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
         return count("SELECT count(*) FROM kazan.chat_messages WHERE channel_id = ?", channelId);
     }
 
-    /** The replies in the thread under the agent's one message of the day. */
+    // The replies in the thread under the agent's one message of the day.
     private List<UUID> replyIdsUnderTheDayMessage(UUID channelId) {
         List<UUID> dayMessages = jdbcTemplate.queryForList("SELECT id FROM kazan.chat_messages "
                 + "WHERE channel_id = ? AND author_id = ? AND thread_id IS NULL", UUID.class, channelId, agentId);
@@ -84,7 +90,7 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
                 + "AND m.author_id = ?", UUID.class, dayMessages.get(0), agentId);
     }
 
-    /** The people the message mentions, one entry per stored mention. */
+    // The people the message mentions, one entry per stored mention.
     private List<UUID> mentionedUserIds(UUID messageId) {
         return jdbcTemplate.queryForList("SELECT user_id FROM kazan.chat_message_mentions WHERE message_id = ?",
                 UUID.class, messageId);
@@ -94,7 +100,6 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
     @DisplayName("A notice about an agent's duty run")
     class PostDutyNotice {
 
-        /** The named person is told once, under the agent's message of the day. */
         @Test
         @DisplayName("One event gives one reply that mentions the named person, under the agent's message of the day")
         void oneEvent_givesOneReplyWithOneMention() {
@@ -114,7 +119,7 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
             assertThat(mentionedUserIds(replies.get(0))).containsExactly(namedPerson.getId());
         }
 
-        /** A run gets one notice, so the same request again neither replies nor mentions a second time. */
+        // A run gets one notice, so the same request again neither replies nor mentions a second time.
         @Test
         @DisplayName("The same event twice gives one reply and one mention")
         void sameEventTwice_givesOneReply() {
@@ -132,7 +137,6 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
             assertThat(mentionedUserIds(replies.get(0))).containsExactly(namedPerson.getId());
         }
 
-        /** Without an Updates channel the publisher learns that nobody was told. */
         @Test
         @DisplayName("Without an Updates channel the publisher gets DLY_STA_002 and no message is stored")
         void noUpdatesChannel_isRefusedAndStoresNothing() {
@@ -147,7 +151,7 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
             assertThat(count("SELECT count(*) FROM kazan.chat_messages WHERE author_id = ?", agentId)).isZero();
         }
 
-        /** A user without a membership cannot read the channel, so naming them would tell nobody. */
+        // A user without a membership cannot read the channel, so naming them would tell nobody.
         @Test
         @DisplayName("A named person who cannot read the channel gets DLY_STA_002 and no message is stored")
         void namedPersonCannotRead_isRefusedAndStoresNothing() {
@@ -163,7 +167,7 @@ class AgentDutyNoticeIT extends AbstractAgentIT {
             assertThat(messagesInTheChannel(channelId)).isZero();
         }
 
-        /** A disabled agent acts in no organization, so it posts nothing. */
+        // A disabled agent acts in no organization, so it posts nothing.
         @Test
         @DisplayName("A disabled agent is refused and no message is stored")
         void disabledAgent_isRefusedAndStoresNothing() {

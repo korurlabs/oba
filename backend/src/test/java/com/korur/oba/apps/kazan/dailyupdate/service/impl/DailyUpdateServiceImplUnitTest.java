@@ -1483,13 +1483,13 @@ class DailyUpdateServiceImplUnitTest {
         private final UUID namedPersonId = UUID.randomUUID();
         private final UUID dayMessageId = UUID.randomUUID();
 
-        /** The organization has an Updates channel. */
+        // The organization has an Updates channel.
         private void givenUpdatesChannel() {
             when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
                     .thenReturn(Optional.of(updatesChannelId));
         }
 
-        /** The named person can read the Updates channel, has an active account and may open Kazan. */
+        // The named person can read the Updates channel, has an active account and may open Kazan.
         private void givenTheNamedPersonCanReadTheChannelWithKazan() {
             when(chatChannelQueryService.canRead(organizationId, namedPersonId, updatesChannelId)).thenReturn(true);
             when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any(Instant.class)))
@@ -1498,7 +1498,7 @@ class DailyUpdateServiceImplUnitTest {
                     .thenReturn(Set.of(namedPersonId));
         }
 
-        /** The chat stores the plain message of the day and the reply under it. */
+        // The chat stores the plain message of the day and the reply under it.
         private void givenDayMessageAndReplyStored() {
             ChatMessageResponse storedDayMessage = mock(ChatMessageResponse.class);
             when(storedDayMessage.id()).thenReturn(dayMessageId);
@@ -1510,10 +1510,8 @@ class DailyUpdateServiceImplUnitTest {
                     .thenReturn(storedReply);
         }
 
-        /**
-         * The reply leads with the label and the named person's mention, then says that it is about a duty run. Its
-         * nonce names the run, so the chat answers a repeated notice with the first reply.
-         */
+        // The reply leads with the label and the named person's mention, then says that it is about a duty run. Its
+        // nonce names the run, so the chat answers a repeated notice with the first reply.
         @Test
         @DisplayName("The reply leads with the label and the mention, then Duty run and the text, under the run's nonce")
         void readableNamedPerson_replyHasItsShapeUnderTheRunsNonce() {
@@ -1537,7 +1535,7 @@ class DailyUpdateServiceImplUnitTest {
             assertThat(nonce.getValue()).isEqualTo(runId + ":duty-run");
         }
 
-        /** A duty run has no ticket, so the agent's card gets no line and no ticket is read or changed. */
+        // A duty run has no ticket, so the agent's card gets no line and no ticket is read or changed.
         @Test
         @DisplayName("The notice writes no card line")
         void postedNotice_writesNoCardLine() {
@@ -1562,7 +1560,6 @@ class DailyUpdateServiceImplUnitTest {
             verifyNoInteractions(ticketQueryService, ticketService);
         }
 
-        /** Without an Updates channel the notice is refused before anything is posted. */
         @Test
         @DisplayName("Without an Updates channel the notice is refused and nothing is posted")
         void noUpdatesChannel_isRefusedAndPostsNothing() {
@@ -1576,7 +1573,7 @@ class DailyUpdateServiceImplUnitTest {
             verifyNoInteractions(chatMessageService, chatThreadService);
         }
 
-        /** A named person who cannot read the channel would not be told, so nothing is posted. */
+        // A named person who cannot read the channel would not be told, so nothing is posted.
         @Test
         @DisplayName("When the named person cannot read the channel the notice is refused and nothing is posted")
         void namedPersonCannotRead_isRefusedAndPostsNothing() {
@@ -1591,7 +1588,7 @@ class DailyUpdateServiceImplUnitTest {
             verifyNoInteractions(chatMessageService, chatThreadService);
         }
 
-        /** The text may carry tokens, which must reach nobody beyond the named person. */
+        // The text may carry tokens, which must reach nobody beyond the named person.
         @Test
         @DisplayName("Tokens in the text mention nobody, so only the named person is mentioned")
         void tokensInTheText_mentionOnlyTheNamedPerson() {

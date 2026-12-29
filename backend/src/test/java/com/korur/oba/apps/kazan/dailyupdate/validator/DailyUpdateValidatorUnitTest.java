@@ -402,7 +402,6 @@ class DailyUpdateValidatorUnitTest {
         private final UUID organizationId = UUID.randomUUID();
         private final UUID runId = UUID.randomUUID();
 
-        /** A notice with an Updates channel and a named person who can read it may be posted. */
         @Test
         @DisplayName("A channel and a reader let the notice pass")
         void channelAndReader_passes() {
@@ -411,7 +410,7 @@ class DailyUpdateValidatorUnitTest {
                     List.of(UUID.randomUUID()))).doesNotThrowAnyException();
         }
 
-        /** Without an Updates channel there is nowhere to post, so the caller learns that nobody was told. */
+        // Without an Updates channel there is nowhere to post, so the caller learns that nobody was told.
         @Test
         @DisplayName("Without an Updates channel the notice is refused")
         void noChannel_isRefused() {
@@ -422,7 +421,7 @@ class DailyUpdateValidatorUnitTest {
                                     ExceptionDomainDailyUpdateError.STA_AGENT_DUTY_NOTICE_NOT_SENDABLE.getCode()));
         }
 
-        /** A named person who cannot read the channel would not be told, so the notice is refused. */
+        // A named person who cannot read the channel would not be told, so the notice is refused.
         @Test
         @DisplayName("Without a named person who can read the channel the notice is refused")
         void noReader_isRefused() {

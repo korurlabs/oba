@@ -21,9 +21,11 @@ import com.korur.oba.shrine.agent.event.AgentDutyNoticeRequestedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
+ * Purpose:
  * Posts the notice an {@link AgentDutyNoticeRequestedEvent} asks for, in the agent's own name, so that the person
  * named for a duty run hears about it.
  *
+ * Bigger picture:
  * The server posts the notice, so no request passes
  * {@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor} for it.
  * {@link DailyUpdateValidator#ensureAgentMayPost} makes the checks that interceptor makes of a person first, so
@@ -49,7 +51,11 @@ public class AgentDutyNoticeListener {
     private final LoggingService loggingService;
 
     /**
-     * Posts the notice in the agent's name. A refusal by {@link DailyUpdateValidator#ensureAgentMayPost} or
+     * Purpose:
+     * Posts the notice in the agent's name.
+     *
+     * Bigger picture:
+     * A refusal by {@link DailyUpdateValidator#ensureAgentMayPost} or
      * {@link DailyUpdateService#postAgentDutyNotice}, and any other error, reaches the publisher.
      *
      * @docType STANDARD
@@ -61,7 +67,7 @@ public class AgentDutyNoticeListener {
     @EventListener
     public void onAgentDutyNoticeRequested(AgentDutyNoticeRequestedEvent event) {
         // Record which agent must tell whom about which duty run, so a notice that never shows can be traced.
-        loggingService.info(LOG_PREFIX, LogLayer.HANDLER, AGENT_DUTY_NOTICE_REQUESTED, event.agentUserId(),
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, AGENT_DUTY_NOTICE_REQUESTED, event.agentUserId(),
                 event.runId(), event.recipientUserId());
         // The notice is posted in the agent's name, so the agent must pass every check a person's post passes.
         User agent = dailyUpdateValidator.ensureAgentMayPost(event.organizationId(), event.agentUserId());
@@ -69,7 +75,7 @@ public class AgentDutyNoticeListener {
         dailyUpdateService.postAgentDutyNotice(agent, event.organizationId(), event.runId(), event.text(),
                 event.recipientLabel(), event.recipientUserId());
         // Record that the notice was handled; the service logs the reply that carries it.
-        loggingService.info(LOG_PREFIX, LogLayer.HANDLER, AGENT_DUTY_NOTICE_HANDLED, event.agentUserId(),
+        loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, AGENT_DUTY_NOTICE_HANDLED, event.agentUserId(),
                 event.runId());
     }
 }

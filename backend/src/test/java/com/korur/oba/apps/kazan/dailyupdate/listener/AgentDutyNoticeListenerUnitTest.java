@@ -65,7 +65,6 @@ class AgentDutyNoticeListenerUnitTest {
     @DisplayName("Posting the notice about an agent's duty run")
     class OnAgentDutyNoticeRequested {
 
-        /** An agent that may still write in Kazan posts the notice with the event's values. */
         @Test
         @DisplayName("An agent that may still write posts the notice with the event's values")
         void agentMayPost_postsTheNotice() {
@@ -80,7 +79,6 @@ class AgentDutyNoticeListenerUnitTest {
                     notice.recipientLabel(), notice.recipientUserId());
         }
 
-        /** An agent that may no longer write in Kazan posts nothing, and the publisher learns of the refusal. */
         @Test
         @DisplayName("A refused agent posts nothing, and the refusal reaches the publisher")
         void agentMayNotPost_throwsTheRefusalAndPostsNothing() {
@@ -94,7 +92,7 @@ class AgentDutyNoticeListenerUnitTest {
             verifyNoInteractions(dailyUpdateService);
         }
 
-        /** An agent that left the organization has nobody to post in the name of. */
+        // An agent that left the organization has nobody to post in the name of.
         @Test
         @DisplayName("An agent that is gone posts nothing, and the missing agent reaches the publisher")
         void agentGone_throwsNotFoundAndPostsNothing() {
@@ -108,7 +106,7 @@ class AgentDutyNoticeListenerUnitTest {
             verifyNoInteractions(dailyUpdateService);
         }
 
-        /** Only the publisher knows the run, so a notice the service cannot post must reach it. */
+        // Only the publisher knows the run, so a notice the service cannot post must reach it.
         @Test
         @DisplayName("A service error leaves the listener unchanged")
         void serviceError_leavesTheListener() {
