@@ -143,6 +143,11 @@ describe("duty routes", () => {
     expect(API_ROUTES.duties.start("a/b")).toBe("/kaya/duties/a%2Fb/start");
     expect(API_ROUTES.duties.stop("a?b")).toBe("/kaya/duties/a%3Fb/stop");
   });
+
+  test("the journal of a duty, with the id encoded", () => {
+    expect(API_ROUTES.duties.journal("d-1")).toBe("/kaya/duties/d-1/journal");
+    expect(API_ROUTES.duties.journal("a/b")).toBe("/kaya/duties/a%2Fb/journal");
+  });
 });
 
 describe("platform routes", () => {

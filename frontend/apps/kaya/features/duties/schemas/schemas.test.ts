@@ -8,6 +8,8 @@ import {
   DutyStatusSchema,
   createDutyRequestSchema,
   dutyDetailResponseSchema,
+  dutyJournalEntryListResponseSchema,
+  dutyJournalQueryRequestSchema,
   dutyListResponseSchema,
   dutyQueryRequestSchema,
   dutyStartRequestSchema,
@@ -47,6 +49,32 @@ describe("duty schemas", () => {
     [{ amount: 51 }, false],
   ])("the query %j is accepted: %p", (query, accepted) => {
     expect(dutyQueryRequestSchema.safeParse(query).success).toBe(accepted);
+  });
+
+  test.each([
+    [{}, true],
+    [{ page: 1 }, true],
+    [{ page: 10000, amount: 50 }, true],
+    [{ page: 0 }, false],
+    [{ page: 10001 }, false],
+    [{ amount: 51 }, false],
+  ])("the journal query %j is accepted: %p", (query, accepted) => {
+    expect(dutyJournalQueryRequestSchema.safeParse(query).success).toBe(accepted);
+  });
+
+  // A served text can be longer than the stored one, so a row has no maximum length.
+  test("a journal row takes long texts and needs an instant with a zone", () => {
+    const entry = {
+      id: "e-1",
+      runId: "run-1",
+      createdAt: "2026-12-28T22:15:00Z",
+      observation: "o".repeat(2001),
+      action: "a".repeat(2001),
+      reason: "r".repeat(2001),
+    };
+    expect(dutyJournalEntryListResponseSchema.parse(entry)).toEqual(entry);
+    const local = { ...entry, createdAt: "2026-12-28T22:15:00" };
+    expect(dutyJournalEntryListResponseSchema.safeParse(local).success).toBe(false);
   });
 
   test("a start needs the version", () => {
