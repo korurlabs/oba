@@ -28,6 +28,8 @@ type Run struct {
 
 // Brief is everything a started run works from (AgentRunBriefResponse). A run on a ticket has a
 // Ticket and no Goal; a duty run has the Goal of its duty and no ticket, repository, branch or plan.
+// Journal holds the latest entries of the duty. It is nil for a run on a ticket and when the API sends
+// none, while a duty without entries has a Journal that is empty.
 type Brief struct {
 	RunID        string           `json:"runId"`
 	Kind         string           `json:"kind"`
@@ -42,6 +44,7 @@ type Brief struct {
 	Branch       string           `json:"branch"`
 	ApprovedPlan *PlanVersionRef  `json:"approvedPlan"`
 	EarlierPlans []PlanVersionRef `json:"earlierPlans"`
+	Journal      *Journal         `json:"journal"`
 }
 
 // Workflow is the workflow a run follows, as the checkout's verified Kaya release delivers it
