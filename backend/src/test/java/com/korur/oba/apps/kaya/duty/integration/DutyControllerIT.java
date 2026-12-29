@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -29,8 +30,10 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.duty.constant.DutyConstant;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
+import com.korur.oba.apps.kaya.dutyjournal.support.DutyJournalFixture;
 import com.korur.oba.dojo.exception.constant.ExceptionConstant;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 import com.korur.oba.shrine.identity.entity.User;
@@ -47,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -54,8 +58,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Purpose:
  * Tests the endpoints of the duties of an organization over HTTP: GET /kaya/duties, GET /kaya/duties/{id},
- * POST /kaya/duties, PUT /kaya/duties/{id} and POST /kaya/duties/{id}/start and /stop. Shows who may list, read,
- * create, change, start and stop them, what each answer holds and how every other request is refused.
+ * GET /kaya/duties/{id}/journal, POST /kaya/duties, PUT /kaya/duties/{id} and POST /kaya/duties/{id}/start and /stop.
+ * Shows who may list, read, create, change, start and stop them and who may read their journal, what each answer holds
+ * and how every other request is refused.
  *
  * Bigger picture:
  * Covers what only the real access checks, the stored row and the JSON of the request and the answer can show. The
@@ -94,7 +99,10 @@ class DutyControllerIT extends AbstractAgentIT {
     }
 
     private RequestPostProcessor tokenOf(UUID agentId) throws Exception {
-        String token = issueToken(tenant, agentId.toString());
+        return bearerOf(issueToken(tenant, agentId.toString()));
+    }
+
+    private static RequestPostProcessor bearerOf(String token) {
         return (MockHttpServletRequest request) -> {
             request.addHeader("Authorization", "Bearer " + token);
             return request;
@@ -1317,6 +1325,405 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the larger page runs no more statements.
             assertEquals(statementsForTwo, statementsForFive);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reading the journal of a duty")
+    class GetDutyJournal {
+
+        private static final String JOURNAL_PATH = DUTY_PATH + "/journal";
+        private static final Instant ENTRY_TIME = Instant.parse("2026-12-01T08:00:00Z");
+
+        private UUID runId;
+
+        @BeforeEach
+        void storeRun() {
+            runId = aRunOf(tenant, dutyId, agentUserId);
+        }
+
+        // A finished run of the duty, which the schedulers of the application leave alone.
+        private UUID aRunOf(Tenant organization, UUID dutyOfTheRun, UUID agentOfTheRun) {
+            return DutyFixture.insertRun(jdbcTemplate, organization.organization().getId(), dutyOfTheRun,
+                    agentOfTheRun, organization.member().getUser().getId(), AgentRunState.SUCCEEDED);
+        }
+
+        // An entry of the duty that was written at the given time.
+        private UUID anEntryWrittenAt(Instant writtenAt) {
+            return DutyJournalFixture.insertEntry(jdbcTemplate, tenant.organization().getId(), dutyId, runId,
+                    writtenAt);
+        }
+
+        // Another duty of this organization, whose own run wrote one entry.
+        private void anotherDutyWithAnEntry() {
+            UUID otherDutyId = DutyFixture.insertDuty(jdbcTemplate, tenant.organization().getId(), agentUserId,
+                    person.getId());
+            DutyJournalFixture.insertEntry(jdbcTemplate, tenant.organization().getId(), otherDutyId,
+                    aRunOf(tenant, otherDutyId, agentUserId), ENTRY_TIME);
+        }
+
+        // A duty with one entry in the given organization; returns the duty id.
+        private UUID aDutyWithAnEntryIn(Tenant organization) {
+            UUID agentOfTheDuty = anAgentWithKaya(organization, uniqueAgentName());
+            UUID storedDutyId = DutyFixture.insertDuty(jdbcTemplate, organization.organization().getId(),
+                    agentOfTheDuty, organization.member().getUser().getId());
+            DutyJournalFixture.insertEntry(jdbcTemplate, organization.organization().getId(), storedDutyId,
+                    aRunOf(organization, storedDutyId, agentOfTheDuty), ENTRY_TIME);
+            return storedDutyId;
+        }
+
+        // The journal of a duty; a test adds the query parameters to the path.
+        private ResultActions readJournal(Tenant organization, UUID id, RequestPostProcessor caller, String query)
+                throws Exception {
+            return mockMvc.perform(in(organization, get(JOURNAL_PATH + query, id), caller, null));
+        }
+
+        private List<String> idsOf(ResultActions answer) throws Exception {
+            return JsonPath.read(answer.andReturn().getResponse().getContentAsString(), "$.data[*].id");
+        }
+
+        // Every column of the stored entry as one text, so any changed value shows; no element for a deleted entry.
+        private List<String> storedEntryOf(UUID entryId) {
+            return jdbcTemplate.queryForList("SELECT e::text FROM kaya.duty_journal_entries e WHERE e.id = ?",
+                    String.class, entryId);
+        }
+
+        @Test
+        @DisplayName("An admin gets every field of an entry")
+        void asAdmin_answersEveryFieldOfTheEntry() throws Exception {
+            // Arrange: a run of the duty wrote one entry.
+            UUID entryId = anEntryWrittenAt(ENTRY_TIME);
+
+            // Act: an admin reads the journal.
+            ResultActions answer = readJournal(tenant, dutyId, admin, "");
+
+            // Assert: the one row holds the stored values, each text in its own field.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("Duty journal retrieved successfully"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(entryId.toString()))
+                    .andExpect(jsonPath("$.data[0].runId").value(runId.toString()))
+                    .andExpect(jsonPath("$.data[0].observation").value(DutyJournalFixture.OBSERVATION))
+                    .andExpect(jsonPath("$.data[0].action").value(DutyJournalFixture.ACTION))
+                    .andExpect(jsonPath("$.data[0].reason").value(DutyJournalFixture.REASON));
+            String writtenAt = JsonPath.read(answer.andReturn().getResponse().getContentAsString(),
+                    "$.data[0].createdAt");
+            assertEquals(ENTRY_TIME, Instant.parse(writtenAt));
+        }
+
+        @Test
+        @DisplayName("An owner reads the journal as an admin does")
+        void asOwner_answersTheEntry() throws Exception {
+            // Arrange: the journal has one entry.
+            UUID entryId = anEntryWrittenAt(ENTRY_TIME);
+
+            // Act: the owner reads the journal.
+            ResultActions answer = readJournal(tenant, dutyId, ownerJwt(tenant), "");
+
+            // Assert: the entry is listed.
+            answer.andExpect(status().isOk());
+            assertEquals(List.of(entryId.toString()), idsOf(answer));
+        }
+
+        @ParameterizedTest(name = "query \"{0}\"")
+        @ValueSource(strings = {"", "?sortBy=createdAt&sortDirection=asc"})
+        @DisplayName("The newest entry comes first, also when the caller asks for the oldest first")
+        void threeEntries_comeNewestFirstWhateverTheSortAsked(String query) throws Exception {
+            // Arrange: the entries are stored in another order than they were written.
+            UUID middle = anEntryWrittenAt(ENTRY_TIME.plusSeconds(60));
+            UUID newest = anEntryWrittenAt(ENTRY_TIME.plusSeconds(120));
+            UUID oldest = anEntryWrittenAt(ENTRY_TIME);
+
+            // Act: an admin reads the journal.
+            ResultActions answer = readJournal(tenant, dutyId, admin, query);
+
+            // Assert: the entries come newest first.
+            answer.andExpect(status().isOk());
+            assertEquals(List.of(newest.toString(), middle.toString(), oldest.toString()), idsOf(answer));
+        }
+
+        @Test
+        @DisplayName("Entries written at the same moment come by id, highest first")
+        void sameMoment_comesByIdDescending() throws Exception {
+            // Arrange: three entries of one moment.
+            List<String> highestFirst = new ArrayList<>();
+            for (int index = 0; index < 3; index++) {
+                highestFirst.add(anEntryWrittenAt(ENTRY_TIME).toString());
+            }
+            // The ids are ordered as text, which agrees with the database; UUID.compareTo does not.
+            highestFirst.sort(Collections.reverseOrder());
+
+            // Act: an admin reads the journal.
+            ResultActions answer = readJournal(tenant, dutyId, admin, "");
+
+            // Assert: the highest id comes first.
+            answer.andExpect(status().isOk());
+            assertEquals(highestFirst, idsOf(answer));
+        }
+
+        @Test
+        @DisplayName("Three entries make two pages of an amount of two, and no entry is on both")
+        void amountOfTwo_splitsThreeEntriesIntoTwoPages() throws Exception {
+            // Arrange: the journal has three entries.
+            UUID oldest = anEntryWrittenAt(ENTRY_TIME);
+            UUID middle = anEntryWrittenAt(ENTRY_TIME.plusSeconds(60));
+            UUID newest = anEntryWrittenAt(ENTRY_TIME.plusSeconds(120));
+
+            // Act: an admin reads both pages.
+            ResultActions firstPage = readJournal(tenant, dutyId, admin, "?amount=2");
+            ResultActions secondPage = readJournal(tenant, dutyId, admin, "?amount=2&page=2");
+
+            // Assert: the two newest entries and then the oldest, each page naming the total and its place.
+            firstPage.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.pagination.totalElements").value(3))
+                    .andExpect(jsonPath("$.pagination.totalPages").value(2))
+                    .andExpect(jsonPath("$.pagination.currentPage").value(1))
+                    .andExpect(jsonPath("$.pagination.last").value(false));
+            assertEquals(List.of(newest.toString(), middle.toString()), idsOf(firstPage));
+            secondPage.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.pagination.totalElements").value(3))
+                    .andExpect(jsonPath("$.pagination.totalPages").value(2))
+                    .andExpect(jsonPath("$.pagination.currentPage").value(2))
+                    .andExpect(jsonPath("$.pagination.last").value(true));
+            assertEquals(List.of(oldest.toString()), idsOf(secondPage));
+        }
+
+        @Test
+        @DisplayName("A duty without entries has an empty journal, also when another duty has an entry")
+        void dutyWithoutEntries_answersAnEmptyList() throws Exception {
+            // Arrange: only another duty of the organization has an entry.
+            anotherDutyWithAnEntry();
+
+            // Act: an admin reads the journal of the duty without entries.
+            ResultActions answer = readJournal(tenant, dutyId, admin, "");
+
+            // Assert: no entry is listed or counted.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0))
+                    .andExpect(jsonPath("$.pagination.totalElements").value(0));
+        }
+
+        @Test
+        @DisplayName("An entry of another duty of the organization is neither listed nor counted")
+        void entryOfAnotherDuty_isAbsentAndNotCounted() throws Exception {
+            // Arrange: this duty and another one have an entry each.
+            UUID entryId = anEntryWrittenAt(ENTRY_TIME);
+            anotherDutyWithAnEntry();
+
+            // Act: an admin reads the journal of this duty.
+            ResultActions answer = readJournal(tenant, dutyId, admin, "");
+
+            // Assert: only its own entry is listed and counted.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.pagination.totalElements").value(1));
+            assertEquals(List.of(entryId.toString()), idsOf(answer));
+        }
+
+        // The values are texts, because one of them is larger than an int.
+        @ParameterizedTest(name = "{0}={1}")
+        @CsvSource({"page, 10001", "page, 2147483647", "page, 99999999999", "page, 0", "amount, 51", "amount, 0"})
+        @DisplayName("A page outside 1 to 10000 and an amount outside 1 to 50 are refused and named")
+        void pagingOutOfRange_answers422NamingTheParameter(String parameter, String value) throws Exception {
+            // Arrange: the journal has an entry that could be answered.
+            anEntryWrittenAt(ENTRY_TIME);
+
+            // Act: an admin reads the journal with the value.
+            ResultActions answer = readJournal(tenant, dutyId, admin, "?" + parameter + "=" + value);
+
+            // Assert: the parameter is reported as invalid and no entry is answered.
+            answer.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                    .andExpect(jsonPath("$.error.errorValues." + parameter).exists())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("The last page a reader may ask for is accepted and is empty in a short journal")
+        void lastAllowedPage_answersNoRows() throws Exception {
+            // Arrange: the journal has one entry, which is on the first page.
+            anEntryWrittenAt(ENTRY_TIME);
+
+            // Act: an admin reads page 10000.
+            ResultActions answer = readJournal(tenant, dutyId, admin, "?page=10000");
+
+            // Assert: the page is accepted and holds no entry.
+            answer.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("A duty of another organization is refused exactly like an unknown id")
+        void foreignAndUnknownId_answerTheSame404() throws Exception {
+            // Arrange: a duty of another organization has an entry.
+            UUID foreignDutyId = aDutyWithAnEntryIn(newTenant());
+
+            // Act: an admin asks in their own organization for that journal and for one of an unknown duty.
+            ResultActions foreignAnswer = readJournal(tenant, foreignDutyId, admin, "");
+            ResultActions unknownAnswer = readJournal(tenant, UUID.randomUUID(), admin, "");
+
+            // Assert: both are not found with the same error, and neither answer holds an entry.
+            foreignAnswer.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+            unknownAnswer.andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+            assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
+        }
+
+        @Test
+        @DisplayName("A member may not read the journal")
+        void asMember_isRefusedForTheRole() throws Exception {
+            // Arrange: the journal has an entry.
+            anEntryWrittenAt(ENTRY_TIME);
+
+            // Act: a member reads the journal.
+            ResultActions answer = readJournal(tenant, dutyId, jwtOf(tenant.member().getUser()), "");
+
+            // Assert: the member is refused for the role and gets no entry.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("ORG_SEC_003"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("An admin of another organization may not read the journal of a duty of this one")
+        void adminOfAnotherOrganization_isRefused() throws Exception {
+            // Arrange: the journal has an entry, and a person is admin of another organization.
+            anEntryWrittenAt(ENTRY_TIME);
+            RequestPostProcessor outsider = jwtOf(newTenant().admin().getUser());
+
+            // Act: that person reads the journal and names this organization in the header.
+            ResultActions answer = readJournal(tenant, dutyId, outsider, "");
+
+            // Assert: the person is refused as no member and gets no entry.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("ORG_SEC_001"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("An admin without Kaya access may not read the journal")
+        void adminWithoutKayaAccess_isRefused() throws Exception {
+            // Arrange: an organization that grants its members no app has a duty with an entry.
+            Tenant ungranted = newTenantWithoutGrants();
+            UUID ungrantedDutyId = aDutyWithAnEntryIn(ungranted);
+
+            // Act: its admin reads the journal.
+            ResultActions answer = readJournal(ungranted, ungrantedDutyId, jwtOf(ungranted.admin().getUser()), "");
+
+            // Assert: the admin is refused for the app and gets no entry.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("APP_SEC_001"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("An agent may not read its own journal, even when its membership holds the admin role")
+        void agentHoldingAdmin_isRefused() throws Exception {
+            // Arrange: the journal has an entry, and the agent of the duty holds the admin role.
+            anEntryWrittenAt(ENTRY_TIME);
+            RequestPostProcessor agent = agentHoldingAdminRole();
+
+            // Act: the agent reads the journal of its duty.
+            ResultActions answer = readJournal(tenant, dutyId, agent, "");
+
+            // Assert: it is refused at the token for reaching Kaya and gets no entry.
+            answer.andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("The machine token of an agent does not open the journal")
+        void machineTokenOfTheAgent_answers401() throws Exception {
+            // Arrange: the journal has an entry, and the owner registered a machine for the agent of the duty.
+            anEntryWrittenAt(ENTRY_TIME);
+            ResultActions registration = mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+                    "{\"machineName\":\"cloud\",\"userId\":\"" + agentUserId + "\"}"));
+            registration.andExpect(status().isCreated());
+            String machineToken = read(registration.andReturn(), "$.data.token");
+
+            // Act: the journal is read with the token of that machine.
+            ResultActions answer = readJournal(tenant, dutyId, bearerOf(machineToken), "");
+
+            // Assert: the token is refused outside the machine paths and no entry is answered.
+            answer.andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"POST", "PUT", "PATCH", "DELETE"})
+        @DisplayName("Nobody can write to the journal of a duty over HTTP")
+        void writeToTheJournal_answers405AndKeepsTheEntry(String method) throws Exception {
+            // Arrange: the journal has one entry.
+            UUID entryId = anEntryWrittenAt(ENTRY_TIME);
+            List<String> entryBefore = storedEntryOf(entryId);
+
+            // Act: an admin sends a writing request to the journal.
+            ResultActions answer = mockMvc.perform(in(tenant,
+                    request(HttpMethod.valueOf(method), JOURNAL_PATH, dutyId), admin, null));
+
+            // Assert: the method is not supported, and the stored entry is unchanged and still the only one.
+            answer.andExpect(status().isMethodNotAllowed());
+            assertEquals(entryBefore, storedEntryOf(entryId));
+            readJournal(tenant, dutyId, admin, "").andExpect(jsonPath("$.pagination.totalElements").value(1));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"PUT", "PATCH", "DELETE"})
+        @DisplayName("Nobody can change or delete one entry of the journal over HTTP")
+        void writeToOneEntry_isRefusedAndKeepsTheEntry(String method) throws Exception {
+            // Arrange: the journal has one entry.
+            UUID entryId = anEntryWrittenAt(ENTRY_TIME);
+            List<String> entryBefore = storedEntryOf(entryId);
+
+            // Act: an admin sends a writing request to the entry.
+            ResultActions answer = mockMvc.perform(in(tenant,
+                    request(HttpMethod.valueOf(method), JOURNAL_PATH + "/{entryId}", dutyId, entryId), admin, null));
+
+            // Assert: the request is refused, and the stored entry is unchanged.
+            answer.andExpect(status().is4xxClientError());
+            assertEquals(entryBefore, storedEntryOf(entryId));
+        }
+
+        @Test
+        @DisplayName("A request without the organization header is refused")
+        void missingHeader_answers400() throws Exception {
+            // Act: an admin reads the journal without naming an organization.
+            ResultActions answer = mockMvc.perform(get(JOURNAL_PATH, dutyId).with(admin));
+
+            // Assert: the header is reported as missing and no journal is answered.
+            answer.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_007"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("A duty id that is no id is refused")
+        void malformedId_answers400() throws Exception {
+            // Act: an admin asks for the journal of a duty by a value that is no UUID.
+            ResultActions answer = mockMvc.perform(in(tenant, get(JOURNAL_PATH, "nope"), admin, null));
+
+            // Assert: the request is refused as malformed.
+            answer.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("GEN_API_001"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("A request without a token is refused")
+        void withoutJwt_answers401() throws Exception {
+            // Act: the journal is read with a valid header and no token.
+            ResultActions answer = mockMvc.perform(get(JOURNAL_PATH, dutyId)
+                    .header("X-Organization-ID", tenant.id()));
+
+            // Assert: the caller is not authenticated and gets no journal.
+            answer.andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.data").doesNotExist());
         }
     }
 
