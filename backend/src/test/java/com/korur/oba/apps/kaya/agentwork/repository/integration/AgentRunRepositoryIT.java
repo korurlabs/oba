@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -168,6 +169,14 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
      * open run, and some tests give the ticket later runs.
      */
     private AgentRun planRunStartedByDuty(UUID organization, UUID ticket, UUID agent, UUID startingDuty) {
+        return planRunStartedByDuty(organization, ticket, agent, startingDuty, AgentRunState.SUCCEEDED);
+    }
+
+    /**
+     * Saves a plan run of a ticket that a standing duty started, in the given state.
+     */
+    private AgentRun planRunStartedByDuty(UUID organization, UUID ticket, UUID agent, UUID startingDuty,
+                                          AgentRunState state) {
         return agentRunRepository.saveAndFlush(AgentRun.builder()
                 .organizationId(organization)
                 .ticketId(ticket)
@@ -175,8 +184,13 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 .agentUserId(agent)
                 .agentOwnerUserId(ownerOf(agent))
                 .kind(AgentRunKind.PLAN)
-                .state(AgentRunState.SUCCEEDED)
+                .state(state)
                 .build());
+    }
+
+    // Moves the creation of a stored run, which the save always sets to the present.
+    private void moveCreation(AgentRun run, Instant createdAt) {
+        jdbc.update("UPDATE kaya.agent_runs SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), run.getId());
     }
 
     /**
@@ -615,6 +629,134 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThatThrownBy(() -> planRunStartedByDuty(organization, null, agent, duty))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("agent_runs_started_by_duty_id_plan_ticket_ck");
+    }
+
+    @Test
+    @DisplayName("Every run a duty started inside the window counts, a failed and a cancelled one included")
+    void runsOfTheDutyInsideTheWindow_areCountedInAnyState() {
+        // Arrange
+        // A duty started a succeeded, a failed and a cancelled plan run, each of its own ticket.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty, AgentRunState.SUCCEEDED);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty, AgentRunState.FAILED);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty, AgentRunState.CANCELLED);
+        Instant since = now().minus(AgentRunConstant.DUTY_TICKET_START_WINDOW);
+
+        // Act: the starts of the duty in the window are counted.
+        long starts = agentRunRepository.countStartedByDutySince(organization, duty, since);
+
+        // Assert: all three runs count.
+        assertThat(starts).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("A run that another duty started does not count for a duty")
+    void runOfAnotherDuty_isNotCounted() {
+        // Arrange
+        // Two duties of the organization each started a run.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        UUID otherDuty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, otherDuty);
+        Instant since = now().minus(AgentRunConstant.DUTY_TICKET_START_WINDOW);
+
+        // Act: the starts of the first duty are counted.
+        long starts = agentRunRepository.countStartedByDutySince(organization, duty, since);
+
+        // Assert: only its own run counts.
+        assertThat(starts).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A run of another organization does not count, even when it names the same duty")
+    void runOfAnotherOrganizationNamingTheDuty_isNotCounted() {
+        // Arrange
+        // A duty of one organization started a run.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty);
+        // Another organization has a run of its own ticket and agent that names that duty.
+        UUID otherOrganization = organization();
+        UUID otherOwner = human();
+        UUID otherAgent = agent(otherOrganization, otherOwner);
+        planRunStartedByDuty(otherOrganization, ticket(otherOrganization, otherOwner, key()), otherAgent, duty);
+        Instant since = now().minus(AgentRunConstant.DUTY_TICKET_START_WINDOW);
+
+        // Act: the first organization counts the starts of its duty.
+        long starts = agentRunRepository.countStartedByDutySince(organization, duty, since);
+
+        // Assert: only the run of the first organization counts.
+        assertThat(starts).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A run created before the window or exactly at its start does not count")
+    void runNotCreatedAfterTheWindowStart_isNotCounted() {
+        // Arrange
+        // A duty started three runs: one now, one an hour before the window and one exactly at its start.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        Instant since = now().minus(AgentRunConstant.DUTY_TICKET_START_WINDOW);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty);
+        AgentRun runBeforeTheWindow = planRunStartedByDuty(organization, ticket(organization, owner, key()), agent,
+                duty);
+        moveCreation(runBeforeTheWindow, since.minus(1, ChronoUnit.HOURS));
+        AgentRun runAtTheStart = planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty);
+        moveCreation(runAtTheStart, since);
+
+        // Act: the starts of the duty in the window are counted.
+        long starts = agentRunRepository.countStartedByDutySince(organization, duty, since);
+
+        // Assert: only the run created inside the window counts.
+        assertThat(starts).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A run that no duty started does not count for a duty")
+    void runNoDutyStarted_isNotCounted() {
+        // Arrange
+        // The organization has a run that the duty started and a run that no duty started.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty);
+        run(organization, ticket(organization, owner, key()), agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
+        Instant since = now().minus(AgentRunConstant.DUTY_TICKET_START_WINDOW);
+
+        // Act: the starts of the duty are counted.
+        long starts = agentRunRepository.countStartedByDutySince(organization, duty, since);
+
+        // Assert: only the run the duty started counts.
+        assertThat(starts).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A count of starts without a duty counts nothing, not the runs that no duty started")
+    void countWithoutADuty_isZero() {
+        // Arrange
+        // The organization has a run that no duty started.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        run(organization, ticket(organization, owner, key()), agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
+        Instant since = now().minus(AgentRunConstant.DUTY_TICKET_START_WINDOW);
+
+        // Act: the starts are counted without a duty.
+        long starts = agentRunRepository.countStartedByDutySince(organization, null, since);
+
+        // Assert: the null does not select the runs without a starting duty.
+        assertThat(starts).isZero();
     }
 
     /**
