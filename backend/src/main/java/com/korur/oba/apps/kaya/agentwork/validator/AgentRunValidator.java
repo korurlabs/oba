@@ -48,6 +48,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorE
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketOrigin;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
@@ -58,7 +59,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
  * a run of another agent, a start on a run that is not QUEUED, whose ticket is closed, whose duty no longer
  * wants it or whose agent is busy, a session call on a run that is not RUNNING, a write for a duty by a ticket run
- * or by a run whose duty is no longer active for its agent, a plan or a pull request report
+ * or by a run whose duty is no longer active for its agent, the start of a ticket by a duty run that has no start
+ * left or on a ticket that is not a new one of its agent, a plan or a pull request report
  * the run may not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
  * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, whether an
  * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
@@ -1293,6 +1295,166 @@ public class AgentRunValidator {
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DUTY_NOT_ACTIVE_FOR_AGENT,
                 run.getId(), run.getDutyId());
         throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the duty started fewer tickets in the window than it may.
+     *
+     * Bigger picture:
+     * Every started ticket costs agent sessions, so a person sets on the duty how many it may start. A maximum
+     * of 0 means that the duty starts none.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param duty           the duty of the run
+     * @param runId          the duty run that asks for the start
+     * @param startsInWindow the tickets the duty started within {@link AgentRunConstant#DUTY_TICKET_START_WINDOW}
+     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_START_LIMIT_REACHED}
+     */
+    public void ensureDutyHasTicketStartsLeft(Duty duty, UUID runId, long startsInWindow) {
+        if (startsInWindow < duty.getMaxTicketStartsPerWeek()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                AgentRunExceptionLogConstant.DUTY_TICKET_START_LIMIT_REACHED, runId, duty.getId(), startsInWindow);
+        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_START_LIMIT_REACHED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the ticket a duty run wants to start exists.
+     *
+     * Bigger picture:
+     * The run names only the ticket, so the refusal names no board, unlike {@link #ensureTicketOnBoard}.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param live     whether the ticket exists and is not deleted
+     * @param runId    the duty run that asks for the start
+     * @param ticketId the ticket to start
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND}
+     */
+    public void ensureTicketToStartFound(boolean live, UUID runId, UUID ticketId) {
+        if (live) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_TO_START_NOT_FOUND,
+                runId, ticketId);
+        throw new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the agent of the duty run created the ticket, and returns where the ticket comes from.
+     *
+     * Bigger picture:
+     * A duty run may not put its agent on the work of a person or of another agent. A ticket that a system actor
+     * made has no creator and is refused too.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param origin   where the ticket comes from, empty when the ticket is gone
+     * @param dutyRun  the duty run that asks for the start
+     * @param ticketId the ticket to start
+     * @return the origin of the ticket
+     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_NOT_OF_RUN}
+     */
+    public AgentTicketOrigin ensureTicketMadeByAgentOfRun(Optional<AgentTicketOrigin> origin, AgentRun dutyRun,
+                                                          UUID ticketId) {
+        if (origin.isPresent() && dutyRun.getAgentUserId().equals(origin.get().createdByUserId())) {
+            return origin.get();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_NOT_MADE_BY_AGENT,
+                dutyRun.getId(), ticketId);
+        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_NOT_OF_RUN);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the ticket never had an agent run, in any state.
+     *
+     * Bigger picture:
+     * A duty run starts a ticket once, so it can not repeat work that ended or failed. This check goes before
+     * {@link #ensureNewTicketOfDutyRun}: every started ticket has an assignee, so the other way round a second
+     * request for the same ticket would only hear that the ticket is not a new one.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param newestRun the newest run of the ticket, empty when it never had one
+     * @param runId     the duty run that asks for the start
+     * @param ticketId  the ticket to start
+     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_HAS_RUN}
+     */
+    public void ensureTicketNeverHadRun(Optional<AgentRun> newestRun, UUID runId, UUID ticketId) {
+        if (newestRun.isEmpty()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_HAD_RUN,
+                runId, ticketId);
+        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_HAS_RUN);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the ticket was made during the duty run, never had an assignee and follows no earlier ticket.
+     *
+     * Bigger picture:
+     * An older ticket may wait for a decision of a person, and a person who took an assignee off a ticket is not
+     * overruled. A successor gets the creator of the ticket before it, so its creator does not prove that the
+     * agent made it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param origin   where the ticket comes from
+     * @param dutyRun  the duty run that asks for the start
+     * @param ticketId the ticket to start
+     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_NOT_OF_RUN}
+     */
+    public void ensureNewTicketOfDutyRun(AgentTicketOrigin origin, AgentRun dutyRun, UUID ticketId) {
+        if (dutyRun.getStartedAt() != null && !origin.createdAt().isBefore(dutyRun.getStartedAt())
+                && !origin.everAssigned() && !origin.successor()) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_NOT_NEW,
+                dutyRun.getId(), ticketId);
+        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_NOT_OF_RUN);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the ticket a duty run wants to start is in {@link AgentTicketStage#TODO}.
+     *
+     * Bigger picture:
+     * A ticket in any other stage is not ready for work, is already worked on or is done. The refusal has a code
+     * of its own, because the duty run can go on after it, unlike after {@link #ensureTicketInTodo}.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param ticket   the ticket as it is now, empty when it is gone
+     * @param runId    the duty run that asks for the start
+     * @param ticketId the ticket to start
+     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_NOT_TODO}
+     */
+    public void ensureTicketToStartInTodo(Optional<AgentTicketView> ticket, UUID runId, UUID ticketId) {
+        if (ticket.isPresent() && ticket.get().stage() == AgentTicketStage.TODO) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_TO_START_NOT_TODO,
+                runId, ticketId);
+        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_NOT_TODO);
     }
 
     /**
