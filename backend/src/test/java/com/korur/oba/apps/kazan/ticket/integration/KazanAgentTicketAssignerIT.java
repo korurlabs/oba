@@ -92,6 +92,8 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
         String prefix = "A" + uniqueSuffix().substring(0, 8).toUpperCase();
         jdbcTemplate.update("INSERT INTO kazan.boards (id, name, prefix, slug, organization_id) VALUES (?, ?, ?, ?, ?)",
                 id, "board " + prefix, prefix, "board-" + id, boardOrganizationId);
+        // Every board has exactly one backlog, and reading a ticket reads its board with that backlog.
+        jdbcTemplate.update("INSERT INTO kazan.backlogs (id, board_id) VALUES (?, ?)", UUID.randomUUID(), id);
         return id;
     }
 
