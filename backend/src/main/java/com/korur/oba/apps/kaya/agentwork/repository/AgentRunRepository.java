@@ -403,6 +403,30 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
     Optional<AgentRunState> findStateById(@Param("id") UUID id);
 
     /**
+     * Purpose:
+     * Locks the row of a run of the organization until the transaction ends, and reads only its id.
+     *
+     * Bigger picture:
+     * While the row is locked, no other transaction can end the run. No run is loaded, so a run that is already
+     * loaded keeps its old values; {@link #findStateById} reads the newest state. A run of another organization is
+     * not found, the same as an unknown id, so its existence does not leak.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param id             the run id
+     * @param organizationId the organization of the run
+     * @return the id of the locked run, empty when the organization has no run with that id
+     */
+    @Query(value = """
+            SELECT id FROM kaya.agent_runs
+            WHERE id = :id AND organization_id = :organizationId
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockByIdAndOrganizationId(@Param("id") UUID id, @Param("organizationId") UUID organizationId);
+
+    /**
      * Lists the runs in a state that were fired before a moment, for the sweeper that refires a run
      * whose session never started it and ends one that was fired too often.
      *

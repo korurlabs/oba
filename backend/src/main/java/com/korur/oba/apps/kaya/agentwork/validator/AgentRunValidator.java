@@ -32,6 +32,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.util.RepositoryPathUtil;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
@@ -56,7 +57,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 /**
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
  * a run of another agent, a start on a run that is not QUEUED, whose ticket is closed, whose duty no longer
- * wants it or whose agent is busy, a session call on a run that is not RUNNING, a plan or a pull request report
+ * wants it or whose agent is busy, a session call on a run that is not RUNNING, a write for a duty by a ticket run
+ * or by a run whose duty is no longer active for its agent, a plan or a pull request report
  * the run may not make, and a retry with nothing to retry. Each refusal is logged before it is thrown. It also decides,
  * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, whether an
  * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
@@ -337,7 +339,7 @@ public class AgentRunValidator {
     }
 
     /**
-     * Ensures a run read again under its ticket's row lock is still RUNNING, so a call that passed the
+     * Ensures a run read again under the row lock of its ticket or duty is still RUNNING, so a call that passed the
      * first check is refused when an end committed before it took the lock.
      *
      * @param run         the run as first read
@@ -1214,6 +1216,55 @@ public class AgentRunValidator {
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DUTY_MISSING,
                 run.getId(), run.getDutyId());
         throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the run is a duty run.
+     *
+     * Bigger picture:
+     * Only a duty run may write for a duty. A run of any other kind works on a ticket and has no duty.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param run the run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_DUTY_RUN}
+     */
+    public void ensureDutyRun(AgentRun run) {
+        if (run.getKind() == AgentRunKind.DUTY) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_DUTY_RUN,
+                run.getId(), run.getKind());
+        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_DUTY_RUN);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the duty of a duty run is {@link DutyStatus#ACTIVE} and still belongs to the agent of the run.
+     *
+     * Bigger picture:
+     * A run may not write for a duty that is stopped, paused, gone or given to another agent. The refusal does not
+     * change the run, so it can still finish or fail. The start of a duty run applies the same rule.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param duty the run's duty as stored now, empty when it is gone
+     * @param run  the duty run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT}
+     */
+    public void ensureDutyActiveForRun(Optional<Duty> duty, AgentRun run) {
+        if (duty.isPresent() && duty.get().getStatus() == DutyStatus.ACTIVE
+                && duty.get().getAgentUserId().equals(run.getAgentUserId())) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DUTY_NOT_ACTIVE_FOR_AGENT,
+                run.getId(), run.getDutyId());
+        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT);
     }
 
     /**
