@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.ticket.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
@@ -46,7 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * nothing the ticket's text could steer. The agent is owned by the tenant's OWNER, an ACTIVE person and member,
  * without whom nothing fires. The vendor client is a spy that answers instead of calling Anthropic; everything
  * else is the real application. An agent as reviewer is refused before anything commits,
- * and so is an agent that assigns another agent: only a person starts an agent. An agent also keeps a ticket's
+ * and so is an agent that assigns itself or another agent: only a person starts an agent through the ticket
+ * endpoints. An agent also keeps a ticket's
  * title and description as a person approved them, while it still moves the ticket.
  */
 class TicketAgentRoutineListenerIT extends AbstractAgentIT {
@@ -92,13 +94,18 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.key");
     }
 
-    /** A second ROUTINE agent on the board, acting with its own token; returns the token. */
-    private String boardAgentToken() throws Exception {
+    /** A second ROUTINE agent on the board; returns its id. */
+    private String boardAgentId() throws Exception {
         String callerId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN");
         mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/members"), ownerJwt(tenant),
                         "{\"userId\":\"" + callerId + "\",\"role\":\"MEMBER\"}"))
                 .andExpect(status().isCreated());
-        return issueToken(tenant, callerId);
+        return callerId;
+    }
+
+    /** A second ROUTINE agent on the board, acting with its own token; returns the token. */
+    private String boardAgentToken() throws Exception {
+        return issueToken(tenant, boardAgentId());
     }
 
     /** The body of a full update: the ticket as the owner reads it, with the given request fields replaced. */
@@ -265,6 +272,50 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
 
         assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_assignees WHERE ticket_id = ?::uuid "
                 + "AND user_id = ?::uuid", ticketId, agentId));
+        verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("An agent cannot create a ticket that names itself as assignee")
+    void createTicket_agentAssignsItself_answers403AndCreatesAndFiresNothing() throws Exception {
+        // Arrange: an agent that is a member of the board.
+        String callerId = boardAgentId();
+        String token = issueToken(tenant, callerId);
+        long before = count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId);
+
+        // Act and Assert: the agent's ticket that names itself is refused.
+        mockMvc.perform(asAgent(post("/kazan/boards/" + boardId + "/tickets"), token,
+                        ticketBody("assigneeIds", callerId, "TODO")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
+                .andExpect(jsonPath("$.error.errorValues.action").value("TICKET_AGENT_ASSIGNEE"));
+
+        // Assert: no ticket, assignee or run is stored, and nothing fires.
+        assertEquals(before, count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId));
+        assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_assignees WHERE user_id = ?::uuid", callerId));
+        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", callerId));
+        verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("An agent cannot put itself on a ticket it created")
+    void updateTicket_agentAddsItselfToItsOwnTicket_answers403AndFiresNothing() throws Exception {
+        // Arrange: an agent on the board created a ticket for a person.
+        String callerId = boardAgentId();
+        String token = issueToken(tenant, callerId);
+        String ticketId = read(mockMvc.perform(asAgent(post("/kazan/boards/" + boardId + "/tickets"), token,
+                        ticketBody("assigneeIds", tenant.member().getUser().getId().toString(), "TODO")))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
+
+        // Act and Assert: putting itself on that ticket is refused.
+        mockMvc.perform(asAgent(put("/kazan/boards/" + boardId + "/tickets/" + ticketId), token,
+                        fullBody(ticketId, "{\"assigneeIds\":[\"" + callerId + "\"]}")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"));
+
+        // Assert: no assignee or run is stored for the agent, and nothing fires.
+        assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_assignees WHERE user_id = ?::uuid", callerId));
+        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", callerId));
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
     }
 

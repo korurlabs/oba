@@ -3,6 +3,8 @@ package com.korur.oba.apps.kazan.ticket.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,12 +16,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.agent.dto.AgentTicketOrigin;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
@@ -368,5 +372,129 @@ class KazanAgentTicketReaderIT extends ObaIntegrationTest {
 
         assertThatThrownBy(() -> agentTicketReader.lockLive(organization, live))
                 .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Nested
+    @DisplayName("Reading where a ticket comes from and whether it is free")
+    class FindOrigin {
+
+        private AgentTicketOrigin originOf(UUID ticketId) {
+            return agentTicketReader.findOrigin(organization, ticketId).orElseThrow();
+        }
+
+        /** An expiration ticket, which the database accepts only with its expiry fields. */
+        private UUID expirationTicket() {
+            UUID id = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO kazan.tickets (id, title, description, key, type, status, mission_rank, board_id,
+                                               created_by_id, deleted, expiration_type, expires_at,
+                                               expiration_first_reminder_days)
+                    VALUES (?, 'Renew the certificate', 'Expiry', ?, 'EXPIRATION'::kazan_ticket_type_enum,
+                            'TODO'::kazan_ticket_status_enum, 'M'::kazan_mission_rank_enum, ?, ?, FALSE,
+                            'CERTIFICATE'::kazan_ticket_expiration_type_enum, '2027-06-01T00:00:00Z'::timestamptz, 30)
+                    """, id, "KEY-" + id, board, creator);
+            return id;
+        }
+
+        @Test
+        @DisplayName("A new ticket reads with its creator and created time, free and following nothing")
+        void liveTicket_readsItsCreatorAndCreatedTime() {
+            // Arrange: a ticket made at a known time.
+            UUID ticketId = ticket(board, "TODO", false);
+            jdbc.update("UPDATE kazan.tickets SET created_at = '2026-03-04T05:06:07Z'::timestamptz WHERE id = ?",
+                    ticketId);
+
+            // Act: read its origin.
+            AgentTicketOrigin origin = originOf(ticketId);
+
+            // Assert: every fact matches the row.
+            assertThat(origin).isEqualTo(
+                    new AgentTicketOrigin(creator, Instant.parse("2026-03-04T05:06:07Z"), false, false));
+        }
+
+        @Test
+        @DisplayName("A ticket a system actor made has no creator")
+        void systemActorTicket_hasNoCreator() {
+            // Arrange: oba itself made the ticket.
+            UUID ticketId = ticket(board, "TODO", false);
+            jdbc.update("UPDATE kazan.tickets SET created_by_id = NULL, created_by_system_actor_id = "
+                    + "(SELECT id FROM kazan.system_actors WHERE type = 'OBA') WHERE id = ?", ticketId);
+
+            // Act: read its origin.
+            AgentTicketOrigin origin = originOf(ticketId);
+
+            // Assert: no user is named.
+            assertThat(origin.createdByUserId()).isNull();
+        }
+
+        @Test
+        @DisplayName("A person or an agent on the ticket makes it assigned")
+        void personOrAgentAssignee_readsAsAssigned() {
+            // Arrange: one ticket with a person on it and one with an agent.
+            UUID personsTicket = ticket(board, "TODO", false);
+            assign(personsTicket, person());
+            UUID agentsTicket = ticket(board, "TODO", false);
+            assign(agentsTicket, agent(organization));
+
+            // Act: read both origins.
+            AgentTicketOrigin personsOrigin = originOf(personsTicket);
+            AgentTicketOrigin agentsOrigin = originOf(agentsTicket);
+
+            // Assert: both are taken.
+            assertThat(personsOrigin.assigned()).isTrue();
+            assertThat(agentsOrigin.assigned()).isTrue();
+        }
+
+        @Test
+        @DisplayName("A removed assignee leaves the ticket free")
+        void removedAssignee_readsAsNotAssigned() {
+            // Arrange: a person was on the ticket and was removed.
+            UUID ticketId = ticket(board, "TODO", false);
+            assign(ticketId, person());
+            jdbc.update("UPDATE kazan.ticket_assignees SET deleted = TRUE WHERE ticket_id = ?", ticketId);
+
+            // Act: read its origin.
+            AgentTicketOrigin origin = originOf(ticketId);
+
+            // Assert: nobody is on it.
+            assertThat(origin.assigned()).isFalse();
+        }
+
+        @Test
+        @DisplayName("Only a drill or expiration ticket that follows an earlier one is a successor")
+        void earlierDrillOrExpirationTicket_readsAsSuccessor() {
+            // Arrange: a first drill and a first expiration ticket, then one of each that follows an earlier ticket.
+            UUID earlier = ticket(board, "DONE", false);
+            UUID firstDrill = drillTicket(board, organization);
+            UUID firstExpiration = expirationTicket();
+            boolean firstDrillFollows = originOf(firstDrill).successor();
+            boolean firstExpirationFollows = originOf(firstExpiration).successor();
+            jdbc.update("UPDATE kazan.tickets SET drill_previous_ticket_id = ? WHERE id = ?", earlier, firstDrill);
+            jdbc.update("UPDATE kazan.tickets SET expiration_previous_ticket_id = ? WHERE id = ?", earlier,
+                    firstExpiration);
+
+            // Act: read the two again once they follow the earlier ticket.
+            boolean drillFollows = originOf(firstDrill).successor();
+            boolean expirationFollows = originOf(firstExpiration).successor();
+
+            // Assert: they are successors only with an earlier ticket.
+            assertThat(firstDrillFollows).isFalse();
+            assertThat(firstExpirationFollows).isFalse();
+            assertThat(drillFollows).isTrue();
+            assertThat(expirationFollows).isTrue();
+        }
+
+        @Test
+        @DisplayName("A deleted ticket, another organization's ticket and a null id have no origin")
+        void deletedForeignOrNullTicket_hasNoOrigin() {
+            // Arrange: a live and a deleted ticket.
+            UUID live = ticket(board, "TODO", false);
+            UUID deleted = ticket(board, "TODO", true);
+
+            // Act and Assert: none of the three reads has an origin.
+            assertThat(agentTicketReader.findOrigin(organization, deleted)).isEmpty();
+            assertThat(agentTicketReader.findOrigin(otherOrganization, live)).isEmpty();
+            assertThat(agentTicketReader.findOrigin(organization, null)).isEmpty();
+        }
     }
 }
