@@ -39,6 +39,23 @@ public interface TicketAssigneeRepository extends SoftDeleteRepository<TicketAss
     List<TicketAssignee> findByTicket_Id(UUID ticketId);
 
     /**
+     * Purpose:
+     * Tells whether a ticket has a live assignee, a person or an agent.
+     *
+     * Bigger picture:
+     * The Hibernate @SoftDelete filter applies, so a removed assignee does not count and the ticket reads as
+     * free again.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param ticketId ID of the ticket
+     * @return true when at least one assignee is on the ticket
+     */
+    boolean existsByTicket_Id(UUID ticketId);
+
+    /**
      * Deletes all assignees for the specified ticket.
      *
      * @param ticketId ID of the ticket

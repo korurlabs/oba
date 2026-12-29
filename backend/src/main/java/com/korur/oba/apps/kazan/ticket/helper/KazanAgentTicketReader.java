@@ -18,11 +18,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.helper.KazanAgentTicketReaderLogConstant;
 import com.korur.oba.apps.kazan.ticket.dto.projection.AgentTicketProjection;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketOrigin;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -40,6 +45,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 @RequiredArgsConstructor
 public class KazanAgentTicketReader implements AgentTicketReader {
 
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(KazanAgentTicketReader.class);
+
     // Head the parts of a drill in the text an agent works from.
     private static final String SCENARIO_HEADING = "## Scenario\n\n";
     private static final String SUCCESS_CRITERIA_HEADING = "## Success criteria\n\n";
@@ -47,6 +54,7 @@ public class KazanAgentTicketReader implements AgentTicketReader {
 
     private final TicketRepository ticketRepository;
     private final TicketAssigneeRepository ticketAssigneeRepository;
+    private final LoggingService loggingService;
 
     /**
      * Runs in the caller's read-write transaction, so the lock holds until the caller commits; PostgreSQL
@@ -73,6 +81,21 @@ public class KazanAgentTicketReader implements AgentTicketReader {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AgentTicketOrigin> findOrigin(UUID organizationId, UUID ticketId) {
+        // Record which ticket's origin is asked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER, KazanAgentTicketReaderLogConstant.ORIGIN_FINDING, ticketId);
+        // Only a ticket of this organization that is not deleted has an origin.
+        Optional<AgentTicketProjection> liveTicket = findLiveTicket(organizationId, ticketId);
+        // Put together who made the ticket, when, and whether it is still free.
+        Optional<AgentTicketOrigin> origin = buildOrigin(ticketId, liveTicket);
+        // Record whether the ticket has an origin, to explain a ticket that was not taken.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                KazanAgentTicketReaderLogConstant.ORIGIN_FOUND, ticketId, origin.isPresent());
+        return origin;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<UUID, AgentTicketView> findAllByIds(UUID organizationId, Collection<UUID> ticketIds) {
         // Without IDs there is nothing to read, so no query runs.
         if (ticketIds.isEmpty()) {
@@ -88,6 +111,48 @@ public class KazanAgentTicketReader implements AgentTicketReader {
     @Transactional(readOnly = true)
     public List<UUID> findAssignedAgentIds(UUID organizationId, UUID ticketId) {
         return ticketAssigneeRepository.findUserIdsOfKind(ticketId, organizationId, UserKind.AGENT);
+    }
+
+    /** The ticket while it sits in the organization and is not deleted; without a ticket id nothing is read. */
+    private Optional<AgentTicketProjection> findLiveTicket(UUID organizationId, UUID ticketId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                KazanAgentTicketReaderLogConstant.LIVE_TICKET_FINDING, ticketId);
+        List<AgentTicketProjection> tickets = List.of();
+        // Without a ticket id there is no ticket to read, so no query runs.
+        if (ticketId != null) {
+            tickets = ticketRepository.findAgentTickets(List.of(ticketId), organizationId);
+        }
+        Optional<AgentTicketProjection> liveTicket = Optional.empty();
+        // The read returns deleted tickets too; only one that is not deleted counts.
+        for (AgentTicketProjection ticket : tickets) {
+            if (!ticket.getDeleted()) {
+                liveTicket = Optional.of(ticket);
+            }
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                KazanAgentTicketReaderLogConstant.LIVE_TICKET_FOUND, ticketId, liveTicket.isPresent());
+        return liveTicket;
+    }
+
+    /** Who made the ticket, when, whether anyone is on it now and whether it follows an earlier ticket. */
+    private Optional<AgentTicketOrigin> buildOrigin(UUID ticketId, Optional<AgentTicketProjection> liveTicket) {
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                KazanAgentTicketReaderLogConstant.ORIGIN_BUILDING, ticketId);
+        Optional<AgentTicketOrigin> origin = Optional.empty();
+        // An unknown or deleted ticket has no origin, so its assignees are not read either.
+        if (liveTicket.isPresent()) {
+            AgentTicketProjection ticket = liveTicket.get();
+            // Any assignee counts, a person or an agent; a removed one does not.
+            boolean assigned = ticketAssigneeRepository.existsByTicket_Id(ticketId);
+            // A next drill or expiration ticket gets the creator of the one before it, so it is marked.
+            boolean successor = ticket.getDrillPreviousTicketId() != null
+                    || ticket.getExpirationPreviousTicketId() != null;
+            origin = Optional.of(new AgentTicketOrigin(ticket.getCreatedById(), ticket.getCreatedAt(), assigned,
+                    successor));
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                KazanAgentTicketReaderLogConstant.ORIGIN_BUILT, ticketId, origin.isPresent());
+        return origin;
     }
 
     private List<AgentTicketView> buildViews(UUID organizationId, Collection<UUID> ticketIds) {
