@@ -198,4 +198,35 @@ public final class TicketExceptionLogConstant {
      * @updated 2026-12-21
      */
     public static final String TICKET_NOT_EXPIRATION = "Ticket has no expiry reminders: ticketId={}, type={}";
+
+    /**
+     * Purpose:
+     * Log message for a ticket that is not the agent's own free ticket when the agent is put on it.
+     *
+     * Bigger picture:
+     * The caller checks the ticket first, so this line points at a programming error, and the ids say where to look.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    public static final String TICKET_NOT_FREE_TICKET_OF_AGENT =
+            "Agent not put on a ticket that is not its own, follows an earlier ticket or is assigned: ticketId={}, "
+                    + "agentUserId={}";
+
+    /**
+     * Purpose:
+     * Log message for a user to put on a ticket as an agent who is no agent of the organization.
+     *
+     * Bigger picture:
+     * The caller names an agent it runs itself, so this line points at a programming error.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    public static final String TICKET_ASSIGNEE_NO_AGENT_OF_ORGANIZATION =
+            "User not put on the ticket, it is no agent of the organization: ticketId={}, userId={}";
 }

@@ -12,11 +12,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.agent.dto.AgentTicketOrigin;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 
 /**
- * The reads of a ticket that agent work makes: whether the ticket is live, its text and stage, its board
- * and the agents assigned to it.
+ * The reads of a ticket that agent work makes: whether the ticket is live, its text and stage, its board,
+ * the agents assigned to it and where it comes from.
  *
  * Agent work (Kaya) runs an agent on a ticket of the ticket app (Kazan), and the two apps never import each
  * other's packages. This interface sits in shrine, which both may use, so Kazan implements it as a Spring
@@ -70,6 +71,24 @@ public interface AgentTicketReader {
      * @return the ticket while it exists in the organization and is not deleted; empty for a null id
      */
     Optional<AgentTicketView> findLive(UUID organizationId, UUID ticketId);
+
+    /**
+     * Purpose:
+     * Reads who made a ticket that is not deleted, when, whether anyone is assigned to it and whether it
+     * follows an earlier ticket.
+     *
+     * Bigger picture:
+     * Tells whether a ticket is an agent's own and still free, before an agent is put on it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param organizationId the organization the caller acts in
+     * @param ticketId       the ticket, may be null
+     * @return the origin while the ticket exists in the organization and is not deleted; empty for a null id
+     */
+    Optional<AgentTicketOrigin> findOrigin(UUID organizationId, UUID ticketId);
 
     /**
      * Reads several tickets in one query, deleted ones included, for a list of runs that names the ticket

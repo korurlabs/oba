@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -27,13 +28,20 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 @ExtendWith(MockitoExtension.class)
 class TicketValidatorUnitTest {
@@ -382,6 +390,167 @@ class TicketValidatorUnitTest {
             // Act and Assert: an update naming version 6 is refused with a conflict.
             assertThatThrownBy(() -> ticketValidator.ensureVersion(ticket, 6L))
                     .isInstanceOf(ConflictException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the live ticket an agent is to be put on")
+    class EnsureLiveTicketFound {
+
+        @Test
+        @DisplayName("A ticket the organization has is handed back")
+        void ticketFound_isReturned() {
+            // Arrange: the organization has the ticket.
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+
+            // Act: ensure it is there.
+            Ticket found = ticketValidator.ensureLiveTicketFound(Optional.of(ticket), UUID.randomUUID());
+
+            // Assert: the same ticket comes back.
+            assertThat(found).isSameAs(ticket);
+        }
+
+        @Test
+        @DisplayName("A ticket the organization does not have is refused as not found")
+        void noTicket_throwsTicketNotFound() {
+            // Act and Assert: the missing ticket is refused with the not found code.
+            assertThatThrownBy(() -> ticketValidator.ensureLiveTicketFound(Optional.empty(), UUID.randomUUID()))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException ex) ->
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Letting an agent take only its own free ticket")
+    class EnsureUnassignedTicketOfAgent {
+
+        private final UUID agentUserId = UUID.randomUUID();
+
+        // A ticket this user made.
+        private Ticket aTicketMadeBy(UUID creatorUserId, UserKind creatorKind) {
+            Ticket ticket = ticket(TicketType.FEATURE, TicketStatus.TODO);
+            ticket.setCreatedBy(User.builder().id(creatorUserId).kind(creatorKind).build());
+            return ticket;
+        }
+
+        @Test
+        @DisplayName("The agent's own ticket with nobody on it passes")
+        void ownFreeTicket_passes() {
+            // Arrange: the agent made the ticket.
+            Ticket ticket = aTicketMadeBy(agentUserId, UserKind.AGENT);
+
+            // Act and Assert: it passes.
+            assertThatCode(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("The first drill and the first expiration ticket the agent made pass")
+        void ownFirstDrillOrExpirationTicket_passes() {
+            // Arrange: the agent made a drill and an expiration ticket that follow no earlier one.
+            Ticket drillTicket = aTicketMadeBy(agentUserId, UserKind.AGENT);
+            drillTicket.setDrill(TicketDrill.builder().build());
+            Ticket expirationTicket = aTicketMadeBy(agentUserId, UserKind.AGENT);
+            expirationTicket.setExpiration(TicketExpiration.builder().build());
+
+            // Act and Assert: both pass.
+            assertThatCode(() -> ticketValidator.ensureUnassignedTicketOfAgent(drillTicket, agentUserId, false))
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> ticketValidator.ensureUnassignedTicketOfAgent(expirationTicket, agentUserId, false))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(UserKind.class)
+        @DisplayName("A ticket a person or another agent made is refused")
+        void ticketOfAnotherUser_throwsUnexpected(UserKind creatorKind) {
+            // Arrange: somebody else made the ticket.
+            Ticket ticket = aTicketMadeBy(UUID.randomUUID(), creatorKind);
+
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+        }
+
+        @Test
+        @DisplayName("A ticket a system actor made is refused")
+        void ticketOfASystemActor_throwsUnexpected() {
+            // Arrange: the ticket has no creating user.
+            Ticket ticket = ticket(TicketType.INCIDENT, TicketStatus.TODO);
+
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+        }
+
+        @Test
+        @DisplayName("The agent's own ticket that has an assignee is refused")
+        void assignedTicket_throwsUnexpected() {
+            // Arrange: the agent made the ticket, and somebody is on it.
+            Ticket ticket = aTicketMadeBy(agentUserId, UserKind.AGENT);
+
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, true))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+        }
+
+        @Test
+        @DisplayName("The next ticket of a repeated drill is refused, since its creator is copied")
+        void nextDrillTicket_throwsUnexpected() {
+            // Arrange: the ticket carries the agent as creator and follows an earlier drill.
+            Ticket ticket = aTicketMadeBy(agentUserId, UserKind.AGENT);
+            ticket.setDrill(TicketDrill.builder().previousTicketId(UUID.randomUUID()).build());
+
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+        }
+
+        @Test
+        @DisplayName("The next ticket of a renewed expiration is refused, since its creator is copied")
+        void nextExpirationTicket_throwsUnexpected() {
+            // Arrange: the ticket carries the agent as creator and follows an earlier expiration.
+            Ticket ticket = aTicketMadeBy(agentUserId, UserKind.AGENT);
+            ticket.setExpiration(TicketExpiration.builder().previousTicketId(UUID.randomUUID()).build());
+
+            // Act and Assert: it is refused as a server failure, not as a client's mistake.
+            assertThatThrownBy(() -> ticketValidator.ensureUnassignedTicketOfAgent(ticket, agentUserId, false))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting only an agent of the organization on a ticket")
+    class EnsureAgentOfOrganization {
+
+        @Test
+        @DisplayName("An agent of the organization is handed back")
+        void agentFound_isReturned() {
+            // Arrange: the id names an agent of the organization.
+            User agent = User.builder().id(UUID.randomUUID()).kind(UserKind.AGENT).build();
+
+            // Act: ensure it is one.
+            User found = ticketValidator.ensureAgentOfOrganization(Optional.of(agent), UUID.randomUUID(),
+                    agent.getId());
+
+            // Assert: the same agent comes back.
+            assertThat(found).isSameAs(agent);
+        }
+
+        @Test
+        @DisplayName("An id that names no agent of the organization is refused")
+        void noAgent_throwsUnexpected() {
+            // Act and Assert: the missing agent is refused as a server failure.
+            assertThatThrownBy(() -> ticketValidator.ensureAgentOfOrganization(Optional.empty(), UUID.randomUUID(),
+                    UUID.randomUUID()))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
         }
     }
 

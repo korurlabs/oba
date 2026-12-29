@@ -639,7 +639,11 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                    b.organization_id AS organizationId,
                    t.incident_playbook_id AS incidentPlaybookId,
                    t.drill_scenario AS drillScenario,
-                   t.drill_success_criteria AS drillSuccessCriteria
+                   t.drill_success_criteria AS drillSuccessCriteria,
+                   t.created_by_id AS createdById,
+                   t.created_at AS createdAt,
+                   t.drill_previous_ticket_id AS drillPreviousTicketId,
+                   t.expiration_previous_ticket_id AS expirationPreviousTicketId
             FROM kazan.tickets t
             JOIN kazan.boards b ON b.id = t.board_id
             WHERE t.id IN (:ticketIds) AND b.organization_id = :organizationId

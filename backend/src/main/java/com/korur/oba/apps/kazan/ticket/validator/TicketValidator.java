@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -19,17 +20,22 @@ import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.constant.TicketExceptionLogConstant;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketDrill;
+import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketExpiration;
 import com.korur.oba.apps.kazan.ticket.entity.embedded.TicketIncident;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Validator for ticket lookups.
@@ -352,6 +358,102 @@ public class TicketValidator {
                 TicketExceptionLogConstant.RESOLVED_INCIDENT_NOT_DONE_NO_ACTIVE_SPRINT, ticket.getId(),
                 ticket.getBoard().getId());
         return false;
+    }
+
+    /**
+     * Purpose:
+     * Ensures a ticket read for an agent is there, and returns it.
+     *
+     * Bigger picture:
+     * A deleted ticket and a ticket of another organization are both read as missing, so the caller cannot tell
+     * them from an unknown id.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param ticket   the live ticket of the organization, empty when there is none
+     * @param ticketId the ticket that was asked for, named in the log
+     * @return the ticket
+     * @throws NotFoundException with {@link ExceptionDomainKazanError#NOT_TICKET_FOUND} if there is none
+     */
+    public Ticket ensureLiveTicketFound(Optional<Ticket> ticket, UUID ticketId) {
+        // The organization has the ticket and it is not deleted.
+        if (ticket.isPresent()) {
+            return ticket.get();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, TicketExceptionLogConstant.TICKET_NOT_FOUND, ticketId);
+        throw new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND);
+    }
+
+    /**
+     * Purpose:
+     * Ensures an agent made the ticket itself and nobody is assigned to it yet.
+     *
+     * Bigger picture:
+     * An agent may be put to work without a person only on its own free ticket. A next drill or expiration ticket
+     * carries the creator of the one before it, so its creator does not prove that the agent made it, and it is
+     * refused too. The caller has checked all of this before, so a refusal is a server failure and not a mistake of
+     * a client.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param ticket      the locked ticket
+     * @param agentUserId the agent to put on the ticket
+     * @param assigned    whether the ticket has an assignee, read while the ticket is locked
+     * @throws InternalServerErrorException with {@link ExceptionInternalError#UNEXPECTED} if the ticket is not the
+     *         agent's own, follows an earlier ticket or is assigned
+     */
+    public void ensureUnassignedTicketOfAgent(Ticket ticket, UUID agentUserId, boolean assigned) {
+        // A ticket a system actor made has no creator, so it is no agent's own.
+        boolean madeByTheAgent = ticket.getCreatedBy() != null && ticket.getCreatedBy().getId().equals(agentUserId);
+        // The agent's own first ticket, with nobody on it, may be given to the agent.
+        if (madeByTheAgent && !assigned && !isFollowingAnEarlierTicket(ticket)) {
+            return;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.TICKET_NOT_FREE_TICKET_OF_AGENT, ticket.getId(), agentUserId);
+        throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the user to put on a ticket is an agent of the organization, and returns the agent.
+     *
+     * Bigger picture:
+     * Only an agent is assigned without a person asking for it. The caller names an agent it runs itself, so a
+     * person or another organization's agent here is a server failure and not a mistake of a client.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param agent       the agent of the organization, empty when the id names none
+     * @param ticketId    the ticket, named in the log
+     * @param agentUserId the id that was asked for, named in the log
+     * @return the agent
+     * @throws InternalServerErrorException with {@link ExceptionInternalError#UNEXPECTED} if there is none
+     */
+    public User ensureAgentOfOrganization(Optional<User> agent, UUID ticketId, UUID agentUserId) {
+        // The id names an agent of this organization.
+        if (agent.isPresent()) {
+            return agent.get();
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                TicketExceptionLogConstant.TICKET_ASSIGNEE_NO_AGENT_OF_ORGANIZATION, ticketId, agentUserId);
+        throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+    }
+
+    // Whether the ticket is the next one of a repeated drill or of a renewed expiration. Only a drill holds drill
+    // details and only an expiration ticket holds expiration details, so either may be missing.
+    private static boolean isFollowingAnEarlierTicket(Ticket ticket) {
+        TicketDrill drill = ticket.getDrill();
+        TicketExpiration expiration = ticket.getExpiration();
+        boolean followsAnEarlierDrill = drill != null && drill.getPreviousTicketId() != null;
+        boolean followsAnEarlierExpiration = expiration != null && expiration.getPreviousTicketId() != null;
+        return followsAnEarlierDrill || followsAnEarlierExpiration;
     }
 
     /**
