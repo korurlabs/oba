@@ -9,6 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,6 +33,8 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +42,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -64,6 +68,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunValidatorUnitTest {
@@ -79,6 +84,7 @@ class AgentRunValidatorUnitTest {
     private final UUID agentId = UUID.randomUUID();
     private final UUID organizationId = UUID.randomUUID();
     private final Instant dutyRunStartedAt = Instant.parse("2026-12-29T08:00:00Z");
+    private final LocalDate today = LocalDate.of(2026, 12, 29);
 
     @BeforeEach
     void setUp() {
@@ -1514,6 +1520,148 @@ class AgentRunValidatorUnitTest {
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the organization of a duty is active")
+    class IsOrganizationOfDutyActive {
+
+        @Test
+        @DisplayName("A duty of an active organization may run")
+        void activeOrganization_isTrue() {
+            // Arrange: a duty that could start.
+            Duty duty = aDutyDueToday().build();
+
+            // Act: ask whether its active organization is active.
+            boolean active = validator.isOrganizationOfDutyActive(OrganizationStatus.ACTIVE, duty);
+
+            // Assert: it is, and nothing is logged.
+            assertThat(active).isTrue();
+            verifyNoInteractions(loggingService);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @EnumSource(value = OrganizationStatus.class, names = "DISABLED")
+        @DisplayName("A duty of a disabled or deleted organization never runs, and the log names the duty")
+        void disabledOrDeletedOrganization_isFalse(OrganizationStatus status) {
+            // Arrange: a duty that could start.
+            Duty duty = aDutyDueToday().build();
+
+            // Act: ask whether its organization is active.
+            boolean active = validator.isOrganizationOfDutyActive(status, duty);
+
+            // Assert: it is not, and the log carries ids only.
+            assertThat(active).isFalse();
+            verify(loggingService).observe(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunServiceLogConstant.ORGANIZATION_OF_DUTY_NOT_ACTIVE), eq(organizationId),
+                    eq(duty.getId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the daily start of a duty is due")
+    class IsDailyStartDue {
+
+        @ParameterizedTest
+        @CsvSource({"06:30:00, 06:29:59, false", "06:30:00, 06:30:00, true", "00:00:00, 00:00:00, true",
+                "06:30:00, 00:00:00, false"})
+        @DisplayName("A duty is due from exactly its start time on, also at midnight, and not one second earlier")
+        void timeAroundTheStartTime_isDueFromTheStartTimeOn(LocalTime startTime, LocalTime time, boolean expected) {
+            // Arrange: a duty with that start time.
+            Duty duty = aDutyDueToday().startTime(startTime).build();
+
+            // Act: ask at that time of the day.
+            boolean due = validator.isDailyStartDue(duty, today.atTime(time));
+
+            // Assert: the start time itself is the first moment it is due.
+            assertThat(due).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"2026-12-29, true", "2026-12-30, false", ", false"})
+        @DisplayName("A duty is due from its first day on, and never without one")
+        void firstDay_decidesWhetherItIsDue(LocalDate dueFrom, boolean expected) {
+            // Arrange: a duty that is due from that day.
+            Duty duty = aDutyDueToday().dueFrom(dueFrom).build();
+
+            // Act: ask today, after the start time.
+            boolean due = validator.isDailyStartDue(duty, today.atTime(12, 0));
+
+            // Assert: only a first day that has come makes it due.
+            assertThat(due).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @CsvSource({", true", "2026-12-28, true", "2026-12-29, false"})
+        @DisplayName("A day is settled once: a duty settled today is not due again until tomorrow")
+        void settledDay_decidesWhetherItIsDue(LocalDate lastRunDay, boolean expected) {
+            // Arrange: a duty whose last settled day is that day.
+            Duty duty = aDutyDueToday().lastRunDay(lastRunDay).build();
+
+            // Act: ask today, after the start time.
+            boolean due = validator.isDailyStartDue(duty, today.atTime(12, 0));
+
+            // Assert: only today's settled day stops the start.
+            assertThat(due).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = DutyStatus.class, names = {"STOPPED", "PAUSED"})
+        @DisplayName("A stopped or paused duty is never due, and the log names the duty")
+        void dutyThatIsNotActive_isFalse(DutyStatus status) {
+            // Arrange: a duty that would be due if it were active.
+            Duty duty = aDutyDueToday().status(status).build();
+
+            // Act: ask today, after the start time.
+            boolean due = validator.isDailyStartDue(duty, today.atTime(12, 0));
+
+            // Assert: it is not due, and the log carries ids only.
+            assertThat(due).isFalse();
+            verify(loggingService).observe(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunServiceLogConstant.DAILY_START_NOT_DUE), eq(organizationId), eq(duty.getId()));
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether a duty has a run of the day left")
+    class IsDailyRunLeft {
+
+        @Test
+        @DisplayName("A duty with one run fewer than its daily maximum may run once more")
+        void belowTheMaximum_isTrue() {
+            // Arrange: a duty with at most three runs a day.
+            Duty duty = aDutyDueToday().maxRunsPerDay(3).build();
+
+            // Act: ask after two runs.
+            boolean runLeft = validator.isDailyRunLeft(duty, 2);
+
+            // Assert: one is left, and nothing is logged.
+            assertThat(runLeft).isTrue();
+            verifyNoInteractions(loggingService);
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {3, 4})
+        @DisplayName("A duty at or above its daily maximum gets no run, and the log names the duty")
+        void atOrAboveTheMaximum_isFalse(long runsOfTheDay) {
+            // Arrange: a duty with at most three runs a day.
+            Duty duty = aDutyDueToday().maxRunsPerDay(3).build();
+
+            // Act: ask after that many runs.
+            boolean runLeft = validator.isDailyRunLeft(duty, runsOfTheDay);
+
+            // Assert: none is left, and the log carries ids only.
+            assertThat(runLeft).isFalse();
+            verify(loggingService).observe(any(), eq(LogLayer.VALIDATOR),
+                    eq(AgentRunServiceLogConstant.DAILY_RUNS_USED), eq(organizationId), eq(duty.getId()));
+        }
+    }
+
+    // An active duty that is due from today at 06:30 and has no settled day yet.
+    private Duty.DutyBuilder<?, ?> aDutyDueToday() {
+        return Duty.builder().id(UUID.randomUUID()).organizationId(organizationId).status(DutyStatus.ACTIVE)
+                .startTime(LocalTime.of(6, 30)).dueFrom(today).maxRunsPerDay(1);
     }
 
     /** A live ticket of the organization in the given stage. */

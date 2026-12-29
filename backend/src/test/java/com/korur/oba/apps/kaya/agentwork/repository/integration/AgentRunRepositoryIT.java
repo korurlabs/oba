@@ -54,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AgentRunRepositoryIT extends ObaIntegrationTest {
 
     private static final int NUMBER = 7;
+    private static final Instant START_OF_DAY = Instant.parse("2026-12-28T00:00:00Z");
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -189,6 +190,14 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     // Moves the creation of a stored run, which the save always sets to the present.
     private void moveCreation(AgentRun run, Instant createdAt) {
         jdbc.update("UPDATE kaya.agent_runs SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), run.getId());
+    }
+
+    // Stores a run of the duty that was created at the given moment. Its state is an ended one wherever a test gives a
+    // duty several runs, because a duty has at most one open run.
+    private void dutyRunCreatedAt(UUID organization, UUID duty, UUID agent, AgentRunState endedState,
+                                  Instant createdAt) {
+        UUID runId = DutyFixture.insertRun(jdbc, organization, duty, agent, ownerOf(agent), endedState);
+        jdbc.update("UPDATE kaya.agent_runs SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), runId);
     }
 
     /**
@@ -755,6 +764,131 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
 
         // Assert: the null does not select the runs without a starting duty.
         assertThat(starts).isZero();
+    }
+
+    @Test
+    @DisplayName("Every ended run of a duty counts for its day, whatever its end was")
+    void endedRunsOfTheDutyOnTheDay_areCountedInAnyState() {
+        // Arrange
+        // A duty has a succeeded, a failed, a timed out and a cancelled run of the day.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.FAILED, START_OF_DAY.plusSeconds(120));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.TIMED_OUT, START_OF_DAY.plusSeconds(180));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.CANCELLED, START_OF_DAY.plusSeconds(240));
+
+        // Act: the runs of the duty since the start of the day are counted.
+        long runsOfTheDay = agentRunRepository.countRunsOfDutySince(organization, duty, START_OF_DAY);
+
+        // Assert: all four runs count.
+        assertThat(runsOfTheDay).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("A run created exactly at the start of the day counts, and one created just before it does not")
+    void runAtTheStartOfTheDay_isCountedAndAnEarlierOneIsNot() {
+        // Arrange
+        // A duty has a run at the first moment of the day and one a microsecond earlier, the smallest step stored.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.minus(1, ChronoUnit.MICROS));
+
+        // Act: the runs of the duty since the start of the day are counted.
+        long runsOfTheDay = agentRunRepository.countRunsOfDutySince(organization, duty, START_OF_DAY);
+
+        // Assert: only the run at the first moment counts.
+        assertThat(runsOfTheDay).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A run of another duty does not count for the day of a duty")
+    void runOfAnotherDutyOnTheDay_isNotCounted() {
+        // Arrange
+        // Two duties of the same agent each have a run of the day.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        UUID otherDuty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+        dutyRunCreatedAt(organization, otherDuty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+
+        // Act: the runs of the duty since the start of the day are counted.
+        long runsOfTheDay = agentRunRepository.countRunsOfDutySince(organization, duty, START_OF_DAY);
+
+        // Assert: only its own run counts.
+        assertThat(runsOfTheDay).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A ticket run does not count for the day of a duty, also when the duty started it")
+    void ticketRunsOnTheDay_areNotCounted() {
+        // Arrange
+        // A duty has a run of the day.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+        // On the same day a ticket the duty started and a ticket of a person each have a plan run.
+        AgentRun startedByTheDuty = planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty);
+        moveCreation(startedByTheDuty, START_OF_DAY.plusSeconds(120));
+        AgentRun startedByAPerson = run(organization, ticket(organization, owner, key()), agent, null,
+                AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
+        moveCreation(startedByAPerson, START_OF_DAY.plusSeconds(180));
+
+        // Act: the runs of the duty since the start of the day are counted.
+        long runsOfTheDay = agentRunRepository.countRunsOfDutySince(organization, duty, START_OF_DAY);
+
+        // Assert: only the run that works for the duty counts.
+        assertThat(runsOfTheDay).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A run of another organization does not count for the day of a duty, even when it names the duty")
+    void dutyRunOfAnotherOrganizationOnTheDay_isNotCounted() {
+        // Arrange
+        // A duty has a run of the day.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+        // Another organization has a run of its own agent that names the same duty.
+        UUID otherOrganization = organization();
+        UUID otherAgent = agent(otherOrganization, human());
+        dutyRunCreatedAt(otherOrganization, duty, otherAgent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+
+        // Act: the runs of the duty since the start of the day are counted.
+        long runsOfTheDay = agentRunRepository.countRunsOfDutySince(organization, duty, START_OF_DAY);
+
+        // Assert: only the run of the duty's organization counts.
+        assertThat(runsOfTheDay).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A count of the day without a duty counts nothing, not the ticket runs that name no duty")
+    void countOfTheDayWithoutADuty_isZero() {
+        // Arrange
+        // The organization has a ticket run of the day, which names no duty.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        AgentRun ticketRun = run(organization, ticket(organization, owner, key()), agent, null, AgentRunKind.PLAN,
+                AgentRunState.SUCCEEDED);
+        moveCreation(ticketRun, START_OF_DAY.plusSeconds(60));
+
+        // Act: the runs of the day are counted without a duty.
+        long runsOfTheDay = agentRunRepository.countRunsOfDutySince(organization, null, START_OF_DAY);
+
+        // Assert: the null does not select the runs without a duty.
+        assertThat(runsOfTheDay).isZero();
     }
 
     /**
