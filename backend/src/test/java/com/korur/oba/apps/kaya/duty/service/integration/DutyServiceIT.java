@@ -5,8 +5,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -27,6 +31,7 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -44,8 +49,10 @@ import com.korur.oba.apps.kaya.duty.dto.request.DutyStartRequest;
 import com.korur.oba.apps.kaya.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.embedded.DutyReferenceResponse;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
+import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.duty.service.DutyService;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -61,23 +68,28 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Purpose:
  * Proves creating, changing, starting and stopping a duty against the real schema: what is stored and answered, that an
- * agent does none of it, that no change is overwritten and in which order simultaneous writes take effect.
+ * agent does none of it, that no change is overwritten and in which order simultaneous writes take effect. Proves also
+ * which duties of all organizations are due by a day, and that a day is settled once without disturbing a change.
  *
  * Bigger picture:
  * The id, the times and the version of a duty come from the real write, so no mock can show them. The duties that exist
- * before a test acts are stored with plain SQL, which skips the checks of the create, and every test reads only the
- * rows of its own organization.
+ * before a test acts are stored with plain SQL, which skips the checks of the create. The list of due duties also holds
+ * those other tests left behind, so its tests check only their own duties; every other test reads only the rows of its
+ * own organization.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
  * @updated 2026-12-29
  */
-@DisplayName("Creating, changing, starting and stopping duties, against the database")
+@DisplayName("Creating, changing, starting, stopping, listing and settling duties, against the database")
 class DutyServiceIT extends AbstractAgentIT {
 
     @Autowired
     private DutyService dutyService;
+
+    @Autowired
+    private DutyQueryService dutyQueryService;
 
     @Autowired
     private DutyRepository dutyRepository;
@@ -587,6 +599,164 @@ class DutyServiceIT extends AbstractAgentIT {
             // Assert: the stop applies to the started duty and keeps who started it.
             assertThat(stop.get(60, TimeUnit.SECONDS).status()).isEqualTo(DutyStatus.STOPPED);
             assertStoredDuty("Sample duty", "STOPPED", 2L, admin);
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the due duties of all organizations")
+    class ListActiveDutiesDueBy {
+
+        private static final LocalDate DAY = LocalDate.parse("2026-11-30");
+
+        // A duty of this organization in the status, due from the day, or without a first due day when it is null.
+        private UUID aDuty(DutyStatus status, LocalDate dueFrom) {
+            return aDutyOf(tenant, agentUserId, status, dueFrom);
+        }
+
+        private UUID aDutyOf(Tenant owner, UUID dutyAgentUserId, DutyStatus status, LocalDate dueFrom) {
+            UUID ownerId = owner.organization().getId();
+            UUID storedDutyId = DutyFixture.insertDuty(jdbcTemplate, ownerId, dutyAgentUserId,
+                    owner.member().getUser().getId(), status, DutyFixture.insertRepository(jdbcTemplate, ownerId));
+            jdbcTemplate.update("UPDATE kaya.duties SET due_from = ? WHERE id = ?", dueFrom, storedDutyId);
+            return storedDutyId;
+        }
+
+        @Test
+        @DisplayName("An active duty due before the day or on it is listed, whatever its organization")
+        void activeDutiesDueByTheDay_areListedForEveryOrganization() {
+            // Arrange
+            // This organization has a duty due since the day before and one due from the day itself.
+            UUID dueBefore = aDuty(DutyStatus.ACTIVE, DAY.minusDays(1));
+            UUID dueOnTheDay = aDuty(DutyStatus.ACTIVE, DAY);
+            // A second organization has a duty due from the day.
+            Tenant other = newTenant();
+            UUID dueElsewhere = aDutyOf(other, anAgentWithKaya(other, uniqueAgentName()), DutyStatus.ACTIVE, DAY);
+
+            // Act: the due duties are listed.
+            List<Duty> dueDuties = dutyQueryService.listActiveDutiesDueBy(DAY);
+
+            // Assert: all three are on the list.
+            assertThat(dueDuties).extracting(Duty::getId).contains(dueBefore, dueOnTheDay, dueElsewhere);
+        }
+
+        @Test
+        @DisplayName("A stopped or paused duty, one due later and one without a first due day are not listed")
+        void dutiesThatAreNotDue_areNotListed() {
+            // Arrange: each duty misses one condition of the list.
+            UUID stopped = aDuty(DutyStatus.STOPPED, DAY);
+            UUID paused = aDuty(DutyStatus.PAUSED, DAY);
+            UUID dueLater = aDuty(DutyStatus.ACTIVE, DAY.plusDays(1));
+            UUID withoutDueDay = aDuty(DutyStatus.ACTIVE, null);
+
+            // Act: the due duties are listed.
+            List<Duty> dueDuties = dutyQueryService.listActiveDutiesDueBy(DAY);
+
+            // Assert: none of them is on the list.
+            assertThat(dueDuties).extracting(Duty::getId).doesNotContain(stopped, paused, dueLater, withoutDueDay);
+        }
+    }
+
+    @Nested
+    @DisplayName("Settling the daily start of a duty for a day")
+    class SettleRunDay {
+
+        private static final LocalDate DAY = LocalDate.parse("2026-11-30");
+
+        // Settles the day in a transaction of its own, which is committed before this returns.
+        private boolean settleInOwnTransaction(UUID ownerId) {
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+            transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return transaction.execute((TransactionStatus status) -> dutyService.settleRunDay(ownerId, dutyId, DAY));
+        }
+
+        private LocalDate storedRunDay() {
+            return jdbcTemplate.queryForObject("SELECT last_run_day FROM kaya.duties WHERE id = ?", LocalDate.class,
+                    dutyId);
+        }
+
+        // Every column of the stored duty except the settled day, so the version and the time of the change show.
+        private String storedRowWithoutTheRunDay() {
+            return jdbcTemplate.queryForObject("SELECT (to_jsonb(d) - 'last_run_day')::text FROM kaya.duties d "
+                    + "WHERE d.id = ?", String.class, dutyId);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = "2026-11-29")
+        @DisplayName("A day is settled when none or an earlier one was, and no other column changes")
+        void noOrEarlierSettledDay_isReplacedAndNothingElse(LocalDate settledBefore) {
+            // Arrange: the duty holds no settled day or the day before.
+            DutyFixture.updateLastRunDay(jdbcTemplate, dutyId, settledBefore);
+            String otherColumns = storedRowWithoutTheRunDay();
+
+            // Act: the day is settled.
+            boolean settled = settleInOwnTransaction(organizationId);
+
+            // Assert: the day is stored, and the version and the time of the last change are as they were.
+            assertThat(settled).isTrue();
+            assertThat(storedRunDay()).isEqualTo(DAY);
+            assertThat(storedRowWithoutTheRunDay()).isEqualTo(otherColumns);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-11-30", "2026-12-01"})
+        @DisplayName("A day that is settled already, or lies before the settled one, changes nothing")
+        void sameOrLaterSettledDay_staysAndAnswersFalse(LocalDate settledBefore) {
+            // Arrange: the duty holds the same day or the day after.
+            DutyFixture.updateLastRunDay(jdbcTemplate, dutyId, settledBefore);
+            String storedRow = storedRowOf(dutyId);
+
+            // Act: the day is settled.
+            boolean settled = settleInOwnTransaction(organizationId);
+
+            // Assert: the caller did not settle it, and no column changed.
+            assertThat(settled).isFalse();
+            assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
+        }
+
+        @Test
+        @DisplayName("A person's change that read the duty before the day was settled is saved and keeps the day")
+        void changeThatReadTheDutyBefore_isSavedAndKeepsTheDay() {
+            // Arrange: an admin has a change of the duty's name ready.
+            DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
+            TransactionTemplate ownTransaction = new TransactionTemplate(transactionManager);
+
+            // Act: the day is settled and committed between the read and the write of the change.
+            ownTransaction.executeWithoutResult((TransactionStatus own) -> {
+                assertThat(dutyRepository.findByIdAndOrganizationId(dutyId, organizationId)).isPresent();
+                assertThat(settleInOwnTransaction(organizationId)).isTrue();
+                dutyService.updateDuty(admin, organizationId, dutyId, change);
+            });
+
+            // Assert: the change is stored as the next version, and the settled day is still there.
+            assertStoredDuty("Changed duty", "STOPPED", 1L, admin);
+            assertThat(storedRunDay()).isEqualTo(DAY);
+        }
+
+        @Test
+        @DisplayName("Settling outside a transaction is refused, because it belongs to what the caller does")
+        void noTransaction_isRefused() {
+            // Arrange: no transaction is open, and no day is settled.
+
+            // Act and Assert: the call is refused, and still no day is settled.
+            assertThatThrownBy(() -> dutyService.settleRunDay(organizationId, dutyId, DAY))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+            assertThat(storedRunDay()).isNull();
+        }
+
+        @Test
+        @DisplayName("Another organization cannot settle a day of the duty")
+        void anotherOrganization_changesNothing() {
+            // Arrange: a second organization.
+            UUID otherOrganizationId = newTenant().organization().getId();
+            String storedRow = storedRowOf(dutyId);
+
+            // Act: the day is settled under the id of that organization.
+            boolean settled = settleInOwnTransaction(otherOrganizationId);
+
+            // Assert: nothing was settled, and no column changed.
+            assertThat(settled).isFalse();
+            assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
         }
     }
 }

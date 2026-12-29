@@ -44,4 +44,8 @@ public final class DutyServiceLogConstant {
     public static final String DUTY_STOP_SAVED = "Saved the stop of duty {}, status {} before, from version {} to {}";
     public static final String DUTIES_LISTING = "Listing duties, page {} with amount {}";
     public static final String DUTIES_LISTED = "Listed {} duties";
+    public static final String DUE_DUTIES_LISTING = "Listing the active duties of all organizations due by {}";
+    public static final String DUE_DUTIES_LISTED = "Listed {} active duties due by {}";
+    public static final String RUN_DAY_SETTLING = "Settling the run day {} of duty {}";
+    public static final String RUN_DAY_SETTLE_ANSWERED = "Answered the settling of run day {} of duty {}, settled: {}";
 }

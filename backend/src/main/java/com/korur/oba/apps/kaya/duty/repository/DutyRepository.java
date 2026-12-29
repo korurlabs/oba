@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -14,23 +15,27 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 
 /**
  * Purpose:
- * Reads and writes the duties of an organization.
+ * Reads and writes the duties of the organizations.
  *
  * Bigger picture:
- * Every read is scoped by organization, so another organization's duty reads as missing.
+ * Every read by id or for a request is scoped by organization, so another organization's duty reads as missing. The
+ * list of due duties is the one exception: it spans all organizations, because a job of the server has none.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @Repository
 public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificationExecutor<Duty> {
@@ -115,4 +120,52 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
      * @return the page of duties, empty when the organization has none on it
      */
     Page<Duty> findByOrganizationId(UUID organizationId, Pageable pageable);
+
+    /**
+     * Purpose:
+     * Finds the duties of all organizations in a status that are due from the given day or an earlier one.
+     *
+     * Bigger picture:
+     * Only a job of the server may call this, never a request: the list is not scoped by organization, so an answer to
+     * a person would show the duties of others. A duty without a first due day is not found. The order by id is the
+     * same on every call.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param status the status the duties have
+     * @param day    the calendar day in UTC on which the duties are due at the latest
+     * @return the duties of every organization, empty when none is due
+     */
+    List<Duty> findAllByStatusAndDueFromLessThanEqualOrderByIdAsc(DutyStatus status, LocalDate day);
+
+    /**
+     * Purpose:
+     * Settles the daily start of a duty of the organization for a day, unless that day or a later one is settled.
+     *
+     * Bigger picture:
+     * Only the settled day is written. The version and the time of the last change stay, so a change a person is making
+     * does not conflict with it. The entity cannot write this column, so the update is SQL. A duty loaded earlier in
+     * the transaction keeps its old settled day, because the loaded entities are not cleared: that would detach the
+     * other entities of the caller.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param id             the duty id
+     * @param organizationId the organization of the duty
+     * @param day            the calendar day in UTC to settle
+     * @return the number of changed rows: 1 when this call settled the day, otherwise 0
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE kaya.duties
+            SET last_run_day = :day
+            WHERE id = :id
+              AND organization_id = :organizationId
+              AND (last_run_day IS NULL OR last_run_day < :day)
+            """, nativeQuery = true)
+    int settleRunDay(@Param("id") UUID id, @Param("organizationId") UUID organizationId, @Param("day") LocalDate day);
 }

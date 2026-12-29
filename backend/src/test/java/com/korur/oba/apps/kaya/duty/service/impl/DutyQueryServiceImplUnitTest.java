@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kaya.duty.dto.request.DutyQueryRequest;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.kaya.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.mapper.DutyMapper;
 import com.korur.oba.apps.kaya.duty.repository.DutyRepository;
 import com.korur.oba.apps.kaya.duty.validator.DutyValidator;
@@ -48,8 +50,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Proves that a duty is shown only after the check that the organization has it, that a page of duties keeps the paging
- * of what is stored, that an agent is refused before anything is read, and that another Kaya domain finds or locks only
- * a duty of its organization.
+ * of what is stored, that an agent is refused before anything is read, that another Kaya domain finds or locks only a
+ * duty of its organization, and that the due list asks for the active duties of the given day.
  *
  * Bigger picture:
  * The checks themselves and the shape of the answer have their own tests; this one covers how the service joins them.
@@ -57,7 +59,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading duties")
@@ -244,6 +246,28 @@ class DutyQueryServiceImplUnitTest {
 
             // Assert: the caller is told there is no such duty.
             assertThat(locked).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Listing the due duties of all organizations for a job")
+    class ListActiveDutiesDueBy {
+
+        @Test
+        @DisplayName("The active duties due by the day are answered as they are stored")
+        void dueDuties_areAnsweredAsStored() {
+            // Arrange: two organizations each have an active duty that is due.
+            LocalDate day = LocalDate.parse("2026-11-30");
+            List<Duty> storedDuties = List.of(Duty.builder().id(dutyId).organizationId(organizationId).build(),
+                    Duty.builder().id(UUID.randomUUID()).organizationId(UUID.randomUUID()).build());
+            when(dutyRepository.findAllByStatusAndDueFromLessThanEqualOrderByIdAsc(DutyStatus.ACTIVE, day))
+                    .thenReturn(storedDuties);
+
+            // Act: the job lists the due duties.
+            List<Duty> dueDuties = dutyQueryService.listActiveDutiesDueBy(day);
+
+            // Assert: the job gets both, in the stored order.
+            assertThat(dueDuties).isEqualTo(storedDuties);
         }
     }
 }
