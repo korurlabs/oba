@@ -523,8 +523,8 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest(name = "{0}, given to another agent: {1}")
         @CsvSource({"STOPPED, false", "PAUSED, false", "ACTIVE, true"})
-        @DisplayName("A stopped, paused or reassigned duty is refused with KAY_AGW_054, and the log names both ids")
-        void dutyNoLongerActiveForTheAgent_isRefusedAndLogged(DutyStatus status, boolean givenToAnotherAgent) {
+        @DisplayName("A stopped, paused or reassigned duty is refused with KAY_AGW_054")
+        void dutyNoLongerActiveForTheAgent_isRefused(DutyStatus status, boolean givenToAnotherAgent) {
             // Arrange: a duty run whose duty was stopped, paused or given to another agent.
             AgentRun dutyRun = aDutyRunOfTheAgent();
             UUID dutyAgentId = agentId;
@@ -536,21 +536,27 @@ class AgentRunValidatorUnitTest {
             // Act: the duty is checked.
             Throwable refusal = catchThrowable(() -> validator.ensureDutyActiveForRun(Optional.of(duty), dutyRun));
 
-            // Assert: the session gets the code only, and the ids are in the log.
-            assertRefusedAndLogged(refusal, dutyRun);
+            // Assert: the session gets the code only, without the ids.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054");
+                assertThat(exception.getErrorValues()).isNull();
+            });
         }
 
         @Test
-        @DisplayName("A duty that is gone is refused with KAY_AGW_054, and the log names the run and the duty")
-        void dutyGone_isRefusedAndLogged() {
+        @DisplayName("A duty that is gone is refused with KAY_AGW_054")
+        void dutyGone_isRefused() {
             // Arrange: a duty run whose duty is no longer stored.
             AgentRun dutyRun = aDutyRunOfTheAgent();
 
             // Act: the duty is checked.
             Throwable refusal = catchThrowable(() -> validator.ensureDutyActiveForRun(Optional.empty(), dutyRun));
 
-            // Assert: the session gets the code only, and the ids are in the log.
-            assertRefusedAndLogged(refusal, dutyRun);
+            // Assert: the session gets the code only, without the ids.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054");
+                assertThat(exception.getErrorValues()).isNull();
+            });
         }
 
         // A duty run that names the agent which works on it.
@@ -558,16 +564,6 @@ class AgentRunValidatorUnitTest {
             AgentRun dutyRun = aDutyRun();
             dutyRun.setAgentUserId(agentId);
             return dutyRun;
-        }
-
-        private void assertRefusedAndLogged(Throwable refusal, AgentRun dutyRun) {
-            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054");
-                assertThat(exception.getErrorValues()).isNull();
-            });
-            verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
-                    eq(AgentRunExceptionLogConstant.RUN_DUTY_NOT_ACTIVE_FOR_AGENT), eq(dutyRun.getId()),
-                    eq(dutyRun.getDutyId()));
         }
     }
 

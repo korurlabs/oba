@@ -63,7 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @DisplayName("Claiming, starting and ending the runs of a standing duty")
 class AgentRunDutyIT extends AbstractAgentRunIT {
