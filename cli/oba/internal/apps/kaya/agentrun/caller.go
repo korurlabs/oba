@@ -39,9 +39,10 @@ func Connect(ctx context.Context) (*kayaclient.Client, error) {
 
 // refusal turns Kaya's refusal of a run call into the error every other oba command returns for
 // one, so the run commands print "Error: <code>: <message>" and exit 2 on a 404 and 3 on a 403
-// (see client.ExitCode), which a session's loop reads. A refused credential is named: the network
-// secret of a cloud run, which only the environment's settings can fix, else the machine token,
-// which 'oba login' cannot replace. Any other error is returned as it is.
+// (see client.ExitCode), which a session's loop reads. Only start-ticket exits 1 for both, as for
+// every refusal: there the printed code says what the refusal concerns. A refused credential
+// is named: the network secret of a cloud run, which only the environment's settings can fix, else
+// the machine token, which 'oba login' cannot replace. Any other error is returned as it is.
 func refusal(err error) error {
 	var apiErr *kayaclient.APIError
 	if !errors.As(err, &apiErr) {

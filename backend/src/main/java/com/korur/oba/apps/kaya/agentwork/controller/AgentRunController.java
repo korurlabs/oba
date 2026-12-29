@@ -33,6 +33,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunJournalEntryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunTicketStartRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
@@ -53,8 +54,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller an agent's hosted session calls while it works on its own runs: the next run to start, the
- * start that serves the brief, the plan of a plan run, the journal entries of a duty run, the finish or failure
- * that ends a run, and whether the session may push to a branch. It is the agent's side of the agent loop; people use
+ * start that serves the brief, the plan of a plan run, the journal entries of a duty run, the tickets a duty run
+ * starts work on, the finish or failure that ends a run, and whether the session may push to a branch. It is the
+ * agent's side of the agent loop; people use
  * {@link TicketAgentWorkController}, {@link TicketAgentRunController} and {@link AgentRunListController}.
  *
  * The agent loop, step by step:
@@ -75,7 +77,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * A duty run works for a standing duty a person approved and has no ticket. Its session starts it here too, follows
  * the duty's goal and workflow from the brief, which also serves the latest entries of the duty's journal, writes
- * what it saw, did and why with {@link #addJournalEntry}, and ends it with {@link #finishRun} or {@link #failRun}.
+ * what it saw, did and why with {@link #addJournalEntry}, starts work on a ticket it made with {@link #startTicket},
+ * and ends it with {@link #finishRun} or {@link #failRun}.
  *
  * It is a separate class because its caller is not a person in the browser but the session, which has no
  * JWT. Every call carries the machine token an admin registered for the agent, and the base path sits under
@@ -92,7 +95,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RequiredArgsConstructor
 @RequestMapping("/kaya/delivery/agent-runs")
 @Tag(name = "Agent Runs", description = "An agent session's own runs, authenticated by the agent's machine token: "
-        + "next, start, plan, journal, finish, fail and push allowance")
+        + "next, start, plan, journal, ticket start, finish, fail and push allowance")
 public class AgentRunController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunController.class);
@@ -375,6 +378,66 @@ public class AgentRunController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.ADD_JOURNAL_ENTRY_COMPLETED);
 
         return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_JOURNAL_ENTRY_ADDED);
+    }
+
+    /**
+     * Starts work on a ticket the calling agent made during its RUNNING duty run: the agent is put on the ticket and
+     * a plan run is queued, whose plan waits for a decision like every other plan.
+     *
+     * The duty is the one of the run and the agent is the one of the token, never ones the caller names, so a session
+     * cannot start work for another duty or agent. {@link AgentRunService#startTicketByDutyRun} holds every rule. The
+     * answer has no data, because the session of the duty run does not work on the queued run: another session does.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param user    the calling agent
+     * @param runId   the duty run that starts the ticket
+     * @param request the ticket to start
+     * @return 201 with a message and no data
+     */
+    @PostMapping("/{runId}/ticket-starts")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Start work on a ticket from a duty run",
+            description = "Puts the caller on a ticket it made during its RUNNING duty run and queues a PLAN run for "
+                    + "it. The plan may name only the repository of the duty. A person sets how many tickets the duty "
+                    + "may start in 7 days; the default is 0, which starts none. The answer has no data")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Malformed body, or a run id or ticket id that is not a "
+                    + "UUID"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access, the run belongs to another agent (KAY_AGW_001), or the agent's role on the "
+                    + "ticket's board is below MEMBER (KAZ_SEC_002)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAY_AGW_012); the organization has no such ticket (KAY_AGW_039); the "
+                    + "agent is not a member of the ticket's board (KAZ_NOT_002)"),
+            @ApiResponse(responseCode = "409", description = "The run works on a ticket (KAY_AGW_053), is not RUNNING, "
+                    + "as after a stop of its duty (KAY_AGW_019), or its duty is stopped, paused, gone or belongs to "
+                    + "another agent (KAY_AGW_054); the duty already started as many tickets as it may in 7 days "
+                    + "(KAY_DTY_009); the ticket is not a new one the agent made during this run, or it had an "
+                    + "assignee before (KAY_DTY_010), is not in TODO (KAY_DTY_011), already had an agent run "
+                    + "(KAY_DTY_012), or got another run at the same time (KAY_AGW_016)"),
+            @ApiResponse(responseCode = "422", description = "The ticket id is missing (GEN_VAL_001), the agent cannot "
+                    + "be started (KAY_AGW_011), or the agent has no Kazan access in the organization (APP_VAL_002)"),
+            @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day (GEN_API_004)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> startTicket(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody @Valid AgentRunTicketStartRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_TICKET_REQUEST);
+
+        agentRunService.startTicketByDutyRun(user, runId, request.ticketId());
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_TICKET_COMPLETED);
+
+        return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_TICKET_STARTED);
     }
 
     /**

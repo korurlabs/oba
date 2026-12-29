@@ -139,6 +139,7 @@ public final class AgentRunConstant {
     public static final String PULL_REQUEST_URL_SIZE_MESSAGE =
             "Pull request URL must be at most " + MAX_PULL_REQUEST_URL_LENGTH + " characters";
     public static final String AGENT_USER_ID_REQUIRED_MESSAGE = "Agent user id is required";
+    public static final String TICKET_ID_REQUIRED_MESSAGE = "Ticket id is required";
 
     // ── Configuration ───────────────────────────────────────────────────────
 

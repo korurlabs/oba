@@ -163,6 +163,11 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         return count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid", ticketId);
     }
 
+    // A valid ticket id, since a missing one is refused with 422 before the run is looked up.
+    private String ticketStartBody() {
+        return "{\"ticketId\":\"" + ticketId + "\"}";
+    }
+
     private static String failBody() {
         return "{\"reason\":\"VERIFICATION_FAILED\"}";
     }
@@ -272,8 +277,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * The machine of another agent of the same organization is refused the run's start, plan, journal, finish and fail
-     * with 403 KAY_AGW_001 and finds no next run (204), and the run stays QUEUED without a session.
+     * The machine of another agent of the same organization is refused the run's start, plan, journal, ticket start,
+     * finish and fail with 403 KAY_AGW_001 and finds no next run (204), and the run stays QUEUED without a session.
      */
     @Test
     void agentEndpoints_anotherAgentsMachine_answer403RunOfAnotherAgentAndLeaveTheRunQueued() throws Exception {
@@ -294,7 +299,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     /**
      * A machine registered for the tenant's owner, a person, finds the run under none of its start, plan, journal,
-     * finish and fail routes (404 KAY_AGW_012) and finds no next run (204), and the run stays QUEUED without a session.
+     * ticket start, finish and fail routes (404 KAY_AGW_012) and finds no next run (204), and the run stays QUEUED
+     * without a session.
      */
     @Test
     void agentEndpoints_personsMachine_answer404RunNotFoundAndLeaveTheRunQueued() throws Exception {
@@ -312,8 +318,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * The owner's JWT is refused on the run's start, plan, journal, finish and fail and on the next run route with 401
-     * KAY_SEC_003, since these routes take only a machine token, and the run stays QUEUED.
+     * The owner's JWT is refused on the run's start, plan, journal, ticket start, finish and fail and on the next run
+     * route with 401 KAY_SEC_003, since these routes take only a machine token, and the run stays QUEUED.
      */
     @Test
     void agentEndpoints_personsJwt_answer401MachineTokenRefusedAndLeaveTheRunQueued() throws Exception {
@@ -331,8 +337,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     // The agent token opens Kazan for the session's ticket work; only the machine token acts on a run.
     /**
-     * The agent's own agent token is refused on the run's start, plan, journal, finish and fail and on the next run
-     * route with 401 KAY_SEC_003, and the run stays QUEUED.
+     * The agent's own agent token is refused on the run's start, plan, journal, ticket start, finish and fail and on
+     * the next run route with 401 KAY_SEC_003, and the run stays QUEUED.
      */
     @Test
     void agentEndpoints_agentsOwnAgentToken_answer401MachineTokenRefusedAndLeaveTheRunQueued() throws Exception {
@@ -947,22 +953,27 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 number, "https://github.com/" + GITHUB_SPELLING + "/pull/" + number, BRANCH, pushesUsed);
     }
 
-    /** The start, plan, journal, finish and fail of the run, each called with the given bearer token. */
+    /** The start, plan, journal, ticket start, finish and fail of the run, each called with the given bearer token. */
     private List<MockHttpServletRequestBuilder> agentCalls(String token) {
         return List.of(
                 asAgent(token, post(AGENT_RUNS + runId + "/start"), startBody("session-other")),
                 asAgent(token, post(AGENT_RUNS + runId + "/plan"), planBody()),
                 asAgent(token, post(AGENT_RUNS + runId + "/journal"), journalBody()),
+                asAgent(token, post(AGENT_RUNS + runId + "/ticket-starts"), ticketStartBody()),
                 asAgent(token, post(AGENT_RUNS + runId + "/finish"), null),
                 asAgent(token, post(AGENT_RUNS + runId + "/fail"), failBody()));
     }
 
-    /** The start, plan, journal, finish and fail of the run, each called by the tenant's OWNER, the agent's owner. */
+    /**
+     * The start, plan, journal, ticket start, finish and fail of the run, each called by the tenant's OWNER, the
+     * agent's owner.
+     */
     private List<MockHttpServletRequestBuilder> personCalls() {
         return List.of(
                 in(tenant, post(AGENT_RUNS + runId + "/start"), ownerJwt(tenant), startBody("session-person")),
                 in(tenant, post(AGENT_RUNS + runId + "/plan"), ownerJwt(tenant), planBody()),
                 in(tenant, post(AGENT_RUNS + runId + "/journal"), ownerJwt(tenant), journalBody()),
+                in(tenant, post(AGENT_RUNS + runId + "/ticket-starts"), ownerJwt(tenant), ticketStartBody()),
                 in(tenant, post(AGENT_RUNS + runId + "/finish"), ownerJwt(tenant), null),
                 in(tenant, post(AGENT_RUNS + runId + "/fail"), ownerJwt(tenant), failBody()));
     }

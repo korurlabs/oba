@@ -22,6 +22,9 @@ public final class AgentRunControllerLogConstant {
     public static final String ADD_JOURNAL_ENTRY_REQUEST = "Received request to add a journal entry of an agent run";
     public static final String ADD_JOURNAL_ENTRY_COMPLETED = "Add journal entry request completed";
 
+    public static final String START_TICKET_REQUEST = "Received request to start work on a ticket by a duty run";
+    public static final String START_TICKET_COMPLETED = "Start work on ticket request completed";
+
     public static final String FINISH_RUN_REQUEST = "Received request to finish agent run";
     public static final String FINISH_RUN_COMPLETED = "Finish agent run request completed";
 

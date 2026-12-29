@@ -316,6 +316,68 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                 DutyStatus.ACTIVE, repositoryId);
     }
 
+    // A run of the given duty for the agent that has been running for an hour.
+    protected UUID aRunningDutyRun(UUID runOrganizationId, UUID runDutyId, UUID agentUserId) {
+        UUID runId = DutyFixture.insertRun(jdbcTemplate, runOrganizationId, runDutyId, agentUserId,
+                UUID.fromString(ownerUserId(tenant)), AgentRunState.RUNNING);
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_at = now() - interval '1 hour' WHERE id = ?", runId);
+        return runId;
+    }
+
+    // An active duty of the other organization that names the agent of this one and may start one ticket a week, so
+    // only its organization can refuse it.
+    protected UUID aDutyOfAnotherOrganization(Tenant otherTenant, UUID agentUserId) {
+        UUID otherOrganizationId = otherTenant.organization().getId();
+        UUID foreignDutyId = DutyFixture.insertDuty(jdbcTemplate, otherOrganizationId, agentUserId,
+                otherTenant.owner().getUser().getId(), DutyStatus.ACTIVE,
+                DutyFixture.insertRepository(jdbcTemplate, otherOrganizationId));
+        DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, foreignDutyId, 1);
+        return foreignDutyId;
+    }
+
+    // Makes the agent a MEMBER of the board, the lowest role that gets work there.
+    protected void addAgentToBoard(UUID joinedBoardId, UUID agentUserId) {
+        jdbcTemplate.update("INSERT INTO kazan.board_members (id, role, board_id, user_id) "
+                + "VALUES (?, 'MEMBER'::kazan_board_member_role_enum, ?, ?)", UUID.randomUUID(), joinedBoardId,
+                agentUserId);
+    }
+
+    // A ticket in TODO that the user made just now, with nobody on it.
+    protected UUID aTicketOf(UUID creatorUserId, UUID ticketBoardId) {
+        UUID ticketId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id)
+                VALUES (?, 'Sample ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'TODO'::kazan_ticket_status_enum,
+                        'M'::kazan_mission_rank_enum, ?, ?)
+                """, ticketId, "KEY-" + ticketId, ticketBoardId, creatorUserId);
+        return ticketId;
+    }
+
+    // The users on the ticket now; a removed assignee is left out.
+    protected List<UUID> assignees(UUID ticketId) {
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM kazan.ticket_assignees WHERE ticket_id = ? AND deleted = FALSE", UUID.class,
+                ticketId);
+    }
+
+    // Every run of the ticket, in any state.
+    protected List<UUID> runs(UUID ticketId) {
+        return jdbcTemplate.queryForList("SELECT id FROM kaya.agent_runs WHERE ticket_id = ?", UUID.class, ticketId);
+    }
+
+    // The text of every comment on the ticket.
+    protected List<String> comments(UUID ticketId) {
+        return jdbcTemplate.queryForList("SELECT content FROM kazan.comments WHERE ticket_id = ?", String.class,
+                ticketId);
+    }
+
+    // A refused or undone start leaves the ticket without an assignee, a run and a comment.
+    protected void assertNothingStarted(UUID ticketId) {
+        assertEquals(List.of(), assignees(ticketId), "nobody is on the ticket");
+        assertEquals(List.of(), runs(ticketId), "the ticket has no run");
+        assertEquals(List.of(), comments(ticketId), "the ticket has no comment");
+    }
+
     /** The id of the ticket's only run of the agent. */
     protected String runIdOf(String ticketId, String agentId) {
         return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs "

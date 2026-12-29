@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
-import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -75,10 +74,10 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
         agent = userRepository.findById(agentUserId).orElseThrow();
         organizationId = tenant.organization().getId();
         agentBoardId = UUID.fromString(boardId);
-        addAgentToBoard(agentBoardId);
+        addAgentToBoard(agentBoardId, agentUserId);
         dutyId = insertActiveDuty(agentId);
         DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 1);
-        dutyRunId = aRunningDutyRun(organizationId, dutyId);
+        dutyRunId = aRunningDutyRun(organizationId, dutyId, agentUserId);
     }
 
     @Test
@@ -461,9 +460,9 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
     void dutyOfAnotherOrganization_isNotFound() {
         // Arrange
         // Another organization has an active duty that names this agent and may start a ticket.
-        UUID foreignDutyId = aDutyOfAnotherOrganization(newTenant());
+        UUID foreignDutyId = aDutyOfAnotherOrganization(newTenant(), agentUserId);
         // A running run of the agent's own organization names that duty.
-        UUID runOfForeignDutyId = aRunningDutyRun(organizationId, foreignDutyId);
+        UUID runOfForeignDutyId = aRunningDutyRun(organizationId, foreignDutyId, agentUserId);
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
 
         // Act: that run asks to start the agent's ticket.
@@ -481,7 +480,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
         // Arrange: another organization has a running run of its own duty, and both name this agent.
         Tenant otherTenant = newTenant();
         UUID foreignRunId = aRunningDutyRun(otherTenant.organization().getId(),
-                aDutyOfAnotherOrganization(otherTenant));
+                aDutyOfAnotherOrganization(otherTenant, agentUserId), agentUserId);
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
 
         // Act: the agent asks to start its ticket for that run.
@@ -498,7 +497,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
     void ticketOfAnotherOrganization_isNotFound() {
         // Arrange: a board of another organization has the agent as a member and a ticket that names it as creator.
         UUID foreignBoardId = aBoardIn(newTenant().organization().getId());
-        addAgentToBoard(foreignBoardId);
+        addAgentToBoard(foreignBoardId, agentUserId);
         UUID ticketId = aTicketOf(agentUserId, foreignBoardId);
 
         // Act: the duty run asks to start that ticket.
@@ -545,25 +544,6 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
         assertNull(storedRun.get("fired_at"));
     }
 
-    // A run of the given duty for the agent that has been running for an hour.
-    private UUID aRunningDutyRun(UUID runOrganizationId, UUID runDutyId) {
-        UUID runId = DutyFixture.insertRun(jdbcTemplate, runOrganizationId, runDutyId, agentUserId,
-                UUID.fromString(ownerUserId(tenant)), AgentRunState.RUNNING);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_at = now() - interval '1 hour' WHERE id = ?", runId);
-        return runId;
-    }
-
-    // An active duty of the other organization that names the agent of this one and may start one ticket a week, so
-    // only its organization can refuse it.
-    private UUID aDutyOfAnotherOrganization(Tenant otherTenant) {
-        UUID otherOrganizationId = otherTenant.organization().getId();
-        UUID foreignDutyId = DutyFixture.insertDuty(jdbcTemplate, otherOrganizationId, agentUserId,
-                otherTenant.owner().getUser().getId(), DutyStatus.ACTIVE,
-                DutyFixture.insertRepository(jdbcTemplate, otherOrganizationId));
-        DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, foreignDutyId, 1);
-        return foreignDutyId;
-    }
-
     // A board of the organization without members.
     private UUID aBoardIn(UUID boardOrganizationId) {
         UUID newBoardId = UUID.randomUUID();
@@ -573,48 +553,5 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
         // Every board has exactly one backlog, and reading a ticket reads its board with that backlog.
         jdbcTemplate.update("INSERT INTO kazan.backlogs (id, board_id) VALUES (?, ?)", UUID.randomUUID(), newBoardId);
         return newBoardId;
-    }
-
-    // Makes the agent a MEMBER of the board, the lowest role that gets work there.
-    private void addAgentToBoard(UUID joinedBoardId) {
-        jdbcTemplate.update("INSERT INTO kazan.board_members (id, role, board_id, user_id) "
-                + "VALUES (?, 'MEMBER'::kazan_board_member_role_enum, ?, ?)", UUID.randomUUID(), joinedBoardId,
-                agentUserId);
-    }
-
-    // A ticket in TODO that the user made just now, with nobody on it.
-    private UUID aTicketOf(UUID creatorUserId, UUID ticketBoardId) {
-        UUID ticketId = UUID.randomUUID();
-        jdbcTemplate.update("""
-                INSERT INTO kazan.tickets (id, title, key, type, status, mission_rank, board_id, created_by_id)
-                VALUES (?, 'Sample ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'TODO'::kazan_ticket_status_enum,
-                        'M'::kazan_mission_rank_enum, ?, ?)
-                """, ticketId, "KEY-" + ticketId, ticketBoardId, creatorUserId);
-        return ticketId;
-    }
-
-    // The users on the ticket now; a removed assignee is left out.
-    private List<UUID> assignees(UUID ticketId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM kazan.ticket_assignees WHERE ticket_id = ? AND deleted = FALSE", UUID.class,
-                ticketId);
-    }
-
-    // Every run of the ticket, in any state.
-    private List<UUID> runs(UUID ticketId) {
-        return jdbcTemplate.queryForList("SELECT id FROM kaya.agent_runs WHERE ticket_id = ?", UUID.class, ticketId);
-    }
-
-    // The text of every comment on the ticket.
-    private List<String> comments(UUID ticketId) {
-        return jdbcTemplate.queryForList("SELECT content FROM kazan.comments WHERE ticket_id = ?", String.class,
-                ticketId);
-    }
-
-    // A refused or undone start leaves the ticket without an assignee, a run and a comment.
-    private void assertNothingStarted(UUID ticketId) {
-        assertEquals(List.of(), assignees(ticketId), "nobody is on the ticket");
-        assertEquals(List.of(), runs(ticketId), "the ticket has no run");
-        assertEquals(List.of(), comments(ticketId), "the ticket has no comment");
     }
 }

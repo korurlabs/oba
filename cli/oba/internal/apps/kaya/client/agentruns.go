@@ -78,9 +78,9 @@ func (c *Client) PushAllowance(ctx context.Context, repository, branch, sessionI
 	return allowance, c.doJSON(ctx, http.MethodGet, agentRunsPath+"/push-allowance?"+query.Encode(), nil, &allowance)
 }
 
-// AgentRunAction sends action (start, plan, journal, finish or fail) for the run, with payload as
-// its JSON body (none when nil), and returns the data of the answer as Kaya sent it (see
-// NextAgentRun), nil when the answer carries none.
+// AgentRunAction sends action (start, plan, journal, ticket-starts, finish or fail) for the run,
+// with payload as its JSON body (none when nil), and returns the data of the answer as Kaya sent it
+// (see NextAgentRun), nil when the answer carries none.
 func (c *Client) AgentRunAction(ctx context.Context, runID, action string, payload any) (json.RawMessage, error) {
 	var data json.RawMessage
 	return data, c.doJSON(ctx, http.MethodPost, agentRunsPath+"/"+url.PathEscape(runID)+"/"+action, payload, &data)
