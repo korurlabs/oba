@@ -25,6 +25,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import org.springframework.data.jpa.domain.Specification;
@@ -72,6 +73,7 @@ import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -1466,6 +1468,151 @@ class DailyUpdateServiceImplUnitTest {
             // Assert: the card is not edited.
             verify(dailyUpdateRepository, never()).save(any(DailyUpdate.class));
             assertThat(card.getItems()).hasSize(30);
+        }
+    }
+
+    @Nested
+    @DisplayName("Posting an agent's notice about a duty run in the Updates channel")
+    class PostAgentDutyNotice {
+
+        private static final String NOTICE = "The run failed: SESSION_FAILED.";
+        private static final String LABEL = "Named person";
+
+        private final UUID runId = UUID.randomUUID();
+        private final UUID updatesChannelId = UUID.randomUUID();
+        private final UUID namedPersonId = UUID.randomUUID();
+        private final UUID dayMessageId = UUID.randomUUID();
+
+        /** The organization has an Updates channel. */
+        private void givenUpdatesChannel() {
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId))
+                    .thenReturn(Optional.of(updatesChannelId));
+        }
+
+        /** The named person can read the Updates channel, has an active account and may open Kazan. */
+        private void givenTheNamedPersonCanReadTheChannelWithKazan() {
+            when(chatChannelQueryService.canRead(organizationId, namedPersonId, updatesChannelId)).thenReturn(true);
+            when(organizationMemberQueryService.listActiveMemberSummaries(eq(organizationId), any(Instant.class)))
+                    .thenReturn(List.of(DailyUpdateMocks.anActiveMember(namedPersonId)));
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAZAN, List.of(namedPersonId)))
+                    .thenReturn(Set.of(namedPersonId));
+        }
+
+        /** The chat stores the plain message of the day and the reply under it. */
+        private void givenDayMessageAndReplyStored() {
+            ChatMessageResponse storedDayMessage = mock(ChatMessageResponse.class);
+            when(storedDayMessage.id()).thenReturn(dayMessageId);
+            when(chatMessageService.postMessage(eq(user), eq(organizationId), any(ChatMessageCreateRequest.class),
+                    eq(List.of()))).thenReturn(storedDayMessage);
+            ChatMessageResponse storedReply = mock(ChatMessageResponse.class);
+            when(storedReply.id()).thenReturn(UUID.randomUUID());
+            when(chatThreadService.replyInThread(eq(user), eq(organizationId), eq(dayMessageId), any(), any()))
+                    .thenReturn(storedReply);
+        }
+
+        /**
+         * The reply leads with the label and the named person's mention, then says that it is about a duty run. Its
+         * nonce names the run, so the chat answers a repeated notice with the first reply.
+         */
+        @Test
+        @DisplayName("The reply leads with the label and the mention, then Duty run and the text, under the run's nonce")
+        void readableNamedPerson_replyHasItsShapeUnderTheRunsNonce() {
+            // Arrange
+            // The channel exists, and the named person can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheNamedPersonCanReadTheChannelWithKazan();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageAndReplyStored();
+
+            // Act: the agent posts the notice.
+            service.postAgentDutyNotice(user, organizationId, runId, NOTICE, LABEL, namedPersonId);
+
+            // Assert: the reply under the message of the day has its two lines and the nonce of the run.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
+                    nonce.capture());
+            assertThat(content.getValue())
+                    .isEqualTo(LABEL + ": <@" + namedPersonId + ">\nDuty run: " + NOTICE);
+            assertThat(nonce.getValue()).isEqualTo(runId + ":duty-run");
+        }
+
+        /** A duty run has no ticket, so the agent's card gets no line and no ticket is read or changed. */
+        @Test
+        @DisplayName("The notice writes no card line")
+        void postedNotice_writesNoCardLine() {
+            // Arrange
+            // The channel exists, and the named person can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheNamedPersonCanReadTheChannelWithKazan();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageAndReplyStored();
+
+            // Act: the agent posts the notice.
+            service.postAgentDutyNotice(user, organizationId, runId, NOTICE, LABEL, namedPersonId);
+
+            // Assert
+            // The repository only takes the agent's lock and looks for the card of today, so no card is written.
+            verify(dailyUpdateRepository).lockAgentCard("daily-update-agent-card:" + user.getId());
+            verify(dailyUpdateRepository)
+                    .findFirstByAuthor_IdAndOrganizationIdAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(user.getId(),
+                            organizationId, Instant.parse("2026-12-07T21:00:00Z"));
+            verifyNoMoreInteractions(dailyUpdateRepository);
+            // No ticket is read or changed.
+            verifyNoInteractions(ticketQueryService, ticketService);
+        }
+
+        /** Without an Updates channel the notice is refused before anything is posted. */
+        @Test
+        @DisplayName("Without an Updates channel the notice is refused and nothing is posted")
+        void noUpdatesChannel_isRefusedAndPostsNothing() {
+            // Arrange: the organization has no Updates channel.
+            when(chatChannelQueryService.findDailyUpdateChannelId(organizationId)).thenReturn(Optional.empty());
+
+            // Act and Assert: the notice is refused.
+            assertThatThrownBy(() -> service.postAgentDutyNotice(user, organizationId, runId, NOTICE, LABEL,
+                    namedPersonId)).isInstanceOf(ConflictException.class);
+            // Neither a message of the day nor a reply is posted.
+            verifyNoInteractions(chatMessageService, chatThreadService);
+        }
+
+        /** A named person who cannot read the channel would not be told, so nothing is posted. */
+        @Test
+        @DisplayName("When the named person cannot read the channel the notice is refused and nothing is posted")
+        void namedPersonCannotRead_isRefusedAndPostsNothing() {
+            // Arrange: the channel exists, and the named person cannot read it.
+            givenUpdatesChannel();
+            when(chatChannelQueryService.canRead(organizationId, namedPersonId, updatesChannelId)).thenReturn(false);
+
+            // Act and Assert: the notice is refused.
+            assertThatThrownBy(() -> service.postAgentDutyNotice(user, organizationId, runId, NOTICE, LABEL,
+                    namedPersonId)).isInstanceOf(ConflictException.class);
+            // Neither a message of the day nor a reply is posted.
+            verifyNoInteractions(chatMessageService, chatThreadService);
+        }
+
+        /** The text may carry tokens, which must reach nobody beyond the named person. */
+        @Test
+        @DisplayName("Tokens in the text mention nobody, so only the named person is mentioned")
+        void tokensInTheText_mentionOnlyTheNamedPerson() {
+            // Arrange
+            // The channel exists, and the named person can read it and may open Kazan.
+            givenUpdatesChannel();
+            givenTheNamedPersonCanReadTheChannelWithKazan();
+            // The chat stores the message of the day and the reply.
+            givenDayMessageAndReplyStored();
+            // A text that mentions another member, everyone and here, and refers to a ticket.
+            String textWithTokens = "<@" + UUID.randomUUID() + "> <@everyone> <<@here>> <#" + UUID.randomUUID() + ">";
+
+            // Act: the agent posts the notice.
+            service.postAgentDutyNotice(user, organizationId, runId, textWithTokens, LABEL, namedPersonId);
+
+            // Assert: the chat's parser reads the named person's mention and nothing else.
+            ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+            verify(chatThreadService).replyInThread(eq(user), eq(organizationId), eq(dayMessageId), content.capture(),
+                    any());
+            assertThat(new MentionParser(new LoggingService()).parse(content.getValue()))
+                    .isEqualTo(new ParsedMentions(List.of(namedPersonId), false, false, List.of()));
         }
     }
 
