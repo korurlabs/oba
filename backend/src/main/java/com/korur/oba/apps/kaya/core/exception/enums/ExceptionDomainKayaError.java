@@ -117,6 +117,10 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     VAL_DUTY_JOURNAL_ACTION_INVALID("KAY_DTY_006", "The action of a journal entry is required, can not be longer than 2000 characters and can not hold a NUL character or an unpaired surrogate.", ExceptionCategory.VAL),
     VAL_DUTY_JOURNAL_REASON_INVALID("KAY_DTY_007", "The reason of a journal entry is required, can not be longer than 2000 characters and can not hold a NUL character or an unpaired surrogate.", ExceptionCategory.VAL),
     STA_DUTY_JOURNAL_RUN_FULL("KAY_DTY_008", "This agent run already added 20 entries to the journal of its duty, which is the most one run may add.", ExceptionCategory.STA),
+    STA_DUTY_TICKET_START_LIMIT_REACHED("KAY_DTY_009", "The duty already started as many tickets as it may in 7 days.", ExceptionCategory.STA),
+    STA_DUTY_TICKET_NOT_OF_RUN("KAY_DTY_010", "A duty run starts only a new ticket that its agent created during this run and that never had an assignee.", ExceptionCategory.STA),
+    STA_DUTY_TICKET_NOT_TODO("KAY_DTY_011", "A duty run starts only a ticket in TODO.", ExceptionCategory.STA),
+    STA_DUTY_TICKET_HAS_RUN("KAY_DTY_012", "This ticket already had an agent run, so a duty run can not start it.", ExceptionCategory.STA),
 
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.

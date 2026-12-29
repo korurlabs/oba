@@ -305,6 +305,13 @@ public final class AgentRunConstant {
     public static final Duration MIN_RETRY_AFTER = Duration.ofSeconds(1);
 
     /**
+     * The rolling window in which the ticket starts of a duty count towards its weekly maximum. It moves with
+     * the clock instead of following the calendar week, so a duty can not use the maximum of two weeks around
+     * a Monday.
+     */
+    public static final Duration DUTY_TICKET_START_WINDOW = Duration.ofDays(7);
+
+    /**
      * The end states a person may retry: a run that did not succeed. A run that succeeded has nothing
      * left to redo, and the loop queues its next step by itself.
      */

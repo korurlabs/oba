@@ -98,6 +98,19 @@ public final class AgentRunExceptionLogConstant {
             "Agent run call refused, the run is not a duty run: runId={}, kind={}";
     public static final String RUN_DUTY_NOT_ACTIVE_FOR_AGENT =
             "Agent run call refused, its duty is stopped, paused, gone or belongs to another agent: runId={}, dutyId={}";
+    public static final String DUTY_TICKET_START_LIMIT_REACHED =
+            "Duty ticket start refused, the duty used its ticket starts of the window: runId={}, dutyId={}, starts={}";
+    public static final String DUTY_TICKET_TO_START_NOT_FOUND =
+            "Duty ticket start refused, the ticket is not found: runId={}, ticketId={}";
+    public static final String DUTY_TICKET_NOT_MADE_BY_AGENT =
+            "Duty ticket start refused, the agent of the run did not create the ticket: runId={}, ticketId={}";
+    public static final String DUTY_TICKET_HAD_RUN =
+            "Duty ticket start refused, the ticket already had an agent run: runId={}, ticketId={}";
+    public static final String DUTY_TICKET_NOT_NEW =
+            "Duty ticket start refused, the ticket is older than the run, had an assignee or is a successor: runId={}, "
+                    + "ticketId={}";
+    public static final String DUTY_TICKET_TO_START_NOT_TODO =
+            "Duty ticket start refused, the ticket is not in TODO: runId={}, ticketId={}";
     public static final String RUN_NOT_FIRED_SESSION =
             "Agent run start from another session than the one the fire started: runId={}, agentUserId={}, "
                     + "required={}";
