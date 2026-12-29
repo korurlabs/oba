@@ -57,6 +57,39 @@ public interface AgentRunQueryService {
 
     /**
      * Purpose:
+     * Finds the running duty run of the calling agent and locks its duty and the run until the caller's transaction
+     * ends, so the caller can write for the duty.
+     *
+     * Bigger picture:
+     * Until the caller's transaction ends, the run cannot end and the duty cannot be stopped, paused or given to
+     * another agent. A change that was being saved first is waited for, and then decides whether the call is refused.
+     * The duty is locked before the run, the same order as when a run ends, so the two cannot block each other forever.
+     *
+     * The caller meets two conditions. Its transaction is read-write, because the database refuses these locks in a
+     * read-only one. It has not loaded the duty earlier in the same transaction, because a loaded duty is not
+     * refreshed and the check would see its old values.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param agent the calling agent
+     * @param runId the run
+     * @return the run, RUNNING, with its duty active for the calling agent
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the agent's
+     *         organization has no such run, or the caller is not an agent
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_001 when the run belongs to
+     *         another agent
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_053 when the run works on a
+     *         ticket; KAY_AGW_019 when the run is not RUNNING, also when it ended while the call waited for the locks;
+     *         KAY_AGW_054 when the run is RUNNING but its duty is stopped, paused, gone or belongs to another agent
+     * @throws org.springframework.transaction.IllegalTransactionStateException when the caller has no transaction,
+     *         because the locks would be released at once
+     */
+    AgentRun lockRunningDutyRun(User agent, UUID runId);
+
+    /**
+     * Purpose:
      * Finds the run the calling agent's session may start next: its oldest queued run on a ticket that does not
      * wait for another ticket's pull request, and only without one its oldest queued duty run.
      *
