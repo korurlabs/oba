@@ -212,8 +212,8 @@ public final class TicketExceptionLogConstant {
      * @updated 2026-12-29
      */
     public static final String TICKET_NOT_FREE_TICKET_OF_AGENT =
-            "Agent not put on a ticket that is not its own, follows an earlier ticket or is assigned: ticketId={}, "
-                    + "agentUserId={}";
+            "Agent not put on a ticket that is not its own, follows an earlier ticket or is or was assigned: "
+                    + "ticketId={}, agentUserId={}";
 
     /**
      * Purpose:

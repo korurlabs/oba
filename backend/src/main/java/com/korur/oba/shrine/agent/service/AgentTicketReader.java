@@ -74,11 +74,11 @@ public interface AgentTicketReader {
 
     /**
      * Purpose:
-     * Reads who made a ticket that is not deleted, when, whether anyone is assigned to it and whether it
-     * follows an earlier ticket.
+     * Reads who made a ticket that is not deleted, when, whether anyone is or was assigned to it and
+     * whether it follows an earlier ticket.
      *
      * Bigger picture:
-     * Tells whether a ticket is an agent's own and still free, before an agent is put on it.
+     * Tells whether a ticket is an agent's own and never had an assignee, before an agent is put on it.
      *
      * @docType STANDARD
      * @author oba-agent-1

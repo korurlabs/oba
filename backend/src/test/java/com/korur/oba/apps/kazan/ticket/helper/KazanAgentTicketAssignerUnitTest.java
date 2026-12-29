@@ -19,12 +19,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.board.entity.Board;
+import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
+import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
@@ -71,6 +75,8 @@ class KazanAgentTicketAssignerUnitTest {
     @Mock
     private UserQueryService userQueryService;
     @Mock
+    private BoardAccessService boardAccessService;
+    @Mock
     private LoggingService loggingService;
 
     private KazanAgentTicketAssigner assigner;
@@ -78,11 +84,12 @@ class KazanAgentTicketAssignerUnitTest {
     private final UUID organizationId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
     private final UUID agentUserId = UUID.randomUUID();
+    private final UUID boardId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
         assigner = new KazanAgentTicketAssigner(ticketRepository, ticketAssigneeRepository, ticketValidator,
-                appAccessValidator, userQueryService, loggingService);
+                appAccessValidator, userQueryService, boardAccessService, loggingService);
     }
 
     @Nested
@@ -91,12 +98,12 @@ class KazanAgentTicketAssignerUnitTest {
 
         // The organization has the live ticket, the lock holds it and nobody is on it.
         private Ticket aLockedFreeTicket() {
-            Ticket ticket = Ticket.builder().id(ticketId).build();
+            Ticket ticket = Ticket.builder().id(ticketId).board(Board.builder().id(boardId).build()).build();
             when(ticketRepository.lockByIdAndOrganizationId(ticketId, organizationId))
                     .thenReturn(Optional.of(ticketId));
             when(ticketRepository.findById(ticketId)).thenReturn(Optional.of(ticket));
             when(ticketValidator.ensureLiveTicketFound(Optional.of(ticket), ticketId)).thenReturn(ticket);
-            when(ticketAssigneeRepository.existsByTicket_Id(ticketId)).thenReturn(false);
+            when(ticketAssigneeRepository.existsByTicketIdWithDeleted(ticketId)).thenReturn(false);
             return ticket;
         }
 
@@ -142,7 +149,7 @@ class KazanAgentTicketAssignerUnitTest {
             // Assert: the lock comes before the read of the assignees.
             InOrder order = inOrder(ticketRepository, ticketAssigneeRepository);
             order.verify(ticketRepository).lockByIdAndOrganizationId(ticketId, organizationId);
-            order.verify(ticketAssigneeRepository).existsByTicket_Id(ticketId);
+            order.verify(ticketAssigneeRepository).existsByTicketIdWithDeleted(ticketId);
         }
 
         @Test
@@ -229,6 +236,46 @@ class KazanAgentTicketAssignerUnitTest {
             // Assert: the ticket is left as it was.
             assertThat(ticket.getAssignees()).isEmpty();
             verify(ticketRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("An agent the ticket's board refuses gets no assignee, and the refusal reaches the caller")
+        void boardRoleRefused_savesNothing() {
+            // Arrange
+            // The ticket and the agent pass.
+            Ticket ticket = aLockedFreeTicket();
+            anAgentOfTheOrganization();
+            // The agent's role on the board is too low.
+            ForbiddenException refusal =
+                    new ForbiddenException(ExceptionDomainKazanError.SEC_INSUFFICIENT_BOARD_PERMISSIONS);
+            when(boardAccessService.verifyBoardAccess(organizationId, boardId, agentUserId, BoardMemberRole.MEMBER))
+                    .thenThrow(refusal);
+
+            // Act and Assert: the caller gets the refusal of the board.
+            assertThatThrownBy(() -> assigner.assignForDutyStart(organizationId, ticketId, agentUserId))
+                    .isSameAs(refusal);
+
+            // Assert: the ticket is left as it was.
+            assertThat(ticket.getAssignees()).isEmpty();
+            verify(ticketRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("The role MEMBER is asked for on the held ticket's board, after the lock and before the save")
+        void boardRole_isCheckedOnTheBoardOfTheHeldTicket() {
+            // Arrange: the agent's free ticket on its board is held.
+            Ticket ticket = aLockedFreeTicket();
+            anAgentOfTheOrganization();
+
+            // Act: put the agent on it.
+            assigner.assignForDutyStart(organizationId, ticketId, agentUserId);
+
+            // Assert: first the lock, then the role on the ticket's board, then the save.
+            InOrder order = inOrder(ticketRepository, boardAccessService);
+            order.verify(ticketRepository).lockByIdAndOrganizationId(ticketId, organizationId);
+            order.verify(boardAccessService)
+                    .verifyBoardAccess(organizationId, boardId, agentUserId, BoardMemberRole.MEMBER);
+            order.verify(ticketRepository).save(ticket);
         }
     }
 }

@@ -23,6 +23,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
@@ -72,6 +73,9 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
         organizationId = tenant.organization().getId();
         boardId = board(organizationId);
         agentUserId = agentWithKazan(tenant);
+        // The agent works on the board as a member, the lowest role that gets work there.
+        jdbcTemplate.update("INSERT INTO kazan.board_members (id, role, board_id, user_id) "
+                + "VALUES (gen_random_uuid(), 'MEMBER'::kazan_board_member_role_enum, ?, ?)", boardId, agentUserId);
         giveAgentToTenantOwner(tenant, agentUserId.toString());
         giveAgentARoutine(agentUserId);
         publishAgentWorkflows(tenant);
@@ -198,6 +202,56 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
                     .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
                             assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
             assertThat(assigneeRows(ticketId)).isEqualTo(before);
+        }
+
+        @Test
+        @DisplayName("A ticket whose assignee was removed is refused")
+        void removedAssignee_isRefused() {
+            // Arrange: a person was put on the agent's ticket and removed again.
+            UUID ticketId = ticket(boardId, agentUserId, false);
+            jdbcTemplate.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?, ?)",
+                    UUID.randomUUID(), ticketId, tenant.member().getUser().getId());
+            jdbcTemplate.update("UPDATE kazan.ticket_assignees SET deleted = TRUE WHERE ticket_id = ?", ticketId);
+            // The assignee rows before the call, the removed one included.
+            List<String> before = assigneeRows(ticketId);
+
+            // Act and Assert: it is refused as a server failure, and the assignee rows stay as they were.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
+                    .isInstanceOfSatisfying(InternalServerErrorException.class, (InternalServerErrorException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(ExceptionInternalError.UNEXPECTED.getCode()));
+            assertThat(assigneeRows(ticketId)).isEqualTo(before);
+        }
+
+        @Test
+        @DisplayName("An agent that was taken off the ticket's board is refused as no board member")
+        void agentOffTheBoard_isNotFound() {
+            // Arrange: the agent made a ticket and was then removed from its board.
+            UUID ticketId = ticket(boardId, agentUserId, false);
+            jdbcTemplate.update("UPDATE kazan.board_members SET deleted = TRUE WHERE board_id = ? AND user_id = ?",
+                    boardId, agentUserId);
+
+            // Act and Assert: the membership is not found, and nobody is assigned.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException ex) ->
+                            assertThat(ex.getErrorCode())
+                                    .isEqualTo(ExceptionDomainKazanError.NOT_BOARD_MEMBER_FOUND.getCode()));
+            assertThat(assigneeRows(ticketId)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("An agent that may only view the ticket's board is refused")
+        void agentAsViewer_isForbidden() {
+            // Arrange: the agent made a ticket and may now only view its board.
+            UUID ticketId = ticket(boardId, agentUserId, false);
+            jdbcTemplate.update("UPDATE kazan.board_members SET role = 'VIEWER'::kazan_board_member_role_enum "
+                    + "WHERE board_id = ? AND user_id = ?", boardId, agentUserId);
+
+            // Act and Assert: the role is too low, and nobody is assigned.
+            assertThatThrownBy(() -> assignInTransaction(ticketId, agentUserId))
+                    .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException ex) ->
+                            assertThat(ex.getErrorCode()).isEqualTo(
+                                    ExceptionDomainKazanError.SEC_INSUFFICIENT_BOARD_PERMISSIONS.getCode()));
+            assertThat(assigneeRows(ticketId)).isEmpty();
         }
 
         @Test

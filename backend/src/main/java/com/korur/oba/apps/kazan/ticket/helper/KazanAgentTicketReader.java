@@ -86,7 +86,7 @@ public class KazanAgentTicketReader implements AgentTicketReader {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER, KazanAgentTicketReaderLogConstant.ORIGIN_FINDING, ticketId);
         // Only a ticket of this organization that is not deleted has an origin.
         Optional<AgentTicketProjection> liveTicket = findLiveTicket(organizationId, ticketId);
-        // Put together who made the ticket, when, and whether it is still free.
+        // Put together who made the ticket, when, and whether anyone is or was on it.
         Optional<AgentTicketOrigin> origin = buildOrigin(ticketId, liveTicket);
         // Record whether the ticket has an origin, to explain a ticket that was not taken.
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
@@ -134,7 +134,7 @@ public class KazanAgentTicketReader implements AgentTicketReader {
         return liveTicket;
     }
 
-    // Who made the ticket, when, whether anyone is on it now and whether it follows an earlier ticket.
+    // Who made the ticket, when, whether anyone is or was on it and whether it follows an earlier ticket.
     private Optional<AgentTicketOrigin> buildOrigin(UUID ticketId, Optional<AgentTicketProjection> liveTicket) {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 KazanAgentTicketReaderLogConstant.ORIGIN_BUILDING, ticketId);
@@ -142,13 +142,13 @@ public class KazanAgentTicketReader implements AgentTicketReader {
         // An unknown or deleted ticket has no origin, so its assignees are not read either.
         if (liveTicket.isPresent()) {
             AgentTicketProjection ticket = liveTicket.get();
-            // Any assignee counts, a person or an agent; a removed one does not.
-            boolean assigned = ticketAssigneeRepository.existsByTicket_Id(ticketId);
+            // Any assignee counts, a person or an agent, also one that was removed.
+            boolean everAssigned = ticketAssigneeRepository.existsByTicketIdWithDeleted(ticketId);
             // A next drill or expiration ticket gets the creator of the one before it, so it is marked.
             boolean successor = ticket.getDrillPreviousTicketId() != null
                     || ticket.getExpirationPreviousTicketId() != null;
-            origin = Optional.of(new AgentTicketOrigin(ticket.getCreatedById(), ticket.getCreatedAt(), assigned,
-                    successor));
+            origin = Optional.of(new AgentTicketOrigin(ticket.getCreatedById(), ticket.getCreatedAt(),
+                    everAssigned, successor));
         }
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 KazanAgentTicketReaderLogConstant.ORIGIN_BUILT, ticketId, origin.isPresent());
