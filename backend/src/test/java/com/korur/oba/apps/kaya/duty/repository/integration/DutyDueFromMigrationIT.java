@@ -125,54 +125,56 @@ class DutyDueFromMigrationIT extends ObaIntegrationTest {
 
     @Test
     @DisplayName("An active duty is due from the current UTC day of the migration")
-    void migrate_activeDuty_isDueFromTheDayOfTheMigration() {
+    void activeDuty_isDueFromTheDayOfTheMigration() {
         // Arrange: the day is read before and after, because the migration may run across midnight.
         LocalDate dayBefore = currentUtcDay();
 
-        // Act
+        // Act: the migration runs.
         databases.migrate(scratchName, AFTER);
 
-        // Assert
+        // Assert: the active duty is due from the day on which the migration ran.
         LocalDate dayAfter = currentUtcDay();
         assertThat(dueDayOf(activeDutyId)).isIn(dayBefore, dayAfter);
     }
 
     @Test
     @DisplayName("A stopped and a paused duty get no first due day")
-    void migrate_stoppedAndPausedDuties_getNoDay() {
-        // Act
+    void stoppedAndPausedDuties_getNoDay() {
+        // Arrange: the seeded organization has a stopped and a paused duty.
+
+        // Act: the migration runs.
         databases.migrate(scratchName, AFTER);
 
-        // Assert
+        // Assert: neither duty has a first due day.
         assertThat(dueDayOf(stoppedDutyId)).isNull();
         assertThat(dueDayOf(pausedDutyId)).isNull();
     }
 
     @Test
     @DisplayName("Setting the day of an active duty counts as no change of the duty")
-    void migrate_activeDuty_keepsItsVersionAndChangeTime() {
+    void activeDuty_keepsItsVersionAndChangeTime() {
         // Arrange: the duty was changed before, so a reset or a raise of the version would show.
         jdbc.update("UPDATE kaya.duties SET version = 4, updated_at = now() - interval '3 days' WHERE id = ?",
                 activeDutyId);
         String before = versionAndChangeTimeOf(activeDutyId);
 
-        // Act
+        // Act: the migration runs.
         databases.migrate(scratchName, AFTER);
 
-        // Assert
+        // Assert: the version and the time of the last change are what they were.
         assertThat(versionAndChangeTimeOf(activeDutyId)).isEqualTo(before);
     }
 
     @Test
     @DisplayName("An insert that does not name the first due day stores the duty without one, even an active one")
-    void migrate_insertWithoutTheDay_storesNoDay() {
-        // Arrange
+    void insertWithoutTheDay_storesNoDay() {
+        // Arrange: the migration has run.
         databases.migrate(scratchName, AFTER);
 
         // Act: an active duty is stored the way the previous release stores it.
         UUID dutyId = insertDuty(DutyStatus.ACTIVE);
 
-        // Assert
+        // Assert: the new duty has no first due day.
         assertThat(dueDayOf(dutyId)).isNull();
     }
 }

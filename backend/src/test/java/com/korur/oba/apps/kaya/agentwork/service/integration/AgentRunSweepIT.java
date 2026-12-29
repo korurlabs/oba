@@ -269,7 +269,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A fired duty run that never starts is fired once more, then fails as lost and blocks no new run of "
             + "its duty")
-    void recoverFires_firedDutyRunThatNeverStarts_isFiredAgainThenFailsAsLost() throws Exception {
+    void firedDutyRunThatNeverStarts_isFiredAgainThenFailsAsLost() throws Exception {
         // Arrange
         // An active duty of a fireable agent has a queued run that was fired once, longer ago than a start may take.
         String agentId = fireableAgent();
