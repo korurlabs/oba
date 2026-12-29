@@ -20,10 +20,14 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.duty.validator.DutyValidator;
 import com.korur.oba.apps.kaya.dutyjournal.entity.DutyJournalEntry;
+import com.korur.oba.apps.kaya.dutyjournal.mapper.DutyJournalEntryMapper;
 import com.korur.oba.apps.kaya.dutyjournal.repository.DutyJournalEntryRepository;
 import com.korur.oba.apps.kaya.dutyjournal.support.DutyJournalFixture;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 
 /**
  * Purpose:
@@ -36,13 +40,21 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 @ExtendWith(MockitoExtension.class)
 class DutyJournalQueryServiceImplUnitTest {
 
     @Mock
     private DutyJournalEntryRepository dutyJournalEntryRepository;
+    @Mock
+    private DutyJournalEntryMapper dutyJournalEntryMapper;
+    @Mock
+    private DutyValidator dutyValidator;
+    @Mock
+    private AgentValidator agentValidator;
+    @Mock
+    private SortResolver sortResolver;
     @Mock
     private LoggingService loggingService;
 
