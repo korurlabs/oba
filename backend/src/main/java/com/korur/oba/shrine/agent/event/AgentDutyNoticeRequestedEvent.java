@@ -16,9 +16,10 @@ import java.util.UUID;
  * Bigger picture:
  * Kazan posts the notice in the agent's name, as a reply under the agent's message of the day in the organization's
  * Updates channel (its daily update card, or a plain message when it has no card), and mentions the person. The
- * publisher knows nothing of Kazan; this event is all they share. Kazan's duty notice listener handles it
- * synchronously, inside the publisher's call, so a notice that cannot be posted reaches the publisher as an exception.
- * A run gets one notice: the same event again adds no second mention.
+ * publisher knows nothing of Kazan; this event is all they share.
+ * {@link com.korur.oba.apps.kazan.dailyupdate.listener.AgentDutyNoticeListener} handles it synchronously, inside the
+ * publisher's call, so a notice that cannot be posted reaches the publisher as an exception. A run gets one notice:
+ * the same event again adds no second mention.
  *
  * Rules for a publisher:
  * - Publish outside a transaction, or let the exception escape. The notice joins an open transaction and marks it
