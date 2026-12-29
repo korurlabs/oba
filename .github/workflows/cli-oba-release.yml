@@ -27,7 +27,8 @@ on:
     tags:
       - 'oba-cli/v*'
   # Runs only the preflight, without tagging or publishing: the test and release jobs need a
-  # pushed tag, so a manual run started on a tag publishes nothing. It uses the environment `release`, so it waits for an approval as well.
+  # pushed tag, so a manual run started on a tag publishes nothing. It uses the environment
+  # `release`, so it waits for an approval as well.
   workflow_dispatch:
 
 permissions:
