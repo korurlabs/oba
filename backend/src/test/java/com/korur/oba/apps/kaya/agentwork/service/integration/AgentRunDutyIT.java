@@ -24,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
@@ -32,6 +33,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -73,6 +75,9 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
 
     @Autowired
     private DutyQueryService dutyQueryService;
+
+    @Autowired
+    private AgentRunQueryService agentRunQueryService;
 
     @BeforeEach
     void setUpDuty() throws Exception {
@@ -429,6 +434,61 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         // Act and Assert: the lock is refused.
         assertThrows(IllegalTransactionStateException.class,
                 () -> dutyQueryService.lockDuty(organizationId, dutyId));
+    }
+
+    @Test
+    @DisplayName("Locking a running duty run outside a transaction is refused, because nothing would hold the locks")
+    void runningDutyRunLockWithoutATransaction_isRefused() {
+        // Arrange: a running run of the active duty, and no transaction is open.
+        String runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
+
+        // Act and Assert: the lock is refused.
+        assertThrows(IllegalTransactionStateException.class,
+                () -> agentRunQueryService.lockRunningDutyRun(agent, UUID.fromString(runId)));
+    }
+
+    @Test
+    @DisplayName("A locked running duty run holds the rows of the duty and the run until the transaction ends")
+    void runningDutyRunLock_holdsTheDutyAndTheRunUntilTheTransactionEnds() throws Exception {
+        // Arrange: a running run of the active duty.
+        String runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
+        AtomicReference<AgentRun> locked = new AtomicReference<>();
+        ExecutorService executor = pool(1);
+
+        // Act and Assert: the rows are held while the transaction is open, and free after it.
+        try {
+            // A transaction of the test locks the run and does not commit yet.
+            Holder writer = hold(executor,
+                    () -> locked.set(agentRunQueryService.lockRunningDutyRun(agent, UUID.fromString(runId))), true);
+            try {
+                // The caller got the run with what it needs to write for the duty.
+                assertEquals(UUID.fromString(runId), locked.get().getId());
+                assertEquals(dutyId, locked.get().getDutyId());
+                assertEquals(organizationId, locked.get().getOrganizationId());
+                // Another connection skips both rows, because they are locked.
+                assertEquals(0, unlockedDutyRows(), "the duty row is held");
+                assertEquals(0, unlockedRunRows(runId), "the run row is held");
+            } finally {
+                writer.end();
+            }
+            // Once the transaction has ended, both rows can be locked again.
+            assertEquals(1, unlockedDutyRows(), "the duty row is free");
+            assertEquals(1, unlockedRunRows(runId), "the run row is free");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    // The number of rows of the duty that another connection can lock at once: a locked row is skipped, not waited for.
+    private int unlockedDutyRows() {
+        return jdbcTemplate.queryForList("SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE SKIP LOCKED", dutyId)
+                .size();
+    }
+
+    // The same number for the row of the run.
+    private int unlockedRunRows(String runId) {
+        return jdbcTemplate.queryForList(
+                "SELECT id FROM kaya.agent_runs WHERE id = ?::uuid FOR UPDATE SKIP LOCKED", runId).size();
     }
 
     // Asks to start the run as a session of the agent does, with a machine token of that agent.

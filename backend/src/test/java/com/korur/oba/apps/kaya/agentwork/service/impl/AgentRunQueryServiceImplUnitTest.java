@@ -6,17 +6,23 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -48,6 +54,8 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketOrDutyLock;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
@@ -58,10 +66,14 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
+import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -128,7 +140,8 @@ class AgentRunQueryServiceImplUnitTest {
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(agentRunRepository, loggingService),
                 agentPullRequestRepository, agentPullRequestProperties, agentRunProperties, githubApprovalsClient,
-                githubClient, loggingService, agentChatInputQueryService, dutyQueryService);
+                githubClient, loggingService, agentChatInputQueryService, dutyQueryService,
+                new AgentRunTicketOrDutyLock(new AgentTicketLock(agentTicketReader), dutyQueryService));
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 
@@ -159,6 +172,186 @@ class AgentRunQueryServiceImplUnitTest {
 
         assertThat(service.findNext(agent)).contains(response);
         verify(agentRunMapper, never()).toResponse(any());
+    }
+
+    @Nested
+    @DisplayName("Locking a running duty run to write for its duty")
+    class LockRunningDutyRun {
+
+        private final UUID dutyId = UUID.randomUUID();
+        private final User agent = agentIn(organizationId);
+
+        @Test
+        @DisplayName("A running duty run whose duty is active and belongs to its agent is returned")
+        void runningRunOfAnActiveDuty_isReturned() {
+            // Arrange: the agent's duty run is running, and its duty is active for that agent.
+            AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
+            theRunIsStillAfterTheLocks(dutyRun, AgentRunState.RUNNING);
+            theDutyAfterTheLocksIs(DutyStatus.ACTIVE);
+
+            // Act: the run is locked to write for its duty.
+            AgentRun lockedRun = service.lockRunningDutyRun(agent, dutyRun.getId());
+
+            // Assert: the caller gets the run.
+            assertThat(lockedRun).isSameAs(dutyRun);
+        }
+
+        @Test
+        @DisplayName("A run that works on a ticket is refused with KAY_AGW_053, and nothing is locked")
+        void ticketRun_isRefusedWithoutALock() {
+            // Arrange: the agent's run is running and works on a ticket.
+            AgentRun ticketRun = AgentPullRequestMocks.run(organizationId, ticketId, agent.getId(),
+                    AgentRunKind.BUILD, AgentRunState.RUNNING);
+            when(agentRunRepository.findByIdAndOrganizationId(ticketRun.getId(), organizationId))
+                    .thenReturn(Optional.of(ticketRun));
+
+            // Act: the run is asked to write for a duty.
+            Throwable refusal = catchThrowable(() -> service.lockRunningDutyRun(agent, ticketRun.getId()));
+
+            // Assert: it is refused, and neither a ticket, a duty nor the run is locked.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_053"));
+            verifyNoInteractions(agentTicketReader, dutyQueryService);
+            verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentRunState.class, mode = EnumSource.Mode.EXCLUDE, names = "RUNNING")
+        @DisplayName("A duty run that is not running is refused with KAY_AGW_019, and nothing is locked")
+        void runNotRunning_isRefusedWithoutALock(AgentRunState state) {
+            // Arrange: the agent's duty run waits or has ended.
+            AgentRun dutyRun = aStoredDutyRunThatIs(state);
+
+            // Act: the run is asked to write for its duty.
+            Throwable refusal = catchThrowable(() -> service.lockRunningDutyRun(agent, dutyRun.getId()));
+
+            // Assert: it is refused, and neither the duty nor the run is locked.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+            verifyNoInteractions(dutyQueryService);
+            verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
+        }
+
+        @Test
+        @DisplayName("A run that ended while the call waited is refused with KAY_AGW_019, and its duty is not read")
+        void runEndedDuringTheWait_isRefusedWithoutReadingTheDuty() {
+            // Arrange: the run is running when first read, and cancelled once the locks are taken.
+            AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
+            theRunIsStillAfterTheLocks(dutyRun, AgentRunState.CANCELLED);
+
+            // Act: the run is asked to write for its duty.
+            Throwable refusal = catchThrowable(() -> service.lockRunningDutyRun(agent, dutyRun.getId()));
+
+            // Assert: the ended run is refused, whatever its duty is.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+            verify(dutyQueryService, never()).findDuty(any(), any());
+        }
+
+        @Test
+        @DisplayName("The duty is locked before the run, and both before the state and the duty are read")
+        void runningRun_locksTheDutyThenTheRunBeforeReading() {
+            // Arrange: a running duty run whose duty is active for its agent.
+            AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
+            theRunIsStillAfterTheLocks(dutyRun, AgentRunState.RUNNING);
+            theDutyAfterTheLocksIs(DutyStatus.ACTIVE);
+
+            // Act: the run is locked to write for its duty.
+            service.lockRunningDutyRun(agent, dutyRun.getId());
+
+            // Assert
+            // The duty row comes first, as when a run ends, and the checks read only what is locked.
+            InOrder order = inOrder(dutyQueryService, agentRunRepository);
+            order.verify(dutyQueryService).lockDuty(organizationId, dutyId);
+            order.verify(agentRunRepository).lockByIdAndOrganizationId(dutyRun.getId(), organizationId);
+            order.verify(agentRunRepository).findStateById(dutyRun.getId());
+            order.verify(dutyQueryService).findDuty(organizationId, dutyId);
+            // The duty was read only that once, so never before the locks.
+            verify(dutyQueryService, times(1)).findDuty(any(), any());
+        }
+
+        @Test
+        @DisplayName("A duty that is stopped once the locks are taken refuses with KAY_AGW_054, and the run stays")
+        void dutyStoppedAfterTheLocks_isRefusedAndTheRunIsNotChanged() {
+            // Arrange: the run is running, but its duty is stopped when it is read under the locks.
+            AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
+            theRunIsStillAfterTheLocks(dutyRun, AgentRunState.RUNNING);
+            theDutyAfterTheLocksIs(DutyStatus.STOPPED);
+
+            // Act: the run is asked to write for its duty.
+            Throwable refusal = catchThrowable(() -> service.lockRunningDutyRun(agent, dutyRun.getId()));
+
+            // Assert
+            // The write is refused.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054"));
+            // The run is still running with no end, and was only read and locked.
+            assertThat(dutyRun.getState()).isEqualTo(AgentRunState.RUNNING);
+            assertThat(dutyRun.getFinishedAt()).isNull();
+            assertThat(dutyRun.getFailureReason()).isNull();
+            verify(agentRunRepository).findByIdAndOrganizationId(dutyRun.getId(), organizationId);
+            verify(agentRunRepository).lockByIdAndOrganizationId(dutyRun.getId(), organizationId);
+            verify(agentRunRepository).findStateById(dutyRun.getId());
+            verifyNoMoreInteractions(agentRunRepository);
+        }
+
+        @Test
+        @DisplayName("The run of another agent of the organization is refused with KAY_AGW_001, and nothing is locked")
+        void runOfAnotherAgent_isForbiddenWithoutALock() {
+            // Arrange: a running duty run belongs to the agent, and another agent of the organization calls.
+            AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
+            User otherAgent = agentIn(organizationId);
+
+            // Act: the other agent asks to write for the duty.
+            Throwable refusal = catchThrowable(() -> service.lockRunningDutyRun(otherAgent, dutyRun.getId()));
+
+            // Assert: the call is forbidden, and neither the duty nor the run is locked.
+            assertThat(refusal).isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
+            verifyNoInteractions(dutyQueryService);
+            verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
+        }
+
+        @Test
+        @DisplayName("A run the caller's organization does not have is refused with KAY_AGW_012, and nothing is locked")
+        void runNotInTheOrganization_isNotFoundWithoutALock() {
+            // Arrange: the agent's organization has no run with the id.
+            UUID unknownRunId = UUID.randomUUID();
+            when(agentRunRepository.findByIdAndOrganizationId(unknownRunId, organizationId))
+                    .thenReturn(Optional.empty());
+
+            // Act: the agent asks to write for the duty of that run.
+            Throwable refusal = catchThrowable(() -> service.lockRunningDutyRun(agent, unknownRunId));
+
+            // Assert: the run is not found, and neither a duty nor a run is locked.
+            assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+            verifyNoInteractions(dutyQueryService);
+            verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
+        }
+
+        // A run of the agent's duty, stored in the agent's organization in the given state.
+        private AgentRun aStoredDutyRunThatIs(AgentRunState state) {
+            AgentRun dutyRun = AgentPullRequestMocks.run(organizationId, null, agent.getId(), AgentRunKind.DUTY,
+                    state);
+            dutyRun.setDutyId(dutyId);
+            when(agentRunRepository.findByIdAndOrganizationId(dutyRun.getId(), organizationId))
+                    .thenReturn(Optional.of(dutyRun));
+            return dutyRun;
+        }
+
+        // The run's row is locked, and this is the state read once it is.
+        private void theRunIsStillAfterTheLocks(AgentRun dutyRun, AgentRunState storedState) {
+            when(agentRunRepository.lockByIdAndOrganizationId(dutyRun.getId(), organizationId))
+                    .thenReturn(Optional.of(dutyRun.getId()));
+            when(agentRunRepository.findStateById(dutyRun.getId())).thenReturn(Optional.of(storedState));
+        }
+
+        // The duty of the run, which still names the agent, in the given status.
+        private void theDutyAfterTheLocksIs(DutyStatus status) {
+            Duty duty = Duty.builder().id(dutyId).agentUserId(agent.getId()).status(status).build();
+            when(dutyQueryService.findDuty(organizationId, dutyId)).thenReturn(Optional.of(duty));
+        }
     }
 
     @Nested
