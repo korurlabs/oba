@@ -247,6 +247,29 @@ func TestJournalRefusesAFileThatIsNotThere(t *testing.T) {
 	}
 }
 
+// TestJournalUsesAPathAsGiven checks that white space around a path stays part of the file's name,
+// and that only "-" itself is stdin: a "-" with spaces around it names a file.
+func TestJournalUsesAPathAsGiven(t *testing.T) {
+	t.Run("name that ends in a space", func(t *testing.T) {
+		api := newAPI(t)
+		api.Respond("POST "+journalPath, http.StatusCreated, journalStored)
+		path := writeFile(t, "text.txt ", "Spaced name.")
+
+		out, _, err := run(t, journalArgs(t, map[string]*string{
+			"--observation-file": &path, "--action-file": &path, "--reason-file": &path})...)
+		if err != nil || out != journalAdded {
+			t.Fatalf("output %q, err %v, want %q", out, err, journalAdded)
+		}
+		assertJournalSent(t, api, map[string]any{"observation": "Spaced name.", "action": "Spaced name.", "reason": "Spaced name."})
+	})
+	t.Run("dash between spaces", func(t *testing.T) {
+		api := newAPI(t)
+		out, errOut, err := runWithStdin(t, "Piped text.", journalArgs(t, map[string]*string{
+			"--observation-file": new("-"), "--action-file": new(" - ")})...)
+		assertRefusedLocally(t, api, out, errOut, err, "--action-file: no such file or directory")
+	})
+}
+
 // TestJournalTakesNoTextOnTheCommandLine checks that a text given as an argument is refused before
 // any call and repeated only quoted, with its control characters escaped, and that no flag beside
 // the run's id and the three sources exists that could take one.
