@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.repository.integration;
 
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 // 2. Third-party
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -35,6 +37,7 @@ import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Runs the agent work entities and the lookup of the runs of a pull request against the
@@ -157,6 +160,22 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 .planId(plan)
                 .kind(kind)
                 .state(state)
+                .build());
+    }
+
+    /**
+     * Saves an ended plan run of a ticket that a standing duty started. It has ended because a ticket has at most one
+     * open run, and some tests give the ticket later runs.
+     */
+    private AgentRun planRunStartedByDuty(UUID organization, UUID ticket, UUID agent, UUID startingDuty) {
+        return agentRunRepository.saveAndFlush(AgentRun.builder()
+                .organizationId(organization)
+                .ticketId(ticket)
+                .startedByDutyId(startingDuty)
+                .agentUserId(agent)
+                .agentOwnerUserId(ownerOf(agent))
+                .kind(AgentRunKind.PLAN)
+                .state(AgentRunState.SUCCEEDED)
                 .build());
     }
 
@@ -451,6 +470,132 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
 
         // Assert: no run is found.
         assertThat(openRuns).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A plan run keeps the duty that started it")
+    void savedPlanRunStartedByDuty_readsBackItsStartingDuty() {
+        // Arrange
+        // An organization has a ticket and an agent with a duty.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+
+        // Act: a plan run of the ticket that the duty started is stored and read back.
+        AgentRun saved = planRunStartedByDuty(organization, ticket, agent, duty);
+        AgentRun read = agentRunRepository.findById(saved.getId()).orElseThrow();
+
+        // Assert: the run names the duty that started it, and works for the ticket and not for the duty.
+        assertThat(read.getStartedByDutyId()).isEqualTo(duty);
+        assertThat(read.getTicketId()).isEqualTo(ticket);
+        assertThat(read.getDutyId()).isNull();
+    }
+
+    @Test
+    @DisplayName("The duty that started a ticket is still found when a later plan run and the build run do not name it")
+    void startingDutyOfATicketWithLaterRuns_isFound() {
+        // Arrange
+        // A duty started the first plan run of a ticket.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket, agent, duty);
+        // A later plan run and a build run of the ticket name no starting duty.
+        AgentRun laterPlanRun = run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
+        AgentPlanVersion plan = plan(organization, ticket, agent, laterPlanRun.getId());
+        run(organization, ticket, agent, plan.getId(), AgentRunKind.BUILD, AgentRunState.QUEUED);
+
+        // Act: the starting duty of the ticket is looked up.
+        Optional<UUID> startingDuty = agentRunRepository.findStartingDutyId(organization, ticket);
+
+        // Assert: the duty of the first plan run is found.
+        assertThat(startingDuty).contains(duty);
+    }
+
+    @Test
+    @DisplayName("When two duties started runs of a ticket, the duty of the oldest run is found")
+    void startingDutyOfATicketTwoDutiesStarted_isTheOneOfTheOldestRun() {
+        // Arrange
+        // Two duties each started a plan run of the same ticket.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        UUID laterDuty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        UUID firstDuty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket, agent, laterDuty);
+        AgentRun oldestRun = planRunStartedByDuty(organization, ticket, agent, firstDuty);
+        // The run stored last is the oldest, so the order of storing cannot give the answer.
+        jdbc.update("UPDATE kaya.agent_runs SET created_at = created_at - interval '1 hour' WHERE id = ?",
+                oldestRun.getId());
+
+        // Act: the starting duty of the ticket is looked up.
+        Optional<UUID> startingDuty = agentRunRepository.findStartingDutyId(organization, ticket);
+
+        // Assert: the duty of the oldest run is found.
+        assertThat(startingDuty).contains(firstDuty);
+    }
+
+    @Test
+    @DisplayName("A ticket that no duty started has no starting duty")
+    void startingDutyOfAnOrdinaryTicket_isEmpty() {
+        // Arrange
+        // A ticket has a plan run that no duty started.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.QUEUED);
+        // A duty started a run of another ticket of the organization.
+        UUID otherTicket = ticket(organization, owner, key());
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, otherTicket, agent, duty);
+
+        // Act: the starting duty of the first ticket is looked up.
+        Optional<UUID> startingDuty = agentRunRepository.findStartingDutyId(organization, ticket);
+
+        // Assert: no duty is found.
+        assertThat(startingDuty).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Another organization does not find the duty that started a ticket")
+    void startingDutyOfATicketOfAnotherOrganization_isEmpty() {
+        // Arrange
+        // A duty of one organization started a run of its ticket.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner, key());
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        planRunStartedByDuty(organization, ticket, agent, duty);
+        UUID otherOrganization = organization();
+
+        // Act: the other organization looks up the starting duty of that ticket.
+        Optional<UUID> startingDuty = agentRunRepository.findStartingDutyId(otherOrganization, ticket);
+
+        // Assert: no duty is found.
+        assertThat(startingDuty).isEmpty();
+    }
+
+    @Test
+    @DisplayName("A plan run without a ticket cannot name a starting duty")
+    void planRunWithoutTicketStartedByDuty_isRefused() {
+        // Arrange
+        // An organization has an agent with a duty.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+
+        // Act and Assert: the database refuses a plan run that names the duty and no ticket.
+        assertThatThrownBy(() -> planRunStartedByDuty(organization, null, agent, duty))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("agent_runs_started_by_duty_id_plan_ticket_ck");
     }
 
     /**
