@@ -26,8 +26,8 @@ export const membershipResponseSchema = z.object({
   role: OrganizationRoleSchema,
 });
 
-/** The app value of `/users/me` that opens Kaya in an organization. */
-const KAYA_APP = "KAYA";
+/** The app value that stands for Kaya wherever the platform lists the apps someone may open. */
+export const KAYA_APP = "KAYA";
 
 /**
  * An organization of the platform user, as `/users/me` lists it. The status is

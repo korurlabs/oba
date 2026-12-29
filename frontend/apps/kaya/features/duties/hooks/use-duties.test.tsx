@@ -3,12 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { KayaApiError } from "@/lib/api/errors";
 
-import type { DutyDetailResponse } from "../schemas";
+import type { DutyCreateRequest, DutyDetailResponse } from "../schemas";
 
 // The hooks run for real; the query library and the API are replaced, so the test
 // sees what each hook sends and reloads. The mocks are set around this file's tests
 // only, because other test files replace the same modules.
 const calls: unknown[][] = [];
+const ANSWER = { data: { id: "duty-9" } };
 let failWith: Error | null = null;
 let invalidated: unknown[][] = [];
 
@@ -17,7 +18,7 @@ const record =
   async (...args: unknown[]) => {
     calls.push([name, ...args]);
     if (failWith !== null) throw failWith;
-    return {};
+    return ANSWER;
   };
 
 type MutationOptions = {
@@ -61,6 +62,8 @@ beforeAll(() => {
   mock.module("../api", () => ({
     listDuties: record("list"),
     getDuty: record("get"),
+    createDuty: record("create"),
+    updateDuty: record("update"),
     startDuty: record("start"),
     stopDuty: record("stop"),
   }));
@@ -76,7 +79,7 @@ afterAll(() => {
   mock.module("@/lib/identity/identity-context", () => previous.identity);
 });
 
-const { useDuties, useDuty, useDutyAction } = await import("./use-duties");
+const { useDuties, useDuty, useDutyAction, useSaveDuty } = await import("./use-duties");
 
 /** What the replaced `useQuery` returns: the options the hook gave it. */
 type QueryOptions = {
@@ -125,23 +128,24 @@ describe("duty reads", () => {
   });
 });
 
+const reference = { id: "ref-1", name: "Sample" };
+const duty: DutyDetailResponse = {
+  id: "duty-1",
+  name: "Sample duty",
+  status: "PAUSED",
+  agent: reference,
+  namedUser: reference,
+  repository: reference,
+  workflowName: "sample-workflow",
+  maxRunsPerDay: 1,
+  maxTicketStartsPerWeek: 2,
+  startTime: "06:30",
+  goal: "Sample goal",
+  version: 7,
+};
+const DUTIES = ["duties", "org-1"];
+
 describe("useDutyAction", () => {
-  const reference = { id: "ref-1", name: "Sample" };
-  const duty: DutyDetailResponse = {
-    id: "duty-1",
-    name: "Sample duty",
-    status: "PAUSED",
-    agent: reference,
-    namedUser: reference,
-    repository: reference,
-    workflowName: "sample-workflow",
-    maxRunsPerDay: 1,
-    maxTicketStartsPerWeek: 2,
-    startTime: "06:30",
-    goal: "Sample goal",
-    version: 7,
-  };
-  const DUTIES = ["duties", "org-1"];
   const RUNS = ["agent-runs", "org-1"];
 
   // The start sends the version alone, never the whole duty; only a stop can end a run.
@@ -169,6 +173,54 @@ describe("useDutyAction", () => {
         await expect(send()).rejects.toBe(failWith);
         expect(logged).toEqual([[`[duties] ${action} refused`, failWith]]);
         expect(invalidated).toEqual([...reloaded]);
+      } finally {
+        console.warn = warn;
+      }
+    });
+  }
+});
+
+describe("useSaveDuty", () => {
+  const data: DutyCreateRequest = {
+    name: "New name",
+    goal: "New goal",
+    workflowName: "new-workflow",
+    maxRunsPerDay: 3,
+    maxTicketStartsPerWeek: 4,
+    agentUserId: "u-1",
+    namedUserId: "u-2",
+    repositoryId: "r-1",
+    startTime: "07:45",
+  };
+
+  const cases = [
+    { action: "create", variables: { data }, sent: ["create", data] },
+    {
+      action: "update",
+      variables: { duty, data },
+      sent: ["update", "duty-1", { ...data, version: 7 }],
+    },
+  ];
+
+  for (const { action, variables, sent } of cases) {
+    const save = () => render<ReturnType<typeof useSaveDuty>>(useSaveDuty).mutateAsync(variables);
+
+    // A save ends no run, so the runs are not read again.
+    test(`${action} sends its request, returns the answer and reloads only the duties`, async () => {
+      expect<unknown>(await save()).toBe(ANSWER);
+      expect(calls).toEqual([sent]);
+      expect(invalidated).toEqual([DUTIES]);
+    });
+
+    test(`a refused ${action} reaches the caller, is logged and reloads the duties`, async () => {
+      const warn = console.warn;
+      const logged: unknown[][] = [];
+      console.warn = (...args: unknown[]) => void logged.push(args);
+      try {
+        failWith = new KayaApiError("Conflict", 409, "KAY_DTY_002");
+        await expect(save()).rejects.toBe(failWith);
+        expect(logged).toEqual([[`[duties] ${action} refused`, failWith]]);
+        expect(invalidated).toEqual([DUTIES]);
       } finally {
         console.warn = warn;
       }

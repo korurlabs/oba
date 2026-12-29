@@ -212,17 +212,28 @@ describe("cloudKeyCreateRequestSchema", () => {
 });
 
 describe("machineAgentSchema", () => {
-  test("keeps only the id, name and status of a platform agent row", () => {
+  test("keeps only the id, name, status and apps of a platform agent row", () => {
     expect(
       machineAgentSchema.parse({
         id: "agent",
         name: "Pentest agent",
         status: "ACTIVE",
+        apps: ["KAYA", "SOME_NEW_APP"],
         flow: "ROUTINE",
         tokenPrefix: "oat_abcdefgh",
         routineSecretPrefix: "sk-ant",
       })
-    ).toEqual({ id: "agent", name: "Pentest agent", status: "ACTIVE" });
+    ).toEqual({
+      id: "agent",
+      name: "Pentest agent",
+      status: "ACTIVE",
+      apps: ["KAYA", "SOME_NEW_APP"],
+    });
+  });
+
+  test("still reads a row without apps", () => {
+    const row = { id: "agent", name: "Pentest agent", status: "ACTIVE" as const };
+    expect(machineAgentSchema.parse(row)).toEqual(row);
   });
 
   test("refuses a row without a name or with an unknown status", () => {

@@ -5,8 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AGENT_RUN_KEYS } from "@/features/agent-runs/hooks/use-agent-runs";
 import { useIdentity } from "@/lib/identity/identity-context";
 
-import { getDuty, listDuties, startDuty, stopDuty } from "../api";
-import type { DutyDetailResponse, DutyQueryRequest } from "../schemas";
+import { createDuty, getDuty, listDuties, startDuty, stopDuty, updateDuty } from "../api";
+import type { DutyCreateRequest, DutyDetailResponse, DutyQueryRequest } from "../schemas";
 
 export const DUTIES_PAGE_SIZE = 25;
 
@@ -65,6 +65,32 @@ export function useDutyAction() {
     onError: (error: unknown, { action }) => {
       console.warn(`[duties] ${action} refused`, error);
       return refresh(action);
+    },
+  });
+}
+
+/**
+ * Creates a duty, or changes the one it is given. The version sent is that of the
+ * given duty, so the server refuses the change when another person saved first. The
+ * duties are read again after a refusal too, to show what that person saved. The
+ * form that sent the save shows the refusal, so the hook only logs it.
+ */
+export function useSaveDuty() {
+  const queryClient = useQueryClient();
+  const { organization } = useIdentity();
+
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: DUTY_KEYS.all(organization.organizationId) });
+
+  return useMutation({
+    mutationFn: ({ duty, data }: { duty?: DutyDetailResponse; data: DutyCreateRequest }) =>
+      duty === undefined
+        ? createDuty(data)
+        : updateDuty(duty.id, { ...data, version: duty.version }),
+    onSuccess: refresh,
+    onError: (error: unknown, { duty }) => {
+      console.warn(`[duties] ${duty === undefined ? "create" : "update"} refused`, error);
+      return refresh();
     },
   });
 }

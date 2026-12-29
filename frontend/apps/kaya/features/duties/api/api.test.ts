@@ -12,7 +12,9 @@ const record =
     return { data: { success: true, data: null } };
   };
 
-mock.module("@/lib/api/client", () => ({ api: { get: record("GET"), post: record("POST") } }));
+mock.module("@/lib/api/client", () => ({
+  api: { get: record("GET"), post: record("POST"), put: record("PUT") },
+}));
 
 afterAll(() => {
   mock.module("@/lib/api/client", () => actualClient);
@@ -31,6 +33,26 @@ describe("duty calls", () => {
     expect(calls).toEqual([
       ["GET", "/kaya/duties", { params: { page: 2, amount: 25 } }],
       ["GET", "/kaya/duties/a%2Fb"],
+    ]);
+  });
+
+  test("a create posts the body and an update puts it with the version", async () => {
+    const data = {
+      name: "Sample duty",
+      goal: "Sample goal",
+      workflowName: "sample-workflow",
+      maxRunsPerDay: 1,
+      maxTicketStartsPerWeek: 0,
+      agentUserId: "u-1",
+      namedUserId: "u-2",
+      repositoryId: "r-1",
+      startTime: "06:30",
+    };
+    await duties.createDuty(data);
+    await duties.updateDuty("a/b", { ...data, version: 3 });
+    expect(calls).toEqual([
+      ["POST", "/kaya/duties", data],
+      ["PUT", "/kaya/duties/a%2Fb", { ...data, version: 3 }],
     ]);
   });
 
