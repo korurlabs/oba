@@ -22,6 +22,7 @@ import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateExceptionLogCons
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
 import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdate;
 import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdateTicket;
+import com.korur.oba.apps.kazan.dailyupdate.exception.ExceptionDomainDailyUpdateError;
 import com.korur.oba.apps.kazan.dailyupdate.repository.DailyUpdateRepository;
 import com.korur.oba.apps.kazan.dailyupdate.specification.DailyUpdateSpecification;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -30,6 +31,7 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -303,6 +305,37 @@ public class DailyUpdateValidator {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Ensures the notice about an agent's duty run can be posted: the organization has an Updates channel and the
+     * person the notice names can read it. Unlike {@link #isAgentNoticeAllowed}, which skips a notice, this refuses
+     * it with an exception: only the caller knows the run, so the caller must learn that nobody was told.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param organizationId       the organization of the notice
+     * @param runId                the duty run the notice is about, for the log
+     * @param updatesChannelId     the organization's Updates channel, null when it has none
+     * @param recipientsWhoCanRead the named person when they can read that channel, empty otherwise
+     * @throws ConflictException DLY_STA_002 when there is no Updates channel or the named person cannot read it
+     */
+    public void ensureDutyNoticeCanBeSent(UUID organizationId, UUID runId, UUID updatesChannelId,
+                                          List<UUID> recipientsWhoCanRead) {
+        // Without an Updates channel there is nowhere to post the notice.
+        if (updatesChannelId == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_DUTY_NOTICE_CHANNEL_ABSENT, organizationId, runId);
+            throw new ConflictException(ExceptionDomainDailyUpdateError.STA_AGENT_DUTY_NOTICE_NOT_SENDABLE);
+        }
+        // A notice whose named person cannot read it tells nobody who can act.
+        if (recipientsWhoCanRead.isEmpty()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DailyUpdateExceptionLogConstant.AGENT_DUTY_NOTICE_NOBODY_CAN_READ, organizationId, runId);
+            throw new ConflictException(ExceptionDomainDailyUpdateError.STA_AGENT_DUTY_NOTICE_NOT_SENDABLE);
+        }
     }
 
     /**
