@@ -27,7 +27,7 @@ on:
     tags:
       - 'oba-cli/v*'
   # Runs only the preflight, without tagging or publishing: the test and release jobs need a
-  # tag ref. It uses the environment `release`, so it waits for an approval as well.
+  # pushed tag, so a manual run started on a tag publishes nothing. It uses the environment `release`, so it waits for an approval as well.
   workflow_dispatch:
 
 permissions:
@@ -96,7 +96,7 @@ jobs:
 
   test:
     name: Vet and test
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -135,7 +135,7 @@ jobs:
   release:
     name: Release
     needs: test
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
