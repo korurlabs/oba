@@ -1,6 +1,6 @@
 // Package agentrun builds the oba kaya agent-run commands, with which the session of an agent
-// takes, starts, plans, finishes and fails a run and writes the journal of a duty, as the agent's
-// machine.
+// takes, starts, plans, finishes and fails a run, writes the journal of a duty and starts work on a
+// ticket that a duty run made, as the agent's machine.
 package agentrun
 
 import (
@@ -34,7 +34,12 @@ const (
 		"of the cloud marker's kaya_host= line, else OBA_API_URL, else the production API."
 	exitHelp = "Exit codes: 0 done; 4 the run cannot go on (stop working on it): the API refused the call " +
 		"with a 409 and an agent work code (KAY_AGW_...), or start refused the run's workflow or the cloud " +
-		"session's policy and reported the run as failed; 2 not found; 3 refused; 1 any other error."
+		"session's policy and reported the run as failed; 2 not found; 3 refused; 1 any other error.\n\n" +
+		"'start-ticket' differs: it exits 1 for every refusal by the API, and the printed code says what the " +
+		"refusal concerns. KAY_AGW_001, KAY_AGW_012, KAY_AGW_019, KAY_AGW_053 and KAY_AGW_054 mean that the " +
+		"duty run itself must stop. With any other code the ticket was refused and the duty run can go on, " +
+		"except that these answers say nothing about the ticket: a 400, a refusal of the machine token or of " +
+		"the agent's access, a 5xx, and an answer without a code. 'start-ticket --help' names their codes."
 	workflowHelp = "The brief names the path of the workflow the run follows. 'start' prints its text from the " +
 		"checkout's active Kaya release, as the signed manifest pins it, never the file of the work tree, " +
 		"which a branch can track and change, and reports that release's number with the start, which Kaya " +
@@ -54,10 +59,11 @@ const (
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-run",
-		Short: "Take, start, plan, journal, finish and fail the runs of an agent",
+		Short: "Take, start, plan, journal, finish and fail the runs of an agent, and start its tickets",
 		Long: "The commands an agent's session works a run with: 'next' takes the next queued run, " +
 			"'start' starts it and prints its brief, 'plan' submits a plan, 'journal' writes an entry in the " +
-			"journal of a duty run's duty, 'finish' and 'fail' end it.\n\n" +
+			"journal of a duty run's duty, 'start-ticket' starts work on a ticket a duty run made, 'finish' and " +
+			"'fail' end the run.\n\n" +
 			workflowHelp + "\n\n" + policyHelp + "\n\n" + tokenHelp + "\n\n" + cloudHelp + "\n\n" + exitHelp,
 	}
 
@@ -148,7 +154,7 @@ func NewCmd() *cobra.Command {
 	failCmd.Flags().StringVar(&failReason, "reason", "", "the reason code, such as NEEDS_INPUT (required)")
 	failCmd.Flags().StringVar(&failDetail, "detail", "", "what went wrong, for the ticket's comment")
 
-	cmd.AddCommand(nextCmd, startCmd, planCmd, newJournalCmd(), finishCmd, failCmd)
+	cmd.AddCommand(nextCmd, startCmd, planCmd, newJournalCmd(), newStartTicketCmd(), finishCmd, failCmd)
 	return cmd
 }
 
