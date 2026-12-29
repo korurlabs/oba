@@ -7,11 +7,13 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/boardflag"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/ticket"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
@@ -40,8 +42,34 @@ func NewCmd() *cobra.Command {
 	return cmd
 }
 
+// connectFunc returns the client a command calls the API with; warnings receives what connecting
+// warns about.
+type connectFunc func(warnings io.Writer) (*client.Client, error)
+
+// asAgentSession connects create and get, the only ticket commands that need no sign-in in a cloud
+// run: on a laptop with the signed-in client, in a cloud run with a client that holds no
+// credential, since the VM has none and the egress proxy of the cloud environment adds the agent's
+// token to every request to the API host (see session.CloudOrganizationClient).
+func asAgentSession(warnings io.Writer) (*client.Client, error) {
+	if machine.Cloud() {
+		return session.CloudOrganizationClient(warnings)
+	}
+	return session.OrganizationClient()
+}
+
+// startAsAgentSession is start for create and get, which also work in a cloud run without a
+// stored session.
+func startAsAgentSession(cmd *cobra.Command) (*client.Client, *ticket.Resolver, error) {
+	c, err := asAgentSession(cmd.ErrOrStderr())
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, ticket.NewResolver(c, boardflag.Value(cmd), cmd.ErrOrStderr()), nil
+}
+
 // start returns a client in the current organization, which records the command's result for
-// --json, and a resolver for the lookups of the run.
+// --json, and a resolver for the lookups of the run. It connects with the stored session or
+// OBA_TOKEN only, so in a cloud run that holds neither, every command but create and get stops here.
 func start(cmd *cobra.Command) (*client.Client, *ticket.Resolver, error) {
 	c, err := session.OrganizationClient()
 	if err != nil {
@@ -85,13 +113,28 @@ func ticketObject(cmd *cobra.Command) (map[string]json.RawMessage, error) {
 	return ticket.ReadObject(cmd.InOrStdin(), stdinIsTerminal(), cmd.CommandPath())
 }
 
+// helpAsAgentSession connects the help of create, which lists the live fields: in a cloud run
+// without a credential, as the command itself does, so that the help sends no OBA_TOKEN either.
+func helpAsAgentSession(warnings io.Writer) (*client.Client, error) {
+	if machine.Cloud() {
+		return session.CloudOrganizationClient(warnings)
+	}
+	return session.UserClient()
+}
+
+// helpAsSignedIn connects the help of update with the stored session or OBA_TOKEN only, as the
+// command itself does: changing an existing ticket needs a sign-in, also in a cloud run.
+func helpAsSignedIn(io.Writer) (*client.Client, error) {
+	return session.UserClient()
+}
+
 // fieldHelp returns a help function that appends the live fields of schema, and of a drill, to
-// the command's help, the required ones marked when markRequired is set. Without the API it
-// prints the usage and the reason, and still succeeds.
-func fieldHelp(intro, schema string, markRequired bool) func(*cobra.Command, []string) {
+// the command's help, the required ones marked when markRequired is set. It reads the fields with
+// the client connect gives. Without the API it prints the usage and the reason, and still succeeds.
+func fieldHelp(intro, schema string, markRequired bool, connect connectFunc) func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
 		section := "Fields unavailable: "
-		if c, err := session.UserClient(); err != nil {
+		if c, err := connect(cmd.ErrOrStderr()); err != nil {
 			section += err.Error() + "."
 		} else {
 			section = ticket.FieldSection(c, schema, markRequired)

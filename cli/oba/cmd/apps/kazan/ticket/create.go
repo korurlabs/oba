@@ -16,7 +16,8 @@ import (
 
 const createHelp = `Creates one ticket from one JSON object on stdin, on the board --board names, else on the default
 board, in the backlog unless sprintId, backlogId or --sprint says otherwise. A sub-ticket (--parent
-or parentTicketId) lives on its parent's board and in its parent's sprint or backlog.
+or parentTicketId) lives on its parent's board and in its parent's sprint or backlog. A cloud run
+normally has no stored default board, so give --board there, or --parent with a key.
 
 The keys are the API's field names and the values go to the API unchanged; a key the API does not
 know, in the ticket or in its drill, is refused before anything is sent. title, type, priority,
@@ -82,7 +83,7 @@ func newCreateCmd() *cobra.Command {
 	}
 	links.add(cmd, true)
 	cmd.Flags().StringArrayVarP(&attach, "attach", "a", nil, "attach a local file to the new ticket; repeat for more files (12 MB together at most)")
-	cmd.SetHelpFunc(fieldHelp(createHelp, ticket.CreateSchema, true))
+	cmd.SetHelpFunc(fieldHelp(createHelp, ticket.CreateSchema, true, helpAsAgentSession))
 	return cmd
 }
 
@@ -94,7 +95,7 @@ func runCreate(cmd *cobra.Command, in ticket.CreateInput) error {
 		return err
 	}
 	in.Object = obj
-	c, r, err := start(cmd)
+	c, r, err := startAsAgentSession(cmd)
 	if err != nil {
 		return err
 	}
