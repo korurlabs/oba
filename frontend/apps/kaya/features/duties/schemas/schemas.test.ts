@@ -156,6 +156,18 @@ describe("duty request", () => {
       ["a Khitan filler", "\u{16FE4}"],
       ["a null notehead", "\u{1D159}"],
       ["a tag character", "\u{E0041}"],
+      ["a Hangul choseong filler", "\u115F"],
+      ["a Hangul jungseong filler", "\u1160"],
+      ["a Khmer inherent vowel", "\u17B4"],
+      ["the other Khmer inherent vowel", "\u17B5"],
+      ["the first Mongolian selector", "\u180B"],
+      ["the last Mongolian selector", "\u180F"],
+      ["an unassigned format code point", "\u2065"],
+      ["a halfwidth Hangul filler", "\uFFA0"],
+      ["the first unassigned special", "\uFFF0"],
+      ["the last unassigned special", "\uFFF8"],
+      ["the first variation selector", "\uFE00"],
+      ["the last code point of the tag block", "\u{E0FFF}"],
     ])(`a ${field} with %s is refused, each time it is checked`, (_case, character) => {
       const value = `Sample${character}text`;
       expect(refusals(field, value)).toEqual([[field, HIDDEN]]);
