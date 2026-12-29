@@ -11,6 +11,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 )
 
@@ -176,6 +177,26 @@ func TestSessionStart_launchedOfflineSaysKayaIsUnreachable(t *testing.T) {
 	out, err = run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "session_id": "sess-2", "source": "startup"}), "hook", "session-start")
 	if err != nil || strings.Contains(out, "unreachable") {
 		t.Fatalf("launched online session start: %s, %v", out, err)
+	}
+}
+
+func TestSessionStart_launchedSignedOutOfKagiDoesNotCallKayaUnreachable(t *testing.T) {
+	kaya, root := kayatest.SetupDelivery(t)
+	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n"}, "AGENTS.md")
+	if out, err := run(t, "", "sync"); err != nil {
+		t.Fatalf("sync: %s, %v", out, err)
+	}
+	t.Setenv(delivery.EnvLaunched, "1")
+	t.Setenv(delivery.EnvCheckout, root)
+	t.Setenv(delivery.EnvRelease, "1")
+	t.Setenv(delivery.EnvReleaseState, "CACHED")
+	t.Setenv(delivery.EnvOffline, machine.ErrKagiSignedOut.Error())
+
+	out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "session_id": "sess-1", "source": "startup"}), "hook", "session-start")
+
+	want := delivery.SignedOutLine(1, "2026-10-24T10:00:00.000Z")
+	if err != nil || !strings.Contains(out, want) || strings.Contains(out, "unreachable") {
+		t.Fatalf("launched signed out session start: %s, %v; want %q", out, err, want)
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 )
 
 func TestIsExecutable_needsAnAbsoluteExecutableFile(t *testing.T) {
@@ -69,5 +71,12 @@ func TestStartSession_aTrackedPathInANewerReleaseRegistersTheSessionOnTheActiveO
 	live, err := f.d.Checkout.LiveSessions(0)
 	if err != nil || len(live) != 1 || live[0].PID != os.Getpid() || live[0].Release != 1 || live[0].State != session.State {
 		t.Fatalf("registered sessions = %+v, %v", live, err)
+	}
+}
+
+// The session start hook recognises a missing Kagi sign-in by this text, so it must arrive whole.
+func TestOfflineReason_keepsTheKagiSignInErrorWhole(t *testing.T) {
+	if got, want := offlineReason(machine.ErrKagiSignedOut), machine.ErrKagiSignedOut.Error(); got != want {
+		t.Fatalf("offlineReason() = %q, want %q", got, want)
 	}
 }
