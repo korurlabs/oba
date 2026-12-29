@@ -4,6 +4,9 @@ package com.korur.oba.dojo.util.unit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -18,7 +21,7 @@ import com.korur.oba.dojo.util.TextUtil;
 /**
  * Purpose:
  * Pins how {@link TextUtil} normalises the free texts a client sends: a required text is stripped, an optional one is
- * stripped and turned into null when blank.
+ * stripped and turned into null when blank. Also pins how hidden characters are marked for a reader.
  *
  * Bigger picture:
  * Every write normalises its texts with these two rules before it checks and stores them, so a field has one empty
@@ -27,7 +30,7 @@ import com.korur.oba.dojo.util.TextUtil;
  * @docType STANDARD
  * @author Merthan Tukus
  * @since 2026-12-07
- * @updated 2026-12-07
+ * @updated 2026-12-29
  */
 @DisplayName("Normalising the free texts a client sends")
 class TextUtilUnitTest {
@@ -351,6 +354,149 @@ class TextUtilUnitTest {
 
             // Assert: it is still missing.
             assertNull(storedText);
+        }
+    }
+
+    /**
+     * Purpose:
+     * Pins which characters become a visible marker and which stay.
+     *
+     * Bigger picture:
+     * A reader must see that a text holds a hidden character, without losing any visible one.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    @Nested
+    @DisplayName("Showing the hidden characters of a text")
+    class ShowHiddenCharacters {
+
+        /**
+         * Purpose:
+         * Checks that each kind of hidden character becomes the marker of its code point.
+         *
+         * Bigger picture:
+         * Bidi, zero-width, blank, tag, private use and control characters can all hide or reorder words.
+         *
+         * @docType STANDARD
+         * @author oba-agent-1
+         * @since 2026-12-29
+         * @updated 2026-12-29
+         */
+        @ParameterizedTest(name = "{1}")
+        @CsvSource({
+                "0x202E, U+202E", "0x2066, U+2066", "0x200B, U+200B", "0x200D, U+200D", "0xFEFF, U+FEFF",
+                "0x00AD, U+00AD", "0x034F, U+034F", "0x3164, U+3164", "0x2800, U+2800", "0xE0041, U+E0041",
+                "0xE0FFF, U+E0FFF", "0xE000, U+E000", "0x001B, U+001B", "0x0085, U+0085", "0x2028, U+2028"
+        })
+        @DisplayName("A hidden character is shown as its code point, in its own place")
+        void hiddenCharacter_becomesItsMarker(int hiddenCharacter, String codePointName) {
+            // Arrange: a hidden character between two visible letters.
+
+            // Act: the text is prepared for its reader.
+            String shownText = TextUtil.showHiddenCharacters("a" + Character.toString(hiddenCharacter) + "b");
+
+            // Assert: the marker stands where the character was.
+            assertEquals("a\u27E8" + codePointName + "\u27E9b", shownText);
+        }
+
+        /**
+         * Purpose:
+         * Checks that the variation selector of an emoji is marked and the emoji itself stays.
+         *
+         * Bigger picture:
+         * A run of selectors can carry a hidden message, so even the usual one after a heart is shown.
+         *
+         * @docType STANDARD
+         * @author oba-agent-1
+         * @since 2026-12-29
+         * @updated 2026-12-29
+         */
+        @Test
+        @DisplayName("The variation selector after a heart is shown, and the heart stays")
+        void variationSelectorAfterHeart_becomesItsMarker() {
+            // Arrange: a heart followed by a variation selector.
+
+            // Act: the text is prepared for its reader.
+            String shownText = TextUtil.showHiddenCharacters("\u2764\uFE0F");
+
+            // Assert: the heart is kept and the selector is named.
+            assertEquals("\u2764\u27E8U+FE0F\u27E9", shownText);
+        }
+
+        /**
+         * Purpose:
+         * Checks that half of a surrogate pair is marked.
+         *
+         * Bigger picture:
+         * Such a half is no character, and an encoder would turn it into a question mark without notice.
+         *
+         * @docType STANDARD
+         * @author oba-agent-1
+         * @since 2026-12-29
+         * @updated 2026-12-29
+         */
+        @Test
+        @DisplayName("An unpaired surrogate is shown as its code point")
+        void unpairedSurrogate_becomesItsMarker() {
+            // Arrange: a text with the first half of a pair only.
+
+            // Act: the text is prepared for its reader.
+            String shownText = TextUtil.showHiddenCharacters("a\uD83Db");
+
+            // Assert: the half is named.
+            assertEquals("a\u27E8U+D83D\u27E9b", shownText);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a text without hidden characters is not changed.
+         *
+         * Bigger picture:
+         * Layout, accents, plain emoji and markers are visible, so a second pass changes nothing either.
+         *
+         * @docType STANDARD
+         * @author oba-agent-1
+         * @since 2026-12-29
+         * @updated 2026-12-29
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"one\ttwo", "one\ntwo", "one\rtwo", "caf\u00E9 na\u00EFve", "done \uD83D\uDE00", "", "a\u27E8U+202E\u27E9b"})
+        @DisplayName("Tabs, line breaks, accents, a plain emoji, an empty text and a marked text stay as they are")
+        void visibleText_isKept(String visibleText) {
+            // Arrange: a text that holds only what a reader can see.
+
+            // Act: the text is prepared for its reader.
+            String shownText = TextUtil.showHiddenCharacters(visibleText);
+
+            // Assert: the text is unchanged.
+            assertEquals(visibleText, shownText);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a null text stays null.
+         *
+         * Bigger picture:
+         * A missing text must not turn into an empty one or fail the read.
+         *
+         * @docType STANDARD
+         * @author oba-agent-1
+         * @since 2026-12-29
+         * @updated 2026-12-29
+         */
+        @Test
+        @DisplayName("A missing text stays missing")
+        void nullText_staysNull() {
+            // Arrange: there is no text.
+
+            // Act: the text is prepared for its reader.
+            String shownText = TextUtil.showHiddenCharacters(null);
+
+            // Assert: it is still missing.
+            assertNull(shownText);
         }
     }
 }
