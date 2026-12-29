@@ -94,6 +94,16 @@ public final class AgentRunServiceLogConstant {
             "Agent build run waits for another ticket: runId={}, ticketId={}, waitingForTicketId={}, paths={}";
     public static final String PLAN_RUN_STARTED_BY_USER =
             "Agent plan run queued by a person: runId={}, ticketId={}, agentUserId={}, userId={}";
+    public static final String TICKET_BY_DUTY_RUN_STARTING =
+            "Starting work on a ticket by a duty run: dutyRunId={}, ticketId={}, agentUserId={}";
+    public static final String TICKET_BY_DUTY_RUN_STARTED =
+            "Work on a ticket started by a duty run: dutyRunId={}, ticketId={}, runId={}";
+    public static final String PLAN_RUN_QUEUED_BY_DUTY =
+            "Agent plan run queued by a duty: runId={}, ticketId={}, agentUserId={}, dutyId={}, dutyRunId={}";
+    public static final String COMMENT_OF_STARTING_DUTY_BUILDING =
+            "Building the ticket comment of the duty that starts work: dutyId={}";
+    public static final String COMMENT_OF_STARTING_DUTY_BUILT =
+            "Ticket comment of the duty that starts work built: dutyId={}";
     public static final String SKIP_PLAN_NOT_LATEST = "the plan is no longer the latest version";
     public static final String SKIP_PLAN_NOT_DECIDED = "the plan is not decided";
     public static final String SKIP_TICKET_DONE = "the ticket is done or gone";

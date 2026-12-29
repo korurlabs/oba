@@ -94,11 +94,13 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.dto.AgentTicketOrigin;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
+import com.korur.oba.shrine.agent.service.AgentTicketAssigner;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -148,6 +150,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final DutyQueryService dutyQueryService;
     private final AgentRunTicketOrDutyLock agentRunTicketOrDutyLock;
     private final AgentDutyRunNoticeRequester agentDutyRunNoticeRequester;
+    private final AgentTicketAssigner agentTicketAssigner;
 
     @Override
     @Transactional
@@ -655,7 +658,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     @Override
     @Transactional
     public AgentRunResponse retry(User user, UUID organizationId, UUID boardId, UUID ticketId) {
-        // A run spends its owner's session usage and acts on the repository, so only a person starts one.
+        // A run spends its owner's session usage and acts on the repository, so only a person retries one.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
         AgentTicketView ticket = ticketOfBoard(organizationId, boardId, ticketId);
         AgentRun last = newestRunToRetry(ticketId);
@@ -739,7 +742,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     @Override
     @Transactional
     public AgentRunResponse startPlan(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID agentUserId) {
-        // A run spends its owner's session usage and acts on the repository, so only a person starts one.
+        // A run spends its owner's session usage and acts on the repository, so only a person uses this Start.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
         // The row is taken before the ticket is read, so its status and runs hold until the run is stored.
         agentRunValidator.ensureTicketOnBoard(agentTicketLock.lock(organizationId, ticketId), boardId, ticketId);
@@ -769,6 +772,94 @@ public class AgentRunServiceImpl implements AgentRunService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_STARTED_BY_USER,
                 run.getId(), ticketId, agentUserId, user.getId());
         return agentRunMapper.toResponse(run);
+    }
+
+    @Override
+    @Transactional
+    public AgentRun startTicketByDutyRun(User agent, UUID dutyRunId, UUID ticketId) {
+        // Record which duty run asks to start which ticket, to explain a call that waits for a lock.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.TICKET_BY_DUTY_RUN_STARTING,
+                dutyRunId, ticketId, agent.getId());
+        // Only the agent's own running duty run may start a ticket. The duty and the run stay as they are until the
+        // start is stored. The duty is locked before the ticket, as everywhere, so two calls never wait for each other.
+        AgentRun dutyRun = agentRunQueryService.lockRunningDutyRun(agent, dutyRunId);
+        // Read the duty as it is under the lock, with the maximum and the name it has now.
+        Duty duty = agentRunValidator.ensureDutyOfRun(
+                dutyQueryService.findDuty(dutyRun.getOrganizationId(), dutyRun.getDutyId()), dutyRun);
+        // Count only after the lock: another start for this duty may have just used the last place of the week, and a
+        // count before the lock would miss it.
+        long ticketsStartedThisWeek = agentRunRepository.countStartedByDutySince(dutyRun.getOrganizationId(),
+                duty.getId(), Instant.now(clock).minus(AgentRunConstant.DUTY_TICKET_START_WINDOW));
+        // Refuse a duty that already started as many tickets as a person allowed it to.
+        agentRunValidator.ensureDutyHasTicketStartsLeft(duty, dutyRunId, ticketsStartedThisWeek);
+        // Hold the ticket, so everything checked about it below is still true when the start is stored.
+        agentRunValidator.ensureTicketToStartFound(agentTicketLock.lock(dutyRun.getOrganizationId(), ticketId),
+                dutyRunId, ticketId);
+        // The agent must have made the ticket itself: a duty never takes over the work of a person or another agent.
+        AgentTicketOrigin ticketOrigin = agentRunValidator.ensureTicketMadeByAgentOfRun(
+                agentTicketReader.findOrigin(dutyRun.getOrganizationId(), ticketId), dutyRun, ticketId);
+        // A duty starts a ticket once. This goes before the check for a new ticket, because a started ticket has an
+        // assignee, and a second request must hear that the ticket had a run and not that it is not new.
+        agentRunValidator.ensureTicketNeverHadRun(
+                agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId), dutyRunId, ticketId);
+        // Only a ticket made during this run that nobody was ever assigned to may be started.
+        agentRunValidator.ensureNewTicketOfDutyRun(ticketOrigin, dutyRun, ticketId);
+        // A ticket outside TODO is not ready for work, is already worked on or is done.
+        agentRunValidator.ensureTicketToStartInTodo(
+                agentTicketReader.findLive(dutyRun.getOrganizationId(), ticketId), dutyRunId, ticketId);
+        // The run spends the session usage of the agent's owner, so the agent must have one it can be fired for.
+        UUID ownerUserId = agentRunValidator.ensureAgentStartable(
+                agentRoutineService.findFiringOwner(dutyRun.getOrganizationId(), dutyRun.getAgentUserId()), ticketId,
+                dutyRun.getAgentUserId());
+        // A ticket gets only a few plan runs a day, which bounds the sessions it spends.
+        agentRunValidator.ensurePlanRunLimitNotReached(ticketId, dutyRun.getAgentUserId(),
+                agentRunProperties.getMaxPlanRunsPerTicket(), agentRunProperties.getPlanRunWindow(),
+                Instant.now(clock));
+        // Put the agent on its ticket. The ticket app checks the agent's access and its role on the ticket's board.
+        agentTicketAssigner.assignForDutyStart(dutyRun.getOrganizationId(), ticketId, dutyRun.getAgentUserId());
+        // Store the plan run with the duty that started it, which the weekly count and the check of the plan's
+        // repository read later.
+        AgentRun planRun = storeQueued(AgentRun.builder()
+                .organizationId(dutyRun.getOrganizationId())
+                .ticketId(ticketId)
+                .agentUserId(dutyRun.getAgentUserId())
+                .agentOwnerUserId(ownerUserId)
+                .kind(AgentRunKind.PLAN)
+                .startedByDutyId(duty.getId())
+                .build());
+        // The agent is fired only after the commit, so its session never looks for a run that is not stored.
+        applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(dutyRun.getOrganizationId(),
+                dutyRun.getAgentUserId()));
+        // Tell the people on the ticket which duty started the work, because no person did.
+        agentRunTicketReporter.comment(dutyRun.getOrganizationId(), dutyRun.getAgentUserId(), ticketId,
+                buildCommentOfTheStartingDuty(duty));
+        // Record the queued run as a business event, by ids only, because a person typed the duty's name.
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_QUEUED_BY_DUTY,
+                planRun.getId(), ticketId, dutyRun.getAgentUserId(), duty.getId(), dutyRunId);
+        // Record that the call is done, with the run it queued.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.TICKET_BY_DUTY_RUN_STARTED,
+                dutyRunId, ticketId, planRun.getId());
+        return planRun;
+    }
+
+    // The ticket comment that names the duty. A person typed the name, so it is shown as code, where a mention, link
+    // or ticket key in it stays plain text.
+    private String buildCommentOfTheStartingDuty(Duty duty) {
+        // Record for which duty the comment is built, by its id only.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentRunServiceLogConstant.COMMENT_OF_STARTING_DUTY_BUILDING, duty.getId());
+        // A backtick or a line break would end the code early, and the rest of the name would be read as markup.
+        String nameShownAsCode = duty.getName()
+                .replace('`', '\'')
+                .replace('\r', ' ')
+                .replace('\n', ' ')
+                .replace('\t', ' ');
+        // The name fills the placeholder and is never part of the format, so a percent sign in it is harmless.
+        String comment = String.format(AgentRunConstant.COMMENT_STARTED_BY_DUTY, nameShownAsCode);
+        // Record that the comment is ready.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentRunServiceLogConstant.COMMENT_OF_STARTING_DUTY_BUILT, duty.getId());
+        return comment;
     }
 
     @Override

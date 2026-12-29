@@ -469,6 +469,21 @@ public final class AgentRunConstant {
     public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "
             + "longer assigned or cannot be started.";
 
+    /**
+     * Purpose:
+     * The comment on a ticket whose work a duty started, with the duty's name.
+     *
+     * Bigger picture:
+     * A person typed the name, so it stands in a code span, where no mention, link or ticket key is read. The name
+     * passed in must hold no backtick and no line break, because either one can end the code span.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    public static final String COMMENT_STARTED_BY_DUTY = "Duty `%s` started work on this ticket.";
+
     // ── Morning reminders of the tickets that wait for people ───────────────
     // Each has the absolute link of the ticket's agent runs in Kaya. The whole organization reads a reminder in the
     // Updates channel, so, like the notices, it names no other ticket and no file.

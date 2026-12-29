@@ -7,8 +7,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -94,6 +96,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
@@ -133,12 +136,14 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.dto.AgentTicketOrigin;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
+import com.korur.oba.shrine.agent.service.AgentTicketAssigner;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -211,6 +216,8 @@ class AgentRunServiceImplUnitTest {
     private UserQueryService userQueryService;
     @Mock
     private DutyQueryService dutyQueryService;
+    @Mock
+    private AgentTicketAssigner agentTicketAssigner;
 
     private AgentRunServiceImpl service;
 
@@ -239,7 +246,7 @@ class AgentRunServiceImplUnitTest {
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunQueryService, userQueryService,
                 dutyQueryService, new AgentRunTicketOrDutyLock(agentTicketLock, dutyQueryService),
-                new AgentDutyRunNoticeRequester(applicationEventPublisher, loggingService));
+                new AgentDutyRunNoticeRequester(applicationEventPublisher, loggingService), agentTicketAssigner);
     }
 
     // ---------- fixtures ----------
@@ -4399,6 +4406,259 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.startPlan(caller, organizationId, UUID.randomUUID(), ticketId, agentId))
                     .isSameAs(refused);
             verifyNoInteractions(agentTicketLock, agentRunRepository, applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("Starting work on a ticket from a duty run")
+    class StartTicketByDutyRun {
+
+        private static final Instant A_WEEK_AGO = Instant.parse("2026-11-23T10:00:00Z");
+
+        private final User callingAgent = agent();
+        private final AgentRun dutyRun = aRunningDutyRun();
+        private final UUID dutyId = dutyRun.getDutyId();
+
+        /** A duty run of the agent that has been running for an hour. */
+        private AgentRun aRunningDutyRun() {
+            AgentRun runningDutyRun = aQueuedDutyRun();
+            runningDutyRun.setState(AgentRunState.RUNNING);
+            runningDutyRun.setStartedAt(NOW.minus(Duration.ofHours(1)));
+            return runningDutyRun;
+        }
+
+        /**
+         * Everything allows the start: the duty may start one ticket a week and started none, and the agent, which can
+         * be fired, made the TODO ticket during the run. Each test then changes the one fact it is about, so a refusal
+         * leaves the later stubs unused.
+         */
+        private void aTicketTheDutyRunMayStart(String dutyName) {
+            Duty duty = Duty.builder().id(dutyId).organizationId(organizationId).agentUserId(agentId)
+                    .status(DutyStatus.ACTIVE).name(dutyName).maxTicketStartsPerWeek(1).build();
+            AgentTicketOrigin madeDuringTheRun = new AgentTicketOrigin(agentId, NOW.minus(Duration.ofMinutes(10)),
+                    false, false);
+            lenient().when(agentRunQueryService.lockRunningDutyRun(callingAgent, dutyRun.getId())).thenReturn(dutyRun);
+            lenient().when(dutyQueryService.findDuty(organizationId, dutyId)).thenReturn(Optional.of(duty));
+            lenient().when(agentTicketLock.lock(organizationId, ticketId)).thenReturn(true);
+            lenient().when(agentTicketReader.findOrigin(organizationId, ticketId))
+                    .thenReturn(Optional.of(madeDuringTheRun));
+            lenient().when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
+            lenient().when(agentRoutineService.findFiringOwner(organizationId, agentId))
+                    .thenReturn(Optional.of(ownerId));
+            lenient().when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+        }
+
+        @Test
+        @DisplayName("A ticket the duty run may start gets the agent, a plan run that names the duty, and a comment")
+        void startableTicket_queuesAPlanRunThatNamesTheDuty() {
+            // Arrange: the agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+
+            // Act: the duty run starts work on the ticket.
+            AgentRun planRun = service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId);
+
+            // Assert
+            // The plan run belongs to the ticket and the agent, is paid by the agent's owner and names the duty.
+            assertThat(planRun.getKind()).isEqualTo(AgentRunKind.PLAN);
+            assertThat(planRun.getState()).isEqualTo(AgentRunState.QUEUED);
+            assertThat(planRun.getOrganizationId()).isEqualTo(organizationId);
+            assertThat(planRun.getTicketId()).isEqualTo(ticketId);
+            assertThat(planRun.getAgentUserId()).isEqualTo(agentId);
+            assertThat(planRun.getAgentOwnerUserId()).isEqualTo(ownerId);
+            assertThat(planRun.getStartedByDutyId()).isEqualTo(dutyId);
+            // It works on a ticket, so it is not itself a run of the duty.
+            assertThat(planRun.getDutyId()).isNull();
+            // That run is stored, the agent is on the ticket and a fire is asked for.
+            verify(agentRunRepository).saveAndFlush(planRun);
+            verify(agentTicketAssigner).assignForDutyStart(organizationId, ticketId, agentId);
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+            // The people on the ticket read which duty started the work.
+            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+                    "Duty `Weekly check` started work on this ticket.");
+        }
+
+        @Test
+        @DisplayName("The starts of the week are counted while the duty is locked, and before the ticket is locked")
+        void weeklyStarts_areCountedAfterTheDutyIsLocked() {
+            // Arrange: the agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+
+            // Act: the duty run starts work on the ticket.
+            service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId);
+
+            // Assert: the duty is locked first, then its last seven days are counted, then the ticket is locked, and
+            // only then the agent is put on the ticket.
+            InOrder steps = inOrder(agentRunQueryService, agentRunRepository, agentTicketLock, agentTicketAssigner);
+            steps.verify(agentRunQueryService).lockRunningDutyRun(callingAgent, dutyRun.getId());
+            steps.verify(agentRunRepository).countStartedByDutySince(organizationId, dutyId, A_WEEK_AGO);
+            steps.verify(agentTicketLock).lock(organizationId, ticketId);
+            steps.verify(agentTicketAssigner).assignForDutyStart(organizationId, ticketId, agentId);
+        }
+
+        @Test
+        @DisplayName("A duty run that may not start a ticket is refused before any ticket is read")
+        void refusedDutyRun_readsNoTicket() {
+            // Arrange: the duty run has already ended.
+            ConflictException refused = new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_RUNNING);
+            when(agentRunQueryService.lockRunningDutyRun(callingAgent, dutyRun.getId())).thenThrow(refused);
+
+            // Act: the ended duty run asks for a start.
+            Throwable refusal = catchThrowable(
+                    () -> service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId));
+
+            // Assert: the caller gets that refusal, and no ticket was locked, read or changed.
+            assertThat(refusal).isSameAs(refused);
+            verifyNoInteractions(agentTicketLock, agentTicketReader, agentTicketAssigner);
+        }
+
+        @Test
+        @DisplayName("A ticket that is not in TODO is refused and stays as it is")
+        void ticketOutsideTodo_isRefused() {
+            // Arrange
+            // The agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+            // The ticket is already in review.
+            when(agentTicketReader.findLive(organizationId, ticketId))
+                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_REVIEW, organizationId)));
+
+            // Act: the duty run asks to start the ticket.
+            Throwable refusal = catchThrowable(
+                    () -> service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId));
+
+            // Assert: the refusal names the stage as the reason, and nobody is assigned and nothing is queued.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_011"));
+            verifyNoInteractions(agentTicketAssigner, applicationEventPublisher, agentRunTicketReporter);
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        @Test
+        @DisplayName("An agent that cannot be fired is not put on the ticket")
+        void agentThatCannotBeStarted_isRefused() {
+            // Arrange
+            // The agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+            // The agent has no owner it can be fired for.
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
+
+            // Act: the duty run asks to start the ticket.
+            Throwable refusal = catchThrowable(
+                    () -> service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId));
+
+            // Assert: the start is refused, and nobody is assigned and nothing is queued.
+            assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_011"));
+            verifyNoInteractions(agentTicketAssigner, applicationEventPublisher, agentRunTicketReporter);
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        @Test
+        @DisplayName("A ticket that used its plan runs of the day is refused")
+        void planRunLimitReached_isRefused() {
+            // Arrange
+            // The agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+            // A ticket may have no plan run at all, so even a new ticket is at the limit.
+            agentRunProperties.setMaxPlanRunsPerTicket(0);
+
+            // Act: the duty run asks to start the ticket.
+            Throwable refusal = catchThrowable(
+                    () -> service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId));
+
+            // Assert: the start is refused, and nobody is assigned and nothing is queued.
+            assertThat(refusal).isInstanceOf(TooManyRequestsException.class);
+            verifyNoInteractions(agentTicketAssigner, applicationEventPublisher, agentRunTicketReporter);
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        @Test
+        @DisplayName("When the ticket app refuses the agent as assignee, no run is queued")
+        void refusedAssignee_queuesNothing() {
+            // Arrange
+            // The agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+            // The agent's role on the board is too low to be assigned.
+            ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+            doThrow(refused).when(agentTicketAssigner).assignForDutyStart(organizationId, ticketId, agentId);
+
+            // Act: the duty run asks to start the ticket.
+            Throwable refusal = catchThrowable(
+                    () -> service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId));
+
+            // Assert: the caller gets that refusal, and no run, fire or comment follows.
+            assertThat(refusal).isSameAs(refused);
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(applicationEventPublisher, agentRunTicketReporter);
+        }
+
+        @Test
+        @DisplayName("A run queued in parallel on the ticket refuses the start, so the whole start is rolled back")
+        void runNotStored_reachesTheCaller() {
+            // Arrange
+            // The agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+            // Another run of the ticket was stored in the meantime, and the database allows one open run a ticket.
+            when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
+                    .thenThrow(violationOf(AgentRunConstant.OPEN_RUN_UNIQUE_CONSTRAINT));
+
+            // Act: the duty run asks to start the ticket.
+            Throwable refusal = catchThrowable(
+                    () -> service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId));
+
+            // Assert: the caller hears that the ticket has an open run, and no fire or comment follows.
+            assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
+            verifyNoInteractions(applicationEventPublisher, agentRunTicketReporter);
+        }
+
+        @Test
+        @DisplayName("A comment that cannot be written fails the start, so the whole start is rolled back")
+        void commentNotWritten_reachesTheCaller() {
+            // Arrange
+            // The agent made a new ticket during its duty run.
+            aTicketTheDutyRunMayStart("Weekly check");
+            // The ticket app fails to write the comment.
+            IllegalStateException failure = new IllegalStateException("comment not written");
+            doThrow(failure).when(agentRunTicketReporter).comment(eq(organizationId), eq(agentId), eq(ticketId),
+                    anyString());
+
+            // Act: the duty run asks to start the ticket.
+            Throwable thrown = catchThrowable(
+                    () -> service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId));
+
+            // Assert: the failure is not swallowed.
+            assertThat(thrown).isSameAs(failure);
+        }
+
+        // Duty names a person could type to break out of the code span, with the name as the comment shows it.
+        private static List<Arguments> dutyNamesWithMarkup() {
+            return List.of(
+                    Arguments.of("backtick", "Check `all` now", "Check 'all' now"),
+                    Arguments.of("line feed", "Check\n# Heading", "Check # Heading"),
+                    Arguments.of("carriage return", "Check\r# Heading", "Check # Heading"),
+                    Arguments.of("tab", "Check\tall", "Check all"),
+                    Arguments.of("link", "[Check](https://example.com)", "[Check](https://example.com)"),
+                    Arguments.of("link after a backtick", "`[Check](https://example.com)",
+                            "'[Check](https://example.com)"),
+                    Arguments.of("mention after a backtick", "` @ada", "' @ada"),
+                    Arguments.of("percent sign", "Check 100%s of %d", "Check 100%s of %d"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("dutyNamesWithMarkup")
+        @DisplayName("Markup in the duty's name stays inside the code span of the comment, shown as plain text")
+        void dutyNameWithMarkup_isWrittenAsCode(String markup, String dutyName, String nameInComment) {
+            // Arrange: the duty that starts the ticket has a name with markup in it.
+            aTicketTheDutyRunMayStart(dutyName);
+
+            // Act: the duty run starts work on the ticket.
+            service.startTicketByDutyRun(callingAgent, dutyRun.getId(), ticketId);
+
+            // Assert: the comment holds the name in one code span that nothing in the name can end.
+            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+                    "Duty `" + nameInComment + "` started work on this ticket.");
         }
     }
 

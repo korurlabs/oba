@@ -179,10 +179,10 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
 
     /**
      * Purpose:
-     * Finds the ticket's agents the caller may start, by the rule a start checks: only a person starts a run, an
-     * ADMIN or OWNER of the organization starts any agent assigned to the ticket, and anyone else only the
-     * assigned agents they own now. An agent that only has a run on the ticket is left out, since a start
-     * needs an assigned agent, and so is an id that is no agent of the organization.
+     * Finds the ticket's agents the caller may start, by the rule a start checks: only a person starts a run
+     * through the ticket's runs page, an ADMIN or OWNER of the organization starts any agent assigned to the
+     * ticket, and anyone else only the assigned agents they own now. An agent that only has a run on the ticket
+     * is left out, since a start needs an assigned agent, and so is an id that is no agent of the organization.
      *
      * Bigger picture:
      * Kaya shows the organization's agent list to an ADMIN or OWNER only, so this is how an owning MEMBER finds
@@ -191,7 +191,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
      * @docType STANDARD
      * @author Kadir Kara
      * @since 2026-12-20
-     * @updated 2026-12-20
+     * @updated 2026-12-29
      * @param user             the caller
      * @param organizationId   the organization of the request
      * @param assignedAgentIds the agents assigned to the ticket
@@ -200,7 +200,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
      */
     private List<User> findStartableAgents(User user, UUID organizationId, List<UUID> assignedAgentIds,
                                            boolean callerIsAdmin) {
-        // An agent never starts a run, so it may start none of the ticket's agents.
+        // Only a person starts a run through the ticket's runs page, so an agent may start none of the ticket's
+        // agents there.
         if (AgentValidator.isAgent(user)) {
             return List.of();
         }

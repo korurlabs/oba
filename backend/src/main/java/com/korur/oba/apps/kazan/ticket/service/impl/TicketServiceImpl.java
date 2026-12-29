@@ -296,7 +296,7 @@ public class TicketServiceImpl implements TicketService {
             for (UUID assigneeId : request.assigneeIds()) {
                 boardValidator.ensureUserIsOrganizationMember(organizationId, assigneeId);
             }
-            // Assigning an agent starts its run, and only a person starts an agent.
+            // Assigning an agent starts its run, and only a person assigns an agent through the ticket endpoints.
             agentValidator.ensureCallerNamesNoAgent(user, request.assigneeIds(),
                     AgentConstant.ACTION_TICKET_AGENT_ASSIGNEE);
             appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, request.assigneeIds());
@@ -446,8 +446,8 @@ public class TicketServiceImpl implements TicketService {
         List<UUID> removedAssigneeIds = selectIdsMissingFrom(currentAssigneeIds, request.assigneeIds());
         List<UUID> addedAssigneeIds = selectIdsMissingFrom(request.assigneeIds(), currentAssigneeIds);
         ensureOrganizationMembers(organizationId, addedAssigneeIds);
-        // Assigning an agent starts its run, and only a person starts an agent. An agent already on
-        // the ticket may stay when an agent sends the full list back.
+        // Assigning an agent starts its run, and only a person assigns an agent through the ticket endpoints.
+        // An agent already on the ticket may stay when an agent sends the full list back.
         agentValidator.ensureCallerNamesNoAgent(user, addedAssigneeIds, AgentConstant.ACTION_TICKET_AGENT_ASSIGNEE);
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, addedAssigneeIds);
         replaceAssignees(ticket, removedAssigneeIds, addedAssigneeIds);

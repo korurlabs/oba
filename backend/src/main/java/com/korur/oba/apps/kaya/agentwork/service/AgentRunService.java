@@ -26,10 +26,11 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 /**
  * Write operations on agent runs: queueing, firing, starting and ending them.
  *
- * Only a person starts an agent, and only on a ticket in TODO. A ticket has at most one QUEUED or
- * RUNNING run, which the database holds with a partial unique index, and at most three PLAN runs a
- * day. A run is fired only after the transaction that stored it commits, and every change of its
- * state is a conditional update, so two transitions that race never both apply.
+ * A person starts an agent on a ticket, or a duty run starts its own agent on a new ticket that agent
+ * made; both only on a ticket in TODO. A ticket has at most one QUEUED or RUNNING run, which the
+ * database holds with a partial unique index, and at most three PLAN runs a day. A run is fired only
+ * after the transaction that stored it commits, and every change of its state is a conditional update,
+ * so two transitions that race never both apply.
  */
 public interface AgentRunService {
 
@@ -346,6 +347,69 @@ public interface AgentRunService {
      *         neither an ADMIN or OWNER nor the agent's owner
      */
     AgentRunResponse startPlan(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID agentUserId);
+
+    /**
+     * Purpose:
+     * Starts work on a ticket the calling agent made during its own running duty run: the agent becomes the ticket's
+     * assignee, a PLAN run that records the duty is queued, and a comment in the agent's name names the duty.
+     *
+     * Bigger picture:
+     * Work a duty finds gets the same plan and the same approval as work a person starts. All three writes are stored
+     * together or not at all, and the run is fired only after the commit. An agent that already has as many busy runs
+     * as it may, or whose routine used its fires of the hour, is not refused: its run stays QUEUED and waits.
+     *
+     * The checks run in this order, and the first refusal stores nothing:
+     * - the run is the agent's own RUNNING duty run, and its duty is ACTIVE and belongs to the agent;
+     * - the duty started fewer tickets in the last 7 days than its weekly maximum, where 0 means none. Every run it
+     *   started counts, a cancelled one too. The duty stays locked, so requests at the same moment are counted one
+     *   after the other;
+     * - the ticket is in the organization of the run, and the agent made it;
+     * - the ticket never had an agent run, in any state;
+     * - the ticket was made since the duty run started, never had an assignee, a removed one included, and follows no
+     *   earlier ticket;
+     * - the ticket is in TODO;
+     * - the agent can be started, and the ticket may have another PLAN run today;
+     * - the agent may open Kazan and is at least MEMBER of the ticket's board.
+     *
+     * A caller with its own transaction meets two conditions. It has loaded neither the ticket nor the duty in that
+     * transaction, because a loaded one is not refreshed and the checks would see its old values, such as the board
+     * the ticket was on before. It runs at READ COMMITTED, because at a stricter level the count can miss a start that
+     * was committed while the call waited for the duty, and the duty could start more than its maximum.
+     *
+     * The checks cover the agent and not the session. All sessions of an agent use one machine token, so another
+     * session of the same agent that knows the id of the duty run can ask for a start too, which uses up the weekly
+     * maximum.
+     *
+     * Known limitation: a ticket does not record which run made it. A ticket that another run of the same agent made
+     * while the duty run was running is therefore accepted. The agent, the organization and the weekly maximum still
+     * bound it, and nothing is built before its plan is approved by an ADMIN or OWNER, or by the configured reviewer
+     * agent in the repositories it may review.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param agent     the calling agent
+     * @param dutyRunId the agent's running duty run
+     * @param ticketId  the ticket to start, made by the agent during that run
+     * @return the QUEUED PLAN run, with the duty that started it
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the agent's
+     *         organization has no such run, or the caller is not an agent; KAY_AGW_039 when the organization has no
+     *         such ticket; KAZ_NOT_002 when the agent is not a member of the ticket's board
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_001 when the run belongs to
+     *         another agent; KAZ_SEC_002 when the agent's role on the ticket's board is below MEMBER
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_053 when the run works on a
+     *         ticket; KAY_AGW_019 when the run is not RUNNING; KAY_AGW_054 when the duty of the run is stopped, paused,
+     *         gone or belongs to another agent; KAY_DTY_009 when the duty used its weekly maximum; KAY_DTY_010 when the
+     *         ticket is not a new one the agent made during the run; KAY_DTY_011 when the ticket is not in TODO;
+     *         KAY_DTY_012 when the ticket had an agent run before; KAY_AGW_016 when another run of the ticket was
+     *         queued in parallel
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_011 when the agent cannot be
+     *         started; APP_VAL_002 when the agent may not open Kazan in the organization
+     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when the ticket used
+     *         its PLAN runs of the day
+     */
+    AgentRun startTicketByDutyRun(User agent, UUID dutyRunId, UUID ticketId);
 
     /**
      * Answers the calling agent's session before a push, as
