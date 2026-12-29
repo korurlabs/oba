@@ -151,6 +151,50 @@ func TestToken_namesTheVariableWithoutKagi(t *testing.T) {
 	}
 }
 
+func TestToken_saysWhyKagiFailed(t *testing.T) {
+	cases := map[string]struct {
+		script    string
+		want      string
+		signedOut bool
+	}{
+		"signed out": {
+			script:    `echo "Error: you are not logged in. Run 'kagi login' to authenticate" >&2; exit 1`,
+			want:      "you are not signed in to Kagi, so oba cannot read your Kaya machine token; run `kagi login` to sign in",
+			signedOut: true,
+		},
+		"another reason, on one line": {
+			script: `printf 'Error: access denied\nto /kaya/recorder\n' >&2; exit 1`,
+			want:   "kagi could not read KAYA_RECORDER_TOKEN: access denied to /kaya/recorder (exit status 1)",
+		},
+		"a long reason is cut": {
+			script: "echo '" + strings.Repeat("é", maxKagiReason+1) + "' >&2; exit 1",
+			want:   "kagi could not read KAYA_RECORDER_TOKEN: " + strings.Repeat("é", maxKagiReason) + "... (exit status 1)",
+		},
+		"no reason": {
+			script: "exit 3",
+			want:   "kagi could not read KAYA_RECORDER_TOKEN and gave no reason: exit status 3",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			laptop(t)
+			t.Setenv(EnvToken, "")
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "kagi"), []byte("#!/bin/sh\n"+tc.script+"\n"), 0o700); err != nil { // #nosec G306 -- an executable test double
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir)
+			token, err := Token(context.Background())
+			if token != "" || err == nil || err.Error() != tc.want {
+				t.Fatalf("Token() = %q, %v; want the error %q", token, err, tc.want)
+			}
+			if errors.Is(err, ErrKagiSignedOut) != tc.signedOut {
+				t.Fatalf("errors.Is(%v, ErrKagiSignedOut) = %v, want %v", err, !tc.signedOut, tc.signedOut)
+			}
+		})
+	}
+}
+
 func TestCheckTransport_allowsPlainHTTPOnlyToThisMachine(t *testing.T) {
 	laptop(t)
 	if CheckTransport("http://api.korur.com") == nil || CheckTransport("http://127.0.0.1:8080") != nil ||

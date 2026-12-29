@@ -48,7 +48,13 @@ const (
 	markerHostKey = "kaya_host"
 	// maxMarkerBytes bounds the read of the cloud marker, which holds two short lines.
 	maxMarkerBytes = 4 << 10
+	// maxKagiReason bounds the part of kagi's error output that an error repeats, in characters.
+	maxKagiReason = 300
 )
+
+// ErrKagiSignedOut is why Token has no token when kagi asks for a sign-in. Only the user can fix
+// it, so its text names the command to run.
+var ErrKagiSignedOut = errors.New("you are not signed in to Kagi, so oba cannot read your Kaya machine token; run `kagi login` to sign in")
 
 // hostPattern is a host name or an IPv4 address, with an optional port: no scheme, path or user.
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?$`)
@@ -227,13 +233,34 @@ func Token(ctx context.Context) (string, error) {
 		"sh", "-c", `printf %s "$`+EnvToken+`"`)
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("read %s through kagi: %w", EnvToken, err)
+		return "", kagiFailed(err)
 	}
 	token := strings.TrimSpace(string(out))
 	if token == "" {
 		return "", fmt.Errorf("no %s in your Kagi personal environment (kagi secrets set --personal --path %s --from-file /dev/stdin, then enter %s=<token> and Ctrl-D)", EnvToken, kagiPath, EnvToken)
 	}
 	return token, nil
+}
+
+// kagiFailed says why kagi did not hand over the machine token, in kagi's own words where it gave
+// any: its exit status alone tells the user nothing they can act on. The reason is put on one
+// line, since it ends up in one-line hook output and in an environment variable.
+func kagiFailed(err error) error {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return fmt.Errorf("oba could not run kagi to read %s: %w", EnvToken, err)
+	}
+	reason := strings.TrimPrefix(strings.Join(strings.Fields(string(exitErr.Stderr)), " "), "Error: ")
+	if strings.Contains(reason, "kagi login") {
+		return ErrKagiSignedOut
+	}
+	if reason == "" {
+		return fmt.Errorf("kagi could not read %s and gave no reason: %w", EnvToken, err)
+	}
+	if runes := []rune(reason); len(runes) > maxKagiReason {
+		reason = string(runes[:maxKagiReason]) + "..."
+	}
+	return fmt.Errorf("kagi could not read %s: %s (%w)", EnvToken, reason, err)
 }
 
 // warnIgnoredToken tells a cloud run once that its KAYA_RECORDER_TOKEN is not used. Only whether

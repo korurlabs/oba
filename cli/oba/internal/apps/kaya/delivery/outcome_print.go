@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -49,7 +50,10 @@ func Details(out Outcome) []string {
 			lines = append(lines, fmt.Sprintf("Config release %d is staged for the next session.", out.Staged))
 		}
 	}
-	if out.Offline != nil && out.Active > 0 {
+	if errors.Is(out.Offline, machine.ErrKagiSignedOut) && out.Active > 0 {
+		// Kaya itself may be fine here, so the line does not call it unreachable.
+		lines = append(lines, fmt.Sprintf("Kaya was not asked for a newer config release: %v. Until then, this session runs on config release %d of %s.", out.Offline, out.Active, out.ActiveCreatedAt))
+	} else if out.Offline != nil && out.Active > 0 {
 		lines = append(lines, fmt.Sprintf("Kaya is unreachable or its newest release was not taken (%v); this session runs on config release %d of %s.", out.Offline, out.Active, out.ActiveCreatedAt))
 	} else if out.Offline != nil {
 		lines = append(lines, fmt.Sprintf("Kaya was not reached: %v", out.Offline))
