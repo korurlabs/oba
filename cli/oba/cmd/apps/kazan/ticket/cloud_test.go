@@ -366,6 +366,26 @@ func TestCloudTicketCreateHelpSendsNoCredential(t *testing.T) {
 	checkUnsigned(t, api)
 }
 
+// Changing a ticket needs a sign-in, so its help does not read the live fields without a credential
+// either: it says why they are missing, still succeeds and sends nothing.
+func TestCloudTicketUpdateHelpNeedsASignIn(t *testing.T) {
+	clitest.SetupHome(t)
+	t.Setenv("CLAUDE_CODE_REMOTE", "true")
+	api := clitest.NewMockAPI(t)
+	t.Setenv("OBA_API_URL", api.URL())
+
+	out, _, err := runCLI(t, "", "kazan", "ticket", "update", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Fields unavailable: You are not logged in") {
+		t.Errorf("help =\n%s", out)
+	}
+	if got := requestLines(api); got != "" {
+		t.Errorf("requests = %s", got)
+	}
+}
+
 // On a laptop create and get sign in as every other command does: the stored session's token and
 // organization on each request, and no lookup of /users/me.
 func TestLaptopTicketCreateAndGetSignWithTheStoredSession(t *testing.T) {
