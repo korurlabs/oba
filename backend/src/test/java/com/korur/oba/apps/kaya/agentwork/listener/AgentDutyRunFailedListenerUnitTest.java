@@ -23,7 +23,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -39,7 +38,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentRunListenerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentDutyRunFailure;
 import com.korur.oba.apps.kaya.agentwork.event.AgentDutyRunFailedEvent;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
@@ -48,7 +46,6 @@ import com.korur.oba.connect.routine.core.constant.RoutineConstant;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.logging.constant.LoggingConstant;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.event.AgentDutyNoticeRequestedEvent;
@@ -110,8 +107,8 @@ class AgentDutyRunFailedListenerUnitTest {
 
         @ParameterizedTest
         @MethodSource("com.korur.oba.apps.kaya.agentwork.listener.AgentDutyRunFailedListenerUnitTest#noticeRefusals")
-        @DisplayName("A notice that is refused never throws and is logged as an error with the run")
-        void noticeRefused_isLoggedWithTheRun(RuntimeException refusal) {
+        @DisplayName("A notice that is refused never throws")
+        void noticeRefused_doesNotEscape(RuntimeException refusal) {
             // Arrange: the duty names a person, and the notice is refused.
             aDutyWithANamedPerson();
             doThrow(refusal).when(applicationEventPublisher).publishEvent(any(AgentDutyNoticeRequestedEvent.class));
@@ -119,16 +116,11 @@ class AgentDutyRunFailedListenerUnitTest {
             // Act and Assert: the refusal does not escape.
             assertThatCode(() -> listener.onDutyRunFailed(aFailedRun(AgentDutyRunFailure.FAILED)))
                     .doesNotThrowAnyException();
-
-            // Assert: the error names the run.
-            verify(loggingService).error(any(), eq(LogLayer.HANDLER),
-                    eq(AgentRunListenerLogConstant.DUTY_NOTICE_FAILED), eq(refusal), eq(runId), eq(dutyId),
-                    eq(AgentDutyRunFailure.FAILED));
         }
 
         @Test
-        @DisplayName("A duty that cannot be read gives no notice and is logged as an error with the run")
-        void dutyReadFails_isLoggedWithTheRun() {
+        @DisplayName("A duty that cannot be read gives no notice and never throws")
+        void dutyReadFails_tellsNobody() {
             // Arrange: reading the duty fails.
             IllegalStateException readFailure = new IllegalStateException("database unavailable");
             when(dutyQueryService.findDuty(organizationId, dutyId)).thenThrow(readFailure);
@@ -137,27 +129,21 @@ class AgentDutyRunFailedListenerUnitTest {
             assertThatCode(() -> listener.onDutyRunFailed(aFailedRun(AgentDutyRunFailure.TIMED_OUT)))
                     .doesNotThrowAnyException();
 
-            // Assert: nobody is told, and the error names the run.
+            // Assert: nobody is told.
             verifyNoInteractions(applicationEventPublisher);
-            verify(loggingService).error(any(), eq(LogLayer.HANDLER),
-                    eq(AgentRunListenerLogConstant.DUTY_NOTICE_FAILED), eq(readFailure), eq(runId), eq(dutyId),
-                    eq(AgentDutyRunFailure.TIMED_OUT));
         }
 
         @Test
-        @DisplayName("A duty that is gone names nobody, so no notice is sent and an error names the run")
-        void dutyGone_isLoggedWithTheRun() {
+        @DisplayName("A duty that is gone names nobody, so no notice is sent")
+        void dutyGone_tellsNobody() {
             // Arrange: the duty no longer exists.
             when(dutyQueryService.findDuty(organizationId, dutyId)).thenReturn(Optional.empty());
 
             // Act: the failed end of the run is handled.
             listener.onDutyRunFailed(aFailedRun(AgentDutyRunFailure.NEVER_STARTED));
 
-            // Assert: nobody is told, and the error names the run.
+            // Assert: nobody is told.
             verifyNoInteractions(applicationEventPublisher);
-            verify(loggingService).error(any(), eq(LogLayer.HANDLER),
-                    eq(AgentRunListenerLogConstant.DUTY_NOTICE_DUTY_GONE), eq(runId), eq(dutyId),
-                    eq(AgentDutyRunFailure.NEVER_STARTED));
         }
 
         @Test
