@@ -79,7 +79,7 @@ public final class AgentConstant {
     public static final String ACTION_KAYA_CONFIG_DRAFT = "KAYA_CONFIG_DRAFT";
     public static final String ACTION_KAYA_CONFIG_PROPOSE = "KAYA_CONFIG_PROPOSE";
     // Nor does an agent assign a ticket to another agent: the assignment starts that agent's run, and
-    // only a person starts an agent.
+    // only a person assigns an agent through the ticket endpoints.
     public static final String ACTION_TICKET_AGENT_ASSIGNEE = "TICKET_AGENT_ASSIGNEE";
     // Nor does an agent take a role above MEMBER by its own action: the creator of an organization or a
     // board becomes its OWNER, and an accepted invitation gives the invited role, so either would let a
