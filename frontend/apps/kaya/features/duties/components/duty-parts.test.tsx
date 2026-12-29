@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,8 +17,10 @@ const markup = (node: ReactElement, timeZone = "UTC") =>
     </NextIntlClientProvider>
   );
 
-function Times({ now }: { now: string }) {
-  const { daily, next } = useDutyTimes(Date.parse(now))("06:30");
+afterEach(() => void setSystemTime());
+
+function Times() {
+  const { daily, next } = useDutyTimes()("06:30");
   return `${daily}, next ${next}`;
 }
 
@@ -32,7 +34,8 @@ test.each([
   ["America/Denver", "2026-12-29T07:00Z", "06:30 UTC (23:30 MST), next Dec 29, 2026, 23:30 MST"],
   ["America/New_York", "2026-03-08T06:59Z", "06:30 UTC (02:30 EDT), next Mar 9, 2026, 02:30 EDT"],
 ])("words the daily time in %s at %s", (timeZone, now, expected) => {
-  expect(markup(<Times now={now} />, timeZone)).toBe(expected);
+  setSystemTime(new Date(now));
+  expect(markup(<Times />, timeZone)).toBe(expected);
 });
 
 test.each([

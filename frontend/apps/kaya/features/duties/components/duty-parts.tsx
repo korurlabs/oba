@@ -6,6 +6,7 @@ import { LoadError } from "@oba/ui/sky/page-states";
 import { describeError } from "@/lib/api/error-text";
 import { KayaApiError } from "@/lib/api/errors";
 import { nextTimeOfDayUtc, zoneName } from "@/lib/format-time";
+import { useNow } from "@/lib/use-now";
 
 import type { DutyStatus } from "../schemas";
 
@@ -30,8 +31,9 @@ export function DutyStatusBadge({ status }: { status: DutyStatus }) {
  * Words a daily start time as "06:30 UTC (09:30 GMT+3)" and the next due moment as "Dec 30,
  * 2026, 09:30 GMT+3", both in the daylight saving that applies at that moment.
  */
-export function useDutyTimes(now: number): (startTime: string) => { daily: string; next: string } {
+export function useDutyTimes(): (startTime: string) => { daily: string; next: string } {
   const t = useTranslations("duties");
+  const now = useNow(60_000);
   const timeZone = useTimeZone();
   const { formatDateTime, formatTime } = useDateFormat();
   return (startTime) => {

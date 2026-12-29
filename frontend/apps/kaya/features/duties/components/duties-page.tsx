@@ -9,7 +9,6 @@ import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { UserLink } from "@/components/common";
 import { ListPagination } from "@/components/common/list-parts";
-import { useNow } from "@/lib/use-now";
 
 import { DUTIES_PAGE_SIZE, useDuties } from "../hooks/use-duties";
 import type { DutyListResponse } from "../schemas";
@@ -19,7 +18,7 @@ const COLUMNS = ["name", "status", "agent", "dailyTime", "namedUser"] as const;
 
 function DutyRows({ duties }: { duties: readonly DutyListResponse[] }) {
   const t = useTranslations("duties");
-  const timesOf = useDutyTimes(useNow(60_000));
+  const timesOf = useDutyTimes();
   return (
     <Table>
       <TableHeader>
