@@ -11,7 +11,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionCategory;
 import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 
 /**
- * Domain-specific error codes for daily update nudges (DLY).
+ * Domain-specific error codes for daily updates: nudges and agents' duty notices (DLY).
  *
  * Numeric suffixes are append-only; never renumber an existing code, since the mobile app may
  * already match on it.
@@ -28,7 +28,8 @@ public enum ExceptionDomainDailyUpdateError implements ExceptionDomainError {
     VAL_NUDGE_RECIPIENT_POSTED("DLY_VAL_002", "This person has already posted today's update.", ExceptionCategory.VAL),
 
     // ── State (DLY_STA) ─────────────────────────────────────────────────────
-    STA_NUDGE_ALREADY_SENT("DLY_STA_001", "Already nudged today.", ExceptionCategory.STA);
+    STA_NUDGE_ALREADY_SENT("DLY_STA_001", "Already nudged today.", ExceptionCategory.STA),
+    STA_AGENT_DUTY_NOTICE_NOT_SENDABLE("DLY_STA_002", "This notice cannot be posted in the Updates channel.", ExceptionCategory.STA);
 
     private final String code;
     private final String message;

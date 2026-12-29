@@ -126,6 +126,47 @@ public interface DailyUpdateService {
                          String recipientLabel, Collection<UUID> recipientUserIds);
 
     /**
+     * Purpose:
+     * Posts an agent's notice about one of its duty runs in the organization's Updates channel, in the agent's name,
+     * as a reply under the agent's card of today, or under its plain message of the day when it has no card. A duty
+     * run has no ticket, so the notice records no phase and writes no card line.
+     *
+     * Bigger picture:
+     * The reply is written by the rules of {@link #postAgentNotice}, with
+     * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_DUTY_NOTICE_SUBJECT} in the
+     * place of the ticket's key: tokens in the text mention nobody. The label is written as given, so it must never
+     * hold user text.
+     *
+     * Unlike a notice about a ticket, a notice that cannot be posted is refused and not skipped, because only the
+     * caller knows the run and must learn that nobody was told. The refusal comes before anything is posted. The
+     * named person must be able to read the channel, have an active user account and be allowed to open Kazan.
+     *
+     * The reply carries
+     * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_DUTY_NOTICE_NONCE} of the run,
+     * so a repeated call for the same run gets the first reply back from the chat instead of a second mention.
+     *
+     * The caller checks the agent first, as the request interceptor checks a person.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     * @param agent           the agent, the author of the message of the day and the reply
+     * @param organizationId  the organization of the agent and the duty run
+     * @param runId           the duty run the notice is about
+     * @param text            what the named person must know or do, readable by the whole channel
+     * @param recipientLabel  why the person is named, a constant of the caller
+     * @param recipientUserId the person who must act
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException DLY_STA_002 when the organization has
+     *         no Updates channel or the named person cannot be mentioned there; STA_CHAT_THREAD_CLOSED when the thread
+     *         under the entry it replies under is closed
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException when the agent cannot read the
+     *         Updates channel, or the entry it replies under is deleted
+     */
+    void postAgentDutyNotice(User agent, UUID organizationId, UUID runId, String text, String recipientLabel,
+                             UUID recipientUserId);
+
+    /**
      * Posts an agent's morning reminder of the tickets that still wait for people, as one reply under the agent's
      * card of today, or under its plain message of the day when it has no card. The reminder first records each
      * ticket's phase on the card, so the day's card lists the waiting tickets from the morning on.

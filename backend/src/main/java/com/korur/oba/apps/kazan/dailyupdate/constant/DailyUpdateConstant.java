@@ -230,17 +230,18 @@ public final class DailyUpdateConstant {
 
     /**
      * Start of an agent's notice in the thread of its message of the day, before the notice's text: on the first
-     * line the label and the people it names, and on the second the ticket's key, as in "Reviewer: @Ada @Alan"
-     * followed by "KZN-7: Plan v2 is waiting for approval". The mentions lead, so nothing in the text, such as a code
-     * block left open, can hide them; the text comes last, so only the text is cut to fit one chat message. Chat
-     * shows the key as a link for a reader who may open the ticket.
+     * line the label and the people it names, and on the second what the notice is about, a ticket's key or
+     * {@link #AGENT_DUTY_NOTICE_SUBJECT}, as in "Reviewer: @Ada @Alan" followed by "KZN-7: Plan v2 is waiting for
+     * approval". The mentions lead, so nothing in the text, such as a code block left open, can hide them; the text
+     * comes last, so only the text is cut to fit one chat message. Chat shows a ticket's key as a link for a reader
+     * who may open the ticket.
      */
     public static final String AGENT_NOTICE_PEOPLE_AND_TICKET_LINES = "%s: %s\n%s: ";
 
     /**
      * Stands in for every {@link com.korur.oba.apps.chat.constant.ChatConstant#TOKEN_START} in an agent's
-     * notice text and ticket key (U+2039, one character like the one it replaces), so both read the same but start
-     * no chat token.
+     * notice text and in the ticket key or other subject before it (U+2039, one character like the one it replaces),
+     * so both read the same but start no chat token.
      */
     public static final String AGENT_NOTICE_SAFE_LESS_THAN_SIGN = "‹";
 
@@ -253,6 +254,29 @@ public final class DailyUpdateConstant {
      * Separator between the mentions of the people an agent's notice names.
      */
     public static final String AGENT_NOTICE_MENTION_SEPARATOR = " ";
+
+    /**
+     * Subject of an agent's notice about a duty run, in the place where a notice about a ticket has the ticket's key,
+     * because a duty run has no ticket.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    public static final String AGENT_DUTY_NOTICE_SUBJECT = "Duty run";
+
+    /**
+     * Client nonce of an agent's notice about a duty run: the run's ID and a suffix, 45 characters, within the chat's
+     * 64. The same run gives the same nonce, so the chat answers a repeated notice with the reply it stored and the
+     * named person is mentioned once per run.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-29
+     * @updated 2026-12-29
+     */
+    public static final String AGENT_DUTY_NOTICE_NONCE = "%s:duty-run";
 
     /**
      * Focus of an agent's daily update card. A card is written from the agent's runs, not by a person, so its

@@ -33,12 +33,14 @@ import java.util.UUID;
 import com.korur.oba.apps.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.dailyupdate.dto.request.DailyUpdateTicketRequest;
 import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdate;
+import com.korur.oba.apps.kazan.dailyupdate.exception.ExceptionDomainDailyUpdateError;
 import com.korur.oba.apps.kazan.dailyupdate.mock_data.DailyUpdateMocks;
 import com.korur.oba.apps.kazan.dailyupdate.repository.DailyUpdateRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -390,6 +392,45 @@ class DailyUpdateValidatorUnitTest {
 
             // Assert: the notice is not allowed.
             assertThat(noticeToPost).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that a duty run's notice has a channel and a person who can read it")
+    class EnsureDutyNoticeCanBeSent {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID runId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("A channel and a reader let the notice pass")
+        void channelAndReader_passes() {
+            // Act and Assert: a notice with an Updates channel and one reader is not refused.
+            assertThatCode(() -> validator.ensureDutyNoticeCanBeSent(organizationId, runId, UUID.randomUUID(),
+                    List.of(UUID.randomUUID()))).doesNotThrowAnyException();
+        }
+
+        // Without an Updates channel there is nowhere to post, so the caller learns that nobody was told.
+        @Test
+        @DisplayName("Without an Updates channel the notice is refused")
+        void noChannel_isRefused() {
+            // Act and Assert: a notice without an Updates channel is refused with the state code.
+            assertThatThrownBy(() -> validator.ensureDutyNoticeCanBeSent(organizationId, runId, null, List.of()))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo(
+                                    ExceptionDomainDailyUpdateError.STA_AGENT_DUTY_NOTICE_NOT_SENDABLE.getCode()));
+        }
+
+        // A named person who cannot read the channel would not be told, so the notice is refused.
+        @Test
+        @DisplayName("Without a named person who can read the channel the notice is refused")
+        void noReader_isRefused() {
+            // Act and Assert: a notice with an Updates channel and no reader is refused with the state code.
+            assertThatThrownBy(() -> validator.ensureDutyNoticeCanBeSent(organizationId, runId, UUID.randomUUID(),
+                    List.of()))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo(
+                                    ExceptionDomainDailyUpdateError.STA_AGENT_DUTY_NOTICE_NOT_SENDABLE.getCode()));
         }
     }
 
