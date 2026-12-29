@@ -1,8 +1,9 @@
 name: Oba CLI Release
 
 # Publishes the oba CLI from a tag oba-cli/vX.Y.Z (or oba-cli/vX.Y.Z-rc.N):
-#   preflight (can the release App still write to both targets?)
-#     -> vet and test the module
+#   test (is the tagged commit on main? then vet and test the module)
+#     -> an administrator who did not push the tag approves the release job
+#     -> can the release App still write to both targets?
 #     -> goreleaser cuts release vX.Y.Z in korurlabs/oba-cli and commits Formula/oba-cli.rb
 #        to korurlabs/homebrew-tap (a prerelease skips the tap)
 #     -> smoke test of the published linux/amd64 archive
@@ -25,8 +26,8 @@ on:
   push:
     tags:
       - 'oba-cli/v*'
-  # Runs the preflight on demand without tagging or publishing: the test and release jobs
-  # need a tag ref.
+  # Runs only the preflight, without tagging or publishing: the test and release jobs need a
+  # tag ref. It uses the environment `release`, so it waits for an approval as well.
   workflow_dispatch:
 
 permissions:
@@ -47,8 +48,10 @@ env:
 jobs:
   # A public repository is readable without any grant, so only the installation's own list of
   # repositories proves that the token can write to both targets.
+  # A release makes the same check in its own job, so that it asks for one approval, not two.
   preflight:
     name: Auth preflight
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -93,7 +96,6 @@ jobs:
 
   test:
     name: Vet and test
-    needs: preflight
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -104,7 +106,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      # Stops a tag set on the wrong commit before anyone is asked to approve the release.
+      - name: The tagged commit is on main
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tagged commit $(git rev-parse HEAD) is not on main. Merge it first, then tag the commit on main."
+            exit 1
+          fi
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -121,7 +134,7 @@ jobs:
 
   release:
     name: Release
-    needs: [preflight, test]
+    needs: test
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -140,8 +153,6 @@ jobs:
           go-version-file: cli/oba/go.mod
           cache-dependency-path: cli/oba/go.sum
 
-      # Minted again rather than passed from the preflight: a credential does not belong in a
-      # job output.
       - name: Mint the release App installation token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -153,6 +164,32 @@ jobs:
             ${{ env.RELEASE_REPO }}
             ${{ env.TAP_REPO }}
           permission-contents: write
+
+      # An installation token carries no `.permissions.push` on GET /repos, so the installation's
+      # repository list is the question to ask.
+      - name: The token reaches both target repositories
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          list="$(gh api --paginate /installation/repositories --jq '.repositories[].full_name')" || {
+            echo "::error::Could not list the installation's repositories. Check that RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY belong to the same GitHub App."
+            exit 1
+          }
+          fail=0
+          for repo in "$OWNER/$RELEASE_REPO" "$OWNER/$TAP_REPO"; do
+            if printf '%s\n' "$list" | grep -qx "$repo"; then
+              echo "ok    $repo"
+            else
+              echo "::error::The release App is not installed on $repo."
+              fail=1
+            fi
+          done
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::Refusing to start a release that cannot finish. Nothing has been published."
+            exit 1
+          fi
 
       # goreleaser's monorepo tag prefix is a paid feature, so the prefix is stripped here and a
       # bare tag set on HEAD, locally only: goreleaser's validation runs
