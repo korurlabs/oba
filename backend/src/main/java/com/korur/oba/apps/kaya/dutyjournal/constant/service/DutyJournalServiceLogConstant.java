@@ -11,7 +11,7 @@ package com.korur.oba.apps.kaya.dutyjournal.constant.service;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-28
+ * @updated 2026-12-29
  */
 public final class DutyJournalServiceLogConstant {
 
@@ -20,4 +20,7 @@ public final class DutyJournalServiceLogConstant {
 
     public static final String LATEST_ENTRIES_READING = "Reading the latest journal entries of duty {}";
     public static final String LATEST_ENTRIES_READ = "Read the latest journal entries of duty {}, entries: {}";
+    public static final String ENTRY_ADDING = "Adding a journal entry for agent run {}";
+    public static final String ENTRY_STORED = "Stored journal entry {} of duty {} from agent run {}";
+    public static final String ENTRY_ADDED = "Added a journal entry for agent run {}";
 }
