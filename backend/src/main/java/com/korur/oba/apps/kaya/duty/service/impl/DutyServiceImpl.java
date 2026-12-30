@@ -40,7 +40,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Purpose:
  * Creates, changes, starts and stops duties for a person. A start records from which day the duty is due, and a stop
  * also ends the open run of the duty through {@link AgentRunService}. For the server itself it settles the day whose
- * daily start of a duty is done, and the day on which a duty was checked for a day without a run.
+ * daily start of a duty is done, and the day on which a duty was checked for a day without a run, and it clears the
+ * checked days of all duties.
  *
  * Bigger picture:
  * In a write for a person every check runs before a duty is built or touched, so a refused request stores nothing.
@@ -51,6 +52,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * of a stopped duty raises no version, so a start that waits for it can still take effect. A stop and the cancel of the
  * run are one transaction, so both take effect or neither does. Settling a day takes no user and checks no access. It
  * is one update in the caller's transaction that leaves the version alone, so it does not disturb a person's change.
+ * Clearing the checked days is such an update too, over all organizations, and needs no transaction of the caller.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -218,6 +220,19 @@ public class DutyServiceImpl implements DutyService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.CHECKED_DAY_SETTLE_ANSWERED, day,
                 dutyId, settled);
         return settled;
+    }
+
+    @Override
+    @Transactional
+    public int clearCheckedDays() {
+        // Record that the checked days of all organizations are about to be cleared.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.CHECKED_DAYS_CLEARING);
+        // Remove every checked day at once, so no duty keeps a day from an earlier period of checking.
+        int clearedDutyCount = dutyRepository.clearCheckedDays();
+        // Record how many duties had a checked day.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.CHECKED_DAYS_CLEARED,
+                clearedDutyCount);
+        return clearedDutyCount;
     }
 
     /**

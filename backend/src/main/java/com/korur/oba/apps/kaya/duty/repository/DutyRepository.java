@@ -29,8 +29,9 @@ import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
  * Reads and writes the duties of the organizations.
  *
  * Bigger picture:
- * Every read by id or for a request is scoped by organization, so another organization's duty reads as missing. The
- * list of due duties is the one exception: it spans all organizations, because a job of the server has none.
+ * Every read by id or for a request is scoped by organization, so another organization's duty reads as missing. There
+ * are two exceptions, both for the server itself, which has no organization: the list of due duties and
+ * {@link #clearCheckedDays} span all organizations.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -199,4 +200,27 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
             """, nativeQuery = true)
     int settleCheckedDay(@Param("id") UUID id, @Param("organizationId") UUID organizationId,
             @Param("day") LocalDate day);
+
+    /**
+     * Purpose:
+     * Removes the checked day of every duty of all organizations that has one.
+     *
+     * Bigger picture:
+     * Only the server itself may call this, never a request: the update is not scoped by organization. Only the checked
+     * day is written; the version and the time of the last change stay. A duty loaded earlier in the transaction keeps
+     * its old checked day, as with {@link #settleCheckedDay}.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @return the number of duties whose checked day was removed
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE kaya.duties
+            SET last_checked_day = NULL
+            WHERE last_checked_day IS NOT NULL
+            """, nativeQuery = true)
+    int clearCheckedDays();
 }

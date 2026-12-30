@@ -51,4 +51,6 @@ public final class DutyServiceLogConstant {
     public static final String CHECKED_DAY_SETTLING = "Settling the checked day {} of duty {}";
     public static final String CHECKED_DAY_SETTLE_ANSWERED =
             "Answered the settling of checked day {} of duty {}, settled: {}";
+    public static final String CHECKED_DAYS_CLEARING = "Clearing the checked days of the duties of all organizations";
+    public static final String CHECKED_DAYS_CLEARED = "Cleared the checked days of {} duties";
 }

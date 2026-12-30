@@ -19,13 +19,13 @@ import com.korur.oba.shrine.identity.entity.User;
  * Purpose:
  * Creates, changes, starts and stops the duties of an organization for a person. A stop also ends the open run of the
  * duty. For the server itself it settles the day whose daily start of a duty is done, and the day on which a duty was
- * checked for a day without a run.
+ * checked for a day without a run, and it clears the checked days of all duties.
  *
  * Bigger picture:
  * The write side of the duty domain. What it does for a person it refuses to an agent itself, but not to a person with
  * too low a role: the caller must check the role, the app access and the rules on the request fields first.
- * {@link #settleRunDay} and {@link #settleCheckedDay} are the exceptions: they take no user and check no access, so no
- * request may reach them unchecked.
+ * {@link #settleRunDay}, {@link #settleCheckedDay} and {@link #clearCheckedDays} are the exceptions: they take no user
+ * and check no access, so no request may reach the first two unchecked, and none may reach the clear at all.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -175,13 +175,13 @@ public interface DutyService {
      * same day again.
      *
      * Bigger picture:
-     * Of several calls for one day only one gets true, and only that one may act on the check. The checked day never
-     * moves back. The call takes no user and checks no access: only the server may call it, never a person. It changes
-     * neither the version nor the time of the last change, so a person's save does not conflict with it. The call
-     * replaces the day of the check before it, so a caller that needs that day must read the duty before this call. A
-     * {@link com.korur.oba.apps.kaya.duty.entity.Duty} loaded earlier in the transaction keeps its old lastCheckedDay,
-     * also after the call, so it still tells when the duty was checked before, but not whether this call settled the
-     * day: only the answer does.
+     * Of several calls for one day only one gets true, and only that one may act on the check. Settling never moves
+     * the checked day back; only {@link #clearCheckedDays} removes it. The call takes no user and checks no access:
+     * only the server may call it, never a person. It changes neither the version nor the time of the last change, so a
+     * person's save does not conflict with it. The call replaces the day of the check before it, so a caller that needs
+     * that day must read the duty before this call. A {@link com.korur.oba.apps.kaya.duty.entity.Duty} loaded earlier
+     * in the transaction keeps its old lastCheckedDay, also after the call, so it still tells when the duty was checked
+     * before, but not whether this call settled the day: only the answer does.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -196,4 +196,21 @@ public interface DutyService {
      *         because the day must be settled together with what the caller does for it
      */
     boolean settleCheckedDay(UUID organizationId, UUID dutyId, LocalDate day);
+
+    /**
+     * Purpose:
+     * Removes the checked day of every duty, so that each duty counts as never checked for a day without a run.
+     *
+     * Bigger picture:
+     * Only the server itself may call this, and no request may reach it: it takes no user, checks no access and changes
+     * the duties of all organizations. It changes neither the version nor the time of the last change, so a person's
+     * save does not conflict with it. It opens a transaction when the caller has none.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @return the number of duties whose checked day was removed, 0 when none had one
+     */
+    int clearCheckedDays();
 }
