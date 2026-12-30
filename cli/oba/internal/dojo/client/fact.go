@@ -31,10 +31,12 @@ type Fact struct {
 	Versions []FactVersion `json:"versions"`
 }
 
-// ListFacts reads every fact of the organization, ordered by key; the API allows it to
-// organization admins and owners only, and never to an agent.
-func (c *Client) ListFacts() ([]Fact, error) {
-	return ListPages[Fact](c, FactsPath, url.Values{})
+// ListFacts reads the facts that match query, each with all its versions, ordered by key; an empty
+// query reads every fact. The API allows it to every member with access to Otak, never to a guest
+// or an agent. The list also holds texts nobody approved: only GetFact and GetPublicFact give a
+// text to state as true.
+func (c *Client) ListFacts(query url.Values) ([]Fact, error) {
+	return ListPages[Fact](c, FactsPath, query)
 }
 
 // GetFact reads the valid version of the fact with this key, public or internal.
