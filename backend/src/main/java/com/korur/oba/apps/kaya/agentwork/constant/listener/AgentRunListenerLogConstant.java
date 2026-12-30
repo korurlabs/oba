@@ -1,7 +1,7 @@
 package com.korur.oba.apps.kaya.agentwork.constant.listener;
 
 /**
- * Log messages of the agent run listeners.
+ * Log messages of the agent run listeners, and of the listener for a day on which a duty had no run.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class AgentRunListenerLogConstant {
@@ -43,4 +43,15 @@ public final class AgentRunListenerLogConstant {
             "No notice of a failed duty run published, the duty is gone: runId={}, dutyId={}, failure={}";
     public static final String DUTY_NOTICE_FAILED =
             "Notice of a failed duty run raised an error: runId={}, dutyId={}, failure={}";
+    public static final String DAY_WITHOUT_RUN_NOTICE_PUBLISHING =
+            "Publishing the notice of a day without a run: dutyId={}, day={}, noticeId={}";
+    public static final String DAY_WITHOUT_RUN_NOTICE_PUBLISHED =
+            "Notice of a day without a run published: dutyId={}, day={}, noticeId={}";
+    public static final String DAY_WITHOUT_RUN_NOTICE_DUTY_GONE =
+            "No notice of a day without a run published, the duty is gone: dutyId={}, day={}, noticeId={}";
+    public static final String DAY_WITHOUT_RUN_NOTICE_SKIPPED_NOT_ACTIVE =
+            "No notice of a day without a run published, the duty is not active: dutyId={}, day={}, noticeId={}, "
+                    + "status={}";
+    public static final String DAY_WITHOUT_RUN_NOTICE_FAILED =
+            "Notice of a day without a run raised an error: dutyId={}, day={}, noticeId={}";
 }

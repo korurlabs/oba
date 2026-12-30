@@ -461,6 +461,11 @@ public final class AgentRunConstant {
     public static final String URL_PATH_SEPARATOR = "/";
 
     /**
+     * The Kaya page of a duty, between the web app's origin and the duty's id. It opens for an ADMIN or an OWNER.
+     */
+    public static final String DUTY_PAGE_PATH = "/duties/";
+
+    /**
      * A ticket whose plan was rejected this many times is not planned again by itself: a person clarifies
      * the ticket and presses Start, so a plan that keeps missing stops spending sessions.
      */
@@ -564,6 +569,14 @@ public final class AgentRunConstant {
      */
     public static final String DUTY_NOTICE_RUN_NEVER_STARTED = "The run ended before it started. "
             + "An ADMIN, an OWNER or the agent's owner can see it under Runs in the Agents app.";
+
+    /**
+     * Text of a duty notice when the duty had no run on a day, with the absolute link of the duty's page in Kaya and
+     * the calendar day in UTC. Everyone who reads Updates sees it, so it links the duty and never names it. The named
+     * person may have a role that cannot open the page, so the text says who can.
+     */
+    public static final String DUTY_NOTICE_DAY_WITHOUT_RUN = "[This duty](%s) had no run on %s (UTC). "
+            + "An ADMIN or an OWNER can open it in the Agents app.";
 
     /**
      * The agent is not one that may start: it has no routine, or its owner no longer qualifies.
