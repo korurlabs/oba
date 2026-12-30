@@ -281,6 +281,41 @@
       }
     },
     "form": {
+      "create": "Create duty",
+      "save": "Save changes",
+      "back": "Back to the duty",
+      "createNote": "A new duty stays stopped until a person starts it.",
+      "editNote": "Saving does not start or stop this duty. An active duty stays active with your changes, but a run that is already working keeps the old goal, while the new limits and repository apply to it at once; stop the duty to end that run. You become the approver of this duty, so read the whole goal before you save.",
+      "startTime": "Daily time (UTC)",
+      "startTimeHint": "Enter the time in UTC, not in your local time.",
+      "notLoaded": "Not loaded",
+      "goalHint": "The agent works towards this goal on its own, exactly as you write it.",
+      "workflowHint": "The name of the workflow that each run follows. This form does not check that it exists. With a wrong name, the runs fail.",
+      "ticketStartsHint": "With 0, this duty can start no work on tickets.",
+      "conflict": {
+        "title": "This duty changed after you opened it",
+        "description": "This save was refused, because this duty was changed, started or stopped after you opened it. What you typed is still here. Loading the new version replaces everything you typed.",
+        "load": "Load the new version",
+        "loadFailed": "The new version could not be loaded, and what you typed is still here: {reason}"
+      },
+      "agentUserId": {
+        "choose": "Choose an agent",
+        "unnamed": "Agent without a name",
+        "empty": "No active agent has access to the Agents app. An admin or owner can grant it.",
+        "failed": "The agents could not be loaded: {reason}"
+      },
+      "namedUserId": {
+        "choose": "Choose a person",
+        "unnamed": "Person without a name",
+        "empty": "No person has access to the Agents app. An admin or owner can grant it.",
+        "failed": "The people could not be loaded: {reason}"
+      },
+      "repositoryId": {
+        "choose": "Choose a repository",
+        "unnamed": "Deleted repository",
+        "empty": "This organization has no active repository. Connect one under Repositories first.",
+        "failed": "The repositories could not be loaded: {reason}"
+      },
       "validation": {
         "nameRequired": "Give the duty a name.",
         "nameTooLong": "A name has at most {max} characters.",
@@ -314,11 +349,11 @@
     "errors": {
       "KAY_DTY_001": "This duty does not exist in this organization.",
       "KAY_DTY_002": "This duty was changed, started or stopped after this page read it, so this request changed nothing. Go back and read its status, goal, workflow and limits again.",
-      "KAY_DTY_003": "The agent of this duty is not active in this organization, so the duty was not started.",
-      "KAY_DTY_004": "The person told about problems is not an active member of this organization, so the duty was not started.",
+      "KAY_DTY_003": "The agent of this duty is not active in this organization, so this request changed nothing.",
+      "KAY_DTY_004": "The person told about problems is not an active member of this organization, so this request changed nothing.",
       "APP_VAL_002": "The agent or the person told about problems has no access to the Agents app. An admin or owner can grant it.",
-      "KAY_VAL_002": "The repository of this duty is archived, so the duty was not started.",
-      "KAY_NF_001": "The repository of this duty no longer exists in this organization, so the duty was not started.",
+      "KAY_VAL_002": "The repository of this duty is archived, so this request changed nothing.",
+      "KAY_NF_001": "The repository of this duty no longer exists in this organization, so this request changed nothing.",
       "ORG_SEC_003": "Only an admin or owner can see, start and stop duties.",
       "AGT_SEC_002": "An agent cannot see, start or stop duties. Only a person can.",
       "GEN_API_001": "The address of this page does not name a duty."
@@ -337,6 +372,8 @@
       "ticketRuns": "Agent runs",
       "duties": "Duties",
       "duty": "Duty",
+      "newDuty": "New duty",
+      "editDuty": "Edit duty",
       "lessons": "Lessons",
       "lesson": "Lesson",
       "accounts": "Claude accounts",
