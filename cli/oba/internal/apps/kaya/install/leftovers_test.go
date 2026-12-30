@@ -99,3 +99,60 @@ func TestKayaGroups_takeTheSkillsHooksForKayasOwnAsWellAsTheKayaOnes(t *testing.
 		t.Fatalf("kept = %s, %v", kept, err)
 	}
 }
+
+// kayaLaunchLinkIn creates the launcher link of the former name that an earlier install made in
+// home and returns its path.
+func kayaLaunchLinkIn(t *testing.T, home string) string {
+	t.Helper()
+	link := filepath.Join(home, ".local", "share", "oba", "bin", KayaLaunchName)
+	if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "oba"), link); err != nil {
+		t.Fatal(err)
+	}
+	return link
+}
+
+func TestRemoveLeftovers_keepsTheKayaLauncherWhileACommentedVSCodeSettingStillNamesIt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+	link := kayaLaunchLinkIn(t, home)
+	opts := Options{Home: home, GOOS: "linux"}
+	settings := VSCodeSettingsPath(opts)
+	write(t, settings, "{\n  // Claude Code through Kaya\n  \""+WrapperSetting+"\": \""+link+"\",\n}\n")
+
+	leftovers, err := FindLeftovers(opts)
+	if err != nil || len(leftovers) != 1 {
+		t.Fatalf("leftovers = %+v, %v", leftovers, err)
+	}
+	removed, manual, err := RemoveLeftovers(leftovers)
+	if err != nil || len(removed) != 0 || len(manual) != 1 ||
+		!strings.Contains(manual[0], "at "+LaunchName+" first") || !strings.Contains(manual[0], settings) ||
+		!strings.HasSuffix(manual[0], "remove the launcher link "+link) {
+		t.Fatalf("removed %q, manual %q, err %v", removed, manual, err)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Fatalf("the launcher VS Code still starts Claude Code through was removed: %v", err)
+	}
+}
+
+func TestRemoveLeftovers_removesTheKayaLauncherOnceVSCodeNamesTheNewOne(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+	link := kayaLaunchLinkIn(t, home)
+	opts := Options{Home: home, GOOS: "linux"}
+	write(t, VSCodeSettingsPath(opts), `{"`+WrapperSetting+`":"`+filepath.Join(filepath.Dir(link), LaunchName)+`"}`)
+
+	leftovers, err := FindLeftovers(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removed, manual, err := RemoveLeftovers(leftovers)
+	if err != nil || len(removed) != 1 || len(manual) != 0 {
+		t.Fatalf("removed %q, manual %q, err %v", removed, manual, err)
+	}
+	if _, err := os.Lstat(link); !os.IsNotExist(err) {
+		t.Fatalf("the launcher link of the former name is still there: %v", err)
+	}
+}

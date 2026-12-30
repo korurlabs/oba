@@ -71,6 +71,10 @@ brews:
     install: |
       bin.install "oba"
       bin.install_symlink "oba" => "oba-skills-launch"
+      # brew upgrade unlinks the old keg, and VS Code may still name this link
+      # until `oba skills install` points it at oba-skills-launch. The hard-cut
+      # release removes it together with KayaLaunchName.
+      bin.install_symlink "oba" => "oba-kaya-launch"
     test: |
       system "#{bin}/oba", "--version"
     # Rehearsal tags (e.g. v1.2.0-rc.1) must NOT reach the tap: brew has no

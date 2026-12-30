@@ -1,6 +1,7 @@
 package install
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/korurlabs/oba-cli/internal/dojo/jsonedit"
 )
 
 // The kaya command group is renamed skills. An install under the former name left git hooks, a
@@ -62,7 +65,7 @@ func FindLeftovers(opts Options) ([]Leftover, error) {
 	for _, path := range kayaLaunchLinks(opts) {
 		leftovers = append(leftovers, Leftover{
 			Description: "the launcher link " + path,
-			remove:      func() error { return os.Remove(path) },
+			remove:      func() error { return removeKayaLaunchLink(opts, path) },
 			rootStep:    "sudo /bin/rm -f " + shellQuote(path),
 		})
 	}
@@ -112,6 +115,55 @@ func kayaLaunchLinks(opts Options) []string {
 	return links
 }
 
+// keptLeftover is the refusal to remove a leftover that something still uses; step says what the
+// user does first.
+type keptLeftover struct {
+	step string
+}
+
+func (k keptLeftover) Error() string { return k.step }
+
+// removeKayaLaunchLink removes a launcher link of the former name unless VS Code still starts
+// Claude Code through one: the extension would then fail to start it. VS Code names such a link
+// when install could not rewrite its settings, a file with comments or trailing commas, so the
+// user points the setting at the new launcher by hand before the link goes. It runs after the
+// plan is applied, so the settings it reads are the ones VS Code will use.
+func removeKayaLaunchLink(opts Options, link string) error {
+	settingsPath := VSCodeSettingsPath(opts)
+	usesKaya, err := vscodeUsesKayaLauncher(settingsPath)
+	if err != nil {
+		return err
+	}
+	if usesKaya {
+		return keptLeftover{step: fmt.Sprintf("point %q in %s at %s first, then remove the launcher link %s",
+			WrapperSetting, settingsPath, LaunchName, link)}
+	}
+	return os.Remove(link)
+}
+
+// vscodeUsesKayaLauncher says whether the VS Code settings start Claude Code through a launcher
+// of the former name. A file that is not plain JSON counts as doing so when it mentions that
+// name at all, since its setting cannot be read reliably.
+func vscodeUsesKayaLauncher(path string) (bool, error) {
+	content, err := readOptional(path)
+	if err != nil || content == nil {
+		return false, err
+	}
+	settings, err := jsonedit.Parse(content)
+	if err != nil {
+		return strings.Contains(string(content), KayaLaunchName), nil
+	}
+	raw, ok := settings.Get(WrapperSetting)
+	if !ok {
+		return false, nil
+	}
+	var wrapper string
+	if json.Unmarshal(raw, &wrapper) != nil {
+		return false, nil
+	}
+	return filepath.Base(wrapper) == KayaLaunchName, nil
+}
+
 // KayaShellBlocks names each shell rc file that still holds the claude() block of the former
 // name. It writes nothing.
 func KayaShellBlocks(opts Options) ([]string, error) {
@@ -131,13 +183,19 @@ func KayaShellBlocks(opts Options) ([]string, error) {
 
 // RemoveLeftovers removes each leftover the user can remove and returns what it removed. For the
 // others, and for one whose removal the system refused for lack of permission, it returns the
-// sudo line that removes it. Any other failure stops it.
+// sudo line that removes it; for one still in use, what the user does before removing it. Any
+// other failure stops it.
 func RemoveLeftovers(leftovers []Leftover) (removed, manual []string, err error) {
 	for _, leftover := range leftovers {
 		if leftover.remove != nil {
 			err := leftover.remove()
 			if err == nil {
 				removed = append(removed, leftover.Description)
+				continue
+			}
+			var kept keptLeftover
+			if errors.As(err, &kept) {
+				manual = append(manual, kept.step)
 				continue
 			}
 			if !errors.Is(err, fs.ErrPermission) || leftover.rootStep == "" {
