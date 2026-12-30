@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { Button } from "@oba/ui/sky/button";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { RepositoryLink } from "@/components/common";
 import { showHiddenCharacters } from "@/components/common/markdown-blocks";
+import { useIdentity } from "@/lib/identity/identity-context";
 
 import { useDuty } from "../hooks/use-duties";
 import type { DutyDetailResponse } from "../schemas";
@@ -41,6 +44,7 @@ function DutyFacts({ duty }: { duty: DutyDetailResponse }) {
 export function DutyDetail({ dutyId }: { dutyId: string }) {
   const t = useTranslations("duties");
   const tTitles = useTranslations("pages.titles");
+  const { can } = useIdentity();
   const { data, error, refetch } = useDuty(dutyId);
   const duty = data?.data;
   return (
@@ -48,7 +52,20 @@ export function DutyDetail({ dutyId }: { dutyId: string }) {
       <PageHeading
         title={duty?.name ?? tTitles("duty")}
         back={{ href: "/duties", label: t("all") }}
-        actions={duty && <DutyActions duty={duty} />}
+        actions={
+          duty && (
+            <>
+              {can("ADMIN") && (
+                <Button asChild variant="outline">
+                  <Link href={`/duties/${encodeURIComponent(duty.id)}/edit`}>
+                    {tTitles("editDuty")}
+                  </Link>
+                </Button>
+              )}
+              <DutyActions duty={duty} />
+            </>
+          )
+        }
       />
       {error && duty && <ReloadWarning error={error} />}
       {duty ? (
