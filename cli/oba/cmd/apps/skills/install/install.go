@@ -1,5 +1,5 @@
-// Package install builds oba kaya install, which sets a machine up to start Claude Code through
-// Kaya's config delivery.
+// Package install builds oba skills install, which sets a machine up to start Claude Code through
+// Skills' config delivery.
 package install
 
 import (
@@ -21,30 +21,30 @@ import (
 // effectiveUID is the effective user id oba runs as.
 var effectiveUID = os.Geteuid
 
-// NewCmd builds the oba kaya install command.
+// NewCmd builds the oba skills install command.
 func NewCmd() *cobra.Command {
 	var installDryRun, installManaged, removeManaged, printServerManaged, printCloudPolicy bool
 	var installCmd = &cobra.Command{
 		Use:   "install",
-		Short: "Start Claude Code through Kaya on this machine",
-		Long: "Once per machine: sets the VS Code setting " + install.WrapperSetting + " to oba-kaya-launch, defines " +
-			"claude() { oba kaya launch claude \"$@\"; } in ~/.bashrc and ~/.zshrc, and replaces the claude() block " +
-			"of the former kaya CLI and the ConfigChange hook of an older version. Every file it changes is first " +
+		Short: "Start Claude Code through Skills on this machine",
+		Long: "Once per machine: sets the VS Code setting " + install.WrapperSetting + " to oba-skills-launch, defines " +
+			"claude() { oba skills launch claude \"$@\"; } in ~/.bashrc and ~/.zshrc, and replaces the claude() block " +
+			"of the former skills CLI and the ConfigChange hook of an older version. Every file it changes is first " +
 			"copied to <file>.oba-backup-<time>; a second run changes nothing.\n\n" +
-			"It sets hook.kaya-pre-commit and hook.kaya-post-checkout in your global git config: git 2.54 or newer " +
+			"It sets hook.skills-pre-commit and hook.skills-post-checkout in your global git config: git 2.54 or newer " +
 			"runs them in every repository, beside the repository's own hooks, as the oba path found now with " +
-			"kaya git-hook <event>; they act only in a checkout Kaya delivers to. It also refreshes the cached " +
+			"skills git-hook <event>; they act only in a checkout Skills delivers to. It also refreshes the cached " +
 			"list of the organization's repositories with the machine token; a failure there is a warning.\n\n" +
-			"Kaya's hooks, its session capture and its status line come from the managed settings drop-in " +
+			"Skills' hooks, its session capture and its status line come from the managed settings drop-in " +
 			install.DropInName + " of Claude Code, which no user or project setting can override. --managed renders " +
 			"it into a new file in your temp folder and prints the one sudo line that installs it with /bin/mkdir and " +
-			"/usr/bin/install; --remove-managed prints the sudo line that removes it. Kaya's hooks that an earlier " +
-			"install registered in the Claude Code user settings stay there until oba kaya doctor --probe has proved " +
+			"/usr/bin/install; --remove-managed prints the sudo line that removes it. Skills' hooks that an earlier " +
+			"install registered in the Claude Code user settings stay there until oba skills doctor --probe has proved " +
 			"the drop-in in force; the next install then removes them.\n\n" +
 			"For a Claude Code cloud environment, --print-cloud-policy prints the managed settings drop-in its setup " +
 			"script installs: no bypass of permissions, deny rules, managed permission rules and hooks only, no " +
-			"attribution, and Kaya's hooks. --print-managed prints the server-managed settings for the Claude Code " +
-			"admin settings: merge, no attribution, and Kaya's hooks. Every hook there runs " + install.CloudObaPath +
+			"attribution, and Skills' hooks. --print-managed prints the server-managed settings for the Claude Code " +
+			"admin settings: merge, no attribution, and Skills' hooks. Every hook there runs " + install.CloudObaPath +
 			" only where the setup script wrote " + install.CloudMarkerPath + ", so on a laptop it does nothing. Both " +
 			"print JSON only, write nothing, and run as root too.\n\n" +
 			"Run it as your own user: every form that writes refuses to run as root, and oba never writes the managed " +
@@ -68,7 +68,7 @@ func NewCmd() *cobra.Command {
 			if removeManaged {
 				_, _ = fmt.Fprintln(w, "Remove the drop-in as root with this line, which runs only /bin/rm:")
 				_, _ = fmt.Fprintln(w, install.RemoveManagedStep(opts.ManagedDir))
-				_, _ = fmt.Fprintln(w, "Claude Code sessions started afterwards no longer get Kaya's hooks and status line from it.")
+				_, _ = fmt.Fprintln(w, "Claude Code sessions started afterwards no longer get Skills' hooks and status line from it.")
 				return nil
 			}
 			if installManaged {
@@ -115,7 +115,7 @@ func NewCmd() *cobra.Command {
 			}
 			refreshRepositoryList(cmd.Context(), w, cmd.ErrOrStderr())
 			if len(plan.Changes) > 0 {
-				_, _ = fmt.Fprintln(w, "Open a new terminal and restart VS Code to start Claude Code through Kaya.")
+				_, _ = fmt.Fprintln(w, "Open a new terminal and restart VS Code to start Claude Code through Skills.")
 			}
 			return nil
 		},
@@ -141,7 +141,7 @@ const repositoryListTimeout = 60 * time.Second
 func refreshRepositoryList(ctx context.Context, w, stderr io.Writer) {
 	list, err := delivery.RefreshRepositories(ctx, repositoryListTimeout)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "Warning: "+err.Error()+"; oba kaya sync in a checkout refreshes it again")
+		_, _ = fmt.Fprintln(stderr, "Warning: "+err.Error()+"; oba skills sync in a checkout refreshes it again")
 		return
 	}
 	_, _ = fmt.Fprintf(w, "Refreshed the repository list: %d repositories of the organization.\n", len(list.Remotes))
@@ -182,7 +182,7 @@ func printManaged(w io.Writer, opts install.Options, dryRun bool) error {
 	_, _ = fmt.Fprintf(w, "Rendered %s into %s.\n", plan.Path, staged)
 	_, _ = fmt.Fprintln(w, "Install it as root with this line, which runs only /bin/mkdir and /usr/bin/install:")
 	_, _ = fmt.Fprintln(w, plan.InstallStep(staged))
-	_, _ = fmt.Fprintln(w, "Then run oba kaya install, and oba kaya doctor --probe in a connected checkout.")
+	_, _ = fmt.Fprintln(w, "Then run oba skills install, and oba skills doctor --probe in a connected checkout.")
 	return nil
 }
 

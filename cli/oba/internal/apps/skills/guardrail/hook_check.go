@@ -17,7 +17,7 @@ var (
 	scriptPattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,496}\.(sh|py)$`)
 )
 
-// CheckMatcher refuses a HOOK matcher Kaya would refuse. An empty matcher runs for every tool.
+// CheckMatcher refuses a HOOK matcher Skills would refuse. An empty matcher runs for every tool.
 func CheckMatcher(matcher string) error {
 	if !matcherPattern.MatchString(matcher) {
 		return fmt.Errorf("the matcher %q may hold only letters, digits, _, | and *, at most 200 characters, "+
@@ -26,7 +26,7 @@ func CheckMatcher(matcher string) error {
 	return nil
 }
 
-// CheckScript refuses a HOOK script path that could leave .agents/hooks/ or that Kaya would refuse.
+// CheckScript refuses a HOOK script path that could leave .agents/hooks/ or that Skills would refuse.
 func CheckScript(script string) error {
 	if script == "" {
 		return fmt.Errorf("a HOOK guardrail needs --script, the script below .agents/hooks/ it runs")

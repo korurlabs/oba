@@ -63,7 +63,7 @@ func (f *fixture) excludePath() string {
 	return filepath.Join(f.root, ".git", "info", "exclude")
 }
 
-// excludeBlock is the entries of Kaya's block in info/exclude.
+// excludeBlock is the entries of Skills' block in info/exclude.
 func (f *fixture) excludeBlock() []string {
 	f.t.Helper()
 	data, err := os.ReadFile(f.excludePath())
@@ -119,7 +119,7 @@ func TestSync_writesOneAnchoredExcludeBlockAndGitSeesNothing(t *testing.T) {
 	if out.Active != 1 || len(out.Warnings) > 0 {
 		t.Fatalf("outcome = %+v", out)
 	}
-	want := []string{"/.agents", "/.claude", "/.kaya", "/AGENTS.md", "/docs/private/conventions/backend/style.md", "/services/api/AGENTS.md"}
+	want := []string{"/.agents", "/.claude", "/.skills", "/AGENTS.md", "/docs/private/conventions/backend/style.md", "/services/api/AGENTS.md"}
 	if got := f.excludeBlock(); !slices.Equal(got, want) {
 		t.Fatalf("exclude block = %q, want %q", got, want)
 	}
@@ -162,7 +162,7 @@ func TestSync_aLaterReleaseAddsExcludeEntriesAndRemovesNone(t *testing.T) {
 	if out.Active != 2 {
 		t.Fatalf("outcome = %+v", out)
 	}
-	want := []string{"/.agents", "/.claude", "/.kaya", "/AGENTS.md", "/docs/private/conventions/team.md", "/services/api/AGENTS.md"}
+	want := []string{"/.agents", "/.claude", "/.skills", "/AGENTS.md", "/docs/private/conventions/team.md", "/services/api/AGENTS.md"}
 	if got := f.excludeBlock(); !slices.Equal(got, want) {
 		t.Fatalf("exclude block = %q, want %q", got, want)
 	}
@@ -237,7 +237,7 @@ func TestSync_restoresDeliveryAfterGitCleanFromTheBlobCache(t *testing.T) {
 	f.sync(Pin)
 	blobs := f.source.blobCalls
 	gitIn(t, f.root, "clean", "-fdxq")
-	for _, path := range []string{"AGENTS.md", ".kaya", ".claude/settings.json"} {
+	for _, path := range []string{"AGENTS.md", ".skills", ".claude/settings.json"} {
 		if _, err := os.Lstat(filepath.Join(f.root, path)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("git clean -fdx left %s (err %v)", path, err)
 		}
@@ -283,7 +283,7 @@ func TestSync_refusesAReleaseOverATrackedPathBeforeChangingAnyFile(t *testing.T)
 			t.Fatalf("%s = %q, want %q", check.path, got, check.content)
 		}
 	}
-	for _, path := range []string{".claude", ".agents", ".kaya/current"} {
+	for _, path := range []string{".claude", ".agents", ".skills/current"} {
 		if _, err := os.Lstat(filepath.Join(f.root, path)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s was written (err %v)", path, err)
 		}
@@ -341,8 +341,8 @@ func TestSync_aTrackedPathInANewerReleaseKeepsTheActiveOnePlaced(t *testing.T) {
 	if got := f.read("docs/private/conventions/team.md"); got != "ours\n" {
 		t.Fatalf("team.md = %q", got)
 	}
-	if target, err := os.Readlink(filepath.Join(f.root, ".kaya", "current")); err != nil || target != filepath.Join("versions", "1") {
-		t.Fatalf(".kaya/current = %q, %v", target, err)
+	if target, err := os.Readlink(filepath.Join(f.root, ".skills", "current")); err != nil || target != filepath.Join("versions", "1") {
+		t.Fatalf(".skills/current = %q, %v", target, err)
 	}
 	state, err := f.d.Checkout.LoadState()
 	if err != nil || state.Active != 1 || state.Latest != 2 {
@@ -359,13 +359,13 @@ func TestMergeExcludeBlock(t *testing.T) {
 		entries       []string
 		want          string
 	}{
-		{"empty file", "", []string{"/.agents", "/.claude", "/.kaya"}, block("/.agents", "/.claude", "/.kaya")},
-		{"a last line without a newline", "*.log", []string{"/.kaya"}, "*.log\n" + block("/.kaya")},
+		{"empty file", "", []string{"/.agents", "/.claude", "/.skills"}, block("/.agents", "/.claude", "/.skills")},
+		{"a last line without a newline", "*.log", []string{"/.skills"}, "*.log\n" + block("/.skills")},
 		{
 			"earlier entries are kept and the block stays in place",
-			"# git\n" + ExcludeBegin + "\n/.kaya\n/services/api/AGENTS.md\n" + ExcludeEnd + "\n*.tmp\n",
+			"# git\n" + ExcludeBegin + "\n/.skills\n/services/api/AGENTS.md\n" + ExcludeEnd + "\n*.tmp\n",
 			[]string{"/.agents", "/AGENTS.md"},
-			"# git\n" + block("/.agents", "/.kaya", "/AGENTS.md", "/services/api/AGENTS.md") + "*.tmp\n",
+			"# git\n" + block("/.agents", "/.skills", "/AGENTS.md", "/services/api/AGENTS.md") + "*.tmp\n",
 		},
 		{
 			"repeated blocks become one",
@@ -373,7 +373,7 @@ func TestMergeExcludeBlock(t *testing.T) {
 			nil,
 			block("/a", "/b") + "keep\n",
 		},
-		{"lines outside are kept byte for byte", "a\r\n\r\nb  \n", []string{"/.kaya"}, "a\r\n\r\nb  \n" + block("/.kaya")},
+		{"lines outside are kept byte for byte", "a\r\n\r\nb  \n", []string{"/.skills"}, "a\r\n\r\nb  \n" + block("/.skills")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -397,7 +397,7 @@ func TestMergeExcludeBlock_refusesABrokenBlock(t *testing.T) {
 		ExcludeBegin + "\n/a\n",
 		ExcludeBegin + "\n/a\n" + ExcludeBegin + "\n" + ExcludeEnd + "\n",
 	} {
-		if _, err := MergeExcludeBlock([]byte(content), []string{"/.kaya"}); err == nil {
+		if _, err := MergeExcludeBlock([]byte(content), []string{"/.skills"}); err == nil {
 			t.Fatalf("no error for %q", content)
 		}
 	}
@@ -418,7 +418,7 @@ func TestExcludeEntries_anchorEachPathAndMatchOnlyItself(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/.agents", "/.claude", "/.kaya", `/docs/private/conventions/a\*b\?\[c].md`, "/services/api/AGENTS.md"}
+	want := []string{"/.agents", "/.claude", "/.skills", `/docs/private/conventions/a\*b\?\[c].md`, "/services/api/AGENTS.md"}
 	if !slices.Equal(entries, want) {
 		t.Fatalf("entries = %q, want %q", entries, want)
 	}

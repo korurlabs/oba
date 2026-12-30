@@ -18,7 +18,7 @@ import (
 const SSHResolveTimeout = 2 * time.Second
 
 // The sender resolves the remote of every captured session with these same patterns, so the seed
-// and the captured sessions report the same remote for one checkout and Kaya stores one repository
+// and the captured sessions report the same remote for one checkout and Skills stores one repository
 // for it.
 var (
 	sshURLRemote = regexp.MustCompile(`(?i)^((?:git\+)?ssh(?:\+git)?://)([^/@]*@)?([^/:]+)(:[0-9]*)?(/.*)$`)

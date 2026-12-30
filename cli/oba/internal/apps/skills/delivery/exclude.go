@@ -14,28 +14,28 @@ import (
 	"strings"
 )
 
-// The marker lines of the block Kaya keeps in info/exclude. Everything between them is Kaya's;
+// The marker lines of the block Skills keeps in info/exclude. Everything between them is Skills';
 // every line outside them is the user's and is never changed.
 const (
-	ExcludeBegin = "# >>> oba kaya >>>"
-	ExcludeEnd   = "# <<< oba kaya <<<"
+	ExcludeBegin = "# >>> oba skills >>>"
+	ExcludeEnd   = "# <<< oba skills <<<"
 )
 
 // excludeLock is the lock file next to info/exclude that every checkout of the repository takes
 // before it reads and replaces the file.
-const excludeLock = ".kaya-exclude.lock"
+const excludeLock = ".skills-exclude.lock"
 
 // excludeNote is the comment line at the top of the block, for a reader of the file.
-const excludeNote = "# Paths oba kaya delivers into this repository's checkouts; remove the block to undo."
+const excludeNote = "# Paths oba skills delivers into this repository's checkouts; remove the block to undo."
 
-// excludeRoots are the top-level directories Kaya owns in a delivered checkout. Each is excluded
+// excludeRoots are the top-level directories Skills owns in a delivered checkout. Each is excluded
 // whole; every other delivered path is excluded on its own, so nothing else of the repository is
 // hidden from git.
-var excludeRoots = []string{".agents", ".claude", ".kaya"}
+var excludeRoots = []string{".agents", ".claude", ".skills"}
 
 // ExcludeEntries are the info/exclude lines that keep a release's paths out of git: the three
-// directories Kaya owns, then every other delivered path, each anchored at the repository root
-// and without a trailing slash, so that a pattern matches the link or file Kaya places and
+// directories Skills owns, then every other delivered path, each anchored at the repository root
+// and without a trailing slash, so that a pattern matches the link or file Skills places and
 // nothing else of the same name deeper in the tree.
 func ExcludeEntries(manifest Manifest) ([]string, error) {
 	entries := make([]string, 0, len(excludeRoots)+len(manifest.Files))
@@ -70,9 +70,9 @@ func excludePattern(path string) (string, error) {
 	return trimmed + strings.Repeat(`\ `, len(pattern)-len(trimmed)), nil
 }
 
-// WriteExcludes adds the paths of manifest to Kaya's block in info/exclude of the repository's
+// WriteExcludes adds the paths of manifest to Skills' block in info/exclude of the repository's
 // git common directory, which the main checkout and every linked worktree read, so that neither
-// git status nor git add sees what Kaya delivers. Entries are only added: a path a later release
+// git status nor git add sees what Skills delivers. Entries are only added: a path a later release
 // no longer delivers may still be placed in another worktree that has not switched yet. No
 // .gitignore and no tracked file is written.
 func (c *Checkout) WriteExcludes(manifest Manifest) error {
@@ -123,7 +123,7 @@ func readExclude(path string) ([]byte, fs.FileMode, error) {
 		return nil, 0, fmt.Errorf("inspect %s: %w", path, err)
 	}
 	if !info.Mode().IsRegular() {
-		return nil, 0, fmt.Errorf("%s is not a regular file; Kaya keeps its exclude block only in a regular file", path)
+		return nil, 0, fmt.Errorf("%s is not a regular file; Skills keeps its exclude block only in a regular file", path)
 	}
 	data, err := os.ReadFile(path) // #nosec G304 -- info/exclude of the checkout's own git directory
 	if err != nil {
@@ -132,8 +132,8 @@ func readExclude(path string) ([]byte, fs.FileMode, error) {
 	return data, info.Mode().Perm(), nil
 }
 
-// MergeExcludeBlock returns content with Kaya's block holding its earlier entries and entries
-// together: the three directories Kaya owns first, then every other entry in sorted order. The
+// MergeExcludeBlock returns content with Skills' block holding its earlier entries and entries
+// together: the three directories Skills owns first, then every other entry in sorted order. The
 // block stays where it was, or is appended when content has none; blocks repeated by hand are
 // merged into the first. Every line outside the block is kept byte for byte.
 func MergeExcludeBlock(content []byte, entries []string) ([]byte, error) {
@@ -156,7 +156,7 @@ func MergeExcludeBlock(content []byte, entries []string) ([]byte, error) {
 		case inBlock && text == ExcludeEnd:
 			inBlock = false
 		case inBlock && text == ExcludeBegin:
-			return nil, fmt.Errorf("the line %q repeats before %q; remove Kaya's block and sync again", ExcludeBegin, ExcludeEnd)
+			return nil, fmt.Errorf("the line %q repeats before %q; remove Skills' block and sync again", ExcludeBegin, ExcludeEnd)
 		case inBlock:
 			if text != "" && !strings.HasPrefix(text, "#") {
 				present[text] = true
@@ -166,7 +166,7 @@ func MergeExcludeBlock(content []byte, entries []string) ([]byte, error) {
 		}
 	}
 	if inBlock {
-		return nil, fmt.Errorf("the line %q has no %q after it; remove Kaya's block and sync again", ExcludeBegin, ExcludeEnd)
+		return nil, fmt.Errorf("the line %q has no %q after it; remove Skills' block and sync again", ExcludeBegin, ExcludeEnd)
 	}
 	for _, entry := range entries {
 		present[entry] = true
@@ -223,7 +223,7 @@ type TrackedError struct {
 
 func (e *TrackedError) Error() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "git tracks %d path(s) in %s that Kaya delivers, so no delivered file was changed; "+
+	fmt.Fprintf(&b, "git tracks %d path(s) in %s that Skills delivers, so no delivered file was changed; "+
 		"untrack each with the command below, which keeps the file, then sync again:", len(e.Paths), e.Root)
 	for _, path := range e.Paths {
 		b.WriteString("\n  git rm --cached -- " + shellQuote(path))

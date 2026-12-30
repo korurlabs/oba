@@ -22,15 +22,17 @@ const (
 )
 
 // runModes are a laptop and the two ways a run is recognised as a cloud run. A cloud run starts
-// on a fresh VM: no machine token, no cached repository list, and Kaya reached only through the
+// on a fresh VM: no machine token, no cached repository list, and Skills reached only through the
 // egress proxy, which adds the environment's credential to a request that carries none.
-var runModes = map[string]func(t *testing.T, kaya *skillstest.FakeKaya){
-	"laptop":                    func(*testing.T, *skillstest.FakeKaya) {},
-	"cloud by the variable":     func(t *testing.T, kaya *skillstest.FakeKaya) { asCloudRun(t, kaya, cloudModes["by the variable"]) },
-	"cloud by the cloud marker": func(t *testing.T, kaya *skillstest.FakeKaya) { asCloudRun(t, kaya, cloudModes["by the marker"]) },
+var runModes = map[string]func(t *testing.T, skills *skillstest.FakeSkills){
+	"laptop": func(*testing.T, *skillstest.FakeSkills) {},
+	"cloud by the variable": func(t *testing.T, skills *skillstest.FakeSkills) {
+		asCloudRun(t, skills, cloudModes["by the variable"])
+	},
+	"cloud by the cloud marker": func(t *testing.T, skills *skillstest.FakeSkills) { asCloudRun(t, skills, cloudModes["by the marker"]) },
 }
 
-func asCloudRun(t *testing.T, kaya *skillstest.FakeKaya, mode func(*testing.T)) {
+func asCloudRun(t *testing.T, skills *skillstest.FakeSkills, mode func(*testing.T)) {
 	t.Helper()
 	mode(t)
 	t.Setenv(machine.EnvToken, "")
@@ -42,15 +44,15 @@ func asCloudRun(t *testing.T, kaya *skillstest.FakeKaya, mode func(*testing.T)) 
 			return
 		}
 		r.Header.Set("Authorization", "Bearer kyt_test")
-		kaya.ServeHTTP(w, r)
+		skills.ServeHTTP(w, r)
 	}))
 	t.Cleanup(proxy.Close)
 	t.Setenv(config.EnvAPIURL, proxy.URL)
 }
 
-func publishWorkflow(t *testing.T, kaya *skillstest.FakeKaya) {
+func publishWorkflow(t *testing.T, skills *skillstest.FakeSkills) {
 	t.Helper()
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n", workflowPath: signedWorkflow}, "AGENTS.md")
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n", workflowPath: signedWorkflow}, "AGENTS.md")
 }
 
 func startWorkflowSession(t *testing.T, root, sessionID string) string {
@@ -95,9 +97,9 @@ func TestSessionStart_restoresADeliveredWorkflowTheWorkTreeChanged(t *testing.T)
 	for mode, setup := range runModes {
 		for change, apply := range changes {
 			t.Run(mode+", "+change, func(t *testing.T) {
-				kaya, root := skillstest.SetupDelivery(t)
-				setup(t, kaya)
-				publishWorkflow(t, kaya)
+				skills, root := skillstest.SetupDelivery(t)
+				setup(t, skills)
+				publishWorkflow(t, skills)
 				if out := startWorkflowSession(t, root, "sess-1"); !strings.Contains(out, "config release 1 (FRESH)") {
 					t.Fatalf("first session start: %s", out)
 				}

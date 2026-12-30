@@ -1,6 +1,6 @@
-// Package githook is oba kaya git-hook: the git hooks of config delivery, which oba kaya install
+// Package githook is oba skills git-hook: the git hooks of config delivery, which oba skills install
 // registers in the user's global git config, so that git runs them in every repository beside
-// the repository's own hooks. They act only in a checkout Kaya delivers to. pre-commit keeps the
+// the repository's own hooks. They act only in a checkout Skills delivers to. pre-commit keeps the
 // delivered paths out of every commit; post-checkout puts the active release in place in a new
 // worktree, and again after a branch switch, since a checkout overwrites ignored files.
 package githook
@@ -37,10 +37,10 @@ var Events = []string{PreCommit, PostCheckout}
 // together: past it the worktree gets the release this laptop already verified.
 const onlineBudget = 3 * time.Second
 
-// guardedDirs are the top-level folders of agent config. Kaya delivers into them, so git must not
+// guardedDirs are the top-level folders of agent config. Skills delivers into them, so git must not
 // track anything below them in a delivered checkout, whether the active release names the path
 // or not.
-var guardedDirs = []string{".agents", ".claude", ".kaya"}
+var guardedDirs = []string{".agents", ".claude", ".skills"}
 
 // Run runs the git hook event with the arguments git passed it, in the working directory git runs
 // hooks in, and returns the exit status for git. Only pre-commit refusing a staged delivered path
@@ -51,20 +51,20 @@ func Run(ctx context.Context, event string, args []string, stderr io.Writer) int
 		return preCommit(ctx, stderr)
 	case PostCheckout:
 		if err := postCheckout(ctx, args, stderr); err != nil {
-			warn(stderr, event, fmt.Errorf("%w; run oba kaya sync in this checkout", err))
+			warn(stderr, event, fmt.Errorf("%w; run oba skills sync in this checkout", err))
 		}
 		return 0
 	}
-	warn(stderr, event, errors.New("unknown git hook; run oba kaya install again to set Kaya's git hooks"))
+	warn(stderr, event, errors.New("unknown git hook; run oba skills install again to set Skills' git hooks"))
 	return 0
 }
 
 // warn reports a failure of the hook itself, which never stops git.
 func warn(stderr io.Writer, event string, err error) {
-	_, _ = fmt.Fprintf(stderr, "oba kaya git-hook %s: %v\n", event, err)
+	_, _ = fmt.Fprintf(stderr, "oba skills git-hook %s: %v\n", event, err)
 }
 
-// deliveredCheckout is the checkout of the working directory when Kaya delivers to it, else nil.
+// deliveredCheckout is the checkout of the working directory when Skills delivers to it, else nil.
 // A recognition error comes back with a nil checkout, for the caller to report.
 func deliveredCheckout() (*delivery.Checkout, error) {
 	checkout, err := delivery.CurrentCheckout()
@@ -78,8 +78,8 @@ func deliveredCheckout() (*delivery.Checkout, error) {
 }
 
 // preCommit refuses a commit that stages any change but a deletion to a path the active release
-// delivers or to a path below .agents/, .claude/ or .kaya/: a force-added delivered file, or a
-// tracked file turned into Kaya's link. A deletion passes, so the commit that stops tracking
+// delivers or to a path below .agents/, .claude/ or .skills/: a force-added delivered file, or a
+// tracked file turned into Skills' link. A deletion passes, so the commit that stops tracking
 // agent config goes through.
 func preCommit(ctx context.Context, stderr io.Writer) int {
 	checkout, err := deliveredCheckout()
@@ -112,7 +112,7 @@ func preCommit(ctx context.Context, stderr io.Writer) int {
 		return 0
 	}
 	var msg strings.Builder
-	msg.WriteString("oba kaya: the commit stages paths that Kaya delivers to this checkout, which git must not track:\n")
+	msg.WriteString("oba skills: the commit stages paths that Skills delivers to this checkout, which git must not track:\n")
 	for _, path := range refused {
 		msg.WriteString("  " + path + "\n")
 	}
@@ -182,7 +182,7 @@ func postCheckout(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil || checkout == nil {
 		return err
 	}
-	if _, err := os.Lstat(filepath.Join(checkout.Root, ".kaya", "current")); err == nil {
+	if _, err := os.Lstat(filepath.Join(checkout.Root, ".skills", "current")); err == nil {
 		return placeAgain(ctx, checkout, stderr)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("inspect the active release of %s: %w", checkout.Root, err)
@@ -191,7 +191,7 @@ func postCheckout(ctx context.Context, args []string, stderr io.Writer) error {
 }
 
 // placeAgain puts every delivered path of the active release back from local files, without
-// calling Kaya: git may have overwritten or removed them while it switched branches.
+// calling Skills: git may have overwritten or removed them while it switched branches.
 func placeAgain(ctx context.Context, checkout *delivery.Checkout, stderr io.Writer) error {
 	d, err := delivery.Open(ctx, checkout, false)
 	if err != nil {
@@ -207,7 +207,7 @@ func placeAgain(ctx context.Context, checkout *delivery.Checkout, stderr io.Writ
 }
 
 // deliverNew syncs a checkout that holds no release yet, a new worktree above all, within
-// onlineBudget. When Kaya is not reached or its newest release is not taken, it places the
+// onlineBudget. When Skills is not reached or its newest release is not taken, it places the
 // release the main worktree has active instead, verified again here.
 func deliverNew(ctx context.Context, checkout *delivery.Checkout, stderr io.Writer) error {
 	online, cancelOnline := context.WithTimeout(ctx, onlineBudget)
@@ -231,7 +231,7 @@ func deliverNew(ctx context.Context, checkout *delivery.Checkout, stderr io.Writ
 	}
 	if out.Active > 0 || out.Offline == nil {
 		if out.Active > 0 {
-			_, _ = fmt.Fprintf(stderr, "oba kaya: config release %d placed in %s.\n", out.Active, checkout.Root)
+			_, _ = fmt.Fprintf(stderr, "oba skills: config release %d placed in %s.\n", out.Active, checkout.Root)
 		}
 		return placed(out, stderr)
 	}
@@ -239,11 +239,11 @@ func deliverNew(ctx context.Context, checkout *delivery.Checkout, stderr io.Writ
 }
 
 // deliverHeld places the release the main worktree has active: the release file comes from that
-// worktree's .kaya/releases/, every blob from this laptop's cache, and the release passes the
-// same signature, origin and path checks as one fetched from Kaya.
+// worktree's .skills/releases/, every blob from this laptop's cache, and the release passes the
+// same signature, origin and path checks as one fetched from Skills.
 func deliverHeld(ctx context.Context, d *delivery.Deliverer, offline error, stderr io.Writer) error {
 	checkout := d.Checkout
-	unreached := fmt.Sprintf("no release came from Kaya (%v)", offline)
+	unreached := fmt.Sprintf("no release came from Skills (%v)", offline)
 	main, err := mainWorktree(ctx, checkout.Root)
 	if err != nil {
 		return fmt.Errorf("%s, and %w", unreached, err)
@@ -269,7 +269,7 @@ func deliverHeld(ctx context.Context, d *delivery.Deliverer, offline error, stde
 	}
 	if out.Active == 0 {
 		for _, warning := range out.Warnings {
-			_, _ = fmt.Fprintln(stderr, "oba kaya:", warning)
+			_, _ = fmt.Fprintln(stderr, "oba skills:", warning)
 		}
 		if out.Offline != nil {
 			return fmt.Errorf("%s, and release %d of %s was not taken: %w", unreached, release.Number, main, out.Offline)
@@ -277,15 +277,15 @@ func deliverHeld(ctx context.Context, d *delivery.Deliverer, offline error, stde
 		return fmt.Errorf("%s, and release %d of %s was not placed", unreached, release.Number, main)
 	}
 	if err := keepLastContact(checkout, mainState); err != nil {
-		_, _ = fmt.Fprintln(stderr, "oba kaya:", err)
+		_, _ = fmt.Fprintln(stderr, "oba skills:", err)
 	}
-	_, _ = fmt.Fprintf(stderr, "oba kaya: %s; config release %d, which %s has active, placed in %s.\n",
+	_, _ = fmt.Fprintf(stderr, "oba skills: %s; config release %d, which %s has active, placed in %s.\n",
 		unreached, out.Active, main, checkout.Root)
 	return placed(out, stderr)
 }
 
-// keepLastContact gives the checkout the main worktree's last contact with Kaya and the newest
-// release Kaya named then: the sync from the main worktree's release reached no server, and the
+// keepLastContact gives the checkout the main worktree's last contact with Skills and the newest
+// release Skills named then: the sync from the main worktree's release reached no server, and the
 // checkout's state must not say it did.
 func keepLastContact(checkout *delivery.Checkout, main delivery.State) error {
 	lockCtx, cancel := delivery.LockContext(context.Background())
@@ -308,7 +308,7 @@ func keepLastContact(checkout *delivery.Checkout, main delivery.State) error {
 // an error.
 func placed(out delivery.Outcome, stderr io.Writer) error {
 	for _, warning := range out.Warnings {
-		_, _ = fmt.Fprintln(stderr, "oba kaya:", warning)
+		_, _ = fmt.Fprintln(stderr, "oba skills:", warning)
 	}
 	if len(out.Problems) == 0 {
 		return nil
@@ -350,8 +350,8 @@ func sameDir(a, b string) bool {
 // readHeldRelease reads the signed release number that the worktree at root built. It is checked
 // only by the sync that takes it.
 func readHeldRelease(root string, number int) (client.DeliveryRelease, error) {
-	path := filepath.Join(root, ".kaya", "releases", fmt.Sprintf("%d.json", number))
-	data, err := os.ReadFile(path) // #nosec G304 -- the release file below another worktree's .kaya of the same repository
+	path := filepath.Join(root, ".skills", "releases", fmt.Sprintf("%d.json", number))
+	data, err := os.ReadFile(path) // #nosec G304 -- the release file below another worktree's .skills of the same repository
 	if err != nil {
 		return client.DeliveryRelease{}, fmt.Errorf("read release %d: %w", number, err)
 	}
@@ -366,7 +366,7 @@ func readHeldRelease(root string, number int) (client.DeliveryRelease, error) {
 }
 
 // heldSource serves one release another worktree of this laptop built, as the current release,
-// so that a sync verifies and builds it as it would one from Kaya. It has no blob: every blob
+// so that a sync verifies and builds it as it would one from Skills. It has no blob: every blob
 // must already be in this laptop's cache.
 type heldSource struct {
 	release client.DeliveryRelease
@@ -386,7 +386,7 @@ func (h heldSource) ReleaseByID(_ context.Context, releaseID string) (client.Del
 }
 
 func (h heldSource) Blob(_ context.Context, sha256 string) ([]byte, error) {
-	return nil, fmt.Errorf("blob %s is not in this laptop's cache, and Kaya was not reached", sha256)
+	return nil, fmt.Errorf("blob %s is not in this laptop's cache, and Skills was not reached", sha256)
 }
 
 var plainArg = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)

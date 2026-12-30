@@ -39,7 +39,7 @@ func newJournalCmd() *cobra.Command {
 			"When the run has written all the entries it may (KAY_DTY_008), the command exits 1, not 4: no "+
 			"further entry is taken, but the run itself can go on.\n\n"+
 			"With --json a stored entry prints null, as the API answers without data.\n\n"+
-			"  oba kaya agent-run journal --id <run> --observation-file observation.txt --action-file action.txt --reason-file reason.txt",
+			"  oba skills agent-run journal --id <run> --observation-file observation.txt --action-file action.txt --reason-file reason.txt",
 			agentrun.MaxJournalTextLength),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

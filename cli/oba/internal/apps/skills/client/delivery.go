@@ -13,7 +13,7 @@ import (
 // MaxBlobBytes is the largest delivered file; the server stores nothing bigger as one blob.
 const MaxBlobBytes = 5 << 20
 
-// DeliveryCurrent is the answer of GET /kaya/delivery/current. ReleaseID, Number and ManifestSHA256
+// DeliveryCurrent is the answer of GET /skills/delivery/current. ReleaseID, Number and ManifestSHA256
 // are empty while the repository has no release.
 type DeliveryCurrent struct {
 	RepositoryID   string `json:"repositoryId"`
@@ -41,14 +41,14 @@ func (c *Client) CurrentRelease(ctx context.Context, remoteURL, etag string) (cu
 	if etag != "" {
 		header.Set("If-None-Match", etag)
 	}
-	resp, raw, err := c.raw(ctx, "/kaya/delivery/current?remoteUrl="+url.QueryEscape(remoteURL), header, maxResponseBytes)
+	resp, raw, err := c.raw(ctx, "/skills/delivery/current?remoteUrl="+url.QueryEscape(remoteURL), header, maxResponseBytes)
 	if err != nil {
 		return DeliveryCurrent{}, "", false, err
 	}
 	if resp.StatusCode == http.StatusNotModified {
 		return DeliveryCurrent{}, etag, true, nil
 	}
-	if err := decodeData(resp, raw, "/kaya/delivery/current", &current); err != nil {
+	if err := decodeData(resp, raw, "/skills/delivery/current", &current); err != nil {
 		return DeliveryCurrent{}, "", false, err
 	}
 	return current, resp.Header.Get("ETag"), false, nil
@@ -56,7 +56,7 @@ func (c *Client) CurrentRelease(ctx context.Context, remoteURL, etag string) (cu
 
 // ReleaseByID reads a signed release.
 func (c *Client) ReleaseByID(ctx context.Context, releaseID string) (DeliveryRelease, error) {
-	path := "/kaya/delivery/releases/" + url.PathEscape(releaseID)
+	path := "/skills/delivery/releases/" + url.PathEscape(releaseID)
 	resp, raw, err := c.raw(ctx, path, nil, maxResponseBytes)
 	if err != nil {
 		return DeliveryRelease{}, err
@@ -67,18 +67,18 @@ func (c *Client) ReleaseByID(ctx context.Context, releaseID string) (DeliveryRel
 
 // ReleaseByNumber reads a signed release of the checkout's repository by its number.
 func (c *Client) ReleaseByNumber(ctx context.Context, remoteURL string, number int) (DeliveryRelease, error) {
-	path := fmt.Sprintf("/kaya/delivery/releases?remoteUrl=%s&number=%d", url.QueryEscape(remoteURL), number)
+	path := fmt.Sprintf("/skills/delivery/releases?remoteUrl=%s&number=%d", url.QueryEscape(remoteURL), number)
 	resp, raw, err := c.raw(ctx, path, nil, maxResponseBytes)
 	if err != nil {
 		return DeliveryRelease{}, err
 	}
 	var release DeliveryRelease
-	return release, decodeData(resp, raw, "/kaya/delivery/releases", &release)
+	return release, decodeData(resp, raw, "/skills/delivery/releases", &release)
 }
 
 // Blob reads the raw content stored under sha256. The caller checks the hash.
 func (c *Client) Blob(ctx context.Context, sha256 string) ([]byte, error) {
-	path := "/kaya/delivery/blobs/" + url.PathEscape(sha256)
+	path := "/skills/delivery/blobs/" + url.PathEscape(sha256)
 	resp, raw, err := c.raw(ctx, path, nil, MaxBlobBytes+1)
 	if err != nil {
 		return nil, err
@@ -92,7 +92,7 @@ func (c *Client) Blob(ctx context.Context, sha256 string) ([]byte, error) {
 	return raw, nil
 }
 
-// DeliveryRepositories is the answer of GET /kaya/delivery/repositories: the remotes of the
+// DeliveryRepositories is the answer of GET /skills/delivery/repositories: the remotes of the
 // active repositories of the machine token's organization, as the server stores them
 // (host/owner/name in lower case).
 type DeliveryRepositories struct {
@@ -105,10 +105,10 @@ type DeliveryRepository struct {
 	RemoteURL string `json:"remoteUrl"`
 }
 
-// DeliveryRepositories lists the repositories Kaya delivers to in the machine token's
+// DeliveryRepositories lists the repositories Skills delivers to in the machine token's
 // organization. The call names no checkout, so asking it sends nothing about the machine's own.
 func (c *Client) DeliveryRepositories(ctx context.Context) (DeliveryRepositories, error) {
-	const path = "/kaya/delivery/repositories"
+	const path = "/skills/delivery/repositories"
 	resp, raw, err := c.raw(ctx, path, nil, maxResponseBytes)
 	if err != nil {
 		return DeliveryRepositories{}, err
@@ -119,7 +119,7 @@ func (c *Client) DeliveryRepositories(ctx context.Context) (DeliveryRepositories
 
 // raw sends a GET and returns the status, headers and at most limit bytes of the body, for the
 // answers that are not always the JSON envelope (a 304, raw blob bytes). A 401 to a proxied call
-// comes back as the error, marked with the Kaya host, since every caller would return it anyway.
+// comes back as the error, marked with the Skills host, since every caller would return it anyway.
 func (c *Client) raw(ctx context.Context, path string, header http.Header, limit int64) (*http.Response, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
@@ -187,7 +187,7 @@ func refusalOf(resp *http.Response, raw []byte) *APIError {
 	return apiErr
 }
 
-// SigningKey is a public key Kaya signs releases with, or still trusts during a key rotation.
+// SigningKey is a public key Skills signs releases with, or still trusts during a key rotation.
 type SigningKey struct {
 	KeyID     string  `json:"keyId"`
 	PublicKey string  `json:"publicKey"`
@@ -198,5 +198,5 @@ type SigningKey struct {
 // SigningKeys lists the release signing keys; a user call (JWT and organization).
 func (c *Client) SigningKeys(ctx context.Context) ([]SigningKey, error) {
 	var keys []SigningKey
-	return keys, c.doJSON(ctx, http.MethodGet, "/kaya/signing-keys", nil, &keys)
+	return keys, c.doJSON(ctx, http.MethodGet, "/skills/signing-keys", nil, &keys)
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// explainRefusal says why Kaya refused the connect: a 403 means the user is not an OWNER, a
+// explainRefusal says why Skills refused the connect: a 403 means the user is not an OWNER, a
 // duplicate names the repository the organization already has, a connect without an approved
 // version says what to do first, and a refusal with violations lists each one. Any other error
 // is returned as it is.
@@ -31,7 +31,7 @@ func explainRefusal(err error) error {
 	return client.WithViolations(err)
 }
 
-// explainReplaceRefusal says why Kaya refused a new pack list: a 403 means the user is not an
+// explainReplaceRefusal says why Skills refused a new pack list: a 403 means the user is not an
 // OWNER, a 404 that the repository or a pack was deleted since it was looked up, and a broken rule
 // of the composition lists every violation. Any other error is returned as it is.
 func explainReplaceRefusal(err error) error {
@@ -50,7 +50,7 @@ func explainReplaceRefusal(err error) error {
 	return err
 }
 
-// errorValue is the error value key of a refusal as text, "unknown" when Kaya sent none.
+// errorValue is the error value key of a refusal as text, "unknown" when Skills sent none.
 func errorValue(apiErr *client.APIError, key string) string {
 	text, ok := apiErr.ErrorValues[key].(string)
 	if !ok || text == "" {

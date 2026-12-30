@@ -29,7 +29,7 @@
         "cwd": "{{REPO}}",
         "hook_event_name": "UserPromptSubmit",
         "permission_mode": "default",
-        "prompt": "use kagi secrets set --personal KAYA_RECORDER_TOKEN=kyt_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG now",
+        "prompt": "use kagi secrets set --personal SKILLS_RECORDER_TOKEN=kyt_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG now",
         "session_id": "11111111-aaaa-4bbb-8ccc-00000000000a",
         "transcript_path": "{{TRANSCRIPTS}}/main.jsonl"
       }

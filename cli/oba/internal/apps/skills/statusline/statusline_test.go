@@ -31,7 +31,7 @@ func statusLineEnv(t *testing.T, command string) string {
 			t.Fatal(err)
 		}
 	}
-	return filepath.Join(state, "kaya")
+	return filepath.Join(state, "skills")
 }
 
 func quoteJSON(s string) string {
@@ -57,7 +57,7 @@ func TestStatusLinePrintsDefaultLineAndCapturesUsage(t *testing.T) {
 }
 
 func TestStatusLinePrintsWrappedOutputUnchanged(t *testing.T) {
-	statusLineEnv(t, `printf 'mine %s:' "$KAYA_STATUSLINE"; cat`)
+	statusLineEnv(t, `printf 'mine %s:' "$SKILLS_STATUSLINE"; cat`)
 	out, _ := runStatusLine(t)
 	if out != "mine 1:"+statusLineInput {
 		t.Fatalf("stdout %q", out)

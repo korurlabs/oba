@@ -18,13 +18,13 @@ func TestPlanFeedback_sendsBothQueryFormsAndTheAckBody(t *testing.T) {
 			return
 		}
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/kaya/delivery/plan-feedback":
+		case r.Method == http.MethodGet && r.URL.Path == "/skills/delivery/plan-feedback":
 			queries = append(queries, r.URL.Query())
-			_, _ = w.Write([]byte(`{"success":true,"data":[{"id":"f-1","planId":"p-1","planUrl":"https://kaya.korur.com/plans/p-1",` +
-				`"kind":"SPEC","path":"docs/claude/plans/kaya/04_X.md","versionNumber":2,"latestVersionNumber":3,"sessionId":"sess-1",` +
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"id":"f-1","planId":"p-1","planUrl":"https://skills.korur.com/plans/p-1",` +
+				`"kind":"SPEC","path":"docs/claude/plans/skills/04_X.md","versionNumber":2,"latestVersionNumber":3,"sessionId":"sess-1",` +
 				`"reviewerName":"Ada","decision":"REQUEST_CHANGES","comment":"Split step 3","lineStart":40,"lineEnd":44,` +
 				`"quote":"3. Do it","createdAt":"2026-10-25T10:00:00Z"}]}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/kaya/delivery/plan-feedback/acks":
+		case r.Method == http.MethodPost && r.URL.Path == "/skills/delivery/plan-feedback/acks":
 			_ = json.NewDecoder(r.Body).Decode(&ackBody)
 			_, _ = w.Write([]byte(`{"success":true,"data":{"sessionId":"sess-2","acknowledged":1}}`))
 		default:
@@ -38,7 +38,7 @@ func TestPlanFeedback_sendsBothQueryFormsAndTheAckBody(t *testing.T) {
 	if err != nil || len(items) != 1 {
 		t.Fatalf("items = %+v, err = %v", items, err)
 	}
-	want := PlanFeedback{ID: "f-1", PlanID: "p-1", PlanURL: "https://kaya.korur.com/plans/p-1", Kind: "SPEC", Path: "docs/claude/plans/kaya/04_X.md",
+	want := PlanFeedback{ID: "f-1", PlanID: "p-1", PlanURL: "https://skills.korur.com/plans/p-1", Kind: "SPEC", Path: "docs/claude/plans/skills/04_X.md",
 		VersionNumber: 2, LatestVersionNumber: 3, SessionID: "sess-1", ReviewerName: "Ada", Decision: DecisionRequestChanges,
 		Comment: "Split step 3", LineStart: 40, LineEnd: 44, Quote: "3. Do it", CreatedAt: "2026-10-25T10:00:00Z"}
 	if items[0] != want {
@@ -77,7 +77,7 @@ func TestPlanFeedback_refusalIsAnAPIError(t *testing.T) {
 }
 
 // TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval checks that SessionPlans asks
-// Kaya for the plans of one session, with the session id as the only query parameter, and that
+// Skills for the plans of one session, with the session id as the only query parameter, and that
 // ApproveFromSession posts the session id and the version number to the plan's approval endpoint
 // and returns the approved plan.
 func TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval(t *testing.T) {
@@ -90,14 +90,14 @@ func TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval(t *testin
 			return
 		}
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/kaya/delivery/plans":
+		case r.Method == http.MethodGet && r.URL.Path == "/skills/delivery/plans":
 			query = r.URL.Query()
-			_, _ = w.Write([]byte(`{"success":true,"data":[{"planId":"p-1","kind":"SESSION","planUrl":"https://kaya.example.com/plans/p-1",` +
+			_, _ = w.Write([]byte(`{"success":true,"data":[{"planId":"p-1","kind":"SESSION","planUrl":"https://skills.example.com/plans/p-1",` +
 				`"latestVersionNumber":2,"reviewState":"OPEN"}]}`))
-		case r.Method == http.MethodPost && r.URL.Path == "/kaya/delivery/plans/p-1/approval":
+		case r.Method == http.MethodPost && r.URL.Path == "/skills/delivery/plans/p-1/approval":
 			approvalPath = r.URL.Path
 			_ = json.NewDecoder(r.Body).Decode(&approvalBody)
-			_, _ = w.Write([]byte(`{"success":true,"data":{"planId":"p-1","kind":"SESSION","planUrl":"https://kaya.example.com/plans/p-1",` +
+			_, _ = w.Write([]byte(`{"success":true,"data":{"planId":"p-1","kind":"SESSION","planUrl":"https://skills.example.com/plans/p-1",` +
 				`"latestVersionNumber":2,"reviewState":"APPROVED"}}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -107,7 +107,7 @@ func TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval(t *testin
 	c := New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil })
 
 	plans, err := c.SessionPlans(context.Background(), "sess-1")
-	want := SessionPlan{PlanID: "p-1", Kind: "SESSION", PlanURL: "https://kaya.example.com/plans/p-1", LatestVersionNumber: 2, ReviewState: ReviewOpen}
+	want := SessionPlan{PlanID: "p-1", Kind: "SESSION", PlanURL: "https://skills.example.com/plans/p-1", LatestVersionNumber: 2, ReviewState: ReviewOpen}
 	if err != nil || len(plans) != 1 || plans[0] != want {
 		t.Fatalf("plans = %+v, err = %v", plans, err)
 	}
@@ -119,7 +119,7 @@ func TestSessionPlans_readsTheSessionsPlansAndPostsTheTerminalApproval(t *testin
 	if err != nil || plan.ReviewState != ReviewApproved {
 		t.Fatalf("plan = %+v, err = %v", plan, err)
 	}
-	if approvalPath != "/kaya/delivery/plans/p-1/approval" || approvalBody["sessionId"] != "sess-1" || approvalBody["versionNumber"] != float64(2) || len(approvalBody) != 2 {
+	if approvalPath != "/skills/delivery/plans/p-1/approval" || approvalBody["sessionId"] != "sess-1" || approvalBody["versionNumber"] != float64(2) || len(approvalBody) != 2 {
 		t.Fatalf("approval %s body = %v", approvalPath, approvalBody)
 	}
 }

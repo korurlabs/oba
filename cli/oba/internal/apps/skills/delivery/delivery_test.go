@@ -25,7 +25,7 @@ const (
 	testOrg    = "0d6f3c1e-7d1f-4a8e-9b2a-3c4d5e6f7a8b"
 	testRepoID = "repo-1"
 	testRemote = "github.com/example/demo"
-	testKeyID  = "kaya-test"
+	testKeyID  = "skills-test"
 )
 
 // fakeSource serves signed releases from memory and counts what it is asked for.
@@ -203,17 +203,17 @@ func TestSync_placesTheFirstReleaseAndReportsFresh(t *testing.T) {
 	if got := f.read("AGENTS.md"); got != "rules v1\n" {
 		t.Fatalf("AGENTS.md = %q", got)
 	}
-	if target, err := os.Readlink(filepath.Join(f.root, "AGENTS.md")); err != nil || !strings.HasPrefix(target, ".kaya/current/") {
+	if target, err := os.Readlink(filepath.Join(f.root, "AGENTS.md")); err != nil || !strings.HasPrefix(target, ".skills/current/") {
 		t.Fatalf("AGENTS.md links to %q (%v)", target, err)
 	}
 	if got := f.read(".claude/skills/demo/SKILL.md"); !strings.Contains(got, "skill v1") {
 		t.Fatalf("skill through the link = %q", got)
 	}
-	info, err := os.Stat(filepath.Join(f.root, ".kaya/versions/1/.agents/hooks/dispatch.sh"))
+	info, err := os.Stat(filepath.Join(f.root, ".skills/versions/1/.agents/hooks/dispatch.sh"))
 	if err != nil || info.Mode().Perm() != 0o755 {
 		t.Fatalf("dispatch.sh mode = %v (%v)", info, err)
 	}
-	info, err = os.Stat(filepath.Join(f.root, ".kaya/versions/1/AGENTS.md"))
+	info, err = os.Stat(filepath.Join(f.root, ".skills/versions/1/AGENTS.md"))
 	if err != nil || info.Mode().Perm() != 0o644 {
 		t.Fatalf("AGENTS.md mode = %v (%v)", info, err)
 	}
@@ -265,7 +265,7 @@ func TestSync_refusesWhatFailsVerificationAndKeepsTheCache(t *testing.T) {
 			if out.State != StateNone || out.Active != 0 || out.Offline == nil {
 				t.Fatalf("outcome = %+v", out)
 			}
-			if _, err := os.Lstat(filepath.Join(f.root, ".kaya/versions/1")); err == nil {
+			if _, err := os.Lstat(filepath.Join(f.root, ".skills/versions/1")); err == nil {
 				t.Fatal("a refused release was built")
 			}
 			if _, err := os.Lstat(filepath.Join(f.root, "AGENTS.md")); err == nil {
@@ -351,7 +351,7 @@ func TestSync_failureMidDownloadKeepsTheActiveRelease(t *testing.T) {
 	if got := f.read("AGENTS.md"); got != "v1\n" {
 		t.Fatalf("AGENTS.md = %q", got)
 	}
-	if _, err := os.Lstat(filepath.Join(f.root, ".kaya/versions/2")); err == nil {
+	if _, err := os.Lstat(filepath.Join(f.root, ".skills/versions/2")); err == nil {
 		t.Fatal("a partial version was built")
 	}
 	f.source.failBlob = ""
@@ -499,7 +499,7 @@ func TestSync_restoresATamperedFileWithoutTheNetwork(t *testing.T) {
 	if err := os.WriteFile(agents, []byte("edited by hand\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cached := filepath.Join(f.root, ".kaya/versions/1/.agents/skills/demo/SKILL.md")
+	cached := filepath.Join(f.root, ".skills/versions/1/.agents/skills/demo/SKILL.md")
 	if err := os.WriteFile(cached, []byte("tampered\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +525,7 @@ func TestSync_unrestorableDamageIsUnverified(t *testing.T) {
 	f := newFixture(t)
 	f.release(1, baseFiles("v1\n"))
 	f.sync(Pin)
-	if err := os.WriteFile(filepath.Join(f.root, ".kaya/versions/1/AGENTS.md"), []byte("x\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(f.root, ".skills/versions/1/AGENTS.md"), []byte("x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.RemoveAll(f.d.Cache.Dir); err != nil {
@@ -542,7 +542,7 @@ func TestSync_editedStoredReleaseIsNotTrusted(t *testing.T) {
 	f := newFixture(t)
 	f.release(1, baseFiles("v1\n"))
 	f.sync(Pin)
-	path := filepath.Join(f.root, ".kaya/releases/1.json")
+	path := filepath.Join(f.root, ".skills/releases/1.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

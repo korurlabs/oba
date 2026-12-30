@@ -48,11 +48,11 @@ func journalArgs(t *testing.T, sources map[string]*string) []string {
 // runWithStdin runs the command like run, with stdin as its standard input.
 func runWithStdin(t *testing.T, stdin string, args ...string) (string, string, error) {
 	t.Helper()
-	return clitest.RunCLI(t, newRoot(), stdin, append([]string{"kaya"}, args...)...)
+	return clitest.RunCLI(t, newRoot(), stdin, append([]string{"skills"}, args...)...)
 }
 
 // assertRefusedLocally checks that a journal call failed with exactly want, printed nothing itself,
-// exits 1 and sent nothing to Kaya.
+// exits 1 and sent nothing to Skills.
 func assertRefusedLocally(t *testing.T, api *clitest.MockAPI, out, errOut string, err error, want string) {
 	t.Helper()
 	if err == nil || err.Error() != want {
@@ -277,12 +277,12 @@ func TestJournalTakesNoTextOnTheCommandLine(t *testing.T) {
 	const text = "The export\x1b[2J dropped\u202e rows."
 	api := newAPI(t)
 	out, errOut, err := run(t, append(journalArgs(t, nil), text)...)
-	assertRefusedLocally(t, api, out, errOut, err, fmt.Sprintf("unknown command %q for %q", text, "oba kaya agent-run journal"))
+	assertRefusedLocally(t, api, out, errOut, err, fmt.Sprintf("unknown command %q for %q", text, "oba skills agent-run journal"))
 	if err != nil && strings.ContainsAny(err.Error(), "\x1b\u202e") {
 		t.Errorf("%+q holds a control character of the argument", err)
 	}
 
-	cmd, _, err := newRoot().Find([]string{"kaya", "agent-run", "journal"})
+	cmd, _, err := newRoot().Find([]string{"skills", "agent-run", "journal"})
 	if err != nil || cmd.Name() != "journal" {
 		t.Fatalf("found %q, %v", cmd.Name(), err)
 	}
@@ -295,7 +295,7 @@ func TestJournalTakesNoTextOnTheCommandLine(t *testing.T) {
 }
 
 // TestJournalStopsWhenTheRunCannotGoOn checks that an agent work conflict exits 4, so the session
-// stops working on the run, with exactly Kaya's code and message on stderr.
+// stops working on the run, with exactly Skills' code and message on stderr.
 func TestJournalStopsWhenTheRunCannotGoOn(t *testing.T) {
 	for code, message := range map[string]string{
 		"KAY_AGW_019": "The run is not running.",
@@ -367,7 +367,7 @@ func TestJournalRefusedMachineToken(t *testing.T) {
 	api.Respond("POST "+journalPath, http.StatusUnauthorized, refusedJSON)
 
 	_, _, err := run(t, journalArgs(t, nil)...)
-	if err == nil || !strings.HasPrefix(err.Error(), "KAY_SEC_003: Kaya refused the machine token") || exitCode(err) != 1 {
+	if err == nil || !strings.HasPrefix(err.Error(), "KAY_SEC_003: Skills refused the machine token") || exitCode(err) != 1 {
 		t.Fatalf("got %v, exit %d", err, exitCode(err))
 	}
 }

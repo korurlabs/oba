@@ -58,7 +58,7 @@ func TestStartSession_aTrackedPathInANewerReleaseRegistersTheSessionOnTheActiveO
 	}
 	printed := stderr.String()
 	for _, want := range []string{
-		"oba kaya: Warning: release 2 was not placed: git tracks 1 path(s)",
+		"oba skills: Warning: release 2 was not placed: git tracks 1 path(s)",
 		"git rm --cached -- docs/private/conventions/team.md",
 	} {
 		if !strings.Contains(printed, want) {

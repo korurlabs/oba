@@ -36,7 +36,7 @@ func withJournal(t *testing.T, brief, journal string) string {
 	return encodeBrief(t, answer.Data)
 }
 
-// journalOf is a journal as Kaya sends it, with notice and the given entries.
+// journalOf is a journal as Skills sends it, with notice and the given entries.
 func journalOf(t *testing.T, notice string, entries ...map[string]any) string {
 	t.Helper()
 	encoded, err := json.Marshal(map[string]any{"notice": notice, "entries": append([]map[string]any{}, entries...)})
@@ -46,13 +46,13 @@ func journalOf(t *testing.T, notice string, entries ...map[string]any) string {
 	return string(encoded)
 }
 
-// journalEntry is an entry of a journal as Kaya sends it.
+// journalEntry is an entry of a journal as Skills sends it.
 func journalEntry(runID, createdAt, observation, action, reason string) map[string]any {
 	return map[string]any{"runId": runID, "createdAt": createdAt,
 		"observation": observation, "action": action, "reason": reason}
 }
 
-// startBrief starts a run whose start Kaya answers with brief, and returns the printed brief and
+// startBrief starts a run whose start Skills answers with brief, and returns the printed brief and
 // the fields of the --json result.
 func startBrief(t *testing.T, brief string) (string, map[string]any) {
 	t.Helper()
@@ -91,8 +91,8 @@ func TestStartSaysThatADutyHasNoJournalEntries(t *testing.T) {
 	assertAfterGoal(t, out, journalHeading+"  This duty has no journal entries yet.\n")
 }
 
-// TestStartPrintsTheJournalOfADuty checks the exact section of two entries in the order Kaya sent
-// them. The CLI marks them as data itself, also when Kaya's notice is empty. A text that imitates
+// TestStartPrintsTheJournalOfADuty checks the exact section of two entries in the order Skills sent
+// them. The CLI marks them as data itself, also when Skills' notice is empty. A text that imitates
 // a heading, a label, a quote or an entry stays quoted, so it cannot pass for a part of the brief.
 // A blank line of a text is printed empty, and the line after it is quoted again.
 func TestStartPrintsTheJournalOfADuty(t *testing.T) {
@@ -131,7 +131,7 @@ func TestStartPrintsTheJournalOfADuty(t *testing.T) {
 // TestStartMarksHiddenCharactersOfTheJournal checks that invisible, direction-changing and terminal
 // control characters show as markers in each of the three texts, in the printed brief and in
 // --json, where a tool such as jq would write them to the terminal. Every other field of --json
-// keeps the value Kaya sent, one this CLI does not know included.
+// keeps the value Skills sent, one this CLI does not know included.
 func TestStartMarksHiddenCharactersOfTheJournal(t *testing.T) {
 	entry := journalEntry(idLaterRun, "2026-12-02T09:00:00Z",
 		"saw "+hostileCharacters, "did "+hostileCharacters, "why "+hostileCharacters)
@@ -161,7 +161,7 @@ func TestStartMarksHiddenCharactersOfTheJournal(t *testing.T) {
 		t.Errorf("--json journal = %+q\nwant             %+q", result["journal"], want)
 	}
 	if result["goal"] != dutyGoal || result["runId"] != idRun {
-		t.Errorf("--json goal = %q, runId = %q, want them as Kaya sent them", result["goal"], result["runId"])
+		t.Errorf("--json goal = %q, runId = %q, want them as Skills sent them", result["goal"], result["runId"])
 	}
 	if workflow, _ := result["workflow"].(map[string]any); workflow["content"] != signedWorkflow {
 		t.Errorf("--json workflow = %v, want the signed one", result["workflow"])
@@ -169,7 +169,7 @@ func TestStartMarksHiddenCharactersOfTheJournal(t *testing.T) {
 }
 
 // TestStartWithoutAJournal checks that a brief whose journal is null, as for a run on a ticket, or
-// missing, as from an older Kaya, prints no journal section, and that --json keeps the null and
+// missing, as from an older Skills, prints no journal section, and that --json keeps the null and
 // adds no key. A missing journal must not read as a duty without entries.
 func TestStartWithoutAJournal(t *testing.T) {
 	ticket := briefJSON(t, planWorkflow)

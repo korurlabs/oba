@@ -1,23 +1,23 @@
-// Package sender sends the session queue the capture writes (see the capture package) to Kaya,
-// POST /kaya/ingest/batches, as the developer's machine token.
+// Package sender sends the session queue the capture writes (see the capture package) to Skills,
+// POST /skills/ingest/batches, as the developer's machine token.
 //
 // Every two seconds it sends, per session, the events after the session's acknowledged seq (at
-// most 500), the handoff and plan snapshots changed since Kaya last acknowledged them and the
-// session's usage file, and keeps what Kaya acknowledged in the session's cursor.json, so it
-// replays in order after an outage; Kaya stores each seq once. A network error, a 429 and every
-// 5xx but 500, such as the 502, 503 or 504 of a gateway while Kaya is down, back the whole sender
-// off from 2 s to 5 min. A 500 and a 403 KAY_SEC_007 (the refusal of older Kaya releases for a git
+// most 500), the handoff and plan snapshots changed since Skills last acknowledged them and the
+// session's usage file, and keeps what Skills acknowledged in the session's cursor.json, so it
+// replays in order after an outage; Skills stores each seq once. A network error, a 429 and every
+// 5xx but 500, such as the 502, 503 or 504 of a gateway while Skills is down, back the whole sender
+// off from 2 s to 5 min. A 500 and a 403 KAY_SEC_007 (the refusal of older Skills releases for a git
 // email that no user of the organization held) answer one session's batch, so that session alone
-// backs off the same way while the others are sent. A 500 for a second session while Kaya takes
-// no batch is Kaya itself failing, so the whole sender backs off as for a gateway, and the next
+// backs off the same way while the others are sent. A 500 for a second session while Skills takes
+// no batch is Skills itself failing, so the whole sender backs off as for a gateway, and the next
 // round starts after that session. A round tries the sessions without such a 500 first, and a 500
 // of a session that had none yet ends the round with a wait of 2 s that leaves the back-off as it
-// is: sessions that fail on their own content look like Kaya failing until a healthy session is
+// is: sessions that fail on their own content look like Skills failing until a healthy session is
 // tried, and that session must not wait one back-off step per failing session sorted before it.
 // Either way the session stays queued. A 401
-// stops the sender until the token changes. A session whose batch Kaya refuses for its content
+// stops the sender until the token changes. A session whose batch Skills refuses for its content
 // (400, 409, 413, 422) is parked until the token changes; one parked after
-// the machine name refusal of an older Kaya release (KAY_VAL_005) is also sent once more by
+// the machine name refusal of an older Skills release (KAY_VAL_005) is also sent once more by
 // another oba version. One sender runs per machine: it holds sender.lock. It exits after ten
 // minutes without a sent batch while no session waits for a retry.
 //
@@ -26,9 +26,9 @@
 // fingerprint of it.
 //
 // A cloud run holds no token: the egress proxy of the cloud environment adds the environment's
-// network secret to each batch, so the sender sends none, and the fingerprint is proxy:<Kaya host>.
-// A 401 there means Kaya refused that network secret; the queue is kept, and the sender stops until
-// the run sends to another Kaya host.
+// network secret to each batch, so the sender sends none, and the fingerprint is proxy:<Skills host>.
+// A 401 there means Skills refused that network secret; the queue is kept, and the sender stops until
+// the run sends to another Skills host.
 package sender
 
 import (
@@ -68,16 +68,16 @@ const (
 	restartWait    = 30 * time.Second
 	restartWaitMax = 30 * time.Minute
 
-	tokenEnv  = "KAYA_RECORDER_TOKEN"
-	senderEnv = "KAYA_SENDER"
-	// codeUnknownGit is the refusal of older Kaya releases for a batch whose git email no user of
-	// the organization held. Later Kaya releases accept such a batch for the token's user, since
+	tokenEnv  = "SKILLS_RECORDER_TOKEN"
+	senderEnv = "SKILLS_SENDER"
+	// codeUnknownGit is the refusal of older Skills releases for a batch whose git email no user of
+	// the organization held. Later Skills releases accept such a batch for the token's user, since
 	// the token identifies the person, so a session refused with it stays queued for an updated
-	// Kaya instead of being parked until a new token.
+	// Skills instead of being parked until a new token.
 	codeUnknownGit = "KAY_SEC_007"
-	// codeMachineName is the refusal of older Kaya releases for a batch whose machine name differs
+	// codeMachineName is the refusal of older Skills releases for a batch whose machine name differs
 	// from the name of the token's machine. The name is the host name the hook recorded, which
-	// macOS changes with the network, so a new token would not have fixed it; later Kaya releases
+	// macOS changes with the network, so a new token would not have fixed it; later Skills releases
 	// take the name as a label. A session parked on this code is therefore sent once more by each
 	// oba version other than the one that parked it, and a second refusal parks it again under the
 	// running version, so it is never retried in a loop.
@@ -116,15 +116,15 @@ type Config struct {
 	Hostname func() (string, error)
 }
 
-// stopError ends the run: Kaya refused the token.
+// stopError ends the run: Skills refused the token.
 type stopError struct{ reason string }
 
 func (e *stopError) Error() string { return e.reason }
 
-// retryError ends the round: Kaya cannot take any batch now and the sender backs off. newFailure
-// marks a round ended by the first 500 of a session since Kaya last took a batch. That session may
+// retryError ends the round: Skills cannot take any batch now and the sender backs off. newFailure
+// marks a round ended by the first 500 of a session since Skills last took a batch. That session may
 // fail on its own content while a session not tried yet would be taken, so the sender tries again
-// after 2 s and leaves its back-off as it is. The failing sessions are only forgotten when Kaya
+// after 2 s and leaves its back-off as it is. The failing sessions are only forgotten when Skills
 // takes a batch, so there is at most one such short wait per queued session in between.
 type retryError struct {
 	reason     string
@@ -133,9 +133,9 @@ type retryError struct {
 
 func (e *retryError) Error() string { return e.reason }
 
-// sessionRetryError ends a session's turn in the round: Kaya could not take this session's batch,
+// sessionRetryError ends a session's turn in the round: Skills could not take this session's batch,
 // which says nothing about the batches of the others. The session backs off on its own and the
-// round goes on with the next one. failed marks a 500, Kaya failing on the batch, as opposed to a
+// round goes on with the next one. failed marks a 500, Skills failing on the batch, as opposed to a
 // refusal that names the session.
 type sessionRetryError struct {
 	reason string
@@ -144,7 +144,7 @@ type sessionRetryError struct {
 
 func (e *sessionRetryError) Error() string { return e.reason }
 
-// sessionRetry is when a session whose batch Kaya could not take is sent again, and the wait that
+// sessionRetry is when a session whose batch Skills could not take is sent again, and the wait that
 // led there.
 type sessionRetry struct {
 	at   time.Time
@@ -164,14 +164,14 @@ type run struct {
 	reported map[string]bool
 	// retries are the sessions that wait before their batch is sent again.
 	retries map[string]sessionRetry
-	// failing are the sessions whose batch Kaya answered with a 500 since it last took a batch.
+	// failing are the sessions whose batch Skills answered with a 500 since it last took a batch.
 	failing map[string]bool
-	// resumeAfter is the session whose 500 ended the last round as a fault of Kaya itself; the
+	// resumeAfter is the session whose 500 ended the last round as a fault of Skills itself; the
 	// next round starts after it.
 	resumeAfter string
 	// unresolvedHosts are the ssh hosts the resolver could not resolve in this run.
 	unresolvedHosts map[string]bool
-	// proxyHost is the Kaya host whose network secret the egress proxy of a cloud run adds; empty
+	// proxyHost is the Skills host whose network secret the egress proxy of a cloud run adds; empty
 	// when the sender sends a token of its own.
 	proxyHost string
 }
@@ -181,7 +181,7 @@ type run struct {
 func (s *run) log(format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
 	if err := capture.Log(message); err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "oba kaya sender: %v: %s\n", err, message)
+		_, _ = fmt.Fprintf(os.Stderr, "oba skills sender: %v: %s\n", err, message)
 	}
 }
 
@@ -195,7 +195,7 @@ func (s *run) reportOnce(sessionID, key, message string) {
 	s.log("%s: %s", sessionID, message)
 }
 
-// Run is `oba kaya sender`. It returns nil when another sender holds sender.lock, when there is no
+// Run is `oba skills sender`. It returns nil when another sender holds sender.lock, when there is no
 // usable token or URL (the reason is logged and in state.json), after its idle time and on a
 // refused token; an error means the sender could not run at all.
 func Run(ctx context.Context, cfg Config) error {
@@ -278,7 +278,7 @@ func (s *run) connect(ctx context.Context, cfg Config) (reason string, missing b
 	}
 	s.token, s.tokenFP = token, fingerprint(token)
 	if proxied {
-		// The proxy's secret never reaches this process, so the Kaya host stands for it: a refusal
+		// The proxy's secret never reaches this process, so the Skills host stands for it: a refusal
 		// holds until the run sends to another host.
 		s.proxyHost = client.Host(cfg.APIURL)
 		s.tokenFP = "proxy:" + s.proxyHost
@@ -303,7 +303,7 @@ func (s *run) connect(ctx context.Context, cfg Config) (reason string, missing b
 	return "", false
 }
 
-// halt records that Kaya refused the credential, which holds every sender back until it changes,
+// halt records that Skills refused the credential, which holds every sender back until it changes,
 // and returns what to do about it.
 func (s *run) halt(stop *stopError) (string, error) {
 	message := stop.reason + "; set a new token"
@@ -354,7 +354,7 @@ func (s *run) loop(ctx context.Context, once bool, sleep func(context.Context, t
 		if once {
 			return nil
 		}
-		// A session that waits for its retry keeps the sender running, as an unreachable Kaya does.
+		// A session that waits for its retry keeps the sender running, as an unreachable Skills does.
 		if len(s.retries) == 0 && s.now().Sub(lastSent) >= idleExit {
 			s.log("idle for %d s, exiting", int(idleExit.Seconds()))
 			return nil
@@ -395,17 +395,17 @@ func (s *run) sessionIDs() ([]string, error) {
 	return ids, nil
 }
 
-// sendRound is one pass over every queued session; it returns the number of batches Kaya took. A
-// session whose batch Kaya could not take is skipped until its retry is due, so it never holds
+// sendRound is one pass over every queued session; it returns the number of batches Skills took. A
+// session whose batch Skills could not take is skipped until its retry is due, so it never holds
 // back the sessions after it; only an error every session would meet alike ends the round.
 //
-// A 500 for a second session while Kaya has taken no batch, in this round or since the rounds
-// before, is such an error: Kaya itself fails, as after a deploy whose bug every request meets.
+// A 500 for a second session while Skills has taken no batch, in this round or since the rounds
+// before, is such an error: Skills itself fails, as after a deploy whose bug every request meets.
 // Sending each queued session into it would multiply the requests by the length of the queue, so
 // the round ends and the whole sender backs off as for a gateway: once every queued session with
 // work has shown its 500, one request per back-off step. Until then each round ends on the first
 // 500 of another session and waits only 2 s, because sessions that fail on their own content look
-// the same until a session Kaya takes is tried. One failing session among sessions Kaya takes
+// the same until a session Skills takes is tried. One failing session among sessions Skills takes
 // still backs off alone.
 func (s *run) sendRound(ctx context.Context) (int, error) {
 	ids, err := s.sessionIDs()
@@ -468,11 +468,11 @@ func (s *run) sendSessions(ctx context.Context, ids []string) (int, error) {
 }
 
 // roundOrder is the order in which a round tries the queued sessions: those without a 500 since
-// Kaya last took a batch before those with one. Each group is in name order, turned after a round
-// that ended on a fault of Kaya itself so that it starts after the session whose 500 ended it. A
+// Skills last took a batch before those with one. Each group is in name order, turned after a round
+// that ended on a fault of Skills itself so that it starts after the session whose 500 ended it. A
 // fault is judged on the first sessions a round tries, so sessions whose own batches fail must not
-// come first: they would end every round before a session Kaya takes is tried. The turn spreads
-// the requests of the back-off over the failing sessions, so one that Kaya takes again is found.
+// come first: they would end every round before a session Skills takes is tried. The turn spreads
+// the requests of the back-off over the failing sessions, so one that Skills takes again is found.
 func (s *run) roundOrder(ids []string) []string {
 	order := ids
 	if s.resumeAfter != "" {
@@ -493,9 +493,9 @@ func (s *run) roundOrder(ids []string) []string {
 	return slices.Concat(fresh, failing)
 }
 
-// retryLater makes a session whose batch Kaya could not take wait before it is sent again: 2 s
+// retryLater makes a session whose batch Skills could not take wait before it is sent again: 2 s
 // after the first failure, twice as long after each next one, up to 5 min, as the sender waits for
-// an unreachable Kaya.
+// an unreachable Skills.
 func (s *run) retryLater(sessionID, reason string) {
 	wait := backoffMin
 	if previous, ok := s.retries[sessionID]; ok {
@@ -505,7 +505,7 @@ func (s *run) retryLater(sessionID, reason string) {
 	s.log("%s: %s; retrying in %d s", sessionID, reason, int(wait.Seconds()))
 }
 
-// sendSession sends one batch of a session; ok is true when Kaya took one.
+// sendSession sends one batch of a session; ok is true when Skills took one.
 func (s *run) sendSession(ctx context.Context, dir, sessionID string) (bool, error) {
 	cur := s.readCursor(dir, sessionID)
 	if cur.Parked != nil {
@@ -518,7 +518,7 @@ func (s *run) sendSession(ctx context.Context, dir, sessionID string) (bool, err
 		default:
 			return false, nil
 		}
-		// The park stays on disk until Kaya answers a batch, so a session whose batch cannot be
+		// The park stays on disk until Skills answers a batch, so a session whose batch cannot be
 		// built yet (its remote left the repository list, say) is released again every round. The
 		// release is logged once per run, like the reason the session is not sent.
 		s.reportOnce(sessionID, "release: "+release, release)
@@ -544,7 +544,7 @@ func (s *run) sendSession(ctx context.Context, dir, sessionID string) (bool, err
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		return false, &retryError{reason: fmt.Sprintf("Kaya unreachable: %v", err)}
+		return false, &retryError{reason: fmt.Sprintf("Skills unreachable: %v", err)}
 	}
 	answer := strings.TrimSpace(fmt.Sprintf("%d %s", apiErr.Status, apiErr.Code))
 	switch {
@@ -556,9 +556,9 @@ func (s *run) sendSession(ctx context.Context, dir, sessionID string) (bool, err
 		if s.proxyHost != "" {
 			return false, &stopError{reason: fmt.Sprintf("%s (%s)", client.RefusedNetworkSecret(s.proxyHost), code)}
 		}
-		return false, &stopError{reason: fmt.Sprintf("Kaya refused the token (%s)", code)}
+		return false, &stopError{reason: fmt.Sprintf("Skills refused the token (%s)", code)}
 	case parkStatuses[apiErr.Status]:
-		s.log("%s: parked, Kaya answered %s", sessionID, answer)
+		s.log("%s: parked, Skills answered %s", sessionID, answer)
 		var code *string
 		if apiErr.Code != "" {
 			code = &apiErr.Code
@@ -566,21 +566,21 @@ func (s *run) sendSession(ctx context.Context, dir, sessionID string) (bool, err
 		cur.Parked = &parked{Status: apiErr.Status, Code: code, At: iso(s.now()), TokenFingerprint: s.tokenFP, ObaVersion: s.version}
 		return false, writeCursor(dir, cur)
 	case apiErr.Status == 403 && apiErr.Code == codeUnknownGit:
-		// An older Kaya release refused the session's git email. The batch stays queued and goes
-		// out once Kaya is updated; parking would need a new token instead. Other sessions may
-		// carry an email Kaya knows, so only this one waits.
+		// An older Skills release refused the session's git email. The batch stays queued and goes
+		// out once Skills is updated; parking would need a new token instead. Other sessions may
+		// carry an email Skills knows, so only this one waits.
 		email, _ := apiErr.ErrorValues["gitAuthorEmail"].(string)
-		return false, &sessionRetryError{reason: fmt.Sprintf("Kaya answered %s: no Kaya user holds the git author email %q", answer, email)}
+		return false, &sessionRetryError{reason: fmt.Sprintf("Skills answered %s: no Skills user holds the git author email %q", answer, email)}
 	case apiErr.Status == 500:
-		// Kaya failed on this batch, as it does on content it cannot store; the batches of other
+		// Skills failed on this batch, as it does on content it cannot store; the batches of other
 		// sessions may still go through.
-		return false, &sessionRetryError{reason: "Kaya answered " + answer, failed: true}
+		return false, &sessionRetryError{reason: "Skills answered " + answer, failed: true}
 	}
 	// Any other answer says nothing about this batch. A 502, 503 or 504 comes from the gateway
-	// while Kaya is down or overloaded, and a 429 from the limit of the machine token: every
+	// while Skills is down or overloaded, and a 429 from the limit of the machine token: every
 	// session would meet it alike, so the whole sender backs off once instead of sending one batch
 	// per queued session into the outage.
-	return false, &retryError{reason: "Kaya answered " + answer}
+	return false, &retryError{reason: "Skills answered " + answer}
 }
 
 // retriesMachineNamePark reports whether this oba sends a park after a machine name refusal once
@@ -598,7 +598,7 @@ func parkedBy(p *parked) string {
 	return "oba " + p.ObaVersion
 }
 
-// acknowledge stores what Kaya took: the seq it holds, the handoffs and plans sent, and removes
+// acknowledge stores what Skills took: the seq it holds, the handoffs and plans sent, and removes
 // the usage file unless the status line wrote a newer one meanwhile.
 func (s *run) acknowledge(dir, sessionID string, cur *cursor, b *batch, what *carried, data json.RawMessage) error {
 	acked, ok := acknowledgedSeq(data)
@@ -656,7 +656,7 @@ func acknowledgedSeq(data json.RawMessage) (int64, bool) {
 	return seq, err == nil
 }
 
-// prune removes a session that ended more than pruneAfter ago and that Kaya holds completely.
+// prune removes a session that ended more than pruneAfter ago and that Skills holds completely.
 func (s *run) prune(dir, sessionID string) {
 	var summary map[string]any
 	if _, err := readJSON(filepath.Join(dir, capture.SummaryFile), &summary); err != nil {
@@ -693,11 +693,11 @@ func (s *run) prune(dir, sessionID string) {
 
 // startCommand builds the detached sender process; tests replace it.
 var startCommand = func(self string) *exec.Cmd {
-	return exec.Command(self, "kaya", "sender") // #nosec G204 -- this binary with fixed arguments
+	return exec.Command(self, "skills", "sender") // #nosec G204 -- this binary with fixed arguments
 }
 
-// StartDetached starts `oba kaya sender` in its own session when none runs, so a hook never waits
-// for Kaya and Claude Code never waits for the sender. started is false when KAYA_SENDER=off,
+// StartDetached starts `oba skills sender` in its own session when none runs, so a hook never waits
+// for Skills and Claude Code never waits for the sender. started is false when SKILLS_SENDER=off,
 // when a sender holds sender.lock, or while the start back-off of sender.started runs.
 func StartDetached() (started bool, err error) {
 	if os.Getenv(senderEnv) == "off" {
@@ -750,7 +750,7 @@ func StartDetached() (started bool, err error) {
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		return false, fmt.Errorf("start oba kaya sender: %w", err)
+		return false, fmt.Errorf("start oba skills sender: %w", err)
 	}
 	return true, cmd.Process.Release()
 }

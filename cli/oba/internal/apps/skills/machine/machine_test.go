@@ -82,7 +82,7 @@ func ran(t *testing.T, path string) bool {
 	return err == nil
 }
 
-// authServer is an https Kaya that the default transport trusts for the test, and that records the
+// authServer is an https Skills that the default transport trusts for the test, and that records the
 // Authorization header of every request.
 type authServer struct {
 	*httptest.Server
@@ -159,24 +159,24 @@ func TestToken_saysWhyKagiFailed(t *testing.T) {
 	}{
 		"signed out": {
 			script:    `echo "Error: you are not logged in. Run 'kagi login' to authenticate" >&2; exit 1`,
-			want:      "you are not signed in to Kagi, so oba cannot read your Kaya machine token; run `kagi login` to sign in",
+			want:      "you are not signed in to Kagi, so oba cannot read your Skills machine token; run `kagi login` to sign in",
 			signedOut: true,
 		},
 		"another reason, on one line": {
-			script: `printf 'Error: access denied\nto /kaya/recorder\n' >&2; exit 1`,
-			want:   "kagi could not read KAYA_RECORDER_TOKEN: access denied to /kaya/recorder (exit status 1)",
+			script: `printf 'Error: access denied\nto /skills/recorder\n' >&2; exit 1`,
+			want:   "kagi could not read SKILLS_RECORDER_TOKEN: access denied to /skills/recorder (exit status 1)",
 		},
 		"escape sequences and control characters are removed": {
 			script: `printf '\033[31mError: \033[0maccess\000 denied\n' >&2; exit 1`,
-			want:   "kagi could not read KAYA_RECORDER_TOKEN: access denied (exit status 1)",
+			want:   "kagi could not read SKILLS_RECORDER_TOKEN: access denied (exit status 1)",
 		},
 		"a long reason is cut": {
 			script: "echo '" + strings.Repeat("é", maxKagiReason+1) + "' >&2; exit 1",
-			want:   "kagi could not read KAYA_RECORDER_TOKEN: " + strings.Repeat("é", maxKagiReason) + "... (exit status 1)",
+			want:   "kagi could not read SKILLS_RECORDER_TOKEN: " + strings.Repeat("é", maxKagiReason) + "... (exit status 1)",
 		},
 		"no reason": {
 			script: "exit 3",
-			want:   "kagi could not read KAYA_RECORDER_TOKEN and gave no reason: exit status 3",
+			want:   "kagi could not read SKILLS_RECORDER_TOKEN and gave no reason: exit status 3",
 		},
 	}
 	for name, tc := range cases {
@@ -325,15 +325,15 @@ func TestToken_aCloudRunWithoutTheVariableDoesNotWarn(t *testing.T) {
 
 func TestClient_aCloudRunSendsNoAuthorizationHeaderToTheMarkerHost(t *testing.T) {
 	captureWarnings(t)
-	kaya := newAuthServer(t)
+	skills := newAuthServer(t)
 	t.Setenv(EnvRemote, "")
 	t.Setenv(EnvToken, laptopToken)
 	t.Setenv(config.EnvAPIURL, "http://localhost:1")
 	kagiRan := fakeKagi(t)
-	writeMarker(t, "0.7.0\n"+markerHostKey+"="+kaya.host(t)+"\n")
+	writeMarker(t, "0.7.0\n"+markerHostKey+"="+skills.host(t)+"\n")
 
-	if got := APIURL(); got != kaya.URL {
-		t.Fatalf("APIURL() = %q, want the marker host %s", got, kaya.URL)
+	if got := APIURL(); got != skills.URL {
+		t.Fatalf("APIURL() = %q, want the marker host %s", got, skills.URL)
 	}
 	api, err := Client(context.Background(), time.Second)
 	if err != nil {
@@ -342,8 +342,8 @@ func TestClient_aCloudRunSendsNoAuthorizationHeaderToTheMarkerHost(t *testing.T)
 	if _, err := api.DeliveryRepositories(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := kaya.seen(); len(got) != 1 || got[0] != "" {
-		t.Fatalf("Kaya saw Authorization %q, want one request without it", got)
+	if got := skills.seen(); len(got) != 1 || got[0] != "" {
+		t.Fatalf("Skills saw Authorization %q, want one request without it", got)
 	}
 	if ran(t, kagiRan) {
 		t.Fatal("kagi ran in a cloud run")
@@ -352,9 +352,9 @@ func TestClient_aCloudRunSendsNoAuthorizationHeaderToTheMarkerHost(t *testing.T)
 
 func TestClient_aLaptopStillSendsTheMachineToken(t *testing.T) {
 	laptop(t)
-	kaya := newAuthServer(t)
+	skills := newAuthServer(t)
 	t.Setenv(EnvToken, laptopToken)
-	t.Setenv(config.EnvAPIURL, kaya.URL)
+	t.Setenv(config.EnvAPIURL, skills.URL)
 	api, err := Client(context.Background(), time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -362,19 +362,19 @@ func TestClient_aLaptopStillSendsTheMachineToken(t *testing.T) {
 	if _, err := api.DeliveryRepositories(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := kaya.seen(); len(got) != 1 || got[0] != "Bearer "+laptopToken {
-		t.Fatalf("Kaya saw Authorization %q, want the machine token", got)
+	if got := skills.seen(); len(got) != 1 || got[0] != "Bearer "+laptopToken {
+		t.Fatalf("Skills saw Authorization %q, want the machine token", got)
 	}
 }
 
 func TestAPIURL_aCloudRunTakesTheHostFromTheMarker(t *testing.T) {
 	t.Setenv(EnvRemote, "")
 	t.Setenv(config.EnvAPIURL, "https://other.example.com")
-	writeMarker(t, "0.7.0\r\nkaya_host = kaya.example.com:8443\r\n")
-	if got := APIURL(); got != "https://kaya.example.com:8443" {
+	writeMarker(t, "0.7.0\r\nskills_host = skills.example.com:8443\r\n")
+	if got := APIURL(); got != "https://skills.example.com:8443" {
 		t.Fatalf("APIURL() = %q, want the marker host over https", got)
 	}
-	if err := CheckTransport("https://kaya.example.com:8443"); err != nil {
+	if err := CheckTransport("https://skills.example.com:8443"); err != nil {
 		t.Fatalf("CheckTransport of the marker host = %v", err)
 	}
 	for _, other := range []string{config.ProdAPIURL, "https://other.example.com", ""} {
@@ -412,14 +412,14 @@ func TestAPIURL_aMalformedMarkerIsAnErrorAndNoHost(t *testing.T) {
 	t.Setenv(config.EnvAPIURL, "")
 	captureWarnings(t)
 	for name, content := range map[string]string{
-		"unknown setting":     "0.7.0\nkaya-host=kaya.example.com\n",
-		"host twice":          "0.7.0\nkaya_host=a.example.com\nkaya_host=b.example.com\n",
-		"empty host":          "0.7.0\nkaya_host=\n",
-		"scheme":              "0.7.0\nkaya_host=https://kaya.example.com\n",
-		"path":                "0.7.0\nkaya_host=kaya.example.com/kaya\n",
-		"user":                "0.7.0\nkaya_host=user@kaya.example.com\n",
-		"space in the host":   "0.7.0\nkaya_host=kaya example.com\n",
-		"second bare line":    "0.7.0\nkaya.example.com\n",
+		"unknown setting":     "0.7.0\nskills-host=skills.example.com\n",
+		"host twice":          "0.7.0\nskills_host=a.example.com\nskills_host=b.example.com\n",
+		"empty host":          "0.7.0\nskills_host=\n",
+		"scheme":              "0.7.0\nskills_host=https://skills.example.com\n",
+		"path":                "0.7.0\nskills_host=skills.example.com/skills\n",
+		"user":                "0.7.0\nskills_host=user@skills.example.com\n",
+		"space in the host":   "0.7.0\nskills_host=skills example.com\n",
+		"second bare line":    "0.7.0\nskills.example.com\n",
 		"larger than allowed": "0.7.0\n" + strings.Repeat("#", maxMarkerBytes),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -444,8 +444,8 @@ func TestProxyCredential_isNoValueAnEnvironmentVariableCanHold(t *testing.T) {
 	if !strings.ContainsRune(ProxyCredential, 0) {
 		t.Fatal("the proxy credential must hold a NUL byte, which no environment variable can carry")
 	}
-	if err := os.Setenv("KAYA_TEST_PROXY_CREDENTIAL", ProxyCredential); err == nil {
-		_ = os.Unsetenv("KAYA_TEST_PROXY_CREDENTIAL")
+	if err := os.Setenv("SKILLS_TEST_PROXY_CREDENTIAL", ProxyCredential); err == nil {
+		_ = os.Unsetenv("SKILLS_TEST_PROXY_CREDENTIAL")
 		t.Fatal("an environment variable took the proxy credential")
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-func TestCompare_kayaWrittenPathsMissingBeforeTheCutOverAreByDesign(t *testing.T) {
+func TestCompare_skillsWrittenPathsMissingBeforeTheCutOverAreByDesign(t *testing.T) {
 	release := client.Release{Files: []client.ReleaseEntry{
 		{Path: RootAgentsLink, Mode: client.ModeSymlink, Target: ".agents/AGENTS.md"},
 		{Path: ClaudeRulesLink, Mode: client.ModeSymlink, Target: "../.agents/rules"},
@@ -32,7 +32,7 @@ func TestCompare_kayaWrittenPathsMissingBeforeTheCutOverAreByDesign(t *testing.T
 	}
 	for _, mismatch := range after {
 		if mismatch.ByDesign {
-			t.Errorf("after the cut-over %s is by design; the disk is Kaya's output", mismatch.Path)
+			t.Errorf("after the cut-over %s is by design; the disk is Skills' output", mismatch.Path)
 		}
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
@@ -105,9 +105,9 @@ func TestReadJournalTextStdinFails(t *testing.T) {
 	}
 }
 
-// journalAPI is a Kaya that answers every call with status and body, and records the calls as
+// journalAPI is a Skills that answers every call with status and body, and records the calls as
 // "METHOD path body".
-func journalAPI(t *testing.T, status int, body string) (*kayaclient.Client, *[]string) {
+func journalAPI(t *testing.T, status int, body string) (*skillsclient.Client, *[]string) {
 	t.Helper()
 	calls := &[]string{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +121,7 @@ func journalAPI(t *testing.T, status int, body string) (*kayaclient.Client, *[]s
 		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(server.Close)
-	return kayaclient.New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil }), calls
+	return skillsclient.New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil }), calls
 }
 
 // TestAddJournalEntry checks that one call sends the three texts unchanged and nothing else, and
@@ -133,7 +133,7 @@ func TestAddJournalEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"POST /kaya/delivery/agent-runs/" + journalRunID + "/journal " +
+	want := []string{"POST /skills/delivery/agent-runs/" + journalRunID + "/journal " +
 		`{"observation":" Two rows\r\n","action":"Ran it again ` + emoji + `","reason":"\tThe first run stopped.\n"}`}
 	if !reflect.DeepEqual(*calls, want) {
 		t.Errorf("got the calls %q, want %q", *calls, want)

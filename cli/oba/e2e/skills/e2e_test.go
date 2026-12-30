@@ -1,21 +1,21 @@
-// End-to-end test of Kaya's pack tree and config chain on the local stack: the real backend, the
+// End-to-end test of Skills' pack tree and config chain on the local stack: the real backend, the
 // real Keycloak, the real oba binary, a scratch copy of this repository's agent config and a
-// scratch git checkout. oba kaya launch runs a stub script in place of claude. Only one step starts
+// scratch git checkout. oba skills launch runs a stub script in place of claude. Only one step starts
 // the real Claude Code, and only when `claude` is on the PATH (see below).
 //
 // The chain it proves, in order:
 //
-//  1. oba kaya seed imports a copy of this repository's agent config into Kaya as a pack tree: the
+//  1. oba skills seed imports a copy of this repository's agent config into Skills as a pack tree: the
 //     packs of a korurlabs/agents clone under the root pack org (mdf reported as a deprecated
 //     pack, not imported), the repository's own files in its family pack village, and a pack
 //     kagi mounted in the folder projects/kagi whose folder AGENTS.md is sent as AGENTS.md.
 //  2. The stored tree, the repository's pack list with the mount folder, and the provider
 //     comparison of the family pack read as the seed planned them: Claude Code reaches
-//     .agents/AGENTS.md and the rules through the provider links Kaya derives, which no pack
+//     .agents/AGENTS.md and the rules through the provider links Skills derives, which no pack
 //     stores.
-//  3. oba kaya launch puts the signed release into a scratch checkout: the delivered files, the two
+//  3. oba skills launch puts the signed release into a scratch checkout: the delivered files, the two
 //     derived provider links (AGENTS.md, .claude/rules) and the mounted pack's rule and folder
-//     AGENTS.md appear, .claude/templates does not, and the launched command sees KAYA_RELEASE.
+//     AGENTS.md appear, .claude/templates does not, and the launched command sees SKILLS_RELEASE.
 //  4. Real Claude Code loads the kagi rule (seen by an InstructionsLoaded hook) only when it
 //     reads a file under projects/kagi. AGENTS.md files come from Claude Code's built-in
 //     agents_md feature, which fires no InstructionsLoaded hook, so codewords prove them: the
@@ -24,54 +24,54 @@
 //     codeword only after reading a file under projects/kagi, and NONE for the folder after
 //     reading a file under projects/kazan.
 //     A second real Claude Code session, with the built binary first on its PATH, the e2e
-//     machine token and the test backend in its environment, is recorded by the oba kaya hook record
-//     rows of the delivered settings and sent by the detached oba kaya sender: GET /sessions/{id}
+//     machine token and the test backend in its environment, is recorded by the oba skills hook record
+//     rows of the delivered settings and sent by the detached oba skills sender: GET /sessions/{id}
 //     answers it with its user, model, branch and repository, and GET /sessions/{id}/events
 //     holds SessionStart, UserPromptSubmit, PostToolUse of Bash and Stop with gapless seq.
 //     The machine is registered under the hostname, which the capture reports as machine name.
 //  5. A MEMBER drafts and submits a change to the family pack through the API, the proposer
 //     cannot approve it, and an OWNER (a second member) approves it.
-//  6. A new session (oba kaya launch) and oba kaya sync see the new release and the new file.
+//  6. A new session (oba skills launch) and oba skills sync see the new release and the new file.
 //
-// The test is skipped unless KAYA_E2E=1, so `make test` and `go test ./...` stay green without
+// The test is skipped unless SKILLS_E2E=1, so `make test` and `go test ./...` stay green without
 // a stack. It adds packs, one repository with its releases, one machine
 // to the Korur organization of the database it runs against, and the release it approves adds
 // the file .agents/templates/e2e-marker.md to the pack village; run it against a throwaway
 // database. Step 4 sends two short prompts to the Anthropic API through the developer's own
-// Claude Code sign-in; KAYA_E2E_CLAUDE=0 skips it. The capture session keeps its transcript in
+// Claude Code sign-in; SKILLS_E2E_CLAUDE=0 skips it. The capture session keeps its transcript in
 // ~/.claude/projects until the test ends, because Claude Code reports the model only there.
 //
 // To run it:
 //
-//	cd projects/kaya/backend
+//	cd projects/skills/backend
 //	podman compose up -d postgres
-//	podman compose --profile auth up -d keycloak     # realm kaya on :8087, users dev and dev2
-//	java -jar target/kaya-api-0.0.1-SNAPSHOT.jar     # :8083, after mvn clean package, with the
-//	                                                 # environment of projects/kaya/README.md
+//	podman compose --profile auth up -d keycloak     # realm skills on :8087, users dev and dev2
+//	java -jar target/skills-api-0.0.1-SNAPSHOT.jar     # :8083, after mvn clean package, with the
+//	                                                 # environment of projects/skills/README.md
 //	cd cli/oba
-//	KAYA_E2E=1 KAYA_E2E_AGENTS=<clone of korurlabs/agents> go test -count=1 -v -timeout 10m ./e2e/kaya/
+//	SKILLS_E2E=1 SKILLS_E2E_AGENTS=<clone of korurlabs/agents> go test -count=1 -v -timeout 10m ./e2e/skills/
 //
 // It needs: the backend on :8083 with a release signing key (CONFIG_SIGNING_KEY and
 // CONFIG_SIGNING_KEY_ID; no Kagi value is otherwise required), Keycloak on :8087 with the realm
-// file projects/kaya/backend/src/main/resources/keycloak/kaya-realm.json (user dev@example.com is
+// file projects/skills/backend/src/main/resources/keycloak/skills-realm.json (user dev@example.com is
 // the OWNER of Korur, dev2@example.com is a MEMBER, password 1234 for both, and the confidential
 // client web with its dev secret, whose password grant mints the tokens: the oba-cli client
 // has only the device grant, which needs a browser), a clone of korurlabs/agents in
-// KAYA_E2E_AGENTS (a current clone: before the seed the test compares every managed file of
+// SKILLS_E2E_AGENTS (a current clone: before the seed the test compares every managed file of
 // .agents/.managed.json with the clone and fails fast when one differs, because the release
 // would then differ from the disk and the seed would not exit 0), a Go toolchain (the test builds the binary), git, a POSIX shell and cp. It
 // uses a scratch HOME for oba, so the developer's own Oba sign-in is not touched. Running it
 // takes about a minute.
 //
-// Variables: KAYA_E2E_API (default http://localhost:8083), KAYA_E2E_KEYCLOAK (default
-// http://localhost:8087), KAYA_E2E_WEB_SECRET (default the dev secret of the realm file),
-// KAYA_E2E_AGENTS (required: the current clone whose packs the seed imports), KAYA_E2E_REPO_ROOT (the
+// Variables: SKILLS_E2E_API (default http://localhost:8083), SKILLS_E2E_KEYCLOAK (default
+// http://localhost:8087), SKILLS_E2E_WEB_SECRET (default the dev secret of the realm file),
+// SKILLS_E2E_AGENTS (required: the current clone whose packs the seed imports), SKILLS_E2E_REPO_ROOT (the
 // repository whose agent config is copied; default the repository this file is in) and
-// KAYA_E2E_CLAUDE (0 skips the real Claude Code step).
+// SKILLS_E2E_CLAUDE (0 skips the real Claude Code step).
 //
 // A run killed between submit and approve leaves a draft or a version in review on the pack
 // village; the next run then fails at submit with KAY_CFG_015. Delete the draft or reject the
-// version in the Kaya web app (or through DELETE /drafts/{id}) and run again.
+// version in the Skills web app (or through DELETE /drafts/{id}) and run again.
 package e2e
 
 import (
@@ -97,7 +97,7 @@ import (
 )
 
 const (
-	// repositoryName is the repository the seed creates from the remote of kaya.yaml, and
+	// repositoryName is the repository the seed creates from the remote of skills.yaml, and
 	// familyPack the pack that takes its own files: the last pack of .agents/.managed.json
 	// other than org.
 	repositoryName = "village"
@@ -121,7 +121,7 @@ type stack struct {
 	orgID    string
 }
 
-// envelope is the CustomResponse every Kaya endpoint answers with.
+// envelope is the CustomResponse every Skills endpoint answers with.
 type envelope struct {
 	Success bool            `json:"success"`
 	Data    json.RawMessage `json:"data"`
@@ -146,7 +146,7 @@ func (s *stack) token(user string) string {
 		"grant_type": {"password"}, "client_id": {"web"}, "client_secret": {s.secret},
 		"username": {user}, "password": {"1234"}, "scope": {"openid"},
 	}
-	resp, err := http.PostForm(s.keycloak+"/realms/kaya/protocol/openid-connect/token", form)
+	resp, err := http.PostForm(s.keycloak+"/realms/skills/protocol/openid-connect/token", form)
 	if err != nil {
 		s.t.Fatalf("Keycloak at %s is not reachable: %v", s.keycloak, err)
 	}
@@ -216,19 +216,19 @@ func (s *stack) must(user, method, path string, body any, want int, out any) {
 	}
 }
 
-// kaya runs the binary with the scratch home and the local stack's addresses.
-type kaya struct {
+// skills runs the binary with the scratch home and the local stack's addresses.
+type skills struct {
 	t      *testing.T
 	binary string
 	home   string
 	env    []string
 }
 
-func newKaya(t *testing.T, binary, home string, extra ...string) *kaya {
+func newSkills(t *testing.T, binary, home string, extra ...string) *skills {
 	var env []string
 	for _, entry := range os.Environ() {
-		// A session of the developer's own Kaya must not leak into the scratch one.
-		if strings.HasPrefix(entry, "KAYA_") || strings.HasPrefix(entry, "OBA_") || strings.HasPrefix(entry, "XDG_") ||
+		// A session of the developer's own Skills must not leak into the scratch one.
+		if strings.HasPrefix(entry, "SKILLS_") || strings.HasPrefix(entry, "OBA_") || strings.HasPrefix(entry, "XDG_") ||
 			strings.HasPrefix(entry, "HOME=") || strings.HasPrefix(entry, "CLAUDE_") {
 			continue
 		}
@@ -240,31 +240,31 @@ func newKaya(t *testing.T, binary, home string, extra ...string) *kaya {
 		"XDG_CACHE_HOME="+filepath.Join(home, "cache"),
 		"XDG_STATE_HOME="+filepath.Join(home, "state"),
 	)
-	return &kaya{t: t, binary: binary, home: home, env: append(env, extra...)}
+	return &skills{t: t, binary: binary, home: home, env: append(env, extra...)}
 }
 
-func (k *kaya) with(extra ...string) *kaya {
-	return &kaya{t: k.t, binary: k.binary, home: k.home, env: append(append([]string{}, k.env...), extra...)}
+func (k *skills) with(extra ...string) *skills {
+	return &skills{t: k.t, binary: k.binary, home: k.home, env: append(append([]string{}, k.env...), extra...)}
 }
 
-func (k *kaya) command(dir string, args ...string) *exec.Cmd {
-	cmd := exec.Command(k.binary, append([]string{"kaya"}, args...)...) // #nosec G204 -- the binary this test built
+func (k *skills) command(dir string, args ...string) *exec.Cmd {
+	cmd := exec.Command(k.binary, append([]string{"skills"}, args...)...) // #nosec G204 -- the binary this test built
 	cmd.Dir = dir
 	cmd.Env = k.env
 	return cmd
 }
 
 // run runs the binary to its end and returns its output; a failure is fatal unless wantFail.
-func (k *kaya) run(dir string, args ...string) string {
+func (k *skills) run(dir string, args ...string) string {
 	k.t.Helper()
 	out, err := k.command(dir, args...).CombinedOutput()
 	if err != nil {
-		k.t.Fatalf("oba kaya %s: %v\n%s", strings.Join(args, " "), err, out)
+		k.t.Fatalf("oba skills %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return string(out)
 }
 
-// status is oba kaya status --json or oba kaya sync --json.
+// status is oba skills status --json or oba skills sync --json.
 type status struct {
 	State    string   `json:"state"`
 	Active   int      `json:"active"`
@@ -273,15 +273,15 @@ type status struct {
 	Problems []string `json:"problems"`
 }
 
-func (k *kaya) status(dir string, args ...string) status {
+func (k *skills) status(dir string, args ...string) status {
 	k.t.Helper()
 	var parsed status
 	out := k.run(dir, args...)
 	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
-		k.t.Fatalf("kaya %s did not print JSON: %v\n%s", strings.Join(args, " "), err, out)
+		k.t.Fatalf("skills %s did not print JSON: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	if len(parsed.Problems) > 0 {
-		k.t.Fatalf("kaya %s reports problems: %v", strings.Join(args, " "), parsed.Problems)
+		k.t.Fatalf("skills %s reports problems: %v", strings.Join(args, " "), parsed.Problems)
 	}
 	return parsed
 }
@@ -306,13 +306,13 @@ func (s *stack) signIn(home, user string) []string {
 }
 
 // claudeEnv is the environment of every real Claude Code session of this test: the developer's
-// own CLAUDE_, KAYA_ and XDG_STATE_HOME values are dropped, the built binary comes first on the
+// own CLAUDE_, SKILLS_ and XDG_STATE_HOME values are dropped, the built binary comes first on the
 // PATH, and the capture hooks of the delivered settings send to the test backend with the e2e
-// machine token and queue in a scratch state directory, so no hook reaches the developer's Kaya.
+// machine token and queue in a scratch state directory, so no hook reaches the developer's Skills.
 func claudeEnv(binary, machineToken, api, state string) []string {
 	var env []string
 	for _, entry := range os.Environ() {
-		if strings.HasPrefix(entry, "CLAUDE_") || strings.HasPrefix(entry, "CLAUDECODE") || strings.HasPrefix(entry, "KAYA_") || strings.HasPrefix(entry, "OBA_") ||
+		if strings.HasPrefix(entry, "CLAUDE_") || strings.HasPrefix(entry, "CLAUDECODE") || strings.HasPrefix(entry, "SKILLS_") || strings.HasPrefix(entry, "OBA_") ||
 			strings.HasPrefix(entry, "XDG_STATE_HOME=") || strings.HasPrefix(entry, "PATH=") {
 			continue
 		}
@@ -320,7 +320,7 @@ func claudeEnv(binary, machineToken, api, state string) []string {
 	}
 	return append(env,
 		"PATH="+filepath.Dir(binary)+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"KAYA_RECORDER_TOKEN="+machineToken,
+		"SKILLS_RECORDER_TOKEN="+machineToken,
 		"OBA_API_URL="+api,
 		"XDG_STATE_HOME="+state,
 	)
@@ -419,7 +419,7 @@ func requireCurrentAgentsClone(t *testing.T, repoRoot, agents string) {
 	}
 	if len(stale) > 0 {
 		sort.Strings(stale)
-		t.Fatalf("KAYA_E2E_AGENTS=%s is behind the commit of korurlabs/agents this repository was synced from: "+
+		t.Fatalf("SKILLS_E2E_AGENTS=%s is behind the commit of korurlabs/agents this repository was synced from: "+
 			"%d managed files differ from the clone (for example %s). Update the clone (git pull) and run again.",
 			agents, len(stale), stale[0])
 	}
@@ -443,7 +443,7 @@ func writeTree(t *testing.T, dir string, files map[string]string) {
 func copyConfig(t *testing.T, repoRoot, dst string) {
 	t.Helper()
 	paths := []string{
-		"kaya.yaml", "AGENTS.md", ".agents/AGENTS.md", ".agents/.managed.json",
+		"skills.yaml", "AGENTS.md", ".agents/AGENTS.md", ".agents/.managed.json",
 		".agents/rules", ".agents/skills", ".agents/roles", ".agents/workflows", ".agents/templates", ".agents/hooks",
 		".claude/agents", ".claude/skills", ".claude/settings.json",
 		// The provider links, which a seed reports as not imported and a release derives.
@@ -526,7 +526,7 @@ func (s *stack) versionFiles(user, versionID string) map[string]string {
 	return files
 }
 
-// seedPlan is the part of oba kaya seed --dry-run --json the test reads.
+// seedPlan is the part of oba skills seed --dry-run --json the test reads.
 type seedPlan struct {
 	Sets []struct {
 		Name   string `json:"name"`
@@ -588,18 +588,18 @@ func requireToolLinks(t *testing.T, dir string) {
 }
 
 func TestConfigChainOnTheLocalStack(t *testing.T) {
-	if os.Getenv("KAYA_E2E") != "1" {
-		t.Skip("set KAYA_E2E=1 to run the end-to-end test against the local Kaya stack (see the header of e2e_test.go)")
+	if os.Getenv("SKILLS_E2E") != "1" {
+		t.Skip("set SKILLS_E2E=1 to run the end-to-end test against the local Skills stack (see the header of e2e_test.go)")
 	}
 	s := &stack{
 		t:        t,
-		api:      strings.TrimRight(getenv("KAYA_E2E_API", "http://localhost:8083"), "/"),
-		keycloak: strings.TrimRight(getenv("KAYA_E2E_KEYCLOAK", "http://localhost:8087"), "/"),
-		secret:   getenv("KAYA_E2E_WEB_SECRET", "web-dev-secret-12345"),
+		api:      strings.TrimRight(getenv("SKILLS_E2E_API", "http://localhost:8083"), "/"),
+		keycloak: strings.TrimRight(getenv("SKILLS_E2E_KEYCLOAK", "http://localhost:8087"), "/"),
+		secret:   getenv("SKILLS_E2E_WEB_SECRET", "web-dev-secret-12345"),
 	}
 	nonce := fmt.Sprintf("%d", time.Now().UnixNano())
 
-	scratch, err := os.MkdirTemp("", "kaya-e2e-")
+	scratch, err := os.MkdirTemp("", "skills-e2e-")
 	if err != nil {
 		t.Fatalf("create the scratch directory: %v", err)
 	}
@@ -623,7 +623,7 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 	var repoID, familyPackID, markerVersionID string
 	var machineID, machineToken string
 	var firstRelease, secondRelease int
-	var cli *kaya
+	var cli *skills
 
 	step := func(name string, body func(t *testing.T)) {
 		t.Helper()
@@ -660,7 +660,7 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 
 	step("seed a scratch copy of this repository", func(t *testing.T) {
 		s.t = t
-		root := getenv("KAYA_E2E_REPO_ROOT", "")
+		root := getenv("SKILLS_E2E_REPO_ROOT", "")
 		if root == "" {
 			if root, err = filepath.Abs(filepath.Join("..", "..", "..", "..")); err != nil {
 				t.Fatalf("find the repository root: %v", err)
@@ -683,22 +683,22 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		})
 		mustRun(t, source, "git", "init", "-q")
 		remote := ""
-		for _, line := range strings.Split(readFile(t, filepath.Join(source, "kaya.yaml")), "\n") {
+		for _, line := range strings.Split(readFile(t, filepath.Join(source, "skills.yaml")), "\n") {
 			if value, ok := strings.CutPrefix(line, "remoteUrl:"); ok {
 				remote = strings.TrimSpace(value)
 			}
 		}
 		if remote == "" {
-			t.Fatal("kaya.yaml names no remoteUrl")
+			t.Fatal("skills.yaml names no remoteUrl")
 		}
 		mustRun(t, source, "git", "remote", "add", "origin", remote)
 		mustRun(t, source, "git", "add", "-A")
 		mustRun(t, source, "git", "-c", "user.email=e2e@example.com", "-c", "user.name=e2e", "commit", "-q", "-m", "seed")
 
-		cli = newKaya(t, binary, home, s.signIn(home, "dev")...)
-		agents := getenv("KAYA_E2E_AGENTS", "")
+		cli = newSkills(t, binary, home, s.signIn(home, "dev")...)
+		agents := getenv("SKILLS_E2E_AGENTS", "")
 		if agents == "" {
-			t.Fatal("set KAYA_E2E_AGENTS to a clone of korurlabs/agents: the seed imports its packs")
+			t.Fatal("set SKILLS_E2E_AGENTS to a clone of korurlabs/agents: the seed imports its packs")
 		}
 		requireCurrentAgentsClone(t, root, agents)
 		seedArgs := []string{"seed", "--repo", source, "--agents", agents, "--pack", mountedPack + "=" + mountFolder}
@@ -706,7 +706,7 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		// The plan first: parents, the mount, the deprecated pack and the folder AGENTS.md.
 		var plan seedPlan
 		if err := json.Unmarshal([]byte(cli.run(source, append(seedArgs, "--dry-run", "--json")...)), &plan); err != nil {
-			t.Fatalf("oba kaya seed --dry-run --json did not print JSON: %v", err)
+			t.Fatalf("oba skills seed --dry-run --json did not print JSON: %v", err)
 		}
 		parents := map[string]string{}
 		sentPaths := map[string][]string{}
@@ -756,7 +756,7 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		seedOut, seedErr := cli.command(source, seedArgs...).CombinedOutput()
 		out := string(seedOut)
 		if seedErr != nil {
-			t.Fatalf("oba kaya seed: %v\n%s", seedErr, out)
+			t.Fatalf("oba skills seed: %v\n%s", seedErr, out)
 		}
 		if !strings.Contains(out, "PASSED") {
 			t.Fatalf("the seed did not pass:\n%s", out)
@@ -840,14 +840,14 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 			t.Fatalf("the root pack holds the repository's own file %s", ownFile)
 		}
 
-		// The family pack stores no provider link: Kaya derives them in each release.
+		// The family pack stores no provider link: Skills derives them in each release.
 		for link := range toolLinks {
 			if _, ok := family[link]; ok {
 				t.Fatalf("the family pack stores the provider link %s", link)
 			}
 		}
 		// Claude Code reaches the family pack's .agents/AGENTS.md and rules through a shortcut,
-		// the provider link Kaya derives, and the pack holds a source file of each.
+		// the provider link Skills derives, and the pack holds a source file of each.
 		var rows []providerComparison
 		s.must("dev", http.MethodGet, "/path-mappings/comparison?versionId="+*stored[familyPack].CurrentVersionID, nil, http.StatusOK, &rows)
 		wantShortcut := map[string]string{"AGENTS_FILE": "AGENTS.md", "RULE": ".claude/rules"}
@@ -914,14 +914,14 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		signIn := s.signIn(home, "dev")
 		cli = cli.with(signIn...)
 		line := strings.TrimSpace(cli.run(source, "signing-keys"))
-		keys := strings.TrimPrefix(line, "export KAYA_DEV_TRUSTED_KEYS=")
+		keys := strings.TrimPrefix(line, "export SKILLS_DEV_TRUSTED_KEYS=")
 		if keys == line || keys == "" {
-			t.Fatalf("oba kaya signing-keys printed no key line: %q", line)
+			t.Fatalf("oba skills signing-keys printed no key line: %q", line)
 		}
-		cli = newKaya(t, binary, home, append(signIn, "KAYA_DEV_TRUSTED_KEYS="+keys, "KAYA_RECORDER_TOKEN="+machineToken)...)
+		cli = newSkills(t, binary, home, append(signIn, "SKILLS_DEV_TRUSTED_KEYS="+keys, "SKILLS_RECORDER_TOKEN="+machineToken)...)
 	})
 
-	// The checkout is a cut-over repository: a bootstrap AGENTS.md, kaya.yaml and no
+	// The checkout is a cut-over repository: a bootstrap AGENTS.md, skills.yaml and no
 	// .agents/.managed.json, with every delivered path ignored by git.
 	mustWrite := func(t *testing.T, path, content string) {
 		t.Helper()
@@ -932,19 +932,19 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 	stub := filepath.Join(scratch, "claude-stub.sh")
 	stubOut := func(name string) string { return filepath.Join(scratch, name+".env") }
 	hold := func(name string) string { return filepath.Join(scratch, name+".hold") }
-	// launch runs oba kaya launch with the stub, which records the KAYA_ variables the launcher gave
-	// it and, when KAYA_E2E_HOLD names a file, stays alive until that file exists, like a session.
+	// launch runs oba skills launch with the stub, which records the SKILLS_ variables the launcher gave
+	// it and, when SKILLS_E2E_HOLD names a file, stays alive until that file exists, like a session.
 	launch := func(t *testing.T, name string, holdSession bool) *exec.Cmd {
 		t.Helper()
-		extra := []string{"KAYA_E2E_OUT=" + stubOut(name)}
+		extra := []string{"SKILLS_E2E_OUT=" + stubOut(name)}
 		if holdSession {
-			extra = append(extra, "KAYA_E2E_HOLD="+hold(name))
+			extra = append(extra, "SKILLS_E2E_HOLD="+hold(name))
 		}
 		cmd := cli.with(extra...).command(checkout, "launch", stub)
 		var output bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &output, &output
 		if err := cmd.Start(); err != nil {
-			t.Fatalf("start oba kaya launch: %v", err)
+			t.Fatalf("start oba skills launch: %v", err)
 		}
 		root.Cleanup(func() {
 			t := root
@@ -968,42 +968,42 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 
 	step("launch delivers the seeded files", func(t *testing.T) {
 		s.t = t
-		mustWrite(t, stub, "#!/bin/sh\nenv | grep '^KAYA_' | sort > \"$KAYA_E2E_OUT\"\n"+
-			"i=0\nwhile [ -n \"$KAYA_E2E_HOLD\" ] && [ ! -e \"$KAYA_E2E_HOLD\" ] && [ $i -lt 1800 ]; do sleep 0.1; i=$((i+1)); done\n")
+		mustWrite(t, stub, "#!/bin/sh\nenv | grep '^SKILLS_' | sort > \"$SKILLS_E2E_OUT\"\n"+
+			"i=0\nwhile [ -n \"$SKILLS_E2E_HOLD\" ] && [ ! -e \"$SKILLS_E2E_HOLD\" ] && [ $i -lt 1800 ]; do sleep 0.1; i=$((i+1)); done\n")
 		if err := os.Chmod(stub, 0o700); err != nil { // #nosec G302 -- a script the test runs
 			t.Fatalf("make the stub executable: %v", err)
 		}
 		mustRun(t, checkout, "git", "init", "-q")
 		// The registered email of the OWNER and the repository's remote, so every session the
-		// real Claude Code steps record here can be sent to Kaya.
+		// real Claude Code steps record here can be sent to Skills.
 		mustRun(t, checkout, "git", "config", "user.email", "dev@example.com")
 		mustRun(t, checkout, "git", "config", "user.name", "Dev")
 		mustRun(t, checkout, "git", "remote", "add", "origin", strings.TrimSpace(strings.TrimPrefix(
-			regexp.MustCompile(`(?m)^remoteUrl:.*$`).FindString(readFile(t, filepath.Join(source, "kaya.yaml"))), "remoteUrl:")))
-		mustWrite(t, filepath.Join(checkout, "kaya.yaml"), readFile(t, filepath.Join(source, "kaya.yaml")))
+			regexp.MustCompile(`(?m)^remoteUrl:.*$`).FindString(readFile(t, filepath.Join(source, "skills.yaml"))), "remoteUrl:")))
+		mustWrite(t, filepath.Join(checkout, "skills.yaml"), readFile(t, filepath.Join(source, "skills.yaml")))
 		mustWrite(t, filepath.Join(checkout, "AGENTS.md"),
-			"Agent config comes from Kaya; read `.agents/AGENTS.md`; if it is missing, stop and ask the user to run `oba kaya sync`.\n")
-		mustWrite(t, filepath.Join(checkout, ".gitignore"), ".kaya/\n.agents/\n.claude/\n")
+			"Agent config comes from Skills; read `.agents/AGENTS.md`; if it is missing, stop and ask the user to run `oba skills sync`.\n")
+		mustWrite(t, filepath.Join(checkout, ".gitignore"), ".skills/\n.agents/\n.claude/\n")
 
 		cmd := launch(t, "first", false)
 		if err := cmd.Wait(); err != nil {
-			t.Fatalf("oba kaya launch: %v\n%s", err, cmd.Stdout.(*bytes.Buffer).String())
+			t.Fatalf("oba skills launch: %v\n%s", err, cmd.Stdout.(*bytes.Buffer).String())
 		}
 		vars := stubVars(t, "first")
-		if vars["KAYA_LAUNCHED"] != "1" || vars["KAYA_RELEASE"] == "" || vars["KAYA_RELEASE"] == "0" {
+		if vars["SKILLS_LAUNCHED"] != "1" || vars["SKILLS_RELEASE"] == "" || vars["SKILLS_RELEASE"] == "0" {
 			t.Fatalf("the launched command did not get a release: %v", vars)
 		}
-		if vars["KAYA_RELEASE_STATE"] != "FRESH" {
-			t.Fatalf("KAYA_RELEASE_STATE = %q, want FRESH: %v", vars["KAYA_RELEASE_STATE"], vars)
+		if vars["SKILLS_RELEASE_STATE"] != "FRESH" {
+			t.Fatalf("SKILLS_RELEASE_STATE = %q, want FRESH: %v", vars["SKILLS_RELEASE_STATE"], vars)
 		}
-		if _, err := fmt.Sscanf(vars["KAYA_RELEASE"], "%d", &firstRelease); err != nil {
-			t.Fatalf("KAYA_RELEASE %q is not a number", vars["KAYA_RELEASE"])
+		if _, err := fmt.Sscanf(vars["SKILLS_RELEASE"], "%d", &firstRelease); err != nil {
+			t.Fatalf("SKILLS_RELEASE %q is not a number", vars["SKILLS_RELEASE"])
 		}
 
 		if got, want := readFile(t, filepath.Join(checkout, ".agents", "AGENTS.md")), readFile(t, filepath.Join(source, ".agents", "AGENTS.md")); got != want {
 			t.Fatalf(".agents/AGENTS.md was delivered with other content than the seed read")
 		}
-		for _, rel := range []string{".claude/settings.json", ".agents/.kaya-release.json"} {
+		for _, rel := range []string{".claude/settings.json", ".agents/.skills-release.json"} {
 			info, err := os.Lstat(filepath.Join(checkout, rel))
 			if err != nil {
 				t.Fatalf("%s was not delivered: %v", rel, err)
@@ -1039,14 +1039,14 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		}
 		got := cli.status(checkout, "status", "--json")
 		if got.Active != firstRelease {
-			t.Fatalf("oba kaya status says release %d, the session got %d", got.Active, firstRelease)
+			t.Fatalf("oba skills status says release %d, the session got %d", got.Active, firstRelease)
 		}
 	})
 
 	// Not a step: a failed check here must not hide the steps after it.
 	t.Run("real Claude Code loads the mounted pack's instructions only under its folder", func(t *testing.T) {
-		if getenv("KAYA_E2E_CLAUDE", "") == "0" {
-			t.Skip("KAYA_E2E_CLAUDE=0")
+		if getenv("SKILLS_E2E_CLAUDE", "") == "0" {
+			t.Skip("SKILLS_E2E_CLAUDE=0")
 		}
 		claude, err := exec.LookPath("claude")
 		if err != nil {
@@ -1168,10 +1168,10 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 	})
 
 	// Not a step, like the run above: a failed check here must not hide the steps after it.
-	t.Run("a real Claude Code session is captured by oba kaya hook record and reaches the session API", func(t *testing.T) {
+	t.Run("a real Claude Code session is captured by oba skills hook record and reaches the session API", func(t *testing.T) {
 		s.t = t
-		if getenv("KAYA_E2E_CLAUDE", "") == "0" {
-			t.Skip("KAYA_E2E_CLAUDE=0")
+		if getenv("SKILLS_E2E_CLAUDE", "") == "0" {
+			t.Skip("SKILLS_E2E_CLAUDE=0")
 		}
 		claude, err := exec.LookPath("claude")
 		if err != nil {
@@ -1179,15 +1179,15 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		}
 		// The delivered settings carry the capture rows, and no Python recorder is in the checkout.
 		settings := readFile(t, filepath.Join(checkout, ".claude", "settings.json"))
-		if !strings.Contains(settings, "oba kaya hook record") || strings.Contains(settings, "record.py") {
-			t.Fatalf("the delivered .claude/settings.json does not run oba kaya hook record, or still runs record.py")
+		if !strings.Contains(settings, "oba skills hook record") || strings.Contains(settings, "record.py") {
+			t.Fatalf("the delivered .claude/settings.json does not run oba skills hook record, or still runs record.py")
 		}
-		if _, err := os.Stat(filepath.Join(checkout, "projects", "kaya", "recorder")); err == nil {
+		if _, err := os.Stat(filepath.Join(checkout, "projects", "skills", "recorder")); err == nil {
 			t.Fatal("the scratch checkout holds a Python recorder; it must not")
 		}
 		// A branch with a commit, so the session reports a branch.
 		mustRun(t, checkout, "git", "switch", "-q", "-c", "e2e/capture-"+nonce)
-		mustRun(t, checkout, "git", "add", "kaya.yaml", "AGENTS.md", ".gitignore")
+		mustRun(t, checkout, "git", "add", "skills.yaml", "AGENTS.md", ".gitignore")
 		mustRun(t, checkout, "git", "commit", "-q", "-m", "e2e checkout")
 
 		sessionID := fmt.Sprintf("%08x-e2e0-4000-8000-%012x", time.Now().Unix(), time.Now().UnixNano()%(1<<47))
@@ -1208,7 +1208,7 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		})
 		// Bash, because the capture rows of the delivered settings match Agent, Skill, Bash and
 		// the file-changing tools, not Read.
-		cmd := exec.CommandContext(ctx, claude, "-p", "Run the shell command `echo kaya-e2e-capture` with the Bash tool, then answer with the word done.", // #nosec G204 -- the claude on the PATH
+		cmd := exec.CommandContext(ctx, claude, "-p", "Run the shell command `echo skills-e2e-capture` with the Bash tool, then answer with the word done.", // #nosec G204 -- the claude on the PATH
 			"--model", "haiku", "--allowedTools", "Bash", "--max-turns", "4",
 			"--setting-sources", "project,local", "--session-id", sessionID)
 		cmd.Dir = checkout
@@ -1239,7 +1239,7 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 				break
 			}
 			if time.Now().After(deadline) {
-				logs, _ := os.ReadFile(filepath.Join(scratch, "claude-state", "kaya", "recorder.log"))
+				logs, _ := os.ReadFile(filepath.Join(scratch, "claude-state", "skills", "recorder.log"))
 				t.Fatalf("GET /sessions/%s answered %d after 30 s; recorder.log:\n%s", sessionID, status, logs)
 			}
 			time.Sleep(time.Second)
@@ -1357,11 +1357,11 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		s.t = t
 		cmd := launch(t, "second", false)
 		if err := cmd.Wait(); err != nil {
-			t.Fatalf("oba kaya launch: %v\n%s", err, cmd.Stdout.(*bytes.Buffer).String())
+			t.Fatalf("oba skills launch: %v\n%s", err, cmd.Stdout.(*bytes.Buffer).String())
 		}
 		vars := stubVars(t, "second")
-		if _, err := fmt.Sscanf(vars["KAYA_RELEASE"], "%d", &secondRelease); err != nil {
-			t.Fatalf("KAYA_RELEASE %q is not a number: %v", vars["KAYA_RELEASE"], vars)
+		if _, err := fmt.Sscanf(vars["SKILLS_RELEASE"], "%d", &secondRelease); err != nil {
+			t.Fatalf("SKILLS_RELEASE %q is not a number: %v", vars["SKILLS_RELEASE"], vars)
 		}
 		if secondRelease <= firstRelease {
 			t.Fatalf("the new session runs release %d, not newer than %d", secondRelease, firstRelease)
@@ -1371,7 +1371,7 @@ func TestConfigChainOnTheLocalStack(t *testing.T) {
 		}
 		synced := cli.status(checkout, "sync", "--json")
 		if synced.Active != secondRelease || synced.Switched {
-			t.Fatalf("oba kaya sync after the launch: active %d switched %v, want %d and false", synced.Active, synced.Switched, secondRelease)
+			t.Fatalf("oba skills sync after the launch: active %d switched %v, want %d and false", synced.Active, synced.Switched, secondRelease)
 		}
 	})
 }

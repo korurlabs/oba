@@ -16,7 +16,7 @@ import (
 // gitTimeout bounds one git call of a hook, which runs only on SessionStart, Stop and SessionEnd.
 const gitTimeout = 5 * time.Second
 
-// accountFields are the fields of `oauthAccount` in .claude.json that Kaya records. Nothing else
+// accountFields are the fields of `oauthAccount` in .claude.json that Skills records. Nothing else
 // of that file, which holds other private data, is ever copied.
 var accountFields = []string{"emailAddress", "organizationName", "organizationUuid", "billingType", "organizationType", "seatTier"}
 
@@ -209,7 +209,7 @@ func claudeAccount() map[string]any {
 // reason is never lost.
 func logOrStderr(message string) {
 	if err := Log(message); err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "kaya recorder: %v: %s\n", err, message)
+		_, _ = fmt.Fprintf(os.Stderr, "skills recorder: %v: %s\n", err, message)
 	}
 }
 

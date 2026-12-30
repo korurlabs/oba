@@ -20,7 +20,7 @@ const (
 	idWebB  = "44444444-4444-4444-8444-444444444444"
 )
 
-// packsFake answers GET /kaya/packs with a fixed list, counts the reads, and hands every other
+// packsFake answers GET /skills/packs with a fixed list, counts the reads, and hands every other
 // request to the connect fake.
 type packsFake struct {
 	*fakeRepositories
@@ -40,7 +40,7 @@ func setupWithPacks(t *testing.T, packs []map[string]any) *packsFake {
 	clitest.SetupHome(t)
 	fake := &packsFake{fakeRepositories: &fakeRepositories{answer: created}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.Path == "/kaya/packs" {
+		if r.Method == http.MethodGet && r.URL.Path == "/skills/packs" {
 			fake.mu.Lock()
 			fake.reads++
 			fake.mu.Unlock()
@@ -232,7 +232,7 @@ func TestAddPack_withoutTheFlagNoPackListIsReadAndNoPacksAreSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fake.readCount() != 0 {
-		t.Fatalf("GET /kaya/packs was called %d times", fake.readCount())
+		t.Fatalf("GET /skills/packs was called %d times", fake.readCount())
 	}
 	want := []map[string]any{{"remoteUrl": remote}}
 	if got := fake.sent(); !reflect.DeepEqual(got, want) {

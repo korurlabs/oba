@@ -12,6 +12,6 @@ func TestReleaseTrustsAKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(keys) == 0 {
-		t.Fatal("releaseKeys in internal/apps/skills/delivery/keys.go is empty: add the production public key from GET /kaya/signing-keys")
+		t.Fatal("releaseKeys in internal/apps/skills/delivery/keys.go is empty: add the production public key from GET /skills/signing-keys")
 	}
 }

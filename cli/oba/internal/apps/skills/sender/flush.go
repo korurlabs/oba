@@ -23,8 +23,8 @@ const flushPoll = 250 * time.Millisecond
 // reclaimed as soon as the session stops, and with it whatever the detached sender, which sends
 // every two seconds, had not sent yet. While sender.lock is free, Flush sends the session itself,
 // one round at a time; while the detached sender holds it, Flush looks every 250 ms whether the
-// session still has an unsent batch. It returns nil once Kaya holds every event of the session,
-// and an error when ctx ends first, when Kaya refuses the credential, or when Kaya parked the
+// session still has an unsent batch. It returns nil once Skills holds every event of the session,
+// and an error when ctx ends first, when Skills refuses the credential, or when Skills parked the
 // session for its content. The queue is kept in every case, for the sender to send later.
 func Flush(ctx context.Context, sessionID string) error {
 	// Without the oba version a park after a machine name refusal is never sent again here; the
@@ -45,7 +45,7 @@ func flush(ctx context.Context, cfg Config, sessionID string) error {
 	dir := capture.SessionDir(stateDir, sessionID)
 	lockPath := filepath.Join(stateDir, lockFile)
 	backoff := backoffMin
-	// last is why Kaya took no batch the last time it could not, for the error at the deadline.
+	// last is why Skills took no batch the last time it could not, for the error at the deadline.
 	last := ""
 	for {
 		cur := s.readCursor(dir, sessionID)
@@ -61,7 +61,7 @@ func flush(ctx context.Context, cfg Config, sessionID string) error {
 			if p.Code != nil {
 				code = *p.Code
 			}
-			return fmt.Errorf("session %s stays queued: Kaya refused its batch with %s, see %s",
+			return fmt.Errorf("session %s stays queued: Skills refused its batch with %s, see %s",
 				sessionID, strings.TrimSpace(fmt.Sprintf("%d %s", p.Status, code)), filepath.Join(stateDir, capture.LogFile))
 		}
 
@@ -104,7 +104,7 @@ func flush(ctx context.Context, cfg Config, sessionID string) error {
 }
 
 // SessionPlanState reports where text stands as the session's plan: queued when the session's
-// queue holds it as the plan snapshot, sent when Kaya also acknowledged a batch that carried that
+// queue holds it as the plan snapshot, sent when Skills also acknowledged a batch that carried that
 // snapshot. A plan snapshot leaves with the next event only, so a flush that finds every event sent
 // does not prove that the plan went with them.
 func SessionPlanState(sessionID, text string) (queued, sent bool, err error) {
@@ -124,7 +124,7 @@ func SessionPlanState(sessionID, text string) (queued, sent bool, err error) {
 	defer func() { _ = file.Close() }()
 
 	// The time and the content come from one open file, so a snapshot replaced in between is
-	// never taken for the one Kaya acknowledged.
+	// never taken for the one Skills acknowledged.
 	info, err := file.Stat()
 	if err != nil {
 		return false, false, fmt.Errorf("read %s: %w", path, err)
@@ -143,7 +143,7 @@ func SessionPlanState(sessionID, text string) (queued, sent bool, err error) {
 	return true, cur.Plans[sessionPlanFile] == info.ModTime().UnixNano(), nil
 }
 
-// unsent reports whether the session holds what the sender builds a batch of: events Kaya has not
+// unsent reports whether the session holds what the sender builds a batch of: events Skills has not
 // acknowledged, or usage. Changed handoff and plan snapshots go out with the next event.
 func (s *run) unsent(dir, sessionID string, cur *cursor) (bool, error) {
 	events, err := s.pendingEvents(dir, cur.AcknowledgedSeq, 1, false)
@@ -157,11 +157,11 @@ func (s *run) unsent(dir, sessionID string, cur *cursor) (bool, error) {
 	return usage != nil, nil
 }
 
-// notFlushed is the error of a flush that ran out of time. last is why Kaya took no batch the last
-// time it could not, "" when Kaya never answered so.
+// notFlushed is the error of a flush that ran out of time. last is why Skills took no batch the last
+// time it could not, "" when Skills never answered so.
 func notFlushed(sessionID, last string, err error) error {
 	if last != "" {
-		return fmt.Errorf("session %s did not reach Kaya in time and stays queued for the sender (%s): %w", sessionID, last, err)
+		return fmt.Errorf("session %s did not reach Skills in time and stays queued for the sender (%s): %w", sessionID, last, err)
 	}
-	return fmt.Errorf("session %s did not reach Kaya in time and stays queued for the sender: %w", sessionID, err)
+	return fmt.Errorf("session %s did not reach Skills in time and stays queued for the sender: %w", sessionID, err)
 }

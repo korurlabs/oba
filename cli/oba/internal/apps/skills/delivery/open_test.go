@@ -20,11 +20,11 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
-// proxiedKaya stands for Kaya behind the egress proxy of a cloud run: the proxy adds the network
+// proxiedSkills stands for Skills behind the egress proxy of a cloud run: the proxy adds the network
 // secret, so a request must arrive without an Authorization header of its own. secretValid says
-// whether Kaya accepts the secret the proxy adds. The returned counter holds the requests that
+// whether Skills accepts the secret the proxy adds. The returned counter holds the requests that
 // carried a header.
-func proxiedKaya(t *testing.T, secretValid bool, remotes ...string) (string, *atomic.Int32) {
+func proxiedSkills(t *testing.T, secretValid bool, remotes ...string) (string, *atomic.Int32) {
 	t.Helper()
 	var signed atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +47,7 @@ func proxiedKaya(t *testing.T, secretValid bool, remotes ...string) (string, *at
 }
 
 // cloudModes are the two ways a run is a cloud run: CLAUDE_CODE_REMOTE, or the cloud marker the
-// setup script of the environment writes, here without a Kaya host, so OBA_API_URL chooses it.
+// setup script of the environment writes, here without a Skills host, so OBA_API_URL chooses it.
 var cloudModes = map[string]func(t *testing.T){
 	"by the variable": func(t *testing.T) { t.Setenv(machine.EnvRemote, "true") },
 	"by the marker":   func(t *testing.T) { machinetest.Cloud(t, "0.7.0\n") },
@@ -73,7 +73,7 @@ func TestConnectMachine_aCloudRunSendsNoTokenAndNeverRunsKagi(t *testing.T) {
 	for name, mode := range cloudModes {
 		t.Run(name, func(t *testing.T) {
 			isolateConfig(t)
-			apiURL, signed := proxiedKaya(t, true, "github.com/example/app")
+			apiURL, signed := proxiedSkills(t, true, "github.com/example/app")
 			kagiRan := cloudRun(t, mode, apiURL)
 			m, err := ConnectMachine(context.Background())
 			if err != nil || m.API == nil || m.Err != nil {
@@ -81,7 +81,7 @@ func TestConnectMachine_aCloudRunSendsNoTokenAndNeverRunsKagi(t *testing.T) {
 			}
 			list, err := m.RefreshRepositoryList(context.Background())
 			if err != nil || !list.Has("github.com/example/app") {
-				t.Fatalf("list = %+v, %v; want Kaya's list", list, err)
+				t.Fatalf("list = %+v, %v; want Skills' list", list, err)
 			}
 			if n := signed.Load(); n != 0 {
 				t.Fatalf("%d requests carried an Authorization header, want none", n)
@@ -98,7 +98,7 @@ func TestConnectMachine_aRefusedNetworkSecretKeepsTheCacheAndNamesTheSecret(t *t
 		t.Run(name, func(t *testing.T) {
 			isolateConfig(t)
 			listRemotes(t, testOrg, "github.com/example/app")
-			apiURL, signed := proxiedKaya(t, false)
+			apiURL, signed := proxiedSkills(t, false)
 			cloudRun(t, mode, apiURL)
 			parsed, err := url.Parse(apiURL)
 			if err != nil {
@@ -148,15 +148,15 @@ func TestConnectMachine_aLaptopStillSendsTheMachineToken(t *testing.T) {
 func TestRefreshFailed_namesTheMachineTokenOnALaptopAndTheNetworkSecretInACloudRun(t *testing.T) {
 	refused := client.APIError{Status: http.StatusUnauthorized, Code: "KAY_SEC_003", Message: "Invalid machine token"}
 	laptop := refused
-	if got, want := refreshFailed(&laptop).Error(), "the repository list was not refreshed: Kaya refused the machine token; set a valid one in "+
-		"KAYA_RECORDER_TOKEN or your Kagi personal environment: Kaya API answered 401 KAY_SEC_003: Invalid machine token"; got != want {
+	if got, want := refreshFailed(&laptop).Error(), "the repository list was not refreshed: Skills refused the machine token; set a valid one in "+
+		"SKILLS_RECORDER_TOKEN or your Kagi personal environment: Skills API answered 401 KAY_SEC_003: Invalid machine token"; got != want {
 		t.Errorf("laptop: %q\nwant      %q", got, want)
 	}
 	cloud := refused
-	cloud.ProxyHost = "kaya.example.com"
+	cloud.ProxyHost = "skills.example.com"
 	if got, want := refreshFailed(&cloud).Error(), "the repository list was not refreshed: set a valid machine token as the network secret for "+
-		"kaya.example.com in the settings of this cloud environment: Kaya API answered 401 KAY_SEC_003: Invalid machine token; "+
-		"Kaya refused the network secret of this environment for kaya.example.com"; got != want {
+		"skills.example.com in the settings of this cloud environment: Skills API answered 401 KAY_SEC_003: Invalid machine token; "+
+		"Skills refused the network secret of this environment for skills.example.com"; got != want {
 		t.Errorf("cloud run: %q\nwant         %q", got, want)
 	}
 }

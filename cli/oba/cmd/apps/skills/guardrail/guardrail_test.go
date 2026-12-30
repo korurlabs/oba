@@ -17,7 +17,7 @@ func TestGuardrail_helpExplainsTheFormatTheConversionAndWhatCodexDoesNotMap(t *t
 		"guardType", "COMMAND, FILE or DOMAIN", "ALLOW", "ASK", "DENY", "Never a provider's spelling",
 		"Bash(p)", "Read(p) and Edit(p)", "WebFetch(domain:p)", "prefix_rule", `decision="prompt"`,
 		`decision="forbidden"`, ".codex/hooks.json", "What Codex does not map", "Codex has no per-fetch rule",
-		"NotebookEdit", "oba kaya guardrail new protect-secrets", "new",
+		"NotebookEdit", "oba skills guardrail new protect-secrets", "new",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("help lacks %q", want)
@@ -55,7 +55,7 @@ func TestGuardrail_helpExampleIsWhatNewWrites(t *testing.T) {
 func exampleFile(t *testing.T, help string) string {
 	t.Helper()
 	_, rest, found := strings.Cut(help, "writes .agents/rules/guardrails/protect-secrets.md:\n\n")
-	block, _, ends := strings.Cut(rest, "\n\nwhich Kaya delivers as:")
+	block, _, ends := strings.Cut(rest, "\n\nwhich Skills delivers as:")
 	if !found || !ends {
 		t.Fatal("the help has no example file")
 	}

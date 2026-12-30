@@ -29,7 +29,7 @@
         {
           "content": "# Spec 07\nAPI_KEY=specsecret99\n",
           "mtime": "2026-10-01T09:00:19Z",
-          "path": ".claude/worktrees/wt/docs/claude/plans/kaya/07_X.md"
+          "path": ".claude/worktrees/wt/docs/claude/plans/skills/07_X.md"
         }
       ],
       "hook": {
@@ -39,11 +39,11 @@
         "session_id": "11111111-aaaa-4bbb-8ccc-000000000005",
         "tool_input": {
           "content": "x",
-          "file_path": "{{REPO}}/.claude/worktrees/wt/docs/claude/plans/kaya/07_X.md"
+          "file_path": "{{REPO}}/.claude/worktrees/wt/docs/claude/plans/skills/07_X.md"
         },
         "tool_name": "Write",
         "tool_response": {
-          "filePath": "{{REPO}}/.claude/worktrees/wt/docs/claude/plans/kaya/07_X.md",
+          "filePath": "{{REPO}}/.claude/worktrees/wt/docs/claude/plans/skills/07_X.md",
           "type": "create"
         },
         "tool_use_id": "toolu_write",
@@ -56,7 +56,7 @@
         {
           "content": "# Spec 18\n",
           "mtime": "2026-10-01T09:00:20Z",
-          "path": ".claude/worktrees/wt/docs/private/plans/kaya/18_Y.md"
+          "path": ".claude/worktrees/wt/docs/private/plans/skills/18_Y.md"
         }
       ],
       "hook": {
@@ -65,13 +65,13 @@
         "permission_mode": "default",
         "session_id": "11111111-aaaa-4bbb-8ccc-000000000005",
         "tool_input": {
-          "file_path": "docs/private/plans/kaya/18_Y.md",
+          "file_path": "docs/private/plans/skills/18_Y.md",
           "new_string": "b",
           "old_string": "a"
         },
         "tool_name": "Edit",
         "tool_response": {
-          "filePath": "{{REPO}}/.claude/worktrees/wt/docs/private/plans/kaya/18_Y.md"
+          "filePath": "{{REPO}}/.claude/worktrees/wt/docs/private/plans/skills/18_Y.md"
         },
         "tool_use_id": "toolu_edit",
         "transcript_path": "{{TRANSCRIPTS}}/main.jsonl"
@@ -254,7 +254,7 @@
         {
           "content": "# Interrupted command\n",
           "mtime": "2026-10-01T09:00:28Z",
-          "path": "docs/claude/plans/kaya/08.md"
+          "path": "docs/claude/plans/skills/08.md"
         }
       ],
       "hook": {
@@ -263,7 +263,7 @@
         "permission_mode": "default",
         "session_id": "11111111-aaaa-4bbb-8ccc-000000000005",
         "tool_input": {
-          "command": "sed -i s/a/b/ docs/claude/plans/kaya/08.md"
+          "command": "sed -i s/a/b/ docs/claude/plans/skills/08.md"
         },
         "tool_name": "Bash",
         "tool_response": {

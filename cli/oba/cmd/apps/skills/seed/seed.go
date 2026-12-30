@@ -1,4 +1,4 @@
-// Package seed builds oba kaya seed, which imports an organization's agent config into Kaya from
+// Package seed builds oba skills seed, which imports an organization's agent config into Skills from
 // a clone of its agent config repository and the checkouts of its repositories.
 package seed
 
@@ -14,7 +14,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
-// Exit codes of oba kaya seed beyond 0 (passed) and 1 (an error before a report).
+// Exit codes of oba skills seed beyond 0 (passed) and 1 (an error before a report).
 const (
 	exitSeedFailed = 2
 )
@@ -33,20 +33,20 @@ type seedFlags struct {
 
 var seedOpts seedFlags
 
-// NewCmd builds the oba kaya seed command.
+// NewCmd builds the oba skills seed command.
 func NewCmd() *cobra.Command {
 	seedOpts = seedFlags{}
 	var seedCmd = &cobra.Command{
 		Use: "seed --repo <checkout> [--repo <checkout>...] [--agents <clone of your agent config repository>] " +
 			"[--pack <name>=<folder>...] [--pack-parent <child>=<parent>...] [--repo-pack [<repository>=]<pack>...] " +
 			"[--layout <seed tree>/layout.yaml]",
-		Short: "Import today's agent config from the repositories into Kaya (OWNER)",
+		Short: "Import today's agent config from the repositories into Skills (OWNER)",
 		Long: `Reads every pack below packs/ of a clone of your agent config repository and, per
-repository, its packs from .agents/.managed.json and its own files at the paths Kaya delivers
+repository, its packs from .agents/.managed.json and its own files at the paths Skills delivers
 (AGENTS.md, .agents/AGENTS.md, .agents/{rules,skills,roles,workflows,templates,hooks}/,
 .claude/{agents,skills}/, .claude/settings.json), with their file modes and symlinks. The
 provider links (a root AGENTS.md link, .claude/rules) and the Codex files (.codex/hooks.json,
-.codex/rules/permissions.rules) are not imported: Kaya adds them to every release that delivers
+.codex/rules/permissions.rules) are not imported: Skills adds them to every release that delivers
 their source. .claude/templates is not imported either: no provider reads it. It uploads the
 blobs the server is missing, posts the seed run, prints its report and compares each
 repository's release with the repository on disk.
@@ -66,7 +66,7 @@ pack's AGENTS.md. A mounted pack outside the clone is a child of the repository'
 Other agent files below the folder stay in git and are reported as not imported.
 
 Without --agents the packs the server already holds are kept and only packs outside the clone
-are seeded. A repository without .agents/.managed.json has been cut over to Kaya and is refused
+are seeded. A repository without .agents/.managed.json has been cut over to Skills and is refused
 unless --after-cutover is passed; it also needs --agents, its stored pack list is kept and
 --repo-pack names its family pack.
 
@@ -94,11 +94,11 @@ A file no rule and no leftOut entry matches fails the seed, all of them named. A
 goes to the pack of its skill, and a mounted folder's AGENTS.md to the mounted pack.
 content/<pack>/<path> beside the layout file replaces or adds that path in that pack. A
 repository is read with or without .agents/.managed.json, and --pack, --pack-parent,
---repo-pack and --after-cutover do not apply. A checkout Kaya delivers to is refused: its
-delivered files are links into its .kaya/ folder, Kaya's own output, so seed from a checkout
-Kaya does not deliver to, or leave the repository out. A pack is sent only when the run reads every
+--repo-pack and --after-cutover do not apply. A checkout Skills delivers to is refused: its
+delivered files are links into its .skills/ folder, Skills' own output, so seed from a checkout
+Skills does not deliver to, or leave the repository out. A pack is sent only when the run reads every
 source it takes files from, and a repository the run does not read keeps its stored pack list,
-so a later run can add packs and repositories while Kaya leaves equal packs as they are. The
+so a later run can add packs and repositories while Skills leaves equal packs as they are. The
 release comparison lists the content files and the files left out as changed on purpose.
 
 Exit status: 0 when the run PASSED and every release equals its repository on disk; 2 when the
@@ -114,8 +114,8 @@ run FAILED or a release differs; 1 on any other error.`,
 	flags.StringArrayVar(&seedOpts.parents, "pack-parent", nil, "parent of a seeded pack, <child>=<parent> (repeatable)")
 	flags.StringArrayVar(&seedOpts.repoPacks, "repo-pack", nil, "family pack that takes a repository's own files, [<repository>=]<pack> (repeatable)")
 	flags.StringVar(&seedOpts.sourceRef, "source-ref", "", "commit recorded for the run (default: HEAD of the agents clone, else of the first repository)")
-	flags.BoolVar(&seedOpts.afterCutover, "after-cutover", false, "seed repositories that were already cut over to Kaya (needs --agents)")
-	flags.BoolVar(&seedOpts.dryRun, "dry-run", false, "print what would be sent, without signing in or calling Kaya")
+	flags.BoolVar(&seedOpts.afterCutover, "after-cutover", false, "seed repositories that were already cut over to Skills (needs --agents)")
+	flags.BoolVar(&seedOpts.dryRun, "dry-run", false, "print what would be sent, without signing in or calling Skills")
 	flags.StringVar(&seedOpts.layout, "layout", "", "layout file of a seed tree whose packs, rules and content/ folder replace the clone's packs")
 	_ = seedCmd.MarkFlagRequired("repo")
 	return seedCmd

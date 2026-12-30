@@ -53,7 +53,7 @@ const (
 )
 
 const (
-	// doctorAPITimeout bounds each group of Kaya calls doctor makes, the machine token lookup
+	// doctorAPITimeout bounds each group of Skills calls doctor makes, the machine token lookup
 	// included.
 	doctorAPITimeout = 30 * time.Second
 	// versionTimeout bounds `oba --version` of the oba the drop-in names.
@@ -83,13 +83,13 @@ const (
 // logged output of a hook or an MCP server that repeats the plugin's words does not pass for it.
 var agentsMDLine = regexp.MustCompile(`^\S+ \[[A-Z]+\] \[cc-plugin-agents-md\] .*?no CLAUDE\.md found; AGENTS\.md loaded: (.*)$`)
 
-// cutoverPaths are what a repository stops tracking when Kaya delivers to it, besides every path
+// cutoverPaths are what a repository stops tracking when Skills delivers to it, besides every path
 // its releases deliver: the agent config folders, the root AGENTS.md, the file that named the
-// repository to Kaya before recognition by remotes, and the GitHub Actions file of the earlier sync.
-var cutoverPaths = []string{".agents", ".claude", ".kaya", "AGENTS.md", delivery.ConfigFile, ".github/workflows/agents-sync.yml"}
+// repository to Skills before recognition by remotes, and the GitHub Actions file of the earlier sync.
+var cutoverPaths = []string{".agents", ".claude", ".skills", "AGENTS.md", delivery.ConfigFile, ".github/workflows/agents-sync.yml"}
 
-// kayaRoots are the top-level folders that belong to Kaya entirely once a repository is cut over.
-var kayaRoots = []string{".agents", ".claude", ".kaya"}
+// skillsRoots are the top-level folders that belong to Skills entirely once a repository is cut over.
+var skillsRoots = []string{".agents", ".claude", ".skills"}
 
 // The parts of the machine that a test replaces: the managed settings folder, which only root
 // can write, the file information of the drop-in and its folders, the user's sign-in that lists
@@ -107,7 +107,7 @@ var (
 	doctorVersion = func(cmd *cobra.Command) string { return cmd.Root().Version }
 )
 
-// doctorCheck is one finding of oba kaya doctor.
+// doctorCheck is one finding of oba skills doctor.
 type doctorCheck struct {
 	Scope  string `json:"scope"`
 	Name   string `json:"name"`
@@ -127,7 +127,7 @@ type doctorCheckout struct {
 type doctorCutover struct {
 	Paths   []string `json:"paths"`
 	Command string   `json:"command,omitempty"`
-	// Incomplete says why the paths only Kaya's current release delivers could not be listed.
+	// Incomplete says why the paths only Skills' current release delivers could not be listed.
 	Incomplete string `json:"incomplete,omitempty"`
 }
 
@@ -163,26 +163,26 @@ func newDoctorCmd() *cobra.Command {
 	var probe bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check that this machine, and the checkout it runs in, run Claude Code with Kaya",
+		Short: "Check that this machine, and the checkout it runs in, run Claude Code with Skills",
 		Long: "Machine checks: the managed settings drop-in " + install.DropInName + " exists, parses and names an " +
 			"existing oba of the running version; it is owned by root with mode 0644, its two folders are owned by " +
 			"root and writable by root only, and its content is what this oba renders; it is proved in force; the " +
-			"global git config runs Kaya's pre-commit and post-checkout hooks through this oba; the Claude Code user " +
-			"settings hold no Kaya hook once the drop-in is proved in force; claude() runs Claude Code through oba kaya " +
+			"global git config runs Skills' pre-commit and post-checkout hooks through this oba; the Claude Code user " +
+			"settings hold no Skills hook once the drop-in is proved in force; claude() runs Claude Code through oba skills " +
 			"launch; the machine token is found and accepted; the repository list is refreshed and not empty; and, " +
-			"signed in with oba login, Kaya signs releases with a key this oba trusts (skipped without a sign-in).\n\n" +
-			"Checkout checks, when run in a checkout Kaya delivers to: the remote that names it; the active release " +
-			"verifies and is Kaya's current one; every delivered path is in place; when the release placed Codex " +
+			"signed in with oba login, Skills signs releases with a key this oba trusts (skipped without a sign-in).\n\n" +
+			"Checkout checks, when run in a checkout Skills delivers to: the remote that names it; the active release " +
+			"verifies and is Skills' current one; every delivered path is in place; when the release placed Codex " +
 			"hooks or rules, Codex trusts the project and its hooks are approved in the Codex user config " +
 			"($CODEX_HOME/config.toml, default ~/.codex/config.toml), which only warns; the exclude block covers every delivered path; git " +
-			"tracks none of them; git runs Kaya's hooks there; and Claude Code loads instruction files from its folder. " +
+			"tracks none of them; git runs Skills' hooks there; and Claude Code loads instruction files from its folder. " +
 			"In a checkout not cut over yet, which still syncs its agent config from .agents/.managed.json, doctor lists " +
 			"every tracked path the cutover pull request deletes and prints the git rm line; that list does not fail " +
 			"doctor, so the exit code there is the one of the machine checks.\n\n" +
-			"--probe, in a checkout Kaya recognises, runs one claude -p session with the project and local settings " +
+			"--probe, in a checkout Skills recognises, runs one claude -p session with the project and local settings " +
 			"only, and checks that it loads every delivered skill and subagent, and that its record hook queued an " +
 			"event. Only the managed drop-in registers that hook, so the event proves the drop-in in force: doctor " +
-			"then writes the in-force proof, after which oba kaya install removes Kaya's earlier hooks from the user " +
+			"then writes the in-force proof, after which oba skills install removes Skills' earlier hooks from the user " +
 			"settings. Without the event doctor deletes the proof and names the higher managed source that makes " +
 			"Claude Code skip the drop-in. A second claude -p session, with the user settings as a normal session " +
 			"has but without any tool and for one turn, checks that Claude Code loads the root AGENTS.md, which it does not in a session without the user " +
@@ -243,7 +243,7 @@ func newDoctor(cmd *cobra.Command) (*doctor, error) {
 	}, nil
 }
 
-// doctorObaPath is the oba that oba kaya install writes into the drop-in, the git hook entries and
+// doctorObaPath is the oba that oba skills install writes into the drop-in, the git hook entries and
 // claude(): oba as found on PATH, which survives an upgrade by Homebrew, else this binary.
 func doctorObaPath() (string, error) {
 	if path, err := exec.LookPath("oba"); err == nil {
@@ -282,15 +282,15 @@ func (d *doctor) dropInPath() string {
 }
 
 // rerunManaged is the fix of a drop-in that is missing or differs from this oba's rendering.
-const rerunManaged = "run oba kaya install --managed and the sudo line it prints"
+const rerunManaged = "run oba skills install --managed and the sudo line it prints"
 
 func (d *doctor) checkDropIn() {
 	const name = "drop-in"
 	path := d.dropInPath()
-	content, err := os.ReadFile(path) // #nosec G304 -- Kaya's drop-in in the managed settings folder
+	content, err := os.ReadFile(path) // #nosec G304 -- Skills' drop-in in the managed settings folder
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		d.report.add(scopeMachine, name, checkFailed, "no drop-in at "+path+", so no session runs Kaya's hooks, session capture or status line: "+rerunManaged)
+		d.report.add(scopeMachine, name, checkFailed, "no drop-in at "+path+", so no session runs Skills' hooks, session capture or status line: "+rerunManaged)
 		return
 	case err != nil:
 		d.report.add(scopeMachine, name, checkFailed, fmt.Sprintf("read %s: %v", path, err))
@@ -306,7 +306,7 @@ func (d *doctor) checkDropIn() {
 		d.report.add(scopeMachine, name, checkFailed, fmt.Sprintf("%s is not valid JSON (%v): %s", path, err, rerunManaged))
 		return
 	}
-	named, ok := obaOfCommand(parsed.StatusLine.Command, " kaya statusline")
+	named, ok := obaOfCommand(parsed.StatusLine.Command, " skills statusline")
 	if !ok {
 		d.report.add(scopeMachine, name, checkFailed, path+" names no oba in its status line: "+rerunManaged)
 		return
@@ -325,7 +325,7 @@ func (d *doctor) checkDropIn() {
 			path, named, version, d.version, rerunManaged))
 		return
 	}
-	d.report.add(scopeMachine, name, checkOK, fmt.Sprintf("%s runs Kaya's hooks and status line with %s, version %s", path, named, version))
+	d.report.add(scopeMachine, name, checkOK, fmt.Sprintf("%s runs Skills' hooks and status line with %s, version %s", path, named, version))
 }
 
 // obaOfCommand is the oba path a drop-in command runs, the command being the path, quoted for a
@@ -394,7 +394,7 @@ func (d *doctor) checkDropInOwner() {
 	if len(problems) > 0 {
 		d.report.add(scopeMachine, name, checkFailed, strings.Join(problems, "; ")+
 			"; whoever can write them can change the hooks every Claude Code session runs: an administrator runs the "+
-			"sudo line of oba kaya install --managed again and keeps both folders owned by root and writable by root only")
+			"sudo line of oba skills install --managed again and keeps both folders owned by root and writable by root only")
 		return
 	}
 	d.report.add(scopeMachine, name, checkOK, path+" is owned by root with mode 0644, and its two folders are owned by root and writable by root only")
@@ -432,7 +432,7 @@ func (d *doctor) checkDropInContent() {
 
 func (d *doctor) checkGitHookEntries() {
 	const name = "git hook entries"
-	// oba kaya install computes what it would set in the same way, so doctor and install agree on
+	// oba skills install computes what it would set in the same way, so doctor and install agree on
 	// what a correct entry is.
 	plan, err := install.BuildGitHooks(d.opts)
 	if err != nil {
@@ -441,17 +441,17 @@ func (d *doctor) checkGitHookEntries() {
 	}
 	var problems []string
 	for _, setting := range plan.Settings {
-		problems = append(problems, "the global git config does not set "+setting.Key+" to the one value oba kaya install writes for "+d.opts.ObaPath)
+		problems = append(problems, "the global git config does not set "+setting.Key+" to the one value oba skills install writes for "+d.opts.ObaPath)
 	}
 	if len(problems) > 0 {
-		problems[len(problems)-1] += ": run oba kaya install"
+		problems[len(problems)-1] += ": run oba skills install"
 	}
 	problems = append(problems, plan.Manual...)
 	if len(problems) > 0 {
 		d.report.add(scopeMachine, name, checkFailed, strings.Join(problems, "; "))
 		return
 	}
-	d.report.add(scopeMachine, name, checkOK, "the global git config runs "+d.opts.ObaPath+" kaya git-hook for pre-commit and post-checkout")
+	d.report.add(scopeMachine, name, checkOK, "the global git config runs "+d.opts.ObaPath+" skills git-hook for pre-commit and post-checkout")
 }
 
 // gitError adds what git printed on stderr to its error.
@@ -470,15 +470,15 @@ func (d *doctor) checkClaudeFunction() {
 	case err != nil:
 		d.report.add(scopeMachine, name, checkFailed, err.Error())
 	case len(missing) > 0:
-		d.report.add(scopeMachine, name, checkFailed, "claude() does not run Claude Code through "+d.opts.ObaPath+" kaya launch: "+
-			strings.Join(missing, "; ")+"; run oba kaya install")
+		d.report.add(scopeMachine, name, checkFailed, "claude() does not run Claude Code through "+d.opts.ObaPath+" skills launch: "+
+			strings.Join(missing, "; ")+"; run oba skills install")
 	default:
-		d.report.add(scopeMachine, name, checkOK, "claude() runs Claude Code through oba kaya launch")
+		d.report.add(scopeMachine, name, checkOK, "claude() runs Claude Code through oba skills launch")
 	}
 }
 
 // connect finds the machine token and refreshes the repository list with it, which both proves
-// that Kaya accepts the token and lets the checkout be recognised by an up-to-date list.
+// that Skills accepts the token and lets the checkout be recognised by an up-to-date list.
 func (d *doctor) connect() {
 	ctx, cancel := context.WithTimeout(d.ctx, doctorAPITimeout)
 	defer cancel()
@@ -498,14 +498,14 @@ func (d *doctor) connect() {
 		d.report.add(scopeMachine, "machine token", checkFailed, "no machine token: "+errorText(m.Err))
 	case errors.As(err, &apiErr) && apiErr.NetworkSecretRefused():
 		d.report.add(scopeMachine, "machine token", checkFailed, client.RefusedNetworkSecret(apiErr.ProxyHost)+"; "+
-			client.FixNetworkSecret(apiErr.ProxyHost)+" (New machine in Kaya creates one)")
+			client.FixNetworkSecret(apiErr.ProxyHost)+" (New machine in Skills creates one)")
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized:
-		d.report.add(scopeMachine, "machine token", checkFailed, "Kaya refused the machine token: create one with New machine in Kaya "+
+		d.report.add(scopeMachine, "machine token", checkFailed, "Skills refused the machine token: create one with New machine in Skills "+
 			"and set it in "+machine.EnvToken+" or your Kagi personal environment")
 	case err != nil:
-		d.report.add(scopeMachine, "machine token", checkSkipped, "found, but Kaya was not reached to accept it")
+		d.report.add(scopeMachine, "machine token", checkSkipped, "found, but Skills was not reached to accept it")
 	default:
-		d.report.add(scopeMachine, "machine token", checkOK, "found and accepted by Kaya")
+		d.report.add(scopeMachine, "machine token", checkOK, "found and accepted by Skills")
 	}
 	switch {
 	case err != nil:
@@ -516,8 +516,8 @@ func (d *doctor) connect() {
 		d.report.add(scopeMachine, "repository list", checkFailed, fmt.Sprintf("%v; the cached list, which the hooks recognise checkouts by, "+
 			"holds %d repositories and was fetched %s", err, len(list.Remotes), fetched))
 	case len(list.Remotes) == 0:
-		d.report.add(scopeMachine, "repository list", checkFailed, "Kaya lists no repository of organization "+list.OrganizationID+
-			", so no checkout is delivered until an OWNER adds its repository in Kaya")
+		d.report.add(scopeMachine, "repository list", checkFailed, "Skills lists no repository of organization "+list.OrganizationID+
+			", so no checkout is delivered until an OWNER adds its repository in Skills")
 	default:
 		d.report.add(scopeMachine, "repository list", checkOK, fmt.Sprintf("%d repositories of organization %s, refreshed now", len(list.Remotes), list.OrganizationID))
 	}
@@ -536,11 +536,11 @@ func (d *doctor) checkSigningKeys() {
 	defer cancel()
 	keys, err := doctorSigningKeys(ctx)
 	if errors.Is(err, auth.ErrNotLoggedIn) {
-		d.report.add(scopeMachine, name, checkSkipped, "not signed in: run oba login and doctor again to check that Kaya signs releases with a key this oba trusts")
+		d.report.add(scopeMachine, name, checkSkipped, "not signed in: run oba login and doctor again to check that Skills signs releases with a key this oba trusts")
 		return
 	}
 	if err != nil {
-		d.report.add(scopeMachine, name, checkFailed, "GET /kaya/signing-keys: "+err.Error())
+		d.report.add(scopeMachine, name, checkFailed, "GET /skills/signing-keys: "+err.Error())
 		return
 	}
 	trusted, err := delivery.TrustedKeys(machine.APIURL())
@@ -552,7 +552,7 @@ func (d *doctor) checkSigningKeys() {
 	for _, key := range keys {
 		raw, err := base64.StdEncoding.DecodeString(key.PublicKey)
 		if err == nil && len(trusted[key.KeyID]) > 0 && bytes.Equal(raw, trusted[key.KeyID]) {
-			d.report.add(scopeMachine, name, checkOK, "Kaya signs releases with key "+key.KeyID+", which this oba trusts")
+			d.report.add(scopeMachine, name, checkOK, "Skills signs releases with key "+key.KeyID+", which this oba trusts")
 			return
 		}
 		ids = append(ids, key.KeyID)
@@ -560,8 +560,8 @@ func (d *doctor) checkSigningKeys() {
 	if len(ids) == 0 {
 		ids = append(ids, "none")
 	}
-	d.report.add(scopeMachine, name, checkFailed, "no signing key of Kaya ("+strings.Join(ids, ", ")+") is one this oba trusts with the same "+
-		"public key, so it refuses every release: install an oba release that trusts Kaya's key")
+	d.report.add(scopeMachine, name, checkFailed, "no signing key of Skills ("+strings.Join(ids, ", ")+") is one this oba trusts with the same "+
+		"public key, so it refuses every release: install an oba release that trusts Skills' key")
 }
 
 func (d *doctor) checkCheckout() {
@@ -585,8 +585,8 @@ func (d *doctor) checkCheckout() {
 	for _, warning := range delivery.UnresolvedWarnings(checkout) {
 		detail += " Warning: " + warning
 	}
-	if checkout.Kind == delivery.NotKaya {
-		// Most checkouts on a laptop are not Kaya's; only the machine checks apply to them.
+	if checkout.Kind == delivery.NotSkills {
+		// Most checkouts on a laptop are not Skills'; only the machine checks apply to them.
 		d.report.add(scopeCheckout, name, checkSkipped, detail)
 		return
 	}
@@ -609,9 +609,9 @@ func (d *doctor) checkDelivered() {
 	active, _, err := deliverer.ActiveRelease()
 	switch {
 	case err != nil:
-		d.report.add(scopeCheckout, "release", checkFailed, fmt.Sprintf("the active release does not verify (%v): run oba kaya sync", err))
+		d.report.add(scopeCheckout, "release", checkFailed, fmt.Sprintf("the active release does not verify (%v): run oba skills sync", err))
 	case active == nil:
-		d.report.add(scopeCheckout, "release", checkFailed, "no verified release is active in this checkout: run oba kaya sync")
+		d.report.add(scopeCheckout, "release", checkFailed, "no verified release is active in this checkout: run oba skills sync")
 	default:
 		d.active = active
 		d.report.add(scopeCheckout, "release", checkOK, fmt.Sprintf("release %d is active and verifies with the keys compiled into oba", active.Manifest.Number))
@@ -632,7 +632,7 @@ func (d *doctor) checkDelivered() {
 func (d *doctor) checkCurrent() {
 	const name = "current release"
 	if d.machine.API == nil || d.listErr != nil {
-		d.report.add(scopeCheckout, name, checkSkipped, "Kaya was not reached, so the active release was not compared with Kaya's current one")
+		d.report.add(scopeCheckout, name, checkSkipped, "Skills was not reached, so the active release was not compared with Skills' current one")
 		return
 	}
 	request, normalized, err := d.checkout.Remotes()
@@ -646,14 +646,14 @@ func (d *doctor) checkCurrent() {
 	active := d.active.Manifest.Number
 	switch {
 	case err != nil:
-		d.report.add(scopeCheckout, name, checkFailed, "ask Kaya for the current release: "+err.Error())
+		d.report.add(scopeCheckout, name, checkFailed, "ask Skills for the current release: "+err.Error())
 	case current.Number == 0:
-		d.report.add(scopeCheckout, name, checkFailed, "Kaya has no release of "+normalized+" yet, but release "+fmt.Sprint(active)+" is active here")
+		d.report.add(scopeCheckout, name, checkFailed, "Skills has no release of "+normalized+" yet, but release "+fmt.Sprint(active)+" is active here")
 	case current.Number != active || !strings.EqualFold(current.ManifestSHA256, d.active.Signed.ManifestSHA256):
-		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("release %d is active, Kaya's current one is %d: run oba kaya sync, "+
+		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("release %d is active, Skills' current one is %d: run oba skills sync, "+
 			"and restart the Claude Code sessions of this checkout, each of which keeps the release it started on", active, current.Number))
 	default:
-		d.report.add(scopeCheckout, name, checkOK, fmt.Sprintf("release %d is Kaya's current one", active))
+		d.report.add(scopeCheckout, name, checkOK, fmt.Sprintf("release %d is Skills' current one", active))
 	}
 }
 
@@ -666,7 +666,7 @@ func (d *doctor) checkPlaced(deliverer *delivery.Deliverer) {
 		for _, problem := range problems {
 			names = append(names, problem.String())
 		}
-		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("%d of the %d delivered paths are not as release %d delivers them (%s): run oba kaya sync, which restores them",
+		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("%d of the %d delivered paths are not as release %d delivers them (%s): run oba skills sync, which restores them",
 			len(problems), files, d.active.Manifest.Number, strings.Join(names, "; ")))
 		return
 	}
@@ -703,14 +703,14 @@ func (d *doctor) checkExcludes() {
 		}
 	}
 	if len(missing) > 0 {
-		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("Kaya's block in %s lacks %s, so git status shows those paths: run oba kaya sync, which adds them",
+		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("Skills' block in %s lacks %s, so git status shows those paths: run oba skills sync, which adds them",
 			path, strings.Join(missing, ", ")))
 		return
 	}
-	d.report.add(scopeCheckout, name, checkOK, "Kaya's block in "+path+" keeps every delivered path out of git")
+	d.report.add(scopeCheckout, name, checkOK, "Skills' block in "+path+" keeps every delivered path out of git")
 }
 
-// excludeBlock is the set of patterns between Kaya's marker lines of an info/exclude file.
+// excludeBlock is the set of patterns between Skills' marker lines of an info/exclude file.
 func excludeBlock(content []byte) map[string]bool {
 	patterns := map[string]bool{}
 	inBlock := false
@@ -735,10 +735,10 @@ func (d *doctor) checkTracked(manifest delivery.Manifest) {
 	case err != nil:
 		d.report.add(scopeCheckout, name, checkFailed, err.Error())
 	case len(paths) > 0:
-		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("git tracks %d path(s) Kaya delivers or owns (%s), which Kaya's links and files replace: "+
+		d.report.add(scopeCheckout, name, checkFailed, fmt.Sprintf("git tracks %d path(s) Skills delivers or owns (%s), which Skills' links and files replace: "+
 			"untrack them, keeping the files, with %s", len(paths), strings.Join(paths, ", "), cutoverCommand(paths, true)))
 	default:
-		d.report.add(scopeCheckout, name, checkOK, "git tracks no delivered path and nothing below .agents/, .claude/ or .kaya/")
+		d.report.add(scopeCheckout, name, checkOK, "git tracks no delivered path and nothing below .agents/, .claude/ or .skills/")
 	}
 }
 
@@ -763,14 +763,14 @@ func trackedAgentConfig(ctx context.Context, root string, manifest delivery.Mani
 	return slices.Compact(paths), nil
 }
 
-// cutoverCommand is the git rm line that takes paths out of git: each folder Kaya owns as a whole,
+// cutoverCommand is the git rm line that takes paths out of git: each folder Skills owns as a whole,
 // every other path on its own. cached keeps the files on disk.
 func cutoverCommand(paths []string, cached bool) string {
 	var targets []string
 	seen := map[string]bool{}
 	for _, path := range paths {
 		target := path
-		if top, _, found := strings.Cut(path, "/"); found && slices.Contains(kayaRoots, top) {
+		if top, _, found := strings.Cut(path, "/"); found && slices.Contains(skillsRoots, top) {
 			target = top
 		}
 		if !seen[target] {
@@ -800,21 +800,21 @@ func (d *doctor) checkGitHooksRun() {
 	var problems []string
 	for _, event := range install.GitHookEvents {
 		hook := install.GitHookName(event)
-		out, err := exec.CommandContext(d.ctx, "git", "-C", d.checkout.Root, "hook", "list", event).Output() // #nosec G204 -- fixed git subcommand with one of Kaya's hook events
+		out, err := exec.CommandContext(d.ctx, "git", "-C", d.checkout.Root, "hook", "list", event).Output() // #nosec G204 -- fixed git subcommand with one of Skills' hook events
 		var exitErr *exec.ExitError
 		switch {
 		case err == nil && slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), hook):
 		case err == nil || (errors.As(err, &exitErr) && bytes.Contains(exitErr.Stderr, []byte("no hooks found"))):
-			problems = append(problems, "git runs no "+hook+" hook for "+event+" here: run oba kaya install")
+			problems = append(problems, "git runs no "+hook+" hook for "+event+" here: run oba skills install")
 		default:
-			problems = append(problems, fmt.Sprintf("git hook list %s failed (%v): Kaya's git hooks need git 2.54 or newer, which runs hooks from the git config", event, gitError(err)))
+			problems = append(problems, fmt.Sprintf("git hook list %s failed (%v): Skills' git hooks need git 2.54 or newer, which runs hooks from the git config", event, gitError(err)))
 		}
 	}
 	if len(problems) > 0 {
 		d.report.add(scopeCheckout, name, checkFailed, strings.Join(problems, "; "))
 		return
 	}
-	d.report.add(scopeCheckout, name, checkOK, "git runs kaya-pre-commit and kaya-post-checkout here")
+	d.report.add(scopeCheckout, name, checkOK, "git runs skills-pre-commit and skills-post-checkout here")
 }
 
 func (d *doctor) checkInstructionFolder() {
@@ -852,7 +852,7 @@ func (d *doctor) listCutover() {
 	}
 	cutover := &doctorCutover{Paths: paths}
 	if readErr != nil {
-		cutover.Incomplete = "a tracked path that only Kaya's current release delivers is not listed, since that release was not read: " + readErr.Error()
+		cutover.Incomplete = "a tracked path that only Skills' current release delivers is not listed, since that release was not read: " + readErr.Error()
 	}
 	if len(paths) > 0 {
 		cutover.Command = cutoverCommand(paths, false)
@@ -860,11 +860,11 @@ func (d *doctor) listCutover() {
 	d.report.Cutover = cutover
 }
 
-// currentManifest is the verified manifest of Kaya's current release of the checkout's repository;
+// currentManifest is the verified manifest of Skills' current release of the checkout's repository;
 // empty while the repository has none.
 func (d *doctor) currentManifest() (delivery.Manifest, error) {
 	if d.machine.API == nil || d.listErr != nil {
-		return delivery.Manifest{}, errors.New("the Kaya API was not reached")
+		return delivery.Manifest{}, errors.New("the Skills API was not reached")
 	}
 	request, normalized, err := d.checkout.Remotes()
 	if err != nil {
@@ -930,7 +930,7 @@ type probeInit struct {
 }
 
 // probe runs the probe session in the checkout. Its record event alone writes the in-force proof,
-// since only the drop-in registers oba kaya hook record: user settings are left out of the session,
+// since only the drop-in registers oba skills hook record: user settings are left out of the session,
 // and a project file that registers the hook itself stops the probe. A probe that proves nothing
 // either way, outside a recognised checkout or when the session did not start, leaves the proof as
 // it was. The AGENTS.md check runs a second session of its own, which never touches the proof.
@@ -939,7 +939,7 @@ func (d *doctor) probe() {
 	const untouched = "; the in-force proof was left as it was"
 	c := d.checkout
 	if c == nil || (c.Kind != delivery.Delivered && c.Kind != delivery.NotCutOver) {
-		d.report.add(scopeProbe, name, checkFailed, "run oba kaya doctor --probe in a checkout Kaya recognises: anywhere else the record hook queues nothing"+untouched)
+		d.report.add(scopeProbe, name, checkFailed, "run oba skills doctor --probe in a checkout Skills recognises: anywhere else the record hook queues nothing"+untouched)
 		return
 	}
 	registrar, err := projectRecordHook(c.Root)
@@ -948,7 +948,7 @@ func (d *doctor) probe() {
 		return
 	}
 	if registrar != "" {
-		d.report.add(scopeProbe, name, checkFailed, registrar+" registers oba kaya hook record itself, so a record event would not show that Claude Code applies the drop-in: "+
+		d.report.add(scopeProbe, name, checkFailed, registrar+" registers oba skills hook record itself, so a record event would not show that Claude Code applies the drop-in: "+
 			"remove that hook from it"+untouched)
 		return
 	}
@@ -974,7 +974,7 @@ func (d *doctor) probe() {
 	d.checkProbeRecord(run, dropIn)
 }
 
-// projectRecordHook names the project settings file of the checkout that registers Kaya's record
+// projectRecordHook names the project settings file of the checkout that registers Skills' record
 // hook, in any spelling the shell runs as that command; empty when none does.
 func projectRecordHook(root string) (string, error) {
 	for _, name := range []string{"settings.json", "settings.local.json"} {
@@ -995,7 +995,7 @@ func projectRecordHook(root string) (string, error) {
 
 // runProbe runs the probe session in root and returns what it showed. The session loads the
 // project and local settings, never the user's, besides the managed ones, which Claude Code always
-// applies: an earlier oba kaya install, or the former kaya CLI, may have registered the record hook
+// applies: an earlier oba skills install, or the former skills CLI, may have registered the record hook
 // in the user settings, and its event would then claim a drop-in in force that Claude Code skips.
 func runProbe(ctx context.Context, claude, root string) (probeRun, error) {
 	session, err := runSession(ctx, claude, root, "--setting-sources", "project,local")
@@ -1052,7 +1052,7 @@ func runSession(ctx context.Context, claude, root string, flags ...string) (clau
 	if err != nil {
 		return claudeSession{}, err
 	}
-	dir, err := os.MkdirTemp("", "oba-kaya-probe-*")
+	dir, err := os.MkdirTemp("", "oba-skills-probe-*")
 	if err != nil {
 		return claudeSession{}, fmt.Errorf("create the folder of the probe's debug log: %w", err)
 	}
@@ -1210,7 +1210,7 @@ func (d *doctor) checkProbeLoaded(run probeRun) {
 	if d.active == nil {
 		reason := "no verified release is active here, so there is no delivered skill or subagent to look for"
 		if d.checkout.Kind == delivery.NotCutOver {
-			reason = "Kaya delivers nothing to a checkout not cut over yet"
+			reason = "Skills delivers nothing to a checkout not cut over yet"
 		}
 		d.report.add(scopeProbe, name, checkSkipped, reason)
 		return
@@ -1235,7 +1235,7 @@ func (d *doctor) checkProbeLoaded(run probeRun) {
 	}
 	note := unlistedNote(unlisted)
 	if len(missing) > 0 {
-		d.report.add(scopeProbe, name, checkFailed, "the session did not load the delivered "+strings.Join(missing, ", ")+": run oba kaya sync and doctor again"+note)
+		d.report.add(scopeProbe, name, checkFailed, "the session did not load the delivered "+strings.Join(missing, ", ")+": run oba skills sync and doctor again"+note)
 		return
 	}
 	d.report.add(scopeProbe, name, checkOK, fmt.Sprintf("the session loaded all %d delivered skills and %d delivered subagents%s", len(skills)-len(unlisted), len(agents), note))
@@ -1256,7 +1256,7 @@ func notUserInvocable(path string) bool {
 	return value == false || value == "false"
 }
 
-// frontMatter is the YAML front matter of the file at path, read as Kaya reads the front matter of
+// frontMatter is the YAML front matter of the file at path, read as Skills reads the front matter of
 // a proposed skill; ok is false when the file cannot be read, has no front matter, or its front
 // matter is not YAML.
 func frontMatter(path string) (map[string]any, bool) {
@@ -1302,7 +1302,7 @@ func (d *doctor) checkProbeAgentsMD(ctx context.Context, claude string) {
 	want := filepath.Join(d.checkout.Root, "AGENTS.md")
 	if !exists(want) {
 		d.report.add(scopeProbe, name, checkFailed, "the checkout has no root AGENTS.md for Claude Code and Codex to load; "+
-			"Kaya adds it when the release delivers .agents/AGENTS.md")
+			"Skills adds it when the release delivers .agents/AGENTS.md")
 		return
 	}
 	log, err := runAgentsMDSession(ctx, claude, d.checkout.Root, d.opts.ManagedDir)
@@ -1374,7 +1374,7 @@ func (d *doctor) checkProbeRecord(run probeRun, dropIn []byte) {
 			return
 		}
 		d.report.add(scopeProbe, name, checkOK, "a record event of the session reached the queue, so Claude Code applies "+path+
-			"; the in-force proof "+d.opts.InForcePath+" names it, and oba kaya install now removes Kaya's earlier hooks from the user settings")
+			"; the in-force proof "+d.opts.InForcePath+" names it, and oba skills install now removes Skills' earlier hooks from the user settings")
 		return
 	}
 	var detail string
@@ -1386,7 +1386,7 @@ func (d *doctor) checkProbeRecord(run probeRun, dropIn []byte) {
 	default:
 		detail = "no record event of the session reached the queue, so Claude Code did not apply " + path + ". " + skippedDropIn
 	}
-	detail += ". The in-force proof was deleted, so oba kaya install keeps Kaya's hooks in the user settings"
+	detail += ". The in-force proof was deleted, so oba skills install keeps Skills' hooks in the user settings"
 	if err := install.RemoveInForce(d.opts.InForcePath); err != nil {
 		detail += ", but deleting it failed: " + err.Error()
 	}
@@ -1400,13 +1400,13 @@ func (d *doctor) checkInForce() {
 		return
 	}
 	proof, ok, err := install.LoadInForce(d.opts.InForcePath)
-	const prove = "run oba kaya doctor --probe in a checkout Kaya recognises"
+	const prove = "run oba skills doctor --probe in a checkout Skills recognises"
 	switch {
 	case err != nil:
 		d.report.add(scopeMachine, name, checkFailed, fmt.Sprintf("the in-force proof is not valid (%v): %s", err, prove))
 	case !ok:
 		d.report.add(scopeMachine, name, checkFailed, "no in-force proof at "+d.opts.InForcePath+", so it is not known that Claude Code applies the drop-in: "+prove+
-			", then oba kaya install")
+			", then oba skills install")
 	case proof.DropInSha256 != install.DropInSha256(d.dropIn):
 		d.report.add(scopeMachine, name, checkFailed, "the in-force proof names another drop-in than the one installed: "+prove)
 	default:
@@ -1418,17 +1418,17 @@ func (d *doctor) checkInForce() {
 func (d *doctor) checkUserSettings() {
 	const name = "user settings"
 	path := install.ClaudeSettingsPath(d.opts)
-	count, err := install.UserSettingsKayaHooks(d.opts)
+	count, err := install.UserSettingsSkillsHooks(d.opts)
 	switch {
 	case err != nil:
 		d.report.add(scopeMachine, name, checkFailed, err.Error())
 	case count == 0:
-		d.report.add(scopeMachine, name, checkOK, path+" holds no Kaya hook")
+		d.report.add(scopeMachine, name, checkOK, path+" holds no Skills hook")
 	case d.inForce:
-		d.report.add(scopeMachine, name, checkFailed, fmt.Sprintf("%s still holds %d of Kaya's hooks, which run a second time beside the drop-in: "+
-			"run oba kaya install, which removes them now that the drop-in is proved in force", path, count))
+		d.report.add(scopeMachine, name, checkFailed, fmt.Sprintf("%s still holds %d of Skills' hooks, which run a second time beside the drop-in: "+
+			"run oba skills install, which removes them now that the drop-in is proved in force", path, count))
 	default:
-		d.report.add(scopeMachine, name, checkSkipped, fmt.Sprintf("%s keeps %d of Kaya's hooks until the drop-in is proved in force", path, count))
+		d.report.add(scopeMachine, name, checkSkipped, fmt.Sprintf("%s keeps %d of Skills' hooks until the drop-in is proved in force", path, count))
 	}
 }
 

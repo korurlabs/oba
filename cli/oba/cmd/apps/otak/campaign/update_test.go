@@ -11,7 +11,7 @@ import (
 
 const campaignDetailJSON = `{"data":{"id":"` + campaignID + `","name":"De wacht","description":"Nachtwacht",` +
 	`"startDate":"2027-03-01","endDate":"2027-03-31",` +
-	`"owner":{"id":"11111111-1111-4111-8111-111111111111","name":"Ayse Kaya"},"eventId":null,` +
+	`"owner":{"id":"11111111-1111-4111-8111-111111111111","name":"Ayse Skills"},"eventId":null,` +
 	`"icpId":"22222222-2222-4222-8222-222222222222","contentCount":2,` +
 	`"createdAt":"2026-11-25T08:00:00Z","updatedAt":"2026-11-25T09:00:00Z"}}`
 
@@ -46,7 +46,7 @@ func TestCampaignUpdateMergesOwner(t *testing.T) {
 func TestCampaignUpdateWithoutOwnerSendsNull(t *testing.T) {
 	api := newCampaignAPI(t)
 	api.Respond("GET "+campaignPath, http.StatusOK, strings.Replace(campaignDetailJSON,
-		`"owner":{"id":"11111111-1111-4111-8111-111111111111","name":"Ayse Kaya"}`, `"owner":null`, 1))
+		`"owner":{"id":"11111111-1111-4111-8111-111111111111","name":"Ayse Skills"}`, `"owner":null`, 1))
 	api.Respond("PUT "+campaignPath, http.StatusOK, campaignDetailJSON)
 	if _, _, err := runCLI(t, `{"name":"De wacht 2"}`, "otak", "campaign", "update", campaignID); err != nil {
 		t.Fatal(err)

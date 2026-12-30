@@ -18,9 +18,9 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-// fakeKaya answers the seed endpoints like the backend: a seed naming a blob it does not hold
+// fakeSkills answers the seed endpoints like the backend: a seed naming a blob it does not hold
 // is 422 KAY_CFG_009 with the missing hashes; uploads are hashed again.
-type fakeKaya struct {
+type fakeSkills struct {
 	mu        sync.Mutex
 	blobs     map[string]bool
 	uploads   []string
@@ -29,14 +29,14 @@ type fakeKaya struct {
 	headers   []http.Header
 }
 
-func (f *fakeKaya) handler(t *testing.T) http.Handler {
+func (f *fakeSkills) handler(t *testing.T) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.headers = append(f.headers, r.Header.Clone())
 		switch {
-		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/kaya/blobs/"):
-			sha := strings.TrimPrefix(r.URL.Path, "/kaya/blobs/")
+		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/skills/blobs/"):
+			sha := strings.TrimPrefix(r.URL.Path, "/skills/blobs/")
 			body, _ := io.ReadAll(r.Body)
 			digest := sha256.Sum256(body)
 			if hex.EncodeToString(digest[:]) != sha {
@@ -46,7 +46,7 @@ func (f *fakeKaya) handler(t *testing.T) http.Handler {
 			f.blobs[sha] = true
 			f.uploads = append(f.uploads, sha)
 			answer(w, http.StatusOK, client.BlobUpload{SHA256: sha, Size: len(body), Stored: true}, nil)
-		case r.Method == http.MethodPost && r.URL.Path == "/kaya/seed-runs":
+		case r.Method == http.MethodPost && r.URL.Path == "/skills/seed-runs":
 			f.seedPosts++
 			var req client.SeedRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -72,10 +72,10 @@ func (f *fakeKaya) handler(t *testing.T) http.Handler {
 			answer(w, http.StatusOK, client.SeedRun{ID: "run-1", SourceRef: req.SourceRef, Status: client.SeedPassed,
 				Report: client.SeedReport{Applied: true, Sets: sets,
 					Releases: []client.SeedReleaseReport{{RepositoryID: "repo-1", Number: f.release.Number}}}}, nil)
-		case r.Method == http.MethodGet && r.URL.Path == "/kaya/repositories":
+		case r.Method == http.MethodGet && r.URL.Path == "/skills/repositories":
 			// The server stores the normalised remote.
 			answer(w, http.StatusOK, []client.Repository{{ID: "repo-1", Name: "Village", RemoteURL: "github.com/senseylabs/village", Status: "ACTIVE"}}, nil)
-		case r.Method == http.MethodGet && r.URL.Path == "/kaya/repositories/repo-1/releases/1":
+		case r.Method == http.MethodGet && r.URL.Path == "/skills/repositories/repo-1/releases/1":
 			answer(w, http.StatusOK, f.release, nil)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
@@ -135,7 +135,7 @@ func TestSend_uploadsOnlyMissingBlobsThenPasses(t *testing.T) {
 		t.Fatal(err)
 	}
 	held := sum("core\n")
-	fake := &fakeKaya{blobs: map[string]bool{held: true}, release: releaseOf(plan)}
+	fake := &fakeSkills{blobs: map[string]bool{held: true}, release: releaseOf(plan)}
 	server := httptest.NewServer(fake.handler(t))
 	defer server.Close()
 	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })
@@ -189,7 +189,7 @@ func TestCheck_releaseThatDiffersFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The pack holds the source subagent; the disk holds the drifted copy.
-	fake := &fakeKaya{blobs: map[string]bool{}, release: releaseOf(plan)}
+	fake := &fakeSkills{blobs: map[string]bool{}, release: releaseOf(plan)}
 	server := httptest.NewServer(fake.handler(t))
 	defer server.Close()
 	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })
@@ -238,7 +238,7 @@ func TestSend_packRefusalsNameTheirReason(t *testing.T) {
 	}{
 		"stored pack with another parent": {http.StatusConflict,
 			errorBody{Code: "KAY_CFG_033", Message: "The pack exists with another parent.", ErrorValues: map[string]any{"name": "kagi", "parent": "org", "storedParentPackId": "p-village"}},
-			"Kaya refused the seed run (409 KAY_CFG_033): The pack exists with another parent.\n  name: kagi\n  parent: org\n  storedParentPackId: p-village"},
+			"Skills refused the seed run (409 KAY_CFG_033): The pack exists with another parent.\n  name: kagi\n  parent: org\n  storedParentPackId: p-village"},
 		"mounted rule not scoped": {http.StatusUnprocessableEntity,
 			errorBody{Code: "KAY_CFG_034", Message: "A rule of a pack mounted in a folder needs paths frontmatter whose every pattern lies under that folder.",
 				ErrorValues: map[string]any{"rule": ".agents/rules/kagi/api.md", "folder": "projects/kagi", "pack": "p-kagi"}},
@@ -265,7 +265,7 @@ func TestSend_packRefusalsNameTheirReason(t *testing.T) {
 	}
 }
 
-func TestCheck_repositoryKayaDoesNotKnowIsSkipped(t *testing.T) {
+func TestCheck_repositorySkillsDoesNotKnowIsSkipped(t *testing.T) {
 	agents, repo := fixture(t)
 	git(t, repo, "remote", "set-url", "origin", "git@github.com:senseylabs/other.git")
 	writeManaged(t, repo, []string{"org"})
@@ -273,7 +273,7 @@ func TestCheck_repositoryKayaDoesNotKnowIsSkipped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fake := &fakeKaya{blobs: map[string]bool{}, release: releaseOf(plan)}
+	fake := &fakeSkills{blobs: map[string]bool{}, release: releaseOf(plan)}
 	server := httptest.NewServer(fake.handler(t))
 	defer server.Close()
 	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })
@@ -293,7 +293,7 @@ func TestCheck_repositoryKayaDoesNotKnowIsSkipped(t *testing.T) {
 	}
 }
 
-func TestPrintRun_showsTheSizeWarningsKayaReturns(t *testing.T) {
+func TestPrintRun_showsTheSizeWarningsSkillsReturns(t *testing.T) {
 	// The report as the backend writes it: every warning names the set of its file.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		answer(w, http.StatusOK, map[string]any{
@@ -344,7 +344,7 @@ func TestCheck_mountedAgentsFileIsComparedInItsFolder(t *testing.T) {
 			release.Files = append(release.Files, client.ReleaseEntry{Path: path, SHA256: file.SHA256, Mode: file.Mode, Target: file.SymlinkTarget})
 		}
 	}
-	fake := &fakeKaya{blobs: map[string]bool{}, release: withDerivedLinks(release)}
+	fake := &fakeSkills{blobs: map[string]bool{}, release: withDerivedLinks(release)}
 	server := httptest.NewServer(fake.handler(t))
 	defer server.Close()
 	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })
@@ -373,7 +373,7 @@ func TestCheck_missingDerivedLinksAreListedAsDifferencesOnPurpose(t *testing.T) 
 		t.Fatal(err)
 	}
 	// The server adds the root AGENTS.md link and .claude/rules; the checkout holds neither yet.
-	fake := &fakeKaya{blobs: map[string]bool{}, release: releaseOf(plan)}
+	fake := &fakeSkills{blobs: map[string]bool{}, release: releaseOf(plan)}
 	server := httptest.NewServer(fake.handler(t))
 	defer server.Close()
 	api := client.New(server.URL, "org-1", func(context.Context) (string, error) { return "jwt", nil })

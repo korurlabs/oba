@@ -24,23 +24,23 @@ import (
 )
 
 const (
-	// pushAllowancePath is where Kaya answers whether an agent may push to a branch.
-	pushAllowancePath = "/kaya/delivery/agent-runs/push-allowance"
-	// pushToken is the token in the origin remote of the push tests; it must reach neither Kaya
+	// pushAllowancePath is where Skills answers whether an agent may push to a branch.
+	pushAllowancePath = "/skills/delivery/agent-runs/push-allowance"
+	// pushToken is the token in the origin remote of the push tests; it must reach neither Skills
 	// nor the session.
 	pushToken = "ghs_token_in_the_remote"
 )
 
-// pushKaya is a fake Kaya that answers every push allowance question with status and body and
+// pushSkills is a fake Skills that answers every push allowance question with status and body and
 // keeps the query of each.
-type pushKaya struct {
+type pushSkills struct {
 	status  int
 	body    string
 	mu      sync.Mutex
 	queries []url.Values
 }
 
-func (k *pushKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (k *pushSkills) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet || r.URL.Path != pushAllowancePath {
 		http.NotFound(w, r)
 		return
@@ -52,14 +52,14 @@ func (k *pushKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, k.body)
 }
 
-// asked is every query Kaya received, oldest first.
-func (k *pushKaya) asked() []url.Values {
+// asked is every query Skills received, oldest first.
+func (k *pushSkills) asked() []url.Values {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return append([]url.Values(nil), k.queries...)
 }
 
-// allowanceBody is Kaya's answer to a push allowance question, with reason as its code; an empty
+// allowanceBody is Skills' answer to a push allowance question, with reason as its code; an empty
 // reason leaves the field out.
 func allowanceBody(allowed bool, reason string, pushesUsed, maxPushes int) string {
 	answer := map[string]any{"allowed": allowed, "pushesUsed": pushesUsed, "maxPushes": maxPushes}
@@ -70,11 +70,11 @@ func allowanceBody(allowed bool, reason string, pushesUsed, maxPushes int) strin
 	return string(data)
 }
 
-// setupPush is a checkout on branch main that Kaya does not deliver, whose origin remote carries a
-// token as its password and names main as its default branch at the same commit, and a fake Kaya
+// setupPush is a checkout on branch main that Skills does not deliver, whose origin remote carries a
+// token as its password and names main as its default branch at the same commit, and a fake Skills
 // that answers the push allowance with status and body. The caller makes the run a cloud run or
 // leaves it a laptop.
-func setupPush(t *testing.T, status int, body string) (repo string, kaya *pushKaya) {
+func setupPush(t *testing.T, status int, body string) (repo string, skills *pushSkills) {
 	t.Helper()
 	repo, _ = recordEnv(t, false)
 	gitIn(t, repo, "remote", "set-url", "origin", "https://x-access-token:"+pushToken+"@github.com/Someone/Private.git")
@@ -82,11 +82,11 @@ func setupPush(t *testing.T, status int, body string) (repo string, kaya *pushKa
 	// agent configuration check compares against.
 	gitIn(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
 	gitIn(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-	kaya = &pushKaya{status: status, body: body}
-	server := httptest.NewServer(kaya)
+	skills = &pushSkills{status: status, body: body}
+	server := httptest.NewServer(skills)
 	t.Cleanup(server.Close)
 	t.Setenv(config.EnvAPIURL, server.URL)
-	return repo, kaya
+	return repo, skills
 }
 
 // bashCall is the PreToolUse event of a Bash call of command in dir.
@@ -147,16 +147,16 @@ func TestIsGitPush_findsAPushWhereverTheCommandRunsIt(t *testing.T) {
 	}
 }
 
-// TestPreToolUse_aCloudPushAsksKayaWithTheRepositoryAndBranchAndGoesOnWhenAllowed checks the
-// allowed case for each reason Kaya allows a push with (a person's machine, the agent's own
-// running run, its own open pull request) in both kinds of cloud run: the hook asks Kaya once with
+// TestPreToolUse_aCloudPushAsksSkillsWithTheRepositoryAndBranchAndGoesOnWhenAllowed checks the
+// allowed case for each reason Skills allows a push with (a person's machine, the agent's own
+// running run, its own open pull request) in both kinds of cloud run: the hook asks Skills once with
 // the origin's owner/name in lower case, without the remote's token, and the branch checked out,
 // and then refuses nothing.
-func TestPreToolUse_aCloudPushAsksKayaWithTheRepositoryAndBranchAndGoesOnWhenAllowed(t *testing.T) {
+func TestPreToolUse_aCloudPushAsksSkillsWithTheRepositoryAndBranchAndGoesOnWhenAllowed(t *testing.T) {
 	for _, reason := range []string{client.PushReasonNotAnAgent, client.PushReasonOwnRun, client.PushReasonOwnPullRequest} {
 		for name, mode := range cloudModes {
 			t.Run(reason+" "+name, func(t *testing.T) {
-				repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, reason, 3, 10))
+				repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, reason, 3, 10))
 				mode(t)
 
 				stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
@@ -164,12 +164,12 @@ func TestPreToolUse_aCloudPushAsksKayaWithTheRepositoryAndBranchAndGoesOnWhenAll
 				if err != nil || stdout != "" || stderr != "" {
 					t.Fatalf("err = %v, stdout = %q, stderr = %q; want the push let through", err, stdout, stderr)
 				}
-				asked := kaya.asked()
+				asked := skills.asked()
 				if len(asked) != 1 || asked[0].Get("repository") != "someone/private" || asked[0].Get("branch") != "main" {
-					t.Fatalf("Kaya was asked %v, want once for someone/private and main", asked)
+					t.Fatalf("Skills was asked %v, want once for someone/private and main", asked)
 				}
 				if strings.Contains(asked[0].Encode(), pushToken) {
-					t.Fatalf("the remote's token reached Kaya: %v", asked[0])
+					t.Fatalf("the remote's token reached Skills: %v", asked[0])
 				}
 			})
 		}
@@ -177,12 +177,12 @@ func TestPreToolUse_aCloudPushAsksKayaWithTheRepositoryAndBranchAndGoesOnWhenAll
 }
 
 // TestPreToolUse_aCloudPushSendsTheSessionIDOnlyWhenTheSessionHasOne checks that the hook sends the
-// id of the session on the web, by which Kaya tells the session of the run that owns the branch from
+// id of the session on the web, by which Skills tells the session of the run that owns the branch from
 // another session of the same agent, and sends no sessionId at all when the variable is not set.
 func TestPreToolUse_aCloudPushSendsTheSessionIDOnlyWhenTheSessionHasOne(t *testing.T) {
 	for name, sessionID := range map[string]string{"session on the web": "session_01AbCdEf", "no session id": ""} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
 			want := url.Values{"repository": {"someone/private"}, "branch": {"main"}}
 			if sessionID != "" {
@@ -192,20 +192,20 @@ func TestPreToolUse_aCloudPushSendsTheSessionIDOnlyWhenTheSessionHasOne(t *testi
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
 
-			asked := kaya.asked()
+			asked := skills.asked()
 			if err != nil || stdout != "" || stderr != "" || len(asked) != 1 || asked[0].Encode() != want.Encode() {
-				t.Fatalf("err = %v, stdout = %q, stderr = %q, Kaya was asked %v; want the push let through after one "+
+				t.Fatalf("err = %v, stdout = %q, stderr = %q, Skills was asked %v; want the push let through after one "+
 					"question %v", err, stdout, stderr, asked, want)
 			}
 		})
 	}
 }
 
-// TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt checks each reason Kaya refuses
+// TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenSkillsRefusesIt checks each reason Skills refuses
 // a push with: the pull request on the branch used all its pushes, changes agent configuration or
 // belongs to another agent, the branch is not the agent's own, or another session of the agent owns
-// it. Each is refused with Kaya's code and the sentence that names its cause.
-func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.T) {
+// it. Each is refused with Skills' code and the sentence that names its cause.
+func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenSkillsRefusesIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body string
 		want string
@@ -215,61 +215,61 @@ func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.
 		"agent configuration": {allowanceBody(false, client.PushReasonAgentConfiguration, 2, 10),
 			"AGENT_CONFIGURATION: the open agent pull request on this branch changes agent configuration, which only a person may change"},
 		"another agent's branch": {allowanceBody(false, client.PushReasonOtherAgent, 0, 0),
-			"OTHER_AGENT: the branch is the head of another agent's open pull request, or of one whose run Kaya cannot find"},
+			"OTHER_AGENT: the branch is the head of another agent's open pull request, or of one whose run Skills cannot find"},
 		"not the agent's own branch": {allowanceBody(false, client.PushReasonNotOwnBranch, 0, 0),
 			"NOT_OWN_BRANCH: the branch is neither the branch of a running run of this agent nor the head of its open pull request"},
 		"another session of the agent": {allowanceBody(false, client.PushReasonNotTheRunSession, 0, 0),
 			"NOT_THE_RUN_SESSION: the branch belongs to a run of this agent that another session works"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, tc.body)
+			repo, skills := setupPush(t, http.StatusOK, tc.body)
 			t.Setenv(machine.EnvRemote, "true")
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
 
 			reason := refusalOf(t, stdout)
-			if err != nil || stderr != "" || reason != "Kaya refuses this push to main of someone/private with the code "+tc.want {
+			if err != nil || stderr != "" || reason != "Skills refuses this push to main of someone/private with the code "+tc.want {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want the refusal naming %q", err, stderr, reason, tc.want)
 			}
-			if n := len(kaya.asked()); n != 1 {
-				t.Fatalf("Kaya was asked %d times, want once", n)
+			if n := len(skills.asked()); n != 1 {
+				t.Fatalf("Skills was asked %d times, want once", n)
 			}
 		})
 	}
 }
 
-// TestPreToolUse_aCloudPushThroughMonitorOrPowerShellAsksKaya checks that a git push in the
-// command of another shell tool meets the same check as one through Bash: Kaya is asked once and
+// TestPreToolUse_aCloudPushThroughMonitorOrPowerShellAsksSkills checks that a git push in the
+// command of another shell tool meets the same check as one through Bash: Skills is asked once and
 // its refusal stands.
-func TestPreToolUse_aCloudPushThroughMonitorOrPowerShellAsksKaya(t *testing.T) {
+func TestPreToolUse_aCloudPushThroughMonitorOrPowerShellAsksSkills(t *testing.T) {
 	for _, tool := range []string{"Monitor", "PowerShell"} {
 		t.Run(tool, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonPushesUsed, 10, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonPushesUsed, 10, 10))
 			t.Setenv(machine.EnvRemote, "true")
 			call := bashCall(repo, "git push origin HEAD")
 			call["tool_name"] = tool
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", call)
 
-			want := "Kaya refuses this push to main of someone/private with the code PUSHES_USED: "
+			want := "Skills refuses this push to main of someone/private with the code PUSHES_USED: "
 			if reason := refusalOf(t, stdout); err != nil || stderr != "" || !strings.HasPrefix(reason, want) {
-				t.Fatalf("err = %v, stderr = %q, reason = %q; want Kaya's refusal", err, stderr, reason)
+				t.Fatalf("err = %v, stderr = %q, reason = %q; want Skills' refusal", err, stderr, reason)
 			}
-			if n := len(kaya.asked()); n != 1 {
-				t.Fatalf("Kaya was asked %d times, want once", n)
+			if n := len(skills.asked()); n != 1 {
+				t.Fatalf("Skills was asked %d times, want once", n)
 			}
 		})
 	}
 }
 
-// TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileKayaHasNotCheckedTheHead checks the
-// refusal Kaya gives while it has not read the newest head of the agent's pull request on GitHub:
+// TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileSkillsHasNotCheckedTheHead checks the
+// refusal Skills gives while it has not read the newest head of the agent's pull request on GitHub:
 // the hook refuses the push with the code HEAD_NOT_CHECKED and a sentence that tells the session
-// to wait for Kaya's next sweep and push again, and not to look for another way to push.
-func TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileKayaHasNotCheckedTheHead(t *testing.T) {
-	// Kaya answers the push allowance with a refusal for an unchecked head; the counts are the
+// to wait for Skills' next sweep and push again, and not to look for another way to push.
+func TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileSkillsHasNotCheckedTheHead(t *testing.T) {
+	// Skills answers the push allowance with a refusal for an unchecked head; the counts are the
 	// pull request's, which this refusal does not name.
-	repo, kaya := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonHeadNotChecked, 3, 10))
+	repo, skills := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonHeadNotChecked, 3, 10))
 	// The hook checks pushes only in a cloud run.
 	t.Setenv(machine.EnvRemote, "true")
 
@@ -277,15 +277,15 @@ func TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileKayaHasNotChecke
 
 	// The refusal carries the code, so a session can act on it, and the sentence says what to do:
 	// wait for the sweep and push the same way again, since another way to push is not checked.
-	want := "Kaya refuses this push to main of someone/private with the code HEAD_NOT_CHECKED: " +
-		"Kaya has not yet checked the newest head of the open agent pull request on this branch " +
+	want := "Skills refuses this push to main of someone/private with the code HEAD_NOT_CHECKED: " +
+		"Skills has not yet checked the newest head of the open agent pull request on this branch " +
 		"and checks it on its next sweep, every five minutes, so wait and push again later, and do not try another way to push"
 	if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
 		t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
 	}
-	// The hook asked Kaya exactly once: the refusal is Kaya's answer, not a check of the hook's own.
-	if n := len(kaya.asked()); n != 1 {
-		t.Fatalf("Kaya was asked %d times, want once", n)
+	// The hook asked Skills exactly once: the refusal is Skills' answer, not a check of the hook's own.
+	if n := len(skills.asked()); n != 1 {
+		t.Fatalf("Skills was asked %d times, want once", n)
 	}
 }
 
@@ -305,48 +305,48 @@ func TestPreToolUse_aCloudPushIsRefusedOnAnAnswerItCannotActOn(t *testing.T) {
 		"a refusal with an allowing code":   {false, client.PushReasonOwnRun},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(tc.allowed, tc.reason, 1, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(tc.allowed, tc.reason, 1, 10))
 			t.Setenv(machine.EnvRemote, "true")
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
 
-			want := fmt.Sprintf("Kaya answered this push to main of someone/private with allowed %t and the reason %q, "+
+			want := fmt.Sprintf("Skills answered this push to main of someone/private with allowed %t and the reason %q, "+
 				"which this oba cannot act on, so it is refused", tc.allowed, tc.reason)
 			if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
 			}
-			if n := len(kaya.asked()); n != 1 {
-				t.Fatalf("Kaya was asked %d times, want once", n)
+			if n := len(skills.asked()); n != 1 {
+				t.Fatalf("Skills was asked %d times, want once", n)
 			}
 		})
 	}
 }
 
-// TestPreToolUse_aCloudPushIsRefusedWhenKayaCannotBeAsked checks that the hook fails closed: Kaya
+// TestPreToolUse_aCloudPushIsRefusedWhenSkillsCannotBeAsked checks that the hook fails closed: Skills
 // out of reach, or answering with an error instead of an allowance, refuses the push with a reason
-// that says Kaya could not be asked.
-func TestPreToolUse_aCloudPushIsRefusedWhenKayaCannotBeAsked(t *testing.T) {
-	for name, prepare := range map[string]func(t *testing.T, kaya *pushKaya){
-		"Kaya is out of reach": func(t *testing.T, _ *pushKaya) {
+// that says Skills could not be asked.
+func TestPreToolUse_aCloudPushIsRefusedWhenSkillsCannotBeAsked(t *testing.T) {
+	for name, prepare := range map[string]func(t *testing.T, skills *pushSkills){
+		"Skills is out of reach": func(t *testing.T, _ *pushSkills) {
 			closed := httptest.NewServer(http.NotFoundHandler())
 			closed.Close()
 			t.Setenv(config.EnvAPIURL, closed.URL)
 		},
-		"Kaya answers with an error": func(_ *testing.T, kaya *pushKaya) {
-			kaya.status = http.StatusInternalServerError
-			kaya.body = `{"success":false,"error":{"code":"GEN_SYS_001","message":"Unexpected error."}}`
+		"Skills answers with an error": func(_ *testing.T, skills *pushSkills) {
+			skills.status = http.StatusInternalServerError
+			skills.body = `{"success":false,"error":{"code":"GEN_SYS_001","message":"Unexpected error."}}`
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
-			prepare(t, kaya)
+			prepare(t, skills)
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
 
 			reason := refusalOf(t, stdout)
 			if err != nil || stderr != "" ||
-				!strings.HasPrefix(reason, "Kaya could not be asked whether this push to main of someone/private is allowed, so it is refused: ") {
+				!strings.HasPrefix(reason, "Skills could not be asked whether this push to main of someone/private is allowed, so it is refused: ") {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want the push refused", err, stderr, reason)
 			}
 		})
@@ -354,7 +354,7 @@ func TestPreToolUse_aCloudPushIsRefusedWhenKayaCannotBeAsked(t *testing.T) {
 }
 
 // TestPreToolUse_aCloudPushIsRefusedWithoutAskingWhenGitCannotNameItsTarget checks that a push
-// whose repository or branch git cannot name is refused before Kaya is asked: a checkout without
+// whose repository or branch git cannot name is refused before Skills is asked: a checkout without
 // an origin remote, one whose origin names no repository, and a detached HEAD. The reason never
 // holds the remote's URL, which may carry a token.
 func TestPreToolUse_aCloudPushIsRefusedWithoutAskingWhenGitCannotNameItsTarget(t *testing.T) {
@@ -373,31 +373,31 @@ func TestPreToolUse_aCloudPushIsRefusedWithoutAskingWhenGitCannotNameItsTarget(t
 		}, "no branch is checked out in "},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
 			tc.prepare(t, repo)
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
 
 			reason := refusalOf(t, stdout)
-			if err != nil || stderr != "" || !strings.HasPrefix(reason, "This push could not be checked with Kaya, so it is refused: ") ||
+			if err != nil || stderr != "" || !strings.HasPrefix(reason, "This push could not be checked with Skills, so it is refused: ") ||
 				!strings.Contains(reason, tc.want) {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want a refusal naming %q", err, stderr, reason, tc.want)
 			}
 			if strings.Contains(reason, pushToken) {
 				t.Fatalf("the reason holds the remote's token: %q", reason)
 			}
-			if asked := kaya.asked(); len(asked) != 0 {
-				t.Fatalf("Kaya was asked %v, want never", asked)
+			if asked := skills.asked(); len(asked) != 0 {
+				t.Fatalf("Skills was asked %v, want never", asked)
 			}
 		})
 	}
 }
 
-// TestPreToolUse_asksKayaOnlyAboutAPushInACloudRun checks that the hook leaves Kaya alone for
+// TestPreToolUse_asksSkillsOnlyAboutAPushInACloudRun checks that the hook leaves Skills alone for
 // every call that is not a git push in a cloud run: another Bash command or another tool in a cloud
 // run, and a push on a laptop, where a person pushes.
-func TestPreToolUse_asksKayaOnlyAboutAPushInACloudRun(t *testing.T) {
+func TestPreToolUse_asksSkillsOnlyAboutAPushInACloudRun(t *testing.T) {
 	for name, tc := range map[string]struct {
 		cloud bool
 		call  func(repo string) map[string]any
@@ -410,7 +410,7 @@ func TestPreToolUse_asksKayaOnlyAboutAPushInACloudRun(t *testing.T) {
 		"a push on a laptop": {false, func(repo string) map[string]any { return bashCall(repo, "git push") }},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonPushesUsed, 10, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonPushesUsed, 10, 10))
 			if tc.cloud {
 				t.Setenv(machine.EnvRemote, "true")
 			}
@@ -420,8 +420,8 @@ func TestPreToolUse_asksKayaOnlyAboutAPushInACloudRun(t *testing.T) {
 			if err != nil || refusalOf(t, stdout) != "" {
 				t.Fatalf("err = %v, stdout = %q; want nothing refused", err, stdout)
 			}
-			if asked := kaya.asked(); len(asked) != 0 {
-				t.Fatalf("Kaya was asked %v, want never", asked)
+			if asked := skills.asked(); len(asked) != 0 {
+				t.Fatalf("Skills was asked %v, want never", asked)
 			}
 		})
 	}
@@ -498,23 +498,23 @@ func TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin(t *testing
 	}
 }
 
-// TestPreToolUse_aCloudPushOfAnotherFormIsRefusedWithoutAskingKaya checks the refusal of a push
-// form end to end: the reason says Kaya was not asked, names the cause and the forms to use
-// instead, and Kaya is never asked.
-func TestPreToolUse_aCloudPushOfAnotherFormIsRefusedWithoutAskingKaya(t *testing.T) {
-	repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+// TestPreToolUse_aCloudPushOfAnotherFormIsRefusedWithoutAskingSkills checks the refusal of a push
+// form end to end: the reason says Skills was not asked, names the cause and the forms to use
+// instead, and Skills is never asked.
+func TestPreToolUse_aCloudPushOfAnotherFormIsRefusedWithoutAskingSkills(t *testing.T) {
+	repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 	t.Setenv(machine.EnvRemote, "true")
 
 	stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD:release"))
 
-	want := "This push is refused before Kaya is asked: its refspec sends the commits to a branch other than main. " +
+	want := "This push is refused before Skills is asked: its refspec sends the commits to a branch other than main. " +
 		"Push the branch checked out with git push, git push origin, git push -u origin main, git push origin HEAD " +
 		"or git push origin HEAD:main, with nothing else in its arguments"
 	if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
 		t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
 	}
-	if asked := kaya.asked(); len(asked) != 0 {
-		t.Fatalf("Kaya was asked %v, want never", asked)
+	if asked := skills.asked(); len(asked) != 0 {
+		t.Fatalf("Skills was asked %v, want never", asked)
 	}
 }
 
@@ -576,8 +576,8 @@ func TestPushAlone_isTrueOnlyForAGitPushThatIsTheWholeCall(t *testing.T) {
 // refusal of a call that holds git push without being a push of its own: the known bypasses that
 // change what the push sends in the same call, a push with a separator after it, and the four
 // calls that only mention git push are each refused with the one reason that says to push in a call of its own and to
-// write other calls without the words, and Kaya is never asked. The push of the loop workflow, git
-// push origin HEAD alone, still asks Kaya once and goes on.
+// write other calls without the words, and Skills is never asked. The push of the loop workflow, git
+// push origin HEAD alone, still asks Skills once and goes on.
 func TestPreToolUse_aCloudCallThatMentionsGitPushIsRefusedWithWhatToDo(t *testing.T) {
 	want := "This call mentions git push but is not a push of its own, so it is refused. " +
 		"A push goes in a Bash call of its own, as git push origin HEAD with nothing before or after it. " +
@@ -595,7 +595,7 @@ func TestPreToolUse_aCloudCallThatMentionsGitPushIsRefusedWithWhatToDo(t *testin
 		"echo git push",
 	} {
 		t.Run(command, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, command))
@@ -603,29 +603,29 @@ func TestPreToolUse_aCloudCallThatMentionsGitPushIsRefusedWithWhatToDo(t *testin
 			if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
 			}
-			if asked := kaya.asked(); len(asked) != 0 {
-				t.Fatalf("Kaya was asked %v, want never", asked)
+			if asked := skills.asked(); len(asked) != 0 {
+				t.Fatalf("Skills was asked %v, want never", asked)
 			}
 		})
 	}
 	t.Run("the push of the loop workflow", func(t *testing.T) {
-		repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+		repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 		t.Setenv(machine.EnvRemote, "true")
 
 		stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
 
-		if err != nil || stdout != "" || stderr != "" || len(kaya.asked()) != 1 {
-			t.Fatalf("err = %v, stdout = %q, stderr = %q, Kaya asked %d times; want the push let through after one question",
-				err, stdout, stderr, len(kaya.asked()))
+		if err != nil || stdout != "" || stderr != "" || len(skills.asked()) != 1 {
+			t.Fatalf("err = %v, stdout = %q, stderr = %q, Skills asked %d times; want the push let through after one question",
+				err, stdout, stderr, len(skills.asked()))
 		}
 	})
 }
 
 // TestPreToolUse_aCloudPushIsRefusedWhenOriginHasMoreThanOnePushURL checks that a push is refused
-// before Kaya is asked when git would push to more than one URL: two remote.origin.pushurl values,
+// before Skills is asked when git would push to more than one URL: two remote.origin.pushurl values,
 // and two remote.origin.url values without a push URL. The reason gives the count and never a URL,
 // which may carry a token. A single push URL, also one set apart from the fetch URL, goes on to
-// Kaya.
+// Skills.
 func TestPreToolUse_aCloudPushIsRefusedWhenOriginHasMoreThanOnePushURL(t *testing.T) {
 	other := "https://x-access-token:" + pushToken + "@github.com/someone/other.git"
 	for name, tc := range map[string]struct {
@@ -635,29 +635,29 @@ func TestPreToolUse_aCloudPushIsRefusedWhenOriginHasMoreThanOnePushURL(t *testin
 		"two push URLs": {func(t *testing.T, repo string) {
 			gitIn(t, repo, "remote", "set-url", "--add", "--push", "origin", "https://github.com/someone/private.git")
 			gitIn(t, repo, "remote", "set-url", "--add", "--push", "origin", other)
-		}, "git config gives origin 2 push URLs, and git push pushes to all of them while Kaya is asked about the first"},
+		}, "git config gives origin 2 push URLs, and git push pushes to all of them while Skills is asked about the first"},
 		"two URLs without a push URL": {func(t *testing.T, repo string) {
 			gitIn(t, repo, "remote", "set-url", "--add", "origin", other)
-		}, "git config gives origin 2 push URLs, and git push pushes to all of them while Kaya is asked about the first"},
+		}, "git config gives origin 2 push URLs, and git push pushes to all of them while Skills is asked about the first"},
 		"one push URL apart from the fetch URL": {func(t *testing.T, repo string) {
 			gitIn(t, repo, "remote", "set-url", "--push", "origin", "https://github.com/someone/private.git")
 		}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
 			tc.prepare(t, repo)
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
 
-			reason, asked := refusalOf(t, stdout), len(kaya.asked())
+			reason, asked := refusalOf(t, stdout), len(skills.asked())
 			switch {
 			case err != nil || stderr != "":
 				t.Fatalf("err = %v, stderr = %q", err, stderr)
 			case tc.want == "" && (reason != "" || asked != 1):
-				t.Fatalf("reason = %q, Kaya asked %d times; want the push let through after one question", reason, asked)
-			case tc.want != "" && (reason != "This push is refused before Kaya is asked: "+tc.want || asked != 0):
-				t.Fatalf("reason = %q, Kaya asked %d times; want %q without asking", reason, asked, tc.want)
+				t.Fatalf("reason = %q, Skills asked %d times; want the push let through after one question", reason, asked)
+			case tc.want != "" && (reason != "This push is refused before Skills is asked: "+tc.want || asked != 0):
+				t.Fatalf("reason = %q, Skills asked %d times; want %q without asking", reason, asked, tc.want)
 			case strings.Contains(reason, pushToken) || strings.Contains(reason, "github.com"):
 				t.Fatalf("the reason names a URL: %q", reason)
 			}
@@ -666,7 +666,7 @@ func TestPreToolUse_aCloudPushIsRefusedWhenOriginHasMoreThanOnePushURL(t *testin
 }
 
 // TestPreToolUse_leavesThePolicySentinelOnlyWhereTheCloudMarkerIs checks that the PreToolUse hook
-// leaves the policy sentinel before a tool call, which oba kaya agent-run start looks for, in an
+// leaves the policy sentinel before a tool call, which oba skills agent-run start looks for, in an
 // environment with the cloud marker only: a run that is cloud only by CLAUDE_CODE_REMOTE and a
 // laptop get no file, since nothing there installs or checks the cloud policy.
 func TestPreToolUse_leavesThePolicySentinelOnlyWhereTheCloudMarkerIs(t *testing.T) {
@@ -682,7 +682,7 @@ func TestPreToolUse_leavesThePolicySentinelOnlyWhereTheCloudMarkerIs(t *testing.
 			repo, _ := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			tc.mode(t)
 
-			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "oba kaya agent-run start --id run-1"))
+			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "oba skills agent-run start --id run-1"))
 
 			if err != nil || refusalOf(t, stdout) != "" || stderr != "" {
 				t.Fatalf("err = %v, stdout = %q, stderr = %q; want the call let through", err, stdout, stderr)
@@ -697,8 +697,8 @@ func TestPreToolUse_leavesThePolicySentinelOnlyWhereTheCloudMarkerIs(t *testing.
 // TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends checks the git config a push
 // without a refspec follows: a remote.origin.push refspec, a mirroring origin, a push.default that
 // may push other branches, and a push remote other than origin for the branch or for every branch
-// are each refused before Kaya is asked. The values that send main to origin, simple, current and
-// the upstream remote origin that git push -u records, let the push go on to Kaya.
+// are each refused before Skills is asked. The values that send main to origin, simple, current and
+// the upstream remote origin that git push -u records, let the push go on to Skills.
 func TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends(t *testing.T) {
 	for name, tc := range map[string]struct {
 		config [][2]string
@@ -723,7 +723,7 @@ func TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends(t *testin
 		"push.default current": {[][2]string{{"push.default", "current"}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
 			for _, entry := range tc.config {
 				gitIn(t, repo, "config", entry[0], entry[1])
@@ -731,15 +731,15 @@ func TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends(t *testin
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
 
-			reason, asked := refusalOf(t, stdout), len(kaya.asked())
+			reason, asked := refusalOf(t, stdout), len(skills.asked())
 			switch {
 			case err != nil || stderr != "":
 				t.Fatalf("err = %v, stderr = %q", err, stderr)
 			case tc.want == "" && (reason != "" || asked != 1):
-				// A config that sends main to origin leaves the decision to Kaya, which allows it here.
-				t.Fatalf("reason = %q, Kaya asked %d times; want the push let through after one question", reason, asked)
-			case tc.want != "" && (reason != "This push is refused before Kaya is asked: "+tc.want || asked != 0):
-				t.Fatalf("reason = %q, Kaya asked %d times; want %q without asking", reason, asked, tc.want)
+				// A config that sends main to origin leaves the decision to Skills, which allows it here.
+				t.Fatalf("reason = %q, Skills asked %d times; want the push let through after one question", reason, asked)
+			case tc.want != "" && (reason != "This push is refused before Skills is asked: "+tc.want || asked != 0):
+				t.Fatalf("reason = %q, Skills asked %d times; want %q without asking", reason, asked, tc.want)
 			}
 		})
 	}
@@ -747,7 +747,7 @@ func TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends(t *testin
 
 // TestIsAgentConfigPath_matchesThePathsOfTheApproval checks the agent configuration paths against
 // the list of AgentConfigPathMatcher in the API: the top-level .github, the .agents, .claude,
-// .kaya and .codex folders at any depth, the folder itself included, and the instruction and MCP
+// .skills and .codex folders at any depth, the folder itself included, and the instruction and MCP
 // files in any folder, all in any letter case; and nothing else, a .github below the root or a
 // name that only starts like one included.
 func TestIsAgentConfigPath_matchesThePathsOfTheApproval(t *testing.T) {
@@ -759,7 +759,7 @@ func TestIsAgentConfigPath_matchesThePathsOfTheApproval(t *testing.T) {
 		".claude":                      true,
 		".claude/settings.json":        true,
 		"app/.CLAUDE/commands/x.md":    true,
-		".kaya/current":                true,
+		".skills/current":              true,
 		".codex":                       true,
 		".codex/hooks.json":            true,
 		".Codex/config.toml":           true,
@@ -783,12 +783,12 @@ func TestIsAgentConfigPath_matchesThePathsOfTheApproval(t *testing.T) {
 	}
 }
 
-// TestPreToolUse_aCloudPushThatChangesAgentConfigurationIsRefusedWithoutAskingKaya checks the
+// TestPreToolUse_aCloudPushThatChangesAgentConfigurationIsRefusedWithoutAskingSkills checks the
 // commits of a push against origin's default branch: a commit that adds agent configuration in
 // another letter case, below a folder, in a file whose name git would quote, or that moves such a
-// file away, is refused before Kaya is asked, and the reason names the path. A commit that changes
-// other files goes on to Kaya.
-func TestPreToolUse_aCloudPushThatChangesAgentConfigurationIsRefusedWithoutAskingKaya(t *testing.T) {
+// file away, is refused before Skills is asked, and the reason names the path. A commit that changes
+// other files goes on to Skills.
+func TestPreToolUse_aCloudPushThatChangesAgentConfigurationIsRefusedWithoutAskingSkills(t *testing.T) {
 	for name, tc := range map[string]struct {
 		change func(t *testing.T, repo string)
 		want   string
@@ -814,39 +814,39 @@ func TestPreToolUse_aCloudPushThatChangesAgentConfigurationIsRefusedWithoutAskin
 		}, ".claude/settings.json"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
 			tc.change(t, repo)
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
 
-			want := "This push is refused before Kaya is asked: its commits change agent configuration, " +
+			want := "This push is refused before Skills is asked: its commits change agent configuration, " +
 				"which only a person may change: " + tc.want
 			if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
 			}
-			if asked := kaya.asked(); len(asked) != 0 {
-				t.Fatalf("Kaya was asked %v, want never", asked)
+			if asked := skills.asked(); len(asked) != 0 {
+				t.Fatalf("Skills was asked %v, want never", asked)
 			}
 		})
 	}
 
-	t.Run("other files go on to Kaya", func(t *testing.T) {
-		repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+	t.Run("other files go on to Skills", func(t *testing.T) {
+		repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 		t.Setenv(machine.EnvRemote, "true")
 		commitFile(t, repo, "src/claude/agents.go", "package agents\n")
 
 		stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
 
-		if err != nil || stdout != "" || stderr != "" || len(kaya.asked()) != 1 {
-			t.Fatalf("err = %v, stdout = %q, stderr = %q, Kaya asked %d times; want the push let through after one question",
-				err, stdout, stderr, len(kaya.asked()))
+		if err != nil || stdout != "" || stderr != "" || len(skills.asked()) != 1 {
+			t.Fatalf("err = %v, stdout = %q, stderr = %q, Skills asked %d times; want the push let through after one question",
+				err, stdout, stderr, len(skills.asked()))
 		}
 	})
 }
 
 // TestPreToolUse_aCloudPushWithoutAMergeBaseIsRefused checks that a push whose changes cannot be
-// told apart from the default branch's is refused before Kaya is asked: a checkout that records no
+// told apart from the default branch's is refused before Skills is asked: a checkout that records no
 // default branch of origin, and a branch that shares no history with it.
 func TestPreToolUse_aCloudPushWithoutAMergeBaseIsRefused(t *testing.T) {
 	for name, prepare := range map[string]func(t *testing.T, repo string){
@@ -861,19 +861,19 @@ func TestPreToolUse_aCloudPushWithoutAMergeBaseIsRefused(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 			t.Setenv(machine.EnvRemote, "true")
 			prepare(t, repo)
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
 
-			want := "This push is refused before Kaya is asked: the hook cannot tell what its commits change: list the changes of this branch " +
+			want := "This push is refused before Skills is asked: the hook cannot tell what its commits change: list the changes of this branch " +
 				"against the default branch of origin (refs/remotes/origin/HEAD) in "
 			if reason := refusalOf(t, stdout); err != nil || stderr != "" || !strings.HasPrefix(reason, want) {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want it to start with %q", err, stderr, reason, want)
 			}
-			if asked := kaya.asked(); len(asked) != 0 {
-				t.Fatalf("Kaya was asked %v, want never", asked)
+			if asked := skills.asked(); len(asked) != 0 {
+				t.Fatalf("Skills was asked %v, want never", asked)
 			}
 		})
 	}
@@ -904,7 +904,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stdout i
 // stderr and returns exit status 2, which Claude Code reads as a refusal, instead of exiting 0 with
 // no decision, which would let the push run.
 func TestPreToolUse_aRefusalThatCannotBeWrittenExitsWith2(t *testing.T) {
-	repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+	repo, skills := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
 	t.Setenv(machine.EnvRemote, "true")
 	var stderr bytes.Buffer
 
@@ -915,11 +915,11 @@ func TestPreToolUse_aRefusalThatCannotBeWrittenExitsWith2(t *testing.T) {
 	if !errors.As(err, &exit) || exit.Code != 2 {
 		t.Fatalf("err = %v, want exit status 2", err)
 	}
-	want := "oba kaya hook: This push is refused before Kaya is asked: it sets the option --all of git push. "
+	want := "oba skills hook: This push is refused before Skills is asked: it sets the option --all of git push. "
 	if got := stderr.String(); !strings.HasPrefix(got, want) || !strings.HasSuffix(got, " (the refusal could not be written: stdout is closed)\n") {
 		t.Fatalf("stderr = %q, want the reason and the write error", got)
 	}
-	if asked := kaya.asked(); len(asked) != 0 {
-		t.Fatalf("Kaya was asked %v, want never", asked)
+	if asked := skills.asked(); len(asked) != 0 {
+		t.Fatalf("Skills was asked %v, want never", asked)
 	}
 }

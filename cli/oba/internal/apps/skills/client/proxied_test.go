@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// authRecorder is a fake Kaya that records the Authorization header of every request and answers
+// authRecorder is a fake Skills that records the Authorization header of every request and answers
 // each one with status and body.
 type authRecorder struct {
 	mu      sync.Mutex
@@ -61,14 +61,14 @@ func machineCalls(t *testing.T, api, ingest *Client) []error {
 // loopback address never leaves the VM.
 func TestProxiedClient_callsOnlyHTTPSOrLoopback(t *testing.T) {
 	for baseURL, ok := range map[string]bool{
-		"https://kaya.example.com": true,
-		"http://127.0.0.1:8080":    true,
-		"http://localhost:8080":    true,
-		"http://[::1]:8080":        true,
-		"http://kaya.example.com":  false,
-		"http://10.0.0.5:8080":     false,
-		"kaya.example.com":         false,
-		"ftp://kaya.example.com/x": false,
+		"https://skills.example.com": true,
+		"http://127.0.0.1:8080":      true,
+		"http://localhost:8080":      true,
+		"http://[::1]:8080":          true,
+		"http://skills.example.com":  false,
+		"http://10.0.0.5:8080":       false,
+		"skills.example.com":         false,
+		"ftp://skills.example.com/x": false,
 	} {
 		if _, err := NewProxied(baseURL); (err == nil) != ok {
 			t.Errorf("NewProxied(%q) = %v, want allowed %v", baseURL, err, ok)
@@ -80,17 +80,17 @@ func TestProxiedClient_callsOnlyHTTPSOrLoopback(t *testing.T) {
 // and a proxied ingest client goes out without an Authorization header, since the proxy adds the
 // network secret.
 func TestProxiedClient_sendsNoAuthorizationHeader(t *testing.T) {
-	kaya := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
-	server := httptest.NewServer(kaya)
+	skills := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
+	server := httptest.NewServer(skills)
 	defer server.Close()
 	for i, err := range machineCalls(t, proxied(t, server.URL), NewIngestProxied(server.URL)) {
 		if err != nil {
 			t.Fatalf("call %d: %v", i, err)
 		}
 	}
-	got := kaya.seen()
+	got := skills.seen()
 	if len(got) != 4 {
-		t.Fatalf("Kaya saw %d requests, want 4", len(got))
+		t.Fatalf("Skills saw %d requests, want 4", len(got))
 	}
 	for i, header := range got {
 		if header != "" {
@@ -100,31 +100,31 @@ func TestProxiedClient_sendsNoAuthorizationHeader(t *testing.T) {
 }
 
 // TestProxiedClient_dropsAnAuthorizationHeaderACallerSet checks that a proxied client removes an
-// Authorization header its caller set, so no credential on the VM reaches Kaya.
+// Authorization header its caller set, so no credential on the VM reaches Skills.
 func TestProxiedClient_dropsAnAuthorizationHeaderACallerSet(t *testing.T) {
-	kaya := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
-	server := httptest.NewServer(kaya)
+	skills := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
+	server := httptest.NewServer(skills)
 	defer server.Close()
 	header := http.Header{}
 	header.Set("Authorization", "Bearer kyt_from_a_caller")
-	if _, _, err := proxied(t, server.URL).raw(context.Background(), "/kaya/delivery/repositories", header, maxResponseBytes); err != nil {
+	if _, _, err := proxied(t, server.URL).raw(context.Background(), "/skills/delivery/repositories", header, maxResponseBytes); err != nil {
 		t.Fatal(err)
 	}
-	if got := kaya.seen(); len(got) != 1 || got[0] != "" {
+	if got := skills.seen(); len(got) != 1 || got[0] != "" {
 		t.Fatalf("Authorization = %q, want none", got)
 	}
 }
 
 func TestSignedClient_stillSendsTheMachineToken(t *testing.T) {
-	kaya := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
-	server := httptest.NewServer(kaya)
+	skills := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
+	server := httptest.NewServer(skills)
 	defer server.Close()
 	for i, err := range machineCalls(t, New(server.URL, "", ingestTokenFunc), NewIngest(server.URL, ingestTokenFunc)) {
 		if err != nil {
 			t.Fatalf("call %d: %v", i, err)
 		}
 	}
-	for i, header := range kaya.seen() {
+	for i, header := range skills.seen() {
 		if header != "Bearer "+ingestToken {
 			t.Errorf("request %d carried Authorization %q, want the machine token", i, header)
 		}
@@ -163,9 +163,9 @@ func TestProxiedClient_followsNoRedirectAndSendsNothingElsewhere(t *testing.T) {
 // TestProxiedClient_aRefusalNamesTheNetworkSecret checks that a 401 to a proxied call keeps its
 // status and code, is marked with the proxied host, and names the network secret for that host.
 func TestProxiedClient_aRefusalNamesTheNetworkSecret(t *testing.T) {
-	kaya := &authRecorder{status: http.StatusUnauthorized,
+	skills := &authRecorder{status: http.StatusUnauthorized,
 		body: `{"success":false,"message":"refused","data":null,"error":{"code":"KAY_SEC_001","message":"Invalid token"}}`}
-	server := httptest.NewServer(kaya)
+	server := httptest.NewServer(skills)
 	defer server.Close()
 	parsed, err := url.Parse(server.URL)
 	if err != nil {
@@ -183,30 +183,30 @@ func TestProxiedClient_aRefusalNamesTheNetworkSecret(t *testing.T) {
 }
 
 func TestSignedClient_aRefusalDoesNotMentionANetworkSecret(t *testing.T) {
-	kaya := &authRecorder{status: http.StatusUnauthorized,
+	skills := &authRecorder{status: http.StatusUnauthorized,
 		body: `{"success":false,"message":"refused","data":null,"error":{"code":"KAY_SEC_001","message":"Invalid token"}}`}
-	server := httptest.NewServer(kaya)
+	server := httptest.NewServer(skills)
 	defer server.Close()
 	for i, err := range machineCalls(t, New(server.URL, "", ingestTokenFunc), NewIngest(server.URL, ingestTokenFunc)) {
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.ProxyHost != "" || strings.Contains(err.Error(), "network secret") {
 			t.Fatalf("call %d: err = %v", i, err)
 		}
-		if err.Error() != "Kaya API answered 401 KAY_SEC_001: Invalid token" {
+		if err.Error() != "Skills API answered 401 KAY_SEC_001: Invalid token" {
 			t.Errorf("call %d: %q changed for a signed client", i, err.Error())
 		}
 	}
 }
 
 // TestProxiedClient_otherRefusalsKeepTheirText checks that a refusal other than a 401, here a 403,
-// keeps Kaya's text and does not mention the network secret.
+// keeps Skills' text and does not mention the network secret.
 func TestProxiedClient_otherRefusalsKeepTheirText(t *testing.T) {
-	kaya := &authRecorder{status: http.StatusForbidden,
-		body: `{"success":false,"message":"refused","data":null,"error":{"code":"KAY_SEC_004","message":"No Kaya grant"}}`}
-	server := httptest.NewServer(kaya)
+	skills := &authRecorder{status: http.StatusForbidden,
+		body: `{"success":false,"message":"refused","data":null,"error":{"code":"KAY_SEC_004","message":"No Skills grant"}}`}
+	server := httptest.NewServer(skills)
 	defer server.Close()
 	_, err := proxied(t, server.URL).DeliveryRepositories(context.Background())
-	if err == nil || err.Error() != "Kaya API answered 403 KAY_SEC_004: No Kaya grant" {
+	if err == nil || err.Error() != "Skills API answered 403 KAY_SEC_004: No Skills grant" {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -216,26 +216,26 @@ func TestAPIError_onlyAProxied401IsARefusedNetworkSecret(t *testing.T) {
 		err  APIError
 		want bool
 	}{
-		{APIError{Status: http.StatusUnauthorized, ProxyHost: "kaya.example.com"}, true},
+		{APIError{Status: http.StatusUnauthorized, ProxyHost: "skills.example.com"}, true},
 		{APIError{Status: http.StatusUnauthorized}, false},
-		{APIError{Status: http.StatusForbidden, ProxyHost: "kaya.example.com"}, false},
+		{APIError{Status: http.StatusForbidden, ProxyHost: "skills.example.com"}, false},
 	} {
 		if got := tc.err.NetworkSecretRefused(); got != tc.want {
 			t.Errorf("%+v: NetworkSecretRefused() = %v, want %v", tc.err, got, tc.want)
 		}
 	}
-	refused := &APIError{Status: http.StatusUnauthorized, Code: "KAY_SEC_003", Message: "Invalid machine token", ProxyHost: "kaya.example.com"}
-	if want := "Kaya API answered 401 KAY_SEC_003: Invalid machine token; " + RefusedNetworkSecret("kaya.example.com"); refused.Error() != want {
+	refused := &APIError{Status: http.StatusUnauthorized, Code: "KAY_SEC_003", Message: "Invalid machine token", ProxyHost: "skills.example.com"}
+	if want := "Skills API answered 401 KAY_SEC_003: Invalid machine token; " + RefusedNetworkSecret("skills.example.com"); refused.Error() != want {
 		t.Fatalf("Error() = %q, want %q", refused.Error(), want)
 	}
 }
 
 func TestNetworkSecretTexts_nameTheHostAndNoLaptopCredential(t *testing.T) {
-	for _, text := range []string{RefusedNetworkSecret("kaya.example.com"), FixNetworkSecret("kaya.example.com")} {
-		if !strings.Contains(text, "network secret") || !strings.Contains(text, "kaya.example.com") {
+	for _, text := range []string{RefusedNetworkSecret("skills.example.com"), FixNetworkSecret("skills.example.com")} {
+		if !strings.Contains(text, "network secret") || !strings.Contains(text, "skills.example.com") {
 			t.Errorf("%q does not name the network secret for the host", text)
 		}
-		if strings.Contains(text, "KAYA_RECORDER_TOKEN") || strings.Contains(strings.ToLower(text), "kagi") {
+		if strings.Contains(text, "SKILLS_RECORDER_TOKEN") || strings.Contains(strings.ToLower(text), "kagi") {
 			t.Errorf("%q names the credential of a laptop", text)
 		}
 	}
@@ -243,11 +243,11 @@ func TestNetworkSecretTexts_nameTheHostAndNoLaptopCredential(t *testing.T) {
 
 func TestHost_isTheHostOfTheBaseURLElseTheURLItself(t *testing.T) {
 	for baseURL, want := range map[string]string{
-		"https://kaya.example.com":       "kaya.example.com",
-		"https://kaya.example.com:8443/": "kaya.example.com:8443",
-		"http://127.0.0.1:8080/kaya":     "127.0.0.1:8080",
-		"kaya.example.com":               "kaya.example.com",
-		"":                               "",
+		"https://skills.example.com":       "skills.example.com",
+		"https://skills.example.com:8443/": "skills.example.com:8443",
+		"http://127.0.0.1:8080/skills":     "127.0.0.1:8080",
+		"skills.example.com":               "skills.example.com",
+		"":                                 "",
 	} {
 		if got := Host(baseURL); got != want {
 			t.Errorf("Host(%q) = %q, want %q", baseURL, got, want)

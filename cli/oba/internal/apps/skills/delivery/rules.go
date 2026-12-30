@@ -80,7 +80,7 @@ func ManifestProblems(m Manifest) []string {
 		case problem != "":
 			problems = append(problems, file.Path+": "+problem)
 		case !seed.IsAllowedPath(resolved) && !seed.IsAllowedDir(resolved):
-			problems = append(problems, fmt.Sprintf("%s: points at %s, which Kaya does not deliver", file.Path, resolved))
+			problems = append(problems, fmt.Sprintf("%s: points at %s, which Skills does not deliver", file.Path, resolved))
 		case file.AlwaysOn && !isDeliveredFile(resolved, delivered):
 			problems = append(problems, fmt.Sprintf("%s: an always-on link must point at a delivered file, not %s", file.Path, resolved))
 		case !isDeliveredFile(resolved, delivered) && !hasDeliveredBelow(resolved, m.Files):
@@ -95,7 +95,7 @@ func fileProblem(file ManifestFile) string {
 	// a checkout can still leave an older release that holds it.
 	retiredLink := file.Path == seed.RetiredTemplatesLink && file.Mode == ModeSymlink
 	if !seed.IsAllowedPath(file.Path) && !seed.IsGeneratedPath(file.Path) && !retiredLink {
-		return "not a path Kaya delivers"
+		return "not a path Skills delivers"
 	}
 	switch file.Mode {
 	case ModeFile, ModeExecutable:

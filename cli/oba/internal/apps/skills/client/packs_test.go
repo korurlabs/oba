@@ -13,7 +13,7 @@ import (
 
 func TestPacks_listsThePacksOfTheOrganization(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/kaya/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" ||
+		if r.Method != http.MethodGet || r.URL.Path != "/skills/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" ||
 			r.Header.Get("Authorization") != "Bearer jwt" {
 			t.Errorf("%s %s headers %v", r.Method, r.URL.Path, r.Header)
 		}
@@ -43,7 +43,7 @@ func TestSetPackRequired_sendsTheFlagAndDecodesTheReleaseCount(t *testing.T) {
 	for _, required := range []bool{true, false} {
 		var sent map[string]any
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPut || r.URL.Path != "/kaya/packs/p1/required" ||
+			if r.Method != http.MethodPut || r.URL.Path != "/skills/packs/p1/required" ||
 				r.Header.Get("Content-Type") != "application/json" || r.Header.Get(HeaderOrganizationID) != "org-1" {
 				t.Errorf("%s %s headers %v", r.Method, r.URL.Path, r.Header)
 			}
@@ -102,7 +102,7 @@ func TestWithViolations_wrapsARefusalWithViolationsAndKeepsTheRest(t *testing.T)
 
 	var refusal *Refusal
 	if err := WithViolations(withViolations); !errors.As(err, &refusal) || len(refusal.Violations) != 1 ||
-		!errors.Is(err, withViolations) || err.Error() != "Kaya API answered 422 KAY_CFG_001: broken\n  R: m" {
+		!errors.Is(err, withViolations) || err.Error() != "Skills API answered 422 KAY_CFG_001: broken\n  R: m" {
 		t.Fatalf("err = %v", err)
 	}
 	if err := WithViolations(without); err != error(without) {
@@ -125,7 +125,7 @@ func TestCreatePack_sendsNullForAnEmptyDescriptionAndParent(t *testing.T) {
 	for _, tc := range cases {
 		var sent map[string]any
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPost || r.URL.Path != "/kaya/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" {
+			if r.Method != http.MethodPost || r.URL.Path != "/skills/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" {
 				t.Errorf("%s %s headers %v", r.Method, r.URL.Path, r.Header)
 			}
 			if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {

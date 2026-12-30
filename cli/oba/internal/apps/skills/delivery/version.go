@@ -16,11 +16,11 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonedit"
 )
 
-// keepVersions is how many of the newest versions stay under .kaya/versions/ besides the active
+// keepVersions is how many of the newest versions stay under .skills/versions/ besides the active
 // and the staged one, so that a restore or a rollback needs no download.
 const keepVersions = 3
 
-// hasVersion reports whether release number is built under .kaya/versions/.
+// hasVersion reports whether release number is built under .skills/versions/.
 func (c *Checkout) hasVersion(number int) bool {
 	info, err := os.Lstat(c.versionDir(number))
 	if err != nil || !info.IsDir() {
@@ -30,12 +30,12 @@ func (c *Checkout) hasVersion(number int) bool {
 	return err == nil
 }
 
-// buildVersion writes the complete tree of a verified release into .kaya/versions/<n>/ from the
+// buildVersion writes the complete tree of a verified release into .skills/versions/<n>/ from the
 // blob cache: a temporary directory first, renamed into place only when every file is written,
 // so a failure never leaves a partial version that a switch could pick. An existing version is
 // replaced, which is how a damaged one is restored.
 func (c *Checkout) buildVersion(release client.DeliveryRelease, manifest Manifest, cache Cache) error {
-	if err := c.ensureKayaDir(); err != nil {
+	if err := c.ensureSkillsDir(); err != nil {
 		return err
 	}
 	tmp, err := os.MkdirTemp(c.versionsDir(), fmt.Sprintf(".build-%d-", manifest.Number))
@@ -126,7 +126,7 @@ func (c *Checkout) loadRelease(number int, keys Keys) (client.DeliveryRelease, M
 	return release, manifest, nil
 }
 
-// activate points .kaya/current at version n with one rename, then makes the checkout match it:
+// activate points .skills/current at version n with one rename, then makes the checkout match it:
 // links of the previous release that n no longer delivers are removed, every delivered path is
 // placed, and the release record is written. Before any of that it refuses a release that would
 // replace a path git tracks, and adds the release's paths to the exclude block, so a refusal or a
@@ -197,8 +197,8 @@ func removeEmptyParents(root, dir string) {
 	}
 }
 
-// place writes every delivered path into the checkout: a file as a link into .kaya/current, a
-// link as the link the manifest names, and .claude/settings.json and the Codex files Kaya
+// place writes every delivered path into the checkout: a file as a link into .skills/current, a
+// link as the link the manifest names, and .claude/settings.json and the Codex files Skills
 // generates from the guardrails as regular files (expectedContent). It refuses a path whose
 // directory in the checkout is a link (for example a link committed in git), because writing
 // there would follow the link. Its only caller, activate, has refused a path git tracks and
@@ -213,7 +213,7 @@ func (c *Checkout) place(manifest Manifest, cache Cache) error {
 			return fmt.Errorf("create the directory of %s: %w", file.Path, err)
 		}
 		if info, err := os.Lstat(abs); err == nil && info.IsDir() {
-			return fmt.Errorf("%s is a directory in the checkout; Kaya delivers a file there", file.Path)
+			return fmt.Errorf("%s is a directory in the checkout; Skills delivers a file there", file.Path)
 		}
 		switch {
 		case IsRegularPath(file.Path):
@@ -244,13 +244,13 @@ func (c *Checkout) place(manifest Manifest, cache Cache) error {
 // checkParents refuses a delivered path below a link in the checkout.
 func (c *Checkout) checkParents(path string) error {
 	if err := CheckParents(c.Root, path); err != nil {
-		return fmt.Errorf("%w (remove it, or let Kaya deliver it)", err)
+		return fmt.Errorf("%w (remove it, or let Skills deliver it)", err)
 	}
 	return nil
 }
 
 // CheckParents refuses a repository path whose parent directories below root hold a link or a
-// file. Opening the path would follow such a link, so Kaya would write into, or read and send,
+// file. Opening the path would follow such a link, so Skills would write into, or read and send,
 // a directory outside the repository. A parent that does not exist is no problem: the path
 // does not exist either.
 func CheckParents(root, path string) error {
@@ -267,7 +267,7 @@ func CheckParents(root, path string) error {
 		}
 		if info.Mode()&fs.ModeSymlink != 0 {
 			rel, _ := filepath.Rel(root, current)
-			return fmt.Errorf("%s lies below the link %s in %s; Kaya does not read or write through a link", path, filepath.ToSlash(rel), root)
+			return fmt.Errorf("%s lies below the link %s in %s; Skills does not read or write through a link", path, filepath.ToSlash(rel), root)
 		}
 		if !info.IsDir() {
 			return fmt.Errorf("%s: %s is a file in %s", path, current, root)
@@ -276,12 +276,12 @@ func CheckParents(root, path string) error {
 	return nil
 }
 
-// LinkTarget is the link a delivered file is placed as: relative, into .kaya/current.
+// LinkTarget is the link a delivered file is placed as: relative, into .skills/current.
 func (c *Checkout) LinkTarget(path string) (string, error) {
 	return c.linkTarget(path)
 }
 
-// linkTarget is the relative link from a delivered path to its copy under .kaya/current.
+// linkTarget is the relative link from a delivered path to its copy under .skills/current.
 func (c *Checkout) linkTarget(path string) (string, error) {
 	abs := filepath.Join(c.Root, filepath.FromSlash(path))
 	target, err := filepath.Rel(filepath.Dir(abs), filepath.Join(c.currentLink(), filepath.FromSlash(path)))
@@ -305,7 +305,7 @@ func (c *Checkout) expectedContent(manifest Manifest, file ManifestFile, cache C
 }
 
 // expectedSettings is the exact content .claude/settings.json must have: the release's file.
-// Kaya renders the permissions and hooks of the guardrails into that file itself, so a manifest
+// Skills renders the permissions and hooks of the guardrails into that file itself, so a manifest
 // without deny rules places it byte for byte; only an older release, whose manifest lists deny
 // rules on its guardrail files, has them added to permissions.deny here.
 func (c *Checkout) expectedSettings(manifest Manifest, file ManifestFile, cache Cache) ([]byte, error) {
@@ -320,7 +320,7 @@ func (c *Checkout) expectedSettings(manifest Manifest, file ManifestFile, cache 
 // manifest lists deny rules on its guardrail files: after the file's own rules come the guardrail
 // rules in the order given, and a rule already in the list, whether the file's own or one two
 // guardrails share, is written once. Without guardrail rules, as in every release whose settings
-// Kaya renders from the guardrails, the content is returned unchanged, byte for byte, so the
+// Skills renders from the guardrails, the content is returned unchanged, byte for byte, so the
 // release is placed exactly as signed.
 func MergeDeny(content []byte, guardrails ...string) ([]byte, error) {
 	if len(guardrails) == 0 {
@@ -363,7 +363,7 @@ func replaceWithLink(abs, target string) error {
 	if current, err := os.Readlink(abs); err == nil && current == target {
 		return nil
 	}
-	tmp := abs + ".kaya-tmp"
+	tmp := abs + ".skills-tmp"
 	_ = os.Remove(tmp)
 	if err := os.Symlink(target, tmp); err != nil {
 		return fmt.Errorf("link %s: %w", abs, err)
@@ -384,7 +384,7 @@ func replaceWithFile(abs string, content []byte) error {
 	return writeFileAtomic(abs, content, 0o644)
 }
 
-// releaseRecord is .agents/.kaya-release.json.
+// releaseRecord is .agents/.skills-release.json.
 type releaseRecord struct {
 	Number         int    `json:"number"`
 	ReleaseID      string `json:"releaseId"`

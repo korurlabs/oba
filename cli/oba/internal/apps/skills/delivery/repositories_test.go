@@ -18,7 +18,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
-// listServer answers GET /kaya/delivery/repositories as Kaya does: the list for the token kyt_ok,
+// listServer answers GET /skills/delivery/repositories as Skills does: the list for the token kyt_ok,
 // 401 KAY_SEC_003 for any other. It returns a client that sends kyt_ok.
 func listServer(t *testing.T, organization string, remotes ...string) *client.Client {
 	t.Helper()
@@ -32,7 +32,7 @@ func tokenClient(baseURL, token string) *client.Client {
 func listServerURL(t *testing.T, organization string, remotes ...string) string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/kaya/delivery/repositories" {
+		if r.URL.Path != "/skills/delivery/repositories" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}

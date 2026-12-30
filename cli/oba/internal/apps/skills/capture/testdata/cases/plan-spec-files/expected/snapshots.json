@@ -1,5 +1,5 @@
 {
-  "plans/files/docs/claude/plans/kaya/07_X.md": {
+  "plans/files/docs/claude/plans/skills/07_X.md": {
     "content": "# Spec 07\nAPI_KEY=specsecret99\n",
     "mtime": "2026-10-01T09:00:19Z"
   },
@@ -37,7 +37,7 @@
     "content": "# Plan z, rewritten\n",
     "mtime": "2026-10-01T09:00:33Z"
   },
-  "plans/files/docs/private/plans/kaya/18_Y.md": {
+  "plans/files/docs/private/plans/skills/18_Y.md": {
     "content": "# Spec 18\n",
     "mtime": "2026-10-01T09:00:20Z"
   }

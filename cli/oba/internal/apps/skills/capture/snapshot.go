@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 )
 
-// Kaya stores a plan of at most PlanContentLimit characters and a spec path of at most
+// Skills stores a plan of at most PlanContentLimit characters and a spec path of at most
 // planPathLimit; a longer one would make it refuse the session's whole batch, so it is never
 // captured.
 const (
@@ -22,14 +22,14 @@ const (
 	planPathLimit    = 500
 )
 
-// Sources Kaya records for the plan of a session.
+// Sources Skills records for the plan of a session.
 const (
 	planSourcePlanMode = "PLAN_MODE"
 	planSourceMessage  = "MESSAGE"
 )
 
 var (
-	// planPathPattern is the repository path Kaya accepts for a spec plan.
+	// planPathPattern is the repository path Skills accepts for a spec plan.
 	planPathPattern = regexp.MustCompile(`^docs/(?:.+/)?plans/.+\.md$`)
 	worktreePrefix  = regexp.MustCompile(`^\.claude/worktrees/[^/]+/`)
 	// planPathInCommand finds a word of a shell command that may name a spec file. The command is
@@ -100,7 +100,7 @@ func copySnapshot(source, target string, limit int) (bool, error) {
 	return true, nil
 }
 
-// ValidPlanPath reports whether path is a repository path Kaya accepts for a spec plan.
+// ValidPlanPath reports whether path is a repository path Skills accepts for a spec plan.
 func ValidPlanPath(path string) bool {
 	if len(path) > planPathLimit || !planPathPattern.MatchString(path) {
 		return false

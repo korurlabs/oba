@@ -104,7 +104,7 @@ func replayScenario(t *testing.T, dir string, c corpusCase, sc scenario) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := filepath.Join(base, "xdg", "kaya")
+	state := filepath.Join(base, "xdg", "skills")
 	repo := filepath.Join(base, "repo")
 	transcripts, err := filepath.Abs(filepath.Join(corpusDir, "..", "transcripts"))
 	if err != nil {
@@ -115,7 +115,7 @@ func replayScenario(t *testing.T, dir string, c corpusCase, sc scenario) {
 	for key, value := range map[string]string{
 		"HOME": filepath.Join(base, "home"), "XDG_STATE_HOME": filepath.Join(base, "xdg"), "XDG_CONFIG_HOME": filepath.Join(base, "config"),
 		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": base,
-		"KAYA_SENDER": "off", "KAYA_RECORDER_TOKEN": "",
+		"SKILLS_SENDER": "off", "SKILLS_RECORDER_TOKEN": "",
 	} {
 		t.Setenv(key, value)
 	}
@@ -420,14 +420,14 @@ func compareLog(t *testing.T, run int, sessionID string, wantAny any, got []stri
 		g := got[i]
 		switch {
 		case strings.Contains(w, "403 KAY_SEC_007"):
-			w = strings.Replace(w, "KAY_SEC_007;", `KAY_SEC_007: no Kaya user holds the git author email "dev@example.com";`, 1)
+			w = strings.Replace(w, "KAY_SEC_007;", `KAY_SEC_007: no Skills user holds the git author email "dev@example.com";`, 1)
 		case strings.Contains(w, "unreadable, reported as UNVERIFIED:"):
 			w, _, _ = strings.Cut(w, "UNVERIFIED:")
 			g, _, _ = strings.Cut(g, "UNVERIFIED:")
 		}
 		// A 500 and the git email refusal answer one session's batch: only that session backs
 		// off, and the line names it. Any other 5xx backs off the whole sender, as in Python.
-		if strings.HasPrefix(w, "Kaya answered 500") || strings.HasPrefix(w, "Kaya answered 403 "+codeUnknownGit) {
+		if strings.HasPrefix(w, "Skills answered 500") || strings.HasPrefix(w, "Skills answered 403 "+codeUnknownGit) {
 			w = sessionID + ": " + w
 		}
 		if w != g {
@@ -436,7 +436,7 @@ func compareLog(t *testing.T, run int, sessionID string, wantAny any, got []stri
 	}
 }
 
-// keptUnsent is the expected run of a session whose repository the list does not hold: Kaya
+// keptUnsent is the expected run of a session whose repository the list does not hold: Skills
 // receives nothing, the queue keeps the session without a cursor, usage stays, and the log names
 // the session in one line.
 func keptUnsent(w expectedRun, sessionID string, usage bool) expectedRun {
@@ -645,7 +645,7 @@ func TestSecondSenderFindsTheLockHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	called := false
-	err = Run(context.Background(), Config{APIURL: "https://kaya.invalid", Token: func(context.Context) (string, error) {
+	err = Run(context.Background(), Config{APIURL: "https://skills.invalid", Token: func(context.Context) (string, error) {
 		called = true
 		return tokenA, nil
 	}})
@@ -660,7 +660,7 @@ func flockNB(file *os.File) error {
 
 func TestPlainHTTPIsRefused(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	err := Run(context.Background(), Config{APIURL: "http://kaya.example.com", Once: true,
+	err := Run(context.Background(), Config{APIURL: "http://skills.example.com", Once: true,
 		Token:  func(context.Context) (string, error) { return tokenA, nil },
 		Client: func(string, string) Poster { t.Fatal("a client was built for a plain-http URL"); return nil },
 	})
@@ -671,7 +671,7 @@ func TestPlainHTTPIsRefused(t *testing.T) {
 
 func TestStartDetachedHonoursSenderOff(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("KAYA_SENDER", "off")
+	t.Setenv("SKILLS_SENDER", "off")
 	started, err := StartDetached()
 	if err != nil || started {
 		t.Fatalf("StartDetached = %v, %v; want nothing started", started, err)

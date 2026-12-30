@@ -20,7 +20,7 @@ func TestAdd_postsTheRemoteGivenCleanedOfCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Connected kara (https://github.com/korurlabs/kara.git): release 1, 12 files.\n" +
-		"Run oba kaya sync in a checkout of it to deliver it.\n"
+		"Run oba skills sync in a checkout of it to deliver it.\n"
 	if out != want {
 		t.Fatalf("out = %q, want %q", out, want)
 	}
@@ -125,7 +125,7 @@ func TestAdd_moreThanOneArgumentIsRefused(t *testing.T) {
 	}
 }
 
-func TestAdd_jsonIsKayasAnswerWithEveryField(t *testing.T) {
+func TestAdd_jsonIsSkillsAnswerWithEveryField(t *testing.T) {
 	setup(t)
 
 	out, err := run(t, "repository", "add", "https://github.com/korurlabs/kara.git", "--json")
@@ -238,7 +238,7 @@ func TestAdd_aRefusalListsEveryViolation(t *testing.T) {
 
 	_, err := run(t, "repository", "add", "https://github.com/korurlabs/kara.git")
 
-	want := "Kaya API answered 422 KAY_CFG_001: Composition breaks a rule\n" +
+	want := "Skills API answered 422 KAY_CFG_001: Composition breaks a rule\n" +
 		"  .agents/rules/style.md: LOCKED_ITEM_OVERRIDDEN: web overrides it\n" +
 		"  HOOK_SCRIPT_MISSING: no hook script"
 	if err == nil || err.Error() != want {
@@ -259,7 +259,7 @@ func TestAdd_anOtherRefusalIsReturnedAsItIs(t *testing.T) {
 
 	_, err := run(t, "repository", "add", "nonsense")
 
-	want := "Kaya API answered 400 GEN_API_001: Invalid request"
+	want := "Skills API answered 400 GEN_API_001: Invalid request"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %q, want %q", err, want)
 	}

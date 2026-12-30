@@ -14,7 +14,7 @@ import (
 )
 
 // TestStartNeedsASessionBeforeAnyCall checks that start without --session-id fails on the flag
-// before it calls Kaya, so a run is never started without the session that works on it.
+// before it calls Skills, so a run is never started without the session that works on it.
 func TestStartNeedsASessionBeforeAnyCall(t *testing.T) {
 	api := newAPI(t)
 	_, _, err := run(t, "agent-run", "start", "--id", idRun)
@@ -27,7 +27,7 @@ func TestStartNeedsASessionBeforeAnyCall(t *testing.T) {
 }
 
 // TestRunCommandsStopOnConflict checks that start, finish and fail answered with an agent work
-// conflict exit with the run-stopped status and print Kaya's code and message, so the session knows
+// conflict exit with the run-stopped status and print Skills' code and message, so the session knows
 // to stop working on the run.
 func TestRunCommandsStopOnConflict(t *testing.T) {
 	cases := map[string]struct {
@@ -54,9 +54,9 @@ func TestRunCommandsStopOnConflict(t *testing.T) {
 	}
 }
 
-// TestStartStopsWhenTheDutyNoLongerWantsTheRun checks that a start Kaya refuses because the run's
+// TestStartStopsWhenTheDutyNoLongerWantsTheRun checks that a start Skills refuses because the run's
 // duty is stopped, paused or given to another agent exits with the run-stopped status, 4, and
-// prints Kaya's code and message and no brief.
+// prints Skills' code and message and no brief.
 func TestStartStopsWhenTheDutyNoLongerWantsTheRun(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("POST "+startPath, http.StatusConflict,
@@ -109,15 +109,15 @@ func TestRunCommandsSendTheMachineTokenOnly(t *testing.T) {
 	}
 }
 
-// Kaya refuses a machine token that is unknown, revoked or expired; 'oba login' cannot fix that,
+// Skills refuses a machine token that is unknown, revoked or expired; 'oba login' cannot fix that,
 // so the error names the machine token and where it is set.
 func TestMachineTokenRefusalNamesTheMachineToken(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusUnauthorized, refusedJSON)
 
 	_, _, err := run(t, "agent-run", "next")
-	if err == nil || !strings.HasPrefix(err.Error(), "KAY_SEC_003: Kaya refused the machine token") ||
-		!strings.Contains(err.Error(), "KAYA_RECORDER_TOKEN") {
+	if err == nil || !strings.HasPrefix(err.Error(), "KAY_SEC_003: Skills refused the machine token") ||
+		!strings.Contains(err.Error(), "SKILLS_RECORDER_TOKEN") {
 		t.Fatalf("got %v", err)
 	}
 	if exitCode(err) != 1 {
@@ -126,7 +126,7 @@ func TestMachineTokenRefusalNamesTheMachineToken(t *testing.T) {
 }
 
 // TestPlanRefusesAnOversizePlanBeforeSending checks that plan refuses a plan one UTF-16 code unit
-// over the API's limit, counted as the API counts it, and calls Kaya not at all.
+// over the API's limit, counted as the API counts it, and calls Skills not at all.
 func TestPlanRefusesAnOversizePlanBeforeSending(t *testing.T) {
 	api := newAPI(t)
 	// Each emoji is two UTF-16 code units, the unit the API's limit counts.
@@ -189,7 +189,7 @@ func TestPlanWithoutScopeFileSendsAnEmptyScope(t *testing.T) {
 	}
 }
 
-// TestNextWhenNoneIsQueued checks that next, when Kaya answers 204 because no run is queued, says
+// TestNextWhenNoneIsQueued checks that next, when Skills answers 204 because no run is queued, says
 // so and prints null with --json.
 func TestNextWhenNoneIsQueued(t *testing.T) {
 	api := newAPI(t)
@@ -209,7 +209,7 @@ func TestNextWhenNoneIsQueued(t *testing.T) {
 }
 
 // TestNextPrintsTheRunAndHowToStartIt checks that next prints the queued run's id, kind, ticket,
-// state and workflow with the command that starts it, and that --json keeps the run as Kaya sent
+// state and workflow with the command that starts it, and that --json keeps the run as Skills sent
 // it, a null releaseNumber included.
 func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 	api := newAPI(t)
@@ -222,7 +222,7 @@ func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 	}
 	want := "Run " + idRun + " (BUILD) on ticket " + idTicket + " is QUEUED.\n" +
 		"Workflow: " + buildWorkflow + "\n" +
-		"Start it with: oba kaya agent-run start --id " + idRun + "\n"
+		"Start it with: oba skills agent-run start --id " + idRun + "\n"
 	if out != want {
 		t.Errorf("output = %q\nwant     %q", out, want)
 	}
@@ -232,12 +232,12 @@ func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 		t.Errorf("--json = %v (%v)", got, err)
 	}
 	if release, sent := got["releaseNumber"]; !sent || release != nil {
-		t.Errorf("--json releaseNumber = %v (present %v), want null as Kaya sent it", release, sent)
+		t.Errorf("--json releaseNumber = %v (present %v), want null as Skills sent it", release, sent)
 	}
 }
 
 // TestNextPrintsADutyRunWithoutATicket checks that next prints a duty run without a ticket or a
-// workflow, which only its brief names, and that --json keeps both null as Kaya sent them.
+// workflow, which only its brief names, and that --json keeps both null as Skills sent them.
 func TestNextPrintsADutyRunWithoutATicket(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusOK, dutyRunJSON)
@@ -248,7 +248,7 @@ func TestNextPrintsADutyRunWithoutATicket(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Run " + idRun + " (DUTY) is QUEUED.\n" +
-		"Start it with: oba kaya agent-run start --id " + idRun + "\n"
+		"Start it with: oba skills agent-run start --id " + idRun + "\n"
 	if out != want {
 		t.Errorf("output = %q\nwant     %q", out, want)
 	}
@@ -258,7 +258,7 @@ func TestNextPrintsADutyRunWithoutATicket(t *testing.T) {
 	}
 	for _, field := range []string{"ticketId", "workflowPath"} {
 		if value, sent := got[field]; !sent || value != nil {
-			t.Errorf("--json %s = %v (present %v), want null as Kaya sent it", field, value, sent)
+			t.Errorf("--json %s = %v (present %v), want null as Skills sent it", field, value, sent)
 		}
 	}
 }
@@ -309,7 +309,7 @@ func TestFailSendsTheReasonAndDetail(t *testing.T) {
 }
 
 // In a cloud run the VM holds no credential: the proxy adds the agent's machine token, so neither
-// KAYA_RECORDER_TOKEN, nor the stored session, nor OBA_TOKEN may sign a call.
+// SKILLS_RECORDER_TOKEN, nor the stored session, nor OBA_TOKEN may sign a call.
 func TestCloudRunSendsNoAuthorizationHeader(t *testing.T) {
 	api := newCloudAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusNoContent, "")
@@ -337,7 +337,7 @@ func TestCloudRunNamesTheNetworkSecretWhenRefused(t *testing.T) {
 	api.Respond("GET "+runsPath+"/next", http.StatusUnauthorized, refusedJSON)
 
 	_, _, err := run(t, "agent-run", "next")
-	if err == nil || !strings.Contains(err.Error(), "KAY_SEC_003: Kaya refused the network secret of this environment for 127.0.0.1") ||
+	if err == nil || !strings.Contains(err.Error(), "KAY_SEC_003: Skills refused the network secret of this environment for 127.0.0.1") ||
 		!strings.Contains(err.Error(), "set a valid machine token as the network secret") {
 		t.Fatalf("got %v", err)
 	}

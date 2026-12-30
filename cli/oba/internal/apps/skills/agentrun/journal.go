@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
 // MaxJournalTextLength is the most characters the API takes in one text of a journal entry. It
@@ -74,7 +74,7 @@ func ReadJournalText(flag, path string, stdin io.Reader) (string, error) {
 // AddJournalEntry adds an entry with texts to the journal of the run's duty. The API answers a
 // stored entry without data, so the result is nil, which --json prints as null. The call is never
 // repeated: an entry cannot be removed, and after a lost answer it may be stored already.
-func AddJournalEntry(ctx context.Context, api *kayaclient.Client, runID string, texts JournalTexts) (json.RawMessage, error) {
+func AddJournalEntry(ctx context.Context, api *skillsclient.Client, runID string, texts JournalTexts) (json.RawMessage, error) {
 	data, err := api.AgentRunAction(ctx, runID, "journal", texts)
 	if err != nil {
 		return nil, refusal(err)

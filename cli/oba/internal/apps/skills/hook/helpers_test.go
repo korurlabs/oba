@@ -9,7 +9,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/skillstest"
 )
 
-// run runs what `oba kaya <args>` runs for the hooks and for sync, which prepares their checkout,
+// run runs what `oba skills <args>` runs for the hooks and for sync, which prepares their checkout,
 // and returns stdout and stderr together.
 func run(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Helper()

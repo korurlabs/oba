@@ -10,7 +10,7 @@ import (
 )
 
 // Cache is the content-addressed blob cache shared by every checkout of the machine,
-// $XDG_CACHE_HOME/kaya/blobs/<sha256> (the user cache directory of the platform). A blob is
+// $XDG_CACHE_HOME/skills/blobs/<sha256> (the user cache directory of the platform). A blob is
 // stored only after its hash was checked, and checked again when it is read.
 type Cache struct {
 	Dir string
@@ -22,7 +22,7 @@ func DefaultCache() (Cache, error) {
 	if err != nil {
 		return Cache{}, fmt.Errorf("find the user cache directory: %w", err)
 	}
-	return Cache{Dir: filepath.Join(base, "kaya", "blobs")}, nil
+	return Cache{Dir: filepath.Join(base, "skills", "blobs")}, nil
 }
 
 func (c Cache) path(sha string) string {

@@ -67,8 +67,8 @@ func TestRemoteResolver_failureSendsTheRawRemoteAndWarnsOncePerHost(t *testing.T
 	if got != raw || !strings.Contains(warning, "exited 255") {
 		t.Errorf("first Resolve = %q, %q; want the raw remote and the reason", got, warning)
 	}
-	got, warning = resolver.Resolve("ssh://git@github-sensey/senseylabs/kaya.git")
-	if got != "ssh://git@github-sensey/senseylabs/kaya.git" || warning != "" || calls != 1 {
+	got, warning = resolver.Resolve("ssh://git@github-sensey/senseylabs/skills.git")
+	if got != "ssh://git@github-sensey/senseylabs/skills.git" || warning != "" || calls != 1 {
 		t.Errorf("second Resolve = %q, %q after %d lookups; want the raw remote, no warning, one lookup", got, warning, calls)
 	}
 }

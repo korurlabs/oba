@@ -1,4 +1,4 @@
-// Package lessons builds the oba kaya lessons commands: propose, list, show, remove and import the
+// Package lessons builds the oba skills lessons commands: propose, list, show, remove and import the
 // lessons of a repository and of its organization, and record a recurrence of one, with the
 // machine token.
 package lessons
@@ -21,7 +21,7 @@ import (
 )
 
 // listTimeout bounds the read of a list typed by hand, every page and restart together: it waits
-// longer for Kaya than a session start does, but a Kaya that keeps answering never holds it
+// longer for Skills than a session start does, but a Skills that keeps answering never holds it
 // without end.
 const listTimeout = 60 * time.Second
 
@@ -38,23 +38,23 @@ type lessonsOptions struct {
 
 var lessonsOpts lessonsOptions
 
-// NewCmd builds the oba kaya lessons command.
+// NewCmd builds the oba skills lessons command.
 func NewCmd() *cobra.Command {
 	lessonsOpts = lessonsOptions{}
 	var lessonsCmd = &cobra.Command{
 		Use:   "lessons",
-		Short: "Read and record the lessons of this repository and organization in Kaya",
-		Long: `Lessons are standing rules kept in Kaya, for one repository or the whole organization. A
+		Short: "Read and record the lessons of this repository and organization in Skills",
+		Long: `Lessons are standing rules kept in Skills, for one repository or the whole organization. A
 checkout gets its repository's approved lessons plus the organization-wide ones.
 
 Reading rule for agents: the title is the rule and the body holds the rest. Before a complex task
-run ` + "`oba kaya lessons list --search <topic>`" + ` or read .kaya/lessons.md. After a user correction search
-first: when a lesson already states the rule run ` + "`oba kaya lessons recur <id>`" + `, else
-` + "`oba kaya lessons add`" + `. Run ` + "`oba kaya lessons show <id>`" + ` for the full text of one lesson, and
-` + "`oba kaya lessons remove <id>`" + ` when a lesson is wrong or obsolete.
+run ` + "`oba skills lessons list --search <topic>`" + ` or read .skills/lessons.md. After a user correction search
+first: when a lesson already states the rule run ` + "`oba skills lessons recur <id>`" + `, else
+` + "`oba skills lessons add`" + `. Run ` + "`oba skills lessons show <id>`" + ` for the full text of one lesson, and
+` + "`oba skills lessons remove <id>`" + ` when a lesson is wrong or obsolete.
 
 The commands use the machine token. A lesson they add waits for a person to approve it in the
-Kaya app, where lessons are also edited; until then no session gets it, and list and show do not
+Skills app, where lessons are also edited; until then no session gets it, and list and show do not
 find it.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
@@ -65,13 +65,13 @@ find it.`,
 		Short: "Propose a lesson after a user correction",
 		Long: `Proposes a lesson and prints its id and web URL. The title is the rule as a sentence (1 to 300
 characters); the file says what went wrong, why, and the correct approach (1 to 4000 characters).
-The lesson waits for a person to approve it in the Kaya app; until then no session gets it, and
+The lesson waits for a person to approve it in the Skills app; until then no session gets it, and
 list and show do not find it.
 
 --source, --url and --excerpt-file name the correction the lesson comes from, all three or none,
 for the person who approves it; sessions never get them. The source is PLAN_CHANGES_REQUESTED,
 PR_REVIEW, CI_FAILURE or HUMAN_CORRECTION; the URL links the correction over https, on github.com
-or on the host of the ticket URL template of one of the organization's repositories in Kaya; the
+or on the host of the ticket URL template of one of the organization's repositories in Skills; the
 file holds the correction's own words (1 to 2000 characters).
 
 Without --repo-wide the lesson belongs to this checkout's repository; with it, to the organization.
@@ -86,8 +86,8 @@ the only live session of this checkout; with none known the lesson has no sessio
 		Short: "Record that a correction met an approved lesson again",
 		Long: `Records one more correction that an approved lesson already states, so that the people who
 approve lessons see how often its rule is missed. The lesson's text does not change. Search first
-with ` + "`oba kaya lessons list --search <topic>`" + `; when no lesson states the rule, propose one with
-` + "`oba kaya lessons add`" + ` instead.
+with ` + "`oba skills lessons list --search <topic>`" + `; when no lesson states the rule, propose one with
+` + "`oba skills lessons add`" + ` instead.
 
 --source, --url and --excerpt-file are required and take what they take in add. The session is
 chosen as in add. Only an approved lesson of the organization takes a recurrence; any other id is
@@ -128,7 +128,7 @@ the topic and prints the text under each title. --json prints the rows as one JS
 lines up to the next heading are the text. What stands before the first heading is ignored.
 
 Each lesson is proposed to this checkout's repository, or with --repo-wide to the organization,
-and waits for a person to approve it in the Kaya app, as with add. A title that already exists
+and waits for a person to approve it in the Skills app, as with add. A title that already exists
 in that scope among the approved lessons is skipped, so the import can run again once they are
 approved; run again before that, it proposes the waiting titles a second time. The whole file is
 refused, before anything is sent, when a lesson breaks a limit. It prints the created and skipped
@@ -205,7 +205,7 @@ func runLessonsAdd(cmd *cobra.Command, _ []string) error {
 	}
 	w := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(w, "Lesson %s: %s\n", guardrail.OneLine(created.ID), guardrail.OneLine(created.URL))
-	_, _ = fmt.Fprintln(w, "It waits for a person to approve it in Kaya; sessions get it only then.")
+	_, _ = fmt.Fprintln(w, "It waits for a person to approve it in Skills; sessions get it only then.")
 	return nil
 }
 
@@ -281,8 +281,8 @@ func runLessonsList(cmd *cobra.Command, _ []string) error {
 		_, _ = fmt.Fprintln(w, "No lessons found.")
 		return nil
 	}
-	// Lessons are written by agents and people through Kaya, so their text may carry terminal
-	// escape sequences or bidi overrides; --json above keeps the values as Kaya sent them.
+	// Lessons are written by agents and people through Skills, so their text may carry terminal
+	// escape sequences or bidi overrides; --json above keeps the values as Skills sent them.
 	for _, row := range rows {
 		_, _ = fmt.Fprintf(w, "- %s %s\n", guardrail.OneLine(row.ID), guardrail.OneLine(row.Title))
 		if row.Body != "" {
@@ -301,7 +301,7 @@ func runLessonsShow(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	// Every field comes from Kaya and is cleaned as in list; --json prints the lesson as sent.
+	// Every field comes from Skills and is cleaned as in list; --json prints the lesson as sent.
 	w := cmd.OutOrStdout()
 	repository := "Organization-wide"
 	if lesson.Repository != nil {

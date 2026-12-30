@@ -1,5 +1,5 @@
-// Package statusline is the Claude Code status line of oba kaya statusline: it captures the
-// session's usage limits for Kaya and prints the developer's own status line, or a default one.
+// Package statusline is the Claude Code status line of oba skills statusline: it captures the
+// session's usage limits for Skills and prints the developer's own status line, or a default one.
 package statusline
 
 import (
@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	// Nested marks a status line command run by oba kaya statusline. Such a run neither
-	// captures nor wraps, so a developer's command that calls oba kaya statusline cannot recurse.
-	Nested = "KAYA_STATUSLINE"
+	// Nested marks a status line command run by oba skills statusline. Such a run neither
+	// captures nor wraps, so a developer's command that calls oba skills statusline cannot recurse.
+	Nested = "SKILLS_STATUSLINE"
 	// wrappedTimeout bounds the developer's own status line command. Claude Code cancels a
 	// status line that a newer message overtakes, so a slow command would never show.
 	wrappedTimeout = 2 * time.Second
@@ -80,7 +80,7 @@ func statusLine(ctx context.Context, raw []byte, now time.Time, stdout, stderr i
 		return
 	}
 	statusLog(stderr, fmt.Sprintf("status line: your command %q failed, %s", command, failure))
-	note := "(your status line failed, see the kaya recorder.log)"
+	note := "(your status line failed, see the skills recorder.log)"
 	if stateDir, err := capture.EnsureStateDir(); err == nil {
 		note = fmt.Sprintf("(your status line failed, see %s)", filepath.Join(stateDir, capture.LogFile))
 	}
@@ -120,7 +120,7 @@ func defaultStatusLine(data map[string]any, note string) string {
 }
 
 // wrappedCommand is the developer's own status line command from the Claude Code user settings,
-// "" when there is none or when it runs oba kaya statusline itself.
+// "" when there is none or when it runs oba skills statusline itself.
 func wrappedCommand(sessionID string, stderr io.Writer) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -146,18 +146,18 @@ func wrappedCommand(sessionID string, stderr io.Writer) string {
 	if strings.TrimSpace(command) == "" {
 		return ""
 	}
-	if runsKayaStatusLine(command) {
+	if runsSkillsStatusLine(command) {
 		logOnce(stderr, sessionID, "selfReference "+command,
-			fmt.Sprintf("status line: your command %q runs oba kaya statusline itself, so it is not wrapped and the default line is shown", command))
+			fmt.Sprintf("status line: your command %q runs oba skills statusline itself, so it is not wrapped and the default line is shown", command))
 		return ""
 	}
 	return command
 }
 
-// runsKayaStatusLine reports whether command calls this oba binary's statusline: one word,
+// runsSkillsStatusLine reports whether command calls this oba binary's statusline: one word,
 // with ~ and variables expanded and links resolved, is this executable, and another is
-// statusline. KAYA_STATUSLINE already stops a recursion; this spares the extra process.
-func runsKayaStatusLine(command string) bool {
+// statusline. SKILLS_STATUSLINE already stops a recursion; this spares the extra process.
+func runsSkillsStatusLine(command string) bool {
 	self, err := os.Executable()
 	if err != nil {
 		return false
@@ -252,13 +252,13 @@ func cutText(s string, limit int) string {
 // the reason is never lost.
 func statusLog(stderr io.Writer, message string) {
 	if err := capture.Log(message); err != nil {
-		_, _ = fmt.Fprintf(stderr, "oba kaya status line: %v: %s\n", err, message)
+		_, _ = fmt.Fprintf(stderr, "oba skills status line: %v: %s\n", err, message)
 	}
 }
 
 // logOnce is statusLog once per session and key.
 func logOnce(stderr io.Writer, sessionID, key, message string) {
 	if err := capture.LogOnce(sessionID, key, message); err != nil {
-		_, _ = fmt.Fprintf(stderr, "oba kaya status line: %v: %s\n", err, message)
+		_, _ = fmt.Fprintf(stderr, "oba skills status line: %v: %s\n", err, message)
 	}
 }

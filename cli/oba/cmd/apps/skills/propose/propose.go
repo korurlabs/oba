@@ -1,5 +1,5 @@
-// Package propose builds oba kaya propose, which proposes a change of a checkout's delivered
-// config to Kaya for review.
+// Package propose builds oba skills propose, which proposes a change of a checkout's delivered
+// config to Skills for review.
 package propose
 
 import (
@@ -31,35 +31,35 @@ type proposeOptions struct {
 
 var proposeOpts proposeOptions
 
-// NewCmd builds the oba kaya propose command.
+// NewCmd builds the oba skills propose command.
 func NewCmd() *cobra.Command {
 	proposeOpts = proposeOptions{}
 	var proposeCmd = &cobra.Command{
 		Use:   "propose [--reason <text>] [--from <dir>] [--remove <path>...] [<path>...]",
-		Short: "Propose a change of the delivered config for review in Kaya",
+		Short: "Propose a change of the delivered config for review in Skills",
 		Long: `Collects the config files changed against the release this checkout runs and proposes them
-in Kaya as one change, in review at once. A path is a delivered file you edited, replaced or
-deleted, or a new file at a path Kaya delivers; a directory stands for every config file below it.
+in Skills as one change, in review at once. A path is a delivered file you edited, replaced or
+deleted, or a new file at a path Skills delivers; a directory stands for every config file below it.
 Without paths it proposes every changed delivered path and every new config file.
 
 A session agent may not edit delivered paths in place. It writes the new files below a scratch
 directory with the repository's layout and passes it as --from; a path named then is a path of
 the repository, read from that directory. --remove names a delivered path to remove.
 
-The CLI refuses locally what Kaya would refuse: paths off the allow-list, links at a SKILL.md, a
+The CLI refuses locally what Skills would refuse: paths off the allow-list, links at a SKILL.md, a
 hook or the settings, links that leave the repository or end at nothing, paths that differ only
 in letter case, files that break a size limit (unless the release already held them over it and
-they do not grow), and settings that hold hooks or permissions.allow, ask or deny. Kaya generates
-those keys from the guardrails: to change one, write a guardrail with oba kaya guardrail new and
-propose its file (see oba kaya guardrail --help). Without --reason it asks for one (10 to 1000
+they do not grow), and settings that hold hooks or permissions.allow, ask or deny. Skills generates
+those keys from the guardrails: to change one, write a guardrail with oba skills guardrail new and
+propose its file (see oba skills guardrail --help). Without --reason it asks for one (10 to 1000
 characters) when run in a terminal.
 
 Each path goes to the pack that delivered it. --pack names the pack every path goes to instead,
 by name or id, so a child pack overrides a file its parent pack delivers: in a repository that
 composes oba, a child of korur, --pack oba proposes a change of a korur file into oba, and the
-reviewer compares it with korur's file. Kaya refuses a pack the release does not compose, and one
+reviewer compares it with korur's file. Skills refuses a pack the release does not compose, and one
 that is neither the pack that delivered a path nor a child of it. When the parent changed the file
-since your release, Kaya refuses the override as stale: sync and propose again. Resolving the name
+since your release, Skills refuses the override as stale: sync and propose again. Resolving the name
 reads the organization's packs as the user of 'oba login'.`,
 		RunE: runPropose,
 	}
@@ -106,7 +106,7 @@ func runPropose(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if proposeOpts.dryRun {
-		_, _ = fmt.Fprintln(w, "Dry run: Kaya would accept these paths; nothing was sent.")
+		_, _ = fmt.Fprintln(w, "Dry run: Skills would accept these paths; nothing was sent.")
 		return nil
 	}
 
@@ -134,7 +134,7 @@ func runPropose(cmd *cobra.Command, args []string) error {
 }
 
 // resolveTargetPack turns --pack into the id of exactly one pack of the organization, with the
-// lookup `oba kaya repository add --pack` uses, so an unknown or ambiguous pack stops the command
+// lookup `oba skills repository add --pack` uses, so an unknown or ambiguous pack stops the command
 // before anything is sent. Without --pack it reads nothing and returns no id: each path then goes
 // to the pack that delivered it.
 //
@@ -194,5 +194,5 @@ func printProposal(w io.Writer, proposal client.Proposal, release int) {
 	} else {
 		_, _ = fmt.Fprintln(w, "An ADMIN or OWNER other than you approves it.")
 	}
-	_, _ = fmt.Fprintf(w, "Until a release carries it, this checkout runs config release %d, and `oba kaya sync` puts the delivered files back.\n", release)
+	_, _ = fmt.Fprintf(w, "Until a release carries it, this checkout runs config release %d, and `oba skills sync` puts the delivered files back.\n", release)
 }

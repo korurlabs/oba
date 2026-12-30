@@ -22,7 +22,7 @@ type ProposalFile struct {
 	Deleted       bool    `json:"deleted,omitempty"`
 }
 
-// ProposalRequest is the body of POST /kaya/delivery/proposals: the files edited on top of the
+// ProposalRequest is the body of POST /skills/delivery/proposals: the files edited on top of the
 // release the checkout runs.
 type ProposalRequest struct {
 	RemoteURL     string         `json:"remoteUrl"`
@@ -52,5 +52,5 @@ type Proposal struct {
 // machine-token call.
 func (c *Client) Propose(ctx context.Context, request ProposalRequest) (Proposal, error) {
 	var proposal Proposal
-	return proposal, c.doJSON(ctx, http.MethodPost, "/kaya/delivery/proposals", request, &proposal)
+	return proposal, c.doJSON(ctx, http.MethodPost, "/skills/delivery/proposals", request, &proposal)
 }

@@ -45,12 +45,12 @@ func tokenWarningOf(t *testing.T, state string) (warning, stateDir string) {
 }
 
 func TestTokenWarning_aLaptopKeepsItsAdvice(t *testing.T) {
-	t.Setenv(config.EnvAPIURL, "https://kaya.example.com")
+	t.Setenv(config.EnvAPIURL, "https://skills.example.com")
 	const advice = ": this session is recorded on this machine only and sent once a valid token is set " +
-		"(kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin, then enter KAYA_RECORDER_TOKEN=<token> and Ctrl-D)"
+		"(kagi secrets set --personal --path /skills/recorder --from-file /dev/stdin, then enter SKILLS_RECORDER_TOKEN=<token> and Ctrl-D)"
 	for state, reason := range map[string]string{
-		`{"token": "refused"}`: "Kaya refused KAYA_RECORDER_TOKEN",
-		`{"token": "missing"}`: "no KAYA_RECORDER_TOKEN",
+		`{"token": "refused"}`: "Skills refused SKILLS_RECORDER_TOKEN",
+		`{"token": "missing"}`: "no SKILLS_RECORDER_TOKEN",
 		"":                     "the sender has not reported (see {{STATE}}/recorder.log)",
 	} {
 		got, stateDir := tokenWarningOf(t, state)
@@ -61,17 +61,17 @@ func TestTokenWarning_aLaptopKeepsItsAdvice(t *testing.T) {
 }
 
 func TestTokenWarning_aCloudRunNamesTheNetworkSecretOfTheEnvironment(t *testing.T) {
-	const advice = ": this session is recorded on this machine only and sent once Kaya accepts the network secret " +
-		"(set a valid machine token as the network secret for kaya.example.com in the settings of this cloud environment)"
+	const advice = ": this session is recorded on this machine only and sent once Skills accepts the network secret " +
+		"(set a valid machine token as the network secret for skills.example.com in the settings of this cloud environment)"
 	for name, cloud := range map[string]func(t *testing.T){
-		"by the marker":   func(t *testing.T) { machinetest.Cloud(t, "0.7.0\nkaya_host=kaya.example.com\n") },
+		"by the marker":   func(t *testing.T) { machinetest.Cloud(t, "0.7.0\nskills_host=skills.example.com\n") },
 		"by the variable": func(t *testing.T) { t.Setenv(machine.EnvRemote, "true") },
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(config.EnvAPIURL, "https://kaya.example.com")
+			t.Setenv(config.EnvAPIURL, "https://skills.example.com")
 			cloud(t)
 			for state, reason := range map[string]string{
-				`{"token": "refused", "refusedFingerprint": "proxy:kaya.example.com"}`: "Kaya refused the network secret of this environment for kaya.example.com",
+				`{"token": "refused", "refusedFingerprint": "proxy:skills.example.com"}`: "Skills refused the network secret of this environment for skills.example.com",
 				`{"token": "missing"}`: "the sender has not reported (see {{STATE}}/recorder.log)",
 				"":                     "the sender has not reported (see {{STATE}}/recorder.log)",
 			} {
@@ -90,11 +90,11 @@ func TestTokenWarning_aCloudRunNamesTheNetworkSecretOfTheEnvironment(t *testing.
 	}
 }
 
-func TestTokenWarning_aCloudRunWithoutAKayaHostPointsAtTheLog(t *testing.T) {
-	machinetest.Cloud(t, "0.7.0\nkaya_host=https://kaya.example.com\n")
+func TestTokenWarning_aCloudRunWithoutASkillsHostPointsAtTheLog(t *testing.T) {
+	machinetest.Cloud(t, "0.7.0\nskills_host=https://skills.example.com\n")
 	got, stateDir := tokenWarningOf(t, "")
 	want := "the sender has not reported (see " + filepath.Join(stateDir, LogFile) + "): this session is recorded on this machine only " +
-		"and sent once the sender reaches Kaya"
+		"and sent once the sender reaches Skills"
 	if got != want {
 		t.Fatalf("\n got %q\nwant %q", got, want)
 	}

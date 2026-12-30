@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
@@ -26,7 +26,7 @@ func TestStartTicket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"POST /kaya/delivery/agent-runs/" + dutyRunID + "/ticket-starts " +
+	want := []string{"POST /skills/delivery/agent-runs/" + dutyRunID + "/ticket-starts " +
 		`{"ticketId":"` + startedTicketID + `"}`}
 	if !reflect.DeepEqual(*calls, want) {
 		t.Errorf("got the calls %q, want %q", *calls, want)
@@ -75,7 +75,7 @@ func TestStartTicketLostAnswer(t *testing.T) {
 		panic(http.ErrAbortHandler)
 	}))
 	t.Cleanup(server.Close)
-	api := kayaclient.New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil })
+	api := skillsclient.New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil })
 	_, err := StartTicket(t.Context(), api, dutyRunID, startedTicketID)
 	if err == nil {
 		t.Fatal("want an error")

@@ -46,12 +46,12 @@ func flowEnv(t *testing.T) string {
 	}
 	for key, value := range map[string]string{
 		"HOME": filepath.Join(base, "home"), "XDG_STATE_HOME": filepath.Join(base, "xdg"), "XDG_CONFIG_HOME": filepath.Join(base, "config"),
-		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "KAYA_SENDER": "off", "KAYA_RECORDER_TOKEN": "",
+		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "SKILLS_SENDER": "off", "SKILLS_RECORDER_TOKEN": "",
 	} {
 		t.Setenv(key, value)
 	}
 	listRepositories(t, flowListed)
-	return filepath.Join(base, "xdg", "kaya")
+	return filepath.Join(base, "xdg", "skills")
 }
 
 // listRepositories makes the cached repository list hold exactly remotes.
@@ -191,7 +191,7 @@ const flowVersion = "0.6.0 (abc1234, 2026-11-25T09:00:00Z)"
 
 func flowConfig(clock *fakeClock, poster Poster) Config {
 	return Config{
-		APIURL:   "https://kaya.example.com",
+		APIURL:   "https://skills.example.com",
 		Token:    func(context.Context) (string, error) { return tokenA, nil },
 		Version:  flowVersion,
 		Client:   func(string, string) Poster { return poster },
@@ -296,7 +296,7 @@ func TestAServerErrorBacksOffTheSessionAlone(t *testing.T) {
 	}
 	log := logText(t, state)
 	for _, wait := range []int{2, 4, 8, 16} {
-		line := fmt.Sprintf("%s: Kaya answered 500; retrying in %d s", flowSession, wait)
+		line := fmt.Sprintf("%s: Skills answered 500; retrying in %d s", flowSession, wait)
 		if n := strings.Count(log, line); n != 1 {
 			t.Errorf("%q logged %d times, want once, log:\n%s", line, n, log)
 		}
@@ -306,7 +306,7 @@ func TestAServerErrorBacksOffTheSessionAlone(t *testing.T) {
 	}
 }
 
-// A 502, 503 or 504 comes from the gateway while Kaya is down or overloaded, and every queued
+// A 502, 503 or 504 comes from the gateway while Skills is down or overloaded, and every queued
 // session would get it alike: the round ends after the first batch and the whole sender backs
 // off, so the outage costs one request per back-off step, not one per queued session.
 func TestAGatewayOutageBacksOffTheWholeQueue(t *testing.T) {
@@ -339,13 +339,13 @@ func TestAGatewayOutageBacksOffTheWholeQueue(t *testing.T) {
 			}
 			log := logText(t, state)
 			for _, wait := range []int{2, 4, 8, 16} {
-				line := fmt.Sprintf("Kaya answered %d; retrying in %d s", status, wait)
+				line := fmt.Sprintf("Skills answered %d; retrying in %d s", status, wait)
 				if n := strings.Count(log, line); n != 1 {
 					t.Errorf("%q logged %d times, want once, log:\n%s", line, n, log)
 				}
 			}
 			for _, id := range ids {
-				if strings.Contains(log, id+": Kaya answered") {
+				if strings.Contains(log, id+": Skills answered") {
 					t.Errorf("%s backed off on its own, want the whole sender, log:\n%s", id, log)
 				}
 				if cur := (&run{}).readCursor(capture.SessionDir(state, id), id); cur.AcknowledgedSeq != 0 || cur.Parked != nil {
@@ -382,7 +382,7 @@ func outageRun(t *testing.T, ids []string, answer error, steps int) (string, *se
 	return state, poster, clock
 }
 
-// A 500 for every queued session, as after a deploy whose bug every request meets, is Kaya itself
+// A 500 for every queued session, as after a deploy whose bug every request meets, is Skills itself
 // failing: the whole sender backs off as for a gateway outage instead of each session on its own,
 // which sent one request per queued session on every back-off step. Until each session has shown
 // its 500, though, sessions that fail on their own content look the same, and a healthy session
@@ -428,23 +428,23 @@ func TestAServerErrorForEverySessionBacksOffTheWholeQueue(t *testing.T) {
 	}
 	log := logText(t, state)
 	for line, times := range map[string]int{
-		"Kaya answered 500 for 2 sessions and took no batch; retrying in 2 s": 1,
-		"Kaya answered 500 for 3 sessions and took no batch; retrying in 2 s": 1,
-		"Kaya answered 500 for 4 sessions and took no batch; retrying in 2 s": 1,
-		"Kaya answered 500 for 5 sessions and took no batch; retrying in 2 s": 2,
-		"Kaya answered 500 for 5 sessions and took no batch; retrying in 4 s": 1,
-		"Kaya answered 500 for 5 sessions and took no batch; retrying in 8 s": 1,
+		"Skills answered 500 for 2 sessions and took no batch; retrying in 2 s": 1,
+		"Skills answered 500 for 3 sessions and took no batch; retrying in 2 s": 1,
+		"Skills answered 500 for 4 sessions and took no batch; retrying in 2 s": 1,
+		"Skills answered 500 for 5 sessions and took no batch; retrying in 2 s": 2,
+		"Skills answered 500 for 5 sessions and took no batch; retrying in 4 s": 1,
+		"Skills answered 500 for 5 sessions and took no batch; retrying in 8 s": 1,
 	} {
 		if n := strings.Count(log, line); n != times {
 			t.Errorf("%q logged %d times, want %d, log:\n%s", line, n, times, log)
 		}
 	}
 	// Only the first 500 came before the fault showed, so only that session backed off on its own.
-	if line := fiveSessions[0] + ": Kaya answered 500; retrying in 2 s"; strings.Count(log, line) != 1 {
+	if line := fiveSessions[0] + ": Skills answered 500; retrying in 2 s"; strings.Count(log, line) != 1 {
 		t.Errorf("log lacks %q once:\n%s", line, log)
 	}
 	for _, id := range fiveSessions[1:] {
-		if strings.Contains(log, id+": Kaya answered") {
+		if strings.Contains(log, id+": Skills answered") {
 			t.Errorf("%s backed off on its own, want the whole sender, log:\n%s", id, log)
 		}
 	}
@@ -455,7 +455,7 @@ func TestAServerErrorForEverySessionBacksOffTheWholeQueue(t *testing.T) {
 	}
 }
 
-// One session whose batch Kaya keeps failing among sessions it takes backs off alone, also when it
+// One session whose batch Skills keeps failing among sessions it takes backs off alone, also when it
 // sorts first: the others are sent in the first round and the sender keeps its 2 s round.
 func TestOneFailingSessionAmongOthersBacksOffAlone(t *testing.T) {
 	state := flowEnv(t)
@@ -490,7 +490,7 @@ func TestOneFailingSessionAmongOthersBacksOffAlone(t *testing.T) {
 	}
 }
 
-// Two sessions whose own batches Kaya fails, sorted first, look like a fault of Kaya in the first
+// Two sessions whose own batches Skills fails, sorted first, look like a fault of Skills in the first
 // round, but they must not hold back the session after them: the next round starts with it.
 func TestSessionsWhoseBatchesFailFirstDoNotHoldBackTheQueue(t *testing.T) {
 	state := flowEnv(t)
@@ -517,12 +517,12 @@ func TestSessionsWhoseBatchesFailFirstDoNotHoldBackTheQueue(t *testing.T) {
 	if !slices.EqualFunc(poster.calls, want, sameCall) {
 		t.Errorf("calls = %v, want %v", poster.calls, want)
 	}
-	// Once Kaya took a batch, the two back off on their own.
+	// Once Skills took a batch, the two back off on their own.
 	if !equalDurations(clock.sleeps, seconds(2, 2)) {
 		t.Errorf("sleeps = %v, want the whole sender's 2 s back-off and then the 2 s round", clock.sleeps)
 	}
 	log := logText(t, state)
-	for _, line := range []string{ids[0] + ": Kaya answered 500; retrying in 4 s", ids[1] + ": Kaya answered 500; retrying in 2 s"} {
+	for _, line := range []string{ids[0] + ": Skills answered 500; retrying in 4 s", ids[1] + ": Skills answered 500; retrying in 2 s"} {
 		if !strings.Contains(log, line) {
 			t.Errorf("log lacks %q:\n%s", line, log)
 		}
@@ -561,7 +561,7 @@ func runFor(t *testing.T, clock *fakeClock, poster Poster, d time.Duration, afte
 
 // A content bug can fail every session of one repository while the sessions of the others are
 // fine. Sessions whose own batches fail, sorted before a healthy session that keeps recording,
-// look like Kaya failing until the healthy one is tried, so they may delay it by one 2 s step
+// look like Skills failing until the healthy one is tried, so they may delay it by one 2 s step
 // each, never by a growing back-off. The run covers the time in which the failing sessions' own
 // back-offs grow to the cap.
 func TestSessionsWhoseBatchesFailDoNotDelayARecordingSessionSortedAfterThem(t *testing.T) {
@@ -654,7 +654,7 @@ func TestAHealthySessionBehindFailingOnesSendsItsNextEventInTheNextRound(t *test
 }
 
 // A session that waits for its retry is work left: the sender does not exit as idle, as it does
-// not while Kaya cannot be reached.
+// not while Skills cannot be reached.
 func TestASessionThatWaitsForItsRetryKeepsTheSenderRunning(t *testing.T) {
 	state := flowEnv(t)
 	queueSession(t, state, flowSession, 1, false)
@@ -690,7 +690,7 @@ func TestForbiddenUnknownGitEmailBacksOffThenSendsAndKeepsTheSessionQueued(t *te
 		t.Errorf("calls = %d, want two refusals and the accepted batch", poster.calls)
 	}
 	log := logText(t, state)
-	if strings.Count(log, flowSession+`: Kaya answered 403 KAY_SEC_007: no Kaya user holds the git author email "dev@example.com"`) != 2 {
+	if strings.Count(log, flowSession+`: Skills answered 403 KAY_SEC_007: no Skills user holds the git author email "dev@example.com"`) != 2 {
 		t.Errorf("log does not name the session, the code and the email twice:\n%s", log)
 	}
 	if strings.Contains(log, "parked") {
@@ -701,7 +701,7 @@ func TestForbiddenUnknownGitEmailBacksOffThenSendsAndKeepsTheSessionQueued(t *te
 	}
 }
 
-// Kaya answers the machine tokens of a disabled organization 403 ORG_SEC_005 on ingest. The token
+// Skills answers the machine tokens of a disabled organization 403 ORG_SEC_005 on ingest. The token
 // stays valid, so the sender backs off with the session queued and sends it once the organization is
 // enabled again, instead of waiting for a new token as after a 401.
 func TestADisabledOrganizationBacksOffAndSendsOnceItIsEnabledAgain(t *testing.T) {
@@ -798,7 +798,7 @@ func TestAMachineNameParkOfAnotherObaIsSentAgainWithTheSameToken(t *testing.T) {
 			if cur := (&run{}).readCursor(dir, flowSession); cur.Parked != nil || cur.AcknowledgedSeq != 2 {
 				t.Errorf("cursor = %+v, want seq 2 acknowledged and the park gone", cur)
 			}
-			// The name goes out as the hook recorded it: Kaya takes it as a label.
+			// The name goes out as the hook recorded it: Skills takes it as a label.
 			if !strings.Contains(string(poster.bodies[0]), `"machineName":"flow-host"`) {
 				t.Errorf("batch does not carry the recorded machine name:\n%s", poster.bodies[0])
 			}
@@ -1114,7 +1114,7 @@ func TestPruneRemovesAnEndedAcknowledgedSessionAfterSevenDays(t *testing.T) {
 		usage  bool
 		acked  int64
 		remove bool
-		// refuse makes Kaya answer 500 to the batch, so the unacknowledged events stay queued and
+		// refuse makes Skills answer 500 to the batch, so the unacknowledged events stay queued and
 		// the round still reaches the prune of that session.
 		refuse bool
 	}{
@@ -1172,7 +1172,7 @@ func TestPruneKeepsASessionWithAnUnsentSnapshot(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(dir, capture.EventsFile), old, old); err != nil {
 		t.Fatal(err)
 	}
-	// Kaya refuses the handoff batch for now, so the unsent snapshot must keep the session.
+	// Skills refuses the handoff batch for now, so the unsent snapshot must keep the session.
 	poster := &scriptedPoster{answers: []error{&client.APIError{Status: 500}}}
 	clock := &fakeClock{now: now}
 	cfg := flowConfig(clock, poster)
@@ -1185,7 +1185,7 @@ func TestPruneKeepsASessionWithAnUnsentSnapshot(t *testing.T) {
 	}
 }
 
-// ingestStore is a fake Kaya that stores every seq once and can drop the answer of a batch.
+// ingestStore is a fake Skills that stores every seq once and can drop the answer of a batch.
 type ingestStore struct {
 	mu        sync.Mutex
 	seen      map[int64]int
@@ -1213,7 +1213,7 @@ func (s *ingestStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	drop := s.dropFirst && s.requests == 1
 	s.mu.Unlock()
 	if drop {
-		// The batch is stored, but the connection dies before Kaya answers.
+		// The batch is stored, but the connection dies before Skills answers.
 		conn, _, err := w.(http.Hijacker).Hijack()
 		if err == nil {
 			_ = conn.Close()
@@ -1246,7 +1246,7 @@ func TestRecordedRemoteIsSentAsRecordedWhenSSHConfigMapsItsHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(poster.bodies) != 1 {
-		t.Fatalf("Kaya received %d batches, want 1", len(poster.bodies))
+		t.Fatalf("Skills received %d batches, want 1", len(poster.bodies))
 	}
 	var sent struct {
 		Repository struct {
@@ -1287,7 +1287,7 @@ func recordSession(t *testing.T, dir, remote string) {
 		`{"sessionId":"`+flowSession+`","machineName":"flow-host",`+recorded+`"gitAuthorEmail":"dev@example.com"}`)
 }
 
-// runOnce runs one sender round and returns the bodies Kaya received.
+// runOnce runs one sender round and returns the bodies Skills received.
 func runOnce(t *testing.T, resolver *seed.RemoteResolver) [][]byte {
 	t.Helper()
 	poster := &scriptedPoster{answers: []error{nil}}
@@ -1317,7 +1317,7 @@ func sentRepository(t *testing.T, body []byte) repository {
 func assertKeptUnsent(t *testing.T, state, dir string, bodies [][]byte, hidden ...string) {
 	t.Helper()
 	if len(bodies) != 0 {
-		t.Fatalf("Kaya received %d batches, want none: %s", len(bodies), bodies[0])
+		t.Fatalf("Skills received %d batches, want none: %s", len(bodies), bodies[0])
 	}
 	if _, err := os.Stat(filepath.Join(dir, capture.EventsFile)); err != nil {
 		t.Errorf("the unsent session left the queue: %v", err)
@@ -1373,7 +1373,7 @@ func TestAnAliasedRemoteOfAnOlderReleaseIsSentAsTheListedRemote(t *testing.T) {
 	recordSession(t, dir, "git@work-gh:example/app.git")
 	bodies := runOnce(t, aliasResolver())
 	if len(bodies) != 1 {
-		t.Fatalf("Kaya received %d batches, want 1", len(bodies))
+		t.Fatalf("Skills received %d batches, want 1", len(bodies))
 	}
 	if got := sentRepository(t, bodies[0]).RemoteURL; got != "git@github.com:example/app.git" {
 		t.Errorf("sent remote = %q, want the listed git@github.com:example/app.git", got)
@@ -1405,7 +1405,7 @@ func TestAnAliasThatSSHCannotResolveIsLoggedAsSuchNotAsUnlisted(t *testing.T) {
 		return "", errors.New("ssh -G " + host + " exited 255: ssh: broken")
 	}})
 	if len(bodies) != 0 {
-		t.Fatalf("Kaya received %d batches, want none", len(bodies))
+		t.Fatalf("Skills received %d batches, want none", len(bodies))
 	}
 	if asked != 1 {
 		t.Errorf("ssh was asked %d times, want once for the shared host", asked)
@@ -1431,7 +1431,7 @@ func TestASessionWithoutARecordedRemoteInAForkSendsTheListedUpstream(t *testing.
 	forkCheckout(t, state, "origin", "https://github.com/someone/app.git", "upstream", flowRemote)
 	bodies := runOnce(t, flowResolver())
 	if len(bodies) != 1 {
-		t.Fatalf("Kaya received %d batches, want 1", len(bodies))
+		t.Fatalf("Skills received %d batches, want 1", len(bodies))
 	}
 	repo := sentRepository(t, bodies[0])
 	if repo.RemoteURL != flowRemote || repo.Name == nil || *repo.Name != "app" {
@@ -1460,7 +1460,7 @@ func TestNoCachedRepositoryListSendsNothing(t *testing.T) {
 	assertKeptUnsent(t, state, dir, bodies, "example/app")
 }
 
-func TestLostAcknowledgementResendsAndKayaCountsEachSeqOnce(t *testing.T) {
+func TestLostAcknowledgementResendsAndSkillsCountsEachSeqOnce(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 3, false)
 	store := &ingestStore{seen: map[int64]int{}, dropFirst: true}
@@ -1485,15 +1485,15 @@ func TestLostAcknowledgementResendsAndKayaCountsEachSeqOnce(t *testing.T) {
 		t.Fatalf("cursor acknowledged %d after the resend, want 3", cur.AcknowledgedSeq)
 	}
 	if store.requests != 2 {
-		t.Errorf("Kaya received %d batches, want the lost one and its resend", store.requests)
+		t.Errorf("Skills received %d batches, want the lost one and its resend", store.requests)
 	}
-	// The resend carries the same events: Kaya stores each seq once, the sender sent each twice.
+	// The resend carries the same events: Skills stores each seq once, the sender sent each twice.
 	for seq := int64(1); seq <= 3; seq++ {
 		if store.seen[seq] != 2 {
 			t.Errorf("seq %d received %d times, want 2 (the resend)", seq, store.seen[seq])
 		}
 	}
-	if !strings.Contains(logText(t, state), "Kaya unreachable") {
+	if !strings.Contains(logText(t, state), "Skills unreachable") {
 		t.Errorf("log does not name the lost answer:\n%s", logText(t, state))
 	}
 }
@@ -1532,7 +1532,7 @@ func TestRedirectIsNotFollowedAndTheTokenStaysOnTheFirstHost(t *testing.T) {
 		t.Errorf("a redirect acknowledged seq %d", cur.AcknowledgedSeq)
 	}
 	log := logText(t, state)
-	if !strings.Contains(log, "Kaya answered 307") || strings.Contains(log, tokenA) {
+	if !strings.Contains(log, "Skills answered 307") || strings.Contains(log, tokenA) {
 		t.Errorf("log must name the 307 and never the token:\n%s", log)
 	}
 }
@@ -1545,7 +1545,7 @@ func TestABinarySnapshotIsSkippedAndATextOneSent(t *testing.T) {
 	binary := map[string]string{
 		// A NUL byte among the first 8000 bytes, as in an image.
 		"handoffs/feature/picture.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
-		// A NUL byte only after the first 8000 bytes, which Kaya cannot store either.
+		// A NUL byte only after the first 8000 bytes, which Skills cannot store either.
 		"handoffs/feature/late.txt":        strings.Repeat("a", 9000) + "\x00b",
 		"plans/files/docs/plans/broken.md": "# plan\n\x00\n",
 	}
@@ -1605,7 +1605,7 @@ func TestABinarySnapshotIsSkippedAndATextOneSent(t *testing.T) {
 	}
 }
 
-// A session whose batch Kaya fails must not keep the sessions after it from being sent in the
+// A session whose batch Skills fails must not keep the sessions after it from being sent in the
 // same round.
 func TestAFailingSessionDoesNotHoldBackTheSessionsAfterIt(t *testing.T) {
 	state := flowEnv(t)
@@ -1628,25 +1628,25 @@ func TestAFailingSessionDoesNotHoldBackTheSessionsAfterIt(t *testing.T) {
 	if cur := (&run{}).readCursor(firstDir, first); cur.AcknowledgedSeq != 0 || cur.Parked != nil {
 		t.Errorf("cursor of the failing session = %+v, want queued and not parked", cur)
 	}
-	if line := first + ": Kaya answered 500 GEN_INT_001; retrying in 2 s"; !strings.Contains(logText(t, state), line) {
+	if line := first + ": Skills answered 500 GEN_INT_001; retrying in 2 s"; !strings.Contains(logText(t, state), line) {
 		t.Errorf("log lacks %q:\n%s", line, logText(t, state))
 	}
 }
 
 // An answer that every session would meet alike still ends the round, also after a session whose
 // own batch failed: a refused token stops the sender, and an unreachable, failing, overloaded or
-// rate limiting Kaya backs it off.
+// rate limiting Skills backs it off.
 func TestAnAnswerForEverySessionStillEndsTheRound(t *testing.T) {
 	for name, tc := range map[string]struct {
 		answer  error
 		log     string
 		refused bool
 	}{
-		"token refused":    {&client.APIError{Status: 401, Code: "KAY_SEC_003"}, "stopped: Kaya refused the token (KAY_SEC_003); set a new token", true},
-		"Kaya unreachable": {errors.New("connection refused"), "Kaya unreachable: connection refused; retrying in 2 s", false},
-		"gateway outage":   {&client.APIError{Status: 503}, "Kaya answered 503; retrying in 2 s", false},
-		"Kaya failing":     {&client.APIError{Status: 500}, "Kaya answered 500 for 2 sessions and took no batch; retrying in 2 s", false},
-		"rate limited":     {&client.APIError{Status: 429, Code: "KAY_SEC_004"}, "Kaya answered 429 KAY_SEC_004; retrying in 2 s", false},
+		"token refused":      {&client.APIError{Status: 401, Code: "KAY_SEC_003"}, "stopped: Skills refused the token (KAY_SEC_003); set a new token", true},
+		"Skills unreachable": {errors.New("connection refused"), "Skills unreachable: connection refused; retrying in 2 s", false},
+		"gateway outage":     {&client.APIError{Status: 503}, "Skills answered 503; retrying in 2 s", false},
+		"Skills failing":     {&client.APIError{Status: 500}, "Skills answered 500 for 2 sessions and took no batch; retrying in 2 s", false},
+		"rate limited":       {&client.APIError{Status: 429, Code: "KAY_SEC_004"}, "Skills answered 429 KAY_SEC_004; retrying in 2 s", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			state := flowEnv(t)

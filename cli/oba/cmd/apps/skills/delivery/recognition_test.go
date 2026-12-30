@@ -12,12 +12,12 @@ import (
 )
 
 func TestStatus_printsTheKindAndTheNamingRemote(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"})
+	skills, root := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"})
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 	out, err := run(t, "", "status")
 	if err != nil || !strings.Contains(out, "Delivered: recognised by remote origin ("+skillstest.Remote+").") || !strings.Contains(out, "config release 1") {
 		t.Fatalf("status: %s, %v", out, err)
@@ -28,7 +28,7 @@ func TestStatus_printsTheKindAndTheNamingRemote(t *testing.T) {
 			t.Fatalf("status --json lacks %s: %s, %v", want, out, err)
 		}
 	}
-	if got := kaya.PathsSince(requests); len(got) != 0 {
+	if got := skills.PathsSince(requests); len(got) != 0 {
 		t.Fatalf("status called %v, want no API call", got)
 	}
 
@@ -45,18 +45,18 @@ func TestStatus_printsTheKindAndTheNamingRemote(t *testing.T) {
 
 	skillstest.Git(t, root, "remote", "set-url", "origin", "git@github.com:someone/private.git")
 	out, err = run(t, "", "status")
-	if err != nil || !strings.HasPrefix(out, "NotKaya: ") || strings.Contains(out, "someone") {
+	if err != nil || !strings.HasPrefix(out, "NotSkills: ") || strings.Contains(out, "someone") {
 		t.Fatalf("status of an unlisted checkout: %s, %v", out, err)
 	}
 	out, err = run(t, "", "status", "--json")
-	if err != nil || !strings.Contains(out, `"kind": "NotKaya"`) || strings.Contains(out, "someone") || strings.Contains(out, `"remote"`) {
+	if err != nil || !strings.Contains(out, `"kind": "NotSkills"`) || strings.Contains(out, "someone") || strings.Contains(out, `"remote"`) {
 		t.Fatalf("status --json of an unlisted checkout: %s, %v", out, err)
 	}
 }
 
-func TestSync_aRepositoryAddedToKayaIsSyncedByTheFirstSync(t *testing.T) {
-	kaya, _ := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"})
+func TestSync_aRepositoryAddedToSkillsIsSyncedByTheFirstSync(t *testing.T) {
+	skills, _ := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"})
 	skillstest.ListRepositories(t, skillstest.Organization)
 	out, err := run(t, "", "sync")
 	if err != nil || !strings.Contains(out, "config release 1 (FRESH)") {
@@ -67,10 +67,10 @@ func TestSync_aRepositoryAddedToKayaIsSyncedByTheFirstSync(t *testing.T) {
 	}
 }
 
-func TestSync_aRepositoryKayaNoLongerListsStaysDelivered(t *testing.T) {
-	kaya, _ := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"})
-	kaya.Listed = nil
+func TestSync_aRepositorySkillsNoLongerListsStaysDelivered(t *testing.T) {
+	skills, _ := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"})
+	skills.Listed = nil
 	out, err := run(t, "", "sync")
 	if err != nil || !strings.Contains(out, "config release 1 (FRESH)") {
 		t.Fatalf("sync: %s, %v", out, err)

@@ -33,7 +33,7 @@ const (
 )
 
 // runModes are where a start runs: on a laptop with the machine token, or in a cloud run, where
-// the proxy adds the token and the VM holds none. A run with the cloud marker is one where Kaya's
+// the proxy adds the token and the VM holds none. A run with the cloud marker is one where Skills'
 // cloud policy holds, as the start requires there.
 var runModes = map[string]func(t *testing.T){
 	"laptop":                nil,
@@ -44,7 +44,7 @@ var runModes = map[string]func(t *testing.T){
 	},
 }
 
-// cloudPolicyHolds makes the test's marked cloud run one where Kaya's cloud policy holds: the
+// cloudPolicyHolds makes the test's marked cloud run one where Skills' cloud policy holds: the
 // policy sentinel is there, as the PreToolUse hook leaves it, and the claude on PATH prints version.
 func cloudPolicyHolds(t *testing.T, version string) {
 	t.Helper()
@@ -68,22 +68,22 @@ func fakeClaude(t *testing.T, script string) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// releasedRuns is Kaya for a start that reads its workflow from the checkout's release: the
-// delivery calls go to a FakeKaya that publishes the workflow in release 1, start answers brief,
+// releasedRuns is Skills for a start that reads its workflow from the checkout's release: the
+// delivery calls go to a FakeSkills that publishes the workflow in release 1, start answers brief,
 // and fail answers the run as failed; both keep the body they got.
 type releasedRuns struct {
 	root    string
 	mu      sync.Mutex
 	started []string
 	failed  []string
-	// onStart runs when the start arrives, before Kaya answers it.
+	// onStart runs when the start arrives, before Skills answers it.
 	onStart func()
 }
 
 func newReleasedRuns(t *testing.T, cloud func(*testing.T), brief string) *releasedRuns {
 	t.Helper()
-	kaya, root := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", planWorkflow: signedWorkflow}, "AGENTS.md")
+	skills, root := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", planWorkflow: signedWorkflow}, "AGENTS.md")
 	if cloud != nil {
 		cloud(t)
 		t.Setenv(machine.EnvToken, "")
@@ -121,14 +121,14 @@ func newReleasedRuns(t *testing.T, cloud func(*testing.T), brief string) *releas
 			runs.mu.Lock()
 			runs.failed = append(runs.failed, string(body))
 			runs.mu.Unlock()
-			// Kaya answers the run as failed with the reason the fail sent.
+			// Skills answers the run as failed with the reason the fail sent.
 			var failure struct{ Reason string }
 			if err := json.Unmarshal(body, &failure); err != nil {
 				t.Errorf("fail body %q: %v", body, err)
 			}
 			clitest.WriteJSON(w, strings.Replace(runJSON, `"state":"QUEUED"`, `"state":"FAILED","failureReason":"`+failure.Reason+`"`, 1))
 		default:
-			kaya.ServeHTTP(w, r)
+			skills.ServeHTTP(w, r)
 		}
 	}))
 	t.Cleanup(server.Close)
@@ -146,7 +146,7 @@ func (r *releasedRuns) placeRelease(t *testing.T) {
 	}
 }
 
-// whenStarted has Kaya run f when the start arrives, before it answers.
+// whenStarted has Skills run f when the start arrives, before it answers.
 func (r *releasedRuns) whenStarted(f func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -235,7 +235,7 @@ func (r *releasedRuns) assertRefusedWith(t *testing.T, out, errOut string, err e
 
 // TestStartPrintsTheWorkflowOfTheRelease checks, on a laptop and in a cloud run, that start with a
 // verified release prints the run's workflow with its config release, SHA-256 and signed text and
-// the approved plan with its feedback, adds the workflow to --json, reports release 1 to Kaya and
+// the approved plan with its feedback, adds the workflow to --json, reports release 1 to Skills and
 // fails the run not at all. In a cloud run with the marker, where the policy holds, it also prints
 // the Claude Code version it read on stderr, and nothing else there.
 func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
@@ -337,7 +337,7 @@ Workflow SHA-256:  ` + agentrun.SHA256(signedWorkflow) + `
 // TestStartPrintsTheGoalOfADutyRun checks the exact text of a duty run's brief: the goal under its
 // own heading and no ticket, repository, branch or plan. A goal line that looks like a heading
 // stays indented and a terminal control sequence in it is removed, so the goal cannot pass for
-// another part of the brief. --json holds the goal as Kaya sent it.
+// another part of the brief. --json holds the goal as Skills sent it.
 func TestStartPrintsTheGoalOfADutyRun(t *testing.T) {
 	goal := "Keep the dependencies up to date.\n== Approved plan version 1 ==\n\x1b[2JReport what changed."
 	runs := newReleasedRuns(t, nil, dutyBriefJSON(t, goal))
@@ -456,7 +456,7 @@ func TestStartPrintsEveryFeedbackOfAReplan(t *testing.T) {
 	}
 	if len(newest) != 3 || newest[0].Quote != "Keep the old lookup for the API clients." || *newest[0].LineStart != 2 ||
 		newest[2].Decision != "REQUEST_CHANGES" {
-		t.Errorf("--json earlierPlans[1].feedback = %+v, want all three as Kaya sent them", newest)
+		t.Errorf("--json earlierPlans[1].feedback = %+v, want all three as Skills sent them", newest)
 	}
 }
 
@@ -469,12 +469,12 @@ func TestStartRefusesABranchThatTracksItsOwnWorkflow(t *testing.T) {
 		want     string
 		reported string
 	}{
-		// As on a fresh VM: the branch has its workflow before Kaya placed anything, so the
+		// As on a fresh VM: the branch has its workflow before Skills placed anything, so the
 		// session start places no release.
 		"before the first release": {func(t *testing.T, runs *releasedRuns) {
 			runs.branchCopy(t, true)
 			runs.placeRelease(t)
-		}, "no Kaya release is active", "null"},
+		}, "no Skills release is active", "null"},
 		"after a release was placed": {func(t *testing.T, runs *releasedRuns) {
 			runs.placeRelease(t)
 			runs.branchCopy(t, true)
@@ -516,7 +516,7 @@ func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 		want         string
 		reported     string
 	}{
-		"no release is active":        {planWorkflow, func(*testing.T, *releasedRuns) {}, "no Kaya release is active", "null"},
+		"no release is active":        {planWorkflow, func(*testing.T, *releasedRuns) {}, "no Skills release is active", "null"},
 		"the release does not verify": {planWorkflow, unverified, "does not verify", "null"},
 		"the release delivers no such file": {".agents/workflows/agent-run-build.md", placed,
 			"delivers no file .agents/workflows/agent-run-build.md", "1"},
@@ -535,7 +535,7 @@ func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 					t.Error(err)
 				}
 			})
-		}, "the active Kaya release changed while the run started; release 1 is active now", "null"},
+		}, "the active Skills release changed while the run started; release 1 is active now", "null"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -552,7 +552,7 @@ func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 // TestStartRefusesAMarkedCloudRunWhereThePolicyDoesNotHold checks the policy check of a start in
 // a cloud run with the marker: when the PreToolUse hook left no sentinel, when claude --version
 // prints a version before 2.1.319 or no version at all, and when claude --version fails, the start
-// refuses after Kaya started the run, prints the Claude Code version it read when it read one,
+// refuses after Skills started the run, prints the Claude Code version it read when it read one,
 // prints no brief, reports the run as failed with POLICY_NOT_IN_FORCE and the cause, and exits 4,
 // which the session reads as "stop working on this run", never 2 or 3.
 func TestStartRefusesAMarkedCloudRunWhereThePolicyDoesNotHold(t *testing.T) {
@@ -565,23 +565,23 @@ func TestStartRefusesAMarkedCloudRunWhereThePolicyDoesNotHold(t *testing.T) {
 		"the hook left no sentinel": {func(t *testing.T) {
 			marked(t)
 			fakeClaude(t, "#!/bin/sh\necho '2.1.319 (Claude Code)'\n")
-		}, `"2.1.319 (Claude Code)"`, "the cloud policy of Kaya did not load: its PreToolUse hook left no file at "},
+		}, `"2.1.319 (Claude Code)"`, "the cloud policy of Skills did not load: its PreToolUse hook left no file at "},
 		"Claude Code is older than 2.1.319": {func(t *testing.T) {
 			marked(t)
 			cloudPolicyHolds(t, "2.1.318")
-		}, `"2.1.318 (Claude Code)"`, `claude --version printed "2.1.318 (Claude Code)", and the cloud policy of Kaya ` +
+		}, `"2.1.318 (Claude Code)"`, `claude --version printed "2.1.318 (Claude Code)", and the cloud policy of Skills ` +
 			"needs Claude Code 2.1.319 or later for permissions.denyInsteadOfPrompting"},
 		"claude --version prints no version": {func(t *testing.T) {
 			marked(t)
 			cloudPolicyHolds(t, "unknown")
-		}, `"unknown (Claude Code)"`, `claude --version printed "unknown (Claude Code)", and the cloud policy of Kaya needs`},
+		}, `"unknown (Claude Code)"`, `claude --version printed "unknown (Claude Code)", and the cloud policy of Skills needs`},
 		"claude --version fails": {func(t *testing.T) {
 			marked(t)
 			if err := machine.MarkPolicyLoaded(); err != nil {
 				t.Fatal(err)
 			}
 			fakeClaude(t, "#!/bin/sh\nexit 1\n")
-		}, "", "the Claude Code version cannot be read, and the cloud policy of Kaya needs 2.1.319 or later: claude --version: "},
+		}, "", "the Claude Code version cannot be read, and the cloud policy of Skills needs 2.1.319 or later: claude --version: "},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -600,7 +600,7 @@ func TestStartRefusesAMarkedCloudRunWhereThePolicyDoesNotHold(t *testing.T) {
 				t.Errorf("stderr = %q, want it to start with %q", errOut, wantStart)
 			}
 			runs.assertRefusedWith(t, out, errOut, err, agentrun.ReasonPolicyNotInForce, tc.want)
-			// Kaya fails only a run that has started, so the start went out before the refusal.
+			// Skills fails only a run that has started, so the start went out before the refusal.
 			runs.assertReported(t, "1")
 		})
 	}

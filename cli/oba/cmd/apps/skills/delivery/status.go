@@ -14,10 +14,10 @@ func newStatusCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
 		Short: "Show the checkout's kind and config release, from local files only",
-		Long: "Shows whether Kaya delivers the checkout and which remote on the organization's repository list " +
+		Long: "Shows whether Skills delivers the checkout and which remote on the organization's repository list " +
 			"names it; for a delivered checkout also the active release, its state, a staged release, the live " +
 			"sessions of the checkout and delivered files that differ from the release. It calls no API and reads " +
-			"the repository list as oba kaya sync last fetched it.",
+			"the repository list as oba skills sync last fetched it.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			checkout, err := delivery.CurrentCheckout()
@@ -52,7 +52,7 @@ func newStatusCmd() *cobra.Command {
 			_, _ = fmt.Fprintln(w, delivery.Recognition(checkout))
 			delivery.PrintOutcome(w, "", checkout, out, state)
 			if state.CheckedAt != "" {
-				_, _ = fmt.Fprintln(w, "Last contact with Kaya: "+state.CheckedAt)
+				_, _ = fmt.Fprintln(w, "Last contact with Skills: "+state.CheckedAt)
 			}
 			for _, session := range out.LiveSessions {
 				_, _ = fmt.Fprintf(w, "Live session %s (pid %d) on release %d.\n", delivery.SessionName(session), session.PID, session.Release)

@@ -22,7 +22,7 @@ import (
 const (
 	testOrg    = "0d6f3c1e-7d1f-4a8e-9b2a-3c4d5e6f7a8b"
 	testRemote = "github.com/example/demo"
-	testKeyID  = "kaya-test"
+	testKeyID  = "skills-test"
 )
 
 // memorySource serves one signed release from memory.
@@ -146,7 +146,7 @@ func describe(changes []Change) string {
 func TestCollect_scanFindsEditsReplacementsRemovalsAndNewFiles(t *testing.T) {
 	src := checkout(t, baseFiles())
 	root := src.Checkout.Root
-	// Written through the delivered link: the edit lands in .kaya/versions/4/.
+	// Written through the delivered link: the edit lands in .skills/versions/4/.
 	write(t, root, "AGENTS.md", "# Rules\nmore\n", 0o644)
 	replace(t, root, ".agents/skills/demo/SKILL.md", "---\nname: demo\ndescription: Edited\n---\nbody\n")
 	if err := os.Remove(filepath.Join(root, ".agents/hooks/dispatch.sh")); err != nil {
@@ -179,7 +179,7 @@ func TestCollect_findsNewAndChangedConventionDocs(t *testing.T) {
 	write(t, root, "docs/private/conventions/backend/32-soft-delete.md", "# Soft delete\nmore\n", 0o644)
 	write(t, root, "docs/private/conventions/frontend/01-new.md", "# New\n", 0o644)
 	write(t, root, "docs/private/conventions/frontend/diagram.png", "png", 0o644)
-	write(t, root, "docs/private/projects/kaya/notes.md", "not config\n", 0o644)
+	write(t, root, "docs/private/projects/skills/notes.md", "not config\n", 0o644)
 
 	scanned, err := Collect(src, nil, nil)
 	if err != nil {
@@ -349,7 +349,7 @@ func TestCollect_fromNeverReadsThroughAParentLink(t *testing.T) {
 	}
 }
 
-func TestCheck_refusesWhatKayaWouldRefuse(t *testing.T) {
+func TestCheck_refusesWhatSkillsWouldRefuse(t *testing.T) {
 	src := checkout(t, baseFiles())
 	root := src.Checkout.Root
 	write(t, root, ".agents/memory/note.md", "lessons stay in git\n", 0o644)
@@ -382,7 +382,7 @@ func TestCheck_refusesWhatKayaWouldRefuse(t *testing.T) {
 	}
 	text := err.Error()
 	for _, want := range []string{
-		".agents/memory/note.md: not a path Kaya delivers",
+		".agents/memory/note.md: not a path Skills delivers",
 		".agents/skills/DEMO/extra.md: differs from .agents/skills/demo only in letter case",
 		".agents/skills/linked/SKILL.md: a SKILL.md is never a link",
 		".agents/hooks/run.sh: a hook is never a link",
@@ -470,7 +470,7 @@ func TestCheck_refusesSettingsThatHoldHooksOrPermissionListsAndKeepsTheOtherKeys
 
 	err = Check(src, changes)
 
-	for _, want := range []string{".claude/settings.json: hooks comes from the guardrails", ".claude/settings.json: permissions.deny comes from the guardrails", "oba kaya guardrail --help"} {
+	for _, want := range []string{".claude/settings.json: hooks comes from the guardrails", ".claude/settings.json: permissions.deny comes from the guardrails", "oba skills guardrail --help"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %v", want, err)
 		}
@@ -520,7 +520,7 @@ func TestRequest_sendsTextBinaryLinksAndRemovals(t *testing.T) {
 	}
 }
 
-func TestCheckReason_countsLikeKaya(t *testing.T) {
+func TestCheckReason_countsLikeSkills(t *testing.T) {
 	if CheckReason("too short") == nil || CheckReason(strings.Repeat("r", 1001)) == nil {
 		t.Fatal("a reason outside 10 to 1000 characters was accepted")
 	}
@@ -529,25 +529,25 @@ func TestCheckReason_countsLikeKaya(t *testing.T) {
 	}
 }
 
-func TestExplain_turnsKayaRefusalsIntoNextSteps(t *testing.T) {
+func TestExplain_turnsSkillsRefusalsIntoNextSteps(t *testing.T) {
 	modified, deleted := "MODIFIED", "DELETED"
 	stale := &client.APIError{Status: 409, Code: "KAY_CFG_002", Message: "rebase", ErrorValues: map[string]any{
 		"currentVersionId": "v-9",
 		"conflicts":        []any{map[string]any{"path": "AGENTS.md", "draftChange": modified, "currentChange": deleted}},
 	}}
 	err := Explain(stale, 4)
-	if !strings.Contains(err.Error(), "Kaya changed these paths since release 4") ||
-		!strings.Contains(err.Error(), "AGENTS.md: you changed it, Kaya removed it") || !strings.Contains(err.Error(), "oba kaya sync") {
+	if !strings.Contains(err.Error(), "Skills changed these paths since release 4") ||
+		!strings.Contains(err.Error(), "AGENTS.md: you changed it, Skills removed it") || !strings.Contains(err.Error(), "oba skills sync") {
 		t.Fatalf("stale: %v", err)
 	}
 	if !client.IsCode(err, "KAY_CFG_002") {
-		t.Fatal("the refusal hides Kaya's answer")
+		t.Fatal("the refusal hides Skills' answer")
 	}
 
 	owners := &client.APIError{Status: 422, Code: "KAY_CFG_019", ErrorValues: map[string]any{
 		"owners": map[string]any{"owner-b": []any{"b.md"}, "owner-a": []any{"a2.md", "a1.md"}},
 	}}
-	if got := Explain(owners, 4).Error(); !strings.Contains(got, "owner owner-a: oba kaya propose --reason <why> a1.md a2.md\n  owner owner-b:") {
+	if got := Explain(owners, 4).Error(); !strings.Contains(got, "owner owner-a: oba skills propose --reason <why> a1.md a2.md\n  owner owner-b:") {
 		t.Fatalf("owners: %s", got)
 	}
 
@@ -561,7 +561,7 @@ func TestExplain_turnsKayaRefusalsIntoNextSteps(t *testing.T) {
 	for code, want := range map[string]string{
 		"KAY_CFG_015": "already in review (version v-1)",
 		"KAY_CFG_016": "nothing to propose",
-		"KAY_SEC_003": "Kaya refused the machine token",
+		"KAY_SEC_003": "Skills refused the machine token",
 	} {
 		apiErr := &client.APIError{Status: 409, Code: code, ErrorValues: map[string]any{"inReviewVersionId": "v-1"}}
 		if got := Explain(apiErr, 4).Error(); !strings.Contains(got, want) {

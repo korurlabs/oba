@@ -11,7 +11,7 @@ import (
 type Mismatch struct {
 	Path   string
 	Reason string
-	// ByDesign marks a link or file Kaya writes into every release itself that the disk does not
+	// ByDesign marks a link or file Skills writes into every release itself that the disk does not
 	// hold yet before the cut-over: the release differs from the disk on purpose.
 	ByDesign bool
 }
@@ -24,7 +24,7 @@ type Mismatch struct {
 // delivers a rule that a mounted pack's override narrows as its narrowed copy, and leaves out a rule the
 // override narrows to no path at all. Such a rule differs by design until the cut-over, so a
 // narrowed entry is compared without its sha256 and a rule overridden away may stay on disk. After
-// the cut-over the disk is Kaya's output and must equal the release exactly.
+// the cut-over the disk is Skills' output and must equal the release exactly.
 func Compare(release client.Release, disk map[string]Entry, cutOver bool) []Mismatch {
 	var mismatches []Mismatch
 	delivered := map[string]bool{}
@@ -39,8 +39,8 @@ func Compare(release client.Release, disk map[string]Entry, cutOver bool) []Mism
 		entry, ok := disk[file.Path]
 		narrowed := file.NarrowedBy != "" && !cutOver
 		switch {
-		case !ok && !cutOver && WrittenByKaya(file.Path, file.Mode == client.ModeSymlink) != "":
-			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: "in the release, not on disk: " + WrittenByKaya(file.Path, file.Mode == client.ModeSymlink), ByDesign: true})
+		case !ok && !cutOver && WrittenBySkills(file.Path, file.Mode == client.ModeSymlink) != "":
+			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: "in the release, not on disk: " + WrittenBySkills(file.Path, file.Mode == client.ModeSymlink), ByDesign: true})
 		case !ok:
 			mismatches = append(mismatches, Mismatch{Path: file.Path, Reason: "in the release, not on disk"})
 		case entry.Mode != file.Mode:

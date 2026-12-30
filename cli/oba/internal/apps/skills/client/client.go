@@ -1,4 +1,4 @@
-// Package client calls the Kaya API under /kaya of the Oba API. It is not dojo/client: every
+// Package client calls the Skills API under /skills of the Oba API. It is not dojo/client: every
 // call carries a context deadline, because the Claude Code hooks bound each one, it is signed
 // with the machine token (kyt_...) as often as with a user's sign-in, and delivery reads ETags
 // and raw blobs. User calls are signed through shrine/session (see ForOrganization).
@@ -40,15 +40,15 @@ type APIError struct {
 	Code        string
 	Message     string
 	ErrorValues map[string]any
-	// ProxyHost is the Kaya host of a call that the egress proxy of a cloud run signed with the
+	// ProxyHost is the Skills host of a call that the egress proxy of a cloud run signed with the
 	// environment's network secret; empty for a call the client signed itself.
 	ProxyHost string
 }
 
 func (e *APIError) Error() string {
-	text := fmt.Sprintf("Kaya API answered %d %s: %s", e.Status, e.Code, e.Message)
+	text := fmt.Sprintf("Skills API answered %d %s: %s", e.Status, e.Code, e.Message)
 	if e.Code == "" {
-		text = fmt.Sprintf("Kaya API answered %d: %s", e.Status, e.Message)
+		text = fmt.Sprintf("Skills API answered %d: %s", e.Status, e.Message)
 	}
 	if e.NetworkSecretRefused() {
 		// No credential is held in the VM, so the only one to fix is the network secret.
@@ -57,20 +57,20 @@ func (e *APIError) Error() string {
 	return text
 }
 
-// NetworkSecretRefused reports whether Kaya refused the network secret that the egress proxy of a
+// NetworkSecretRefused reports whether Skills refused the network secret that the egress proxy of a
 // cloud run added to the call.
 func (e *APIError) NetworkSecretRefused() bool {
 	return e.Status == http.StatusUnauthorized && e.ProxyHost != ""
 }
 
-// RefusedNetworkSecret says that Kaya refused the network secret the egress proxy of a cloud run
+// RefusedNetworkSecret says that Skills refused the network secret the egress proxy of a cloud run
 // adds for host. A cloud run holds no credential of its own, so its messages name this secret
 // where a laptop's name the machine token.
 func RefusedNetworkSecret(host string) string {
-	return "Kaya refused the network secret of this environment for " + host
+	return "Skills refused the network secret of this environment for " + host
 }
 
-// FixNetworkSecret says how a cloud run gets a credential Kaya accepts: the network secret lives
+// FixNetworkSecret says how a cloud run gets a credential Skills accepts: the network secret lives
 // in the settings of the cloud environment, not in the VM.
 func FixNetworkSecret(host string) string {
 	return "set a valid machine token as the network secret for " + host + " in the settings of this cloud environment"
@@ -101,7 +101,7 @@ type Pagination struct {
 	Last       bool `json:"last"`
 }
 
-// Client calls one Kaya API base URL.
+// Client calls one Skills API base URL.
 type Client struct {
 	baseURL string
 	orgID   string
@@ -124,7 +124,7 @@ func New(baseURL, orgID string, token TokenFunc) *Client {
 
 // NewProxied returns a client of the machine calls of a cloud run. It sends no Authorization
 // header: the egress proxy of the cloud environment adds the environment's network secret to each
-// request to the Kaya host once the request has left the VM, so the VM never holds the machine
+// request to the Skills host once the request has left the VM, so the VM never holds the machine
 // token. The proxy is reached through http.DefaultTransport, which honours the proxy variables.
 // baseURL must be https, or plain http to a loopback address, which never leaves the VM, so no
 // call of the run crosses the network in clear text (see dojoclient.CheckProxiedTransport). It
@@ -240,7 +240,7 @@ func (c *Client) authorize(ctx context.Context, req *http.Request) error {
 	return nil
 }
 
-// refusal marks a refusal of a proxied call with the Kaya host, so that a 401 names the network
+// refusal marks a refusal of a proxied call with the Skills host, so that a 401 names the network
 // secret of the environment instead of a token the VM does not have.
 func (c *Client) refusal(apiErr *APIError) *APIError {
 	if !c.proxied {
@@ -250,7 +250,7 @@ func (c *Client) refusal(apiErr *APIError) *APIError {
 	return apiErr
 }
 
-// Host is the host of a Kaya base URL, the name a cloud run's network secret is set for. A base
+// Host is the host of a Skills base URL, the name a cloud run's network secret is set for. A base
 // URL that names no host is returned as it is, so a message still says where the call went.
 func Host(baseURL string) string {
 	if parsed, err := url.Parse(baseURL); err == nil && parsed.Host != "" {

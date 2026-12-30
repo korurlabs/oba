@@ -478,7 +478,7 @@
         "session_id": "11111111-aaaa-4bbb-8ccc-000000000007",
         "tool_input": {
           "content": "x",
-          "file_path": "{{REPO}}/projects/kaya/cli/main.go"
+          "file_path": "{{REPO}}/projects/skills/cli/main.go"
         },
         "tool_name": "Write",
         "tool_response": {

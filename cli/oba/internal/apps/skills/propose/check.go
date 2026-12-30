@@ -14,7 +14,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/delivery"
 )
 
-// Limits of POST /kaya/delivery/proposals and of one config file, as Kaya enforces them.
+// Limits of POST /skills/delivery/proposals and of one config file, as Skills enforces them.
 const (
 	maxFiles          = 200
 	maxFileBytes      = 5 << 20
@@ -28,13 +28,13 @@ const (
 
 var skillFile = regexp.MustCompile(`^\.(agents|claude)/skills/[^/]+/SKILL\.md$`)
 
-// Refusal is a proposal refused, locally or by Kaya: a summary, one line per problem, and what
+// Refusal is a proposal refused, locally or by Skills: a summary, one line per problem, and what
 // to do next.
 type Refusal struct {
 	Summary string
 	Lines   []string
 	Hint    string
-	// Err is Kaya's answer when Kaya refused.
+	// Err is Skills' answer when Skills refused.
 	Err error
 }
 
@@ -53,27 +53,27 @@ func (r *Refusal) Unwrap() error {
 	return r.Err
 }
 
-// CheckReason refuses a reason Kaya would refuse: 10 to 1000 characters, counted as Java counts
+// CheckReason refuses a reason Skills would refuse: 10 to 1000 characters, counted as Java counts
 // them.
 func CheckReason(reason string) error {
 	length := len(utf16.Encode([]rune(reason)))
 	if length < minReason || length > maxReason {
-		return fmt.Errorf("the reason has %d characters; Kaya needs 10 to 1000, so that the reviewer knows why the change is needed", length)
+		return fmt.Errorf("the reason has %d characters; Skills needs 10 to 1000, so that the reviewer knows why the change is needed", length)
 	}
 	return nil
 }
 
-// Check refuses locally what Kaya would refuse: more than 200 files; the tree the release would
+// Check refuses locally what Skills would refuse: more than 200 files; the tree the release would
 // become breaking the path, link and case rules every delivery checks (the allow-list, a link at
 // a SKILL.md, a hook or the settings, a link leaving the repository or ending at nothing, a path
 // below a link, two paths that differ only in letter case); settings that are not a JSON object
-// or that hold a key Kaya generates from the guardrails; and a size limit (5 MiB, a SKILL.md under 1500 lines, description plus when_to_use at most 1536
+// or that hold a key Skills generates from the guardrails; and a size limit (5 MiB, a SKILL.md under 1500 lines, description plus when_to_use at most 1536
 // characters) broken by a new file or by a file that grows on the measure. A file that already
-// broke a limit in the release may be edited as long as it does not grow, as Kaya waives it.
+// broke a limit in the release may be edited as long as it does not grow, as Skills waives it.
 func Check(src Source, changes []Change) error {
 	var problems []string
 	if len(changes) > maxFiles {
-		problems = append(problems, fmt.Sprintf("%d files: Kaya takes at most %d in one proposal", len(changes), maxFiles))
+		problems = append(problems, fmt.Sprintf("%d files: Skills takes at most %d in one proposal", len(changes), maxFiles))
 	}
 	problems = append(problems, delivery.ManifestProblems(composed(src.Release, changes))...)
 	for _, change := range changes {
@@ -84,9 +84,9 @@ func Check(src Source, changes []Change) error {
 	}
 	sort.Strings(problems)
 	return &Refusal{
-		Summary: fmt.Sprintf("Kaya would refuse this proposal on release %d:", src.Release.Number),
+		Summary: fmt.Sprintf("Skills would refuse this proposal on release %d:", src.Release.Number),
 		Lines:   problems,
-		Hint:    "Fix these paths and run oba kaya propose again.",
+		Hint:    "Fix these paths and run oba skills propose again.",
 	}
 }
 
@@ -135,7 +135,7 @@ func fileProblems(src Source, change Change) []string {
 	}
 	var base []byte
 	if change.Base != nil && change.Base.Mode != client.ModeSymlink {
-		// rule-10-no-op -- reason: without the release's copy the file is checked as a new one, which only refuses more; Kaya applies the waiver itself
+		// rule-10-no-op -- reason: without the release's copy the file is checked as a new one, which only refuses more; Skills applies the waiver itself
 		if content, err := src.Cache.Get(change.Base.SHA256); err == nil {
 			base = content
 		}
@@ -179,7 +179,7 @@ func lineCount(text string) int {
 }
 
 // listingLength is the characters of description plus when_to_use in a Markdown file's
-// frontmatter. ok is false when the file has no frontmatter Kaya would read the same way; Kaya
+// frontmatter. ok is false when the file has no frontmatter Skills would read the same way; Skills
 // then decides alone.
 func listingLength(text string) (int, bool) {
 	text = strings.TrimPrefix(text, "\uFEFF")

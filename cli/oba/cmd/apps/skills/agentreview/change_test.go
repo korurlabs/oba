@@ -10,8 +10,8 @@ import (
 const (
 	changeVersionID   = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"
 	changeSubmittedAt = "2026-12-21T09:15:00.123456Z"
-	changeShowRoute   = "GET /kaya/delivery/agent-change-reviews/" + changeVersionID
-	changeDecideRoute = "POST /kaya/delivery/agent-change-reviews"
+	changeShowRoute   = "GET /skills/delivery/agent-change-reviews/" + changeVersionID
+	changeDecideRoute = "POST /skills/delivery/agent-change-reviews"
 	changeDecidedJSON = `{"success":true,"data":{"versionId":"` + changeVersionID +
 		`","decision":"REJECT","status":"DRAFT","reviewId":"rv-1"}}`
 	notInReviewJSON = `{"success":false,"error":{"code":"KAY_CFG_017",` +
@@ -19,7 +19,7 @@ const (
 )
 
 // TestChangeShowPrintsTheVersionAsIndentedJSON checks that show reads the version with the machine
-// token and no organization header, prints Kaya's data indented, and keeps it for --json.
+// token and no organization header, prints Skills' data indented, and keeps it for --json.
 func TestChangeShowPrintsTheVersionAsIndentedJSON(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(changeShowRoute, http.StatusOK, `{"success":true,"data":{"versionId":"`+changeVersionID+
@@ -44,7 +44,7 @@ func TestChangeShowPrintsTheVersionAsIndentedJSON(t *testing.T) {
 }
 
 // TestChangeShowRefusesABadIDBeforeAnyCall checks that a version id that is not a UUID, or none, is
-// refused before Kaya is called.
+// refused before Skills is called.
 func TestChangeShowRefusesABadIDBeforeAnyCall(t *testing.T) {
 	for name, version := range map[string]string{"not a UUID": "v7", "missing": ""} {
 		t.Run(name, func(t *testing.T) {
@@ -61,7 +61,7 @@ func TestChangeShowRefusesABadIDBeforeAnyCall(t *testing.T) {
 }
 
 // TestChangeShowStopsWhenTheVersionLeftReview checks that a 409 with a config code, a version no
-// longer in review, exits 4 with Kaya's code on stderr, as a decide does.
+// longer in review, exits 4 with Skills' code on stderr, as a decide does.
 func TestChangeShowStopsWhenTheVersionLeftReview(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(changeShowRoute, http.StatusConflict, notInReviewJSON)
@@ -77,7 +77,7 @@ func TestChangeShowStopsWhenTheVersionLeftReview(t *testing.T) {
 
 // TestChangeDecideSendsTheDecisionAndPrintsIt checks that decide sends the flags and the body file
 // as the contract's JSON, with the machine token and no organization header, prints the recorded
-// decision and keeps Kaya's answer for --json.
+// decision and keeps Skills' answer for --json.
 func TestChangeDecideSendsTheDecisionAndPrintsIt(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(changeDecideRoute, http.StatusCreated, changeDecidedJSON)
@@ -130,7 +130,7 @@ func TestChangeDecideApprovesWithoutAComment(t *testing.T) {
 }
 
 // TestChangeDecideStopsWhenTheVersionLeftReview checks that a 409 with a config code, a version no
-// longer in review or a pack that moved on, exits 4 with Kaya's code on stderr, and that the
+// longer in review or a pack that moved on, exits 4 with Skills' code on stderr, and that the
 // decision is sent once.
 func TestChangeDecideStopsWhenTheVersionLeftReview(t *testing.T) {
 	api := newAPI(t)
@@ -179,7 +179,7 @@ func TestChangeDecideTreatsARefusedCallerAsRefused(t *testing.T) {
 
 // TestChangeDecideRefusesBadFlagsBeforeAnyCall checks that a wrong id, a missing or malformed
 // submit time, a wrong event, COMMENT and the plan's REQUEST_CHANGES included, a rejection without
-// words and an oversize comment are refused before Kaya is called.
+// words and an oversize comment are refused before Skills is called.
 func TestChangeDecideRefusesBadFlagsBeforeAnyCall(t *testing.T) {
 	cases := map[string]struct {
 		version, submittedAt, event, stdin string

@@ -9,7 +9,7 @@ import (
 
 func TestSettingsProblems_namesEveryGeneratedKey(t *testing.T) {
 	const path = ".claude/settings.json"
-	hint := " comes from the guardrails; write a PERMISSION or HOOK guardrail instead (see oba kaya guardrail --help)"
+	hint := " comes from the guardrails; write a PERMISSION or HOOK guardrail instead (see oba skills guardrail --help)"
 	cases := map[string]struct {
 		content string
 		want    []string

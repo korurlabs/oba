@@ -8,12 +8,12 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/delivery"
 )
 
-// generatedPermissionKeys are the permission lists Kaya writes from PERMISSION guardrails, in the
+// generatedPermissionKeys are the permission lists Skills writes from PERMISSION guardrails, in the
 // order a refusal names them.
 var generatedPermissionKeys = []string{"allow", "ask", "deny"}
 
-// settingsProblems are the rules a proposed .claude/settings.json breaks, as Kaya refuses them:
-// it must be a JSON object, and it must not hold hooks or permissions.allow, ask or deny. Kaya
+// settingsProblems are the rules a proposed .claude/settings.json breaks, as Skills refuses them:
+// it must be a JSON object, and it must not hold hooks or permissions.allow, ask or deny. Skills
 // generates those keys from the guardrails in every release, so a key written into the settings
 // source would be replaced or would drift from the guardrail it duplicates. Each key is present
 // or not; an empty list counts, as the guardrails own it.
@@ -27,7 +27,7 @@ func settingsProblems(path string, content []byte) []string {
 		keys = append(keys, "hooks")
 	}
 	var permissions map[string]json.RawMessage
-	// rule-10-no-op -- reason: permissions that are not an object hold no generated list; Kaya validates their shape
+	// rule-10-no-op -- reason: permissions that are not an object hold no generated list; Skills validates their shape
 	if err := json.Unmarshal(settings["permissions"], &permissions); err == nil {
 		for _, key := range generatedPermissionKeys {
 			if _, ok := permissions[key]; ok {
@@ -37,7 +37,7 @@ func settingsProblems(path string, content []byte) []string {
 	}
 	problems := make([]string, 0, len(keys))
 	for _, key := range keys {
-		problems = append(problems, fmt.Sprintf("%s: %s comes from the guardrails; write a PERMISSION or HOOK guardrail instead (see oba kaya guardrail --help)", path, key))
+		problems = append(problems, fmt.Sprintf("%s: %s comes from the guardrails; write a PERMISSION or HOOK guardrail instead (see oba skills guardrail --help)", path, key))
 	}
 	return problems
 }

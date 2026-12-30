@@ -153,8 +153,8 @@ func TestStartTicketRefusedMachineToken(t *testing.T) {
 	if err == nil || err.Error() != "exit status 1" || exitCode(err) != 1 {
 		t.Errorf("got error %v, exit %d, want exit status 1", err, exitCode(err))
 	}
-	want := "Error: KAY_SEC_003: Kaya refused the machine token: it is unknown, revoked or expired, or its machine is " +
-		"retired; set the token of a machine registered for the agent in KAYA_RECORDER_TOKEN or in your Kagi personal " +
+	want := "Error: KAY_SEC_003: Skills refused the machine token: it is unknown, revoked or expired, or its machine is " +
+		"retired; set the token of a machine registered for the agent in SKILLS_RECORDER_TOKEN or in your Kagi personal " +
 		"environment\n"
 	if out != "" || errOut != want {
 		t.Errorf("stdout %q, stderr %q, want %q on stderr alone", out, errOut, want)

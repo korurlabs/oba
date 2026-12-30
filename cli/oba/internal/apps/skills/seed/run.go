@@ -120,7 +120,7 @@ func Check(ctx context.Context, api *client.Client, plan Plan, run client.SeedRu
 		check := RepositoryCheck{Repository: repo.Name}
 		id := ids[NormalizeRemote(repo.RemoteURL)]
 		if id == "" {
-			check.Skipped = "Kaya has no repository with the remote " + repo.RemoteURL
+			check.Skipped = "Skills has no repository with the remote " + repo.RemoteURL
 			checks = append(checks, check)
 			continue
 		}

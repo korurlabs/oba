@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-// Poll is one round of the watcher: it asks Kaya for the current release and builds a newer one
+// Poll is one round of the watcher: it asks Skills for the current release and builds a newer one
 // for the next session, without switching.
 func (d *Deliverer) Poll(ctx context.Context) error {
 	if d.Source == nil {

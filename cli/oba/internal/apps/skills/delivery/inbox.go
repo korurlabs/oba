@@ -17,7 +17,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-// FeedbackSource is the part of the Kaya API that carries reviewer feedback on plans to the
+// FeedbackSource is the part of the Skills API that carries reviewer feedback on plans to the
 // sessions that wrote them.
 type FeedbackSource interface {
 	PendingFeedback(ctx context.Context, sessionIDs []string) ([]client.PlanFeedback, error)
@@ -26,18 +26,18 @@ type FeedbackSource interface {
 }
 
 const (
-	// maxFeedbackSessions is the most session ids GET /kaya/delivery/plan-feedback takes in one call.
+	// maxFeedbackSessions is the most session ids GET /skills/delivery/plan-feedback takes in one call.
 	maxFeedbackSessions = 20
-	// maxFeedbackAcks is the most feedback ids POST /kaya/delivery/plan-feedback/acks takes in one call.
+	// maxFeedbackAcks is the most feedback ids POST /skills/delivery/plan-feedback/acks takes in one call.
 	maxFeedbackAcks = 50
 	// acksSuffix ends the file of a session's delivered feedback ids that wait to be posted.
 	acksSuffix = ".acks.json"
 )
 
-// The inbox lives in .kaya/inbox/: <sessionId>.json holds the pending feedback the watcher
+// The inbox lives in .skills/inbox/: <sessionId>.json holds the pending feedback the watcher
 // fetched for a live session, <sessionId>.acks.json the ids a hook already gave to that session.
 // A hook reads only these files, so it never waits on the network.
-func (c *Checkout) inboxDir() string { return filepath.Join(c.kayaDir(), "inbox") }
+func (c *Checkout) inboxDir() string { return filepath.Join(c.skillsDir(), "inbox") }
 func (c *Checkout) inboxPath(sessionID string) string {
 	return filepath.Join(c.inboxDir(), sessionID+".json")
 }
@@ -50,11 +50,11 @@ type feedbackAcks struct {
 	FeedbackIDs []string `json:"feedbackIds"`
 }
 
-// lockInbox takes .kaya/inbox/.lock, which keeps a hook that moves feedback to the acks file
-// and the watcher that rewrites the inbox from Kaya from undoing each other's work. It is held
-// only for file operations, never across a call to Kaya.
+// lockInbox takes .skills/inbox/.lock, which keeps a hook that moves feedback to the acks file
+// and the watcher that rewrites the inbox from Skills from undoing each other's work. It is held
+// only for file operations, never across a call to Skills.
 func (c *Checkout) lockInbox(ctx context.Context) (func(), error) {
-	if err := c.ensureKayaDir(); err != nil {
+	if err := c.ensureSkillsDir(); err != nil {
 		return nil, err
 	}
 	dir := c.inboxDir()
@@ -70,7 +70,7 @@ func (c *Checkout) lockInbox(ctx context.Context) (func(), error) {
 		return nil, fmt.Errorf("%s is not a directory; remove it", dir)
 	}
 	path := filepath.Join(dir, ".lock")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed path below the checkout's .kaya
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed path below the checkout's .skills
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
@@ -89,7 +89,7 @@ func (c *Checkout) lockInbox(ctx context.Context) (func(), error) {
 		select {
 		case <-ctx.Done():
 			_ = file.Close()
-			return nil, fmt.Errorf("another kaya command holds %s: %w", path, ctx.Err())
+			return nil, fmt.Errorf("another skills command holds %s: %w", path, ctx.Err())
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
@@ -97,7 +97,7 @@ func (c *Checkout) lockInbox(ctx context.Context) (func(), error) {
 
 // readJSON decodes path into out; a missing file leaves out unchanged and reports false.
 func readJSON(path string, out any) (bool, error) {
-	data, err := os.ReadFile(path) // #nosec G304 -- a file of the checkout's own .kaya/inbox
+	data, err := os.ReadFile(path) // #nosec G304 -- a file of the checkout's own .skills/inbox
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -193,7 +193,7 @@ func (c *Checkout) DeliverInbox(ctx context.Context, sessionID string, deliver f
 }
 
 // RecordFeedbackAcks queues the ids of feedback a session received for the watcher to post, for
-// a session start whose own post did not reach Kaya.
+// a session start whose own post did not reach Skills.
 func (c *Checkout) RecordFeedbackAcks(ctx context.Context, sessionID string, ids []string) error {
 	if !ValidSessionID(sessionID) {
 		return fmt.Errorf("session id %q is not valid", sessionID)
@@ -208,7 +208,7 @@ func (c *Checkout) RecordFeedbackAcks(ctx context.Context, sessionID string, ids
 
 // RemoveInbox drops the inbox of a session that ended. Its acks file stays for the watcher: its
 // feedback reached the session even though the session is gone. Feedback the session never got
-// stays pending in Kaya and reaches the next session on the branch.
+// stays pending in Skills and reaches the next session on the branch.
 func (c *Checkout) RemoveInbox(ctx context.Context, sessionID string) error {
 	if !ValidSessionID(sessionID) {
 		return fmt.Errorf("session id %q is not valid", sessionID)
@@ -226,7 +226,7 @@ func (c *Checkout) RemoveInbox(ctx context.Context, sessionID string) error {
 
 // SyncFeedback is the watcher's feedback round: it posts the queued acks, then fetches the
 // pending feedback of the live sessions and rewrites their inboxes, leaving out what a hook
-// already delivered. Posting first keeps Kaya from answering feedback this round already
+// already delivered. Posting first keeps Skills from answering feedback this round already
 // acknowledged. Inboxes of sessions that are no longer live are removed; a session whose fetch
 // failed keeps its inbox as it was.
 func (c *Checkout) SyncFeedback(ctx context.Context, src FeedbackSource, sessionIDs []string) error {
@@ -296,8 +296,8 @@ func (c *Checkout) writeInboxes(ctx context.Context, live, settled []string, fet
 }
 
 // PostFeedbackAcks posts every queued acks file, at most maxFeedbackAcks ids per call, and
-// deletes each id once Kaya answered 2xx. Ids a hook queued during the call stay for the next
-// round. A list Kaya refuses as malformed (400 or 422) would be refused forever, so it is
+// deletes each id once Skills answered 2xx. Ids a hook queued during the call stay for the next
+// round. A list Skills refuses as malformed (400 or 422) would be refused forever, so it is
 // dropped and reported.
 func (c *Checkout) PostFeedbackAcks(ctx context.Context, src FeedbackSource) error {
 	entries, err := os.ReadDir(c.inboxDir())

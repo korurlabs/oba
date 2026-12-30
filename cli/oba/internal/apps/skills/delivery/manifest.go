@@ -1,7 +1,7 @@
-// Package delivery writes Kaya's signed config releases into a checkout: it verifies a release
+// Package delivery writes Skills' signed config releases into a checkout: it verifies a release
 // against the compiled-in signing keys and the server's path and link rules before anything is
-// written, keeps the content-addressed blob cache, builds each version under .kaya/versions/,
-// switches .kaya/current atomically, pins a version while sessions of the checkout are live, and
+// written, keeps the content-addressed blob cache, builds each version under .skills/versions/,
+// switches .skills/current atomically, pins a version while sessions of the checkout are live, and
 // restores delivered files that were changed by hand.
 package delivery
 
@@ -30,7 +30,7 @@ const (
 const SettingsPath = ".claude/settings.json"
 
 // IsRegularPath reports whether a delivered file is written as a regular file into the checkout
-// instead of a link into .kaya/current: the settings file, and the Codex files Kaya generates,
+// instead of a link into .skills/current: the settings file, and the Codex files Skills generates,
 // because Codex skips a linked file in its rules folder. One rule for both Codex files keeps a
 // release's Codex config in one shape.
 func IsRegularPath(path string) bool {

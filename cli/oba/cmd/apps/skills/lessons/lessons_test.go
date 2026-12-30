@@ -27,7 +27,7 @@ func TestLessonsAdd_sendsTheTrimmedTitleAndTheBodyFileWithTheRemote(t *testing.T
 
 	out, err := run(t, "", "lessons", "add", "--title", "  Never mock the database  ", "--body-file", body)
 
-	want := "Lesson new-1: https://kaya.test/lessons/new-1\nIt waits for a person to approve it in Kaya; sessions get it only then.\n"
+	want := "Lesson new-1: https://skills.test/lessons/new-1\nIt waits for a person to approve it in Skills; sessions get it only then.\n"
 	if err != nil || out != want {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
@@ -82,7 +82,7 @@ func TestLessonsAdd_repoWideAndAnExplicitSession(t *testing.T) {
 	}
 }
 
-func TestLessonsAdd_refusesWhatKayaWouldRefuseWithoutACall(t *testing.T) {
+func TestLessonsAdd_refusesWhatSkillsWouldRefuseWithoutACall(t *testing.T) {
 	lk, _ := skillstest.SetupLessons(t)
 	dir := t.TempDir()
 	good := writeFile(t, filepath.Join(dir, "good.md"), "text")
@@ -110,7 +110,7 @@ func TestLessonsAdd_refusesWhatKayaWouldRefuseWithoutACall(t *testing.T) {
 		})
 	}
 	if posts := lk.Created(); len(posts) != 0 {
-		t.Fatalf("a refused lesson reached Kaya: %v", posts)
+		t.Fatalf("a refused lesson reached Skills: %v", posts)
 	}
 }
 
@@ -121,7 +121,7 @@ type evidenceRefusal struct {
 	want string
 }
 
-// evidenceRefusals are evidence flags Kaya would refuse, which add and recur refuse before any call.
+// evidenceRefusals are evidence flags Skills would refuse, which add and recur refuse before any call.
 func evidenceRefusals(t *testing.T) []evidenceRefusal {
 	t.Helper()
 	dir := t.TempDir()
@@ -207,7 +207,7 @@ func TestLessonsRecur_refusesMissingOrBadEvidenceWithoutACall(t *testing.T) {
 }
 
 // addSession runs lessons add and returns the session id the request carried, empty when absent.
-func addSession(t *testing.T, lk *skillstest.LessonsKaya, args ...string) string {
+func addSession(t *testing.T, lk *skillstest.LessonsSkills, args ...string) string {
 	t.Helper()
 	body := writeFile(t, filepath.Join(t.TempDir(), "body.md"), "text")
 	before := len(lk.Created())
@@ -381,7 +381,7 @@ func TestLessonsShow_printsTheWholeLesson(t *testing.T) {
 	}
 }
 
-func TestLessons_textFromKayaReachesTheTerminalWithoutControls(t *testing.T) {
+func TestLessons_textFromSkillsReachesTheTerminalWithoutControls(t *testing.T) {
 	lk, _ := skillstest.SetupLessons(t)
 	title := "Run the \x1b]0;pwned\x07migration \u202efirst\x1b[2J"
 	lk.Set(skillstest.StoredLesson{ID: "l1", Title: title, Body: "Step \x1b[31mone\x1b[0m.\nStep \u202etwo.", UpdatedAt: "2026-10-01T10:00:00Z"})
@@ -399,7 +399,7 @@ func TestLessons_textFromKayaReachesTheTerminalWithoutControls(t *testing.T) {
 		t.Fatalf("show = %q, err = %v", show, err)
 	}
 
-	// --json is for scripts, which get the values exactly as Kaya sent them.
+	// --json is for scripts, which get the values exactly as Skills sent them.
 	raw, err := run(t, "", "lessons", "list", "--json")
 	var rows []struct{ Title string }
 	if err != nil || json.Unmarshal([]byte(raw), &rows) != nil || len(rows) != 1 || rows[0].Title != title {
@@ -424,7 +424,7 @@ func TestLessonsRemove_deletesOneLesson(t *testing.T) {
 func TestLessons_aMistypedSubcommandFails(t *testing.T) {
 	skillstest.SetupLessons(t)
 	if _, err := run(t, "", "lessons", "bogus"); err == nil {
-		t.Fatal("oba kaya lessons bogus exited 0")
+		t.Fatal("oba skills lessons bogus exited 0")
 	}
 }
 

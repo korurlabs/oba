@@ -12,7 +12,7 @@ import (
 const (
 	// StateFresh: the session runs on the newest release the server named.
 	StateFresh = "FRESH"
-	// StateCached: Kaya was not reached, or its newest release could not be verified; the
+	// StateCached: Skills was not reached, or its newest release could not be verified; the
 	// session runs on the last verified release.
 	StateCached = "CACHED"
 	// StateStale: a newer release is verified and waits for a restart (a live session of the
@@ -52,7 +52,7 @@ func NewReport(number int, manifestSHA256, state, deliveredBy string) Report {
 	return report
 }
 
-// RecorderStateDir is the recorder's state directory, $XDG_STATE_HOME/kaya (~/.local/state/kaya).
+// RecorderStateDir is the recorder's state directory, $XDG_STATE_HOME/skills (~/.local/state/skills).
 func RecorderStateDir() (string, error) {
 	base := os.Getenv("XDG_STATE_HOME")
 	if base == "" {
@@ -62,7 +62,7 @@ func RecorderStateDir() (string, error) {
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(base, "kaya"), nil
+	return filepath.Join(base, "skills"), nil
 }
 
 // WriteReport puts the session's release report where the recorder picks it up:

@@ -8,20 +8,20 @@ import "sync/atomic"
 
 // DefaultPath is the file the setup script of a cloud environment writes as its last step, after
 // oba, the git hooks and the settings are in place. It holds the oba version on its first line
-// and, when the Kaya calls go to a host other than the default one, a line kaya_host=<host>. Its
+// and, when the Skills calls go to a host other than the default one, a line skills_host=<host>. Its
 // presence alone turns cloud mode on, so a session that changes CLAUDE_CODE_REMOTE cannot turn it
 // off.
-const DefaultPath = "/etc/oba-kaya/cloud"
+const DefaultPath = "/etc/oba-skills/cloud"
 
 // DefaultSentinelPath is the file the PreToolUse hook of a marked cloud environment leaves before
-// each tool call, which shows that Claude Code loaded Kaya's cloud policy. It is in the system temp
+// each tool call, which shows that Claude Code loaded Skills' cloud policy. It is in the system temp
 // folder, named in full rather than through TMPDIR: Claude Code gives a sandboxed Bash command a
 // TMPDIR of its own while a hook keeps the session's, so the two would look in different folders.
-const DefaultSentinelPath = "/tmp/oba-kaya-policy-loaded"
+const DefaultSentinelPath = "/tmp/oba-skills-policy-loaded"
 
 // moved and movedSentinel are the paths a test chose, nil for the defaults. They are atomic
 // because a test moves them while goroutines an earlier test started, such as the handlers of a
-// fake Kaya, may still read them.
+// fake Skills, may still read them.
 var moved, movedSentinel atomic.Pointer[string]
 
 // Path is where machine looks for the cloud marker.

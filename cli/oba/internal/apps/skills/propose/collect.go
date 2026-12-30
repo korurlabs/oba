@@ -1,7 +1,7 @@
 // Package propose builds a config proposal from a checkout: the delivered paths a developer or a
 // session agent changed against the release the checkout runs, and the new paths beside them. It
-// refuses locally what Kaya would refuse, so that a proposal fails before it is sent, and turns
-// Kaya's refusals into texts that say what to do next.
+// refuses locally what Skills would refuse, so that a proposal fails before it is sent, and turns
+// Skills' refusals into texts that say what to do next.
 package propose
 
 import (
@@ -23,7 +23,7 @@ import (
 // Kind is what a proposal does to a path, relative to the release the checkout runs.
 type Kind string
 
-// Kinds of a change, as Kaya names them in a conflict.
+// Kinds of a change, as Skills names them in a conflict.
 const (
 	Added    Kind = "ADDED"
 	Modified Kind = "MODIFIED"
@@ -31,7 +31,7 @@ const (
 )
 
 // tmpSuffix marks the temporary link the delivery writes before its rename.
-const tmpSuffix = ".kaya-tmp"
+const tmpSuffix = ".skills-tmp"
 
 // Change is one path of a proposal. Content is nil for a link, a removal and a file over the size
 // limit (Size still says how large it is).
@@ -275,7 +275,7 @@ func read(src Source, path string, base *delivery.ManifestFile) (state, error) {
 			if placed, err := src.Checkout.LinkTarget(path); err == nil && placed == target {
 				followed, err := os.Stat(abs)
 				if err != nil {
-					return state{}, fmt.Errorf("%s: the delivered copy is missing; run `oba kaya sync`: %w", path, err)
+					return state{}, fmt.Errorf("%s: the delivered copy is missing; run `oba skills sync`: %w", path, err)
 				}
 				return readFile(abs, path, followed)
 			}
@@ -319,7 +319,7 @@ func compare(src Source, path string, base *delivery.ManifestFile) (*Change, err
 	if path == delivery.SettingsPath && st.content != nil && base != nil && base.Mode != client.ModeSymlink {
 		baseContent, err := src.Cache.Get(base.SHA256)
 		if err != nil {
-			return nil, fmt.Errorf("%s: the delivered copy is not in the cache; run `oba kaya sync`: %w", path, err)
+			return nil, fmt.Errorf("%s: the delivered copy is not in the cache; run `oba skills sync`: %w", path, err)
 		}
 		st.content, err = asDelivered(st.content, baseContent, src.Release.GuardrailDeny())
 		if err != nil {

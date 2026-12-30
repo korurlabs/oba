@@ -410,8 +410,8 @@ func readContentPack(dir, pack string) (map[string]Entry, []string, error) {
 			return err
 		case !ok:
 			problems = append(problems, name+": "+ReasonNotRegular)
-		case WrittenByKaya(rel, entry.Mode == client.ModeSymlink) != "":
-			problems = append(problems, name+": "+WrittenByKaya(rel, entry.Mode == client.ModeSymlink))
+		case WrittenBySkills(rel, entry.Mode == client.ModeSymlink) != "":
+			problems = append(problems, name+": "+WrittenBySkills(rel, entry.Mode == client.ModeSymlink))
 		case !IsAllowedPath(rel):
 			problems = append(problems, name+": "+ReasonNotDelivered)
 		case entry.Mode != client.ModeSymlink && entry.SHA256 == "":
@@ -693,7 +693,7 @@ type ContentFile struct {
 // layout gives it, the content folder's files over them, and each repository's pack list from the
 // layout. It is incremental: a pack is sent only when the run reads every source the pack takes
 // files from, and a repository the run does not read keeps its stored pack list, so a later run
-// can add packs and repositories while Kaya leaves every pack with equal files as it is.
+// can add packs and repositories while Skills leaves every pack with equal files as it is.
 func buildLayout(opts Options) (Plan, error) {
 	if err := checkLayoutOptions(opts); err != nil {
 		return Plan{}, err
@@ -789,7 +789,7 @@ func checkLayoutOptions(opts Options) error {
 
 // readLayoutRepo reads a repository the layout names: its own files, and the AGENTS.md of each
 // folder a pack is mounted in. A repository without .agents/.managed.json is read as it is,
-// unless Kaya already delivers to it.
+// unless Skills already delivers to it.
 func (b *builder) readLayoutRepo(l *seedLayout, root string, names map[string]string) (*repoBuild, []sourceFile, error) {
 	managed, err := ReadManaged(root)
 	cutOver := errors.Is(err, ErrNotManaged)
@@ -864,8 +864,8 @@ func (b *builder) readMountFolder(repo *repoBuild, pack layoutRepositoryPack) ([
 }
 
 // refuseDelivered refuses the checkout at root when one of its entries is a link into the
-// checkout's .kaya/ folder. Kaya places every file it delivers as such a link, so these entries
-// are Kaya's output rather than the repository's files: seeding them would put the links in the
+// checkout's .skills/ folder. Skills places every file it delivers as such a link, so these entries
+// are Skills' output rather than the repository's files: seeding them would put the links in the
 // packs, the server would leave out the ones it refuses, and the next release would drop those
 // files from every checkout.
 func refuseDelivered(root string, entries map[string]Entry) error {
@@ -874,9 +874,9 @@ func refuseDelivered(root string, entries map[string]Entry) error {
 		if entry.Mode != client.ModeSymlink || strings.HasPrefix(entry.Target, "/") {
 			continue
 		}
-		if strings.HasPrefix(pathpkg.Join(pathpkg.Dir(path), entry.Target), ".kaya/") {
-			return fmt.Errorf("%s is a checkout Kaya delivers to: %s links into its .kaya/ folder, so its files are Kaya's output; "+
-				"seed from a checkout Kaya does not deliver to, or leave it out so that Kaya keeps its packs", root, path)
+		if strings.HasPrefix(pathpkg.Join(pathpkg.Dir(path), entry.Target), ".skills/") {
+			return fmt.Errorf("%s is a checkout Skills delivers to: %s links into its .skills/ folder, so its files are Skills' output; "+
+				"seed from a checkout Skills does not deliver to, or leave it out so that Skills keeps its packs", root, path)
 		}
 	}
 	return nil
@@ -956,18 +956,18 @@ func (l *seedLayout) onPurpose(repo string, content map[string]map[string]Entry,
 	return reasons
 }
 
-// warnings name what the run leaves as Kaya holds it, and the layout's paths that took no file.
+// warnings name what the run leaves as Skills holds it, and the layout's paths that took no file.
 func (l *seedLayout) warnings(sources map[string][]sourceFile, placed placement, skipped map[string][]string) []string {
 	var warnings []string
 	for _, pack := range l.packs {
 		if from := skipped[pack.Name]; len(from) > 0 {
 			warnings = append(warnings, fmt.Sprintf("the pack %s is not sent: it takes files from %s, which this run does not read, "+
-				"so Kaya keeps it as it is", pack.Name, strings.Join(from, ", ")))
+				"so Skills keeps it as it is", pack.Name, strings.Join(from, ", ")))
 		}
 	}
 	for _, name := range l.repoNames {
 		if _, read := sources[name]; !read {
-			warnings = append(warnings, fmt.Sprintf("the repository %s is not read in this run, so Kaya keeps its pack list as it is", name))
+			warnings = append(warnings, fmt.Sprintf("the repository %s is not read in this run, so Skills keeps its pack list as it is", name))
 		}
 	}
 	for i, rule := range l.rules {

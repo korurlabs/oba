@@ -11,8 +11,8 @@ import (
 
 const (
 	// lessonsPath is the machine-token resource of lessons.
-	lessonsPath = "/kaya/delivery/lessons"
-	// LessonsPageSize is the most lessons one page of the list holds; Kaya refuses more.
+	lessonsPath = "/skills/delivery/lessons"
+	// LessonsPageSize is the most lessons one page of the list holds; Skills refuses more.
 	LessonsPageSize = 100
 	// CodeLessonsChanged (409): the lessons changed after page 1 of a read, so the etag a later
 	// page sends no longer names them.
@@ -20,9 +20,9 @@ const (
 	// lessonsRestarts bounds how often one read starts again at page 1 because the lessons changed
 	// between its pages; lessons edited faster than that are read by the next call.
 	lessonsRestarts = 2
-	// lessonsMaxPages bounds the pages one read requests, whatever Kaya answers: 100 pages of
-	// LessonsPageSize hold 10,000 lessons, far more than an organization keeps, so a Kaya that
-	// reports more is broken or hostile. Without the bound such a Kaya could keep a read going,
+	// lessonsMaxPages bounds the pages one read requests, whatever Skills answers: 100 pages of
+	// LessonsPageSize hold 10,000 lessons, far more than an organization keeps, so a Skills that
+	// reports more is broken or hostile. Without the bound such a Skills could keep a read going,
 	// and growing in memory, until the caller gives up. A read past it fails rather than answer
 	// part of the list as if it were all.
 	lessonsMaxPages = 100
@@ -30,12 +30,12 @@ const (
 	// general maxResponseBytes. A listed lesson carries its id, a title of at most 300 characters,
 	// a repository name of at most 100, changed and updatedAt; even with every character escaped
 	// as \uXXXX it stays under 2,600 bytes, so a full page of LessonsPageSize stays under 260 KB.
-	// 1 MiB leaves about four times that. A larger bound would let a broken or hostile Kaya send
+	// 1 MiB leaves about four times that. A larger bound would let a broken or hostile Skills send
 	// millions of empty lessons per page, which decode to many times their size in memory.
 	maxLessonPageBytes = 1 << 20
 	// weakETagPrefix marks a weak ETag. A proxy that compresses the list, as a CDN in front of
-	// Kaya does, turns its strong ETag into a weak one with the same tag. The etag of a later page
-	// names the lessons by the tag alone, so it goes without the prefix, which a Kaya that accepts
+	// Skills does, turns its strong ETag into a weak one with the same tag. The etag of a later page
+	// names the lessons by the tag alone, so it goes without the prefix, which a Skills that accepts
 	// only the strong form also takes. If-None-Match keeps it: HTTP compares that header weakly
 	// (RFC 9110 section 13.1.2), so a stored weak ETag still answers 304.
 	weakETagPrefix = "W/"
@@ -59,7 +59,7 @@ type LessonReference struct {
 	Name string `json:"name"`
 }
 
-// LessonSession is the session that recorded a lesson, once Kaya knows it.
+// LessonSession is the session that recorded a lesson, once Skills knows it.
 type LessonSession struct {
 	ID        string `json:"id"`
 	SessionID string `json:"sessionId"`
@@ -67,7 +67,7 @@ type LessonSession struct {
 }
 
 // LessonDetail is a whole lesson. Repository is nil for an organization-wide lesson; Session is
-// nil when no session recorded it or Kaya does not know that session yet.
+// nil when no session recorded it or Skills does not know that session yet.
 type LessonDetail struct {
 	ID              string           `json:"id"`
 	Title           string           `json:"title"`
@@ -81,10 +81,10 @@ type LessonDetail struct {
 	Session         *LessonSession   `json:"session"`
 }
 
-// LessonRequest is the body of POST /kaya/delivery/lessons. RemoteURL is required even with RepoWide,
+// LessonRequest is the body of POST /skills/delivery/lessons. RemoteURL is required even with RepoWide,
 // which stores the lesson without a repository. An empty ClaudeSessionID stays off the wire: the
 // server checks a sent id against the session id pattern. Source, URL and Excerpt name the
-// correction the lesson comes from, for the person who approves it; Kaya takes all three or none,
+// correction the lesson comes from, for the person who approves it; Skills takes all three or none,
 // so empty ones stay off the wire.
 type LessonRequest struct {
 	RemoteURL       string `json:"remoteUrl"`
@@ -97,8 +97,8 @@ type LessonRequest struct {
 	Excerpt         string `json:"excerpt,omitempty"`
 }
 
-// LessonEvidence is the body of POST /kaya/delivery/lessons/{lessonId}/evidence: one more
-// correction that an approved lesson already states, which Kaya counts as a recurrence of it.
+// LessonEvidence is the body of POST /skills/delivery/lessons/{lessonId}/evidence: one more
+// correction that an approved lesson already states, which Skills counts as a recurrence of it.
 type LessonEvidence struct {
 	Source          string `json:"source"`
 	URL             string `json:"url"`
@@ -118,16 +118,16 @@ type LessonCreated struct {
 }
 
 // Lessons lists every lesson of the checkout whose remote is remoteURL, newest first, without
-// their text. A remote Kaya does not know gives the organization-wide ones.
+// their text. A remote Skills does not know gives the organization-wide ones.
 func (c *Client) Lessons(ctx context.Context, remoteURL string) ([]Lesson, error) {
 	lessons, _, _, err := c.LessonsSince(ctx, remoteURL, "", "")
 	return lessons, err
 }
 
 // LessonsSince is Lessons for a session start. With an etag from an earlier answer, a 304 answers
-// notModified and no list; with a since time, the lessons Kaya changed after it are marked Changed.
+// notModified and no list; with a since time, the lessons Skills changed after it are marked Changed.
 // It answers the whole list or an error, never a part: when the lessons change between two pages
-// it reads them again from page 1, at most lessonsRestarts times, and then answers Kaya's refusal.
+// it reads them again from page 1, at most lessonsRestarts times, and then answers Skills' refusal.
 func (c *Client) LessonsSince(ctx context.Context, remoteURL, etag, since string) (lessons []Lesson, newETag string, notModified bool, err error) {
 	for restarts := 0; ; restarts++ {
 		lessons, newETag, notModified, err = c.lessonPages(ctx, remoteURL, etag, since)
@@ -137,11 +137,11 @@ func (c *Client) LessonsSince(ctx context.Context, remoteURL, etag, since string
 	}
 }
 
-// lessonPages reads the list page by page until Kaya marks the last one. Page 1 carries etag as
+// lessonPages reads the list page by page until Skills marks the last one. Page 1 carries etag as
 // If-None-Match, so a 304 skips every page; each later page carries the ETag of page 1, without
-// weakETagPrefix, so Kaya refuses it with CodeLessonsChanged instead of mixing two states of the
+// weakETagPrefix, so Skills refuses it with CodeLessonsChanged instead of mixing two states of the
 // lessons. The ETag it answers is page 1's as received, weak or strong. An answer without paging
-// details, from a Kaya that does not page, is the whole list. The page count of page 1 bounds the
+// details, from a Skills that does not page, is the whole list. The page count of page 1 bounds the
 // read: a later page may end it sooner, never later, and a count above lessonsMaxPages fails the
 // read before page 2. A page larger than maxLessonPageBytes, or with more than LessonsPageSize
 // lessons, fails the read too.
@@ -179,13 +179,13 @@ func (c *Client) lessonPages(ctx context.Context, remoteURL, etag, since string)
 			return nil, "", false, fmt.Errorf("read page %d of the lessons: %w", page, err)
 		}
 		if len(lessons) > LessonsPageSize {
-			return nil, "", false, fmt.Errorf("read page %d of the lessons: Kaya sent %d lessons, more than the %d a page holds", page, len(lessons), LessonsPageSize)
+			return nil, "", false, fmt.Errorf("read page %d of the lessons: Skills sent %d lessons, more than the %d a page holds", page, len(lessons), LessonsPageSize)
 		}
 		if page == 1 {
 			firstTag = resp.Header.Get("ETag")
 			if pagination != nil {
 				if pagination.TotalPages > lessonsMaxPages {
-					return nil, "", false, fmt.Errorf("read the lessons: Kaya reports %d pages of them, more than the %d one read takes", pagination.TotalPages, lessonsMaxPages)
+					return nil, "", false, fmt.Errorf("read the lessons: Skills reports %d pages of them, more than the %d one read takes", pagination.TotalPages, lessonsMaxPages)
 				}
 				lastPage = pagination.TotalPages
 			}
@@ -212,7 +212,7 @@ func (c *Client) LessonByID(ctx context.Context, lessonID string) (LessonDetail,
 	return lesson, c.doJSON(ctx, http.MethodGet, lessonsPath+"/"+url.PathEscape(lessonID), nil, &lesson)
 }
 
-// AddLesson records a lesson; the token's user is its author. Kaya keeps it PROPOSED, out of every
+// AddLesson records a lesson; the token's user is its author. Skills keeps it PROPOSED, out of every
 // list, search and session, until a person approves it.
 func (c *Client) AddLesson(ctx context.Context, request LessonRequest) (LessonCreated, error) {
 	var created LessonCreated

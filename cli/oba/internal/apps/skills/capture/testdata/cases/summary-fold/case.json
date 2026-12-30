@@ -84,7 +84,7 @@
         "permission_mode": "default",
         "session_id": "11111111-aaaa-4bbb-8ccc-00000000000b",
         "tool_input": {
-          "file_path": "{{REPO}}/projects/kaya/frontend/a.ts"
+          "file_path": "{{REPO}}/projects/skills/frontend/a.ts"
         },
         "tool_name": "Write",
         "tool_response": {

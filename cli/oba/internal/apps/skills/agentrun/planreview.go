@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
 )
@@ -24,7 +24,7 @@ const PlanApprove = "APPROVE"
 // PlanDecisions are the decisions a reviewer agent can give a plan version, as the API names them.
 var PlanDecisions = []string{PlanApprove, "REQUEST_CHANGES"}
 
-// planCodePrefix starts every code of Kaya's plans. A 409 with one of them says the plan no longer
+// planCodePrefix starts every code of Skills' plans. A 409 with one of them says the plan no longer
 // takes the decision: a newer version came, or the plan was decided already.
 const planCodePrefix = "KAY_PLN_"
 
@@ -37,7 +37,7 @@ type PlanDecisionRequest struct {
 	Comment   string `json:"comment"`
 }
 
-// PlanDecision is the decision Kaya recorded, as it answers a decide
+// PlanDecision is the decision Skills recorded, as it answers a decide
 // (AgentPlanReviewDecisionResponse).
 type PlanDecision struct {
 	PlanID     string `json:"planId"`
@@ -69,16 +69,16 @@ func (r PlanDecisionRequest) Check() error {
 	return nil
 }
 
-// IsPlanConflict reports whether err is Kaya's 409 with a plan code (KAY_PLN_...): the version is
+// IsPlanConflict reports whether err is Skills' 409 with a plan code (KAY_PLN_...): the version is
 // no longer the one to decide, so the session stops reviewing it instead of retrying.
 func IsPlanConflict(err error) bool {
 	var apiErr *client.APIError
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict && strings.HasPrefix(apiErr.Code, planCodePrefix)
 }
 
-// ShowPlanReview returns the data of Kaya's answer for the version versionID of plan planID: its
+// ShowPlanReview returns the data of Skills' answer for the version versionID of plan planID: its
 // text, its ticket and the plan's review state.
-func ShowPlanReview(ctx context.Context, api *kayaclient.Client, planID, versionID string) (json.RawMessage, error) {
+func ShowPlanReview(ctx context.Context, api *skillsclient.Client, planID, versionID string) (json.RawMessage, error) {
 	data, err := api.AgentPlanReview(ctx, planID, versionID)
 	if err != nil {
 		return nil, refusal(err)
@@ -89,9 +89,9 @@ func ShowPlanReview(ctx context.Context, api *kayaclient.Client, planID, version
 	return data, nil
 }
 
-// DecidePlan has Kaya record the decision as the plan's verdict, and returns the recorded decision
-// with the data of Kaya's answer, which the command prints with --json.
-func DecidePlan(ctx context.Context, api *kayaclient.Client, decision PlanDecisionRequest) (PlanDecision, json.RawMessage, error) {
+// DecidePlan has Skills record the decision as the plan's verdict, and returns the recorded decision
+// with the data of Skills' answer, which the command prints with --json.
+func DecidePlan(ctx context.Context, api *skillsclient.Client, decision PlanDecisionRequest) (PlanDecision, json.RawMessage, error) {
 	data, err := api.PostAgentPlanReview(ctx, decision)
 	if err != nil {
 		return PlanDecision{}, nil, refusal(err)

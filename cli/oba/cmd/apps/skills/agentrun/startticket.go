@@ -24,8 +24,8 @@ func newStartTicketCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "start-ticket",
 		Short: "Start work on a ticket a duty run made",
-		Long: "Asks Kaya to start work on ticket --ticket, which the agent made during its running duty run --id: " +
-			"Kaya puts the agent on the ticket and queues a plan run for it. The ticket must be new: in TODO, never " +
+		Long: "Asks Skills to start work on ticket --ticket, which the agent made during its running duty run --id: " +
+			"Skills puts the agent on the ticket and queues a plan run for it. The ticket must be new: in TODO, never " +
 			"assigned to anyone and without an earlier run.\n\n" +
 			"--ticket takes the ticket's id, which is 'id' in the output of 'oba kazan ticket create --json', or " +
 			"'.ticket.id' when attachments were given. A key is not accepted, because the machine token cannot " +
@@ -46,7 +46,7 @@ func newStartTicketCmd() *cobra.Command {
 			"KAY_SEC_003 (the machine token), GEN_SEC_002, ORG_SEC_001, ORG_SEC_003, ORG_SEC_005 and APP_SEC_001 " +
 			"(the agent's access), a 5xx, and an answer without a code.\n\n" +
 			"With --json a started ticket prints null, as the API answers without data.\n\n" +
-			"  oba kaya agent-run start-ticket --id <duty run> --ticket <ticket id>",
+			"  oba skills agent-run start-ticket --id <duty run> --ticket <ticket id>",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runStartTicket(cmd, runID, ticketID)

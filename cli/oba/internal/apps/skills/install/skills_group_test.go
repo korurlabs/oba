@@ -17,7 +17,7 @@ func hookGroups(n int) string {
 	return `{"PreToolUse":[` + strings.Join(groups, ",") + `]}`
 }
 
-func TestWithoutKayaGroup_boundsTheHookGroupsOfAnEvent(t *testing.T) {
+func TestWithoutSkillsGroup_boundsTheHookGroupsOfAnEvent(t *testing.T) {
 	tests := []struct {
 		name     string
 		groups   int
@@ -34,7 +34,7 @@ func TestWithoutKayaGroup_boundsTheHookGroupsOfAnEvent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			kept, err := withoutKayaGroup(hooks, "PreToolUse", "pre-tool-use")
+			kept, err := withoutSkillsGroup(hooks, "PreToolUse", "pre-tool-use")
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
@@ -59,28 +59,28 @@ func settingsWithHook(t *testing.T, command string) []byte {
 
 func TestRegistersRecordHook_findsEverySpellingTheShellRunsAsTheRecordHook(t *testing.T) {
 	for command, want := range map[string]bool{
-		"oba kaya hook record":                                            true,
-		"/opt/homebrew/bin/oba kaya hook record":                          true,
-		`'/Users/a b/bin/oba' kaya hook record`:                           true,
-		`'/Users/it'\''s/bin/oba' kaya hook record`:                       true,
-		"oba  kaya   hook    record":                                      true,
-		"oba\tkaya\nhook record":                                          true,
-		`"oba" "kaya" "hook" "record"`:                                    true,
-		`oba 'kaya' hook "record"`:                                        true,
-		`oba kaya hook rec"or"d`:                                          true,
-		`oba kaya hook re\cord`:                                           true,
-		`sh -c 'oba kaya hook record'`:                                    true,
-		`cd "$CLAUDE_PROJECT_DIR" && oba kaya hook record>/dev/null 2>&1`: true,
-		"$(command -v oba) kaya hook record":                              true,
-		"/usr/local/bin/kaya hook record":                                 true,
-		"kaya hook record":                                                true,
-		"oba kaya hook session-start":                                     false,
-		"oba kaya hook recorder":                                          false,
-		"oba kaya statusline":                                             false,
-		"oba hook record":                                                 false,
-		"oba kayak hook record":                                           false,
-		"oba kaya-hook record":                                            false,
-		"":                                                                false,
+		"oba skills hook record":                                            true,
+		"/opt/homebrew/bin/oba skills hook record":                          true,
+		`'/Users/a b/bin/oba' skills hook record`:                           true,
+		`'/Users/it'\''s/bin/oba' skills hook record`:                       true,
+		"oba  skills   hook    record":                                      true,
+		"oba\tskills\nhook record":                                          true,
+		`"oba" "skills" "hook" "record"`:                                    true,
+		`oba 'skills' hook "record"`:                                        true,
+		`oba skills hook rec"or"d`:                                          true,
+		`oba skills hook re\cord`:                                           true,
+		`sh -c 'oba skills hook record'`:                                    true,
+		`cd "$CLAUDE_PROJECT_DIR" && oba skills hook record>/dev/null 2>&1`: true,
+		"$(command -v oba) skills hook record":                              true,
+		"/usr/local/bin/skills hook record":                                 true,
+		"skills hook record":                                                true,
+		"oba skills hook session-start":                                     false,
+		"oba skills hook recorder":                                          false,
+		"oba skills statusline":                                             false,
+		"oba hook record":                                                   false,
+		"oba skillsk hook record":                                           false,
+		"oba skills-hook record":                                            false,
+		"":                                                                  false,
 	} {
 		if got := RegistersRecordHook(settingsWithHook(t, command)); got != want {
 			t.Errorf("RegistersRecordHook(%q) = %v, want %v", command, got, want)
@@ -97,11 +97,11 @@ func TestRegistersRecordHook_findsTheHookOfEveryDropInAndReadsTheFileAsJSON(t *t
 	}
 	for text, want := range map[string]bool{
 		// JSON escapes between the words, which only a JSON reading turns into whitespace.
-		`{"hooks": {"Stop": [{"hooks": [{"command": "oba kaya hook\trecord"}]}]}}`: true,
+		`{"hooks": {"Stop": [{"hooks": [{"command": "oba skills hook\trecord"}]}]}}`: true,
 		// Not JSON, for the trailing comma: searched as text.
-		`{"hooks": {"Stop": [{"hooks": [{"command": "oba kaya hook record"}]}]},}`:        true,
-		`{"hooks": {"Stop": [{"hooks": [{"command": "oba kaya hook session-start"}]}]},}`: false,
-		`{"permissions": {"deny": ["Bash(rm -rf /)"]}}`:                                   false,
+		`{"hooks": {"Stop": [{"hooks": [{"command": "oba skills hook record"}]}]},}`:        true,
+		`{"hooks": {"Stop": [{"hooks": [{"command": "oba skills hook session-start"}]}]},}`: false,
+		`{"permissions": {"deny": ["Bash(rm -rf /)"]}}`:                                     false,
 	} {
 		if got := RegistersRecordHook([]byte(text)); got != want {
 			t.Errorf("RegistersRecordHook(%s) = %v, want %v", text, got, want)

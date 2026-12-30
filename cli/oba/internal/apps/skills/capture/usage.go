@@ -12,7 +12,7 @@ import (
 )
 
 // windowSpan is how far from now a window's reset may lie. Claude's longest window is seven
-// days; a reset further away is no usage limit Kaya can show.
+// days; a reset further away is no usage limit Skills can show.
 const windowSpan = 8 * 24 * time.Hour
 
 // usageWindows maps the status line's rate_limits keys to the usage file's keys.
@@ -73,7 +73,7 @@ func CaptureUsage(in map[string]any, now time.Time) (string, error) {
 }
 
 // usageWindow is {usedPercentage, resetsAt} of one rate limit window, nil when the window is
-// absent or out of the range Kaya accepts: a percentage from 0 to 100 and a reset within
+// absent or out of the range Skills accepts: a percentage from 0 to 100 and a reset within
 // windowSpan of now. usedPercentage keeps the digits Claude Code sent.
 func usageWindow(raw any, now time.Time) map[string]any {
 	window := asObject(raw)

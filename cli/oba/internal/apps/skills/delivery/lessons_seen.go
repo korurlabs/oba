@@ -11,7 +11,7 @@ import (
 )
 
 // LessonsMark is what this machine remembers of the lessons it named to the sessions of one
-// checkout that is not cut over: the ETag and the newest updatedAt of Kaya's last answer.
+// checkout that is not cut over: the ETag and the newest updatedAt of Skills' last answer.
 type LessonsMark struct {
 	ETag   string `json:"etag,omitempty"`
 	SeenAt string `json:"seenAt,omitempty"`
@@ -22,15 +22,15 @@ type lessonsSeen struct {
 	Checkouts map[string]LessonsMark `json:"checkouts"`
 }
 
-// LessonsSeenPath is <user config dir>/oba/kaya/lessons-seen.json, outside every checkout. A
-// checkout that is not cut over still tracks its own agent config, and a file Kaya wrote into it
+// LessonsSeenPath is <user config dir>/oba/skills/lessons-seen.json, outside every checkout. A
+// checkout that is not cut over still tracks its own agent config, and a file Skills wrote into it
 // would show in git status and could be committed with it.
 func LessonsSeenPath() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find the user config directory: %w", err)
 	}
-	return filepath.Join(base, "oba", "kaya", "lessons-seen.json"), nil
+	return filepath.Join(base, "oba", "skills", "lessons-seen.json"), nil
 }
 
 func loadLessonsSeen(path string) (lessonsSeen, error) {

@@ -1,11 +1,11 @@
-// Package machine is how the Kaya commands that run without a user, inside Claude Code sessions
-// and in the background, reach Kaya: the API URL and the machine token (kyt_...), which the
+// Package machine is how the Skills commands that run without a user, inside Claude Code sessions
+// and in the background, reach Skills: the API URL and the machine token (kyt_...), which the
 // recorder, config delivery, plan feedback, lessons and proposals send instead of a user's
 // sign-in.
 //
 // A cloud run, a Claude Code session on the web, holds no machine token. The egress proxy of its
-// cloud environment adds the environment's network secret to each request to the Kaya host, so
-// the Kaya calls of a cloud run carry no Authorization header, and the Kaya host comes from the
+// cloud environment adds the environment's network secret to each request to the Skills host, so
+// the Skills calls of a cloud run carry no Authorization header, and the Skills host comes from the
 // cloud marker that the environment's setup script writes.
 package machine
 
@@ -32,9 +32,9 @@ import (
 
 const (
 	// EnvToken holds the machine token.
-	EnvToken = "KAYA_RECORDER_TOKEN"
+	EnvToken = "SKILLS_RECORDER_TOKEN"
 	// kagiPath is the Kagi app whose personal environment holds the machine token.
-	kagiPath = "/kaya/recorder"
+	kagiPath = "/skills/recorder"
 
 	// EnvRemote is true in a Claude Code session on the web.
 	EnvRemote = "CLAUDE_CODE_REMOTE"
@@ -45,8 +45,8 @@ const (
 	// secret. Its NUL byte cannot occur in an environment variable or in the output of kagi, so no
 	// laptop token is ever taken for it, and net/http refuses it as a header value.
 	ProxyCredential = "\x00proxy"
-	// markerHostKey is the setting of the cloud marker that names the Kaya host.
-	markerHostKey = "kaya_host"
+	// markerHostKey is the setting of the cloud marker that names the Skills host.
+	markerHostKey = "skills_host"
 	// maxMarkerBytes bounds the read of the cloud marker, which holds two short lines.
 	maxMarkerBytes = 4 << 10
 	// maxKagiReason bounds the part of kagi's error output that an error repeats, in characters.
@@ -55,7 +55,7 @@ const (
 
 // ErrKagiSignedOut is why Token has no token when kagi asks for a sign-in. Only the user can fix
 // it, so its text names the command to run.
-var ErrKagiSignedOut = errors.New("you are not signed in to Kagi, so oba cannot read your Kaya machine token; run `kagi login` to sign in")
+var ErrKagiSignedOut = errors.New("you are not signed in to Kagi, so oba cannot read your Skills machine token; run `kagi login` to sign in")
 
 // hostPattern is a host name or an IPv4 address, with an optional port: no scheme, path or user.
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?$`)
@@ -64,7 +64,7 @@ var (
 	// warnings receives the warnings of a cloud run. Hooks show stderr to Claude Code, and a
 	// detached sender points it at its log.
 	warnings io.Writer = os.Stderr
-	// ignoredTokenWarned keeps the warning about an ignored KAYA_RECORDER_TOKEN to one per process.
+	// ignoredTokenWarned keeps the warning about an ignored SKILLS_RECORDER_TOKEN to one per process.
 	ignoredTokenWarned atomic.Bool
 )
 
@@ -79,7 +79,7 @@ func Cloud() bool {
 }
 
 // CloudMarked reports whether the cloud marker (cloudmarker.DefaultPath) is present: the setup
-// script of a cloud environment wrote it after it installed Kaya's cloud policy, so the policy is
+// script of a cloud environment wrote it after it installed Skills' cloud policy, so the policy is
 // meant to hold here. A marker whose presence cannot be checked counts as present.
 func CloudMarked() bool {
 	_, err := os.Lstat(cloudmarker.Path())
@@ -87,7 +87,7 @@ func CloudMarked() bool {
 }
 
 // PolicySentinel is the file the PreToolUse hook leaves in a marked cloud environment (see
-// MarkPolicyLoaded); only the hook entries of Kaya's managed settings run that hook there.
+// MarkPolicyLoaded); only the hook entries of Skills' managed settings run that hook there.
 func PolicySentinel() string {
 	return cloudmarker.SentinelPath()
 }
@@ -155,7 +155,7 @@ func resolveAPIURL() (string, error) {
 	return "https://" + host, nil
 }
 
-// markerHost is the Kaya host the cloud marker names, empty when the marker names none or is
+// markerHost is the Skills host the cloud marker names, empty when the marker names none or is
 // absent; an absent marker leaves the host to the default, as on a laptop.
 func markerHost() (string, error) {
 	cloudMarker := cloudmarker.Path()
@@ -182,7 +182,7 @@ func markerHost() (string, error) {
 }
 
 // parseMarker reads the content of the cloud marker: the oba version as its first line, which oba
-// does not use, and at most one line kaya_host=<host>. Anything else is an error, so that a typo
+// does not use, and at most one line skills_host=<host>. Anything else is an error, so that a typo
 // never sends a cloud run's sessions to the default host instead of the one meant.
 func parseMarker(text string) (string, error) {
 	host := ""
@@ -214,9 +214,9 @@ func parseMarker(text string) (string, error) {
 	return host, nil
 }
 
-// Token is the machine token: KAYA_RECORDER_TOKEN, else from the developer's Kagi personal
+// Token is the machine token: SKILLS_RECORDER_TOKEN, else from the developer's Kagi personal
 // environment. In a cloud run it is ProxyCredential: it reads neither, and warns once when
-// KAYA_RECORDER_TOKEN is set, because an environment variable of a cloud environment can be read
+// SKILLS_RECORDER_TOKEN is set, because an environment variable of a cloud environment can be read
 // by everyone who uses the environment.
 func Token(ctx context.Context) (string, error) {
 	if Cloud() {
@@ -265,13 +265,13 @@ func kagiFailed(err error) error {
 	return fmt.Errorf("kagi could not read %s: %s (%w)", EnvToken, reason, err)
 }
 
-// warnIgnoredToken tells a cloud run once that its KAYA_RECORDER_TOKEN is not used. Only whether
+// warnIgnoredToken tells a cloud run once that its SKILLS_RECORDER_TOKEN is not used. Only whether
 // the variable is set is read, never its value.
 func warnIgnoredToken() {
 	if os.Getenv(EnvToken) == "" || !ignoredTokenWarned.CompareAndSwap(false, true) {
 		return
 	}
-	_, _ = fmt.Fprintf(warnings, "oba kaya: %s is ignored in a cloud run: the proxy of the cloud environment adds the Kaya credential "+
+	_, _ = fmt.Fprintf(warnings, "oba skills: %s is ignored in a cloud run: the proxy of the cloud environment adds the Skills credential "+
 		"as a network secret; remove the variable from the environment\n", EnvToken)
 }
 
@@ -325,7 +325,7 @@ func CheckTransport(apiURL string) error {
 			return err
 		}
 		if apiURL != want {
-			return fmt.Errorf("in this cloud run the Kaya API is %s, not %s", want, apiURL)
+			return fmt.Errorf("in this cloud run the Skills API is %s, not %s", want, apiURL)
 		}
 	}
 	parsed, err := url.Parse(apiURL)

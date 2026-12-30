@@ -19,10 +19,10 @@ import (
 type fakePacks struct {
 	mu    sync.Mutex
 	packs []map[string]any
-	// answer is the status and body of PUT /kaya/packs/{id}/required, given the flag sent.
+	// answer is the status and body of PUT /skills/packs/{id}/required, given the flag sent.
 	answer func(id string, required bool) (int, map[string]any)
 	puts   []put
-	// createAnswer is the status and body of POST /kaya/packs, given the body sent.
+	// createAnswer is the status and body of POST /skills/packs, given the body sent.
 	createAnswer func(body map[string]any) (int, map[string]any)
 	posts        []map[string]any
 }
@@ -33,7 +33,7 @@ func (f *fakePacks) posted() []map[string]any {
 	return append([]map[string]any(nil), f.posts...)
 }
 
-// put is one PUT /kaya/packs/{id}/required the fake received.
+// put is one PUT /skills/packs/{id}/required the fake received.
 type put struct {
 	id   string
 	body map[string]any
@@ -57,14 +57,14 @@ func (f *fakePacks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	id, isRequired := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/kaya/packs/"), "/required")
+	id, isRequired := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/skills/packs/"), "/required")
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/kaya/packs":
+	case r.Method == http.MethodGet && r.URL.Path == "/skills/packs":
 		f.mu.Lock()
 		packs := f.packs
 		f.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": packs})
-	case r.Method == http.MethodPost && r.URL.Path == "/kaya/packs":
+	case r.Method == http.MethodPost && r.URL.Path == "/skills/packs":
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.mu.Lock()
@@ -115,7 +115,7 @@ func setup(t *testing.T, releases int) *fakePacks {
 	return fake
 }
 
-// run runs oba kaya pack.
+// run runs oba skills pack.
 func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	return skillstest.Run(t, []*cobra.Command{NewCmd()}, "", args...)

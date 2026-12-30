@@ -24,7 +24,7 @@
       "at": "2026-10-01T09:00:20Z",
       "cwd": "{{REPO}}/.claude/worktrees/wt",
       "event": "PostToolUse",
-      "file_path": "{{REPO}}/.claude/worktrees/wt/docs/claude/plans/kaya/07_X.md",
+      "file_path": "{{REPO}}/.claude/worktrees/wt/docs/claude/plans/skills/07_X.md",
       "ok": true,
       "seq": 2,
       "tool_name": "Write",
@@ -34,7 +34,7 @@
       "at": "2026-10-01T09:00:21Z",
       "cwd": "{{REPO}}/.claude/worktrees/wt",
       "event": "PostToolUse",
-      "file_path": "docs/private/plans/kaya/18_Y.md",
+      "file_path": "docs/private/plans/skills/18_Y.md",
       "ok": true,
       "seq": 3,
       "tool_name": "Edit",
@@ -112,7 +112,7 @@
     },
     {
       "at": "2026-10-01T09:00:29Z",
-      "command": "sed -i s/a/b/ docs/claude/plans/kaya/08.md",
+      "command": "sed -i s/a/b/ docs/claude/plans/skills/08.md",
       "cwd": "{{REPO}}",
       "event": "PostToolUse",
       "ok": false,
@@ -177,14 +177,14 @@
       "capturedAt": "2026-10-01T09:00:19Z",
       "content": "# Spec 07\nAPI_KEY=[redacted]\n",
       "kind": "SPEC",
-      "path": "docs/claude/plans/kaya/07_X.md",
+      "path": "docs/claude/plans/skills/07_X.md",
       "source": "FILE"
     },
     {
       "capturedAt": "2026-10-01T09:00:20Z",
       "content": "# Spec 18\n",
       "kind": "SPEC",
-      "path": "docs/private/plans/kaya/18_Y.md",
+      "path": "docs/private/plans/skills/18_Y.md",
       "source": "FILE"
     },
     {

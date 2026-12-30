@@ -28,10 +28,10 @@ func Gather(ctx context.Context, checkout *delivery.Checkout, d *delivery.Delive
 	defer unlock()
 	active, state, err := d.ActiveRelease()
 	if err != nil {
-		return Source{}, state, nil, fmt.Errorf("the active config release of %s does not verify (%w); run `oba kaya sync` online and propose again", checkout.Name(state), err)
+		return Source{}, state, nil, fmt.Errorf("the active config release of %s does not verify (%w); run `oba skills sync` online and propose again", checkout.Name(state), err)
 	}
 	if active == nil {
-		return Source{}, state, nil, fmt.Errorf("no config release is active in %s; a proposal is made on the release a checkout runs, so run `oba kaya sync` online first", checkout.Name(state))
+		return Source{}, state, nil, fmt.Errorf("no config release is active in %s; a proposal is made on the release a checkout runs, so run `oba skills sync` online first", checkout.Name(state))
 	}
 	src := Source{Checkout: checkout, Release: active.Manifest, Cache: d.Cache}
 	cwd, err := os.Getwd()

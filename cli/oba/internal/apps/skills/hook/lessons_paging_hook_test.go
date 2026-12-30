@@ -12,7 +12,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/skillstest"
 )
 
-// manyLessons is n lessons as Kaya lists them, each edited a minute after the one before, so the
+// manyLessons is n lessons as Skills lists them, each edited a minute after the one before, so the
 // newest edit sits on the last page.
 func manyLessons(n int) []skillstest.StoredLesson {
 	start := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
@@ -23,10 +23,10 @@ func manyLessons(n int) []skillstest.StoredLesson {
 	return lessons
 }
 
-// lessonsFileOf is the .kaya/lessons.md the hook writes for lessons.
+// lessonsFileOf is the .skills/lessons.md the hook writes for lessons.
 func lessonsFileOf(lessons []skillstest.StoredLesson) string {
 	var text strings.Builder
-	text.WriteString("Derived from Kaya. Do not edit; run oba kaya lessons list for the text.\n\n")
+	text.WriteString("Derived from Skills. Do not edit; run oba skills lessons list for the text.\n\n")
 	for _, l := range lessons {
 		text.WriteString("- " + l.Title + "\n")
 	}
@@ -34,7 +34,7 @@ func lessonsFileOf(lessons []skillstest.StoredLesson) string {
 }
 
 // onPage sets what the fake does before it answers a list page.
-func onPage(lk *skillstest.LessonsKaya, do func(r *http.Request, page int)) {
+func onPage(lk *skillstest.LessonsSkills, do func(r *http.Request, page int)) {
 	lk.Mu.Lock()
 	lk.OnPage = do
 	lk.Mu.Unlock()
@@ -72,7 +72,7 @@ func TestLessonsHook_readsEveryPageAndNamesAnEditOnTheLastPage(t *testing.T) {
 	lk.Set(lessons...)
 	context := startSession(t, root)
 
-	if !strings.HasSuffix(context, "\n"+lessonsAnnouncement+"\n- Edited on page three\nand 249 more, see oba kaya lessons list") {
+	if !strings.HasSuffix(context, "\n"+lessonsAnnouncement+"\n- Edited on page three\nand 249 more, see oba skills lessons list") {
 		t.Fatalf("context = %q", context)
 	}
 	for _, call := range lk.Recorded()[3:] {

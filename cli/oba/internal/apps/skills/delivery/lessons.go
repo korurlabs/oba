@@ -11,10 +11,10 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-// lessonsHeader opens .kaya/lessons.md.
-const lessonsHeader = "Derived from Kaya. Do not edit; run oba kaya lessons list for the text."
+// lessonsHeader opens .skills/lessons.md.
+const lessonsHeader = "Derived from Skills. Do not edit; run oba skills lessons list for the text."
 
-// LessonSource is the part of the Kaya API a session start reads the checkout's lessons from.
+// LessonSource is the part of the Skills API a session start reads the checkout's lessons from.
 // LessonsSince answers every page of the list or an error, never a part, so that an ETag is
 // stored only with the whole list it names.
 type LessonSource interface {
@@ -32,7 +32,7 @@ type LessonsUpdate struct {
 	Changed []string
 }
 
-func (c *Checkout) lessonsPath() string { return filepath.Join(c.kayaDir(), "lessons.md") }
+func (c *Checkout) lessonsPath() string { return filepath.Join(c.skillsDir(), "lessons.md") }
 
 // FetchLessons asks src for the lessons of remote, conditionally on state. It answers nil when
 // they did not change, and changes nothing on disk.
@@ -47,7 +47,7 @@ func (c *Checkout) FetchLessons(ctx context.Context, src LessonSource, remote st
 }
 
 // fetchLessons asks src for the lessons of remote, with etag as If-None-Match and seenAt as the
-// since time, and answers nil when they did not change. Kaya marks nothing changed without a
+// since time, and answers nil when they did not change. Skills marks nothing changed without a
 // since time, so such an answer names every lesson as changed: on a first contact, a new cloud
 // VM above all, the session's context is where an agent learns the approved lessons, and after
 // an empty list every lesson is new.
@@ -77,7 +77,7 @@ func fetchLessons(ctx context.Context, src LessonSource, remote, etag, seenAt st
 	return &LessonsUpdate{Lessons: lessons, ETag: newETag, SeenAt: newest, Changed: changed}, nil
 }
 
-// StoreLessons rewrites .kaya/lessons.md and remembers what it was written from, in one hold of
+// StoreLessons rewrites .skills/lessons.md and remembers what it was written from, in one hold of
 // the checkout lock: a session starting beside this one must not pair its ETag with this file,
 // and the state written back must keep what a sync stored meanwhile.
 func (c *Checkout) StoreLessons(ctx context.Context, update LessonsUpdate) error {
@@ -101,9 +101,9 @@ func (c *Checkout) StoreLessons(ctx context.Context, update LessonsUpdate) error
 	return c.SaveState(state)
 }
 
-// WriteLessons writes the titles of lessons to .kaya/lessons.md, one line each.
+// WriteLessons writes the titles of lessons to .skills/lessons.md, one line each.
 func (c *Checkout) WriteLessons(lessons []client.Lesson) error {
-	if err := c.ensureKayaDir(); err != nil {
+	if err := c.ensureSkillsDir(); err != nil {
 		return err
 	}
 	var text strings.Builder
@@ -115,13 +115,13 @@ func (c *Checkout) WriteLessons(lessons []client.Lesson) error {
 }
 
 // oneLine folds a title to one line. The web app takes a line break in a title, and in the
-// session's context such a line would read as a line of Kaya's own.
+// session's context such a line would read as a line of Skills' own.
 func oneLine(title string) string {
 	return strings.Join(strings.Fields(title), " ")
 }
 
 // newestInstant is the latest of the given times, as it was written; empty values are skipped.
-// The times are compared as instants because Kaya prints a varying number of fraction digits.
+// The times are compared as instants because Skills prints a varying number of fraction digits.
 func newestInstant(values ...string) (string, error) {
 	var (
 		newest     string

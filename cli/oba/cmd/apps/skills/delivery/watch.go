@@ -16,10 +16,10 @@ func newWatchCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "watch",
 		Short: "Prepare the next release and deliver plan feedback while the checkout's sessions run",
-		Long: "Asks Kaya every minute for the checkout's current release and prepares a newer one for the " +
+		Long: "Asks Skills every minute for the checkout's current release and prepares a newer one for the " +
 			"next session, without switching. Every 15 seconds it fetches the reviewer feedback " +
-			"on the live sessions' plans into .kaya/inbox/, where the session's next prompt or tool call picks " +
-			"it up, and posts the feedback the hooks delivered. oba kaya launch starts it; it exits when the " +
+			"on the live sessions' plans into .skills/inbox/, where the session's next prompt or tool call picks " +
+			"it up, and posts the feedback the hooks delivered. oba skills launch starts it; it exits when the " +
 			"checkout has no live session, and at once when a watcher of the checkout already runs.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

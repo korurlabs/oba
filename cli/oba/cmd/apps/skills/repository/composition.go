@@ -22,7 +22,7 @@ import (
 // packs with exactly those, at its root and in flag order. Both the repository and every pack are
 // found before the replace is sent, so an unknown or ambiguous one changes nothing.
 //
-// Example: `oba kaya repository packs github.com/o/api --pack korur --pack web` makes api compose
+// Example: `oba skills repository packs github.com/o/api --pack korur --pack web` makes api compose
 // korur then web, after the organization's required packs.
 func runPacks(cmd *cobra.Command, args []string) error {
 	api, err := client.ForOrganization()
@@ -73,7 +73,7 @@ func replacePacks(cmd *cobra.Command, api *client.Client, repositoryID string) (
 
 // findConnectedRepository finds the one repository of the organization whose stored remote is the
 // remote given, cleaned and with its ssh host alias resolved as add sends it, then normalized to
-// host/owner/name as Kaya stores it; a remote without a scheme is read as https. Only an exact
+// host/owner/name as Skills stores it; a remote without a scheme is read as https. Only an exact
 // match counts, since the packs of the repository found are replaced.
 //
 // Example: "git@github.com:o/api.git" and "https://github.com/O/api" both find the repository
@@ -92,7 +92,7 @@ func findConnectedRepository(cmd *cobra.Command, api *client.Client, remoteArg s
 		normalized = seed.NormalizeRemote("https://" + resolved)
 	}
 	if normalized == "" {
-		return client.Repository{}, fmt.Errorf("%q is not a git remote Kaya accepts", guardrail.OneLine(given))
+		return client.Repository{}, fmt.Errorf("%q is not a git remote Skills accepts", guardrail.OneLine(given))
 	}
 	repositories, err := api.Repositories(cmd.Context())
 	if err != nil {

@@ -12,12 +12,12 @@
     {
       "content": "# Handoff\n\nStatus: PARTIAL\n",
       "mtime": "2026-10-01T09:00:03Z",
-      "path": "handoffs/kaya/other/recorder.md"
+      "path": "handoffs/skills/other/recorder.md"
     },
     {
       "content": "# Second handoff\ntoken=notasecret\nAPI_KEY=abcdef123\n",
       "mtime": "2026-10-01T09:00:04Z",
-      "path": "handoffs/kaya/other/second.md"
+      "path": "handoffs/skills/other/second.md"
     }
   ],
   "scenarios": [
@@ -251,12 +251,12 @@
         {
           "content": "# Handoff\n\nStatus: PARTIAL\n",
           "mtime": "2026-10-01T09:00:03Z",
-          "path": "handoffs/kaya/other/recorder.md"
+          "path": "handoffs/skills/other/recorder.md"
         },
         {
           "content": "# Second handoff\ntoken=notasecret\nAPI_KEY=abcdef123\n",
           "mtime": "2026-10-01T09:00:04Z",
-          "path": "handoffs/kaya/other/second.md"
+          "path": "handoffs/skills/other/second.md"
         }
       ],
       "hook": {
@@ -304,8 +304,8 @@
         "permission_mode": "default",
         "session_id": "fixture-session",
         "tool_input": {
-          "description": "Kaya recorder",
-          "prompt": "Task: build it.\nRead first: x.md\nHandoff: {{REPO}}/handoffs/kaya/other/recorder.md, new\nReport: DONE",
+          "description": "Skills recorder",
+          "prompt": "Task: build it.\nRead first: x.md\nHandoff: {{REPO}}/handoffs/skills/other/recorder.md, new\nReport: DONE",
           "subagent_type": "coding-engineer"
         },
         "tool_name": "Agent",
@@ -374,11 +374,11 @@
         "session_id": "fixture-session",
         "tool_input": {
           "content": "# Handoff",
-          "file_path": "{{REPO}}/handoffs/kaya/other/recorder.md"
+          "file_path": "{{REPO}}/handoffs/skills/other/recorder.md"
         },
         "tool_name": "Write",
         "tool_response": {
-          "filePath": "{{REPO}}/handoffs/kaya/other/recorder.md",
+          "filePath": "{{REPO}}/handoffs/skills/other/recorder.md",
           "type": "create"
         },
         "tool_use_id": "toolu_write",
@@ -410,14 +410,14 @@
         "permission_mode": "default",
         "session_id": "fixture-session",
         "tool_input": {
-          "description": "Kaya recorder",
-          "prompt": "Task: build it.\nRead first: x.md\nHandoff: {{REPO}}/handoffs/kaya/other/recorder.md, new\nReport: DONE",
+          "description": "Skills recorder",
+          "prompt": "Task: build it.\nRead first: x.md\nHandoff: {{REPO}}/handoffs/skills/other/recorder.md, new\nReport: DONE",
           "subagent_type": "coding-engineer"
         },
         "tool_name": "Agent",
         "tool_response": {
           "agentId": "a1b2c3",
-          "description": "Kaya recorder",
+          "description": "Skills recorder",
           "status": "async_launched"
         },
         "tool_use_id": "toolu_agent",

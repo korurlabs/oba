@@ -99,7 +99,7 @@ func replayCase(t *testing.T, name, transcripts string) {
 		t.Fatal(err)
 	}
 	repo := filepath.Join(base, "repo")
-	state := filepath.Join(base, "xdg", "kaya")
+	state := filepath.Join(base, "xdg", "skills")
 	claude := filepath.Join(base, "claude")
 	outside := filepath.Join(base, "outside")
 	for _, d := range []string{repo, claude, outside, filepath.Join(base, "home")} {
@@ -170,7 +170,7 @@ func replayCase(t *testing.T, name, transcripts string) {
 		var want []string
 		wantErr := false
 		for _, line := range expectedSteps[i].Stderr {
-			if strings.HasPrefix(line, "kaya recorder: nothing recorded:") {
+			if strings.HasPrefix(line, "skills recorder: nothing recorded:") {
 				wantErr = true
 				continue
 			}
@@ -251,7 +251,7 @@ func isolate(t testing.TB, base, claude string) {
 	for key, value := range map[string]string{
 		"HOME": filepath.Join(base, "home"), "XDG_STATE_HOME": filepath.Join(base, "xdg"), "CLAUDE_CONFIG_DIR": claude,
 		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "g", "GIT_AUTHOR_EMAIL": "g@example.com",
-		"GIT_COMMITTER_NAME": "g", "GIT_COMMITTER_EMAIL": "g@example.com", "KAYA_SENDER": "off", "CLAUDE_PROJECT_DIR": "",
+		"GIT_COMMITTER_NAME": "g", "GIT_COMMITTER_EMAIL": "g@example.com", "SKILLS_SENDER": "off", "CLAUDE_PROJECT_DIR": "",
 	} {
 		t.Setenv(key, value)
 	}

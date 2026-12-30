@@ -1,14 +1,14 @@
-// Package agentrun is the agent's side of a Kaya agent run, the session that plans, builds or
+// Package agentrun is the agent's side of a Skills agent run, the session that plans, builds or
 // fixes one ticket or works for a standing duty: it takes the next queued run, starts it and reads
 // its brief, submits a plan, and finishes or fails the run, as the agent's machine. The brief names
-// the path of the workflow a run follows, and its text is read from the checkout's verified Kaya
+// the path of the workflow a run follows, and its text is read from the checkout's verified Skills
 // release, never from the work tree, so a branch that changes or tracks its own copy cannot steer
 // the run that works on it.
 package agentrun
 
 // Run is a run as the run endpoints answer it (AgentRunResponse). TicketID is empty for a duty
 // run, whose workflow only its brief names. WorkflowPath is the workflow its kind follows, nil when
-// it has none; ReleaseNumber is the Kaya release its start reported, nil until then.
+// it has none; ReleaseNumber is the Skills release its start reported, nil until then.
 type Run struct {
 	ID            string  `json:"id"`
 	TicketID      string  `json:"ticketId"`
@@ -47,7 +47,7 @@ type Brief struct {
 	Journal      *Journal         `json:"journal"`
 }
 
-// Workflow is the workflow a run follows, as the checkout's verified Kaya release delivers it
+// Workflow is the workflow a run follows, as the checkout's verified Skills release delivers it
 // (see ReleasedWorkflow). A start prints it with the brief, and adds it to the brief with --json.
 type Workflow struct {
 	Path          string `json:"path"`
