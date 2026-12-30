@@ -840,6 +840,25 @@ class DutyServiceIT extends AbstractAgentIT {
         }
 
         @Test
+        @DisplayName("A duty read before the check was settled in the same transaction keeps the earlier checked day")
+        void dutyReadBefore_keepsTheEarlierCheckedDay() {
+            // Arrange: the duty was checked the day before.
+            LocalDate dayBefore = DAY.minusDays(1);
+            DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, dayBefore);
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+            // Act and Assert: the duty is read, the check is settled, and the read duty still holds the day before.
+            transaction.executeWithoutResult((TransactionStatus status) -> {
+                Duty readBefore = dutyRepository.findByIdAndOrganizationId(dutyId, organizationId).orElseThrow();
+                assertThat(dutyService.settleCheckedDay(organizationId, dutyId, DAY)).isTrue();
+                assertThat(readBefore.getLastCheckedDay()).isEqualTo(dayBefore);
+            });
+
+            // Assert: the committed row holds the settled day.
+            assertThat(storedCheckedDay()).isEqualTo(DAY);
+        }
+
+        @Test
         @DisplayName("Settling a check outside a transaction is refused, because it belongs to what the caller does")
         void noTransaction_isRefused() {
             // Arrange: no transaction is open, and no checked day is settled.
