@@ -6,6 +6,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 // 2. Third-party
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -14,12 +15,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -27,13 +32,16 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.google.properties.GoogleConnectionProperties;
 import com.korur.oba.connect.google.validator.GoogleConnectionValidator;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
+import com.korur.oba.dojo.logging.constant.LoggingConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.mdc.LoggingMdc;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static com.korur.oba.connect.google.constant.validator.GoogleConnectionValidatorLogConstant.NOT_CONFIGURED;
@@ -61,6 +69,12 @@ class GoogleConfigUnitTest {
     private LoggingService loggingService;
     @Mock
     private GoogleConnectionValidator mockedValidator;
+
+    // A failing test must not leave its context on the thread for the next one.
+    @AfterEach
+    void clearLoggingContext() {
+        LoggingMdc.clearManagedContext();
+    }
 
     @Nested
     @DisplayName("Checking the settings once the server is ready")
@@ -111,6 +125,40 @@ class GoogleConfigUnitTest {
                 // Assert: the check ran exactly once.
                 verify(mockedValidator, times(1)).logIncompleteConfiguration();
             });
+        }
+
+        @Test
+        @DisplayName("The check logs under a request id and leaves none behind")
+        void requestId_isSetDuringTheCheckAndClearedAfterIt() {
+            // Arrange: the request id is noted while the check runs.
+            List<String> requestIds = new ArrayList<>();
+            doAnswer((InvocationOnMock invocation) -> {
+                requestIds.add(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID));
+                return null;
+            }).when(mockedValidator).logIncompleteConfiguration();
+            GoogleConfig config = new GoogleConfig(mockedValidator);
+
+            // Act: the server is ready.
+            config.logIncompleteConfigurationOnApplicationReady();
+
+            // Assert: the check ran once, under a request id.
+            assertThat(requestIds).hasSize(1).doesNotContainNull();
+            // The next work on this thread starts without that id.
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
+        }
+
+        @Test
+        @DisplayName("A check that fails reaches the caller and leaves no request id behind")
+        void checkThrows_propagatesAndClearsRequestId() {
+            // Arrange: the check fails.
+            IllegalStateException failure = new IllegalStateException("check failed");
+            doThrow(failure).when(mockedValidator).logIncompleteConfiguration();
+            GoogleConfig config = new GoogleConfig(mockedValidator);
+
+            // Act and Assert: the failure reaches the caller.
+            assertThatThrownBy(config::logIncompleteConfigurationOnApplicationReady).isSameAs(failure);
+            // The next work on this thread starts without that id.
+            assertThat(LoggingMdc.get(LoggingConstant.KEY_REQUEST_ID)).isNull();
         }
     }
 
