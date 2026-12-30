@@ -297,7 +297,7 @@ Kazan no longer shows channels or direct messages; they live in the Chat app. Ka
 
 ### Upgrade to the release after v0.53.1
 
-This release renames the agent configuration app from Kaya to Skills, with no way back and no redirect from the old name. Migration `V1_2_326` renames the database schema `kaya` to `skills`, the stored app value `KAYA` to `SKILLS` and the token kind `KAYA_MACHINE` to `SKILLS_MACHINE`. Older releases cannot read the renamed schema, so do not roll back below this release; fix a failed upgrade forward. The API paths move from `/kaya/...` to `/skills/...`, so an `oba` command-line tool older than this release stops working against it.
+This release renames the agent configuration app from Kaya to Skills, with no way back and no redirect from the old name. Migration `V1_2_326` renames the database schema `kaya` to `skills`, the stored app value `KAYA` to `SKILLS` and the token kind `KAYA_MACHINE` to `SKILLS_MACHINE`. Migration `V1_2_328` revokes every machine token issued before this release, because the API now accepts only machine tokens that start with `skt_`. Older releases cannot read the renamed schema, so do not roll back below this release; fix a failed upgrade forward. The API paths move from `/kaya/...` to `/skills/...`, so an `oba` command-line tool older than this release stops working against it.
 
 Take these steps before the upgrade:
 
@@ -305,7 +305,8 @@ Take these steps before the upgrade:
 - Serve the app on its new host, for example `skills.korur.com`, and remove the old `kaya.korur.com` host: nothing answers on it any more. Add the new address to the redirect URIs of the app's OpenID Connect client.
 - Rename `KAYA_URL` to `SKILLS_URL` in the environment of every web app. When only `KAYA_URL` is set, the apps fall back to `https://skills.korur.com`.
 - Rename these keys of `api`: `KAYA_REVIEWER_GITHUB_TOKEN`, `KAYA_SESSION_RETENTION_CRON`, `KAYA_REQUIRE_RUN_SESSION`, `KAYA_DAILY_DUTY_RUNS_ENABLED`, `KAYA_AGENT_REVIEW_AGENT_USER_ID` and `KAYA_AGENT_REVIEW_REPOSITORIES` become `SKILLS_REVIEWER_GITHUB_TOKEN`, `SKILLS_SESSION_RETENTION_CRON`, `SKILLS_REQUIRE_RUN_SESSION`, `SKILLS_DAILY_DUTY_RUNS_ENABLED`, `SKILLS_AGENT_REVIEW_AGENT_USER_ID` and `SKILLS_AGENT_REVIEW_REPOSITORIES`. The API ignores the old names.
-- If your secrets come from Kagi, move the web app's secrets to a Kagi app at `/oba/skills`, and each machine token from the personal path `/kaya/recorder` to `/skills/recorder` with the key `SKILLS_RECORDER_TOKEN`.
+- If your secrets come from Kagi, move the web app's secrets to a Kagi app at `/oba/skills`.
+- Do not move the old machine tokens: they cannot sign in after the upgrade. After it, every machine registers again with `oba skills install`, and so does the cloud key of each agent, which is a machine token whose user is the agent. Store each new token at the personal Kagi path `/skills/recorder` with the key `SKILLS_RECORDER_TOKEN`; the old path `/kaya/recorder` can be removed.
 - Update a custom `image.repository` (the image is now `ghcr.io/korurlabs/oba-skills`), `command` (now `["node", ".next/standalone/apps/skills/server.js"]`) or Next.js cache mount path (now `/app/.next/standalone/apps/skills/.next/cache`) that still names `kaya`.
 - Update anything outside the chart that points at the old object names: `<fullname>-kaya`, `<fullname>-kaya-service` and `<fullname>-kaya-pdb` become `<fullname>-skills`, `<fullname>-skills-service` and `<fullname>-skills-pdb`.
 
