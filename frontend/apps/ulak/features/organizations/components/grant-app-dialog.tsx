@@ -18,10 +18,11 @@ import { SelectField, type SelectOption } from "@oba/shared/features/form";
 import {
   appGrantFormSchema,
   AppGrantTargetTypeSchema,
-  OFFERED_APPS,
   type AppGrantFormValues,
 } from "@oba/shared/features/organizations/schemas";
 import { toAppGrantRequest } from "@oba/shared/features/organizations/lib/organization-request";
+import { useRuntimeConfig } from "@oba/shared/providers/RuntimeConfigProvider";
+import { deployedOfferedApps } from "../lib/offered-apps";
 import { useCreateAppGrant } from "../hooks/use-app-access";
 import { useOrganizationGroups } from "../hooks/use-organization-groups";
 import { useOrganizationMembers } from "../hooks/use-organization-members";
@@ -75,9 +76,10 @@ export function GrantAppDialog({ organizationId, open, onOpenChange }: GrantAppD
     isError: isGroupsError,
   } = useOrganizationGroups(organizationId);
 
+  const config = useRuntimeConfig();
   const appOptions = useMemo<SelectOption[]>(
-    () => OFFERED_APPS.map((app) => ({ value: app, label: appName(app) })),
-    [appName]
+    () => deployedOfferedApps(config).map((app) => ({ value: app, label: appName(app) })),
+    [appName, config]
   );
 
   const targetTypeOptions = useMemo<SelectOption[]>(

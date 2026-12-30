@@ -11,7 +11,7 @@ let channels: ChatChannelResponse[];
 const blockedMember: ChatMemberResponse = {
   userId: "u-blocked",
   firstName: "Ayse",
-  lastName: "Kaya",
+  lastName: "Yilmaz",
   email: "ayse@example.com",
   role: "MEMBER",
   online: false,
@@ -90,6 +90,6 @@ describe("ChatMentionList blocked member", () => {
     const screen = await openList();
     const blocked = screen.byAttribute("aria-disabled", "true");
     expect(blocked).toHaveLength(1);
-    expect(blocked[0]?.text).toContain("Ayse Kaya");
+    expect(blocked[0]?.text).toContain("Ayse Yilmaz");
   });
 });

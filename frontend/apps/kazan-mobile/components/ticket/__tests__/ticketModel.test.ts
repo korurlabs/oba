@@ -30,9 +30,9 @@ import type { Comment, SubTicket } from "@/lib/schemas/tickets";
 
 const HOST = "kazan.korur.com";
 const AYSE: MentionPerson = { userId: "11111111-1111-1111-1111-111111111111", name: "Ayşe" };
-const AYSE_KAYA: MentionPerson = {
+const AYSE_YILMAZ: MentionPerson = {
   userId: "22222222-2222-2222-2222-222222222222",
-  name: "Ayşe Skills",
+  name: "Ayşe Yılmaz",
 };
 
 function comment(overrides: Partial<Comment>): Comment {
@@ -117,7 +117,7 @@ describe("links and paths", () => {
 
 describe("names", () => {
   it("prefers the full name, then the email, then the fallback", () => {
-    expect(personName({ firstName: "Ayşe", lastName: "Kaya" }, "?")).toBe("Ayşe Kaya");
+    expect(personName({ firstName: "Ayşe", lastName: "Yılmaz" }, "?")).toBe("Ayşe Yılmaz");
     expect(personName({ firstName: null, email: "a@example.com" }, "?")).toBe("a@example.com");
     expect(personName(null, "?")).toBe("?");
   });
@@ -234,7 +234,7 @@ describe("comments switch", () => {
 describe("mentions", () => {
   const names: Map<string, string> = new Map([
     [AYSE.userId, AYSE.name],
-    [AYSE_KAYA.userId, AYSE_KAYA.name],
+    [AYSE_YILMAZ.userId, AYSE_YILMAZ.name],
   ]);
 
   it("splits stored text into text and named mentions", () => {
@@ -253,7 +253,7 @@ describe("mentions", () => {
     expect(activeMentionQuery("@", 1)).toEqual({ start: 0, query: "" });
     expect(activeMentionQuery("Hi @Ayşe K", 10)).toEqual({ start: 3, query: "Ayşe K" });
     expect(activeMentionQuery("mail@korur", 10)).toBeNull();
-    expect(activeMentionQuery("Hi @Ayşe Skills done", 18)).toBeNull();
+    expect(activeMentionQuery("Hi @Ayşe Yılmaz done", 20)).toBeNull();
   });
 
   it("opens the mention list only once the starting text is changed", () => {
@@ -267,8 +267,8 @@ describe("mentions", () => {
   });
 
   it("filters candidates by name", () => {
-    expect(mentionCandidates([AYSE, AYSE_KAYA], "kaya")).toEqual([AYSE_KAYA]);
-    expect(mentionCandidates([AYSE, AYSE_KAYA], "", 1)).toEqual([AYSE]);
+    expect(mentionCandidates([AYSE, AYSE_YILMAZ], "yılmaz")).toEqual([AYSE_YILMAZ]);
+    expect(mentionCandidates([AYSE, AYSE_YILMAZ], "", 1)).toEqual([AYSE]);
   });
 
   it("inserts a picked person and moves the cursor after the name", () => {
@@ -279,16 +279,16 @@ describe("mentions", () => {
   });
 
   it("encodes picked names as tokens, longest name first", () => {
-    expect(encodeMentions("@Ayşe Kaya and @Ayşe", [AYSE, AYSE_KAYA])).toBe(
-      `<@${AYSE_KAYA.userId}> and <@${AYSE.userId}>`
+    expect(encodeMentions("@Ayşe Yılmaz and @Ayşe", [AYSE, AYSE_YILMAZ])).toBe(
+      `<@${AYSE_YILMAZ.userId}> and <@${AYSE.userId}>`
     );
   });
 
   it("decodes tokens for editing and round-trips", () => {
-    const stored: string = `Ask <@${AYSE_KAYA.userId}>`;
+    const stored: string = `Ask <@${AYSE_YILMAZ.userId}>`;
     const decoded = decodeMentions(stored, names);
-    expect(decoded.text).toBe("Ask @Ayşe Skills");
-    expect(decoded.picked).toEqual([AYSE_KAYA]);
+    expect(decoded.text).toBe("Ask @Ayşe Yılmaz");
+    expect(decoded.picked).toEqual([AYSE_YILMAZ]);
     expect(encodeMentions(decoded.text, decoded.picked)).toBe(stored);
   });
 });

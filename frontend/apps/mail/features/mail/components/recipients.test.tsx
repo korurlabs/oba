@@ -32,7 +32,7 @@ const kerem = { name: "Kerem Aydın", organization: null, address: "kerem@korur.
 const ayla = { name: "Ayla Demir", organization: null, address: "ayla@korur.example" };
 const mert = { name: "Mert Yıldız", organization: null, address: "mert@korur.example" };
 const selin = { name: "Selin Aksoy", organization: null, address: "selin@korur.example" };
-const deniz = { name: "Deniz Kaya", organization: null, address: "deniz@korur.example" };
+const deniz = { name: "Deniz Yılmaz", organization: null, address: "deniz@korur.example" };
 
 /** The mail Kerem wrote to Ayla, Mert and Selin, with Deniz in Cc. */
 function withEverybody(replyTo = [kerem]) {
@@ -116,7 +116,7 @@ describe("the people of an open mail", () => {
     await line.click();
     await screen.settle();
     expect(screen.text()).toContain("ToAyla Demir <ayla@korur.example>");
-    expect(screen.text()).toContain("CcDeniz Kaya <deniz@korur.example>");
+    expect(screen.text()).toContain("CcDeniz Yılmaz <deniz@korur.example>");
   });
 
   test("are not named for a server that does not give them", async () => {
@@ -134,7 +134,7 @@ describe("a reply to all", () => {
     await exactButton(screen, "Reply to all").click();
     await screen.settle();
     expect(screen.text()).toContain(
-      "Your reply to Kerem Aydın, Mert Yıldız, Selin Aksoy, and Deniz Kaya"
+      "Your reply to Kerem Aydın, Mert Yıldız, Selin Aksoy, and Deniz Yılmaz"
     );
     await screen.byTag("textarea")[0]?.change("Thanks!");
     await submit(screen);

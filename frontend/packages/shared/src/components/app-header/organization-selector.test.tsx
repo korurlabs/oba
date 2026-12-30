@@ -305,22 +305,22 @@ describe("OrganizationSelector", () => {
 
   describe("controlled", () => {
     const hostOrganizations = [
-      { id: "kaya-1", name: "Kaya One" },
-      { id: "kaya-2", name: "Kaya Two" },
+      { id: "north-1", name: "North One" },
+      { id: "north-2", name: "North Two" },
     ];
 
     test("shows the host's organization and lists the host's organizations", () => {
       const html = renderSelector({
         controlled: {
-          organizationId: "kaya-2",
+          organizationId: "north-2",
           organizations: hostOrganizations,
           onSwitch: () => {},
         },
       });
 
-      expect(rowValues(html)).toEqual(["kaya-1", "kaya-2"]);
-      expect(html).toContain('title="Kaya Two"');
-      expect(html).toContain('data-value="kaya-2" data-state="checked"');
+      expect(rowValues(html)).toEqual(["north-1", "north-2"]);
+      expect(html).toContain('title="North Two"');
+      expect(html).toContain('data-value="north-2" data-state="checked"');
     });
 
     test("a switch saves the default organization, then hands it to the host", async () => {
@@ -331,16 +331,16 @@ describe("OrganizationSelector", () => {
       };
       renderSelector({
         controlled: {
-          organizationId: "kaya-1",
+          organizationId: "north-1",
           organizations: hostOrganizations,
           onSwitch: (organizationId) => calls.push(`switched ${organizationId}`),
         },
       });
 
-      await onValueChange("kaya-2");
+      await onValueChange("north-2");
 
-      expect(updatedMe).toEqual([{ defaultOrganizationId: "kaya-2" }]);
-      expect(calls).toEqual(["saved", "switched kaya-2"]);
+      expect(updatedMe).toEqual([{ defaultOrganizationId: "north-2" }]);
+      expect(calls).toEqual(["saved", "switched north-2"]);
       expect(sessionUpdates).toHaveLength(0);
       expect(pageQueryState()?.isInvalidated).toBe(false);
     });
@@ -352,13 +352,13 @@ describe("OrganizationSelector", () => {
       const switched: string[] = [];
       renderSelector({
         controlled: {
-          organizationId: "kaya-1",
+          organizationId: "north-1",
           organizations: hostOrganizations,
           onSwitch: (organizationId) => switched.push(organizationId),
         },
       });
 
-      await withoutConsoleError(() => onValueChange("kaya-2"));
+      await withoutConsoleError(() => onValueChange("north-2"));
 
       expect(updatedMe).toHaveLength(1);
       expect(switched).toEqual([]);
@@ -370,13 +370,13 @@ describe("OrganizationSelector", () => {
       const switched: string[] = [];
       renderSelector({
         controlled: {
-          organizationId: "kaya-1",
+          organizationId: "north-1",
           organizations: hostOrganizations,
           onSwitch: (organizationId) => switched.push(organizationId),
         },
       });
 
-      await onValueChange("kaya-1");
+      await onValueChange("north-1");
 
       expect(updatedMe).toHaveLength(0);
       expect(switched).toEqual([]);

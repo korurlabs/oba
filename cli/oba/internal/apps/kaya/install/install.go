@@ -1,5 +1,5 @@
 // Package install sets a machine up for Kaya's config delivery: the VS Code extension starts
-// Claude Code through oba-kaya-launch, the terminal's claude runs through oba kaya launch, a
+// Claude Code through oba-skills-launch, the terminal's claude runs through oba skills launch, a
 // managed settings drop-in of Claude Code registers Kaya's hooks and status line, and the user's
 // global git config runs Kaya's git hooks. The drop-in is rendered as the user and installed by
 // root with a system binary. Kaya's hooks that an earlier install registered in the user settings
@@ -29,11 +29,15 @@ import (
 const WrapperSetting = "claudeCode.claudeProcessWrapper"
 
 // LaunchName is the name under which the oba binary acts as the VS Code wrapper.
-const LaunchName = "oba-kaya-launch"
+const LaunchName = "oba-skills-launch"
 
 const (
-	blockStart = "# >>> oba kaya >>>"
-	blockEnd   = "# <<< oba kaya <<<"
+	blockStart = "# >>> oba skills >>>"
+	blockEnd   = "# <<< oba skills <<<"
+	// kayaBlockStart and kayaBlockEnd mark the block an install under the former kaya name wrote.
+	// A run removes it, so that claude() is defined once, through oba skills.
+	kayaBlockStart = "# >>> oba kaya >>>"
+	kayaBlockEnd   = "# <<< oba kaya <<<"
 	// legacyBlockStart and legacyBlockEnd mark the block the former kaya CLI wrote. A run
 	// removes it, since the kaya binary it calls is gone.
 	legacyBlockStart = "# >>> kaya >>>"
@@ -53,12 +57,15 @@ type Options struct {
 	Shell string
 	// ObaPath is the absolute path of the oba binary the hooks and the shell function run.
 	ObaPath string
-	// LaunchPath is an existing oba-kaya-launch on PATH; empty creates the link LinkDir/oba-kaya-launch.
+	// LaunchPath is an existing oba-skills-launch on PATH; empty creates the link LinkDir/oba-skills-launch.
 	LaunchPath string
 	// ManagedDir is the managed settings folder of Claude Code that holds Kaya's drop-in.
 	ManagedDir string
 	// InForcePath is the in-force proof of the drop-in.
 	InForcePath string
+	// KayaEtcDir is the folder of the cloud marker under the former kaya name, which install
+	// removes; empty skips it.
+	KayaEtcDir string
 }
 
 // Change is one file install writes. LinkTarget set means a symlink; otherwise After is the new
@@ -118,7 +125,7 @@ func (p *Plan) link(path, target string) error {
 	case errors.Is(err, fs.ErrNotExist):
 	default:
 		if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&fs.ModeSymlink == 0 {
-			return fmt.Errorf("%s exists and is not a link; remove it or put oba-kaya-launch on PATH", path)
+			return fmt.Errorf("%s exists and is not a link; remove it or put oba-skills-launch on PATH", path)
 		}
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -179,7 +186,7 @@ func (p *Plan) shell(opts Options) error {
 	block := strings.Join([]string{
 		blockStart,
 		"# Claude Code started from a terminal gets the checkout's signed Kaya config release first.",
-		"claude() { " + shellQuote(opts.ObaPath) + ` kaya launch claude "$@"; }`,
+		"claude() { " + shellQuote(opts.ObaPath) + ` skills launch claude "$@"; }`,
 		blockEnd,
 	}, "\n") + "\n"
 	var files []string
@@ -196,7 +203,7 @@ func (p *Plan) shell(opts Options) error {
 		case "zsh":
 			files = append(files, filepath.Join(opts.Home, ".zshrc"))
 		default:
-			p.Manual = append(p.Manual, "no ~/.bashrc or ~/.zshrc; define claude as `"+shellQuote(opts.ObaPath)+" kaya launch claude \"$@\"` in your shell")
+			p.Manual = append(p.Manual, "no ~/.bashrc or ~/.zshrc; define claude as `"+shellQuote(opts.ObaPath)+" skills launch claude \"$@\"` in your shell")
 			return nil
 		}
 	}
@@ -205,12 +212,12 @@ func (p *Plan) shell(opts Options) error {
 		if err != nil {
 			return err
 		}
-		after := replaceBlock(removeBlock(before, legacyBlockStart, legacyBlockEnd), block)
+		after := replaceBlock(removeBlock(removeBlock(before, legacyBlockStart, legacyBlockEnd), kayaBlockStart, kayaBlockEnd), block)
 		if bytes.Equal(before, after) {
-			p.Unchanged = append(p.Unchanged, path+" defines claude through oba kaya launch")
+			p.Unchanged = append(p.Unchanged, path+" defines claude through oba skills launch")
 			continue
 		}
-		p.Changes = append(p.Changes, Change{Path: path, Description: "define claude() through oba kaya launch", Before: before, After: after})
+		p.Changes = append(p.Changes, Change{Path: path, Description: "define claude() through oba skills launch", Before: before, After: after})
 	}
 	return nil
 }
@@ -227,7 +234,7 @@ func removeBlock(content []byte, start, end string) []byte {
 	return []byte(text[:i] + rest)
 }
 
-// replaceBlock puts block in place of the oba kaya block of content, or at its end.
+// replaceBlock puts block in place of the oba skills block of content, or at its end.
 func replaceBlock(content []byte, block string) []byte {
 	text := string(content)
 	start := strings.Index(text, blockStart)
@@ -560,7 +567,7 @@ func shellQuote(s string) string {
 }
 
 // GitHookEvents are the git hooks Kaya registers in the user's global git config, each run as
-// oba kaya git-hook <event>.
+// oba skills git-hook <event>.
 var GitHookEvents = []string{"pre-commit", "post-checkout"}
 
 // minGitMajor and minGitMinor name the first git that runs hooks from the git config beside the
@@ -591,7 +598,7 @@ type GitPlan struct {
 // GitHookName is the name of Kaya's git hook for event: the global git config holds it as
 // hook.<name>.event and hook.<name>.command.
 func GitHookName(event string) string {
-	return "kaya-" + event
+	return "skills-" + event
 }
 
 // GitHookCommand is the command of Kaya's git hook for event. git runs it with sh and appends the
@@ -599,8 +606,8 @@ func GitHookName(event string) string {
 // moved, it says so on stderr and lets git go on.
 func GitHookCommand(obaPath, event string) string {
 	oba := shellQuote(obaPath)
-	return "[ -x " + oba + " ] || { printf 'oba kaya: %s is missing, so the Kaya git hook " + event +
-		" did not run; run oba kaya install\\n' " + oba + " >&2; exit 0; }; exec " + oba + " kaya git-hook " + event
+	return "[ -x " + oba + " ] || { printf 'oba skills: %s is missing, so the Kaya git hook " + event +
+		" did not run; run oba skills install\\n' " + oba + " >&2; exit 0; }; exec " + oba + " skills git-hook " + event
 }
 
 // GitHookSettings are the values of Kaya's git hooks that run the oba at obaPath, each hook's

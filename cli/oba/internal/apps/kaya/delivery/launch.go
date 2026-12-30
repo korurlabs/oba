@@ -16,7 +16,7 @@ import (
 // maxOfflineReason bounds the reason passed in EnvOffline, which ends up in the session context.
 const maxOfflineReason = 300
 
-// ExecuteLaunch runs kaya as oba-kaya-launch, the wrapper the VS Code extension starts Claude Code
+// ExecuteLaunch runs oba as oba-skills-launch, the wrapper the VS Code extension starts Claude Code
 // through: the extension passes the path of its bundled Claude binary first, followed by the
 // arguments. Without such a path the wrapper runs claude from PATH with the arguments.
 func ExecuteLaunch(args []string) {
@@ -25,7 +25,7 @@ func ExecuteLaunch(args []string) {
 		command = args
 	}
 	if err := Launch(context.Background(), command, os.Stderr); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "oba-kaya-launch:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "oba-skills-launch:", err)
 		os.Exit(1)
 	}
 }

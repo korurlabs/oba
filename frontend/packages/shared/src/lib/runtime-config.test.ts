@@ -6,7 +6,7 @@ import {
   type RuntimeConfig,
 } from "./runtime-config";
 
-const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "SKILLS_URL", "VAULT_URL"] as const;
+const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "SKILLS_URL", "VAULT_URL", "MAIL_ENABLED"] as const;
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -54,6 +54,24 @@ describe("readRuntimeConfig", () => {
       process.env.VAULT_URL = "https://vault.example.test/";
       expect(readRuntimeConfig().vaultUrl).toBe("https://vault.example.test");
     }
+  });
+
+  test("Mail is served only where MAIL_ENABLED is true, and unset only in development", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.MAIL_ENABLED;
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
+    process.env.MAIL_ENABLED = "";
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
+    process.env.MAIL_ENABLED = "false";
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
+    process.env.MAIL_ENABLED = "true";
+    expect(readRuntimeConfig().mailEnabled).toBe(true);
+
+    process.env.NODE_ENV = "development";
+    delete process.env.MAIL_ENABLED;
+    expect(readRuntimeConfig().mailEnabled).toBe(true);
+    process.env.MAIL_ENABLED = "false";
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
   });
 });
 

@@ -14,7 +14,7 @@ func NewCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "git-hook <pre-commit|post-checkout> [git's hook arguments]",
 		Short: "git hooks of config delivery (registered by oba kaya install)",
-		Long: "Run by git from the hook.kaya-pre-commit and hook.kaya-post-checkout entries of the global git " +
+		Long: "Run by git from the hook.skills-pre-commit and hook.skills-post-checkout entries of the global git " +
 			"config, and only acting in a checkout Kaya delivers to. pre-commit refuses a commit that stages a " +
 			"delivered path or a path below .agents/, .claude/ or .kaya/, and names the git rm --cached line " +
 			"that takes it out of git. post-checkout puts the active release in place again after a branch switch, " +

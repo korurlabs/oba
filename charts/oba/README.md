@@ -228,6 +228,7 @@ Every web app reads the same keys:
 | `AUTH_KEYCLOAK_ID`, `AUTH_KEYCLOAK_SECRET` | The OpenID Connect client of this app. |
 | `KAZAN_URL`, `SKILLS_URL`, `KALKAN_URL`, `OTAK_URL`, `DRIVE_URL`, `CHAT_URL`, `MAIL_URL`, `ULAK_URL`, `ACCOUNT_URL` | Public URLs of the other apps, for the app switcher. An unset one falls back to its `korur.com` address. |
 | `VAULT_URL` | Optional. Address of Vault, which the app switcher links to. Default `https://kagi.pw`. |
+| `MAIL_ENABLED` | Set by the chart on every web app while `mail.enabled` is true; shows Mail in the app menu. |
 
 The chart sets `HOSTNAME=0.0.0.0`, so that Next.js listens on every interface of the pod.
 

@@ -198,6 +198,19 @@ AUTH_URL is compared with the origin of every request, so it follows the Ingress
 {{- end }}
 
 {{/*
+Environment of every web app. MAIL_ENABLED tells the apps that this deployment
+serves Mail, so they list it in the app menu and the app settings; without it
+they leave Mail out. Takes "root" and "name".
+*/}}
+{{- define "oba.webAppEnv" -}}
+{{- $env := list }}
+{{- if .root.Values.mail.enabled }}
+{{- $env = append $env (dict "name" "MAIL_ENABLED" "value" "true") }}
+{{- end }}
+{{- include "oba.missingEnv" (list $env (index .root.Values .name).env) }}
+{{- end }}
+
+{{/*
 The entries of the first list whose name the second does not have.
 */}}
 {{- define "oba.missingEnv" -}}

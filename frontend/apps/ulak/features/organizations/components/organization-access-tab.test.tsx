@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppGrant, MemberAppAccess } from "@oba/shared/features/organizations/schemas";
+import type { RuntimeConfig } from "@oba/shared/lib/runtime-config";
+import { RuntimeConfigProvider } from "@oba/shared/providers/RuntimeConfigProvider";
 
 // The tab reads grants and effective access through query hooks. The hooks,
 // the table, the grant dialog and the confirm dialog are replaced; the confirm
@@ -127,11 +129,32 @@ function loaded(list: AppGrant[]): GrantsResult {
   };
 }
 
-function render(searchParams = ""): string {
+const origin = (app: string) => `https://${app}.example.test`;
+const CONFIG: RuntimeConfig = {
+  apiBaseUrl: origin("api"),
+  baseUrl: origin("ulak"),
+  appUrls: {
+    kazan: origin("kazan"),
+    skills: origin("skills"),
+    kalkan: origin("kalkan"),
+    otak: origin("otak"),
+    drive: origin("drive"),
+    chat: origin("chat"),
+    mail: origin("mail"),
+    ulak: origin("ulak"),
+    account: origin("account"),
+  },
+  vaultUrl: origin("vault"),
+  mailEnabled: true,
+};
+
+function render(searchParams = "", config: RuntimeConfig = CONFIG): string {
   return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={searchParams}>
-      <AccessTab organizationId="org-1" />
-    </NuqsTestingAdapter>
+    <RuntimeConfigProvider config={config}>
+      <NuqsTestingAdapter searchParams={searchParams}>
+        <AccessTab organizationId="org-1" />
+      </NuqsTestingAdapter>
+    </RuntimeConfigProvider>
   );
 }
 
@@ -152,13 +175,20 @@ describe("AccessTab grants", () => {
     expect(html).toContain("otak.name");
     expect(html).toContain("drive.name");
     expect(html).toContain("chat.name");
+    expect(html).toContain("mail.name");
+    expect(html.match(/access\.noGrants/g)).toHaveLength(7);
+  });
+
+  test("leaves out the Mail card where the deployment does not run Mail", () => {
+    const html = render("", { ...CONFIG, mailEnabled: false });
+
     expect(html).not.toContain("mail.name");
     expect(html.match(/access\.noGrants/g)).toHaveLength(6);
   });
 
-  test("shows a grant of Mail, which is not offered, so an admin can revoke it", () => {
+  test("shows a grant of Mail where Mail does not run, so an admin can revoke it", () => {
     grants = loaded([grant({ app: "MAIL" })]);
-    expect(render()).toContain("mail.name");
+    expect(render("", { ...CONFIG, mailEnabled: false })).toContain("mail.name");
   });
 
   test("lists a user grant and a group grant under their app with the target type badge", () => {
@@ -182,8 +212,8 @@ describe("AccessTab grants", () => {
     expect(html).toContain("Developers");
     expect(html).toContain("access.targetUser");
     expect(html).toContain("access.targetGroup");
-    // Only the Kalkan, Otak, Drive and Chat cards stay empty.
-    expect(html.match(/access\.noGrants/g)).toHaveLength(4);
+    // Only the Kalkan, Otak, Drive, Chat and Mail cards stay empty.
+    expect(html.match(/access\.noGrants/g)).toHaveLength(5);
   });
 
   test("the Everyone group is bold, a custom group is not", () => {

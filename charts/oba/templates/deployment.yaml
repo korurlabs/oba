@@ -68,8 +68,11 @@ spec:
           {{- $env := $c.env }}
           {{- if eq $name "api" }}
           {{- $env = concat (default list $c.env) (include "oba.apiServerEnv" $ | fromYamlArray) }}
-          {{- else if eq $name "mail" }}
-          {{- $env = concat (default list $c.env) (include "oba.mailServerEnv" $ | fromYamlArray) }}
+          {{- else }}
+          {{- if eq $name "mail" }}
+          {{- $env = concat (default list $env) (include "oba.mailServerEnv" $ | fromYamlArray) }}
+          {{- end }}
+          {{- $env = concat (default list $env) (include "oba.webAppEnv" $ctx | fromYamlArray) }}
           {{- end }}
           {{- with $env }}
           env:

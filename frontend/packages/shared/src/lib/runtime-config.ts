@@ -14,6 +14,13 @@ export interface RuntimeConfig {
   appUrls: Record<ObaAppId, string>;
   /** Address of Vault, the secrets product the app menu links to (`VAULT_URL`), without a trailing slash. */
   vaultUrl: string;
+  /**
+   * Whether this deployment serves Mail (`MAIL_ENABLED`, which the chart sets
+   * on every web app while `mail.enabled` is on). Mail is the one app a
+   * deployment may leave out, and its URL alone cannot say so, because an
+   * unset `MAIL_URL` falls back to Korur's host. Absent counts as not served.
+   */
+  mailEnabled?: boolean;
 }
 
 /** Where Vault runs when its address is not configured. It is not part of an Oba deployment, so local development uses it too. */
@@ -35,6 +42,16 @@ const APP_DEFAULTS: Record<ObaAppId, { devPort: number; host: string }> = {
 /** An empty value counts as unset, because a deployment may declare a key without a value. */
 function configuredValue(value: string | undefined): string | undefined {
   return value || undefined;
+}
+
+/**
+ * Mail is served when `MAIL_ENABLED` is "true". Unset, it is served only in
+ * local development, where every app runs on its dev server.
+ */
+function mailEnabled(configured: string | undefined): boolean {
+  const value = configuredValue(configured);
+  if (value === undefined) return process.env.NODE_ENV === "development";
+  return value === "true";
 }
 
 function withoutTrailingSlash(url: string): string {
@@ -70,6 +87,7 @@ export function readRuntimeConfig(): RuntimeConfig {
       account: appUrl(process.env.ACCOUNT_URL, "account"),
     },
     vaultUrl: withoutTrailingSlash(configuredValue(process.env.VAULT_URL) ?? VAULT_DEFAULT_URL),
+    mailEnabled: mailEnabled(process.env.MAIL_ENABLED),
   };
 }
 

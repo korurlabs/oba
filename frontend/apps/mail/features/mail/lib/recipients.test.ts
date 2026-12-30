@@ -10,7 +10,7 @@ const mert = { name: "Mert", organization: null, address: "mert@korur.example" }
 describe("addAddresses", () => {
   test("splits at commas, semicolons and spaces, and keeps the address of a named one", () => {
     expect(
-      addAddresses([], "a@x.example; Mert Kaya <m@x.example>, b@x.example c@x.example")
+      addAddresses([], "a@x.example; Mert Yılmaz <m@x.example>, b@x.example c@x.example")
     ).toEqual(["a@x.example", "m@x.example", "b@x.example", "c@x.example"]);
   });
 

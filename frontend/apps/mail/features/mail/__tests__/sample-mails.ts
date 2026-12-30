@@ -62,7 +62,7 @@ export const SAMPLE_MAILS: readonly Mail[] = [
   {
     ...PLAIN_MAIL,
     id: "access-review",
-    contact: { name: "Deniz Kaya", organization: null, address: "deniz@korur.example" },
+    contact: { name: "Deniz Yılmaz", organization: null, address: "deniz@korur.example" },
     date: "2026-12-22T09:58:00+03:00",
     subject: "Invitation: quarterly access review",
     preview: "Invites you for Thursday at 10:00",
