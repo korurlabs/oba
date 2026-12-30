@@ -114,6 +114,10 @@ public final class AgentRunServiceLogConstant {
             "Duty still has an open run: organizationId={}, dutyId={}";
     public static final String AGENT_OF_DUTY_NOT_STARTABLE =
             "Agent of a duty can not be started: organizationId={}, dutyId={}, agentUserId={}";
+    public static final String ENDED_DAY_NOT_TO_CHECK =
+            "Ended day of a duty is not to be checked: organizationId={}, dutyId={}, today={}";
+    public static final String DAY_NOT_WITHOUT_RUN =
+            "Duty had a run on the day or was not due yet: organizationId={}, dutyId={}, day={}, runsOfTheDay={}";
     public static final String SKIP_PLAN_NOT_LATEST = "the plan is no longer the latest version";
     public static final String SKIP_PLAN_NOT_DECIDED = "the plan is not decided";
     public static final String SKIP_TICKET_DONE = "the ticket is done or gone";
