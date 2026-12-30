@@ -4,7 +4,7 @@ const { spawnSync } = require("node:child_process");
 const { test } = require("node:test");
 const { join } = require("node:path");
 
-const webApps = ["kazan", "kaya", "kalkan", "otak", "drive", "chat", "ulak", "account", "mail"];
+const webApps = ["kazan", "skills", "kalkan", "otak", "drive", "chat", "ulak", "account", "mail"];
 
 // The environment of each Deployment, by component.
 function envByComponent(values) {

@@ -231,17 +231,17 @@ kazan:
     enabled: false
     maxUnavailable: 1
 
-kaya:
+skills:
   enabled: true
   replicas: 1
   image:
-    repository: ghcr.io/korurlabs/oba-kaya
+    repository: ghcr.io/korurlabs/oba-skills
     # Defaults to the chart's appVersion.
     tag: ""
     pullPolicy: IfNotPresent
   # The image's command, written out so that a pod-mutating webhook that wraps
   # the command sees it.
-  command: ["node", ".next/standalone/apps/kaya/server.js"]
+  command: ["node", ".next/standalone/apps/skills/server.js"]
   args: []
   containerPort: 8080
   env:
@@ -305,7 +305,7 @@ kaya:
     - name: tmp-volume
       mountPath: /tmp
     - name: next-cache
-      mountPath: /app/.next/standalone/apps/kaya/.next/cache
+      mountPath: /app/.next/standalone/apps/skills/.next/cache
   podLabels: {}
   podAnnotations: {}
   nodeSelector: {}

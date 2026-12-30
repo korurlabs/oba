@@ -17,8 +17,8 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
-      # Backend unit tests read the Kaya recorded runs through ../frontend.
-      - 'frontend/apps/kaya/fixtures/**'
+      # Backend unit tests read the Skills recorded runs through ../frontend.
+      - 'frontend/apps/skills/fixtures/**'
       - '!backend/kagi.yaml'
       - '!**/*.md'
       - '.github/workflows/backend-build-test.yml'
@@ -67,7 +67,7 @@ jobs:
             exit 0
           fi
           files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')"
-          matched="$(printf '%s\n' "$files" | grep -E '^(backend/|frontend/apps/kaya/fixtures/|\.github/workflows/backend-build-test\.yml$)' | grep -vE '^backend/kagi\.yaml$|\.md$' || true)"
+          matched="$(printf '%s\n' "$files" | grep -E '^(backend/|frontend/apps/skills/fixtures/|\.github/workflows/backend-build-test\.yml$)' | grep -vE '^backend/kagi\.yaml$|\.md$' || true)"
           if [ -n "$matched" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
@@ -93,19 +93,19 @@ jobs:
       fail-fast: false
       matrix:
         # The second and third part select on the same packages, once in and once out, so a new
-        # integration test always runs in exactly one of them. Kaya, Chat and Otak are about
+        # integration test always runs in exactly one of them. Skills, Chat and Otak are about
         # half of the integration test time.
         include:
           - part: unit
             tests: -DskipITs
-          - part: integration kaya, chat, otak
+          - part: integration skills, chat, otak
             tests: >-
               -DskipUnitTests=true
-              -Dit.test=com/korur/oba/apps/kaya/**/*IT,com/korur/oba/apps/chat/**/*IT,com/korur/oba/apps/otak/**/*IT
+              -Dit.test=com/korur/oba/apps/skills/**/*IT,com/korur/oba/apps/chat/**/*IT,com/korur/oba/apps/otak/**/*IT
           - part: integration other
             tests: >-
               -DskipUnitTests=true
-              -Dit.test=**/*IT,!com/korur/oba/apps/kaya/**/*IT,!com/korur/oba/apps/chat/**/*IT,!com/korur/oba/apps/otak/**/*IT
+              -Dit.test=**/*IT,!com/korur/oba/apps/skills/**/*IT,!com/korur/oba/apps/chat/**/*IT,!com/korur/oba/apps/otak/**/*IT
     defaults:
       run:
         working-directory: backend
@@ -116,7 +116,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             backend
-            frontend/apps/kaya/fixtures
+            frontend/apps/skills/fixtures
 
       - name: Set up Java 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

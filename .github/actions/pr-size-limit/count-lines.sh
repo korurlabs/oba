@@ -29,7 +29,7 @@ export GIT_CONFIG_NOSYSTEM=1
 export GIT_CONFIG_GLOBAL=/dev/null
 
 # Files whose diff no person reads line by line: lockfiles, snapshots, minified and map files,
-# vendored code, and the agent configuration Kaya delivers as a signed release. Tests and their
+# vendored code, and the agent configuration Skills delivers as a signed release. Tests and their
 # fixtures count 0 as well, so that the limit measures the code a change ships and a feature
 # keeps its tests in the same pull request. A repository takes a path back out of this list
 # with -linguist-generated or -linguist-vendored on main.
@@ -55,7 +55,7 @@ BUILT_IN_EXCLUDES=(
   '**/vendor/**'
   '.agents/**'
   '.claude/**'
-  '.kaya/**'
+  '.skills/**'
   # Tests: Maven and Gradle source sets, Go, JavaScript and TypeScript, Swift, Python, and the
   # directories that hold tests, test data and fixtures.
   '**/src/test/**'
