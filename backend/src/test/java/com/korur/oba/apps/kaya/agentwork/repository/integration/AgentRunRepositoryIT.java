@@ -891,6 +891,155 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(runsOfTheDay).isZero();
     }
 
+    @Test
+    @DisplayName("A run at the start of a period counts for it, and one created just before the start does not")
+    void runAtTheStartOfThePeriod_isCountedAndAnEarlierOneIsNot() {
+        // Arrange
+        // A duty has a run at the first moment of the period and one a microsecond earlier.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.minus(1, ChronoUnit.MICROS));
+
+        // Act: the runs of the duty in the period of one day are counted.
+        long runs = agentRunRepository.countRunsOfDutyBetween(organization, duty, START_OF_DAY,
+                START_OF_DAY.plus(1, ChronoUnit.DAYS));
+
+        // Assert: only the run at the first moment counts.
+        assertThat(runs).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A run just before the end of a period counts for it, and one created at the end does not")
+    void runAtTheEndOfThePeriod_isNotCountedAndAnEarlierOneIs() {
+        // Arrange
+        // A duty has a run a microsecond before the end of the period and one at the end.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        Instant until = START_OF_DAY.plus(1, ChronoUnit.DAYS);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, until.minus(1, ChronoUnit.MICROS));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, until);
+
+        // Act: the runs of the duty in the period are counted.
+        long runs = agentRunRepository.countRunsOfDutyBetween(organization, duty, START_OF_DAY, until);
+
+        // Assert: only the run before the end counts.
+        assertThat(runs).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Every run of a duty counts for its period, whether it is open or however it ended")
+    void runsOfTheDutyInThePeriod_areCountedInAnyState() {
+        // Arrange
+        // A duty has one open run, because it can have no second one, and a run of every ended state.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.RUNNING, START_OF_DAY.plusSeconds(60));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(120));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.FAILED, START_OF_DAY.plusSeconds(180));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.TIMED_OUT, START_OF_DAY.plusSeconds(240));
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.CANCELLED, START_OF_DAY.plusSeconds(300));
+
+        // Act: the runs of the duty in the period are counted.
+        long runs = agentRunRepository.countRunsOfDutyBetween(organization, duty, START_OF_DAY,
+                START_OF_DAY.plus(1, ChronoUnit.DAYS));
+
+        // Assert: all five runs count.
+        assertThat(runs).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("A run of another duty does not count for a duty's period")
+    void runOfAnotherDutyInThePeriod_isNotCounted() {
+        // Arrange
+        // Two duties of the same agent each have a run in the period.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        UUID otherDuty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+        dutyRunCreatedAt(organization, otherDuty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+
+        // Act: the runs of the duty in the period are counted.
+        long runs = agentRunRepository.countRunsOfDutyBetween(organization, duty, START_OF_DAY,
+                START_OF_DAY.plus(1, ChronoUnit.DAYS));
+
+        // Assert: only its own run counts.
+        assertThat(runs).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A run of another organization does not count for a duty's period, even when it names the duty")
+    void dutyRunOfAnotherOrganizationInThePeriod_isNotCounted() {
+        // Arrange
+        // A duty has a run in the period.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+        // Another organization has a run of its own agent that names the same duty.
+        UUID otherOrganization = organization();
+        UUID otherAgent = agent(otherOrganization, human());
+        dutyRunCreatedAt(otherOrganization, duty, otherAgent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+
+        // Act: the runs of the duty in the period are counted.
+        long runs = agentRunRepository.countRunsOfDutyBetween(organization, duty, START_OF_DAY,
+                START_OF_DAY.plus(1, ChronoUnit.DAYS));
+
+        // Assert: only the run of the duty's organization counts.
+        assertThat(runs).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A ticket run does not count for a duty's period, also when the duty started it")
+    void ticketRunInThePeriod_isNotCounted() {
+        // Arrange
+        // A duty has a run in the period.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID duty = DutyFixture.insertDuty(jdbc, organization, agent, owner);
+        dutyRunCreatedAt(organization, duty, agent, AgentRunState.SUCCEEDED, START_OF_DAY.plusSeconds(60));
+        // A ticket the duty started has a plan run, which works for the ticket.
+        AgentRun ticketRun = planRunStartedByDuty(organization, ticket(organization, owner, key()), agent, duty);
+        moveCreation(ticketRun, START_OF_DAY.plusSeconds(120));
+
+        // Act: the runs of the duty in the period are counted.
+        long runs = agentRunRepository.countRunsOfDutyBetween(organization, duty, START_OF_DAY,
+                START_OF_DAY.plus(1, ChronoUnit.DAYS));
+
+        // Assert: only the run that works for the duty counts.
+        assertThat(runs).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("A count of a period without a duty counts nothing, not the ticket runs that name no duty")
+    void countOfThePeriodWithoutADuty_isZero() {
+        // Arrange
+        // The organization has a ticket run in the period, which names no duty.
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        AgentRun ticketRun = run(organization, ticket(organization, owner, key()), agent, null, AgentRunKind.PLAN,
+                AgentRunState.SUCCEEDED);
+        moveCreation(ticketRun, START_OF_DAY.plusSeconds(60));
+
+        // Act: the runs of the period are counted without a duty.
+        long runs = agentRunRepository.countRunsOfDutyBetween(organization, null, START_OF_DAY,
+                START_OF_DAY.plus(1, ChronoUnit.DAYS));
+
+        // Assert: the null does not select the runs without a duty.
+        assertThat(runs).isZero();
+    }
+
     /**
      * An agent plan version and a pull request stored with every column read back equal to what was saved,
      * the pending review comments and held paths an older release wrote included, since those columns stay

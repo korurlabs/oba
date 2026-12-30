@@ -123,8 +123,9 @@ public class Duty extends BaseEntity {
     @Setter(AccessLevel.NONE)
     private LocalDate lastRunDay;
 
-    // Latest calendar day in UTC on which the server checked the duty for a day without a run, null if never checked.
-    // The entity never writes it, so a save of an older copy of the duty cannot bring an earlier day back.
+    // Latest calendar day in UTC on which the server checked the duty for a day without a run, null if never checked
+    // or cleared since. Settling never moves it back, only the clear of all checked days removes it.
+    // The entity never writes it, so a save of an older copy of the duty cannot bring an earlier or cleared day back.
     @Column(name = "last_checked_day", nullable = true, insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     private LocalDate lastCheckedDay;

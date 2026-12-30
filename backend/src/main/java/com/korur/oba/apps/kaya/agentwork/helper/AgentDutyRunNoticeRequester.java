@@ -8,29 +8,35 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.LocalDate;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.helper.AgentDutyRunNoticeRequesterLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentDutyRunFailure;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
+import com.korur.oba.apps.kaya.agentwork.event.AgentDutyDayWithoutRunEvent;
 import com.korur.oba.apps.kaya.agentwork.event.AgentDutyRunFailedEvent;
+import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Asks for the notice that tells the person named for a duty that a run of the duty failed.
+ * Asks for the notices that tell the person named for a duty that a run of the duty failed, or that the duty had no
+ * run on a day.
  *
  * Bigger picture:
- * It only publishes an {@link AgentDutyRunFailedEvent}, which is handled after the commit. It reads nothing and takes
- * no lock, so the transaction that ends the run holds its locks no longer because of the notice.
+ * It only publishes an {@link AgentDutyRunFailedEvent} or an {@link AgentDutyDayWithoutRunEvent}, which is handled
+ * after the commit. It reads nothing and takes no lock, so the caller's transaction holds its locks no longer because
+ * of the notice.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-29
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 @Component
 @RequiredArgsConstructor
@@ -66,6 +72,36 @@ public class AgentDutyRunNoticeRequester {
         loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
                 AgentDutyRunNoticeRequesterLogConstant.NOTICE_REQUEST_HANDLED, run.getId(), run.getDutyId(), failure,
                 noticeRequested);
+    }
+
+    /**
+     * Purpose:
+     * Asks for the notice that a duty had no run on a day.
+     *
+     * Bigger picture:
+     * The caller needs an open transaction: without one the event is dropped without an error, and nobody is told. Each
+     * call asks for a new notice, also for the same duty and day, so the caller must ask only once per day.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @param duty the duty that had no run
+     * @param day  the calendar day in UTC without a run
+     */
+    public void requestNoticeOfDayWithoutRun(Duty duty, LocalDate day) {
+        // Record which duty and day the notice is asked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.HELPER,
+                AgentDutyRunNoticeRequesterLogConstant.REQUESTING_NOTICE_OF_DAY_WITHOUT_RUN, duty.getId(), day);
+        // Give this request its own id, so a request that is handled twice still gives one notice.
+        UUID noticeId = UUID.randomUUID();
+        // Ask for the notice after the commit, so a day that is rolled back tells nobody.
+        applicationEventPublisher.publishEvent(new AgentDutyDayWithoutRunEvent(duty.getOrganizationId(), noticeId,
+                duty.getId(), duty.getAgentUserId(), day));
+        // This line still names the duty and the day when the notice itself is lost after the commit.
+        loggingService.info(LOG_PREFIX, LogLayer.HELPER,
+                AgentDutyRunNoticeRequesterLogConstant.NOTICE_OF_DAY_WITHOUT_RUN_REQUESTED, duty.getId(), day,
+                noticeId);
     }
 
     /**
