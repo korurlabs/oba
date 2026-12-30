@@ -21,12 +21,13 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
  *
  * Bigger picture:
  * The source of a public fact can still be internal. This response has no field for it, so what is read for public
- * content cannot carry it. Every other read answers with {@link FactVersionResponse}, source included.
+ * content cannot carry it. Every other read includes the source: {@link FactVersionResponse} for one key and
+ * {@link FactVersionListResponse} for the list.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 @Builder
 @Schema(description = "Fact version for public content")

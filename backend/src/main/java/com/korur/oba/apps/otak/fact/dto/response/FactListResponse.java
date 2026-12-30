@@ -17,13 +17,14 @@ import java.util.UUID;
  * Shows one fact with all its versions: proposed, approved and retired.
  *
  * Bigger picture:
- * An administrator sees the whole history of a fact in one answer, without a request per fact. Ended is not a status:
- * an approved version whose endDate is past has ended.
+ * A member sees the whole history of a fact in one answer, without a request per fact. That includes texts nobody
+ * approved, so the status of a version tells whether its text may be stated as true. Ended is not a status: an approved
+ * version whose endDate is past has ended, and no longer holds.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 @Builder
 @Schema(description = "Fact with all its versions")
@@ -33,6 +34,6 @@ public record FactListResponse(
         @Schema(description = "Key of the fact", example = "SAMPLE-KEY-A")
         String key,
         @Schema(description = "All versions of the fact in every status, highest version number first")
-        List<FactVersionResponse> versions
+        List<FactVersionListResponse> versions
 ) {
 }
