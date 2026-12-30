@@ -19,7 +19,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * Bigger picture:
  * Every member reads the facts list, and it also names people who left the organization. A user without a name
  * therefore has none here, and the email address is never shown instead. The kind tells a reader whether a person or
- * an agent acted.
+ * an agent acted. A version names four people, each with an id, a name and a kind. As flat fields they would be
+ * twelve; as an object, a single null says at once that nobody is there.
  *
  * @docType STANDARD
  * @author oba-agent-1
