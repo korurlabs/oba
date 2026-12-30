@@ -154,6 +154,12 @@ public final class AgentRunConstant {
      */
     public static final String REMINDER_CRON = "0 0 9 * * MON-FRI";
 
+    /**
+     * When the job that queues the daily runs of the duties looks for due ones: every minute. A duty starts at an
+     * exact minute and only on its own UTC day, so a slower job would never start one that is due just before midnight.
+     */
+    public static final String DUTY_RUN_CRON = "0 * * * * *";
+
     // ── Constraints ─────────────────────────────────────────────────────────
 
     /**
