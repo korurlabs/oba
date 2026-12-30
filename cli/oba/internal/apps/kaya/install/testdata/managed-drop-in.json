@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook session-start",
+            "command": "'/Users/dev/my tools/oba' skills hook session-start",
             "timeout": 90
           }
         ]
@@ -14,7 +14,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook session-end",
+            "command": "'/Users/dev/my tools/oba' skills hook session-end",
             "timeout": 5
           }
         ]
@@ -34,7 +34,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook pre-tool-use",
+            "command": "'/Users/dev/my tools/oba' skills hook pre-tool-use",
             "timeout": 60
           }
         ]
@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook plan-gate",
+            "command": "'/Users/dev/my tools/oba' skills hook plan-gate",
             "timeout": 960,
             "statusMessage": "Waiting for the plan review in Kaya"
           }
@@ -67,7 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -78,7 +78,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook user-prompt-submit",
+            "command": "'/Users/dev/my tools/oba' skills hook user-prompt-submit",
             "timeout": 5
           }
         ]
@@ -87,7 +87,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -99,7 +99,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook post-tool-use",
+            "command": "'/Users/dev/my tools/oba' skills hook post-tool-use",
             "timeout": 5
           }
         ]
@@ -109,7 +109,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook plan-gate",
+            "command": "'/Users/dev/my tools/oba' skills hook plan-gate",
             "timeout": 30
           }
         ]
@@ -119,7 +119,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -130,7 +130,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -142,7 +142,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -153,7 +153,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -164,7 +164,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -175,7 +175,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -186,7 +186,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/dev/my tools/oba' kaya hook record",
+            "command": "'/Users/dev/my tools/oba' skills hook record",
             "timeout": 5
           }
         ]
@@ -195,6 +195,6 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "'/Users/dev/my tools/oba' kaya statusline"
+    "command": "'/Users/dev/my tools/oba' skills statusline"
   }
 }

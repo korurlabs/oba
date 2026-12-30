@@ -46,7 +46,7 @@ const (
 	// laptop token is ever taken for it, and net/http refuses it as a header value.
 	ProxyCredential = "\x00proxy"
 	// markerHostKey is the setting of the cloud marker that names the Kaya host.
-	markerHostKey = "kaya_host"
+	markerHostKey = "skills_host"
 	// maxMarkerBytes bounds the read of the cloud marker, which holds two short lines.
 	maxMarkerBytes = 4 << 10
 	// maxKagiReason bounds the part of kagi's error output that an error repeats, in characters.
@@ -182,7 +182,7 @@ func markerHost() (string, error) {
 }
 
 // parseMarker reads the content of the cloud marker: the oba version as its first line, which oba
-// does not use, and at most one line kaya_host=<host>. Anything else is an error, so that a typo
+// does not use, and at most one line skills_host=<host>. Anything else is an error, so that a typo
 // never sends a cloud run's sessions to the default host instead of the one meant.
 func parseMarker(text string) (string, error) {
 	host := ""

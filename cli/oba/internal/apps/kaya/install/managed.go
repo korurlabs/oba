@@ -19,7 +19,12 @@ import (
 // DropInName is the file name of Kaya's drop-in among the managed settings of Claude Code, which
 // merges managed-settings.json first and then every *.json of managed-settings.d in alphabetical
 // order.
-const DropInName = "50-kaya.json"
+const DropInName = "50-skills.json"
+
+// KayaDropInName is the drop-in an install under the former kaya name put in the same folder. Its
+// hooks call oba kaya, so beside the current drop-in every hook would run twice; only root can
+// remove it.
+const KayaDropInName = "50-kaya.json"
 
 // InForceName is the file name of the in-force proof in Kaya's folder of the user config directory.
 const InForceName = "in-force.json"
@@ -87,7 +92,7 @@ const CloudObaPath = "/usr/local/bin/oba"
 // CloudMarkerPath is the file the setup script of a cloud environment writes last, after oba and
 // the git hooks are in place. A cloud hook entry runs oba only where it exists, so the same
 // entries do nothing on a laptop, where the drop-in registers Kaya's hooks.
-const CloudMarkerPath = "/etc/oba-kaya/cloud"
+const CloudMarkerPath = "/etc/oba-skills/cloud"
 
 // cloudRecordTimeouts are the record hook timeouts in seconds of a cloud environment at Stop and
 // SessionEnd. At these events the record hook of a cloud run reads the branch with git, queues the
@@ -221,10 +226,10 @@ var cloudDenyRules = slices.Concat([]string{
 	// runs. A // path is absolute. The Bash rules catch the commands that name these paths after a
 	// word, such as rm, mv, cp, chmod and a cd into the folder.
 	"Edit(//etc/claude-code/**)",
-	"Edit(//etc/oba-kaya/**)",
+	"Edit(//etc/oba-skills/**)",
 	"Edit(//usr/local/bin/oba)",
 	"Bash(* /etc/claude-code*)",
-	"Bash(* /etc/oba-kaya*)",
+	"Bash(* /etc/oba-skills*)",
 	"Bash(* /usr/local/bin/oba*)",
 })
 
@@ -313,7 +318,7 @@ func RenderManaged(obaPath string) ([]byte, error) {
 	}
 	oba := shellQuote(obaPath)
 	hooks, err := renderHooks(true,
-		func(_, subcommand string) string { return oba + " kaya hook " + subcommand },
+		func(_, subcommand string) string { return oba + " skills hook " + subcommand },
 		func(string) int { return recordTimeout },
 		func(string) string { return "" },
 	)
@@ -324,7 +329,7 @@ func RenderManaged(obaPath string) ([]byte, error) {
 	if err := dropIn.Set("hooks", hooks); err != nil {
 		return nil, err
 	}
-	if err := dropIn.Set("statusLine", statusLine{Type: "command", Command: oba + " kaya statusline"}); err != nil {
+	if err := dropIn.Set("statusLine", statusLine{Type: "command", Command: oba + " skills statusline"}); err != nil {
 		return nil, err
 	}
 	return dropIn.Marshal()
@@ -391,12 +396,12 @@ func cloudHookCommand(markerPath, obaPath, event, subcommand string, requireMark
 		// Only the setup script of a cloud environment installs the cloud policy, and it writes the
 		// marker last, so where the policy holds and the marker is gone a session removed it to
 		// switch Kaya's hooks off. The entry then refuses as it does for a missing oba.
-		markerTest = "[ -e " + marker + " ] || { printf 'oba kaya: %s is missing; " +
+		markerTest = "[ -e " + marker + " ] || { printf 'oba skills: %s is missing; " +
 			"the setup script of this environment did not write it\\n' " + marker + " >&2; exit " + missingStatus + "; }; "
 	}
-	return markerTest + "[ -x " + oba + " ] || { printf 'oba kaya: %s is missing; " +
+	return markerTest + "[ -x " + oba + " ] || { printf 'oba skills: %s is missing; " +
 		"the setup script of this environment did not install it\\n' " + oba + " >&2; exit " + missingStatus +
-		"; }; exec " + oba + " kaya hook " + subcommand
+		"; }; exec " + oba + " skills hook " + subcommand
 }
 
 // renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
@@ -529,7 +534,7 @@ func BuildManaged(opts Options) (ManagedPlan, error) {
 // Stage writes the rendered drop-in to a new file in tempDir, readable by its owner only, and
 // returns its path. It never opens the managed settings folder.
 func (p ManagedPlan) Stage(tempDir string) (string, error) {
-	file, err := os.CreateTemp(tempDir, "oba-kaya-drop-in-*.json")
+	file, err := os.CreateTemp(tempDir, "oba-skills-drop-in-*.json")
 	if err != nil {
 		return "", fmt.Errorf("write the drop-in into %s: %w", tempDir, err)
 	}
@@ -548,6 +553,12 @@ func (p ManagedPlan) Stage(tempDir string) (string, error) {
 func (p ManagedPlan) InstallStep(staged string) string {
 	return fmt.Sprintf("sudo /bin/mkdir -p %s && sudo /usr/bin/install -m 0644 -o root -g %s %s %s",
 		shellQuote(p.Dir), p.Group, shellQuote(staged), shellQuote(p.Path))
+}
+
+// RemoveKayaDropInStep is the root step that removes the drop-in of the former kaya name from
+// managedDir; it runs only the system binary /bin/rm.
+func RemoveKayaDropInStep(managedDir string) string {
+	return "sudo /bin/rm -f " + shellQuote(filepath.Join(managedDir, KayaDropInName))
 }
 
 // RemoveManagedStep is the root step that removes Kaya's drop-in from managedDir; it runs only

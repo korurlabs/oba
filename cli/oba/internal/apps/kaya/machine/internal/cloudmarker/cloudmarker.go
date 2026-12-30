@@ -8,10 +8,10 @@ import "sync/atomic"
 
 // DefaultPath is the file the setup script of a cloud environment writes as its last step, after
 // oba, the git hooks and the settings are in place. It holds the oba version on its first line
-// and, when the Kaya calls go to a host other than the default one, a line kaya_host=<host>. Its
+// and, when the Kaya calls go to a host other than the default one, a line skills_host=<host>. Its
 // presence alone turns cloud mode on, so a session that changes CLAUDE_CODE_REMOTE cannot turn it
 // off.
-const DefaultPath = "/etc/oba-kaya/cloud"
+const DefaultPath = "/etc/oba-skills/cloud"
 
 // DefaultSentinelPath is the file the PreToolUse hook of a marked cloud environment leaves before
 // each tool call, which shows that Claude Code loaded Kaya's cloud policy. It is in the system temp

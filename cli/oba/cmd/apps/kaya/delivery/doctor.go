@@ -96,6 +96,7 @@ var kayaRoots = []string{".agents", ".claude", ".kaya"}
 // the signing keys, and the version of the running oba.
 var (
 	doctorManagedDir  = func() (string, error) { return install.ManagedDir(runtime.GOOS) }
+	doctorKayaEtcDir  = install.KayaEtcDir
 	doctorLstat       = os.Lstat
 	doctorSigningKeys = func(ctx context.Context) ([]client.SigningKey, error) {
 		api, err := client.ForOrganization()
@@ -239,6 +240,7 @@ func newDoctor(cmd *cobra.Command) (*doctor, error) {
 		opts: install.Options{
 			Home: home, ConfigHome: os.Getenv("XDG_CONFIG_HOME"), ClaudeConfigDir: os.Getenv("CLAUDE_CONFIG_DIR"),
 			GOOS: runtime.GOOS, Shell: os.Getenv("SHELL"), ObaPath: oba, ManagedDir: managedDir, InForcePath: inForce,
+			KayaEtcDir: doctorKayaEtcDir,
 		},
 	}, nil
 }
@@ -266,6 +268,7 @@ func (d *doctor) run(probe bool) {
 	d.checkDropInContent()
 	d.checkGitHookEntries()
 	d.checkClaudeFunction()
+	d.checkKayaLeftovers()
 	d.connect()
 	d.checkSigningKeys()
 	d.checkCheckout()
@@ -306,7 +309,7 @@ func (d *doctor) checkDropIn() {
 		d.report.add(scopeMachine, name, checkFailed, fmt.Sprintf("%s is not valid JSON (%v): %s", path, err, rerunManaged))
 		return
 	}
-	named, ok := obaOfCommand(parsed.StatusLine.Command, " kaya statusline")
+	named, ok := obaOfCommand(parsed.StatusLine.Command, " skills statusline")
 	if !ok {
 		d.report.add(scopeMachine, name, checkFailed, path+" names no oba in its status line: "+rerunManaged)
 		return
@@ -451,7 +454,7 @@ func (d *doctor) checkGitHookEntries() {
 		d.report.add(scopeMachine, name, checkFailed, strings.Join(problems, "; "))
 		return
 	}
-	d.report.add(scopeMachine, name, checkOK, "the global git config runs "+d.opts.ObaPath+" kaya git-hook for pre-commit and post-checkout")
+	d.report.add(scopeMachine, name, checkOK, "the global git config runs "+d.opts.ObaPath+" skills git-hook for pre-commit and post-checkout")
 }
 
 // gitError adds what git printed on stderr to its error.
@@ -470,11 +473,41 @@ func (d *doctor) checkClaudeFunction() {
 	case err != nil:
 		d.report.add(scopeMachine, name, checkFailed, err.Error())
 	case len(missing) > 0:
-		d.report.add(scopeMachine, name, checkFailed, "claude() does not run Claude Code through "+d.opts.ObaPath+" kaya launch: "+
+		d.report.add(scopeMachine, name, checkFailed, "claude() does not run Claude Code through "+d.opts.ObaPath+" skills launch: "+
 			strings.Join(missing, "; ")+"; run oba kaya install")
 	default:
-		d.report.add(scopeMachine, name, checkOK, "claude() runs Claude Code through oba kaya launch")
+		d.report.add(scopeMachine, name, checkOK, "claude() runs Claude Code through oba skills launch")
 	}
+}
+
+// checkKayaLeftovers names what an install under the former kaya name left on the machine. Its
+// git hooks, shell function, launcher and drop-in call oba kaya, which stops existing with the
+// rename to skills.
+func (d *doctor) checkKayaLeftovers() {
+	const name = "kaya leftovers"
+	leftovers, err := install.FindLeftovers(d.opts)
+	if err != nil {
+		d.report.add(scopeMachine, name, checkFailed, err.Error())
+		return
+	}
+	blocks, err := install.KayaShellBlocks(d.opts)
+	if err != nil {
+		d.report.add(scopeMachine, name, checkFailed, err.Error())
+		return
+	}
+	found := make([]string, 0, len(leftovers)+len(blocks))
+	for _, leftover := range leftovers {
+		found = append(found, leftover.Description)
+	}
+	for _, path := range blocks {
+		found = append(found, "the oba kaya block of "+path)
+	}
+	if len(found) > 0 {
+		d.report.add(scopeMachine, name, checkFailed, "an install under the former kaya name left "+strings.Join(found, "; ")+
+			": run oba skills install, which removes them or prints the sudo line for them")
+		return
+	}
+	d.report.add(scopeMachine, name, checkOK, "nothing of an install under the former kaya name is left")
 }
 
 // connect finds the machine token and refreshes the repository list with it, which both proves
@@ -814,7 +847,7 @@ func (d *doctor) checkGitHooksRun() {
 		d.report.add(scopeCheckout, name, checkFailed, strings.Join(problems, "; "))
 		return
 	}
-	d.report.add(scopeCheckout, name, checkOK, "git runs kaya-pre-commit and kaya-post-checkout here")
+	d.report.add(scopeCheckout, name, checkOK, "git runs skills-pre-commit and skills-post-checkout here")
 }
 
 func (d *doctor) checkInstructionFolder() {

@@ -40,7 +40,7 @@ func TestAsLaptop_hidesTheVariableAndTheMarkerOfACloudSessionAndPutsThemBack(t *
 func TestCloud_turnsCloudModeOnByTheMarkerAlone(t *testing.T) {
 	AsLaptop(func() int {
 		t.Run("cloud", func(t *testing.T) {
-			Cloud(t, "0.7.0\nkaya_host=kaya.example.com\n")
+			Cloud(t, "0.7.0\nskills_host=kaya.example.com\n")
 			if !machine.Cloud() {
 				t.Fatal("Cloud() = false with a marker and no variable")
 			}

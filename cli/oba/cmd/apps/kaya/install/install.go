@@ -21,19 +21,22 @@ import (
 // effectiveUID is the effective user id oba runs as.
 var effectiveUID = os.Geteuid
 
+// kayaEtcDir is the cloud marker folder of the former kaya name that install removes.
+var kayaEtcDir = install.KayaEtcDir
+
 // NewCmd builds the oba kaya install command.
 func NewCmd() *cobra.Command {
 	var installDryRun, installManaged, removeManaged, printServerManaged, printCloudPolicy bool
 	var installCmd = &cobra.Command{
 		Use:   "install",
 		Short: "Start Claude Code through Kaya on this machine",
-		Long: "Once per machine: sets the VS Code setting " + install.WrapperSetting + " to oba-kaya-launch, defines " +
-			"claude() { oba kaya launch claude \"$@\"; } in ~/.bashrc and ~/.zshrc, and replaces the claude() block " +
+		Long: "Once per machine: sets the VS Code setting " + install.WrapperSetting + " to oba-skills-launch, defines " +
+			"claude() { oba skills launch claude \"$@\"; } in ~/.bashrc and ~/.zshrc, and replaces the claude() block " +
 			"of the former kaya CLI and the ConfigChange hook of an older version. Every file it changes is first " +
 			"copied to <file>.oba-backup-<time>; a second run changes nothing.\n\n" +
-			"It sets hook.kaya-pre-commit and hook.kaya-post-checkout in your global git config: git 2.54 or newer " +
+			"It sets hook.skills-pre-commit and hook.skills-post-checkout in your global git config: git 2.54 or newer " +
 			"runs them in every repository, beside the repository's own hooks, as the oba path found now with " +
-			"kaya git-hook <event>; they act only in a checkout Kaya delivers to. It also refreshes the cached " +
+			"skills git-hook <event>; they act only in a checkout Kaya delivers to. It also refreshes the cached " +
 			"list of the organization's repositories with the machine token; a failure there is a warning.\n\n" +
 			"Kaya's hooks, its session capture and its status line come from the managed settings drop-in " +
 			install.DropInName + " of Claude Code, which no user or project setting can override. --managed renders " +
@@ -47,6 +50,10 @@ func NewCmd() *cobra.Command {
 			"admin settings: merge, no attribution, and Kaya's hooks. Every hook there runs " + install.CloudObaPath +
 			" only where the setup script wrote " + install.CloudMarkerPath + ", so on a laptop it does nothing. Both " +
 			"print JSON only, write nothing, and run as root too.\n\n" +
+			"What an install under the former kaya name left is removed after the new setup is in place: the " +
+			"hook.kaya-* git hooks, the oba kaya shell block, the " + install.KayaLaunchName + " links and " +
+			install.KayaEtcDir + "; for " + install.KayaDropInName + " and whatever else only root can remove, it " +
+			"prints the sudo line.\n\n" +
 			"Run it as your own user: every form that writes refuses to run as root, and oba never writes the managed " +
 			"settings folder.",
 		Args: cobra.NoArgs,
@@ -98,7 +105,14 @@ func NewCmd() *cobra.Command {
 			for _, item := range append(plan.Manual, gitPlan.Manual...) {
 				_, _ = fmt.Fprintln(w, "By hand: "+item)
 			}
+			leftovers, err := install.FindLeftovers(opts)
+			if err != nil {
+				return err
+			}
 			if installDryRun {
+				for _, leftover := range leftovers {
+					_, _ = fmt.Fprintln(w, "Would remove "+leftover.Description)
+				}
 				return nil
 			}
 			if len(plan.Changes) > 0 {
@@ -111,6 +125,18 @@ func NewCmd() *cobra.Command {
 				}
 			}
 			if err := install.ApplyGitHooks(opts, gitPlan.Settings); err != nil {
+				return err
+			}
+			// The leftovers go only now, so that a failure above leaves the machine with the old
+			// setup rather than with none.
+			removed, manual, err := install.RemoveLeftovers(leftovers)
+			for _, item := range removed {
+				_, _ = fmt.Fprintln(w, "Removed "+item)
+			}
+			for _, item := range manual {
+				_, _ = fmt.Fprintln(w, "By hand: "+item)
+			}
+			if err != nil {
 				return err
 			}
 			refreshRepositoryList(cmd.Context(), w, cmd.ErrOrStderr())
@@ -182,7 +208,11 @@ func printManaged(w io.Writer, opts install.Options, dryRun bool) error {
 	_, _ = fmt.Fprintf(w, "Rendered %s into %s.\n", plan.Path, staged)
 	_, _ = fmt.Fprintln(w, "Install it as root with this line, which runs only /bin/mkdir and /usr/bin/install:")
 	_, _ = fmt.Fprintln(w, plan.InstallStep(staged))
-	_, _ = fmt.Fprintln(w, "Then run oba kaya install, and oba kaya doctor --probe in a connected checkout.")
+	if _, err := os.Lstat(filepath.Join(opts.ManagedDir, install.KayaDropInName)); err == nil {
+		_, _ = fmt.Fprintln(w, "Then remove the drop-in of the former kaya name, whose hooks would run beside it, with:")
+		_, _ = fmt.Fprintln(w, install.RemoveKayaDropInStep(opts.ManagedDir))
+	}
+	_, _ = fmt.Fprintln(w, "Then run oba skills install, and oba skills doctor --probe in a connected checkout.")
 	return nil
 }
 
@@ -206,6 +236,7 @@ func installOptions() (install.Options, error) {
 	opts := install.Options{
 		Home: home, ConfigHome: os.Getenv("XDG_CONFIG_HOME"), ClaudeConfigDir: os.Getenv("CLAUDE_CONFIG_DIR"),
 		GOOS: runtime.GOOS, Shell: os.Getenv("SHELL"), ObaPath: oba, ManagedDir: managedDir, InForcePath: inForce,
+		KayaEtcDir: kayaEtcDir,
 	}
 	if launch, err := exec.LookPath(install.LaunchName); err == nil {
 		if abs, err := filepath.Abs(launch); err == nil {
