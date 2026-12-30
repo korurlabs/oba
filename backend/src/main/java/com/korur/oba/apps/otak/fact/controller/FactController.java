@@ -53,8 +53,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 /**
  * Purpose:
  * Exposes the facts of an organization over REST. Any member with Otak access may propose one or read the valid
- * version of a key, for its own use or for public content. An admin or owner approves or retires a version, and lists
- * all facts with every version.
+ * version of a key, for its own use or for public content. A member who is a person also lists the facts with every
+ * version. Only an admin or owner approves or retires a version.
  *
  * Bigger picture:
  * The way into the fact domain. Role and app access are checked before a handler runs, and the service does the work.
@@ -66,7 +66,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 @RestController
 @RequiredArgsConstructor
@@ -161,19 +161,21 @@ public class FactController {
     }
 
     @GetMapping
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List facts",
-            description = "One page of the organization's facts by key, each with all its versions in every status, "
-                    + "highest version number first. The page and its totals count facts, not versions. The order is "
-                    + "fixed: sortBy and a valid sortDirection are ignored. An approved version whose endDate is past "
-                    + "has ended")
+            description = "One page of the organization's facts that match the filters, by key, each with all its "
+                    + "versions in every status, highest version number first. The list also holds texts that nobody "
+                    + "approved: only the read of a single key gives a text to state as true. The page and its "
+                    + "totals count facts, not versions. The order is fixed: sortBy and a valid sortDirection are "
+                    + "ignored. An approved version whose endDate is past has ended")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "No access (APP_SEC_001, ORG_SEC_001, 003 or 005), or "
                     + "the caller is an agent (AGT_SEC_002)"),
-            @ApiResponse(responseCode = "422", description = "Page below 1, amount outside 1 to 50, or invalid "
-                    + "sortDirection (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Page below 1, amount outside 1 to 50, invalid "
+                    + "sortDirection, unknown status, endsWithinDays outside 0 to 365, or a value that is no number "
+                    + "or boolean (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<FactListResponse>>> listFacts(
