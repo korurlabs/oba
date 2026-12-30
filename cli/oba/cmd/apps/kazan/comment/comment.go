@@ -13,9 +13,9 @@ import (
 
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/boardflag"
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
-	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/comment"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/ticket"
+	"github.com/korurlabs/oba-cli/internal/apps/skills/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/terminal"
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
