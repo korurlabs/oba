@@ -95,14 +95,12 @@ describe("AppSwitcher", () => {
     }
   });
 
-  test("marks the current app as the current page and names every app", () => {
+  test("marks the current app as the current page and names every app, without a description", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
 
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    for (const app of OBA_APPS) {
-      expect(html).toContain(`${app.id}.name`);
-      expect(html).toContain(`${app.id}.description`);
-    }
+    for (const app of OBA_APPS) expect(html).toContain(`${app.id}.name`);
+    expect(html).not.toContain(".description");
   });
 
   test("lists the eight apps in menu order", () => {
@@ -119,7 +117,7 @@ describe("AppSwitcher", () => {
     expect(html).toContain('href="https://vault.example.test"');
   });
 
-  test("tints the current tile and says Current on it, without a line at its side", () => {
+  test("tints the current tile and tells a screen reader it is current, without a line at its side", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const current = html.match(/<div aria-current="page" class="([^"]*)"/)?.[1] ?? "";
 
@@ -127,7 +125,7 @@ describe("AppSwitcher", () => {
     expect(current).toContain("rounded-lg");
     expect(current).not.toMatch(/border|before:/);
     expect(html.match(/>current</g)).toHaveLength(1);
-    expect(html).toMatch(/kaya\.name<span [^>]*>current</);
+    expect(html).toMatch(/kaya\.name<\/span><span class="sr-only">current</);
   });
 
   test("shows a visible outline on a focused link", () => {
@@ -162,7 +160,7 @@ describe("AppSwitcher", () => {
   test("shows one mark per tile, at the size of its drawing", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const marks = html.match(
-      /<svg [^>]*viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"/g
+      /<svg [^>]*viewBox="0 0 24 24" width="24" height="24" fill="currentColor"/g
     );
 
     expect(marks).toHaveLength(OBA_APPS.length);
