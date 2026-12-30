@@ -156,7 +156,7 @@ public final class AgentRunConstant {
 
     /**
      * Purpose:
-     * When the job that queues the daily runs of the duties looks for due ones: every minute.
+     * When the job of the duties looks for due daily runs and for ended days that are not checked yet: every minute.
      *
      * Bigger picture:
      * A duty starts at an exact minute and only on its own UTC day, so a slower job would never start one that is due
@@ -168,6 +168,22 @@ public final class AgentRunConstant {
      * @updated 2026-12-30
      */
     public static final String DUTY_RUN_CRON = "0 * * * * *";
+
+    /**
+     * Purpose:
+     * How long after its start a server with the daily duty runs turned off clears the checked days of the duties for
+     * the second time: fifteen minutes, as an ISO-8601 duration.
+     *
+     * Bigger picture:
+     * During a rollout an old server with the setting on can still store a checked day after the first clear. The
+     * delay gives the old servers time to stop, so the second clear also removes what they stored.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     */
+    public static final String DUTY_CHECK_CLEAR_DELAY = "PT15M";
 
     // ── Constraints ─────────────────────────────────────────────────────────
 

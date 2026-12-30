@@ -69,7 +69,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
  * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
  * branch, and logs a merge or an assignment that does not and a push request without a session id. In the same way it
  * tells whether a duty gets its daily run: its organization is active, its start is due, it has no
- * open run, a run of the day is left and its agent can be started.
+ * open run, a run of the day is left and its agent can be started. It also tells whether the UTC day that ended is
+ * still to be checked for a duty, and whether a day the duty was due on passed without a run.
  */
 @Component
 @RequiredArgsConstructor
@@ -1458,6 +1459,67 @@ public class AgentRunValidator {
         }
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.AGENT_OF_DUTY_NOT_STARTABLE,
                 duty.getOrganizationId(), duty.getId(), duty.getAgentUserId());
+        return false;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the UTC day that ended is still to be checked for a duty.
+     *
+     * Bigger picture:
+     * The named person of a duty hears about a day without a run at most once, so a day that was checked is not
+     * checked again. A duty that was never checked, or whose checked day was cleared, counts as unchecked.
+     * On a duty read without its lock the answer is only a preselection: another server can check the same day at
+     * the same moment, so ask again under the lock before the day is settled.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @param duty  the duty as stored now
+     * @param today the present day in UTC, the zone of the duty's days
+     * @return true when the duty is at work and yesterday is not checked yet; false otherwise, which is logged
+     */
+    public boolean isEndedDayUnchecked(Duty duty, LocalDate today) {
+        LocalDate yesterday = today.minusDays(1);
+        // An active duty is looked at from its first day on, as long as its last checked day is before yesterday.
+        if (duty.getStatus() == DutyStatus.ACTIVE
+                && duty.getDueFrom() != null && !duty.getDueFrom().isAfter(today)
+                && (duty.getLastCheckedDay() == null || duty.getLastCheckedDay().isBefore(yesterday))) {
+            return true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.ENDED_DAY_NOT_TO_CHECK,
+                duty.getOrganizationId(), duty.getId(), today);
+        return false;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether a duty was due on a day and had no run on it.
+     *
+     * Bigger picture:
+     * A day before the first due day of a new or restarted duty is no missed day. Both the settled day and the
+     * number of runs are needed: a run queued in the last moment of a day can be stored with a creation time of the
+     * next day, so the count misses it, while the last run day of the duty still names the right day.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @param duty         the duty as stored now
+     * @param day          the ended day in UTC
+     * @param runsOfTheDay the runs of the duty created on that day, in any state
+     * @return true when the duty was due on the day and had no run; false otherwise, which is logged
+     */
+    public boolean isDayWithoutRun(Duty duty, LocalDate day, long runsOfTheDay) {
+        // The duty was due on the day, and neither its last run day nor the count shows a run.
+        if (duty.getDueFrom() != null && !day.isBefore(duty.getDueFrom())
+                && !day.equals(duty.getLastRunDay())
+                && runsOfTheDay == 0) {
+            return true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.DAY_NOT_WITHOUT_RUN,
+                duty.getOrganizationId(), duty.getId(), day, runsOfTheDay);
         return false;
     }
 

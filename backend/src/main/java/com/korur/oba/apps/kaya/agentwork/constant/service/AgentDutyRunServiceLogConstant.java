@@ -2,8 +2,8 @@ package com.korur.oba.apps.kaya.agentwork.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the service that queues the daily run of a duty. They carry ids, a calendar day and yes or
- * no answers only, never the name or the goal of a duty.
+ * Holds the log messages of the service that queues the daily run of a duty and checks its ended day. They carry ids, a
+ * calendar day and yes or no answers only, never the name or the goal of a duty.
  *
  * Bigger picture:
  * Kept final with a private constructor to prevent instantiation or extension.
@@ -31,4 +31,20 @@ public final class AgentDutyRunServiceLogConstant {
     public static final String RUN_NOT_STORED = "Daily run of a duty not stored: dutyId={}, day={}";
     public static final String DAILY_RUN_QUEUED =
             "Daily run of a duty queued: runId={}, organizationId={}, dutyId={}, agentUserId={}, day={}";
+    public static final String ENDED_DAY_CHECKING =
+            "Checking the ended day of a duty: organizationId={}, dutyId={}";
+    public static final String ENDED_DAY_CHECKED =
+            "Ended day of a duty handled: organizationId={}, dutyId={}, dayToSettle={}, noticeRequested={}";
+    public static final String DAY_TO_SETTLE_SELECTING =
+            "Selecting the day to settle as checked for a duty: dutyId={}, today={}";
+    public static final String DAY_TO_SETTLE_SELECTED =
+            "Day to settle as checked for a duty selected: dutyId={}, day={}";
+    public static final String CHECKED_DAY_SETTLING = "Settling the checked day of a duty: dutyId={}, day={}";
+    public static final String CHECKED_DAY_SETTLED =
+            "Checked day of a duty handled: dutyId={}, day={}, settledByThisCall={}";
+    public static final String FIRST_CHECK_NOT_TOLD =
+            "First check of a duty asks for no notice: dutyId={}, settledDay={}";
+    public static final String MISSED_DAY_CHECKING =
+            "Checking whether a duty missed its run on a day: dutyId={}, day={}";
+    public static final String MISSED_DAY_CHECKED = "Missed run of a duty checked: dutyId={}, day={}, missed={}";
 }

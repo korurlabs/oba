@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -27,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.event.AgentDutyDayWithoutRunEvent;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.service.AgentDutyRunService;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
@@ -41,19 +44,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Purpose:
  * Proves on the real database that a due duty gets one run a day: the settled day and the run are stored together or
- * not at all, also when two servers ask at the same moment.
+ * not at all, also when two servers ask at the same moment. Also proves that an ended day without a run is asked to be
+ * told once, and that the days a duty was not looked at or not due are settled without a notice.
  *
  * Bigger picture:
  * Every test begins with its own active duty that starts at 00:00 UTC and is due since yesterday, so no test depends on
  * the time of day. The tests call the service for that duty and never the job, because the database is shared and the
- * job would start the duties of other tests.
+ * job would start the duties of other tests. The tests of the ended day read the notice from the published event and
+ * stay right when 00:00 UTC passes while they run.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-30
  * @updated 2026-12-30
  */
-@DisplayName("Queueing the daily run of a duty")
+@DisplayName("Queueing the daily run of a duty and checking its ended day")
+@RecordApplicationEvents
 class AgentDutyRunServiceIT extends AbstractAgentRunIT {
 
     @Autowired
@@ -65,6 +71,9 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private ApplicationEvents applicationEvents;
+
     private String agentId;
     private UUID organizationId;
     private UUID dutyId;
@@ -75,7 +84,7 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
         agentId = fireableAgent();
         organizationId = tenant.organization().getId();
         dutyId = insertActiveDuty(agentId);
-        today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        today = currentDay();
         DutyFixture.updateDailyStart(jdbcTemplate, dutyId, today.minusDays(1), LocalTime.MIDNIGHT);
     }
 
@@ -244,8 +253,7 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
     @DisplayName("A duty of a disabled organization gets no run")
     void disabledOrganization_queuesNothing() {
         // Arrange: the organization is disabled.
-        jdbcTemplate.update("UPDATE shrine.organizations SET status = 'DISABLED'::shrine_organization_status_enum "
-                + "WHERE id = ?", organizationId);
+        disableOrganization();
 
         // Act: the duty is asked for.
         boolean queued = queueDailyRun();
@@ -286,8 +294,241 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
         assertFalse(enabled);
     }
 
+    @Test
+    @DisplayName("An ended day without a run asks for one notice and is settled")
+    void dayWithoutRun_asksForOneNoticeAndSettlesTheDay() {
+        // Arrange: the only run of the duty was created in the last second before yesterday.
+        checkedUntilTwoDaysAgo();
+        insertEndedRunCreatedAt("date_trunc('day', now(), 'UTC') - interval '1 day 1 second'");
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: one notice is asked for, about yesterday, and yesterday is settled.
+        assertTrue(asked);
+        assertSettledYesterday();
+        List<AgentDutyDayWithoutRunEvent> notices = noticesAskedFor();
+        assertEquals(1, notices.size());
+        AgentDutyDayWithoutRunEvent notice = notices.getFirst();
+        assertEquals(organizationId, notice.organizationId());
+        assertEquals(dutyId, notice.dutyId());
+        assertEquals(UUID.fromString(agentId), notice.agentUserId());
+        assertEquals(lastCheckedDay(), notice.day());
+        awaitFireRoundsDone();
+    }
+
+    @Test
+    @DisplayName("A day on which the duty had a run is settled and nobody is told")
+    void dayWithRun_tellsNobody() {
+        // Arrange: a run was created yesterday. The last run day is today, so only the run itself speaks for
+        // yesterday, and a day that ends while the test runs has a run too.
+        checkedUntilTwoDaysAgo();
+        DutyFixture.updateLastRunDay(jdbcTemplate, dutyId, today);
+        insertEndedRunCreatedAt("date_trunc('day', now(), 'UTC') - interval '1 second'");
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: nobody is told and yesterday is settled.
+        assertFalse(asked);
+        assertSettledYesterday();
+        assertTrue(noticesAskedFor().isEmpty());
+    }
+
+    @Test
+    @DisplayName("A run of yesterday that was stored just after midnight still counts for yesterday")
+    void runStoredJustAfterMidnight_tellsNobody() {
+        // Arrange: yesterday is the last run day, and its run was created at the first moment of today.
+        checkedUntilTwoDaysAgo();
+        DutyFixture.updateLastRunDay(jdbcTemplate, dutyId, today.minusDays(1));
+        insertEndedRunCreatedAt("date_trunc('day', now(), 'UTC')");
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: nobody is told and yesterday is settled.
+        assertFalse(asked);
+        assertSettledYesterday();
+        assertTrue(noticesAskedFor().isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DutyStatus.class, names = {"STOPPED", "PAUSED"})
+    @DisplayName("A stopped or paused duty is not checked")
+    void stoppedOrPausedDuty_keepsItsCheckedDay(DutyStatus status) {
+        // Arrange: the duty is not active.
+        checkedUntilTwoDaysAgo();
+        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", status.name(),
+                dutyId);
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: nobody is told and the checked day stays.
+        assertFalse(asked);
+        assertEquals(today.minusDays(2), lastCheckedDay());
+        assertTrue(noticesAskedFor().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Nobody is told about the day before a new duty was looked at for the first time")
+    void newDuty_tellsNobodyAboutTheDayBefore() {
+        // Arrange: the duty is due from today, has not reached its start time and was never checked.
+        DutyFixture.updateDailyStart(jdbcTemplate, dutyId, today, LocalTime.of(23, 59));
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: nobody is told and yesterday is settled.
+        assertFalse(asked);
+        assertSettledYesterday();
+        assertTrue(noticesAskedFor().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Nobody is told about the days a restarted duty was stopped")
+    void restartedDuty_tellsNobodyAboutTheStoppedDays() {
+        // Arrange: the duty is due from today again, ran today and was last checked long ago. The last run day keeps
+        // today silent when it ends while the test runs.
+        DutyFixture.updateDailyStart(jdbcTemplate, dutyId, today, LocalTime.MIDNIGHT);
+        DutyFixture.updateLastRunDay(jdbcTemplate, dutyId, today);
+        DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, today.minusDays(10));
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: nobody is told and yesterday is settled.
+        assertFalse(asked);
+        assertSettledYesterday();
+        assertTrue(noticesAskedFor().isEmpty());
+    }
+
+    @Test
+    @DisplayName("A duty without a checked day is looked at anew and nobody is told")
+    void clearedCheckedDay_tellsNobodyAndStartsAnew() {
+        // Arrange: the duty is due since long ago, has not reached its start time and has no checked day.
+        DutyFixture.updateDailyStart(jdbcTemplate, dutyId, today.minusDays(30), LocalTime.of(23, 59));
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: nobody is told and yesterday is settled.
+        assertFalse(asked);
+        assertSettledYesterday();
+        assertTrue(noticesAskedFor().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Of two checks at the same moment one asks for the notice")
+    void twoChecksAtTheSameMoment_oneAsksForTheNotice() throws Exception {
+        // Arrange: yesterday has no run and is not settled.
+        checkedUntilTwoDaysAgo();
+        ExecutorService executor = pool(2);
+
+        // Act: both checks wait for the duty, whose row a transaction of the test holds, then run.
+        boolean firstAsked;
+        boolean secondAsked;
+        try {
+            Holder dutyLock = hold(executor, () -> jdbcTemplate.queryForList(
+                    "SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId), true);
+            List<Future<Boolean>> calls = startAll(executor,
+                    List.<Callable<Boolean>>of(this::checkEndedDay, this::checkEndedDay));
+            awaitBlockedSessions(2);
+            dutyLock.end();
+            firstAsked = calls.getFirst().get(60, TimeUnit.SECONDS);
+            secondAsked = calls.getLast().get(60, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // Assert: exactly one check asked, and yesterday is settled. The events of other threads are not counted.
+        assertTrue(firstAsked ^ secondAsked, "one check asks for the notice");
+        assertSettledYesterday();
+        awaitFireRoundsDone();
+    }
+
+    @Test
+    @DisplayName("A second look at a settled day asks for no second notice")
+    void secondLookAtTheSameDay_tellsNobody() {
+        // Arrange: the first check of yesterday has asked for its notice. The last run day then keeps today silent
+        // when it ends before the second check.
+        checkedUntilTwoDaysAgo();
+        assertTrue(checkEndedDay());
+        DutyFixture.updateLastRunDay(jdbcTemplate, dutyId, today);
+
+        // Act: the ended day is checked again.
+        boolean askedAgain = checkEndedDay();
+
+        // Assert: only the first check asked.
+        assertFalse(askedAgain);
+        assertEquals(1, noticesAskedFor().size());
+        awaitFireRoundsDone();
+    }
+
+    @Test
+    @DisplayName("A day of a duty of a disabled organization is settled and nobody is told")
+    void disabledOrganization_settlesAndTellsNobody() {
+        // Arrange: the organization is disabled.
+        checkedUntilTwoDaysAgo();
+        disableOrganization();
+
+        // Act: the ended day is checked.
+        boolean asked = checkEndedDay();
+
+        // Assert: nobody is told and yesterday is settled.
+        assertFalse(asked);
+        assertSettledYesterday();
+        assertTrue(noticesAskedFor().isEmpty());
+    }
+
+    @Test
+    @DisplayName("A check that is rolled back leaves the day unchecked")
+    void rolledBackCheck_leavesTheDayUnchecked() {
+        // Arrange: yesterday has no run and is not settled.
+        checkedUntilTwoDaysAgo();
+
+        // Act: the transaction around the check is rolled back after the check has done its work.
+        new TransactionTemplate(transactionManager).executeWithoutResult((TransactionStatus transaction) -> {
+            assertTrue(checkEndedDay());
+            assertSettledYesterday();
+            transaction.setRollbackOnly();
+        });
+
+        // Assert: the checked day is the one from before, so a later check can try again.
+        assertEquals(today.minusDays(2), lastCheckedDay());
+    }
+
     private boolean queueDailyRun() {
         return agentDutyRunService.queueDailyRun(organizationId, dutyId);
+    }
+
+    private boolean checkEndedDay() {
+        return agentDutyRunService.checkEndedDay(organizationId, dutyId);
+    }
+
+    private LocalDate currentDay() {
+        return LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+
+    private void disableOrganization() {
+        jdbcTemplate.update("UPDATE shrine.organizations SET status = 'DISABLED'::shrine_organization_status_enum "
+                + "WHERE id = ?", organizationId);
+    }
+
+    private void checkedUntilTwoDaysAgo() {
+        DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, today.minusDays(2));
+    }
+
+    // Yesterday as of the check, which is a day later than at the set-up when 00:00 UTC has passed in between.
+    private void assertSettledYesterday() {
+        LocalDate settled = lastCheckedDay();
+        assertTrue(settled != null && List.of(today.minusDays(1), currentDay().minusDays(1)).contains(settled),
+                "yesterday is settled, but the checked day is " + settled);
+    }
+
+    // The notices that checks on the test's own thread asked for.
+    private List<AgentDutyDayWithoutRunEvent> noticesAskedFor() {
+        return applicationEvents.stream(AgentDutyDayWithoutRunEvent.class).toList();
     }
 
     private void allowThreeRunsPerDay() {
@@ -313,6 +554,11 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
 
     private LocalDate lastRunDay() {
         return jdbcTemplate.queryForObject("SELECT last_run_day FROM kaya.duties WHERE id = ?", LocalDate.class,
+                dutyId);
+    }
+
+    private LocalDate lastCheckedDay() {
+        return jdbcTemplate.queryForObject("SELECT last_checked_day FROM kaya.duties WHERE id = ?", LocalDate.class,
                 dutyId);
     }
 }
