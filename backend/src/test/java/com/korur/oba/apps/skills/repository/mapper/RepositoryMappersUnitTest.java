@@ -69,9 +69,9 @@ class RepositoryMappersUnitTest {
     void updateEntity_name_isTrimmed() {
         Repository repository = repository();
 
-        repositoryMapper.updateEntity(repository, new RepositoryUpdateRequest("  Kaya  ", null, null));
+        repositoryMapper.updateEntity(repository, new RepositoryUpdateRequest("  Skills  ", null, null));
 
-        assertEquals("Kaya", repository.getName());
+        assertEquals("Skills", repository.getName());
     }
 
     @Test

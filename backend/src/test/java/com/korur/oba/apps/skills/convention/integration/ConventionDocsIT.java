@@ -75,7 +75,7 @@ class ConventionDocsIT extends AbstractVersionIT {
     }
 
     private static String linksOf(Repository scope) {
-        return "/kaya/links?repositoryId=" + scope.getId();
+        return "/skills/links?repositoryId=" + scope.getId();
     }
 
     // --- GET /links?repositoryId= ---
@@ -177,7 +177,7 @@ class ConventionDocsIT extends AbstractVersionIT {
 
         mockMvc.perform(in(tenant, get(linksOf(foreign)), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         mockMvc.perform(in(tenant, get(linksOf(foreign) + "&versionId=" + UUID.randomUUID()), member, null))
                 .andExpect(status().isNotFound());
     }
@@ -189,15 +189,15 @@ class ConventionDocsIT extends AbstractVersionIT {
 
         mockMvc.perform(in(tenant, get(linksOf(repository) + "&versionId=" + UUID.randomUUID()), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         mockMvc.perform(in(tenant, get(linksOf(repository) + "&versionId=" + foreignDraft), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
     void getLinks_neitherIdGiven_answers422() throws Exception {
-        mockMvc.perform(in(tenant, get("/kaya/links"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/links"), member, null))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.versionId").value("Give a versionId, a repositoryId, or both"));
@@ -240,7 +240,7 @@ class ConventionDocsIT extends AbstractVersionIT {
     void getLinks_versionOfAPack_listsFoundAndBrokenLinks() throws Exception {
         UUID version = currentVersionOf(orgPack());
 
-        mockMvc.perform(in(tenant, get("/kaya/links?versionId=" + version), member, null))
+        mockMvc.perform(in(tenant, get("/skills/links?versionId=" + version), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(5))
                 .andExpect(jsonPath("$.data[0].sourcePath").value(BACKEND_RULE))
@@ -256,7 +256,7 @@ class ConventionDocsIT extends AbstractVersionIT {
         orgPack();
         UUID other = packWith("other", ".agents/rules/other.md", "[soft](/" + SOFT_DELETE + ")\n");
 
-        mockMvc.perform(in(tenant, get("/kaya/links?versionId=" + currentVersionOf(other)), member, null))
+        mockMvc.perform(in(tenant, get("/skills/links?versionId=" + currentVersionOf(other)), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].targetPath").value(SOFT_DELETE))
@@ -268,9 +268,9 @@ class ConventionDocsIT extends AbstractVersionIT {
         Organization other = createOrganization(OrganizationStatus.ACTIVE);
         UUID foreign = approvedVersion(insertPack(other, "foreign"), 1);
 
-        mockMvc.perform(in(tenant, get("/kaya/links?versionId=" + foreign), member, null))
+        mockMvc.perform(in(tenant, get("/skills/links?versionId=" + foreign), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     // --- GET /conventions ---
@@ -279,7 +279,7 @@ class ConventionDocsIT extends AbstractVersionIT {
     void getConventions_versionWithDocs_listsTheirPathsWithTheirSizes() throws Exception {
         UUID version = currentVersionOf(orgPack());
 
-        mockMvc.perform(in(tenant, get("/kaya/conventions?versionId=" + version), member, null))
+        mockMvc.perform(in(tenant, get("/skills/conventions?versionId=" + version), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[*].path").value(containsInAnyOrder("_index.md", "backend/32-soft-delete.md")))

@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.release.dto.embedded.PackVersionEntry;
@@ -57,7 +57,7 @@ import com.korur.oba.apps.skills.version.service.VersionQueryService;
  *
  * Bigger picture:
  * The cause versions come from a mocked {@link VersionQueryService}, the pack names from a mocked
- * {@link PackQueryService} and the proposer names from a mocked {@link KayaUserQueryService}, so a
+ * {@link PackQueryService} and the proposer names from a mocked {@link SkillsUserQueryService}, so a
  * test chooses what they hold and checks that a list reads each once.
  *
  * @docType STANDARD
@@ -76,13 +76,13 @@ class ReleaseMapperUnitTest {
     @Mock
     private PackQueryService packQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     private ReleaseMapper mapper;
 
     @BeforeEach
     void setUp() {
-        mapper = new ReleaseMapper(versionQueryService, packQueryService, kayaUserQueryService);
+        mapper = new ReleaseMapper(versionQueryService, packQueryService, skillsUserQueryService);
     }
 
     // A stored entry of a guardrail with deny rules, every field set.
@@ -113,7 +113,7 @@ class ReleaseMapperUnitTest {
                 .packVersions(List.of(new PackVersionEntry(UUID.randomUUID(), UUID.randomUUID(), "projects/kagi")))
                 .manifestSha256("2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae")
                 .signature("c2lnbmF0dXJl")
-                .keyId("kaya-2026-10")
+                .keyId("skills-2026-10")
                 .createdAt(Instant.parse("2026-12-18T15:00:00Z"))
                 .build();
     }
@@ -157,7 +157,7 @@ class ReleaseMapperUnitTest {
             Release release = aRelease(cause.getId());
             when(versionQueryService.getEntitiesByIds(ORGANIZATION, Set.of(cause.getId()))).thenReturn(List.of(cause));
             when(packQueryService.getEntitiesByIds(ORGANIZATION, Set.of(backend.getId()))).thenReturn(List.of(backend));
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(cause.getProposedBy())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(cause.getProposedBy())))
                     .thenReturn(Map.of(cause.getProposedBy(), "Ada Lovelace"));
 
             // Act: the release list is described.
@@ -171,7 +171,7 @@ class ReleaseMapperUnitTest {
             assertThat(releaseResponse.causeVersionId()).isEqualTo(cause.getId());
             assertThat(releaseResponse.manifestSha256())
                     .isEqualTo("2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae");
-            assertThat(releaseResponse.keyId()).isEqualTo("kaya-2026-10");
+            assertThat(releaseResponse.keyId()).isEqualTo("skills-2026-10");
             assertThat(releaseResponse.fileCount()).isEqualTo(2);
             assertThat(releaseResponse.createdAt()).isEqualTo(Instant.parse("2026-12-18T15:00:00Z"));
             assertThat(releaseResponse.causePackId()).isEqualTo(backend.getId());
@@ -211,7 +211,7 @@ class ReleaseMapperUnitTest {
             Release second = aRelease(cause.getId());
             when(versionQueryService.getEntitiesByIds(ORGANIZATION, Set.of(cause.getId()))).thenReturn(List.of(cause));
             when(packQueryService.getEntitiesByIds(ORGANIZATION, Set.of(backend.getId()))).thenReturn(List.of(backend));
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(cause.getProposedBy())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(cause.getProposedBy())))
                     .thenReturn(Map.of(cause.getProposedBy(), "Ada Lovelace"));
 
             // Act: the release list is described.
@@ -224,7 +224,7 @@ class ReleaseMapperUnitTest {
                     .containsExactly("Ada Lovelace", "Ada Lovelace");
             verify(versionQueryService, times(1)).getEntitiesByIds(ORGANIZATION, Set.of(cause.getId()));
             verify(packQueryService, times(1)).getEntitiesByIds(ORGANIZATION, Set.of(backend.getId()));
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION,
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION,
                     Set.of(cause.getProposedBy()));
         }
     }
@@ -250,7 +250,7 @@ class ReleaseMapperUnitTest {
             assertThat(releaseDetail.manifestSha256())
                     .isEqualTo("2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae");
             assertThat(releaseDetail.signature()).isEqualTo("c2lnbmF0dXJl");
-            assertThat(releaseDetail.keyId()).isEqualTo("kaya-2026-10");
+            assertThat(releaseDetail.keyId()).isEqualTo("skills-2026-10");
             assertThat(releaseDetail.fileCount()).isEqualTo(2);
             assertThat(releaseDetail.createdAt()).isEqualTo(Instant.parse("2026-12-18T15:00:00Z"));
             assertThat(releaseDetail.files()).isEqualTo(release.getManifest());
@@ -282,7 +282,7 @@ class ReleaseMapperUnitTest {
             assertThat(latestRelease.causeVersionId()).isEqualTo(release.getCauseVersionId());
             assertThat(latestRelease.manifestSha256())
                     .isEqualTo("2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae");
-            assertThat(latestRelease.keyId()).isEqualTo("kaya-2026-10");
+            assertThat(latestRelease.keyId()).isEqualTo("skills-2026-10");
             assertThat(latestRelease.fileCount()).isEqualTo(2);
             assertThat(latestRelease.createdAt()).isEqualTo(Instant.parse("2026-12-18T15:00:00Z"));
             assertThat(latestRelease.causePackId()).isNull();
@@ -332,7 +332,7 @@ class ReleaseMapperUnitTest {
             assertThat(firstRelease.causeVersionId()).isEqualTo(release.getCauseVersionId());
             assertThat(firstRelease.manifestSha256())
                     .isEqualTo("2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae");
-            assertThat(firstRelease.keyId()).isEqualTo("kaya-2026-10");
+            assertThat(firstRelease.keyId()).isEqualTo("skills-2026-10");
             assertThat(firstRelease.fileCount()).isEqualTo(2);
             assertThat(firstRelease.createdAt()).isEqualTo(Instant.parse("2026-12-18T15:00:00Z"));
             assertThat(firstRelease.causePackId()).isNull();

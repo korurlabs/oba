@@ -13,7 +13,7 @@ import java.util.List;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 
 /**
- * Everything the ticket's runs in Kaya show: the runs, the plan versions, the pull request, whether the
+ * Everything the ticket's runs in Skills show: the runs, the plan versions, the pull request, whether the
  * reader may decide a plan, and which of the ticket's agents the reader may start, so a person who may not
  * list the organization's agents can still pick their own. It also names the ticket by its key and says why
  * a queued run has not started yet.
@@ -33,7 +33,7 @@ public record AgentWorkResponse(
         @Schema(description = "The open pull request of the ticket's agent runs, else the newest one; null when "
                 + "no run opened one", nullable = true)
         AgentPullRequestResponse pullRequest,
-        @Schema(description = "True when the reader may approve a plan or request changes in Kaya: a person, not "
+        @Schema(description = "True when the reader may approve a plan or request changes in Skills: a person, not "
                 + "an agent, who is an ADMIN or OWNER of the organization", example = "true")
         boolean callerCanDecide,
         @Schema(description = "Agents assigned to the ticket that the reader may start on it, ordered by name: "

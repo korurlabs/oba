@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.review.constant.ReviewConstant;
 import com.korur.oba.apps.skills.review.constant.ReviewExceptionLogConstant;
 import com.korur.oba.apps.skills.review.dto.request.ReviewRequest;
@@ -52,7 +52,7 @@ public class ReviewValidator {
      * @updated 2026-12-21
      * @param reviewerId the caller
      * @param version    the version
-     * @throws ConflictException KAY_CFG_017 naming the version and its status
+     * @throws ConflictException SKL_CFG_017 naming the version and its status
      */
     public void ensureInReview(UUID reviewerId, Version version) {
         if (version.getStatus() == VersionStatus.IN_REVIEW) {
@@ -60,7 +60,7 @@ public class ReviewValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.NOT_IN_REVIEW,
                 version.getId(), version.getStatus(), reviewerId);
-        throw new ConflictException(ExceptionDomainKayaError.REVIEW_VERSION_NOT_IN_REVIEW,
+        throw new ConflictException(ExceptionDomainSkillsError.REVIEW_VERSION_NOT_IN_REVIEW,
                 Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
                         ReviewConstant.FIELD_STATUS, version.getStatus().name()));
     }
@@ -79,7 +79,7 @@ public class ReviewValidator {
      * @param reviewerAgentId the reviewer agent
      * @param version         the version, locked and in review
      * @param submittedAt     when the version was submitted, as the agent's read of the change returned it
-     * @throws ConflictException KAY_CFG_017 naming the version and its status, the code a version that left review gets
+     * @throws ConflictException SKL_CFG_017 naming the version and its status, the code a version that left review gets
      */
     public void ensureSubmissionRead(UUID reviewerAgentId, Version version, Instant submittedAt) {
         Instant storedSubmittedAt = version.getSubmittedAt();
@@ -90,7 +90,7 @@ public class ReviewValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.SUBMISSION_NOT_READ,
                 reviewerAgentId, submittedAt, version.getId(), storedSubmittedAt);
-        throw new ConflictException(ExceptionDomainKayaError.REVIEW_VERSION_NOT_IN_REVIEW,
+        throw new ConflictException(ExceptionDomainSkillsError.REVIEW_VERSION_NOT_IN_REVIEW,
                 Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
                         ReviewConstant.FIELD_STATUS, version.getStatus().name()));
     }
@@ -108,7 +108,7 @@ public class ReviewValidator {
      * @param refusal         why the agent may not decide it, from
      *                        {@link com.korur.oba.apps.skills.review.helper.ReviewAccessHelper#agentRefusal}; empty
      *                        when it may
-     * @throws ForbiddenException KAY_CFG_004 naming the version and the reason: EXECUTABLE, AGENT_PROPOSER or
+     * @throws ForbiddenException SKL_CFG_004 naming the version and the reason: EXECUTABLE, AGENT_PROPOSER or
      *                            PROPOSER_ROLE
      */
     public void ensureAgentAllowed(UUID reviewerAgentId, Version version, Optional<String> refusal) {
@@ -117,7 +117,7 @@ public class ReviewValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ReviewExceptionLogConstant.AGENT_REFUSED,
                 reviewerAgentId, version.getId(), refusal.get());
-        throw new ForbiddenException(ExceptionDomainKayaError.REVIEW_NOT_ALLOWED,
+        throw new ForbiddenException(ExceptionDomainSkillsError.REVIEW_NOT_ALLOWED,
                 Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
                         ReviewConstant.FIELD_REASON, refusal.get()));
     }

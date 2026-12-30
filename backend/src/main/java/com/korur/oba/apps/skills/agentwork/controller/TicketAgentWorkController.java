@@ -42,10 +42,10 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the agent work of a ticket in the Kaya web app: the read of everything agents did and
+ * REST controller for the agent work of a ticket in the Skills web app: the read of everything agents did and
  * may do on the ticket, and a person's Start of a plan run.
  *
- * Why it exists: the ticket's runs in Kaya need one read of the ticket's agent work, which
+ * Why it exists: the ticket's runs in Skills need one read of the ticket's agent work, which
  * {@link AgentWorkQueryService#getAgentWork} assembles: its runs and plan versions, its pull request, whether
  * the caller may decide a plan, and the agents the caller may start. Start, through
  * {@link AgentRunService#startPlan}, queues a plan run for an assigned agent, as assigning the agent does. How it
@@ -58,17 +58,17 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * the agent's session then starts and plans. A person approves that plan or sends it back as plan feedback
  * on the ticket's AGENT plan in {@link com.korur.oba.apps.skills.plan.controller.PlanController}, not here.
  *
- * Every call names the organization in the X-Organization-ID header and needs Kaya access. The agent work is
+ * Every call names the organization in the X-Organization-ID header and needs Skills access. The agent work is
  * read by an ADMIN or OWNER of the organization and by the owner of an agent assigned to the ticket or with
  * a run on it; a start is open to an ADMIN or OWNER and to the owner of the agent it puts to work, since
  * that owner answers for the agent and its session usage pays for the run. An agent token is refused with
- * 403 AGT_SEC_002 on every call, the read included, because Kaya's web API serves people; a start also
+ * 403 AGT_SEC_002 on every call, the read included, because Skills' web API serves people; a start also
  * refuses an agent whatever its role, because a start lets an agent work in the repository, so a session
  * steered by text it read must never start work through this endpoint.
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/runs/boards/{boardId}/tickets/{ticketId}")
+@RequestMapping("/skills/runs/boards/{boardId}/tickets/{ticketId}")
 @Tag(name = "Ticket Agent Work", description = "The agent work of a ticket, and a person's Start")
 public class TicketAgentWorkController {
 
@@ -79,7 +79,7 @@ public class TicketAgentWorkController {
     private final LoggingService loggingService;
 
     /**
-     * Reads the ticket's agent work for the ticket's runs in Kaya.
+     * Reads the ticket's agent work for the ticket's runs in Skills.
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -95,10 +95,10 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), not a member of the "
                     + "organization, membership or organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005), "
-                    + "no Kaya access (APP_SEC_001), or neither an ADMIN or OWNER nor the owner of one of the "
+                    + "no Skills access (APP_SEC_001), or neither an ADMIN or OWNER nor the owner of one of the "
                     + "ticket's agents (GEN_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
-                    + "(KAY_AGW_039)"),
+                    + "(SKL_AGW_039)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentWorkResponse>> getAgentWork(
@@ -128,14 +128,14 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
                     + "an unreadable body: malformed JSON or an agentUserId that is not a UUID (GEN_API_001)"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
+            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Skills access "
                     + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the agent (GEN_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
-                    + "(KAY_AGW_039)"),
-            @ApiResponse(responseCode = "409", description = "The ticket is not in TODO (KAY_AGW_031), has an "
-                    + "approved plan (KAY_AGW_032) or has an open run (KAY_AGW_016)"),
+                    + "(SKL_AGW_039)"),
+            @ApiResponse(responseCode = "409", description = "The ticket is not in TODO (SKL_AGW_031), has an "
+                    + "approved plan (SKL_AGW_032) or has an open run (SKL_AGW_016)"),
             @ApiResponse(responseCode = "422", description = "A missing agentUserId (GEN_VAL_001), or the user is "
-                    + "not an assigned agent that can be started (KAY_AGW_011)"),
+                    + "not an assigned agent that can be started (SKL_AGW_011)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
                     + "(GEN_API_004); Retry-After gives the seconds until the oldest of them leaves the window"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

@@ -39,7 +39,7 @@ public class SessionQueryRequest extends QueryRequest {
     private int amount = SessionConstant.LIST_DEFAULT_AMOUNT;
 
     @Schema(description = "Matches the title, the branch or a Kazan ticket key, case ignored", nullable = true,
-            example = "KAYA-42")
+            example = "SKILLS-42")
     @Size(max = SessionConstant.SEARCH_MAX_LENGTH, message = SessionConstant.SEARCH_SIZE_MESSAGE)
     private String search;
 
@@ -60,7 +60,7 @@ public class SessionQueryRequest extends QueryRequest {
 
     /**
      * Purpose:
-     * The Kaya account to narrow the list to.
+     * The Skills account to narrow the list to.
      *
      * Bigger picture:
      * Sessions hold no account id, so
@@ -72,7 +72,7 @@ public class SessionQueryRequest extends QueryRequest {
      * @since 2026-12-20
      * @updated 2026-12-20
      */
-    @Schema(description = "Only sessions that ran under this Kaya account (its email and Claude organization); an "
+    @Schema(description = "Only sessions that ran under this Skills account (its email and Claude organization); an "
             + "account the organization does not have matches no session", nullable = true)
     private UUID accountId;
 

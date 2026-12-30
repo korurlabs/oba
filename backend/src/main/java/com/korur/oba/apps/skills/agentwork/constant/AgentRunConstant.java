@@ -146,7 +146,7 @@ public final class AgentRunConstant {
     /**
      * Prefix of the agent run settings in application.properties.
      */
-    public static final String PROPERTIES_PREFIX = "oba.kaya.agent-runs";
+    public static final String PROPERTIES_PREFIX = "oba.skills.agent-runs";
 
     /**
      * When the morning reminder of the tickets that wait for people runs: 09:00 on each workday, in the
@@ -189,7 +189,7 @@ public final class AgentRunConstant {
 
     /**
      * The partial unique index that allows one QUEUED or RUNNING run per ticket. It still has the name it
-     * had before the runs moved to Kaya, because the previous release matches that name when it refuses a
+     * had before the runs moved to Skills, because the previous release matches that name when it refuses a
      * second open run, and a violation reports the index's own name.
      */
     public static final String OPEN_RUN_UNIQUE_CONSTRAINT = "ticket_agent_runs_ticket_id_active_uk";
@@ -210,7 +210,7 @@ public final class AgentRunConstant {
     /**
      * Key prefix of the advisory lock that serialises the fires of one agent.
      */
-    public static final String FIRE_LOCK_KEY_PREFIX = "kaya-agent-run-fire:";
+    public static final String FIRE_LOCK_KEY_PREFIX = "skills-agent-run-fire:";
 
     /**
      * Version of the fire text format.
@@ -412,7 +412,7 @@ public final class AgentRunConstant {
     public static final String REASON_TICKET_CLOSED = "TICKET_CLOSED";
 
     /**
-     * A person cancelled the run in Kaya.
+     * A person cancelled the run in Skills.
      */
     public static final String REASON_CANCELLED_BY_USER = "CANCELLED_BY_USER";
 
@@ -464,20 +464,20 @@ public final class AgentRunConstant {
 
     /**
      * A plan version that waits for a person's decision: its number and the absolute link of the AGENT
-     * plan's page in Kaya, where a person approves it or requests changes.
+     * plan's page in Skills, where a person approves it or requests changes.
      */
     public static final String COMMENT_PLAN_WAITING = "Plan v%d is waiting for approval: "
             + "[review the plan in the Agents app](%s)";
 
     /**
-     * The Kaya page of a ticket's agent runs, after the web app's origin: its board and its ticket. A person
+     * The Skills page of a ticket's agent runs, after the web app's origin: its board and its ticket. A person
      * starts a new plan run there.
      */
     public static final String TICKET_RUNS_PAGE_PATH = "/runs/boards/%s/tickets/%s";
     public static final String URL_PATH_SEPARATOR = "/";
 
     /**
-     * The Kaya page of a duty, between the web app's origin and the duty's id. It opens for an ADMIN or an OWNER.
+     * The Skills page of a duty, between the web app's origin and the duty's id. It opens for an ADMIN or an OWNER.
      */
     public static final String DUTY_PAGE_PATH = "/duties/";
 
@@ -491,7 +491,7 @@ public final class AgentRunConstant {
     public static final String COMMENT_BUILD_WAITS = "Build waits for %s: shared files %s";
 
     /**
-     * The owner's notice of a build that waits, with the absolute link of the ticket's agent runs in Kaya. The
+     * The owner's notice of a build that waits, with the absolute link of the ticket's agent runs in Skills. The
      * notice is read by the whole organization in the Updates channel, so it names neither the shared files nor
      * the other ticket, which may sit on a board the reader cannot open; the ticket comment keeps both.
      */
@@ -522,7 +522,7 @@ public final class AgentRunConstant {
     public static final String COMMENT_STARTED_BY_DUTY = "Duty `%s` started work on this ticket.";
 
     // ── Morning reminders of the tickets that wait for people ───────────────
-    // Each has the absolute link of the ticket's agent runs in Kaya. The whole organization reads a reminder in the
+    // Each has the absolute link of the ticket's agent runs in Skills. The whole organization reads a reminder in the
     // Updates channel, so, like the notices, it names no other ticket and no file.
 
     /**
@@ -587,7 +587,7 @@ public final class AgentRunConstant {
             + "An ADMIN, an OWNER or the agent's owner can see it under Runs in the Agents app.";
 
     /**
-     * Text of a duty notice when the duty had no run on a day, with the absolute link of the duty's page in Kaya and
+     * Text of a duty notice when the duty had no run on a day, with the absolute link of the duty's page in Skills and
      * the calendar day in UTC. Everyone who reads Updates sees it, so it links the duty and never names it. The named
      * person may have a role that cannot open the page, so the text says who can.
      */
@@ -601,14 +601,14 @@ public final class AgentRunConstant {
             + "routine and an ACTIVE owner who is a person and an ACTIVE member of the organization.";
 
     /**
-     * The ticket is in another stage than TODO, with the absolute link of the ticket's agent runs in Kaya.
+     * The ticket is in another stage than TODO, with the absolute link of the ticket's agent runs in Skills.
      */
     public static final String NO_PLAN_RUN_REASON_TICKET_NOT_TODO = "the ticket is not in TODO. Move it to TODO, "
             + "then press Start on [the ticket's agent runs in the Agents app](%s).";
 
     /**
      * The ticket already has an approved plan, which is built and not planned again, with the absolute link of
-     * the ticket's agent runs in Kaya.
+     * the ticket's agent runs in Skills.
      */
     public static final String NO_PLAN_RUN_REASON_PLAN_APPROVED = "the ticket already has an approved plan, which "
             + "is built and not planned again. See [the ticket's agent runs in the Agents app](%s).";

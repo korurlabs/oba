@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.workflow.service.WorkflowQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/workflows")
+@RequestMapping("/skills/workflows")
 @Tag(name = "Workflows", description = "Workflow files of pack and project versions")
 public class WorkflowController {
 
@@ -91,7 +91,7 @@ public class WorkflowController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such workflow"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such workflow"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<WorkflowDetailResponse>> getWorkflow(

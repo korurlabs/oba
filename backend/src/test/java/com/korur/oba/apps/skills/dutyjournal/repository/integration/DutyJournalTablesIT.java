@@ -148,7 +148,7 @@ class DutyJournalTablesIT extends ObaIntegrationTest {
             // Arrange: a stored entry, and its row as it is now
             UUID entryId = DutyJournalFixture.insertEntry(jdbcTemplate, organizationId, dutyId, runId, ENTRY_TIME);
             Map<String, Object> rowBefore = jdbcTemplate.queryForMap(
-                    "SELECT * FROM kaya.duty_journal_entries WHERE id = ?", entryId);
+                    "SELECT * FROM skills.duty_journal_entries WHERE id = ?", entryId);
 
             // Act: a text of the loaded entry is changed past the missing setter, and the transaction commits
             transaction.executeWithoutResult(status -> {
@@ -158,7 +158,7 @@ class DutyJournalTablesIT extends ObaIntegrationTest {
 
             // Assert: every column still holds what it held, the time of the last change included
             Map<String, Object> rowAfter = jdbcTemplate.queryForMap(
-                    "SELECT * FROM kaya.duty_journal_entries WHERE id = ?", entryId);
+                    "SELECT * FROM skills.duty_journal_entries WHERE id = ?", entryId);
             assertThat(rowAfter).isEqualTo(rowBefore);
         }
     }
@@ -215,7 +215,7 @@ class DutyJournalTablesIT extends ObaIntegrationTest {
             DutyJournalFixture.insertEntry(jdbcTemplate, organizationId, dutyId, runId, ENTRY_TIME);
 
             // Act and Assert: the delete is refused by the key from the entry to the run
-            assertRefused(() -> jdbcTemplate.update("DELETE FROM kaya.agent_runs WHERE id = ?", runId),
+            assertRefused(() -> jdbcTemplate.update("DELETE FROM skills.agent_runs WHERE id = ?", runId),
                     "duty_journal_entries_run_id_fk");
         }
 
@@ -228,7 +228,7 @@ class DutyJournalTablesIT extends ObaIntegrationTest {
             DutyJournalFixture.insertEntry(jdbcTemplate, organizationId, dutyWithoutRun, runId, ENTRY_TIME);
 
             // Act and Assert: the delete is refused by the key from the entry to the duty
-            assertRefused(() -> jdbcTemplate.update("DELETE FROM kaya.duties WHERE id = ?", dutyWithoutRun),
+            assertRefused(() -> jdbcTemplate.update("DELETE FROM skills.duties WHERE id = ?", dutyWithoutRun),
                     "duty_journal_entries_duty_id_fk");
         }
 
@@ -242,9 +242,9 @@ class DutyJournalTablesIT extends ObaIntegrationTest {
             jdbcTemplate.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
 
             // Assert: the duty, the run and the entry are gone
-            assertThat(count("SELECT count(*) FROM kaya.duties WHERE id = ?", dutyId)).isZero();
-            assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE id = ?", runId)).isZero();
-            assertThat(count("SELECT count(*) FROM kaya.duty_journal_entries WHERE id = ?", entryId)).isZero();
+            assertThat(count("SELECT count(*) FROM skills.duties WHERE id = ?", dutyId)).isZero();
+            assertThat(count("SELECT count(*) FROM skills.agent_runs WHERE id = ?", runId)).isZero();
+            assertThat(count("SELECT count(*) FROM skills.duty_journal_entries WHERE id = ?", entryId)).isZero();
         }
     }
 }

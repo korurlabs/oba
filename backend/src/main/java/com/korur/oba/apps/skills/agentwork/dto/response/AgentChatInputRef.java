@@ -13,7 +13,7 @@ import java.time.Instant;
 
 /**
  * What a person asked of the agent about a ticket in its thread in the Updates channel, as a plan run's brief
- * and the ticket's plan in Kaya show it: who asked, the words, and when.
+ * and the ticket's plan in Skills show it: who asked, the words, and when.
  */
 @Builder
 @Schema(description = "Chat input a person gave the agent about a ticket")

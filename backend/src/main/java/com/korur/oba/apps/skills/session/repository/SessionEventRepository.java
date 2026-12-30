@@ -31,7 +31,7 @@ public interface SessionEventRepository extends JpaRepository<SessionEvent, UUID
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.session_events (session_id, seq, at, event, agent_id, payload)
+            INSERT INTO skills.session_events (session_id, seq, at, event, agent_id, payload)
             SELECT :sessionRowId, e.seq, e.at, e.event, e.agent_id, e.payload
             FROM jsonb_to_recordset(CAST(:eventsJson AS jsonb))
                  AS e(seq BIGINT, at TIMESTAMPTZ, event VARCHAR(40), agent_id VARCHAR(100), payload JSONB)
@@ -46,7 +46,7 @@ public interface SessionEventRepository extends JpaRepository<SessionEvent, UUID
                    COALESCE(MAX(e.seq), 0) AS maxSeq,
                    MIN(e.at) AS firstAt,
                    MAX(e.at) AS lastAt
-            FROM kaya.session_events e
+            FROM skills.session_events e
             WHERE e.session_id = :sessionRowId
             """, nativeQuery = true)
     SessionEventAggregateProjection aggregateBySessionRowId(@Param("sessionRowId") UUID sessionRowId);
@@ -62,7 +62,7 @@ public interface SessionEventRepository extends JpaRepository<SessionEvent, UUID
     @Query(value = """
             SELECT COALESCE(MAX(n.seq), 0)
             FROM (SELECT e.seq, ROW_NUMBER() OVER (ORDER BY e.seq) AS position
-                  FROM kaya.session_events e
+                  FROM skills.session_events e
                   WHERE e.session_id = :sessionRowId) n
             WHERE n.seq = n.position
             """, nativeQuery = true)

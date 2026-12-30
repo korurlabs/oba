@@ -88,7 +88,7 @@ public record SessionDetailResponse(
                 example = "AGENT")
         UserKind identityConflictUserKind,
 
-        @Schema(description = "Branch checked out", nullable = true, example = "feat/kaya")
+        @Schema(description = "Branch checked out", nullable = true, example = "feat/skills")
         String branch,
 
         @Schema(description = "Model of the session; null when not reported", nullable = true, example = "claude-opus-5-5")
@@ -105,7 +105,7 @@ public record SessionDetailResponse(
 
         /**
          * Purpose:
-         * The Kaya account the session ran under; null when the session reported no account or the account was
+         * The Skills account the session ran under; null when the session reported no account or the account was
          * removed.
          *
          * Bigger picture:
@@ -118,7 +118,7 @@ public record SessionDetailResponse(
          * @since 2026-12-20
          * @updated 2026-12-20
          */
-        @Schema(description = "Id of the Kaya account the session ran under, matched by its email and Claude organization; "
+        @Schema(description = "Id of the Skills account the session ran under, matched by its email and Claude organization; "
                 + "null when the session reported no account or the account was removed", nullable = true)
         UUID accountId,
 

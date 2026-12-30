@@ -25,7 +25,7 @@ import com.korur.oba.apps.skills.session.dto.response.SessionHandoffResponse;
 class PlanHandoffHelperUnitTest {
 
     private static final Instant CAPTURED_AT = Instant.parse("2026-12-01T08:00:00Z");
-    private static final String SPEC_PATH = "docs/claude/plans/kaya/07_LOOKUP.md";
+    private static final String SPEC_PATH = "docs/claude/plans/skills/07_LOOKUP.md";
 
     private static SessionHandoffResponse aHandoff(String path, String content) {
         return new SessionHandoffResponse(path, "DONE", content, CAPTURED_AT);
@@ -126,7 +126,7 @@ class PlanHandoffHelperUnitTest {
             // Arrange: the feature's planning handoff names a different spec.
             Plan plan = aPlan(PlanKind.SPEC, "lookup");
             List<SessionHandoffResponse> handoffs = List.of(
-                    aHandoff("lookup/planning.md", "Spec: docs/claude/plans/kaya/08_OTHER.md"));
+                    aHandoff("lookup/planning.md", "Spec: docs/claude/plans/skills/08_OTHER.md"));
 
             // Act
             String path = PlanHandoffHelper.selectPlanningHandoffPath(plan, handoffs);

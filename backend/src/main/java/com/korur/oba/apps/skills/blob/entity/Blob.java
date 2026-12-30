@@ -38,7 +38,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 @Entity
 @Table(
         name = "blobs",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "blobs_organization_id_sha256_uk",
                 columnNames = {"organization_id", "sha256"}))

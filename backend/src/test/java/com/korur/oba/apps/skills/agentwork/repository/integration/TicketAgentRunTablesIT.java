@@ -49,7 +49,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
      * GitHub integration.
      */
     private static final String RUN_OF_PULL_REQUEST = """
-            SELECT agent_run_id FROM kaya.agent_pull_requests
+            SELECT agent_run_id FROM skills.agent_pull_requests
             WHERE organization_id = ? AND repository_full_name = ? AND number = ?
             """;
 
@@ -71,9 +71,9 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     @AfterEach
     void cleanUp() {
         for (UUID id : organizationIds) {
-            jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.agent_pull_requests WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.plans WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.agent_runs WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
@@ -122,9 +122,9 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     private UUID run(UUID organization, UUID ticket, UUID agent, String kind, String state) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      kind, state)
-                VALUES (?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum, ?::kaya_agent_run_state_enum)
+                VALUES (?, ?, ?, ?, ?, ?::skills_agent_run_kind_enum, ?::skills_agent_run_state_enum)
                 """, id, organization, ticket, agent, agentOwner, kind, state);
         return id;
     }
@@ -132,9 +132,9 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     private UUID runOfPlan(UUID organization, UUID ticket, UUID agent, UUID plan, String kind, String state) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      plan_id, kind, state)
-                VALUES (?, ?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum, ?::kaya_agent_run_state_enum)
+                VALUES (?, ?, ?, ?, ?, ?, ?::skills_agent_run_kind_enum, ?::skills_agent_run_state_enum)
                 """, id, organization, ticket, agent, agentOwner, plan, kind, state);
         return id;
     }
@@ -143,9 +143,9 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     private UUID runNamingDuty(UUID organization, UUID ticket, UUID duty, UUID agent, String kind) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, duty_id, agent_user_id,
+                INSERT INTO skills.agent_runs (id, organization_id, ticket_id, duty_id, agent_user_id,
                                                      agent_owner_user_id, kind)
-                VALUES (?, ?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum)
+                VALUES (?, ?, ?, ?, ?, ?, ?::skills_agent_run_kind_enum)
                 """, id, organization, ticket, duty, agent, agentOwner, kind);
         return id;
     }
@@ -154,9 +154,9 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     private UUID runStartedByDuty(UUID organization, UUID ticket, UUID startingDuty, UUID agent, String kind) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, started_by_duty_id, agent_user_id,
+                INSERT INTO skills.agent_runs (id, organization_id, ticket_id, started_by_duty_id, agent_user_id,
                                                      agent_owner_user_id, kind)
-                VALUES (?, ?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum)
+                VALUES (?, ?, ?, ?, ?, ?, ?::skills_agent_run_kind_enum)
                 """, id, organization, ticket, startingDuty, agent, agentOwner, kind);
         return id;
     }
@@ -167,8 +167,8 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 "d".repeat(64), agentOwner);
     }
 
-    private UUID kayaPlanOf(UUID agentPlanVersion) {
-        return jdbc.queryForObject("SELECT plan_id FROM kaya.agent_plan_versions WHERE id = ?", UUID.class,
+    private UUID skillsPlanOf(UUID agentPlanVersion) {
+        return jdbc.queryForObject("SELECT plan_id FROM skills.agent_plan_versions WHERE id = ?", UUID.class,
                 agentPlanVersion);
     }
 
@@ -176,23 +176,23 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                              String state) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kaya.agent_pull_requests (id, organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (id, organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch, state)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'https://example.test/pull', 'branch', ?::kaya_agent_pull_request_state_enum)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'https://example.test/pull', 'branch', ?::skills_agent_pull_request_state_enum)
                 """, id, organization, ticket, plan, agentRun, repository, number, state);
         return id;
     }
 
     private int rowsWithId(String table, UUID id) {
-        return jdbc.queryForObject("SELECT count(*) FROM kaya." + table + " WHERE id = ?", Integer.class, id);
+        return jdbc.queryForObject("SELECT count(*) FROM skills." + table + " WHERE id = ?", Integer.class, id);
     }
 
     private int agentWorkOf(UUID organization) {
         return jdbc.queryForObject("""
-                SELECT (SELECT count(*) FROM kaya.agent_pull_requests WHERE organization_id = ?)
-                     + (SELECT count(*) FROM kaya.agent_plan_versions WHERE organization_id = ?)
-                     + (SELECT count(*) FROM kaya.plans WHERE organization_id = ?)
-                     + (SELECT count(*) FROM kaya.agent_runs WHERE organization_id = ?)
+                SELECT (SELECT count(*) FROM skills.agent_pull_requests WHERE organization_id = ?)
+                     + (SELECT count(*) FROM skills.agent_plan_versions WHERE organization_id = ?)
+                     + (SELECT count(*) FROM skills.plans WHERE organization_id = ?)
+                     + (SELECT count(*) FROM skills.agent_runs WHERE organization_id = ?)
                 """, Integer.class, organization, organization, organization, organization);
     }
 
@@ -208,7 +208,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
 
         UUID run = run(organization, ticket, agent, "PLAN", "QUEUED");
 
-        assertEquals(0, jdbc.queryForObject("SELECT fire_count FROM kaya.agent_runs WHERE id = ?", Integer.class, run));
+        assertEquals(0, jdbc.queryForObject("SELECT fire_count FROM skills.agent_runs WHERE id = ?", Integer.class, run));
     }
 
     /**
@@ -411,7 +411,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID run = runStartedByDuty(organization, ticket, duty, agent, "PLAN");
 
         // Assert: the run holds the duty.
-        assertEquals(duty, jdbc.queryForObject("SELECT started_by_duty_id FROM kaya.agent_runs WHERE id = ?",
+        assertEquals(duty, jdbc.queryForObject("SELECT started_by_duty_id FROM skills.agent_runs WHERE id = ?",
                 UUID.class, run));
     }
 
@@ -447,7 +447,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         // Act: a run of the duty is given that duty as its starting duty.
         UUID run = DutyFixture.insertRun(jdbc, organization, duty, agent, agentOwner, AgentRunState.QUEUED);
         DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update("UPDATE kaya.agent_runs SET started_by_duty_id = ? WHERE id = ?", duty, run));
+                () -> jdbc.update("UPDATE skills.agent_runs SET started_by_duty_id = ? WHERE id = ?", duty, run));
 
         // Assert: the check on the starting duty refuses it.
         assertTrue(thrown.getMostSpecificCause().getMessage()
@@ -517,14 +517,14 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID kayaPlan = kayaPlanOf(plan(organization, ticket, agent, run));
+        UUID skillsPlan = skillsPlanOf(plan(organization, ticket, agent, run));
 
-        assertDoesNotThrow(() -> AgentPlanFixture.addVersion(jdbc, organization, ticket, agent, run, kayaPlan, 2,
+        assertDoesNotThrow(() -> AgentPlanFixture.addVersion(jdbc, organization, ticket, agent, run, skillsPlan, 2,
                 "example/repository", "d".repeat(64), null));
     }
 
     /**
-     * A second agent data row that gives the ticket version number 1 again, here pointing at another Kaya plan version,
+     * A second agent data row that gives the ticket version number 1 again, here pointing at another Skills plan version,
      * is refused by the unique index agent_plan_versions_ticket_id_version_number_uk, so a version number names one
      * plan version of the ticket.
      */
@@ -534,21 +534,21 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID kayaPlan = kayaPlanOf(plan(organization, ticket, agent, run));
+        UUID skillsPlan = skillsPlanOf(plan(organization, ticket, agent, run));
         UUID secondPlanVersion = jdbc.queryForObject("""
-                INSERT INTO kaya.plan_versions (plan_id, number, source, content, content_sha256, line_count,
+                INSERT INTO skills.plan_versions (plan_id, number, source, content, content_sha256, line_count,
                                                 captured_at)
                 VALUES (?, 2, 'AGENT_RUN'::plan_plan_version_source_enum, 'plan', ?, 1, now())
                 RETURNING id
-                """, UUID.class, kayaPlan, "a".repeat(64));
+                """, UUID.class, skillsPlan, "a".repeat(64));
 
         DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update("""
-                        INSERT INTO kaya.agent_plan_versions (organization_id, ticket_id, agent_user_id, run_id,
+                        INSERT INTO skills.agent_plan_versions (organization_id, ticket_id, agent_user_id, run_id,
                                                               plan_id, plan_version_id, version_number,
                                                               repository_full_name, ticket_sha256)
                         VALUES (?, ?, ?, ?, ?, ?, 1, 'example/repository', ?)
-                        """, organization, ticket, agent, run, kayaPlan, secondPlanVersion, "d".repeat(64)));
+                        """, organization, ticket, agent, run, skillsPlan, secondPlanVersion, "d".repeat(64)));
 
         assertTrue(thrown.getMostSpecificCause().getMessage()
                 .contains("agent_plan_versions_ticket_id_version_number_uk"));
@@ -655,7 +655,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
 
         assertTrue(thrown.getMostSpecificCause().getMessage()
                 .contains("agent_pull_requests_repository_full_name_number_uk"));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kaya.agent_pull_requests "
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM skills.agent_pull_requests "
                 + "WHERE lower(repository_full_name) = lower(?) AND number = 7", Integer.class, repository));
     }
 
@@ -670,8 +670,8 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID ticket = ticket(organization, agent);
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
-                INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, kind)
-                VALUES (?, ?, ?, 'PLAN'::kaya_agent_run_kind_enum)
+                INSERT INTO skills.agent_runs (organization_id, ticket_id, agent_user_id, kind)
+                VALUES (?, ?, ?, 'PLAN'::skills_agent_run_kind_enum)
                 """, organization, ticket, agent));
     }
 
@@ -706,7 +706,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         pullRequest(organization, ticket, plan, buildRun, repository(), 1, "MERGED");
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update("DELETE FROM kaya.agent_plan_versions WHERE id = ?", plan));
+                () -> jdbc.update("DELETE FROM skills.agent_plan_versions WHERE id = ?", plan));
     }
 
     /**
@@ -724,7 +724,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         pullRequest(organization, ticket, plan, buildRun, repository(), 1, "OPEN");
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update("DELETE FROM kaya.agent_runs WHERE id = ?", buildRun));
+                () -> jdbc.update("DELETE FROM skills.agent_runs WHERE id = ?", buildRun));
     }
 
     /**
@@ -788,7 +788,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
 
         assertEquals(List.of(buildRun), runs);
         assertEquals(builder, jdbc.queryForObject(
-                "SELECT agent_user_id FROM kaya.agent_runs WHERE id = ?", UUID.class, runs.get(0)));
+                "SELECT agent_user_id FROM skills.agent_runs WHERE id = ?", UUID.class, runs.get(0)));
     }
 
     /**

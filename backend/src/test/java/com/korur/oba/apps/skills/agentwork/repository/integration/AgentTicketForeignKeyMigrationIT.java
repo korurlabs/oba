@@ -27,9 +27,12 @@ import com.korur.oba.support.ScratchDatabases;
  * the schema in production, and seeded with runs on tickets.
  *
  * The moved runs keep their rows, ticket and waited-for ticket, a deleted ticket included. A ticket id in schema kaya
- * is a plain UUID: no Kaya table keeps a foreign key into the ticket app or a copy of its tickets, because agent work
+ * is a plain UUID: no Skills table keeps a foreign key into the ticket app or a copy of its tickets, because agent work
  * reads a ticket through the ticket app's code. Of the old tables only the plans stay in Kazan, because the previous
  * release still writes them.
+ *
+ * The scratch database stays at a version before the schema was renamed to skills, so the SQL run on it
+ * names the former schema kaya and its enum types.
  */
 class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
 
@@ -110,7 +113,7 @@ class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
 
     /**
      * After the migration, both runs, one on a live and one on a deleted ticket, are in schema kaya with their ticket
-     * and waited-for ticket, Kaya has no table of tickets, and of the old agent tables only the plans stay in Kazan.
+     * and waited-for ticket, Skills has no table of tickets, and of the old agent tables only the plans stay in Kazan.
      */
     @Test
     void migrate_runsOnTickets_movesTheRowsWithTheirTickets() {
@@ -143,7 +146,7 @@ class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
      * ticket is live.
      */
     @Test
-    void migrate_afterwards_noKayaTableRefersToKazanAndTicketIdsArePlain() {
+    void migrate_afterwards_noSkillsTableRefersToKazanAndTicketIdsArePlain() {
         databases.migrate(scratchName, AFTER);
 
         List<String> kazanReferences = jdbc.queryForList("""

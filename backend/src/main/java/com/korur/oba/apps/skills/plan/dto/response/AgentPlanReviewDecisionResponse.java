@@ -13,7 +13,7 @@ import java.util.UUID;
 import com.korur.oba.apps.skills.plan.enums.AgentPlanReviewDecision;
 
 /**
- * The reviewer agent's verdict as Kaya stored it: the feedback row on the version, which the plan page shows like an
+ * The reviewer agent's verdict as Skills stored it: the feedback row on the version, which the plan page shows like an
  * admin's decision.
  */
 @Builder

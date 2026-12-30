@@ -116,17 +116,17 @@ class DutyServiceIT extends AbstractAgentIT {
         admin = tenant.admin().getUser();
         // The fixture makes this person the named person and the approver.
         person = tenant.member().getUser();
-        agentUserId = anAgentWithKaya(tenant, uniqueAgentName());
+        agentUserId = anAgentWithSkills(tenant, uniqueAgentName());
         dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, person.getId());
     }
 
-    private UUID anAgentWithKaya(Tenant organization, String name) {
-        return UUID.fromString(createAgent(organization, name, AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA"));
+    private UUID anAgentWithSkills(Tenant organization, String name) {
+        return UUID.fromString(createAgent(organization, name, AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "SKILLS"));
     }
 
     // A change of only the name, based on the version the duty is stored with first.
     private DutyUpdateRequest aChangeOfTheNameTo(String name) {
-        UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.duties WHERE id = ?",
+        UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM skills.duties WHERE id = ?",
                 UUID.class, dutyId);
         return new DutyUpdateRequest(name, "Sample goal", DutyFixture.WORKFLOW_NAME, DutyFixture.MAX_RUNS_PER_DAY,
                 0, agentUserId, person.getId(), repositoryId, "06:30", 0);
@@ -134,22 +134,22 @@ class DutyServiceIT extends AbstractAgentIT {
 
     // What another person's save leaves behind: a new name and the next version.
     private void saveAnotherChange() {
-        jdbcTemplate.update("UPDATE kaya.duties SET name = 'First change', version = version + 1 WHERE id = ?", dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET name = 'First change', version = version + 1 WHERE id = ?", dutyId);
     }
 
     // Every column of the stored duty as one text, so any changed value shows.
     private String storedRowOf(UUID id) {
-        return jdbcTemplate.queryForObject("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, id);
+        return jdbcTemplate.queryForObject("SELECT d::text FROM skills.duties d WHERE d.id = ?", String.class, id);
     }
 
     private void storeStatus(String status) {
-        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", status, dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET status = ?::skills_duty_status_enum WHERE id = ?", status, dutyId);
     }
 
     // The name, status, version and approver of the duty as they are stored.
     private void assertStoredDuty(String name, String status, long version, User approver) {
         assertThat(jdbcTemplate.queryForMap("SELECT name, status::text AS status, version, approver_user_id "
-                + "FROM kaya.duties WHERE id = ?", dutyId).values())
+                + "FROM skills.duties WHERE id = ?", dutyId).values())
                 .containsExactly(name, status, version, approver.getId());
     }
 
@@ -165,7 +165,7 @@ class DutyServiceIT extends AbstractAgentIT {
         assertThatThrownBy(call).isInstanceOf(ForbiddenException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "AGT_SEC_002")
                 .hasFieldOrPropertyWithValue("errorValues",
-                        Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_DUTY_MANAGE));
+                        Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_SKILLS_DUTY_MANAGE));
         assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
     }
 
@@ -243,7 +243,7 @@ class DutyServiceIT extends AbstractAgentIT {
         void validRequest_isStoredStoppedAndAnsweredAsStored() {
             // Arrange: the organization has an agent with a known name and a repository for the new duty.
             String dutyAgentName = uniqueAgentName();
-            UUID dutyAgentUserId = anAgentWithKaya(tenant, dutyAgentName);
+            UUID dutyAgentUserId = anAgentWithSkills(tenant, dutyAgentName);
             UUID repositoryId = DutyFixture.insertRepository(jdbcTemplate, organizationId);
             DutyCreateRequest request = aNewDutyFor(dutyAgentUserId, repositoryId);
 
@@ -266,16 +266,16 @@ class DutyServiceIT extends AbstractAgentIT {
                     SELECT name, goal, workflow_name, max_runs_per_day, max_ticket_starts_per_week, version,
                            status::text AS status, agent_user_id, named_user_id, approver_user_id,
                            repository_id, start_time::text AS start_time
-                    FROM kaya.duties WHERE id = ? AND organization_id = ?
+                    FROM skills.duties WHERE id = ? AND organization_id = ?
                     """, dutyDetail.id(), organizationId);
             assertThat(storedDuty.values()).containsExactly("New duty", "New goal", "new-workflow", 3, 4, 0L,
                     "STOPPED", dutyAgentUserId, person.getId(), admin.getId(), repositoryId, "23:45:00");
             // The answered times are the stored ones; the database keeps moments to the microsecond.
             assertThat(dutyDetail.createdAt()).isCloseTo(jdbcTemplate.queryForObject(
-                    "SELECT created_at FROM kaya.duties WHERE id = ?", Timestamp.class, dutyDetail.id()).toInstant(),
+                    "SELECT created_at FROM skills.duties WHERE id = ?", Timestamp.class, dutyDetail.id()).toInstant(),
                     within(1, ChronoUnit.MICROS));
             assertThat(dutyDetail.updatedAt()).isCloseTo(jdbcTemplate.queryForObject(
-                    "SELECT updated_at FROM kaya.duties WHERE id = ?", Timestamp.class, dutyDetail.id()).toInstant(),
+                    "SELECT updated_at FROM skills.duties WHERE id = ?", Timestamp.class, dutyDetail.id()).toInstant(),
                     within(1, ChronoUnit.MICROS));
         }
 
@@ -290,15 +290,15 @@ class DutyServiceIT extends AbstractAgentIT {
             // The request itself is valid.
             DutyCreateRequest request = aNewDutyFor(agentUserId,
                     DutyFixture.insertRepository(jdbcTemplate, organizationId));
-            long dutiesBefore = count("SELECT count(*) FROM kaya.duties WHERE organization_id = ?", organizationId);
+            long dutiesBefore = count("SELECT count(*) FROM skills.duties WHERE organization_id = ?", organizationId);
 
             // Act and Assert: the agent is refused the action of managing duties.
             assertThatThrownBy(() -> dutyService.createDuty(agent, organizationId, request))
                     .isInstanceOf(ForbiddenException.class).hasFieldOrPropertyWithValue("errorCode", "AGT_SEC_002")
                     .hasFieldOrPropertyWithValue("errorValues",
-                            Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_DUTY_MANAGE));
+                            Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_SKILLS_DUTY_MANAGE));
             // The organization has the duties it had before.
-            assertThat(count("SELECT count(*) FROM kaya.duties WHERE organization_id = ?", organizationId))
+            assertThat(count("SELECT count(*) FROM skills.duties WHERE organization_id = ?", organizationId))
                     .isEqualTo(dutiesBefore);
         }
     }
@@ -312,10 +312,10 @@ class DutyServiceIT extends AbstractAgentIT {
         void changeOfEveryField_isStoredAndAnsweredWithTheNextVersion() {
             // Arrange
             // The duty is active, which the change must keep.
-            jdbcTemplate.update("UPDATE kaya.duties SET status = 'ACTIVE'::kaya_duty_status_enum WHERE id = ?", dutyId);
+            jdbcTemplate.update("UPDATE skills.duties SET status = 'ACTIVE'::skills_duty_status_enum WHERE id = ?", dutyId);
             // The organization has another agent, person and repository to change to.
             String newAgentName = uniqueAgentName();
-            UUID newAgentUserId = anAgentWithKaya(tenant, newAgentName);
+            UUID newAgentUserId = anAgentWithSkills(tenant, newAgentName);
             User newPerson = createActiveMember(tenant.organization(), tenant.domain(), OrganizationMemberRole.MEMBER)
                     .getUser();
             UUID newRepositoryId = DutyFixture.insertRepository(jdbcTemplate, organizationId);
@@ -341,13 +341,13 @@ class DutyServiceIT extends AbstractAgentIT {
                     SELECT name, goal, workflow_name, max_runs_per_day, max_ticket_starts_per_week, version,
                            status::text AS status, agent_user_id, named_user_id, approver_user_id,
                            repository_id, start_time::text AS start_time
-                    FROM kaya.duties WHERE id = ? AND organization_id = ?
+                    FROM skills.duties WHERE id = ? AND organization_id = ?
                     """, dutyId, organizationId);
             assertThat(storedDuty.values()).containsExactly("Changed duty", "Changed\ngoal", "changed-workflow", 7, 5,
                     1L, "ACTIVE", newAgentUserId, newPerson.getId(), admin.getId(), newRepositoryId, "23:45:00");
             // The answered time of the change is the stored one; the database keeps moments to the microsecond.
             assertThat(dutyDetail.updatedAt()).isCloseTo(jdbcTemplate.queryForObject(
-                    "SELECT updated_at FROM kaya.duties WHERE id = ?", Timestamp.class, dutyId).toInstant(),
+                    "SELECT updated_at FROM skills.duties WHERE id = ?", Timestamp.class, dutyId).toInstant(),
                     within(1, ChronoUnit.MICROS));
         }
 
@@ -361,7 +361,7 @@ class DutyServiceIT extends AbstractAgentIT {
 
             // Act and Assert: the change is refused, and no column of the duty changed.
             assertThatThrownBy(() -> dutyService.updateDuty(admin, organizationId, dutyId, change))
-                    .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_002");
+                    .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode", "SKL_DTY_002");
             assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
         }
 
@@ -371,13 +371,13 @@ class DutyServiceIT extends AbstractAgentIT {
             // Arrange: another organization has a duty.
             Tenant other = newTenant();
             UUID foreignDutyId = DutyFixture.insertDuty(jdbcTemplate, other.organization().getId(),
-                    anAgentWithKaya(other, uniqueAgentName()), other.member().getUser().getId());
+                    anAgentWithSkills(other, uniqueAgentName()), other.member().getUser().getId());
             String storedRow = storedRowOf(foreignDutyId);
             DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
 
             // Act and Assert: an admin of this organization is refused, and no column of that duty changed.
             assertThatThrownBy(() -> dutyService.updateDuty(admin, organizationId, foreignDutyId, change))
-                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_001");
+                    .isInstanceOf(NotFoundException.class).hasFieldOrPropertyWithValue("errorCode", "SKL_DTY_001");
             assertThat(storedRowOf(foreignDutyId)).isEqualTo(storedRow);
         }
 
@@ -398,7 +398,7 @@ class DutyServiceIT extends AbstractAgentIT {
                 dutyService.updateDuty(admin, organizationId, dutyId, change);
             })).isInstanceOf(OptimisticLockingFailureException.class);
             // The first change is stored, with the approver it had.
-            assertThat(jdbcTemplate.queryForMap("SELECT name, version, approver_user_id FROM kaya.duties WHERE id = ?",
+            assertThat(jdbcTemplate.queryForMap("SELECT name, version, approver_user_id FROM skills.duties WHERE id = ?",
                     dutyId).values()).containsExactly("First change", 1L, person.getId());
         }
 
@@ -448,7 +448,7 @@ class DutyServiceIT extends AbstractAgentIT {
 
         private void assertRefusedAsOutdated(Future<DutyDetailResponse> start) {
             assertThatThrownBy(() -> start.get(60, TimeUnit.SECONDS)).cause()
-                    .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_002");
+                    .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("errorCode", "SKL_DTY_002");
         }
 
         // The day a duty with the fixture's start time is first due when it starts now, in UTC.
@@ -461,13 +461,13 @@ class DutyServiceIT extends AbstractAgentIT {
         }
 
         private LocalDate storedDueDay() {
-            return jdbcTemplate.queryForObject("SELECT due_from FROM kaya.duties WHERE id = ?", LocalDate.class,
+            return jdbcTemplate.queryForObject("SELECT due_from FROM skills.duties WHERE id = ?", LocalDate.class,
                     dutyId);
         }
 
         // What a start a week ago left behind on the duty.
         private void storeDueDayOfAWeekAgo() {
-            jdbcTemplate.update("UPDATE kaya.duties SET due_from = ? WHERE id = ?",
+            jdbcTemplate.update("UPDATE skills.duties SET due_from = ? WHERE id = ?",
                     clock.instant().atOffset(ZoneOffset.UTC).toLocalDate().minusWeeks(1), dutyId);
         }
 
@@ -619,7 +619,7 @@ class DutyServiceIT extends AbstractAgentIT {
             UUID ownerId = owner.organization().getId();
             UUID storedDutyId = DutyFixture.insertDuty(jdbcTemplate, ownerId, dutyAgentUserId,
                     owner.member().getUser().getId(), status, DutyFixture.insertRepository(jdbcTemplate, ownerId));
-            jdbcTemplate.update("UPDATE kaya.duties SET due_from = ? WHERE id = ?", dueFrom, storedDutyId);
+            jdbcTemplate.update("UPDATE skills.duties SET due_from = ? WHERE id = ?", dueFrom, storedDutyId);
             return storedDutyId;
         }
 
@@ -632,7 +632,7 @@ class DutyServiceIT extends AbstractAgentIT {
             UUID dueOnTheDay = aDuty(DutyStatus.ACTIVE, DAY);
             // A second organization has a duty due from the day.
             Tenant other = newTenant();
-            UUID dueElsewhere = aDutyOf(other, anAgentWithKaya(other, uniqueAgentName()), DutyStatus.ACTIVE, DAY);
+            UUID dueElsewhere = aDutyOf(other, anAgentWithSkills(other, uniqueAgentName()), DutyStatus.ACTIVE, DAY);
 
             // Act: the due duties are listed.
             List<Duty> dueDuties = dutyQueryService.listActiveDutiesDueBy(DAY);
@@ -672,13 +672,13 @@ class DutyServiceIT extends AbstractAgentIT {
         }
 
         private LocalDate storedRunDay() {
-            return jdbcTemplate.queryForObject("SELECT last_run_day FROM kaya.duties WHERE id = ?", LocalDate.class,
+            return jdbcTemplate.queryForObject("SELECT last_run_day FROM skills.duties WHERE id = ?", LocalDate.class,
                     dutyId);
         }
 
         // Every column of the stored duty except the settled day, so the version and the time of the change show.
         private String storedRowWithoutTheRunDay() {
-            return jdbcTemplate.queryForObject("SELECT (to_jsonb(d) - 'last_run_day')::text FROM kaya.duties d "
+            return jdbcTemplate.queryForObject("SELECT (to_jsonb(d) - 'last_run_day')::text FROM skills.duties d "
                     + "WHERE d.id = ?", String.class, dutyId);
         }
 
@@ -777,14 +777,14 @@ class DutyServiceIT extends AbstractAgentIT {
         }
 
         private LocalDate storedCheckedDay() {
-            return jdbcTemplate.queryForObject("SELECT last_checked_day FROM kaya.duties WHERE id = ?",
+            return jdbcTemplate.queryForObject("SELECT last_checked_day FROM skills.duties WHERE id = ?",
                     LocalDate.class, dutyId);
         }
 
         // Every column of the stored duty except the checked day, so the run day, the version and the time of the last
         // change show.
         private String storedRowWithoutTheCheckedDay() {
-            return jdbcTemplate.queryForObject("SELECT (to_jsonb(d) - 'last_checked_day')::text FROM kaya.duties d "
+            return jdbcTemplate.queryForObject("SELECT (to_jsonb(d) - 'last_checked_day')::text FROM skills.duties d "
                     + "WHERE d.id = ?", String.class, dutyId);
         }
 
@@ -895,7 +895,7 @@ class DutyServiceIT extends AbstractAgentIT {
 
         // Every column of the three stored duties except the checked day, in a fixed order.
         private List<String> storedRowsWithoutTheCheckedDay(UUID first, UUID second, UUID third) {
-            return jdbcTemplate.queryForList("SELECT (to_jsonb(d) - 'last_checked_day')::text FROM kaya.duties d "
+            return jdbcTemplate.queryForList("SELECT (to_jsonb(d) - 'last_checked_day')::text FROM skills.duties d "
                     + "WHERE d.id IN (?, ?, ?) ORDER BY d.id", String.class, first, second, third);
         }
 
@@ -906,7 +906,7 @@ class DutyServiceIT extends AbstractAgentIT {
             // This organization and a second one each have a duty with a checked day.
             Tenant other = newTenant();
             UUID otherDutyId = DutyFixture.insertDuty(jdbcTemplate, other.organization().getId(),
-                    anAgentWithKaya(other, uniqueAgentName()), other.member().getUser().getId());
+                    anAgentWithSkills(other, uniqueAgentName()), other.member().getUser().getId());
             DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, DAY);
             DutyFixture.updateLastCheckedDay(jdbcTemplate, otherDutyId, DAY.minusDays(1));
             // A third duty was never checked.
@@ -916,14 +916,14 @@ class DutyServiceIT extends AbstractAgentIT {
             // Act and Assert: the clear runs in a transaction that is rolled back, so no other duty stays changed.
             new TransactionTemplate(transactionManager).executeWithoutResult((TransactionStatus transaction) -> {
                 transaction.setRollbackOnly();
-                long checkedDuties = count("SELECT count(*) FROM kaya.duties WHERE last_checked_day IS NOT NULL");
+                long checkedDuties = count("SELECT count(*) FROM skills.duties WHERE last_checked_day IS NOT NULL");
 
                 int clearedDuties = dutyService.clearCheckedDays();
 
                 // The answer is the number of duties that had a checked day.
                 assertThat((long) clearedDuties).isEqualTo(checkedDuties);
                 // None of the three duties has a checked day, and their other columns are as they were.
-                assertThat(jdbcTemplate.queryForList("SELECT last_checked_day FROM kaya.duties WHERE id IN (?, ?, ?)",
+                assertThat(jdbcTemplate.queryForList("SELECT last_checked_day FROM skills.duties WHERE id IN (?, ?, ?)",
                         LocalDate.class, dutyId, otherDutyId, uncheckedDutyId)).containsExactly(null, null, null);
                 assertThat(storedRowsWithoutTheCheckedDay(dutyId, otherDutyId, uncheckedDutyId))
                         .isEqualTo(otherColumns);

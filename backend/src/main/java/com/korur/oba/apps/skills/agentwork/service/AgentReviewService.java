@@ -16,8 +16,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Command service for the reviews the reviewer agent posts on pull requests. GitHub holds the review; after an
- * approval of an agent's pull request that Kaya has cleared, GitHub's auto-merge is turned on as well. For an agent
- * run's pull request Kaya also keeps which head the reviewer agent was last asked to review and which head got its
+ * approval of an agent's pull request that Skills has cleared, GitHub's auto-merge is turned on as well. For an agent
+ * run's pull request Skills also keeps which head the reviewer agent was last asked to review and which head got its
  * verdict, so the sweep asks again for a head that still waits for one. Before each ask it removes the credit line
  * the agents' hosted environment appends to an agent pull request's description.
  */
@@ -33,24 +33,24 @@ public interface AgentReviewService {
      * Nothing is posted unless every check passes.
      *
      * An approval of an agent's pull request waits for the end of the ticket's open run, whose commits nobody has
-     * reviewed yet: Kaya turns off an older auto-merge, refuses the approval and posts nothing. A request for changes
+     * reviewed yet: Skills turns off an older auto-merge, refuses the approval and posts nothing. A request for changes
      * is posted during a run too. It is kept with its link, and an older auto-merge is then turned off.
      *
-     * Before an approval of an agent's pull request is posted, Kaya judges whether the head may merge without a
-     * person. When it may not, or could not be judged, Kaya first tries to turn off an auto-merge left on by an
+     * Before an approval of an agent's pull request is posted, Skills judges whether the head may merge without a
+     * person. When it may not, or could not be judged, Skills first tries to turn off an auto-merge left on by an
      * earlier approval, because the new approval could merge the head at once. That does not take a pull request out
      * of the merge queue. A pull request no agent run opened is left alone.
      *
      * After GitHub accepted an approval, GitHub's auto-merge is turned on for the approved head when the pull
-     * request is an agent's pull request that Kaya has cleared, as
-     * {@link com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Kaya
-     * knows the run that opened it and that run is not the reviewer agent's own, Kaya read the approved head, none of
+     * request is an agent's pull request that Skills has cleared, as
+     * {@link com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator#isClearedForAutoMerge} decides: Skills
+     * knows the run that opened it and that run is not the reviewer agent's own, Skills read the approved head, none of
      * its guards flagged the pull request, it merges into the default branch, and it is small enough to merge without
      * a person, as the repository's own size check on the approved head judges it where the repository has one. In a
      * repository listed with a folder, the rules of the default branch must also be sufficient, as
      * {@link com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator#areBranchRulesSufficientForAutoMerge}
      * decides. The approval clears only a request for changes that was on record before it was posted. When another
-     * one or a run crossed it, or Kaya cannot tell, auto-merge is not turned on, or is turned off again.
+     * one or a run crossed it, or Skills cannot tell, auto-merge is not turned on, or is turned off again.
      * What became of auto-merge is part of the answer and never fails the post; only a failed read of the agent's
      * pull request or its open run before the post does, and then nothing is posted.
      *
@@ -76,7 +76,7 @@ public interface AgentReviewService {
      * @throws com.korur.oba.connect.github.exception.GithubOutcomeUnknownException
      *         when GitHub may have stored the review without saying so
      * @throws RuntimeException
-     *         when a read of the pull request in Kaya's database before the post fails, with nothing posted: answered
+     *         when a read of the pull request in Skills' database before the post fails, with nothing posted: answered
      *         503 GEN_UPS_004 for a database timeout, else 500 GEN_INT_001
      */
     AgentReviewResponse post(User user, AgentReviewPostRequest request);
@@ -86,8 +86,8 @@ public interface AgentReviewService {
      * delivery makes before it fires the reviewer's routine, so the sweep does not ask for the same head again
      * before its wait has passed. A pull request no agent run opened records nothing.
      *
-     * A delivery that comes before Kaya has the row of an agent run's pull request records nothing either. The
-     * sweep's wait then counts from the moment Kaya recorded the head, so it covers this ask as well.
+     * A delivery that comes before Skills has the row of an agent run's pull request records nothing either. The
+     * sweep's wait then counts from the moment Skills recorded the head, so it covers this ask as well.
      *
      * @param organizationId     the organization of the GitHub delivery
      * @param repositoryFullName the repository as "owner/name", in any case
@@ -97,7 +97,7 @@ public interface AgentReviewService {
     void recordReviewAsk(UUID organizationId, String repositoryFullName, int number, String headSha);
 
     /**
-     * Tells whether an open run of its ticket holds the reviewer agent's review of a pull request. Kaya refuses an
+     * Tells whether an open run of its ticket holds the reviewer agent's review of a pull request. Skills refuses an
      * approval during such a run, so an ask would spend a reviewer session, and one of the few asks a head may get,
      * on a review that cannot be posted. A pull request no agent run opened has no ticket and is never held.
      *
@@ -117,8 +117,8 @@ public interface AgentReviewService {
      * that the rules of a delivery hold for the pull request as GitHub shows it now. It is claimed before the
      * reviewer's routine is fired, so a delivery or another instance's sweep that asked meanwhile is not repeated.
      *
-     * A head without a recorded ask is due only once the wait has passed since Kaya recorded it, because its
-     * delivery may have asked before Kaya had the row. While the ticket has an open run nothing is asked, because Kaya
+     * A head without a recorded ask is due only once the wait has passed since Skills recorded it, because its
+     * delivery may have asked before Skills had the row. While the ticket has an open run nothing is asked, because Skills
      * would refuse the approval; a sweep after the run asks.
      *
      * In a repository listed with a folder, every call first applies the limit, also to a reviewed or refused head,
@@ -154,7 +154,7 @@ public interface AgentReviewService {
      * Turns GitHub's auto-merge off and on again for an approved pull request that stays out of the merge queue.
      *
      * Bigger picture:
-     * It is turned on only when Kaya clears the head again, and goes off again when a request for changes or a run
+     * It is turned on only when Skills clears the head again, and goes off again when a request for changes or a run
      * crossed the attempt. One that a person turned off meanwhile stays off.
      *
      * @docType STANDARD

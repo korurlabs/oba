@@ -61,7 +61,7 @@ public interface RepositoryPackQueryService {
      * @param organizationId the organization of the request
      * @param packId         the pack
      * @return the pack and its repositories
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     PackDetailResponse getPackWithRepositories(UUID organizationId, UUID packId);
@@ -74,7 +74,7 @@ public interface RepositoryPackQueryService {
      * @param organizationId the organization of the request
      * @param repositoryId   the repository
      * @return the packs and the latest release
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository
      */
     RepositoryPackResponse getPacks(UUID organizationId, UUID repositoryId);
@@ -96,7 +96,7 @@ public interface RepositoryPackQueryService {
      * @param organizationId the organization of the repository
      * @param repositoryId   the repository
      * @return the packs and folders
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository
      */
     List<PackMountInternal> getMounts(UUID organizationId, UUID repositoryId);
@@ -108,7 +108,7 @@ public interface RepositoryPackQueryService {
      * @param organizationId the organization of the pack
      * @param packId         the pack
      * @return the repository ids; empty for a pack that is not required and that no repository lists
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     List<UUID> getRepositoryIdsOfPack(UUID organizationId, UUID packId);

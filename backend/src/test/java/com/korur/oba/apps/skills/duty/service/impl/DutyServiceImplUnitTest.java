@@ -39,7 +39,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.skills.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.skills.agentwork.service.AgentRunService;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.constant.service.DutyServiceLogConstant;
 import com.korur.oba.apps.skills.duty.dto.request.DutyCreateRequest;
 import com.korur.oba.apps.skills.duty.dto.request.DutyStartRequest;
@@ -199,7 +199,7 @@ class DutyServiceImplUnitTest {
             // Arrange: the caller is an agent, which may not manage duties.
             ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refusal).when(agentValidator)
-                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
 
             // Act and Assert: the agent gets the refusal, and nothing was checked, built or stored.
             assertThatThrownBy(() -> dutyService.createDuty(user, organizationId, createRequest)).isSameAs(refusal);
@@ -210,7 +210,7 @@ class DutyServiceImplUnitTest {
         @DisplayName("A duty for an agent that cannot do its runs stores nothing")
         void unusableAgent_storesNothing() {
             // Arrange: the chosen agent cannot be used.
-            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_AGENT_NOT_ACTIVE);
+            ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.VAL_DUTY_AGENT_NOT_ACTIVE);
             doThrow(refusal).when(dutyValidator).ensureAgentUsable(organizationId, createRequest.agentUserId());
 
             // Act and Assert: the refusal reaches the caller, and no duty was built or stored.
@@ -222,7 +222,7 @@ class DutyServiceImplUnitTest {
         @DisplayName("A duty naming a person who cannot act on it stores nothing")
         void unusableNamedUser_storesNothing() {
             // Arrange: the named person cannot be used.
-            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
+            ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
             doThrow(refusal).when(dutyValidator).ensureNamedUserUsable(organizationId, createRequest.namedUserId());
 
             // Act and Assert: the refusal reaches the caller, and no duty was built or stored.
@@ -234,7 +234,7 @@ class DutyServiceImplUnitTest {
         @DisplayName("A duty for a repository the organization does not have stores nothing")
         void unknownRepository_storesNothing() {
             // Arrange: the organization has no such repository.
-            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND);
+            NotFoundException refusal = new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND);
             doThrow(refusal).when(dutyValidator).ensureRepositoryUsable(organizationId, createRequest.repositoryId());
 
             // Act and Assert: the refusal reaches the caller, and no duty was built or stored.
@@ -282,7 +282,7 @@ class DutyServiceImplUnitTest {
             // Arrange: the caller is an agent, which may not manage duties.
             ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refusal).when(agentValidator)
-                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
 
             // Act and Assert: the agent gets the refusal, and nothing was looked up or stored.
             assertThatThrownBy(() -> dutyService.updateDuty(user, organizationId, dutyId, request)).isSameAs(refusal);
@@ -293,7 +293,7 @@ class DutyServiceImplUnitTest {
         @DisplayName("A change based on an older version stores nothing")
         void olderVersion_storesNothing() {
             // Arrange: the duty was saved after the client read it.
-            ConflictException refusal = new ConflictException(ExceptionDomainKayaError.STA_DUTY_VERSION_OUTDATED);
+            ConflictException refusal = new ConflictException(ExceptionDomainSkillsError.STA_DUTY_VERSION_OUTDATED);
             when(dutyValidator.ensureDutyExists(organizationId, dutyId)).thenReturn(storedDuty);
             doThrow(refusal).when(dutyValidator).ensureVersion(storedDuty, request.version());
 
@@ -306,7 +306,7 @@ class DutyServiceImplUnitTest {
         @DisplayName("A change to an agent, person or repository the duty cannot use stores nothing")
         void refusedReference_storesNothing() {
             // Arrange: the new agent cannot be used.
-            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_AGENT_NOT_ACTIVE);
+            ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.VAL_DUTY_AGENT_NOT_ACTIVE);
             when(dutyValidator.ensureDutyExists(organizationId, dutyId)).thenReturn(storedDuty);
             doThrow(refusal).when(dutyValidator).ensureChangedReferencesUsable(storedDuty, request);
 
@@ -436,7 +436,7 @@ class DutyServiceImplUnitTest {
             // Arrange: the caller is an agent, which may not manage duties.
             ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refusal).when(agentValidator)
-                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
 
             // Act and Assert: the agent gets the refusal, and nothing was looked up or stored.
             assertThatThrownBy(() -> dutyService.startDuty(user, organizationId, dutyId, startRequest)).isSameAs(refusal);
@@ -449,7 +449,7 @@ class DutyServiceImplUnitTest {
         void outdatedVersion_storesNothing(DutyStatus status) {
             // Arrange: the duty was saved after the person read it.
             aLockedDuty(status);
-            ConflictException refusal = new ConflictException(ExceptionDomainKayaError.STA_DUTY_VERSION_OUTDATED);
+            ConflictException refusal = new ConflictException(ExceptionDomainSkillsError.STA_DUTY_VERSION_OUTDATED);
             doThrow(refusal).when(dutyValidator).ensureVersion(storedDuty, 4);
 
             // Act and Assert: the refusal reaches the caller, and the duty was neither changed nor stored.
@@ -464,7 +464,7 @@ class DutyServiceImplUnitTest {
         void unusableAgent_storesNothing() {
             // Arrange: the agent of the duty cannot be used.
             aLockedDuty(DutyStatus.STOPPED);
-            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_AGENT_NOT_ACTIVE);
+            ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.VAL_DUTY_AGENT_NOT_ACTIVE);
             doThrow(refusal).when(dutyValidator).ensureAgentUsable(organizationId, storedDuty.getAgentUserId());
 
             // Act and Assert: the start is refused without a change.
@@ -476,7 +476,7 @@ class DutyServiceImplUnitTest {
         void unusableNamedUser_storesNothing() {
             // Arrange: the named person of the duty cannot be used.
             aLockedDuty(DutyStatus.STOPPED);
-            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
+            ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
             doThrow(refusal).when(dutyValidator).ensureNamedUserUsable(organizationId, storedDuty.getNamedUserId());
 
             // Act and Assert: the start is refused without a change.
@@ -488,7 +488,7 @@ class DutyServiceImplUnitTest {
         void unusableRepository_storesNothing() {
             // Arrange: the repository of the duty is archived.
             aLockedDuty(DutyStatus.STOPPED);
-            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED);
+            ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.VAL_REPOSITORY_ARCHIVED);
             doThrow(refusal).when(dutyValidator).ensureRepositoryUsable(organizationId, storedDuty.getRepositoryId());
 
             // Act and Assert: the start is refused without a change.
@@ -653,7 +653,7 @@ class DutyServiceImplUnitTest {
             // Arrange: the caller is an agent, which may not manage duties.
             ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refusal).when(agentValidator)
-                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
 
             // Act and Assert: the agent gets the refusal, and nothing was looked up or stored.
             assertThatThrownBy(() -> dutyService.stopDuty(user, organizationId, dutyId)).isSameAs(refusal);
@@ -664,7 +664,7 @@ class DutyServiceImplUnitTest {
         @DisplayName("A duty the organization does not have stores nothing")
         void unknownDuty_storesNothing() {
             // Arrange: the organization has no duty with the id.
-            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+            NotFoundException refusal = new NotFoundException(ExceptionDomainSkillsError.NOT_DUTY_FOUND);
             when(dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId)).thenThrow(refusal);
 
             // Act and Assert: the refusal reaches the caller, and nothing was stored or cancelled.

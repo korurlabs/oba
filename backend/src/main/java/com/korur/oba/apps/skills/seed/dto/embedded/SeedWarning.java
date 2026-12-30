@@ -14,7 +14,7 @@ import com.korur.oba.apps.skills.validation.dto.embedded.Violation;
 
 /**
  * A size limit a file of today's repository breaks, which the seed imports anyway: a seed mirrors
- * the repository as it is, and the limits refuse only the changes made through Kaya. Each warning
+ * the repository as it is, and the limits refuse only the changes made through Skills. Each warning
  * names the set the file was named in.
  */
 @Schema(description = "A size limit the seeded files break; imported, reported as a warning")

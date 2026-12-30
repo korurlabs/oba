@@ -45,7 +45,7 @@ class VersionReadIT extends AbstractVersionIT {
 
     private UUID insertVersion(UUID packId, int number, String status, UUID baseVersionId) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.versions (organization_id, pack_id, number, status, base_version_id, proposed_by, source, reason)
+                INSERT INTO skills.versions (organization_id, pack_id, number, status, base_version_id, proposed_by, source, reason)
                 VALUES (?, ?, ?, ?::version_version_status_enum, ?, ?, 'SEED'::version_version_source_enum, ?)
                 RETURNING id
                 """, UUID.class, tenant.organization().getId(), packId, number, status, baseVersionId, proposer,
@@ -66,7 +66,7 @@ class VersionReadIT extends AbstractVersionIT {
     /** Records an approval of the version by the given person. */
     private void insertApproval(UUID versionId, UUID reviewerId) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.reviews (version_id, reviewer_id, decision)
+                INSERT INTO skills.reviews (version_id, reviewer_id, decision)
                 VALUES (?, ?, 'APPROVE'::review_review_decision_enum)
                 """, versionId, reviewerId);
     }
@@ -92,7 +92,7 @@ class VersionReadIT extends AbstractVersionIT {
     private long countStatementsOfListing(UUID packId, int amount) throws Exception {
         // Only the listing's own statements count, not those of a scheduled job that runs beside it.
         return RequestStatements.ranBy(() ->
-            mockMvc.perform(in(tenant, get("/kaya/versions")
+            mockMvc.perform(in(tenant, get("/skills/versions")
                                     .param("packId", packId.toString())
                                     .param("amount", String.valueOf(amount))
                                     .param("page", "1"),
@@ -111,7 +111,7 @@ class VersionReadIT extends AbstractVersionIT {
         insertVersion(pack, 3, "DRAFT", second);
         approvedVersion(insertPack(tenant.organization(), "other"), 1);
 
-        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", pack.toString()).param("amount", "2"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions").param("packId", pack.toString()).param("amount", "2"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].number").value(3))
@@ -124,7 +124,7 @@ class VersionReadIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[1].source").value("SEED"))
                 .andExpect(jsonPath("$.pagination.totalElements").value(3));
 
-        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", pack.toString()).param("status", "SUPERSEDED"),
+        mockMvc.perform(in(tenant, get("/skills/versions").param("packId", pack.toString()).param("status", "SUPERSEDED"),
                         member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
@@ -141,12 +141,12 @@ class VersionReadIT extends AbstractVersionIT {
         UUID second = insertVersion(pack, 2, "APPROVED", first);
         User approver = tenant.admin().getUser();
         jdbcTemplate.update("""
-                INSERT INTO kaya.reviews (version_id, reviewer_id, decision)
+                INSERT INTO skills.reviews (version_id, reviewer_id, decision)
                 VALUES (?, ?, 'APPROVE'::review_review_decision_enum)
                 """, second, approver.getId());
 
         // Act and assert
-        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", pack.toString()), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions").param("packId", pack.toString()), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(second.toString()))
                 .andExpect(jsonPath("$.data[0].proposedByName")
@@ -209,7 +209,7 @@ class VersionReadIT extends AbstractVersionIT {
         UUID foreign = insertPack(other.organization(), "foreign");
         approvedVersion(foreign, 1);
 
-        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", foreign.toString()), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions").param("packId", foreign.toString()), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
     }
@@ -225,7 +225,7 @@ class VersionReadIT extends AbstractVersionIT {
         insertFile(tenant.organization(), version, ".agents/rules/core.md", "# Core rules\n");
         insertFile(tenant.organization(), version, ".agents/hooks/dispatch.sh", FileMode.EXECUTABLE, "#!/bin/sh\n");
 
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(version.toString()))
                 .andExpect(jsonPath("$.data.packId").value(pack.toString()))
@@ -247,12 +247,12 @@ class VersionReadIT extends AbstractVersionIT {
         Tenant other = newTenant();
         UUID foreign = approvedVersion(insertPack(other.organization(), "foreign"), 1);
 
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + foreign), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions/" + foreign), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + foreign + "/file?path=AGENTS.md"), member, null))
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+        mockMvc.perform(in(tenant, get("/skills/versions/" + foreign + "/file?path=AGENTS.md"), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     // --- GET /versions/{id}/file ---
@@ -266,7 +266,7 @@ class VersionReadIT extends AbstractVersionIT {
         byte[] binary = {(byte) 0xff, (byte) 0xfe, 0x00, 0x41};
         insertBytes(tenant.organization(), version, ".agents/hooks/icon.bin", binary);
 
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version + "/file").param("path", ".agents/rules/core.md"),
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version + "/file").param("path", ".agents/rules/core.md"),
                         member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.versionId").value(version.toString()))
@@ -274,14 +274,14 @@ class VersionReadIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.encoding").value("UTF_8"))
                 .andExpect(jsonPath("$.data.content").value(text));
 
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version + "/file").param("path", ".agents/hooks/icon.bin"),
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version + "/file").param("path", ".agents/hooks/icon.bin"),
                         member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.encoding").value("BASE64"))
                 .andExpect(jsonPath("$.data.content").value(Base64.getEncoder().encodeToString(binary)))
                 .andExpect(jsonPath("$.data.size").value(4));
 
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version + "/file").param("path", SKILL_LINK), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version + "/file").param("path", SKILL_LINK), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mode").value("SYMLINK"))
                 .andExpect(jsonPath("$.data.symlinkTarget").value("../../.agents/skills/tool"))
@@ -293,12 +293,12 @@ class VersionReadIT extends AbstractVersionIT {
     void getFile_unknownPath_answers404AndMissingPath_answers400() throws Exception {
         UUID version = approvedVersion(insertPack(tenant.organization(), "org"), 1);
 
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version + "/file").param("path", "AGENTS.md"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version + "/file").param("path", "AGENTS.md"), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version + "/file"), member, null))
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version + "/file"), member, null))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version + "/file").param("path", " "), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version + "/file").param("path", " "), member, null))
                 .andExpect(status().isUnprocessableEntity());
     }
 }

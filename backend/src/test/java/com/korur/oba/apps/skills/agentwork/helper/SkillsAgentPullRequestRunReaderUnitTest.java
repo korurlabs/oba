@@ -25,7 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class KayaAgentPullRequestRunReaderUnitTest {
+class SkillsAgentPullRequestRunReaderUnitTest {
 
     private static final String REPOSITORY = "KorurLabs/Oba";
     private static final int NUMBER = 42;
@@ -34,11 +34,11 @@ class KayaAgentPullRequestRunReaderUnitTest {
     private AgentRunQueryService agentRunQueryService;
 
     private final UUID organizationId = UUID.randomUUID();
-    private KayaAgentPullRequestRunReader reader;
+    private SkillsAgentPullRequestRunReader reader;
 
     @BeforeEach
     void setUp() {
-        reader = new KayaAgentPullRequestRunReader(agentRunQueryService);
+        reader = new SkillsAgentPullRequestRunReader(agentRunQueryService);
     }
 
     private static AgentRunOfPullRequestProjection run(UUID ticketId, UUID runAgentOwnerUserId,

@@ -18,7 +18,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.delivery.constant.DeliveryConstant;
 import com.korur.oba.apps.skills.delivery.constant.DeliveryExceptionLogConstant;
 import com.korur.oba.apps.skills.delivery.mapper.DeliveryMapper;
@@ -96,7 +96,7 @@ public class DeliveryValidator {
      *                                  pack whose folder holds a new file, or null for a new file at the
      *                                  repository root
      * @return where the release delivers the receiving pack; null when the proposal names none
-     * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
      *         with every file, by the pack that delivered it
      */
     public PackVersionEntry ensureReceivingPackIsDeliveredToThisRepository(UUID organizationId, UUID receivingPackId,
@@ -117,7 +117,7 @@ public class DeliveryValidator {
                 new ArrayList<>(packThatDeliveredEachFile.keySet()), packThatDeliveredEachFile);
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DeliveryExceptionLogConstant.PROPOSAL_RECEIVING_PACK_NOT_DELIVERED,
                 receivingPackId, release.getId(), organizationId);
-        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
+        throw new ValidationException(ExceptionDomainSkillsError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
                 Map.of(DeliveryConstant.FIELD_TARGET_PACK_ID, receivingPackId.toString(),
                         DeliveryConstant.FIELD_OWNERS, refusedFilesByPack));
     }
@@ -137,7 +137,7 @@ public class DeliveryValidator {
      * @param release                   the release the checkout was edited on
      * @param packThatDeliveredEachFile each proposed file with the pack that delivered it, or null for a
      *                                  new file at the repository root
-     * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
      *         with the files it does not inherit, by the pack that delivered them
      */
     public void ensureReceivingPackInheritsEveryFileItWouldOverride(UUID organizationId,
@@ -164,7 +164,7 @@ public class DeliveryValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                 DeliveryExceptionLogConstant.PROPOSAL_RECEIVING_PACK_DOES_NOT_INHERIT_FILES,
                 receivingPackInTheRelease.packId(), release.getId(), organizationId, refusedFilesByPack.size());
-        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
+        throw new ValidationException(ExceptionDomainSkillsError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
                 Map.of(DeliveryConstant.FIELD_TARGET_PACK_ID, receivingPackInTheRelease.packId().toString(),
                         DeliveryConstant.FIELD_OWNERS, refusedFilesByPack));
     }
@@ -183,7 +183,7 @@ public class DeliveryValidator {
      * @param release                   the release the checkout was edited on
      * @param packThatDeliveredEachFile each proposed file with the pack that delivered it, or null for a
      *                                  new file at the repository root
-     * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#DELIVERY_PROPOSAL_TARGET_PACK_REFUSED}
      *         with the files outside the folder, by the pack that delivered them or root
      */
     public void ensureNewFilesLieInsideTheReceivingPacksFolder(UUID organizationId,
@@ -214,7 +214,7 @@ public class DeliveryValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                 DeliveryExceptionLogConstant.PROPOSAL_FILES_OUTSIDE_RECEIVING_PACK_FOLDER,
                 receivingPackInTheRelease.packId(), release.getId(), organizationId, refusedFilesByPack.size());
-        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
+        throw new ValidationException(ExceptionDomainSkillsError.DELIVERY_PROPOSAL_TARGET_PACK_REFUSED,
                 Map.of(DeliveryConstant.FIELD_TARGET_PACK_ID, receivingPackInTheRelease.packId().toString(),
                         DeliveryConstant.FIELD_OWNERS, refusedFilesByPack));
     }
@@ -230,7 +230,7 @@ public class DeliveryValidator {
      * @param aNewFileNeedsTheRootPack        whether a new file at the root has no other pack to go to
      * @param deepestPacksAtTheRepositoryRoot the deepest packs composed at the root; empty when not needed
      * @return the root pack that receives the new files; null when no new file needs one
-     * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_SPANS_OWNERS} with the
+     * @throws ValidationException {@link ExceptionDomainSkillsError#DELIVERY_PROPOSAL_SPANS_OWNERS} with the
      *         candidates
      */
     public UUID ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(UUID organizationId, UUID repositoryId,
@@ -249,7 +249,7 @@ public class DeliveryValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                 DeliveryExceptionLogConstant.PROPOSAL_NO_SINGLE_ROOT_PACK_FOR_NEW_FILES,
                 repositoryId, organizationId, candidates.size());
-        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS,
+        throw new ValidationException(ExceptionDomainSkillsError.DELIVERY_PROPOSAL_SPANS_OWNERS,
                 Map.of(DeliveryConstant.FIELD_CANDIDATES, candidates));
     }
 
@@ -260,7 +260,7 @@ public class DeliveryValidator {
      * @param releaseId                the release the checkout was edited on
      * @param packThatReceivesEachFile each proposed file with the pack it goes to, in proposal order
      * @return the pack that receives the proposal
-     * @throws ValidationException {@link ExceptionDomainKayaError#DELIVERY_PROPOSAL_SPANS_OWNERS} with the
+     * @throws ValidationException {@link ExceptionDomainSkillsError#DELIVERY_PROPOSAL_SPANS_OWNERS} with the
      *         files of each pack
      */
     public UUID ensureProposalChangesOnlyOnePack(UUID machineId, UUID releaseId,
@@ -273,7 +273,7 @@ public class DeliveryValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DeliveryExceptionLogConstant.PROPOSAL_CHANGES_SEVERAL_PACKS,
                 machineId, releaseId, filesEachPackReceives.size());
-        throw new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS,
+        throw new ValidationException(ExceptionDomainSkillsError.DELIVERY_PROPOSAL_SPANS_OWNERS,
                 Map.of(DeliveryConstant.FIELD_OWNERS, filesEachPackReceives));
     }
 
@@ -297,7 +297,7 @@ public class DeliveryValidator {
      *                                                      proposal names no pack or overrides nothing
      * @param proposedFiles                                 the proposed files at the paths the receiving
      *                                                      pack stores them at
-     * @throws ConflictException {@link ExceptionDomainKayaError#VERSION_REBASE_REQUIRED} with no
+     * @throws ConflictException {@link ExceptionDomainSkillsError#VERSION_REBASE_REQUIRED} with no
      *         currentVersionId, since the parent packs may stand at several versions, and the conflicts
      */
     public void ensureParentPackHasNotChangedTheOverriddenFilesSinceTheRelease(UUID organizationId, UUID receivingPackId,
@@ -325,7 +325,7 @@ public class DeliveryValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                 DeliveryExceptionLogConstant.PROPOSAL_PARENT_PACK_CHANGED_OVERRIDDEN_FILES,
                 receivingPackId, organizationId, overriddenFilesTheParentPackChanged.size());
-        throw new ConflictException(ExceptionDomainKayaError.VERSION_REBASE_REQUIRED, errorValues);
+        throw new ConflictException(ExceptionDomainSkillsError.VERSION_REBASE_REQUIRED, errorValues);
     }
 
     /** The paths named more than once, sorted, so the refusal reads the same on every run. */

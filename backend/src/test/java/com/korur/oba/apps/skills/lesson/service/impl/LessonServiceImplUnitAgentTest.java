@@ -25,7 +25,7 @@ import java.util.UUID;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.lesson.dto.request.LessonDecisionRequest;
 import com.korur.oba.apps.skills.lesson.dto.request.LessonDeliveryRequest;
 import com.korur.oba.apps.skills.lesson.dto.request.LessonRequest;
@@ -83,7 +83,7 @@ class LessonServiceImplUnitAgentTest {
         lessonService = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService,
                 mock(RepositoryQueryService.class), organizationAccessQueryService, userAccessHelper,
                 new AgentValidator(userQueryService, loggingService), lessonValidator,
-                new LessonMapper(mock(RepositoryQueryService.class), mock(KayaUserQueryService.class),
+                new LessonMapper(mock(RepositoryQueryService.class), mock(SkillsUserQueryService.class),
                         new DeliveryProposalProperties("https://app.example.com")), mock(LessonDeliveryRateLimiter.class),
                 loggingService, Clock.systemUTC());
     }
@@ -96,7 +96,7 @@ class LessonServiceImplUnitAgentTest {
                 agent, organizationId, new LessonRequest("Title", "Body", null)));
 
         assertEquals("AGT_SEC_002", exception.getErrorCode());
-        assertEquals("KAYA_LESSON_CREATE", exception.getErrorValues().get("action"));
+        assertEquals("SKILLS_LESSON_CREATE", exception.getErrorValues().get("action"));
         verifyNoInteractions(lessonRepository);
     }
 

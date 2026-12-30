@@ -63,7 +63,7 @@ import com.korur.oba.apps.skills.plan.service.PlanService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/plans")
+@RequestMapping("/skills/plans")
 @Tag(name = "Plans", description = "Plans Claude Code wrote and the feedback members give on them")
 public class PlanController {
 
@@ -88,7 +88,7 @@ public class PlanController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: sessionId names no session of the organization "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: sessionId names no session of the organization "
                     + "the caller may read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a paging or filter value is invalid"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -146,7 +146,7 @@ public class PlanController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
                     + "an AGENT plan of an agent the member does not own, to a member who is not ADMIN or OWNER"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such plan in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlanDetailResponse>> getPlan(
@@ -174,7 +174,7 @@ public class PlanController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
                     + "an AGENT plan of an agent the member does not own, to a member who is not ADMIN or OWNER"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such version"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such plan in the organization, or no such version"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the version number is below 1"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -205,7 +205,7 @@ public class PlanController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
                     + "an AGENT plan of an agent the member does not own, to a member who is not ADMIN or OWNER"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such version"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such plan in the organization, or no such version"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the version number is below 1"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -242,10 +242,10 @@ public class PlanController {
                     + "APPROVE by a member who is neither the plan's user nor ADMIN or OWNER, any feedback on an AGENT plan "
                     + "by a member who may not read it, or a decision on an AGENT plan by anyone but an ADMIN or OWNER "
                     + "who is not its agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such version"),
-            @ApiResponse(responseCode = "409", description = "KAY_PLN_001: APPROVE or REQUEST_CHANGES on a version that is not "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such plan in the organization, or no such version"),
+            @ApiResponse(responseCode = "409", description = "SKL_PLN_001: APPROVE or REQUEST_CHANGES on a version that is not "
                     + "the latest"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_PLN_002: no comment on "
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; SKL_PLN_002: no comment on "
                     + "REQUEST_CHANGES or COMMENT, one line bound only, lineEnd before lineStart, or a range past the "
                     + "version's last line"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -278,8 +278,8 @@ public class PlanController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
                     + "another member's feedback"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such feedback"),
-            @ApiResponse(responseCode = "409", description = "KAY_PLN_003: the feedback has been delivered"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such plan in the organization, or no such feedback"),
+            @ApiResponse(responseCode = "409", description = "SKL_PLN_003: the feedback has been delivered"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> withdrawFeedback(

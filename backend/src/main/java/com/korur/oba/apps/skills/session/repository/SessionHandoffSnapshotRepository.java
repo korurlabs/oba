@@ -28,13 +28,13 @@ public interface SessionHandoffSnapshotRepository
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.session_handoff_snapshots (session_id, path, content, captured_at)
+            INSERT INTO skills.session_handoff_snapshots (session_id, path, content, captured_at)
             VALUES (:sessionRowId, :path, :content, :capturedAt)
             ON CONFLICT (session_id, path) DO UPDATE
             SET content = EXCLUDED.content,
                 captured_at = EXCLUDED.captured_at,
                 updated_at = CURRENT_TIMESTAMP
-            WHERE kaya.session_handoff_snapshots.captured_at <= EXCLUDED.captured_at
+            WHERE skills.session_handoff_snapshots.captured_at <= EXCLUDED.captured_at
             """, nativeQuery = true)
     int upsertIfNewer(@Param("sessionRowId") UUID sessionRowId, @Param("path") String path, @Param("content") String content,
             @Param("capturedAt") Instant capturedAt);

@@ -59,7 +59,7 @@ public interface PackQueryService {
      * @param organizationId the organization of the request
      * @param packId         the pack
      * @return the pack
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack
      */
     Pack getEntityById(UUID organizationId, UUID packId);
@@ -71,7 +71,7 @@ public interface PackQueryService {
      * @param organizationId the organization of the request
      * @param packId         the pack
      * @return the pack
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack, or deleted it
      */
     Pack getLiveEntityById(UUID organizationId, UUID packId);
@@ -101,7 +101,7 @@ public interface PackQueryService {
      * @param organizationId the organization of the request
      * @param packId         the pack
      * @return the chain, root first and the pack last
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException
      *         GEN_INT_001 when the parent links loop or lead out of the organization

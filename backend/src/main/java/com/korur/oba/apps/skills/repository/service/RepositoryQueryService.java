@@ -48,7 +48,7 @@ public interface RepositoryQueryService {
      * @param organizationId the organization of the request
      * @param repositoryId   the repository
      * @return the repository, ARCHIVED or not
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository, as {@link #getEntityById} answers
      */
     RepositoryResponse getRepository(UUID organizationId, UUID repositoryId);
@@ -59,7 +59,7 @@ public interface RepositoryQueryService {
      * @param organizationId the organization of the request
      * @param repositoryId   the repository
      * @return the repository
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository; a repository of another organization answers the
      *         same, so its existence is not revealed
      */
@@ -84,7 +84,7 @@ public interface RepositoryQueryService {
      * @param organizationId the organization of the request
      * @param repositoryId   the repository
      * @return the repository as "owner/name", in the lower case it is stored in
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository, as {@link #getEntityById} answers
      */
     String getOwnerAndName(UUID organizationId, UUID repositoryId);

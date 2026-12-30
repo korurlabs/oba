@@ -14,7 +14,7 @@ import com.korur.oba.apps.skills.machine.constant.MachineConstant;
 
 /**
  * One usage window as the Claude Code status line reports it. The ranges are checked by the
- * service, which answers 400 KAY_VAL_009 for a value out of range.
+ * service, which answers 400 SKL_VAL_009 for a value out of range.
  */
 @Schema(description = "One usage limit window of a Claude subscription")
 public record MachineUsageWindowRequest(

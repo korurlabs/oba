@@ -203,7 +203,7 @@ class AgentRunQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A run that works on a ticket is refused with KAY_AGW_053, and nothing is locked")
+        @DisplayName("A run that works on a ticket is refused with SKL_AGW_053, and nothing is locked")
         void ticketRun_isRefusedWithoutALock() {
             // Arrange: the agent's run is running and works on a ticket.
             AgentRun ticketRun = AgentPullRequestMocks.run(organizationId, ticketId, agent.getId(),
@@ -216,14 +216,14 @@ class AgentRunQueryServiceImplUnitTest {
 
             // Assert: it is refused, and neither a ticket, a duty nor the run is locked.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_053"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_053"));
             verifyNoInteractions(agentTicketReader, dutyQueryService);
             verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
         }
 
         @ParameterizedTest
         @EnumSource(value = AgentRunState.class, mode = EnumSource.Mode.EXCLUDE, names = "RUNNING")
-        @DisplayName("A duty run that is not running is refused with KAY_AGW_019, and nothing is locked")
+        @DisplayName("A duty run that is not running is refused with SKL_AGW_019, and nothing is locked")
         void runNotRunning_isRefusedWithoutALock(AgentRunState state) {
             // Arrange: the agent's duty run waits or has ended.
             AgentRun dutyRun = aStoredDutyRunThatIs(state);
@@ -233,13 +233,13 @@ class AgentRunQueryServiceImplUnitTest {
 
             // Assert: it is refused, and neither the duty nor the run is locked.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_019"));
             verifyNoInteractions(dutyQueryService);
             verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
         }
 
         @Test
-        @DisplayName("A run that ended while the call waited is refused with KAY_AGW_019, and its duty is not read")
+        @DisplayName("A run that ended while the call waited is refused with SKL_AGW_019, and its duty is not read")
         void runEndedDuringTheWait_isRefusedWithoutReadingTheDuty() {
             // Arrange: the run is running when first read, and cancelled once the locks are taken.
             AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
@@ -250,7 +250,7 @@ class AgentRunQueryServiceImplUnitTest {
 
             // Assert: the ended run is refused, whatever its duty is.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_019"));
             verify(dutyQueryService, never()).findDuty(any(), any());
         }
 
@@ -277,7 +277,7 @@ class AgentRunQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A duty that is stopped once the locks are taken refuses with KAY_AGW_054, and the run stays")
+        @DisplayName("A duty that is stopped once the locks are taken refuses with SKL_AGW_054, and the run stays")
         void dutyStoppedAfterTheLocks_isRefusedAndTheRunIsNotChanged() {
             // Arrange: the run is running, but its duty is stopped when it is read under the locks.
             AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
@@ -290,7 +290,7 @@ class AgentRunQueryServiceImplUnitTest {
             // Assert
             // The write is refused.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_054"));
             // The run is still running with no end, and was only read and locked.
             assertThat(dutyRun.getState()).isEqualTo(AgentRunState.RUNNING);
             assertThat(dutyRun.getFinishedAt()).isNull();
@@ -302,7 +302,7 @@ class AgentRunQueryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The run of another agent of the organization is refused with KAY_AGW_001, and nothing is locked")
+        @DisplayName("The run of another agent of the organization is refused with SKL_AGW_001, and nothing is locked")
         void runOfAnotherAgent_isForbiddenWithoutALock() {
             // Arrange: a running duty run belongs to the agent, and another agent of the organization calls.
             AgentRun dutyRun = aStoredDutyRunThatIs(AgentRunState.RUNNING);
@@ -313,13 +313,13 @@ class AgentRunQueryServiceImplUnitTest {
 
             // Assert: the call is forbidden, and neither the duty nor the run is locked.
             assertThat(refusal).isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_001"));
             verifyNoInteractions(dutyQueryService);
             verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
         }
 
         @Test
-        @DisplayName("A run the caller's organization does not have is refused with KAY_AGW_012, and nothing is locked")
+        @DisplayName("A run the caller's organization does not have is refused with SKL_AGW_012, and nothing is locked")
         void runNotInTheOrganization_isNotFoundWithoutALock() {
             // Arrange: the agent's organization has no run with the id.
             UUID unknownRunId = UUID.randomUUID();
@@ -331,7 +331,7 @@ class AgentRunQueryServiceImplUnitTest {
 
             // Assert: the run is not found, and neither a duty nor a run is locked.
             assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_012"));
             verifyNoInteractions(dutyQueryService);
             verify(agentRunRepository, never()).lockByIdAndOrganizationId(any(), any());
         }
@@ -563,7 +563,7 @@ class AgentRunQueryServiceImplUnitTest {
 
     /**
      * An open pull request on the branch, opened by a build run of the agent from {@link #SESSION_ID} that
-     * Kaya can still find, which used the given number of pushes.
+     * Skills can still find, which used the given number of pushes.
      */
     private AgentPullRequest openPullRequestOf(UUID agentUserId, int pushesUsed) {
         AgentRun run = AgentPullRequestMocks.run(organizationId, ticketId, agentUserId, AgentRunKind.BUILD,
@@ -742,7 +742,7 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     /**
-     * The agent's own open pull request with pushes left, but with a head GitHub reported that Kaya could
+     * The agent's own open pull request with pushes left, but with a head GitHub reported that Skills could
      * not check, refuses the push as HEAD_NOT_CHECKED: that head was neither counted nor checked, so one
      * more push could go past the cap or bring in agent configuration unseen.
      */
@@ -761,7 +761,7 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     /**
-     * With no approvals App configured, Kaya cannot read any head's files, so it can neither count the
+     * With no approvals App configured, Skills cannot read any head's files, so it can neither count the
      * agent's pushes nor check them for agent configuration. The agent's own open pull request with pushes
      * left is then refused as HEAD_NOT_CHECKED instead of allowed as OWN_PULL_REQUEST.
      */
@@ -829,7 +829,7 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     /**
-     * An open pull request whose run Kaya can no longer find names no agent, so it counts as another
+     * An open pull request whose run Skills can no longer find names no agent, so it counts as another
      * agent's and the push is refused as OTHER_AGENT.
      */
     @Test

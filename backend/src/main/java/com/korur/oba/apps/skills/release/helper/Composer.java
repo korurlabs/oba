@@ -109,7 +109,7 @@ public class Composer {
      * @param replaced       version ids to compose instead of a pack's current one, by pack id;
      *                       empty for what the repository delivers now
      * @return the composition
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository or a replaced version
      */
     public CompositionInternal compose(UUID organizationId, UUID repositoryId, Map<UUID, UUID> replaced) {
@@ -130,7 +130,7 @@ public class Composer {
      *                       are left out, the caller has resolved them
      * @param replaced       version ids to compose instead of a pack's current one, by pack id
      * @return the composition
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository or a replaced version
      */
     public CompositionInternal compose(UUID organizationId, UUID repositoryId, List<PackMountInternal> mounts, Map<UUID, UUID> replaced) {
@@ -375,7 +375,7 @@ public class Composer {
         ComposedFileInternal settings = byPath.get(ValidationConstant.SETTINGS_PATH);
         ComposedFileInternal owner = settings;
         byte[] source = null;
-        // The settings source owns the generated files and gives the keys Kaya does not generate.
+        // The settings source owns the generated files and gives the keys Skills does not generate.
         if (settings != null) {
             source = contents.get(settings.sha256());
         } else {

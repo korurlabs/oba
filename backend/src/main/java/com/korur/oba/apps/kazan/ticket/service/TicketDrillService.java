@@ -63,7 +63,7 @@ public interface TicketDrillService {
      * creator. Assignees and reviewers who are no longer active members with Kazan access
      * are left out, so the DONE that opens the ticket never fails on stale data. No
      * {@link com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent} is published: an agent among the
-     * assignees starts no run until a person presses Start in Kaya. The database allows one live next ticket per
+     * assignees starts no run until a person presses Start in Skills. The database allows one live next ticket per
      * drill ticket; {@link #completeDrillTicket} checks for one before it calls this.
      *
      * @docType STANDARD

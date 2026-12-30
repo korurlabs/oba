@@ -16,7 +16,7 @@ import com.korur.oba.apps.skills.render.dto.internal.LinkCandidateInternal;
  * {@link com.korur.oba.apps.skills.link.mapper.LinkMapper} from a
  * {@link com.korur.oba.apps.skills.render.dto.internal.LinkCandidateInternal}.
  */
-@Schema(description = "A link from one delivered Markdown file to a path Kaya delivers")
+@Schema(description = "A link from one delivered Markdown file to a path Skills delivers")
 public record LinkResponse(
         @Schema(description = "The delivered file that holds the link", example = ".agents/rules/11-backend-rules.md")
         String sourcePath,

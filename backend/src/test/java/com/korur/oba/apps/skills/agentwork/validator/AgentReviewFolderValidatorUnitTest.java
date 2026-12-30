@@ -308,14 +308,14 @@ class AgentReviewFolderValidatorUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = AgentReviewFolderState.class, names = "INSIDE", mode = EnumSource.Mode.EXCLUDE)
-        @DisplayName("A pull request that is outside, behind or unread is refused with KAY_AGW_051")
+        @DisplayName("A pull request that is outside, behind or unread is refused with SKL_AGW_051")
         void notInside_isRefused(AgentReviewFolderState state) {
             // Act: a pull request that is not inside the folder is checked.
             ValidationException refusal = assertThrows(ValidationException.class,
                     () -> validator.ensurePullRequestInsideFolder(state, REPOSITORY, NUMBER, HEAD_SHA));
 
             // Assert: the refusal carries only its code.
-            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_051");
+            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_051");
             assertThat(refusal.getErrorValues()).isNullOrEmpty();
         }
     }
@@ -441,7 +441,7 @@ class AgentReviewFolderValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A plan outside the folder is refused with KAY_AGW_051")
+        @DisplayName("A plan outside the folder is refused with SKL_AGW_051")
         void outside_isRefused() {
             // Arrange: a live ticket's plan names another folder.
             aStoredPlanOfALiveTicket(aPlan(organizationId, REPOSITORY, "apps/api"));
@@ -451,7 +451,7 @@ class AgentReviewFolderValidatorUnitTest {
                     () -> validator.ensurePlanInsideFolder(organizationId, REPOSITORY, planVersionId));
 
             // Assert: the refusal carries only its code.
-            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_051");
+            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_051");
             assertThat(refusal.getErrorValues()).isNullOrEmpty();
         }
     }

@@ -52,21 +52,21 @@ class OverrideIT extends AbstractVersionIT {
     }
 
     private void save(UUID draft, String path, String content) throws Exception {
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, fileBody(path, content)))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner, fileBody(path, content)))
                 .andExpect(status().isOk());
     }
 
     private long overrides(UUID versionId) {
-        return count("SELECT count(*) FROM kaya.item_overrides WHERE version_id = ?", versionId);
+        return count("SELECT count(*) FROM skills.item_overrides WHERE version_id = ?", versionId);
     }
 
     private UUID baseOf(UUID versionId, String path) {
-        return jdbcTemplate.queryForObject("SELECT base_version_id FROM kaya.item_overrides WHERE version_id = ? "
+        return jdbcTemplate.queryForObject("SELECT base_version_id FROM skills.item_overrides WHERE version_id = ? "
                 + "AND path = ?", UUID.class, versionId, path);
     }
 
     private void insertOverride(UUID versionId, String path, UUID basePackId, UUID baseVersionId) {
-        jdbcTemplate.update("INSERT INTO kaya.item_overrides (organization_id, version_id, path, base_pack_id, "
+        jdbcTemplate.update("INSERT INTO skills.item_overrides (organization_id, version_id, path, base_pack_id, "
                 + "base_version_id) VALUES (?, ?, ?, ?, ?)", tenant.organization().getId(), versionId, path, basePackId,
                 baseVersionId);
     }
@@ -83,7 +83,7 @@ class OverrideIT extends AbstractVersionIT {
     }
 
     private String effectivePath(UUID versionId) {
-        return "/kaya/packs/" + kagi + "/effective?versionId=" + versionId;
+        return "/skills/packs/" + kagi + "/effective?versionId=" + versionId;
     }
 
     @Test
@@ -119,11 +119,11 @@ class OverrideIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[0].override.baseItemVersion").value(1))
                 .andExpect(jsonPath("$.data[0].override.parentItemVersion").value(2))
                 .andExpect(jsonPath("$.data[0].override.parentVersionId").value(second.toString()));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, first)))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, first)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_032"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_032"))
                 .andExpect(jsonPath("$.error.errorValues.parentVersionId").value(second.toString()));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, second)))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, second)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.baseVersionId").value(second.toString()));
 
@@ -148,7 +148,7 @@ class OverrideIT extends AbstractVersionIT {
         UUID draft = startDraft(kagi, owner);
         save(draft, CORE, "# Kagi core\n");
 
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft + "/files").param("path", CORE), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft + "/files").param("path", CORE), owner, null))
                 .andExpect(status().isOk());
 
         assertEquals(0, overrides(draft));
@@ -163,20 +163,20 @@ class OverrideIT extends AbstractVersionIT {
         UUID draft = startDraft(kagi, owner);
         save(draft, CORE, "# Kagi core\n");
 
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft + "/overrides").param("path", CORE), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft + "/overrides").param("path", CORE), owner, null))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         updateOrg(null);
         mockMvc.perform(in(tenant, get(effectivePath(draft)), member, null))
                 .andExpect(jsonPath("$.data[0].override.status").value("PARENT_REMOVED"));
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft + "/overrides").param("path", CORE), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft + "/overrides").param("path", CORE), owner, null))
                 .andExpect(status().isOk());
 
         assertEquals(0, overrides(draft));
         mockMvc.perform(in(tenant, get(effectivePath(draft)), member, null))
                 .andExpect(jsonPath("$.data[0].path").value(CORE))
                 .andExpect(jsonPath("$.data[0].override").doesNotExist());
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft + "/overrides").param("path", CORE), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft + "/overrides").param("path", CORE), owner, null))
                 .andExpect(status().isNotFound());
     }
 
@@ -184,20 +184,20 @@ class OverrideIT extends AbstractVersionIT {
     void setOverrideBase_itemTheDraftDoesNotHold_answers404() throws Exception {
         UUID draft = startDraft(kagi, owner);
 
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, currentVersionOf(org))))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, currentVersionOf(org))))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void setOverrideBase_itemOfARequiredAncestor_answers422KayCfg031() throws Exception {
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", org);
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE id = ?", org);
         UUID draft = startDraft(kagi, owner);
         // Stored past the save check, as a draft written before the parent became required holds it.
         insertFile(tenant.organization(), draft, CORE, "# Kagi core\n");
 
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, currentVersionOf(org))))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, currentVersionOf(org))))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_031"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_031"));
     }
 
     @Test
@@ -219,7 +219,7 @@ class OverrideIT extends AbstractVersionIT {
         insertOverride(first, CORE, org, currentVersionOf(org));
         insertFiles(tenant.organization(), approvedVersion(kagi, 2), ".agents/rules/kagi.md", "# Kagi 2\n");
 
-        String draft = read(mockMvc.perform(in(tenant, post("/kaya/versions/" + first + "/restore"), owner, null))
+        String draft = read(mockMvc.perform(in(tenant, post("/skills/versions/" + first + "/restore"), owner, null))
                 .andExpect(status().isCreated())
                 .andReturn(), "$.data.id");
 
@@ -234,20 +234,20 @@ class OverrideIT extends AbstractVersionIT {
         insertOverride(current, CORE, org, currentVersionOf(org));
         UUID second = updateOrg("# Core changed\n");
         UUID draft = startDraft(kagi, owner);
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, second)))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/overrides"), owner, overrideBody(CORE, second)))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/submit"), owner, "{\"reason\":\"Keep the kagi core\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/submit"), owner, "{\"reason\":\"Keep the kagi core\"}"))
                 .andExpect(status().isOk());
     }
 
     @Test
     void effective_inheritedRequested_listsTheAncestorsItemsWithTheirSource() throws Exception {
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + kagi + "/effective"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + kagi + "/effective"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].path").value(".agents/rules/kagi.md"))
                 .andExpect(jsonPath("$.data[1]").doesNotExist());
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + kagi + "/effective").param("inherited", "true"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + kagi + "/effective").param("inherited", "true"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].path").value(CORE))
                 .andExpect(jsonPath("$.data[0].own").value(false))
@@ -263,7 +263,7 @@ class OverrideIT extends AbstractVersionIT {
     void effective_anotherOrganizationsPackOrAVersionOfAnotherPack_answers404() throws Exception {
         Tenant other = newTenant();
 
-        mockMvc.perform(in(other, get("/kaya/packs/" + kagi + "/effective"), jwtOf(other.owner().getUser()), null))
+        mockMvc.perform(in(other, get("/skills/packs/" + kagi + "/effective"), jwtOf(other.owner().getUser()), null))
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, get(effectivePath(currentVersionOf(org))), member, null))
                 .andExpect(status().isNotFound());

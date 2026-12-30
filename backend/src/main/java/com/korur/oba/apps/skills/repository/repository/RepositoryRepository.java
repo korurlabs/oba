@@ -64,7 +64,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, UUID>, J
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.repositories (organization_id, name, remote_url)
+            INSERT INTO skills.repositories (organization_id, name, remote_url)
             VALUES (:organizationId, :name, :remoteUrl)
             ON CONFLICT (organization_id, remote_url) DO NOTHING
             """, nativeQuery = true)

@@ -18,7 +18,7 @@ import com.korur.oba.apps.skills.plan.enums.PlanFeedbackDecision;
 /**
  * A reviewer's feedback on one version of a plan. The rules that span fields (a comment unless
  * APPROVE, both line bounds or neither, a range within the version) are checked by the service,
- * which answers them with KAY_PLN_002.
+ * which answers them with SKL_PLN_002.
  */
 @Builder
 @Schema(description = "Feedback on one version of a plan, optionally anchored to a line range")

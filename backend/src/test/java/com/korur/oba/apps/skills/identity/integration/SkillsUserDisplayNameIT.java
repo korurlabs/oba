@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  *
  * Bigger picture:
  * A deleted user and a removed membership are hidden by the soft delete filter of every derived query,
- * so only the native lookup behind {@link KayaUserQueryService#getDisplayNamesIncludingDeleted} reaches
+ * so only the native lookup behind {@link SkillsUserQueryService#getDisplayNamesIncludingDeleted} reaches
  * those rows, and only that query limits the names to the organization's members and agents. A mock
  * cannot show either, so these tests read real rows.
  *
@@ -41,10 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * @since 2026-12-20
  * @updated 2026-12-20
  */
-class KayaUserDisplayNameIT extends ObaIntegrationTest {
+class SkillsUserDisplayNameIT extends ObaIntegrationTest {
 
     @Autowired
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     @Nested
     @DisplayName("Naming the people and agents behind history, including people who left")
@@ -68,7 +68,7 @@ class KayaUserDisplayNameIT extends ObaIntegrationTest {
             List<UUID> ids = List.of(leftPerson.getId(), livePerson.getId(), unknownId);
 
             // Act
-            Map<UUID, String> historyNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(), ids);
+            Map<UUID, String> historyNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(), ids);
 
             // Assert
             // History names both people, the live one by the sign-in email; the unknown id has no entry.
@@ -91,7 +91,7 @@ class KayaUserDisplayNameIT extends ObaIntegrationTest {
                     removedMembership.getId());
 
             // Act: the organization's history asks for the person's name.
-            Map<UUID, String> historyNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(),
+            Map<UUID, String> historyNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(),
                     List.of(removedPerson.getId()));
 
             // Assert: the removed member is still named.
@@ -107,7 +107,7 @@ class KayaUserDisplayNameIT extends ObaIntegrationTest {
             UUID agentId = insertAgent(organization, "Scout");
 
             // Act: the organization's history asks for the agent's name.
-            Map<UUID, String> historyNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(),
+            Map<UUID, String> historyNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(),
                     List.of(agentId));
 
             // Assert: the agent is named by its name.
@@ -127,7 +127,7 @@ class KayaUserDisplayNameIT extends ObaIntegrationTest {
                     outsider.getId());
 
             // Act: this organization's history asks for the person's name.
-            Map<UUID, String> historyNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(),
+            Map<UUID, String> historyNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organization.getId(),
                     List.of(outsider.getId()));
 
             // Assert: the other organization's person has no name here.

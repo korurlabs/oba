@@ -45,7 +45,7 @@ public interface ReleaseRepository extends JpaRepository<Release, UUID>,
      */
     @Query(value = """
             SELECT EXISTS (
-                SELECT 1 FROM kaya.releases r
+                SELECT 1 FROM skills.releases r
                 WHERE r.repository_id IN (:repositoryIds)
                   AND r.manifest @> jsonb_build_array(jsonb_build_object('sha256', CAST(:sha256 AS text))))
             """, nativeQuery = true)
@@ -86,7 +86,7 @@ public interface ReleaseRepository extends JpaRepository<Release, UUID>,
      */
     @Modifying
     @Query(value = """
-            INSERT INTO kaya.releases
+            INSERT INTO skills.releases
                 (id, repository_id, number, cause_version_id, manifest, pack_versions, manifest_sha256, signature, key_id,
                  created_at, updated_at)
             VALUES (:id, :repositoryId, :number, :causeVersionId, CAST(:manifest AS jsonb), CAST(:packVersions AS jsonb),

@@ -23,5 +23,5 @@ public final class OrganizationAccessServiceLogConstant {
     public static final String NOT_A_MEMBER = "Access refused: user {} is not a member of organization {}";
     public static final String MEMBERSHIP_NOT_ACTIVE = "Access refused: membership of user {} in organization {} has status {}";
     public static final String ORGANIZATION_NOT_ACTIVE = "Access refused: organization {} has status {}";
-    public static final String GUEST_REFUSED = "Access refused: user {} is a GUEST of organization {}, which gets no Kaya access";
+    public static final String GUEST_REFUSED = "Access refused: user {} is a GUEST of organization {}, which gets no Skills access";
 }

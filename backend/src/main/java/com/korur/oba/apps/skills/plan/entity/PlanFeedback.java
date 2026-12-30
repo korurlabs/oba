@@ -31,7 +31,7 @@ import com.korur.oba.apps.skills.plan.enums.PlanFeedbackDecision;
  * (a user) are plain ids.
  */
 @Entity
-@Table(name = "plan_feedback", schema = "kaya")
+@Table(name = "plan_feedback", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

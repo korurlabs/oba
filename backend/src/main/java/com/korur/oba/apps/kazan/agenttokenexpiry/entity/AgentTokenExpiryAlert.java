@@ -20,7 +20,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Entity recording that oba raised the incident that an agent's API token ends soon: the agent's
- * own token or the Kaya machine token whose user is the agent.
+ * own token or the Skills machine token whose user is the agent.
  *
  * The token is unique, so one token raises one incident however many daily runs or instances see
  * it, also after its ticket was closed. The row is written in the transaction that opens the

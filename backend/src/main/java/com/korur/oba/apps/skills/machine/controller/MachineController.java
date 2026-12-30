@@ -57,7 +57,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/machines")
+@RequestMapping("/skills/machines")
 @Tag(name = "Machines", description = "Machines of the organization and their recorder tokens")
 public class MachineController {
 
@@ -111,7 +111,7 @@ public class MachineController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such machine in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such machine in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<MachineResponse>> getMachine(
@@ -139,8 +139,8 @@ public class MachineController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: another user's machine and the caller is not ADMIN"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the user is not a member of the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_VAL_006: the user has an active machine with this machine name"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the user is not a member of the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_VAL_006: the user has an active machine with this machine name"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -170,8 +170,8 @@ public class MachineController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is not the machine's user, nor "
                     + "an ADMIN or OWNER for an agent's machine; AGT_SEC_002: the caller is an agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such machine in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_VAL_011: the machine is retired"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such machine in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_VAL_011: the machine is retired"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<MachineTokenCreatedResponse>> rotateToken(
@@ -196,7 +196,7 @@ public class MachineController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is neither ADMIN nor the machine's user"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such machine in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such machine in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> revokeToken(
@@ -221,7 +221,7 @@ public class MachineController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is neither ADMIN nor the machine's user"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such machine in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such machine in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the status is missing or not RETIRED"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

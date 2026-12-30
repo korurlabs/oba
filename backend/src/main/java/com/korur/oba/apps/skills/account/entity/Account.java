@@ -34,7 +34,7 @@ import com.korur.oba.apps.skills.account.enums.AccountProvider;
  * {@link AccountUser} links.
  */
 @Entity
-@Table(name = "accounts", schema = "kaya")
+@Table(name = "accounts", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

@@ -36,7 +36,7 @@ import java.util.UUID;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.skills.plan.entity.Plan;
@@ -100,7 +100,7 @@ class PlanServiceImplUnitAgentPlanTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                mock(PlanQueryService.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
+                mock(PlanQueryService.class), mock(SessionQueryService.class), mock(SkillsUserQueryService.class),
                 userAccessHelper, agentValidator,
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
                 mock(AgentReviewFolderValidator.class),
@@ -216,7 +216,7 @@ class PlanServiceImplUnitAgentPlanTest {
         }
 
         /**
-         * An approval of an AGENT plan that is already APPROVED is refused with conflict KAY_PLN_005, and no feedback
+         * An approval of an AGENT plan that is already APPROVED is refused with conflict SKL_PLN_005, and no feedback
          * is saved and no event is published, because the first decision has already queued its run.
          */
         @Test
@@ -228,7 +228,7 @@ class PlanServiceImplUnitAgentPlanTest {
                     admin, organizationId, plan.getId(),
                     new PlanFeedbackRequest(1, PlanFeedbackDecision.APPROVE, null, null, null, null)));
 
-            assertEquals("KAY_PLN_005", refusal.getErrorCode());
+            assertEquals("SKL_PLN_005", refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
             verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
@@ -360,7 +360,7 @@ class PlanServiceImplUnitAgentPlanTest {
 
         /**
          * The reviewer's approval of an AGENT plan cannot be withdrawn: the withdrawal is refused with conflict
-         * KAY_PLN_006, the feedback is not deleted and the plan stays APPROVED, because the decision has already queued
+         * SKL_PLN_006, the feedback is not deleted and the plan stays APPROVED, because the decision has already queued
          * a run.
          */
         @Test
@@ -377,7 +377,7 @@ class PlanServiceImplUnitAgentPlanTest {
             ConflictException refusal = assertThrows(ConflictException.class,
                     () -> planService.withdrawFeedback(admin, organizationId, plan.getId(), feedbackId));
 
-            assertEquals("KAY_PLN_006", refusal.getErrorCode());
+            assertEquals("SKL_PLN_006", refusal.getErrorCode());
             verify(planFeedbackRepository, never()).delete(any(PlanFeedback.class));
             assertEquals(PlanReviewState.APPROVED, plan.getReviewState());
         }

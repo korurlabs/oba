@@ -30,12 +30,12 @@ import com.korur.oba.apps.skills.session.enums.SessionLinkSource;
 
 /**
  * A pull request or Kazan ticket linked to a session, found by the recorder or added by a member.
- * Kaya never calls Kazan: a ticket is its key plus the URL the repository's template gives.
+ * Skills never calls Kazan: a ticket is its key plus the URL the repository's template gives.
  */
 @Entity
 @Table(
         name = "session_links",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "session_links_session_id_kind_reference_uk", columnNames = {"session_id", "kind", "reference"}))
 @Getter

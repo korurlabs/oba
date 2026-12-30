@@ -43,7 +43,7 @@ class SigningUnitTest {
     private static SigningProperties configured(KeyPair keyPair, String keyId, KeyPair previous) {
         String previousKey = previous == null ? null : SigningKeyProvider.rawPublicKey(previous.getPublic());
         return new SigningProperties(Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded()), keyId,
-                null, previousKey, previous == null ? null : "kaya-old", previous == null ? null : "2026-12-01T00:00:00Z");
+                null, previousKey, previous == null ? null : "skills-old", previous == null ? null : "2026-12-01T00:00:00Z");
     }
 
     private static SignedManifest manifest() {
@@ -78,13 +78,13 @@ class SigningUnitTest {
     @Test
     void configuredKey_signsWhatItsPublicKeyVerifies() throws Exception {
         KeyPair keyPair = newKeyPair();
-        SigningKeyProvider provider = new SigningKeyProvider(configured(keyPair, "kaya-2026-10", null),
+        SigningKeyProvider provider = new SigningKeyProvider(configured(keyPair, "skills-2026-10", null),
                 new MockEnvironment(), loggingService);
         SigningService service = new SigningServiceImpl(provider, loggingService);
 
         Signature signature = service.sign(manifest());
 
-        assertEquals("kaya-2026-10", signature.keyId());
+        assertEquals("skills-2026-10", signature.keyId());
         assertEquals(88, signature.signature().length());
         assertEquals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(signature.canonicalJson().getBytes(StandardCharsets.UTF_8))), signature.manifestSha256());
@@ -94,16 +94,16 @@ class SigningUnitTest {
         verifier.initVerify(keyPair.getPublic());
         verifier.update(signature.canonicalJson().getBytes(StandardCharsets.UTF_8));
         assertTrue(verifier.verify(Base64.getDecoder().decode(signature.signature())));
-        assertTrue(service.verify(signature.canonicalJson(), signature.signature(), "kaya-2026-10"));
-        assertFalse(service.verify(signature.canonicalJson() + " ", signature.signature(), "kaya-2026-10"));
+        assertTrue(service.verify(signature.canonicalJson(), signature.signature(), "skills-2026-10"));
+        assertFalse(service.verify(signature.canonicalJson() + " ", signature.signature(), "skills-2026-10"));
         assertFalse(service.verify(signature.canonicalJson(), signature.signature(), "unknown"));
-        assertFalse(service.verify(signature.canonicalJson(), "not-base64!", "kaya-2026-10"));
+        assertFalse(service.verify(signature.canonicalJson(), "not-base64!", "skills-2026-10"));
     }
 
     @Test
     void previousKey_staysTrustedDuringARotation() throws Exception {
         KeyPair previous = newKeyPair();
-        SigningKeyProvider provider = new SigningKeyProvider(configured(newKeyPair(), "kaya-new", previous),
+        SigningKeyProvider provider = new SigningKeyProvider(configured(newKeyPair(), "skills-new", previous),
                 new MockEnvironment(), loggingService);
         SigningService service = new SigningServiceImpl(provider, loggingService);
         String text = SignedManifestWriter.toCanonicalJson(manifest());
@@ -113,7 +113,7 @@ class SigningUnitTest {
 
         assertEquals(2, provider.getTrustedKeys().size());
         assertEquals(Instant.parse("2026-12-01T00:00:00Z"), provider.getTrustedKeys().get(1).validTo());
-        assertTrue(service.verify(text, Base64.getEncoder().encodeToString(signer.sign()), "kaya-old"));
+        assertTrue(service.verify(text, Base64.getEncoder().encodeToString(signer.sign()), "skills-old"));
     }
 
     @Test
@@ -147,7 +147,7 @@ class SigningUnitTest {
         KeyPair keyPair = newKeyPair();
         MockEnvironment environment = new MockEnvironment();
         assertThrows(IllegalStateException.class, () -> new SigningKeyProvider(
-                new SigningProperties("bm90IGEga2V5", "kaya", null, null, null, null), environment, loggingService));
+                new SigningProperties("bm90IGEga2V5", "skills", null, null, null, null), environment, loggingService));
         assertThrows(IllegalStateException.class, () -> new SigningKeyProvider(
                 configured(keyPair, "", null), environment, loggingService));
         assertThrows(IllegalStateException.class, () -> new SigningKeyProvider(

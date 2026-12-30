@@ -35,7 +35,7 @@ public class PlanFeedbackDeliveryQueryRequest {
     private List<@Pattern(regexp = SessionConstant.SESSION_ID_PATTERN, message = PlanConstant.SESSION_ID_FILTER_MESSAGE)
             String> sessionId = new ArrayList<>();
 
-    @Schema(description = "The checkout's git remote, in any form git accepts; Kaya normalises it", nullable = true,
+    @Schema(description = "The checkout's git remote, in any form git accepts; Skills normalises it", nullable = true,
             example = "git@github.com:korurlabs/village.git")
     @Size(max = PlanConstant.REMOTE_URL_MAX_LENGTH, message = PlanConstant.REMOTE_URL_SIZE_MESSAGE)
     private String remoteUrl;

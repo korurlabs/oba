@@ -23,7 +23,7 @@ class ApiTokenKindRegistryUnitTest {
     @Test
     void findByToken_prefixOfAnAcceptedKind_findsItsHandler() {
         assertEquals(ApiTokenKind.AGENT, registry.findByToken("oat_anything").orElseThrow().kind());
-        assertEquals(ApiTokenKind.KAYA_MACHINE, registry.findByToken("kyt_anything").orElseThrow().kind());
+        assertEquals(ApiTokenKind.SKILLS_MACHINE, registry.findByToken("skt_anything").orElseThrow().kind());
     }
 
     @Test
@@ -36,7 +36,7 @@ class ApiTokenKindRegistryUnitTest {
     void findByToken_kindWithoutHandler_findsNothing() {
         ApiTokenKindRegistry agentOnly = TestTokenKinds.registryOf(new TestTokenKinds.AgentLikeHandler());
 
-        assertTrue(agentOnly.findByToken("kyt_anything").isEmpty());
+        assertTrue(agentOnly.findByToken("skt_anything").isEmpty());
     }
 
     @Test
@@ -45,20 +45,20 @@ class ApiTokenKindRegistryUnitTest {
 
         assertTrue(empty.handlers().isEmpty());
         assertTrue(empty.findByToken("oat_anything").isEmpty());
-        assertTrue(empty.findByReservedPath("/kaya/ingest/batches").isEmpty());
+        assertTrue(empty.findByReservedPath("/skills/ingest/batches").isEmpty());
     }
 
     @Test
     void findByReservedPath_matchesTheReservingKindOnly() {
-        assertEquals(ApiTokenKind.KAYA_MACHINE, registry.findByReservedPath("/kaya/delivery/conventions").orElseThrow().kind());
+        assertEquals(ApiTokenKind.SKILLS_MACHINE, registry.findByReservedPath("/skills/delivery/conventions").orElseThrow().kind());
         assertTrue(registry.findByReservedPath("/kazan/tickets").isEmpty());
     }
 
     @Test
     void findRefusal_pathTheKindIsRefusedOn_findsTheKindsRefusal() {
-        assertEquals("TST_SEC_001", registry.findRefusal(ApiTokenKind.AGENT, "/kaya/lessons/1")
+        assertEquals("TST_SEC_001", registry.findRefusal(ApiTokenKind.AGENT, "/skills/lessons/1")
                 .orElseThrow().refusedError().getCode());
-        assertTrue(registry.findRefusal(ApiTokenKind.AGENT, "/kaya").isPresent());
+        assertTrue(registry.findRefusal(ApiTokenKind.AGENT, "/skills").isPresent());
     }
 
     @Test
@@ -67,19 +67,19 @@ class ApiTokenKindRegistryUnitTest {
                 .orElseThrow().errorValues();
         Map<String, Object> secondPatternValues = registry.findRefusal(ApiTokenKind.AGENT,
                 "/kazan/pull-request-shares/1").orElseThrow().errorValues();
-        Map<String, Object> kayaValues = registry.findRefusal(ApiTokenKind.AGENT, "/kaya/lessons/1")
+        Map<String, Object> skillsValues = registry.findRefusal(ApiTokenKind.AGENT, "/skills/lessons/1")
                 .orElseThrow().errorValues();
 
         assertEquals(Map.of("action", "KAZAN_GITHUB_ACCESS"), githubValues);
         assertEquals(Map.of("action", "KAZAN_GITHUB_ACCESS"), secondPatternValues);
-        assertEquals(Map.of("action", "KAYA_ACCESS"), kayaValues);
+        assertEquals(Map.of("action", "SKILLS_ACCESS"), skillsValues);
     }
 
     @Test
     void findRefusal_otherPathOrKindWithoutRefusals_findsNothing() {
         assertTrue(registry.findRefusal(ApiTokenKind.AGENT, "/kazan/tickets").isEmpty());
-        assertTrue(registry.findRefusal(ApiTokenKind.AGENT, "/kayak").isEmpty());
-        assertTrue(registry.findRefusal(ApiTokenKind.KAYA_MACHINE, "/kaya/delivery/conventions").isEmpty());
+        assertTrue(registry.findRefusal(ApiTokenKind.AGENT, "/skillsk").isEmpty());
+        assertTrue(registry.findRefusal(ApiTokenKind.SKILLS_MACHINE, "/skills/delivery/conventions").isEmpty());
     }
 
     @Test
@@ -88,7 +88,7 @@ class ApiTokenKindRegistryUnitTest {
         assertFalse(registry.isExemptEndpoint(ApiTokenKind.AGENT, "PUT", "/users/me"));
         assertFalse(registry.isExemptEndpoint(ApiTokenKind.AGENT, "DELETE", "/users/me"));
         assertFalse(registry.isExemptEndpoint(ApiTokenKind.AGENT, "GET", "/users/me/avatar"));
-        assertFalse(registry.isExemptEndpoint(ApiTokenKind.KAYA_MACHINE, "GET", "/users/me"));
+        assertFalse(registry.isExemptEndpoint(ApiTokenKind.SKILLS_MACHINE, "GET", "/users/me"));
     }
 
     @Test

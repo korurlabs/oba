@@ -35,7 +35,7 @@ import com.korur.oba.apps.skills.agentwork.support.AgentPlanFixture;
  */
 class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
 
-    private static final String AGENT_PLAN_REVIEWS = "/kaya/delivery/agent-plan-reviews";
+    private static final String AGENT_PLAN_REVIEWS = "/skills/delivery/agent-plan-reviews";
     private static final String FOLDER_ENTRY = APPROVAL_REPOSITORY + ":apps/web";
 
     @Autowired
@@ -88,7 +88,7 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
     /** The same version 1, with the files the plan expects to change, or null for none. */
     private AgentPlanFixture.Stored plan(String ticketId, AgentPlanFixture.Decision decision, String[] fileScope) {
         UUID run = UUID.fromString(jdbcTemplate.queryForObject("""
-                SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid
+                SELECT id::text FROM skills.agent_runs WHERE ticket_id = ?::uuid
                 ORDER BY created_at ASC LIMIT 1
                 """, String.class, ticketId));
         return AgentPlanFixture.insert(jdbcTemplate, UUID.fromString(tenant.id()), UUID.fromString(ticketId),
@@ -106,13 +106,13 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
     private Map<String, Object> stored(UUID planId) {
         return jdbcTemplate.queryForMap("""
                 SELECT p.review_state::text AS state,
-                       (SELECT f.reviewer_id::text FROM kaya.plan_feedback f WHERE f.plan_id = p.id
+                       (SELECT f.reviewer_id::text FROM skills.plan_feedback f WHERE f.plan_id = p.id
                         AND f.decision <> 'COMMENT'::plan_plan_feedback_decision_enum
                         ORDER BY f.created_at DESC LIMIT 1) AS decided_by,
-                       (SELECT f.comment FROM kaya.plan_feedback f WHERE f.plan_id = p.id
+                       (SELECT f.comment FROM skills.plan_feedback f WHERE f.plan_id = p.id
                         AND f.decision <> 'COMMENT'::plan_plan_feedback_decision_enum
                         ORDER BY f.created_at DESC LIMIT 1) AS decision_comment
-                FROM kaya.plans p WHERE p.id = ?
+                FROM skills.plans p WHERE p.id = ?
                 """, planId);
     }
 
@@ -123,8 +123,8 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
     }
 
     private long runsOfKind(String ticketId, String kind) {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = ?::kaya_agent_run_kind_enum", ticketId, kind);
+        return count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = ?::skills_agent_run_kind_enum", ticketId, kind);
     }
 
     private void awaitRunsOfKind(String ticketId, String kind, long expected) {
@@ -152,7 +152,7 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("Another agent may not read the plan: 403 KAY_AGW_045")
+    @DisplayName("Another agent may not read the plan: 403 SKL_AGW_045")
     void get_anotherAgent_answers403() throws Exception {
         // Arrange: an open plan, and a machine token of an agent that is not the reviewer.
         String ticketId = ticketWithEndedPlanRun();
@@ -163,7 +163,7 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(otherToken,
                         get(AGENT_PLAN_REVIEWS + "/" + plan.planId() + "/versions/" + plan.planVersionId()), null))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_045"));
     }
 
     @Test
@@ -210,7 +210,7 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("Another agent's verdict is refused with 403 KAY_AGW_045 and the plan stays open")
+    @DisplayName("Another agent's verdict is refused with 403 SKL_AGW_045 and the plan stays open")
     void post_anotherAgent_answers403AndLeavesThePlanOpen() throws Exception {
         // Arrange: an open plan, and a machine token of an agent that is not the reviewer.
         String ticketId = ticketWithEndedPlanRun();
@@ -220,12 +220,12 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the other agent is refused.
         mockMvc.perform(asAgent(otherToken, post(AGENT_PLAN_REVIEWS), verdict(plan, "APPROVE", null)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_045"));
         assertStillOpen(plan.planId());
     }
 
     @Test
-    @DisplayName("A person's machine token is refused with 403 KAY_AGW_045 and the plan stays open")
+    @DisplayName("A person's machine token is refused with 403 SKL_AGW_045 and the plan stays open")
     void post_person_answers403AndLeavesThePlanOpen() throws Exception {
         // Arrange: an open plan, and a machine token of a person of the organization.
         String ticketId = ticketWithEndedPlanRun();
@@ -235,12 +235,12 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the person is refused.
         mockMvc.perform(asAgent(personToken, post(AGENT_PLAN_REVIEWS), verdict(plan, "APPROVE", null)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_045"));
         assertStillOpen(plan.planId());
     }
 
     @Test
-    @DisplayName("A verdict on version 1 after version 2 was proposed answers 409 KAY_PLN_001")
+    @DisplayName("A verdict on version 1 after version 2 was proposed answers 409 SKL_PLN_001")
     void post_olderVersion_answers409() throws Exception {
         // Arrange: a plan whose version 2 replaced version 1.
         String ticketId = ticketWithEndedPlanRun();
@@ -252,12 +252,12 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the verdict on version 1 is refused.
         mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(first, "APPROVE", null)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_PLN_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_PLN_001"));
         assertStillOpen(first.planId());
     }
 
     @Test
-    @DisplayName("A verdict on a plan an admin already approved answers 409 KAY_PLN_005")
+    @DisplayName("A verdict on a plan an admin already approved answers 409 SKL_PLN_005")
     void post_decidedPlan_answers409() throws Exception {
         // Arrange: a plan the owner already approved.
         String ticketId = ticketWithEndedPlanRun();
@@ -267,12 +267,12 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS),
                         verdict(plan, "REQUEST_CHANGES", "Too late.")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_PLN_005"));
+                .andExpect(jsonPath("$.error.code").value("SKL_PLN_005"));
         assertEquals(ownerUserId(tenant), stored(plan.planId()).get("decided_by"));
     }
 
     @Test
-    @DisplayName("A request for changes without a comment answers 422 KAY_PLN_002 and the plan stays open")
+    @DisplayName("A request for changes without a comment answers 422 SKL_PLN_002 and the plan stays open")
     void post_requestChangesWithoutComment_answers422() throws Exception {
         // Arrange: an open plan at version 1.
         String ticketId = ticketWithEndedPlanRun();
@@ -281,7 +281,7 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the request for changes with an empty comment is refused.
         mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(plan, "REQUEST_CHANGES", "")))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_PLN_002"));
+                .andExpect(jsonPath("$.error.code").value("SKL_PLN_002"));
         assertStillOpen(plan.planId());
     }
 
@@ -312,7 +312,7 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A plan with one path outside the listed folder answers 422 KAY_AGW_051 on the read and the "
+    @DisplayName("A plan with one path outside the listed folder answers 422 SKL_AGW_051 on the read and the "
             + "verdict, and stays open")
     void post_folderEntryWithAPathOutside_answers422AndLeavesThePlanOpen() throws Exception {
         // Arrange: the review list limits the agent to one folder, and the plan names a file in it and one outside.
@@ -325,18 +325,18 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(machineToken,
                         get(AGENT_PLAN_REVIEWS + "/" + plan.planId() + "/versions/" + plan.planVersionId()), null))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_051"));
         mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(plan, "APPROVE", null)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_051"));
 
         // Assert: nobody decided the plan.
         assertStillOpen(plan.planId());
     }
 
     @Test
-    @DisplayName("When a new version leaves the listed folder, its verdict answers 422 KAY_AGW_051, the replaced "
-            + "version's answers 409 KAY_PLN_001 and the plan stays open")
+    @DisplayName("When a new version leaves the listed folder, its verdict answers 422 SKL_AGW_051, the replaced "
+            + "version's answers 409 SKL_PLN_001 and the plan stays open")
     void post_folderEntryWithANewVersionOutside_refusesBothVersions() throws Exception {
         // Arrange: version 1 stays inside the listed folder, and version 2, which replaced it, leaves it.
         agentReviewProperties.setRepositories(List.of(FOLDER_ENTRY));
@@ -351,10 +351,10 @@ class AgentPlanReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the new version is a person's to decide, and the replaced one takes no verdict any more.
         mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(second, "APPROVE", null)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_051"));
         mockMvc.perform(asAgent(machineToken, post(AGENT_PLAN_REVIEWS), verdict(first, "APPROVE", null)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_PLN_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_PLN_001"));
 
         // Assert: nobody decided the plan.
         assertStillOpen(first.planId());

@@ -60,7 +60,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
 
     private MvcResult register(Tenant of) throws Exception {
         Person developer = signIn(of, "dev");
-        return mockMvc.perform(in(of, post("/kaya/machines"), developer.jwt(), "{\"machineName\":\"m-" + uniqueSuffix() + "\"}"))
+        return mockMvc.perform(in(of, post("/skills/machines"), developer.jwt(), "{\"machineName\":\"m-" + uniqueSuffix() + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
     }
@@ -74,7 +74,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
     }
 
     private MvcResult current() throws Exception {
-        return mockMvc.perform(withToken(get("/kaya/delivery/current").param("remoteUrl", remote), token))
+        return mockMvc.perform(withToken(get("/skills/delivery/current").param("remoteUrl", remote), token))
                 .andExpect(status().isOk()).andReturn();
     }
 
@@ -89,11 +89,11 @@ class DeliveryAccessIT extends AbstractVersionIT {
 
         static List<MockHttpServletRequestBuilder> all(UUID releaseId, String remoteUrl) {
             return List.of(
-                    get("/kaya/delivery/repositories"),
-                    get("/kaya/delivery/current").param("remoteUrl", remoteUrl),
-                    get("/kaya/delivery/releases/" + releaseId),
-                    get("/kaya/delivery/releases").param("remoteUrl", remoteUrl).param("number", "1"),
-                    get("/kaya/delivery/blobs/" + "a".repeat(64)));
+                    get("/skills/delivery/repositories"),
+                    get("/skills/delivery/current").param("remoteUrl", remoteUrl),
+                    get("/skills/delivery/releases/" + releaseId),
+                    get("/skills/delivery/releases").param("remoteUrl", remoteUrl).param("number", "1"),
+                    get("/skills/delivery/blobs/" + "a".repeat(64)));
         }
     }
 
@@ -105,7 +105,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
             for (MockHttpServletRequestBuilder request : Endpoints.all(UUID.randomUUID(), remote)) {
                 mockMvc.perform(credentials.apply(request))
                         .andExpect(status().isUnauthorized())
-                        .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
+                        .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
             }
         }
 
@@ -141,7 +141,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
 
         @Test
         void retiredMachine_everyEndpointAnswers401() throws Exception {
-            jdbcTemplate.update("UPDATE kaya.machines SET status = 'RETIRED' WHERE id = ?::uuid", machineId);
+            jdbcTemplate.update("UPDATE skills.machines SET status = 'RETIRED' WHERE id = ?::uuid", machineId);
 
             assertAllRefused(request -> withToken(request, token));
         }
@@ -150,10 +150,10 @@ class DeliveryAccessIT extends AbstractVersionIT {
         void organizationHeader_isNotNeeded() throws Exception {
             release(pack);
 
-            mockMvc.perform(withToken(get("/kaya/delivery/current").param("remoteUrl", remote), token))
+            mockMvc.perform(withToken(get("/skills/delivery/current").param("remoteUrl", remote), token))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.repositoryId").value(repository.getId().toString()));
-            mockMvc.perform(withToken(get("/kaya/delivery/repositories"), token).header("X-Organization-ID", tenant.id()))
+            mockMvc.perform(withToken(get("/skills/delivery/repositories"), token).header("X-Organization-ID", tenant.id()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.organizationId").value(tenant.id()))
                     .andExpect(jsonPath("$.data.repositories[0].remoteUrl").value(repository.getRemoteUrl()))
@@ -165,7 +165,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
             release(pack);
             String other = tenantlessOrganizationId();
 
-            mockMvc.perform(withToken(get("/kaya/delivery/current").param("remoteUrl", remote), token)
+            mockMvc.perform(withToken(get("/skills/delivery/current").param("remoteUrl", remote), token)
                             .header("X-Organization-ID", other))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("GEN_SEC_005"));
@@ -186,13 +186,13 @@ class DeliveryAccessIT extends AbstractVersionIT {
             String sha = sha256(AGENTS.getBytes(StandardCharsets.UTF_8));
             String foreign = read(register(newTenant()), "$.data.token");
 
-            mockMvc.perform(withToken(get("/kaya/delivery/current").param("remoteUrl", remote), foreign))
-                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-            mockMvc.perform(withToken(get("/kaya/delivery/releases/" + releaseId), foreign))
+            mockMvc.perform(withToken(get("/skills/delivery/current").param("remoteUrl", remote), foreign))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+            mockMvc.perform(withToken(get("/skills/delivery/releases/" + releaseId), foreign))
                     .andExpect(status().isNotFound());
-            mockMvc.perform(withToken(get("/kaya/delivery/releases").param("remoteUrl", remote).param("number", "1"), foreign))
+            mockMvc.perform(withToken(get("/skills/delivery/releases").param("remoteUrl", remote).param("number", "1"), foreign))
                     .andExpect(status().isNotFound());
-            mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + sha), foreign))
+            mockMvc.perform(withToken(get("/skills/delivery/blobs/" + sha), foreign))
                     .andExpect(status().isNotFound());
         }
 
@@ -208,8 +208,8 @@ class DeliveryAccessIT extends AbstractVersionIT {
             UUID draft = insertDraft(foreignPack, 1, foreignTenant.owner().getUser().getId());
             insertFile(foreignTenant.organization(), draft, "AGENTS.md", AGENTS);
 
-            mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + sha), foreign)).andExpect(status().isNotFound());
-            mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + sha), token)).andExpect(status().isOk());
+            mockMvc.perform(withToken(get("/skills/delivery/blobs/" + sha), foreign)).andExpect(status().isNotFound());
+            mockMvc.perform(withToken(get("/skills/delivery/blobs/" + sha), token)).andExpect(status().isOk());
         }
     }
 
@@ -226,7 +226,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
             for (String form : List.of("https://" + path, "https://" + path + ".git", "https://" + path + "/",
                     "git@" + host + ":" + rest + ".git", "ssh://git@" + host + "/" + rest + ".git",
                     "HTTPS://" + host.toUpperCase() + "/" + rest)) {
-                mockMvc.perform(withToken(get("/kaya/delivery/current").param("remoteUrl", form), token))
+                mockMvc.perform(withToken(get("/skills/delivery/current").param("remoteUrl", form), token))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.repositoryId").value(repository.getId().toString()));
             }
@@ -234,24 +234,24 @@ class DeliveryAccessIT extends AbstractVersionIT {
 
         @Test
         void remoteLongerThan500_answers422() throws Exception {
-            mockMvc.perform(withToken(get("/kaya/delivery/current").param("remoteUrl", "https://h.io/" + "a".repeat(500)), token))
+            mockMvc.perform(withToken(get("/skills/delivery/current").param("remoteUrl", "https://h.io/" + "a".repeat(500)), token))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
 
         @Test
         void byNumber_withoutRemoteOrNumber_answers422() throws Exception {
-            mockMvc.perform(withToken(get("/kaya/delivery/releases").param("number", "1"), token))
+            mockMvc.perform(withToken(get("/skills/delivery/releases").param("number", "1"), token))
                     .andExpect(status().isUnprocessableEntity());
-            mockMvc.perform(withToken(get("/kaya/delivery/releases").param("remoteUrl", remote), token))
+            mockMvc.perform(withToken(get("/skills/delivery/releases").param("remoteUrl", remote), token))
                     .andExpect(status().isUnprocessableEntity());
-            mockMvc.perform(withToken(get("/kaya/delivery/releases").param("remoteUrl", remote).param("number", "-1"), token))
+            mockMvc.perform(withToken(get("/skills/delivery/releases").param("remoteUrl", remote).param("number", "-1"), token))
                     .andExpect(status().isUnprocessableEntity());
         }
 
         @Test
         void byNumber_unconnectedRemote_answers404() throws Exception {
-            mockMvc.perform(withToken(get("/kaya/delivery/releases").param("remoteUrl", "https://github.com/none/" + uniqueSuffix())
+            mockMvc.perform(withToken(get("/skills/delivery/releases").param("remoteUrl", "https://github.com/none/" + uniqueSuffix())
                             .param("number", "1"), token))
                     .andExpect(status().isNotFound());
         }
@@ -266,9 +266,9 @@ class DeliveryAccessIT extends AbstractVersionIT {
             MvcResult delivered = current();
             String releaseId = read(delivered, "$.data.releaseId");
 
-            String first = read(mockMvc.perform(withToken(get("/kaya/delivery/releases/" + releaseId), token)).andReturn(),
+            String first = read(mockMvc.perform(withToken(get("/skills/delivery/releases/" + releaseId), token)).andReturn(),
                     "$.data.manifest");
-            String second = read(mockMvc.perform(withToken(get("/kaya/delivery/releases/" + releaseId), token)).andReturn(),
+            String second = read(mockMvc.perform(withToken(get("/skills/delivery/releases/" + releaseId), token)).andReturn(),
                     "$.data.manifest");
 
             assertEquals(first, second);
@@ -279,10 +279,10 @@ class DeliveryAccessIT extends AbstractVersionIT {
         void aChangedByte_failsVerificationWithThePublishedKey() throws Exception {
             release(pack);
             String releaseId = read(current(), "$.data.releaseId");
-            MvcResult result = mockMvc.perform(withToken(get("/kaya/delivery/releases/" + releaseId), token)).andReturn();
+            MvcResult result = mockMvc.perform(withToken(get("/skills/delivery/releases/" + releaseId), token)).andReturn();
             String manifest = read(result, "$.data.manifest");
             String signature = read(result, "$.data.signature");
-            MvcResult keys = mockMvc.perform(in(tenant, get("/kaya/signing-keys"), member, null))
+            MvcResult keys = mockMvc.perform(in(tenant, get("/skills/signing-keys"), member, null))
                     .andExpect(status().isOk()).andReturn();
             String publicKey = list(keys, "$.data[?(@.keyId == '" + read(result, "$.data.keyId") + "')].publicKey").get(0);
 
@@ -295,7 +295,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
         void manifestNamesEveryDeliveredFileWithTheHashOfItsBlob() throws Exception {
             release(pack);
             String releaseId = read(current(), "$.data.releaseId");
-            String manifest = read(mockMvc.perform(withToken(get("/kaya/delivery/releases/" + releaseId), token)).andReturn(),
+            String manifest = read(mockMvc.perform(withToken(get("/skills/delivery/releases/" + releaseId), token)).andReturn(),
                     "$.data.manifest");
 
             assertTrue(manifest.contains("\"sha256\":\"" + sha256(AGENTS.getBytes(StandardCharsets.UTF_8)) + "\""), manifest);
@@ -310,10 +310,10 @@ class DeliveryAccessIT extends AbstractVersionIT {
             UUID extra = packWith("extra", ".agents/rules/extra.md", "---\npaths: \"docs/**\"\n---\nExtra\n");
             release(pack, extra);
 
-            mockMvc.perform(withToken(get("/kaya/delivery/releases").param("remoteUrl", remote).param("number", "1"), token))
+            mockMvc.perform(withToken(get("/skills/delivery/releases").param("remoteUrl", remote).param("number", "1"), token))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.releaseId").value(firstId));
-            mockMvc.perform(withToken(get("/kaya/delivery/current").param("remoteUrl", remote), token))
+            mockMvc.perform(withToken(get("/skills/delivery/current").param("remoteUrl", remote), token))
                     .andExpect(jsonPath("$.data.number").value(2));
         }
     }
@@ -330,7 +330,7 @@ class DeliveryAccessIT extends AbstractVersionIT {
             insertBytes(tenant.organization(), version, ".agents/hooks/blob.bin", bytes);
             release(pack, binary);
 
-            MvcResult served = mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + sha), token))
+            MvcResult served = mockMvc.perform(withToken(get("/skills/delivery/blobs/" + sha), token))
                     .andExpect(status().isOk())
                     .andExpect(header().string("ETag", "\"" + sha + "\""))
                     .andExpect(header().string("Cache-Control", "private, max-age=31536000, immutable"))
@@ -342,9 +342,9 @@ class DeliveryAccessIT extends AbstractVersionIT {
         void aBlobNoReleaseNamesYet_answers404UntilTheReleaseIsBuilt() throws Exception {
             String sha = sha256(AGENTS.getBytes(StandardCharsets.UTF_8));
 
-            mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + sha), token)).andExpect(status().isNotFound());
+            mockMvc.perform(withToken(get("/skills/delivery/blobs/" + sha), token)).andExpect(status().isNotFound());
             release(pack);
-            mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + sha), token)).andExpect(status().isOk());
+            mockMvc.perform(withToken(get("/skills/delivery/blobs/" + sha), token)).andExpect(status().isOk());
         }
 
         @Test
@@ -354,20 +354,20 @@ class DeliveryAccessIT extends AbstractVersionIT {
             release(replacement);
             String sha = sha256(AGENTS.getBytes(StandardCharsets.UTF_8));
 
-            mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + sha), token)).andExpect(status().isOk());
+            mockMvc.perform(withToken(get("/skills/delivery/blobs/" + sha), token)).andExpect(status().isOk());
         }
 
         @Test
         void aHashThatNoBlobHas_answers404() throws Exception {
-            mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + "f".repeat(64)), token))
+            mockMvc.perform(withToken(get("/skills/delivery/blobs/" + "f".repeat(64)), token))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
 
         @Test
         void hashesOfTheWrongShape_answer422() throws Exception {
             for (String bad : List.of("a".repeat(63), "a".repeat(65), "g".repeat(64), "A".repeat(64))) {
-                ResultActions result = mockMvc.perform(withToken(get("/kaya/delivery/blobs/" + bad), token));
+                ResultActions result = mockMvc.perform(withToken(get("/skills/delivery/blobs/" + bad), token));
                 result.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
             }
         }

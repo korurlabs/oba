@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.identity.constant.IdentityConstant;
 import com.korur.oba.apps.skills.identity.constant.service.OrganizationAccessServiceLogConstant;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
@@ -64,7 +64,7 @@ public class OrganizationAccessQueryServiceImpl implements OrganizationAccessQue
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
                     OrganizationAccessServiceLogConstant.MEMBERSHIP_NOT_ACTIVE,
                     user.getId(), organizationId, member.getStatus());
-            throw new ForbiddenException(ExceptionDomainKayaError.SEC_MEMBERSHIP_DISABLED,
+            throw new ForbiddenException(ExceptionDomainSkillsError.SEC_MEMBERSHIP_DISABLED,
                     Map.of(IdentityConstant.FIELD_ORGANIZATION_ID, organizationId.toString(),
                             IdentityConstant.FIELD_MEMBER_STATUS, member.getStatus().name()));
         }
@@ -74,12 +74,12 @@ public class OrganizationAccessQueryServiceImpl implements OrganizationAccessQue
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
                     OrganizationAccessServiceLogConstant.ORGANIZATION_NOT_ACTIVE,
                     organizationId, organization.getStatus());
-            throw new ForbiddenException(ExceptionDomainKayaError.SEC_MEMBERSHIP_DISABLED,
+            throw new ForbiddenException(ExceptionDomainSkillsError.SEC_MEMBERSHIP_DISABLED,
                     Map.of(IdentityConstant.FIELD_ORGANIZATION_ID, organizationId.toString(),
                             IdentityConstant.FIELD_ORGANIZATION_STATUS, organization.getStatus().name()));
         }
 
-        // A platform GUEST may read what Kazan shares with guests, but Kaya holds the
+        // A platform GUEST may read what Kazan shares with guests, but Skills holds the
         // organization's agent sessions and configuration, so a guest gets no access at all.
         if (member.getRole() == OrganizationMemberRole.GUEST) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,

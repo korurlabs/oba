@@ -98,7 +98,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
         assertEquals(List.of(startedRun.getId()), runs(ticketId));
         Map<String, Object> storedRun = jdbcTemplate.queryForMap("SELECT kind::text AS kind, state::text AS state, "
                 + "organization_id, agent_user_id, agent_owner_user_id, duty_id, started_by_duty_id "
-                + "FROM kaya.agent_runs WHERE id = ?", startedRun.getId());
+                + "FROM skills.agent_runs WHERE id = ?", startedRun.getId());
         assertEquals("PLAN", storedRun.get("kind"));
         assertEquals("QUEUED", storedRun.get("state"));
         assertEquals(organizationId, storedRun.get("organization_id"));
@@ -111,7 +111,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A ticket a person made is refused with KAY_DTY_010")
+    @DisplayName("A ticket a person made is refused with SKL_DTY_010")
     void ticketOfAPerson_isRefused() {
         // Arrange: a person made the ticket.
         UUID ticketId = aTicketOf(tenant.member().getUser().getId(), agentBoardId);
@@ -121,12 +121,12 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the ticket is as it was.
-        assertEquals("KAY_DTY_010", refusal.getErrorCode());
+        assertEquals("SKL_DTY_010", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("A ticket another agent made is refused with KAY_DTY_010")
+    @DisplayName("A ticket another agent made is refused with SKL_DTY_010")
     void ticketOfAnotherAgent_isRefused() {
         // Arrange: another agent of the organization made the ticket.
         String otherAgentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
@@ -138,17 +138,17 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the ticket is as it was.
-        assertEquals("KAY_DTY_010", refusal.getErrorCode());
+        assertEquals("SKL_DTY_010", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("A ticket the agent made in an earlier run is refused with KAY_DTY_010")
+    @DisplayName("A ticket the agent made in an earlier run is refused with SKL_DTY_010")
     void ticketMadeBeforeTheRunStarted_isRefused() {
         // Arrange
         // An earlier run of the duty ended before this one started.
         String earlierRunId = insertDutyRun(dutyId, agentId, AgentRunState.SUCCEEDED);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_at = now() - interval '4 hours', "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET started_at = now() - interval '4 hours', "
                 + "finished_at = now() - interval '2 hours' WHERE id = ?::uuid", earlierRunId);
         // The agent made the ticket during that earlier run.
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
@@ -159,12 +159,12 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the ticket is as it was.
-        assertEquals("KAY_DTY_010", refusal.getErrorCode());
+        assertEquals("SKL_DTY_010", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("A ticket whose assignee a person removed is refused with KAY_DTY_010")
+    @DisplayName("A ticket whose assignee a person removed is refused with SKL_DTY_010")
     void ticketWhoseAssigneeWasRemoved_isRefused() {
         // Arrange: the agent was put on its own ticket and taken off again.
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
@@ -176,12 +176,12 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the agent stays off the ticket.
-        assertEquals("KAY_DTY_010", refusal.getErrorCode());
+        assertEquals("SKL_DTY_010", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("A second request for the same ticket is refused with KAY_DTY_012 and adds nothing")
+    @DisplayName("A second request for the same ticket is refused with SKL_DTY_012 and adds nothing")
     void secondRequestForTheTicket_isRefused() {
         // Arrange: the duty may start two tickets a week, and its run has started this one.
         DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 2);
@@ -193,7 +193,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the ticket has only what the first start stored.
-        assertEquals("KAY_DTY_012", refusal.getErrorCode());
+        assertEquals("SKL_DTY_012", refusal.getErrorCode());
         assertEquals(List.of(agentUserId), assignees(ticketId));
         assertEquals(List.of(startedRun.getId()), runs(ticketId));
         assertEquals(List.of(COMMENT_OF_SAMPLE_DUTY), comments(ticketId));
@@ -211,7 +211,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
         // Act: both starts wait for the duty, whose row a transaction of the test holds, then run.
         try {
             Holder dutyLock = hold(executor, () -> jdbcTemplate.queryForList(
-                    "SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId), true);
+                    "SELECT id FROM skills.duties WHERE id = ? FOR UPDATE", dutyId), true);
             List<Future<AgentRun>> starts = startAll(executor, List.<Callable<AgentRun>>of(
                     () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketIds.getFirst()),
                     () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketIds.getLast())));
@@ -223,7 +223,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                     startedTicketIds.add(ticketIds.get(position));
                 } catch (ExecutionException failure) {
                     // The start that came second is told that the duty used its weekly maximum.
-                    assertEquals("KAY_DTY_009",
+                    assertEquals("SKL_DTY_009",
                             assertInstanceOf(ConflictException.class, failure.getCause()).getErrorCode());
                     refusedTicketIds.add(ticketIds.get(position));
                 }
@@ -250,9 +250,9 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
         // The duty, which may start one ticket a week, started another ticket a little more than seven days ago.
         UUID earlierTicketId = aTicketOf(agentUserId, agentBoardId);
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id, kind,
+                INSERT INTO skills.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id, kind,
                                              state, started_by_duty_id, created_at)
-                VALUES (?, ?, ?, ?::uuid, 'PLAN'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum, ?,
+                VALUES (?, ?, ?, ?::uuid, 'PLAN'::skills_agent_run_kind_enum, 'SUCCEEDED'::skills_agent_run_state_enum, ?,
                         now() - interval '7 days 1 minute')
                 """, organizationId, earlierTicketId, agentUserId, ownerUserId(tenant), dutyId);
         // The agent made a new ticket.
@@ -267,7 +267,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A duty with a weekly maximum of 0 starts nothing: KAY_DTY_009")
+    @DisplayName("A duty with a weekly maximum of 0 starts nothing: SKL_DTY_009")
     void maximumOfZero_startsNothing() {
         // Arrange: nobody allowed the duty to start tickets.
         DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 0);
@@ -278,49 +278,49 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the ticket is as it was.
-        assertEquals("KAY_DTY_009", refusal.getErrorCode());
+        assertEquals("SKL_DTY_009", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("The run of a stopped duty starts nothing: KAY_AGW_054")
+    @DisplayName("The run of a stopped duty starts nothing: SKL_AGW_054")
     void stoppedDuty_startsNothing() {
         // Arrange: the duty was stopped, and its run is still running.
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
-        jdbcTemplate.update("UPDATE kaya.duties SET status = 'STOPPED'::kaya_duty_status_enum WHERE id = ?", dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET status = 'STOPPED'::skills_duty_status_enum WHERE id = ?", dutyId);
 
         // Act: the duty run asks to start a ticket.
         ConflictException refusal = assertThrows(ConflictException.class,
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the ticket is as it was.
-        assertEquals("KAY_AGW_054", refusal.getErrorCode());
+        assertEquals("SKL_AGW_054", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("The run of a paused duty starts nothing: KAY_AGW_054")
+    @DisplayName("The run of a paused duty starts nothing: SKL_AGW_054")
     void pausedDuty_startsNothing() {
         // Arrange: the duty was paused, and its run is still running.
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
-        jdbcTemplate.update("UPDATE kaya.duties SET status = 'PAUSED'::kaya_duty_status_enum WHERE id = ?", dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET status = 'PAUSED'::skills_duty_status_enum WHERE id = ?", dutyId);
 
         // Act: the duty run asks to start a ticket.
         ConflictException refusal = assertThrows(ConflictException.class,
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the ticket is as it was.
-        assertEquals("KAY_AGW_054", refusal.getErrorCode());
+        assertEquals("SKL_AGW_054", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = AgentRunState.class, names = {"QUEUED", "RUNNING"}, mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("A duty run that has ended starts nothing: KAY_AGW_019")
+    @DisplayName("A duty run that has ended starts nothing: SKL_AGW_019")
     void endedRun_startsNothing(AgentRunState endState) {
         // Arrange: the agent made a ticket, and then its duty run ended.
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = ?::kaya_agent_run_state_enum, finished_at = now() "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = ?::skills_agent_run_state_enum, finished_at = now() "
                 + "WHERE id = ?", endState.name(), dutyRunId);
 
         // Act: a session that lives on asks to start the ticket.
@@ -328,7 +328,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the start is refused, and the ticket is as it was.
-        assertEquals("KAY_AGW_019", refusal.getErrorCode());
+        assertEquals("SKL_AGW_019", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
@@ -380,7 +380,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
             // A transaction of the test holds the duty, moves the ticket and does not commit yet.
             Holder move = hold(executor, () -> {
                 holderPid.set(backendPid());
-                jdbcTemplate.queryForList("SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId);
+                jdbcTemplate.queryForList("SELECT id FROM skills.duties WHERE id = ? FOR UPDATE", dutyId);
                 jdbcTemplate.update("UPDATE kazan.tickets SET board_id = ? WHERE id = ?", newBoardId, ticketId);
             }, true);
             Future<AgentRun> start = executor.submit(
@@ -398,7 +398,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A run queued in parallel for the ticket refuses the start with KAY_AGW_016 and undoes the assignee")
+    @DisplayName("A run queued in parallel for the ticket refuses the start with SKL_AGW_016 and undoes the assignee")
     void runQueuedInParallel_takesTheAssigneeBack() throws Exception {
         // Arrange: the agent made a ticket that has no run yet.
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
@@ -413,9 +413,9 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
             Holder otherRun = hold(executor, () -> {
                 holderPid.set(backendPid());
                 jdbcTemplate.update("""
-                        INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                        INSERT INTO skills.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      kind)
-                        VALUES (?, ?, ?, ?, ?::uuid, 'PLAN'::kaya_agent_run_kind_enum)
+                        VALUES (?, ?, ?, ?, ?::uuid, 'PLAN'::skills_agent_run_kind_enum)
                         """, otherRunId, organizationId, ticketId, agentUserId, ownerUserId(tenant));
             }, true);
             Future<AgentRun> start = executor.submit(
@@ -423,7 +423,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
             awaitSessionBlockedBy(holderPid.get());
             otherRun.end();
             ExecutionException failure = assertThrows(ExecutionException.class, () -> start.get(60, TimeUnit.SECONDS));
-            assertEquals("KAY_AGW_016",
+            assertEquals("SKL_AGW_016",
                     assertInstanceOf(ConflictException.class, failure.getCause()).getErrorCode());
         } finally {
             executor.shutdownNow();
@@ -456,7 +456,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A run that names a duty of another organization starts nothing: KAY_AGW_054")
+    @DisplayName("A run that names a duty of another organization starts nothing: SKL_AGW_054")
     void dutyOfAnotherOrganization_isNotFound() {
         // Arrange
         // Another organization has an active duty that names this agent and may start a ticket.
@@ -470,12 +470,12 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, runOfForeignDutyId, ticketId));
 
         // Assert: the duty counts as gone, and the ticket is as it was.
-        assertEquals("KAY_AGW_054", refusal.getErrorCode());
+        assertEquals("SKL_AGW_054", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("A run of another organization is not found, even when it names the agent: KAY_AGW_012")
+    @DisplayName("A run of another organization is not found, even when it names the agent: SKL_AGW_012")
     void runOfAnotherOrganization_isNotFound() {
         // Arrange: another organization has a running run of its own duty, and both name this agent.
         Tenant otherTenant = newTenant();
@@ -488,12 +488,12 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, foreignRunId, ticketId));
 
         // Assert: the run is not found, and the ticket is as it was.
-        assertEquals("KAY_AGW_012", refusal.getErrorCode());
+        assertEquals("SKL_AGW_012", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
     @Test
-    @DisplayName("A ticket of another organization is not found, even when the agent made it: KAY_AGW_039")
+    @DisplayName("A ticket of another organization is not found, even when the agent made it: SKL_AGW_039")
     void ticketOfAnotherOrganization_isNotFound() {
         // Arrange: a board of another organization has the agent as a member and a ticket that names it as creator.
         UUID foreignBoardId = aBoardIn(newTenant().organization().getId());
@@ -505,7 +505,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
                 () -> agentRunService.startTicketByDutyRun(agent, dutyRunId, ticketId));
 
         // Assert: the ticket is not found, and it is as it was.
-        assertEquals("KAY_AGW_039", refusal.getErrorCode());
+        assertEquals("SKL_AGW_039", refusal.getErrorCode());
         assertNothingStarted(ticketId);
     }
 
@@ -513,7 +513,7 @@ class AgentRunDutyTicketStartIT extends AbstractAgentRunIT {
     @DisplayName("Markup in the name of the duty is stored inside one code span on one line")
     void dutyNameWithMarkup_isStoredAsCode() {
         // Arrange: the duty's name holds backticks, a line break, a link and a mention.
-        jdbcTemplate.update("UPDATE kaya.duties SET name = ? WHERE id = ?",
+        jdbcTemplate.update("UPDATE skills.duties SET name = ? WHERE id = ?",
                 "Check `links`\n[docs](https://docs.example) @sample.person", dutyId);
         UUID ticketId = aTicketOf(agentUserId, agentBoardId);
 

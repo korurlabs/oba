@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.skills.render.enums.FileEncoding;
 import com.korur.oba.apps.skills.render.enums.FileMode;
@@ -36,7 +36,7 @@ import com.korur.oba.apps.skills.version.enums.FileChange;
  * Builds the responses of a {@link Version} and of the {@link RenderedFile}s it renders.
  *
  * Bigger picture:
- * The proposers' names are read here, through {@link KayaUserQueryService}, in one lookup per
+ * The proposers' names are read here, through {@link SkillsUserQueryService}, in one lookup per
  * list. The base version numbers are passed in: they come from the version repository, which a
  * mapper does not read, and {@link com.korur.oba.apps.skills.version.service.VersionQueryService},
  * which reads them, builds its responses with this mapper, so the mapper cannot call it back. The
@@ -53,7 +53,7 @@ import com.korur.oba.apps.skills.version.enums.FileChange;
 @RequiredArgsConstructor
 public class VersionMapper {
 
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
 
     /**
      * Purpose:
@@ -427,7 +427,7 @@ public class VersionMapper {
             return Map.of();
         }
         // Every version of one call belongs to the same organization, so the first one names it.
-        return kayaUserQueryService.getDisplayNamesIncludingDeleted(versions.getFirst().getOrganizationId(), proposers);
+        return skillsUserQueryService.getDisplayNamesIncludingDeleted(versions.getFirst().getOrganizationId(), proposers);
     }
 
     /**

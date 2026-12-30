@@ -70,7 +70,7 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         List<Optional<AgentRunFireClaim>> claims = claimTwiceAtOnce();
 
         assertEquals(1, claims.stream().filter(Optional::isPresent).count(), "one claim takes the last slot");
-        assertEquals(2L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid "
+        assertEquals(2L, count("SELECT count(*) FROM skills.agent_runs WHERE agent_user_id = ?::uuid "
                 + "AND (state = 'RUNNING' OR (state = 'QUEUED' AND fired_at IS NOT NULL))", agentId),
                 "the agent holds two busy runs, its limit");
     }
@@ -83,9 +83,9 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
     void claimNextFire_twoClaimsAtOnceWithOneFireLeftInTheHour_claimsOneRun() throws Exception {
         for (int fire = 0; fire < 19; fire++) {
             jdbcTemplate.update("""
-                    INSERT INTO kaya.agent_runs (kind, state, fired_at, fire_count, fire_status, finished_at,
+                    INSERT INTO skills.agent_runs (kind, state, fired_at, fire_count, fire_status, finished_at,
                                                          organization_id, agent_user_id, agent_owner_user_id)
-                    VALUES ('PLAN'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum,
+                    VALUES ('PLAN'::skills_agent_run_kind_enum, 'SUCCEEDED'::skills_agent_run_state_enum,
                             now() - interval '10 minutes', 1, 'FIRED'::shrine_agent_routine_fire_status_enum, now(),
                             ?::uuid, ?::uuid, ?::uuid)
                     """, tenant.id(), agentId, ownerUserId(tenant));
@@ -96,7 +96,7 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         List<Optional<AgentRunFireClaim>> claims = claimTwiceAtOnce();
 
         assertEquals(1, claims.stream().filter(Optional::isPresent).count(), "one claim takes the last fire");
-        assertEquals(20L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid "
+        assertEquals(20L, count("SELECT count(*) FROM skills.agent_runs WHERE agent_user_id = ?::uuid "
                 + "AND fired_at > now() - interval '1 hour'", agentId), "the agent used its fires of the hour");
     }
 
@@ -203,9 +203,9 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
     private String insertRun(String ticketId, String state) {
         assignAgentWithoutEvent(ticketId, agentId);
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id,
+                INSERT INTO skills.agent_runs (kind, state, organization_id, ticket_id, agent_user_id,
                                                      agent_owner_user_id)
-                VALUES ('PLAN'::kaya_agent_run_kind_enum, ?::kaya_agent_run_state_enum,
+                VALUES ('PLAN'::skills_agent_run_kind_enum, ?::skills_agent_run_state_enum,
                         ?::uuid, ?::uuid, ?::uuid, ?::uuid)
                 RETURNING id::text
                 """, String.class, state, tenant.id(), ticketId, agentId, ownerUserId(tenant));

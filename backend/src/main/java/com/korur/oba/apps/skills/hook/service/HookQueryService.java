@@ -39,7 +39,7 @@ public interface HookQueryService {
      * @param organizationId the organization of the request
      * @param hookId        the hook
      * @return the hook with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such hook, or its blob is missing
      */
     HookDetailResponse getHook(UUID organizationId, UUID hookId);
@@ -53,7 +53,7 @@ public interface HookQueryService {
      * @param organizationId the organization of the request
      * @param hookId        the hook
      * @return the hook
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such hook
      */
     Hook getEntityById(UUID organizationId, UUID hookId);

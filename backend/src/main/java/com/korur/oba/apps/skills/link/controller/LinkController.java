@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.link.service.LinkQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/links")
+@RequestMapping("/skills/links")
 @Tag(name = "Links", description = "Links between delivered Markdown files, FOUND or BROKEN")
 public class LinkController {
 
@@ -67,7 +67,7 @@ public class LinkController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or an id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version or repository in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version or repository in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: neither id given, or with both a version that is not "
                     + "open or whose owner the repository does not compose"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -98,7 +98,7 @@ public class LinkController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or an id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no version named delivers the path"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no version named delivers the path"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: no versionId or more than 20, or path missing or "
                     + "longer than 500 characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

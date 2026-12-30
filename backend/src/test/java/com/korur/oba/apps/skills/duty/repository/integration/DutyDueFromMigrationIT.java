@@ -38,6 +38,9 @@ import com.korur.oba.support.ScratchDatabases;
  * @author oba-agent-1
  * @since 2026-12-29
  * @updated 2026-12-29
+ *
+ * The scratch database stays at a version before the schema was renamed to skills, so the SQL run on it
+ * names the former schema kaya and its enum types.
  */
 @DisplayName("Adding the first due day to the duties that exist")
 class DutyDueFromMigrationIT extends ObaIntegrationTest {
@@ -104,10 +107,20 @@ class DutyDueFromMigrationIT extends ObaIntegrationTest {
         return id;
     }
 
-    // Stores a duty in the status with the columns that exist both before and after the migration.
+    // Stores a duty in the status with the columns that exist both before and after the migration. The shared
+    // fixture writes the current schema, so the rows of this older database are written here.
     private UUID insertDuty(DutyStatus status) {
-        UUID repositoryId = DutyFixture.insertRepository(jdbc, organizationId);
-        return DutyFixture.insertDuty(jdbc, organizationId, agentUserId, personId, status, repositoryId);
+        UUID repositoryId = jdbc.queryForObject("""
+                INSERT INTO kaya.repositories (organization_id, name, remote_url) VALUES (?, 'repository', ?)
+                RETURNING id
+                """, UUID.class, organizationId, "github.com/example/" + UUID.randomUUID());
+        return jdbc.queryForObject("""
+                INSERT INTO kaya.duties (organization_id, name, goal, workflow_name, max_runs_per_day, status,
+                                         agent_user_id, named_user_id, approver_user_id, repository_id, start_time)
+                VALUES (?, 'Sample duty', 'Sample goal', ?, ?, ?::kaya_duty_status_enum, ?, ?, ?, ?, ?)
+                RETURNING id
+                """, UUID.class, organizationId, DutyFixture.WORKFLOW_NAME, DutyFixture.MAX_RUNS_PER_DAY, status.name(),
+                agentUserId, personId, personId, repositoryId, DutyFixture.START_TIME);
     }
 
     private LocalDate currentUtcDay() {

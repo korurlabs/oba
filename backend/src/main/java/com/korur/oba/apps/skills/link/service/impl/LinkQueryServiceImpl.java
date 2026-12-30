@@ -25,7 +25,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -131,7 +131,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
         if (self == null) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LinkServiceLogConstant.DEPENDENCY_PATH_NOT_FOUND,
                     versions.size(), organizationId, path);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(LinkConstant.FIELD_PATH, path));
         }
         List<UUID> scopeVersionIds = versions.stream().map(Version::getId).toList();

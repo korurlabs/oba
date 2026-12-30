@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -36,7 +36,7 @@ import com.korur.oba.apps.skills.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.skills.identity.enums.UserAuditAction;
 import com.korur.oba.apps.skills.identity.enums.UserAuditActorKind;
 import com.korur.oba.apps.skills.identity.service.UserAuditRecorder;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -57,7 +57,7 @@ class AccountServiceImplUnitTest {
     @Mock
     private AccountUserRepository accountUserRepository;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private UserAuditRecorder userAuditRecorder;
     @Mock
@@ -70,7 +70,7 @@ class AccountServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new AccountServiceImpl(accountRepository, accountUserRepository, kayaUserQueryService,
+        service = new AccountServiceImpl(accountRepository, accountUserRepository, skillsUserQueryService,
                 userAuditRecorder, Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
         organizationId = UUID.randomUUID();
         machineId = UUID.randomUUID();
@@ -103,7 +103,7 @@ class AccountServiceImplUnitTest {
             Account result = learn();
 
             assertSame(existing, result);
-            verify(kayaUserQueryService, never()).getMemberEntityForUpdate(any(UUID.class), any(UUID.class));
+            verify(skillsUserQueryService, never()).getMemberEntityForUpdate(any(UUID.class), any(UUID.class));
             verify(userAuditRecorder, never()).record(any(UserAuditEntry.class));
             verify(accountRepository, never()).save(any(Account.class));
         }
@@ -111,7 +111,7 @@ class AccountServiceImplUnitTest {
         @Test
         void newAccount_locksTheUserCreatesTheAccountAndAuditsAccountAdded() {
             when(accountRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
-            when(kayaUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
+            when(skillsUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
             when(accountRepository.saveAndFlush(any(Account.class))).thenAnswer(call -> {
                 Account saved = call.getArgument(0);
                 saved.setId(UUID.randomUUID());
@@ -142,7 +142,7 @@ class AccountServiceImplUnitTest {
             when(accountRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existing));
             when(accountUserRepository.findByOrganizationIdAndAccount_IdAndUser_Id(organizationId, existing.getId(), user.getId()))
                     .thenReturn(Optional.empty());
-            when(kayaUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
+            when(skillsUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
             when(accountRepository.save(existing)).thenReturn(existing);
             when(accountUserRepository.saveAndFlush(any(AccountUser.class))).thenAnswer(call -> call.getArgument(0));
 
@@ -160,7 +160,7 @@ class AccountServiceImplUnitTest {
             when(accountRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existing));
             when(accountUserRepository.findByOrganizationIdAndAccount_IdAndUser_Id(organizationId, existing.getId(), user.getId()))
                     .thenReturn(Optional.empty(), Optional.of(link));
-            when(kayaUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
+            when(skillsUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
 
             Account result = learn();
 
@@ -172,8 +172,8 @@ class AccountServiceImplUnitTest {
         @Test
         void userNotAMember_throwsNotFoundAndWritesNothing() {
             when(accountRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
-            when(kayaUserQueryService.getMemberEntityForUpdate(organizationId, user.getId()))
-                    .thenThrow(new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            when(skillsUserQueryService.getMemberEntityForUpdate(organizationId, user.getId()))
+                    .thenThrow(new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                             Map.of("userId", user.getId().toString())));
 
             assertThrows(NotFoundException.class, AccountServiceImplUnitTest.this::learn);
@@ -185,12 +185,12 @@ class AccountServiceImplUnitTest {
         @Test
         void concurrentBatchCreatedTheAccountFirst_throwsLearnedConcurrently() {
             when(accountRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
-            when(kayaUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
+            when(skillsUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
             when(accountRepository.saveAndFlush(any(Account.class))).thenThrow(new DataIntegrityViolationException("uk"));
 
             ConflictException exception = assertThrows(ConflictException.class, AccountServiceImplUnitTest.this::learn);
 
-            assertEquals("KAY_VAL_016", exception.getErrorCode());
+            assertEquals("SKL_VAL_016", exception.getErrorCode());
             verify(accountUserRepository, never()).saveAndFlush(any(AccountUser.class));
             verify(userAuditRecorder, never()).record(any(UserAuditEntry.class));
         }
@@ -201,14 +201,14 @@ class AccountServiceImplUnitTest {
             when(accountRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existing));
             when(accountUserRepository.findByOrganizationIdAndAccount_IdAndUser_Id(organizationId, existing.getId(), user.getId()))
                     .thenReturn(Optional.empty());
-            when(kayaUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
+            when(skillsUserQueryService.getMemberEntityForUpdate(organizationId, user.getId())).thenReturn(user);
             when(accountRepository.save(existing)).thenReturn(existing);
             when(accountUserRepository.saveAndFlush(any(AccountUser.class)))
                     .thenThrow(new DataIntegrityViolationException("uk"));
 
             ConflictException exception = assertThrows(ConflictException.class, AccountServiceImplUnitTest.this::learn);
 
-            assertEquals("KAY_VAL_016", exception.getErrorCode());
+            assertEquals("SKL_VAL_016", exception.getErrorCode());
             verify(userAuditRecorder, never()).record(any(UserAuditEntry.class));
         }
     }
@@ -225,7 +225,7 @@ class AccountServiceImplUnitTest {
             NotFoundException exception = assertThrows(NotFoundException.class,
                     () -> service.unlinkUser(organizationId, accountId, user.getId()));
 
-            assertEquals("KAY_NF_001", exception.getErrorCode());
+            assertEquals("SKL_NF_001", exception.getErrorCode());
             verify(accountRepository, never()).delete(any(Account.class));
         }
 

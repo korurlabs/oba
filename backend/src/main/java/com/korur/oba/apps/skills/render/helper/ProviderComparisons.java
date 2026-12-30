@@ -30,7 +30,7 @@ import com.korur.oba.apps.skills.skill.enums.SkillPartKind;
 /**
  * The rows of the path mapping page: one {@link ProviderComparison} per provider-neutral source under .agents/,
  * read left to right into how the source reaches each {@link AgentProvider}. Like {@link ProviderReadPaths} it
- * describes the providers as their documentation states them, not data Kaya stores.
+ * describes the providers as their documentation states them, not data Skills stores.
  *
  * Claude Code and Codex were checked against their current releases, so their cells are written here
  * from {@link ClaudeCodePathConstant} and {@link CodexPathConstant}. Cursor and Gemini CLI were not, so
@@ -62,7 +62,7 @@ public final class ProviderComparisons {
     /**
      * Adds the scope's file count to one row: the sum of the counts of its {@link ProviderComparison#counted}
      * rows. A row with no counted rows stands for a part of a file (a SKILL.md key, a part of the settings
-     * file), whose number Kaya does not know, so it gets no count rather than the count of the whole files.
+     * file), whose number Skills does not know, so it gets no count rather than the count of the whole files.
      *
      * @param comparison the row
      * @param counts     the count of every {@link PathMapping} row in the scope; null when no version was asked for
@@ -117,7 +117,7 @@ public final class ProviderComparisons {
         rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL, SourceKind.SKILL, List.of(skill), List.of(skill),
                 shortcut(AgentProvider.CLAUDE_CODE, ClaudeCodePathConstant.COMPARE_PATH_SKILL, RenderConstant.PROVIDER_NOTE_SKILL),
                 readsItself(AgentProvider.CODEX, CodexPathConstant.COMPARE_PATH_SKILL, RenderConstant.PROVIDER_NOTE_SKILL)));
-        // A frontmatter key of SKILL.md is not a file of its own and Kaya does not index which skills set it,
+        // A frontmatter key of SKILL.md is not a file of its own and Skills does not index which skills set it,
         // so these rows count nothing rather than every SKILL.md, and no read of Cursor or Gemini CLI matches them.
         rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_ALLOWED_TOOLS, SourceKind.SKILL_EXTRA, List.of(), List.of(),
                 readsItself(AgentProvider.CLAUDE_CODE, ClaudeCodePathConstant.COMPARE_PATH_SKILL_FILE, null),
@@ -179,7 +179,7 @@ public final class ProviderComparisons {
                 // Skip it and try the next read, so only a read of this row's source fills the cell.
                 continue;
             }
-            // A read through a link reaches the source by a shortcut Kaya adds to the release.
+            // A read through a link reaches the source by a shortcut Skills adds to the release.
             if (read.link() != null) {
                 return shortcut(provider, read.readPath(), read.note());
             }

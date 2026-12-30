@@ -43,7 +43,7 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
     private static final String AGENTS = "# Agents\n";
     private static final String HOOK = ".agents/hooks/check.sh";
     private static final String REASON = "Sharpen the agent instructions";
-    private static final String VERSIONS_OF_ROOT_PACK = "SELECT count(*) FROM kaya.versions WHERE pack_id = ?";
+    private static final String VERSIONS_OF_ROOT_PACK = "SELECT count(*) FROM skills.versions WHERE pack_id = ?";
 
     private Repository repository;
     private String remote;
@@ -71,7 +71,7 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
 
     private String machineTokenOf(Tenant of, String localPart) throws Exception {
         Person person = signIn(of, localPart);
-        MvcResult created = mockMvc.perform(in(of, post("/kaya/machines"), person.jwt(), "{\"machineName\":\"m-" + uniqueSuffix() + "\"}"))
+        MvcResult created = mockMvc.perform(in(of, post("/skills/machines"), person.jwt(), "{\"machineName\":\"m-" + uniqueSuffix() + "\"}"))
                 .andExpect(status().isCreated()).andReturn();
         return read(created, "$.data.token");
     }
@@ -98,7 +98,7 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
         body.put("releaseNumber", 1);
         body.put("reason", REASON);
         body.put("files", List.of(files));
-        return mockMvc.perform(post("/kaya/delivery/proposals")
+        return mockMvc.perform(post("/skills/delivery/proposals")
                 .header("Authorization", "Bearer " + machineToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(body)));
@@ -133,10 +133,10 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
 
         propose(foreignToken, file("AGENTS.md", "# Hijacked\n", "FILE"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
 
         assertEquals(1, count(VERSIONS_OF_ROOT_PACK, rootPack));
-        assertEquals(0, count("SELECT count(*) FROM kaya.versions WHERE organization_id = ? AND source = 'CLI'", other.organization().getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.versions WHERE organization_id = ? AND source = 'CLI'", other.organization().getId()));
     }
 
     @Test
@@ -146,12 +146,12 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
         Tenant other = newTenant();
         RequestPostProcessor otherAdmin = jwtOf(other.admin().getUser());
 
-        mockMvc.perform(in(other, get("/kaya/changes/" + proposalId), otherAdmin, null)).andExpect(status().isNotFound());
-        mockMvc.perform(in(other, post("/kaya/changes/" + proposalId + "/reviews"), otherAdmin, "{\"decision\":\"APPROVE\"}"))
+        mockMvc.perform(in(other, get("/skills/changes/" + proposalId), otherAdmin, null)).andExpect(status().isNotFound());
+        mockMvc.perform(in(other, post("/skills/changes/" + proposalId + "/reviews"), otherAdmin, "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(other, get("/kaya/changes"), otherAdmin, null))
+        mockMvc.perform(in(other, get("/skills/changes"), otherAdmin, null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
-        assertEquals("IN_REVIEW", jdbcTemplate.queryForObject("SELECT status::text FROM kaya.versions WHERE id = ?::uuid",
+        assertEquals("IN_REVIEW", jdbcTemplate.queryForObject("SELECT status::text FROM skills.versions WHERE id = ?::uuid",
                 String.class, proposalId));
     }
 
@@ -186,7 +186,7 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
 
         propose(token, file("AGENTS.md", "# Agents v2\n", "FILE"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_016"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_016"));
     }
 
     // --- Review and release ---
@@ -197,11 +197,11 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.executableChange").value(true)).andReturn(),
                 "$.data.proposalId");
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + proposalId + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + proposalId + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.errorValues.reason").value("ROLE"))
                 .andExpect(jsonPath("$.error.errorValues.requiredRole").value("OWNER"));
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + proposalId + "/reviews"), owner, "{\"decision\":\"APPROVE\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + proposalId + "/reviews"), owner, "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -210,11 +210,11 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
         String proposalId = read(propose(token, file("AGENTS.md", "# Agents v2\n", "FILE"), removal(".agents/rules/local.md"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.proposalId");
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + proposalId + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + proposalId + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.releases[0].number").value(2));
 
-        MvcResult detail = mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/2"), member, null))
+        MvcResult detail = mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases/2"), member, null))
                 .andExpect(status().isOk()).andReturn();
         assertEquals(List.of(HOOK, ".agents/rules/style.md", ".claude/rules", "AGENTS.md"), list(detail, "$.data.files[*].path"));
         assertEquals(sha256("# Agents v2\n"), list(detail, "$.data.files[?(@.path == 'AGENTS.md')].sha256").get(0));
@@ -226,12 +226,12 @@ class DeliveryProposalIsolationIT extends AbstractVersionIT {
         String proposalId = read(propose(token, file("AGENTS.md", "# Agents v2\n", "FILE")).andExpect(status().isCreated()).andReturn(),
                 "$.data.proposalId");
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + proposalId + "/reviews"), admin,
+        mockMvc.perform(in(tenant, post("/skills/changes/" + proposalId + "/reviews"), admin,
                         "{\"decision\":\"REJECT\",\"comment\":\"Not this wording\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version.status").value("DRAFT"));
 
         assertEquals(v1, current());
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
     }
 }

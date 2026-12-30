@@ -24,13 +24,13 @@ import com.korur.oba.apps.skills.render.enums.ProviderShortcutName;
 /**
  * Which paths Cursor and Gemini CLI read, the link each read passes on the way and the
  * {@link DeliveryPaths#mappings} row of the source it ends at. The reads describe the providers as their
- * documentation and the pack layout state them, not data Kaya stores, and were not checked against a
+ * documentation and the pack layout state them, not data Skills stores, and were not checked against a
  * current release of either provider; when one changes what it reads, this class and
  * {@link GeminiCliPathConstant} are the places to change. Claude Code and Codex were checked, so
  * {@link ProviderComparisons} states their cells itself and this class lists no reads for them.
  *
  * It sits beside {@link DeliveryPaths} and takes every source and link from its rows through
- * {@link DeliveryPaths#mappingOf}, so a read cannot name a path Kaya does not deliver.
+ * {@link DeliveryPaths#mappingOf}, so a read cannot name a path Skills does not deliver.
  * {@link ProviderComparisons} takes the Cursor and Gemini CLI cells of the path mapping page from these reads.
  *
  * Kept final with a private constructor to prevent instantiation or extension.

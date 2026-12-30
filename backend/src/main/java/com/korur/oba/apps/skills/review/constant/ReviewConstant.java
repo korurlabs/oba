@@ -36,7 +36,7 @@ public final class ReviewConstant {
     public static final String PATH_REQUIRED_MESSAGE = "A path is required";
     public static final String AGENT_DECISION_NOT_ALLOWED_MESSAGE = "The reviewer agent may only APPROVE or REJECT";
 
-    // --- Refusal reasons (errorValues.reason of KAY_CFG_004) ---
+    // --- Refusal reasons (errorValues.reason of SKL_CFG_004) ---
     public static final String REASON_PROPOSER = "PROPOSER";
     public static final String REASON_ROLE = "ROLE";
     // The reviewer agent never decides a change that runs on a developer's machine.

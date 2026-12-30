@@ -35,7 +35,7 @@ import com.korur.oba.apps.skills.account.entity.Account;
 @Entity
 @Table(
         name = "machine_usage_snapshots",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(name = "machine_usage_snapshots_machine_id_uk", columnNames = "machine_id"))
 @Getter
 @Setter

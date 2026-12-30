@@ -52,18 +52,18 @@ public final class AgentConstant {
     // that text, and the build run must work from what was approved.
     public static final String ACTION_TICKET_TEXT_EDIT = "TICKET_TEXT_EDIT";
     public static final String ACTION_ORGANIZATION_LEAVE = "ORGANIZATION_LEAVE";
-    public static final String ACTION_KAYA_MACHINE_CREATE = "KAYA_MACHINE_CREATE";
-    public static final String ACTION_KAYA_TOKEN_ROTATE = "KAYA_TOKEN_ROTATE";
-    // Nor does an agent change what Kaya delivers into people's sessions, erase the record of its own
+    public static final String ACTION_SKILLS_MACHINE_CREATE = "SKILLS_MACHINE_CREATE";
+    public static final String ACTION_SKILLS_TOKEN_ROTATE = "SKILLS_TOKEN_ROTATE";
+    // Nor does an agent change what Skills delivers into people's sessions, erase the record of its own
     // runs or cut off the machine token its runs record with.
-    public static final String ACTION_KAYA_ACCESS = "KAYA_ACCESS";
-    public static final String ACTION_KAYA_LESSON_CREATE = "KAYA_LESSON_CREATE";
-    public static final String ACTION_KAYA_LESSON_UPDATE = "KAYA_LESSON_UPDATE";
-    public static final String ACTION_KAYA_LESSON_DELETE = "KAYA_LESSON_DELETE";
-    public static final String ACTION_KAYA_PLAN_FEEDBACK = "KAYA_PLAN_FEEDBACK";
-    public static final String ACTION_KAYA_SESSION_DELETE = "KAYA_SESSION_DELETE";
-    public static final String ACTION_KAYA_TOKEN_REVOKE = "KAYA_TOKEN_REVOKE";
-    public static final String ACTION_KAYA_MACHINE_RETIRE = "KAYA_MACHINE_RETIRE";
+    public static final String ACTION_SKILLS_ACCESS = "SKILLS_ACCESS";
+    public static final String ACTION_SKILLS_LESSON_CREATE = "SKILLS_LESSON_CREATE";
+    public static final String ACTION_SKILLS_LESSON_UPDATE = "SKILLS_LESSON_UPDATE";
+    public static final String ACTION_SKILLS_LESSON_DELETE = "SKILLS_LESSON_DELETE";
+    public static final String ACTION_SKILLS_PLAN_FEEDBACK = "SKILLS_PLAN_FEEDBACK";
+    public static final String ACTION_SKILLS_SESSION_DELETE = "SKILLS_SESSION_DELETE";
+    public static final String ACTION_SKILLS_TOKEN_REVOKE = "SKILLS_TOKEN_REVOKE";
+    public static final String ACTION_SKILLS_MACHINE_RETIRE = "SKILLS_MACHINE_RETIRE";
     // Nor does an agent read the pull requests of the organization's repositories through Kazan's GitHub
     // reads, or list, preview, create, edit or delete pull request shares through the API: a steered run must
     // not read the pull requests of every repository. The server itself shares the pull request an agent's
@@ -76,8 +76,8 @@ public final class AgentConstant {
     public static final String ACTION_KAZAN_UPDATES_ACCESS = "KAZAN_UPDATES_ACCESS";
     // Nor does an agent propose configuration: an approved version releases hooks and settings that
     // run on every machine of the organization, so only a person drafts and proposes one.
-    public static final String ACTION_KAYA_CONFIG_DRAFT = "KAYA_CONFIG_DRAFT";
-    public static final String ACTION_KAYA_CONFIG_PROPOSE = "KAYA_CONFIG_PROPOSE";
+    public static final String ACTION_SKILLS_CONFIG_DRAFT = "SKILLS_CONFIG_DRAFT";
+    public static final String ACTION_SKILLS_CONFIG_PROPOSE = "SKILLS_CONFIG_PROPOSE";
     // Nor does an agent assign a ticket to another agent: the assignment starts that agent's run, and
     // only a person assigns an agent through the ticket endpoints.
     public static final String ACTION_TICKET_AGENT_ASSIGNEE = "TICKET_AGENT_ASSIGNEE";
@@ -100,10 +100,10 @@ public final class AgentConstant {
     public static final String ACTION_FACT_LIST = "FACT_LIST";
     // Nor does an agent manage a duty: a duty sets what an agent does every day, so a steered run could give
     // itself or another agent lasting work. Only a person manages one.
-    public static final String ACTION_KAYA_DUTY_MANAGE = "KAYA_DUTY_MANAGE";
+    public static final String ACTION_SKILLS_DUTY_MANAGE = "SKILLS_DUTY_MANAGE";
     // An approval from a terminal stands for the person at that terminal, so an agent's run never approves
     // the plan its own session wrote.
-    public static final String ACTION_KAYA_PLAN_SESSION_APPROVE = "KAYA_PLAN_SESSION_APPROVE";
+    public static final String ACTION_SKILLS_PLAN_SESSION_APPROVE = "SKILLS_PLAN_SESSION_APPROVE";
     // Nor does an agent set a person's GitHub login, and no agent holds one: the pull request approval
     // compares that login with the logins GitHub reports for the pull request, so it must stay the person's
     // own account as an administrator recorded it. The same name marks the refusal of an agent target.
@@ -141,7 +141,7 @@ public final class AgentConstant {
     // repository's GitHub settings.
     public static final String AGENT_CONFIG_ROOT_DIRECTORY = ".github";
     // Directories that are agent configuration at any depth, with every file in them.
-    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".codex", ".kaya");
+    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".codex", ".skills");
     // File names that are agent configuration in any directory.
     public static final Set<String> AGENT_CONFIG_FILE_NAMES = Set.of("agents.md", "claude.md", "claude.local.md",
             ".mcp.json");

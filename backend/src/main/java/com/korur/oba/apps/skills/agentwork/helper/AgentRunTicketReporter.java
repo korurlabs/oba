@@ -163,7 +163,7 @@ public class AgentRunTicketReporter {
     /**
      * Tells the people who may decide the agent's plan in a notice from the agent, which names them as
      * {@link AgentRunConstant#NOTICE_LABEL_REVIEWER}, because the plan waits for their decision. A plan of an
-     * agent is decided by an ADMIN or OWNER of the organization, a person, who may open Kaya, where the plan is
+     * agent is decided by an ADMIN or OWNER of the organization, a person, who may open Skills, where the plan is
      * decided. A deleted ticket, or an organization without such a person, tells nobody. The agent's work on the
      * ticket is reported as PLAN_WAITING whether or not anybody is told.
      *
@@ -178,7 +178,7 @@ public class AgentRunTicketReporter {
                 ticketId, agentUserId);
         // The agent's card shows that the plan waits for a decision, also when nobody can decide it.
         reportPhase(organizationId, ticketId, agentUserId, AgentWorkPhase.PLAN_WAITING);
-        // Only an active ADMIN or OWNER who is a person and may open Kaya can decide the plan.
+        // Only an active ADMIN or OWNER who is a person and may open Skills can decide the plan.
         Set<UUID> decidersToTell = findDecidersToTell(organizationId, ticketId);
         // Ask Kazan to post the notice for the deciders after the commit; with nobody to tell, nothing is asked.
         agentHelper.requestTicketNotice(organizationId, agentUserId, ticketId, AgentWorkPhase.PLAN_WAITING, text,
@@ -252,7 +252,7 @@ public class AgentRunTicketReporter {
      * ticket gets one block: a plan that waits names the people who may decide it, as {@link #notifyDeciders}
      * does, and a build that waits or a run to retry names the agent's owner, as {@link #notifyOwner} does. A
      * block names nobody when nobody qualifies, and still shows its phase on the card. Each block's text links
-     * the ticket's agent runs in Kaya and names no other ticket.
+     * the ticket's agent runs in Skills and names no other ticket.
      *
      * The caller runs outside a transaction, and Kazan posts the reminder while the event is published, so a
      * failure to post reaches the caller.
@@ -265,7 +265,7 @@ public class AgentRunTicketReporter {
         // Record which agent asks for a reminder of how many tickets, so a reminder that never showed can be traced.
         loggingService.info(LOG_PREFIX, LogLayer.HELPER, AgentRunTicketReporterLogConstant.REQUESTING_REMINDER,
                 agentUserId, waitingTickets.size());
-        // A plan that waits is decided by an active ADMIN or OWNER who is a person and may open Kaya.
+        // A plan that waits is decided by an active ADMIN or OWNER who is a person and may open Skills.
         Set<UUID> decidersToRemind = findDecidersToRemind(organizationId);
         // A build that waits or a run to retry is the owner's to act on, because the owner answers for the agent.
         Set<UUID> ownerToRemind = agentHelper.findOwnerOfAgent(organizationId, agentUserId);
@@ -280,7 +280,7 @@ public class AgentRunTicketReporter {
     }
 
     /**
-     * The absolute link of the Kaya page with the ticket's agent runs, where a person starts a new plan run.
+     * The absolute link of the Skills page with the ticket's agent runs, where a person starts a new plan run.
      *
      * @param boardId  the ticket's board
      * @param ticketId the ticket
@@ -329,7 +329,7 @@ public class AgentRunTicketReporter {
 
     /**
      * The people who may decide an agent's plan: the active ADMIN and OWNER members who are people and may
-     * open Kaya. Nobody for a deleted ticket.
+     * open Skills. Nobody for a deleted ticket.
      */
     private Set<UUID> findDecidersToTell(UUID organizationId, UUID ticketId) {
         // A deleted ticket has no key to name, so nobody is told about it.
@@ -338,7 +338,7 @@ public class AgentRunTicketReporter {
         }
         Set<UUID> adminsAndOwners = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER));
-        return appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, adminsAndOwners);
+        return appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.SKILLS, adminsAndOwners);
     }
 
     /**
@@ -359,13 +359,13 @@ public class AgentRunTicketReporter {
     }
 
     /**
-     * The people a waiting plan reminds: the active ADMIN and OWNER members who are people and may open Kaya,
+     * The people a waiting plan reminds: the active ADMIN and OWNER members who are people and may open Skills,
      * the same people {@link #notifyDeciders} tells.
      */
     private Set<UUID> findDecidersToRemind(UUID organizationId) {
         Set<UUID> adminsAndOwners = organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                 Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER));
-        return appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, adminsAndOwners);
+        return appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.SKILLS, adminsAndOwners);
     }
 
     /**

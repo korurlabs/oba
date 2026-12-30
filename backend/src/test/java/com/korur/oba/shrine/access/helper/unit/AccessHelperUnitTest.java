@@ -49,15 +49,15 @@ class AccessHelperUnitTest {
         void grantsInAnyOrderWithDuplicates_returnsEachAppOnceInAppOrder() {
             // Arrange
             List<AppGrant> grants = List.of(
-                    AppGrant.builder().app(App.KAYA).build(),
+                    AppGrant.builder().app(App.SKILLS).build(),
                     AppGrant.builder().app(App.KAZAN).build(),
-                    AppGrant.builder().app(App.KAYA).build());
+                    AppGrant.builder().app(App.SKILLS).build());
 
             // Act
             List<App> result = accessHelper.appsOf(grants);
 
             // Assert
-            assertEquals(List.of(App.KAZAN, App.KAYA), result);
+            assertEquals(List.of(App.KAZAN, App.SKILLS), result);
         }
 
         @Test
@@ -115,14 +115,14 @@ class AccessHelperUnitTest {
         void userGrant_returnsAppAndUserId() {
             // Arrange
             User target = user();
-            AppGrant grant = AppGrant.builder().app(App.KAYA).user(target).build();
+            AppGrant grant = AppGrant.builder().app(App.SKILLS).user(target).build();
 
             // Act
             Map<String, Object> result = accessHelper.describeGrant(grant);
 
             // Assert
             assertEquals(Map.of(
-                    AppAccessServiceLogConstant.AUDIT_FIELD_APP, "KAYA",
+                    AppAccessServiceLogConstant.AUDIT_FIELD_APP, "SKILLS",
                     AppAccessServiceLogConstant.AUDIT_FIELD_USER_ID, target.getId()), result);
         }
 

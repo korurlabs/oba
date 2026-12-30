@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link RenderQueryServiceImpl#getProviderComparison}: one entry per row of {@link ProviderComparisons} in
  * its order, counts from the version's stored files, a shared skill part counted once per skill, nothing
  * for another organization, null counts without a version; and the screen's refusal of the files and
- * links Kaya writes itself.
+ * links Skills writes itself.
  */
 class RenderQueryServiceProviderComparisonUnitTest {
 
@@ -151,7 +151,7 @@ class RenderQueryServiceProviderComparisonUnitTest {
         assertEquals(List.of(".codex/hooks.json", ".codex/rules/permissions.rules", ".claude/rules", ".claude/templates"),
                 refusals.stream().map(FileRefusal::path).toList());
         for (FileRefusal refusal : refusals) {
-            assertEquals("KAY_CFG_028", refusal.errorCode(), refusal.path());
+            assertEquals("SKL_CFG_028", refusal.errorCode(), refusal.path());
         }
         assertTrue(refusals.get(0).reason().contains("generates .codex/hooks.json from .agents/rules/guardrails/"), refusals.get(0).reason());
         assertTrue(refusals.get(2).reason().contains("adds the link .claude/rules"), refusals.get(2).reason());

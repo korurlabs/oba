@@ -77,7 +77,7 @@ public interface SessionQueryService {
      * @param organizationId the organization of the request
      * @param sessionId      the Claude Code session id
      * @return the session
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such session or the caller may not read it
      */
     SessionDetailResponse getSession(User user, UUID organizationId, String sessionId);
@@ -90,7 +90,7 @@ public interface SessionQueryService {
      * @param sessionId      the Claude Code session id
      * @param afterSeq       only events with a higher seq; 0 for all
      * @return the events
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such session or the caller may not read it
      */
     List<Map<String, Object>> getEvents(User user, UUID organizationId, String sessionId, long afterSeq);
@@ -102,7 +102,7 @@ public interface SessionQueryService {
      * @param organizationId the organization of the request
      * @param sessionId      the Claude Code session id
      * @return the snapshots
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such session or the caller may not read it
      */
     List<SessionHandoffResponse> getHandoffs(User user, UUID organizationId, String sessionId);
@@ -114,7 +114,7 @@ public interface SessionQueryService {
      * @param organizationId the organization of the request
      * @param sessionId      the Claude Code session id
      * @return the snapshots
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no session of that session
      */
     List<SessionHandoffResponse> getHandoffs(UUID organizationId, String sessionId);
@@ -127,7 +127,7 @@ public interface SessionQueryService {
      * @param organizationId the organization the session must belong to
      * @param sessionId      the Claude Code session id
      * @return the session
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001, with the same
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001, with the same
      *         body as for an unknown id, when the organization has no such session or the caller may
      *         not read it
      */
@@ -140,7 +140,7 @@ public interface SessionQueryService {
      * @param organizationId the organization the session must belong to
      * @param sessionId      the Claude Code session id
      * @return the session
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 otherwise
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 otherwise
      */
     Session getEntityBySessionId(UUID organizationId, String sessionId);
 
@@ -179,7 +179,7 @@ public interface SessionQueryService {
      * @param userIds          the users that ran the sessions on the web; may be empty
      * @param remoteSessionIds the ids of the sessions on the web, none of them null; may be empty
      * @return at most one session per user and id of a session on the web, the earliest started one, by its
-     *         Claude Code session id; a pair Kaya has no recording of has no row
+     *         Claude Code session id; a pair Skills has no recording of has no row
      */
     List<SessionRemoteLinkProjection> findRemoteLinks(UUID organizationId, Collection<UUID> userIds,
             Collection<String> remoteSessionIds);

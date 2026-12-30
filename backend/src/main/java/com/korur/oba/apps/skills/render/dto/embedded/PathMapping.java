@@ -17,7 +17,7 @@ import com.korur.oba.apps.skills.skill.enums.SkillPartKind;
 /**
  * Where one kind lives in a repository, as {@link com.korur.oba.apps.skills.render.helper.DeliveryPaths#mappings}
  * lists it. The rows are built beside {@link com.korur.oba.apps.skills.render.helper.DeliveryPaths#classify}
- * from the same folders and file names, so the page that shows them cannot drift from what Kaya delivers.
+ * from the same folders and file names, so the page that shows them cannot drift from what Skills delivers.
  *
  * @param kind        the kind a path of this row classifies to
  * @param part        the part of a skill directory for a {@link FileKind#SKILL} file other than its

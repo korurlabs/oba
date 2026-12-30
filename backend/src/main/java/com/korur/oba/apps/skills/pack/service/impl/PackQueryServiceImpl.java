@@ -18,7 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
@@ -65,7 +65,7 @@ public class PackQueryServiceImpl implements PackQueryService {
         // 404 as an unknown id.
         return packRepository.findByIdAndOrganizationId(packId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_NOT_FOUND, packId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(PackConstant.FIELD_PACK_ID, packId.toString()));
         });
     }
@@ -76,7 +76,7 @@ public class PackQueryServiceImpl implements PackQueryService {
         if (pack.getDeletedAt() != null) {
             // Kept only as history, so a change that names it answers the same 404 as an unknown id.
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_DELETED_REFUSED, packId, organizationId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(PackConstant.FIELD_PACK_ID, packId.toString()));
         }
         return pack;

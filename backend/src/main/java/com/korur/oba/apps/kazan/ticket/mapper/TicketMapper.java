@@ -98,7 +98,7 @@ public class TicketMapper {
     private final TicketSeriesReader ticketSeriesReader;
     private final PlaybookQueryService playbookQueryService;
     private final RunbookQueryService runbookQueryService;
-    // Asks Kaya whether agents ever ran on a ticket, because the runs live there.
+    // Asks Skills whether agents ever ran on a ticket, because the runs live there.
     private final AgentTicketRunReader agentTicketRunReader;
 
     /**
@@ -287,7 +287,7 @@ public class TicketMapper {
      * deleted since, or one the reader may not see, is null. An INCIDENT ticket names its live playbook and a
      * DRILL ticket its drill details; a playbook, runbook or neighbouring ticket deleted since is named by its id
      * alone, so the detail still opens. An EXPIRATION ticket names its asset only for a reader who may see the
-     * asset inventory. Whether agents ever ran on the ticket links it to its runs in Kaya, also
+     * asset inventory. Whether agents ever ran on the ticket links it to its runs in Skills, also
      * after its agents were unassigned.
      *
      * @docType STANDARD
@@ -311,7 +311,7 @@ public class TicketMapper {
         TicketDrillResponse drill = buildDrillResponse(organizationId, ticket);
         // An EXPIRATION ticket names its asset, as far as the reader may see it, and its previous and next tickets.
         TicketExpirationResponse expiration = buildExpirationResponse(ticket, complianceLinks);
-        // A ticket on which agents ran links to its runs in Kaya.
+        // A ticket on which agents ran links to its runs in Skills.
         boolean hasAgentRuns = agentTicketRunReader.hasRuns(ticket.getId());
         return TicketDetailResponse.builder()
                 .id(ticket.getId())

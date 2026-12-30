@@ -37,9 +37,9 @@ public interface AccountService {
      * @param organizationType        the organization type, or null
      * @param seatTier                the seat tier, or null
      * @return the account the user is linked to
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         user is not a member of the organization
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_016 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_VAL_016 when a
      *         concurrent batch created the account or the link first
      */
     Account learnAccount(UUID organizationId, UUID userId, UUID machineId, AccountProvider provider,
@@ -54,7 +54,7 @@ public interface AccountService {
      * @param accountId      the account
      * @param userId         the user
      * @return the account as it was, for the audit entry
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         user is not linked to the account in this organization
      */
     Account unlinkUser(UUID organizationId, UUID accountId, UUID userId);

@@ -39,7 +39,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * parse; composed by the release domain.
  */
 @Entity
-@Table(name = "subagents", schema = "kaya")
+@Table(name = "subagents", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

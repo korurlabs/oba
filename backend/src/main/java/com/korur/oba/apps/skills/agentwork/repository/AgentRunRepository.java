@@ -66,8 +66,8 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
                    p.ticket_id AS ticketId,
                    r.agent_owner_user_id AS runAgentOwnerUserId,
                    u.agent_owner_user_id AS currentAgentOwnerUserId
-            FROM kaya.agent_pull_requests p
-            JOIN kaya.agent_runs r ON r.id = p.agent_run_id OR r.ticket_id = p.ticket_id
+            FROM skills.agent_pull_requests p
+            JOIN skills.agent_runs r ON r.id = p.agent_run_id OR r.ticket_id = p.ticket_id
             JOIN shrine.users u ON u.id = r.agent_user_id
             WHERE p.organization_id = :organizationId
               AND lower(p.repository_full_name) = lower(:repositoryFullName)
@@ -526,7 +526,7 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
      * @return the id of the locked run, empty when the organization has no run with that id
      */
     @Query(value = """
-            SELECT id FROM kaya.agent_runs
+            SELECT id FROM skills.agent_runs
             WHERE id = :id AND organization_id = :organizationId
             FOR UPDATE
             """, nativeQuery = true)

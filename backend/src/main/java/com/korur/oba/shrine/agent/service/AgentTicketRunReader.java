@@ -12,14 +12,14 @@ import java.util.UUID;
 /**
  * The read the ticket app makes of agent work: whether agents ever ran on a ticket.
  *
- * A ticket in the ticket app (Kazan) links to its runs in Kaya, the page that shows what agents did on it. A
+ * A ticket in the ticket app (Kazan) links to its runs in Skills, the page that shows what agents did on it. A
  * ticket keeps those runs after its agents are unassigned, so the link stays while runs exist, not only while an
  * agent is assigned.
  *
- * The runs live in agent work (Kaya), and the two apps never import each other's packages. This interface sits
- * in shrine, which both may use, so Kaya implements it as a Spring bean,
- * {@link com.korur.oba.apps.skills.agentwork.helper.KayaAgentTicketRunReader}, and Kazan's ticket detail calls it
- * through {@link com.korur.oba.apps.kazan.ticket.service.impl.TicketQueryServiceImpl} without knowing Kaya. Both
+ * The runs live in agent work (Skills), and the two apps never import each other's packages. This interface sits
+ * in shrine, which both may use, so Skills implements it as a Spring bean,
+ * {@link com.korur.oba.apps.skills.agentwork.helper.SkillsAgentTicketRunReader}, and Kazan's ticket detail calls it
+ * through {@link com.korur.oba.apps.kazan.ticket.service.impl.TicketQueryServiceImpl} without knowing Skills. Both
  * apps share one database, so the answer holds every run stored so far and Kazan keeps no copy of the runs.
  */
 public interface AgentTicketRunReader {

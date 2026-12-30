@@ -51,7 +51,7 @@ import com.korur.oba.apps.skills.version.service.VersionService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/drafts/{id}/overrides")
+@RequestMapping("/skills/drafts/{id}/overrides")
 @Tag(name = "Drafts", description = "Drafts of pack versions, their files and rebase")
 public class OverrideController {
 
@@ -74,11 +74,11 @@ public class OverrideController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: not the proposer of the draft, "
                     + "or not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such draft, or the draft holds no item at path"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_014: the version is not a draft; KAY_CFG_032: "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such draft, or the draft holds no item at path"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_014: the version is not a draft; SKL_CFG_032: "
                     + "baseVersionId is not the current version of the nearest ancestor delivering the item, "
                     + "errorValues.parentVersionId names it (null when no ancestor delivers it)"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: path or baseVersionId missing; KAY_CFG_031: "
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: path or baseVersionId missing; SKL_CFG_031: "
                     + "an ancestor locks the item"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -108,8 +108,8 @@ public class OverrideController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or path missing"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: not the proposer of the draft"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such draft, or no override of the item"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_014: the version is not a draft"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such draft, or no override of the item"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_014: the version is not a draft"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: path blank or too long, or an ancestor still "
                     + "delivers the item"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

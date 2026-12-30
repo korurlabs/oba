@@ -12,7 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.constant.DutyExceptionLogConstant;
 import com.korur.oba.apps.skills.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.skills.duty.entity.Duty;
@@ -85,7 +85,7 @@ public class DutyValidator {
         // Another organization's duty reads as missing, so its existence does not leak.
         if (duty.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DutyExceptionLogConstant.DUTY_NOT_FOUND, dutyId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_DUTY_FOUND);
         }
         return duty.get();
     }
@@ -114,7 +114,7 @@ public class DutyValidator {
         // Another organization's duty reads as missing, so its existence does not leak.
         if (duty.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DutyExceptionLogConstant.DUTY_NOT_FOUND, dutyId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_DUTY_FOUND);
         }
         return duty.get();
     }
@@ -139,17 +139,17 @@ public class DutyValidator {
         if (duty.getVersion() != version) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DutyExceptionLogConstant.DUTY_VERSION_OUTDATED,
                     duty.getId(), duty.getVersion(), version);
-            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_VERSION_OUTDATED);
+            throw new ConflictException(ExceptionDomainSkillsError.STA_DUTY_VERSION_OUTDATED);
         }
     }
 
     /**
      * Purpose:
-     * Refuses an agent that is not active in the organization or has no access to Kaya.
+     * Refuses an agent that is not active in the organization or has no access to Skills.
      *
      * Bigger picture:
      * An unknown id, a person and an agent of another organization are refused alike, so the answer does not tell
-     * whether the id exists elsewhere. The agent reads its run from Kaya, so it needs access to it.
+     * whether the id exists elsewhere. The agent reads its run from Skills, so it needs access to it.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -157,25 +157,25 @@ public class DutyValidator {
      * @updated 2026-12-28
      * @param organizationId the organization of the duty
      * @param agentUserId    the user id of the agent
-     * @throws ValidationException if the agent is not active or has no access to Kaya
+     * @throws ValidationException if the agent is not active or has no access to Skills
      */
     public void ensureAgentUsable(UUID organizationId, UUID agentUserId) {
         Optional<User> agent = userQueryService.findAgent(organizationId, agentUserId);
         // The lookup also finds a disabled agent, so its status is checked here.
         if (agent.isEmpty() || agent.get().getStatus() != UserStatus.ACTIVE) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DutyExceptionLogConstant.DUTY_AGENT_NOT_ACTIVE, agentUserId);
-            throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_AGENT_NOT_ACTIVE);
+            throw new ValidationException(ExceptionDomainSkillsError.VAL_DUTY_AGENT_NOT_ACTIVE);
         }
-        // An agent without access to Kaya could not read the run it has to do.
-        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAYA, List.of(agentUserId));
+        // An agent without access to Skills could not read the run it has to do.
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.SKILLS, List.of(agentUserId));
     }
 
     /**
      * Purpose:
-     * Refuses a named person who is not an active person of the organization or has no access to Kaya.
+     * Refuses a named person who is not an active person of the organization or has no access to Skills.
      *
      * Bigger picture:
-     * The named person is told in Kaya when the duty needs attention, so an agent or someone who left cannot be named.
+     * The named person is told in Skills when the duty needs attention, so an agent or someone who left cannot be named.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -183,7 +183,7 @@ public class DutyValidator {
      * @updated 2026-12-28
      * @param organizationId the organization of the duty
      * @param namedUserId    the user id of the named person
-     * @throws ValidationException if the person is not active or has no access to Kaya
+     * @throws ValidationException if the person is not active or has no access to Skills
      */
     public void ensureNamedUserUsable(UUID organizationId, UUID namedUserId) {
         Optional<OrganizationMember> member = organizationMemberQueryService.findMember(organizationId, namedUserId);
@@ -191,10 +191,10 @@ public class DutyValidator {
         if (!agentValidator.isActivePersonMember(member.orElse(null))) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     DutyExceptionLogConstant.DUTY_NAMED_USER_NOT_ACTIVE_PERSON, namedUserId);
-            throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
+            throw new ValidationException(ExceptionDomainSkillsError.VAL_DUTY_NAMED_USER_NOT_ACTIVE_PERSON);
         }
-        // A person without access to Kaya would never see that the duty needs attention.
-        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAYA, List.of(namedUserId));
+        // A person without access to Skills would never see that the duty needs attention.
+        appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.SKILLS, List.of(namedUserId));
     }
 
     /**

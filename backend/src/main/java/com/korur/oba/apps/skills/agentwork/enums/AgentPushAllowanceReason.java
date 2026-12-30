@@ -1,7 +1,7 @@
 package com.korur.oba.apps.skills.agentwork.enums;
 
 /**
- * Why Kaya allows or refuses an agent session's push to a branch. The session's hook shows a sentence per
+ * Why Skills allows or refuses an agent session's push to a branch. The session's hook shows a sentence per
  * reason and refuses a push on any reason it does not know, so a value added here is refused by older hooks
  * until they learn it.
  */
@@ -23,8 +23,8 @@ public enum AgentPushAllowanceReason {
     // reviews; the refusal holds for every later push to that pull request.
     AGENT_CONFIGURATION,
 
-    // GitHub reported a head of this agent's open pull request on the branch that Kaya could not check yet,
-    // or Kaya has no approvals App to check heads with or no main GitHub App set up for the organization to
+    // GitHub reported a head of this agent's open pull request on the branch that Skills could not check yet,
+    // or Skills has no approvals App to check heads with or no main GitHub App set up for the organization to
     // take pushes in. A push now would be neither counted nor checked, so the agent waits until a sweep has
     // checked the head GitHub shows.
     HEAD_NOT_CHECKED,

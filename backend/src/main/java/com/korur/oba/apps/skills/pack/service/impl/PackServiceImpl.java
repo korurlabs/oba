@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -119,7 +119,7 @@ public class PackServiceImpl implements PackService {
             if (condition.isPresent()) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_RENAME_REFUSED,
                         packId, organizationId, condition.get());
-                throw new ConflictException(ExceptionDomainKayaError.PACK_IN_USE, Map.of(
+                throw new ConflictException(ExceptionDomainSkillsError.PACK_IN_USE, Map.of(
                         PackConstant.FIELD_PACK_ID, packId.toString(), PackConstant.FIELD_CONDITION, condition.get()));
             }
             if (packRepository.existsByOrganizationIdAndNameAndDeletedAtIsNull(organizationId, request.name())) {
@@ -217,7 +217,7 @@ public class PackServiceImpl implements PackService {
     private ConflictException deleteBlocked(UUID organizationId, Pack pack, String condition, List<String> blockers) {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_DELETE_REFUSED,
                 pack.getId(), organizationId, condition, blockers);
-        return new ConflictException(ExceptionDomainKayaError.PACK_DELETE_BLOCKED, Map.of(
+        return new ConflictException(ExceptionDomainSkillsError.PACK_DELETE_BLOCKED, Map.of(
                 PackConstant.FIELD_PACK_ID, pack.getId().toString(),
                 PackConstant.FIELD_CONDITION, condition,
                 PackConstant.FIELD_BLOCKERS, blockers));
@@ -282,6 +282,6 @@ public class PackServiceImpl implements PackService {
 
     private ConflictException nameTaken(UUID organizationId, String name) {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_NAME_TAKEN, name, organizationId);
-        return new ConflictException(ExceptionDomainKayaError.PACK_NAME_TAKEN, Map.of(PackConstant.FIELD_NAME, name));
+        return new ConflictException(ExceptionDomainSkillsError.PACK_NAME_TAKEN, Map.of(PackConstant.FIELD_NAME, name));
     }
 }

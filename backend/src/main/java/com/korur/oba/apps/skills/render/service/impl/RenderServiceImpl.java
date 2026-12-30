@@ -232,7 +232,7 @@ public class RenderServiceImpl implements RenderService {
                 case SETTINGS -> tree.settings = requireSettings(file);
                 case SKILL -> skillFiles.computeIfAbsent(delivery.skillName(), name -> new ArrayList<>()).add(file);
                 case SKILL_LINK -> skillLinks.add(delivery.skillName());
-                // A provider shortcut never gets here: requireDeliverable above refuses it, because Kaya derives
+                // A provider shortcut never gets here: requireDeliverable above refuses it, because Skills derives
                 // the link in every release that delivers its source and no pack stores it.
                 case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
             }
@@ -430,7 +430,7 @@ public class RenderServiceImpl implements RenderService {
             case SKILL_LINK -> requireSkillForLink(file, delivery, current);
             case SKILL -> replaceSkill(organizationId, versionId, delivery, file, current);
             // A provider shortcut never gets here: requireDeliverable above refuses its save and its removal,
-            // because Kaya derives the link in every release that delivers its source.
+            // because Skills derives the link in every release that delivers its source.
             case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.FILE_PARSED, delivery.kind(), file.path(),
@@ -658,7 +658,7 @@ public class RenderServiceImpl implements RenderService {
     }
 
     /**
-     * Refuses a settings source that is not a JSON object, or that writes a key Kaya generates from the
+     * Refuses a settings source that is not a JSON object, or that writes a key Skills generates from the
      * guardrails ({@link SettingsParser#generatedKeys}), since a release would replace it.
      */
     private byte[] requireSettings(SourceFile file) {

@@ -38,8 +38,8 @@ public interface RenderService {
      * @param organizationId  the organization of the version
      * @param versionId       the version
      * @param files           every {@link SourceFile} of the tree, no removal, each path once
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027
-     *         INVALID_FILE or KAY_CFG_028 NOT_DELIVERABLE, naming the path and the reason
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027
+     *         INVALID_FILE or SKL_CFG_028 NOT_DELIVERABLE, naming the path and the reason
      */
     void parse(UUID organizationId, UUID versionId, List<SourceFile> files);
 
@@ -53,8 +53,8 @@ public interface RenderService {
      * @param files           every {@link SourceFile} of the tree, no removal, each path once
      * @param base            every {@link RenderedFile} of the base version with its content; empty
      *                        for a version without a base
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027
-     *         INVALID_FILE or KAY_CFG_028 NOT_DELIVERABLE, naming the path and the reason
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027
+     *         INVALID_FILE or SKL_CFG_028 NOT_DELIVERABLE, naming the path and the reason
      */
     void parseChange(UUID organizationId, UUID versionId, List<SourceFile> files,
                      List<RenderedFile> base);
@@ -67,8 +67,8 @@ public interface RenderService {
      * @param organizationId  the organization of the version
      * @param versionId       the version
      * @param files           every {@link SourceFile} of the tree, no removal, each path once
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027
-     *         INVALID_FILE or KAY_CFG_028 NOT_DELIVERABLE, naming the path and the reason
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027
+     *         INVALID_FILE or SKL_CFG_028 NOT_DELIVERABLE, naming the path and the reason
      */
     void parseImported(UUID organizationId, UUID versionId, List<SourceFile> files);
 
@@ -80,8 +80,8 @@ public interface RenderService {
      * @param organizationId  the organization of the version
      * @param versionId       the version
      * @param file            the {@link SourceFile} to store, or a removal
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027
-     *         INVALID_FILE or KAY_CFG_028 NOT_DELIVERABLE, naming the path and the reason
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027
+     *         INVALID_FILE or SKL_CFG_028 NOT_DELIVERABLE, naming the path and the reason
      */
     void parseOne(UUID organizationId, UUID versionId, SourceFile file);
 
@@ -95,8 +95,8 @@ public interface RenderService {
      * @param file            the {@link SourceFile} to store, or a removal
      * @param base            every {@link RenderedFile} of the base version with its content; empty
      *                        for a version without a base
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027
-     *         INVALID_FILE or KAY_CFG_028 NOT_DELIVERABLE, naming the path and the reason
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027
+     *         INVALID_FILE or SKL_CFG_028 NOT_DELIVERABLE, naming the path and the reason
      */
     void parseOneChange(UUID organizationId, UUID versionId, SourceFile file,
                         List<RenderedFile> base);

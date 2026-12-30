@@ -219,13 +219,13 @@ class RequiredUserAccessCoverageUnitTest {
     }
 
     private static List<ApiTokenEndpoint> tokenExemptEndpoints() {
-        return Stream.of(SecurityConstant.KAYA_MACHINE_TOKEN_EXEMPT_ENDPOINTS, SecurityConstant.AGENT_TOKEN_EXEMPT_ENDPOINTS)
+        return Stream.of(SecurityConstant.SKILLS_MACHINE_TOKEN_EXEMPT_ENDPOINTS, SecurityConstant.AGENT_TOKEN_EXEMPT_ENDPOINTS)
                 .flatMap(List::stream)
                 .toList();
     }
 
     private static boolean isReserved(Handler handler) {
-        return SecurityConstant.KAYA_MACHINE_TOKEN_PATHS.stream()
+        return SecurityConstant.SKILLS_MACHINE_TOKEN_PATHS.stream()
                 .anyMatch(pattern -> PATH_MATCHER.match(pattern, handler.path()));
     }
 

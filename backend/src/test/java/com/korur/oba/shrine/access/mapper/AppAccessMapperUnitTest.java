@@ -37,9 +37,9 @@ class AppAccessMapperUnitTest {
 
     @Test
     void toEntity_request_copiesOnlyTheApp() {
-        AppGrant grant = appAccessMapper.toEntity(new AppGrantCreateRequest(App.KAYA, UUID.randomUUID(), null));
+        AppGrant grant = appAccessMapper.toEntity(new AppGrantCreateRequest(App.SKILLS, UUID.randomUUID(), null));
 
-        assertEquals(App.KAYA, grant.getApp());
+        assertEquals(App.SKILLS, grant.getApp());
         assertNull(grant.getUser());
         assertNull(grant.getGroup());
         assertNull(grant.getId());
@@ -68,7 +68,7 @@ class AppAccessMapperUnitTest {
         OrganizationGroup group = OrganizationGroup.builder().name("Everyone")
                 .type(OrganizationGroupType.EVERYONE).build();
         group.setId(UUID.randomUUID());
-        AppGrant grant = AppGrant.builder().app(App.KAYA).group(group).build();
+        AppGrant grant = AppGrant.builder().app(App.SKILLS).group(group).build();
 
         AppGrantResponse response = appAccessMapper.toResponse(grant);
 

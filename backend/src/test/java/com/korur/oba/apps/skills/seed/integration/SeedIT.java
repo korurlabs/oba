@@ -98,7 +98,7 @@ class SeedIT extends AbstractTenantIT {
     }
 
     private MvcResult upload(String content) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kaya/blobs/" + sha256(content)), owner, null)
+        return mockMvc.perform(in(tenant, put("/skills/blobs/" + sha256(content)), owner, null)
                         .contentType(MediaType.APPLICATION_OCTET_STREAM)
                         .content(content.getBytes(StandardCharsets.UTF_8)))
                 .andExpect(status().isOk())
@@ -131,11 +131,11 @@ class SeedIT extends AbstractTenantIT {
 
     /** Creates an empty pack and appends it to the repository's pack order. */
     private UUID composePack(String name) {
-        UUID packId = jdbcTemplate.queryForObject("INSERT INTO kaya.packs (organization_id, name) VALUES (?, ?) RETURNING id",
+        UUID packId = jdbcTemplate.queryForObject("INSERT INTO skills.packs (organization_id, name) VALUES (?, ?) RETURNING id",
                 UUID.class, tenant.organization().getId(), name);
         jdbcTemplate.update("""
-                INSERT INTO kaya.repository_packs (repository_id, pack_id, position)
-                SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM kaya.repository_packs WHERE repository_id = ?
+                INSERT INTO skills.repository_packs (repository_id, pack_id, position)
+                SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM skills.repository_packs WHERE repository_id = ?
                 """, repositoryId, packId, repositoryId);
         return packId;
     }
@@ -166,7 +166,7 @@ class SeedIT extends AbstractTenantIT {
     }
 
     private UUID parentOf(String name) {
-        return jdbcTemplate.queryForObject("SELECT parent_pack_id FROM kaya.packs WHERE organization_id = ? AND name = ?",
+        return jdbcTemplate.queryForObject("SELECT parent_pack_id FROM skills.packs WHERE organization_id = ? AND name = ?",
                 UUID.class, tenant.organization().getId(), name);
     }
 
@@ -202,7 +202,7 @@ class SeedIT extends AbstractTenantIT {
     }
 
     private MvcResult seed(String body) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, body))
+        return mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, body))
                 .andExpect(status().isOk())
                 .andReturn();
     }
@@ -213,11 +213,11 @@ class SeedIT extends AbstractTenantIT {
 
     /** The packs of the organization; setUp creates two. */
     private long packCount() {
-        return count("SELECT count(*) FROM kaya.packs WHERE organization_id = ?", tenant.organization().getId());
+        return count("SELECT count(*) FROM skills.packs WHERE organization_id = ?", tenant.organization().getId());
     }
 
     private long versionCount() {
-        return count("SELECT count(*) FROM kaya.versions WHERE organization_id = ?", tenant.organization().getId());
+        return count("SELECT count(*) FROM skills.versions WHERE organization_id = ?", tenant.organization().getId());
     }
 
     /** How many versions of the organization render a file at the path with the mode. */
@@ -225,7 +225,7 @@ class SeedIT extends AbstractTenantIT {
         UUID organizationId = tenant.organization().getId();
         long holding = 0;
         for (Map<String, Object> version : jdbcTemplate.queryForList("""
-                SELECT v.id FROM kaya.versions v WHERE v.organization_id = ?
+                SELECT v.id FROM skills.versions v WHERE v.organization_id = ?
                 """, organizationId)) {
             List<RenderedFile> files = renderQueryService.render(organizationId, (UUID) version.get("id"));
             for (RenderedFile file : files) {
@@ -248,19 +248,19 @@ class SeedIT extends AbstractTenantIT {
         assertEquals("false", read(second, "$.data.stored"));
         assertEquals(sha256("# Agents\n"), read(first, "$.data.sha256"));
         assertEquals("9", read(first, "$.data.size"));
-        assertEquals(1, count("SELECT count(*) FROM kaya.blobs WHERE organization_id = ?",
+        assertEquals(1, count("SELECT count(*) FROM skills.blobs WHERE organization_id = ?",
                 tenant.organization().getId()));
     }
 
     @Test
     void uploadBlob_contentDoesNotMatchHash_answers400() throws Exception {
-        mockMvc.perform(in(tenant, put("/kaya/blobs/" + sha256("expected")), owner, null)
+        mockMvc.perform(in(tenant, put("/skills/blobs/" + sha256("expected")), owner, null)
                         .contentType(MediaType.APPLICATION_OCTET_STREAM)
                         .content("actual".getBytes(StandardCharsets.UTF_8)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_005"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_005"))
                 .andExpect(jsonPath("$.error.errorValues.actualSha256").value(sha256("actual")));
-        assertEquals(0, count("SELECT count(*) FROM kaya.blobs WHERE organization_id = ?",
+        assertEquals(0, count("SELECT count(*) FROM skills.blobs WHERE organization_id = ?",
                 tenant.organization().getId()));
     }
 
@@ -268,17 +268,17 @@ class SeedIT extends AbstractTenantIT {
     void uploadBlob_overFiveMebibytes_answers413() throws Exception {
         byte[] content = new byte[5_242_881];
         String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-        mockMvc.perform(in(tenant, put("/kaya/blobs/" + sha256), owner, null)
+        mockMvc.perform(in(tenant, put("/skills/blobs/" + sha256), owner, null)
                         .contentType(MediaType.APPLICATION_OCTET_STREAM)
                         .content(content))
                 .andExpect(status().isPayloadTooLarge())
-                .andExpect(jsonPath("$.error.code").value("KAY_VAL_012"))
+                .andExpect(jsonPath("$.error.code").value("SKL_VAL_012"))
                 .andExpect(jsonPath("$.error.errorValues.limitBytes").value(5_242_880));
     }
 
     @Test
     void uploadBlob_malformedHash_answers422() throws Exception {
-        mockMvc.perform(in(tenant, put("/kaya/blobs/NOT-A-HASH"), owner, null)
+        mockMvc.perform(in(tenant, put("/skills/blobs/NOT-A-HASH"), owner, null)
                         .contentType(MediaType.APPLICATION_OCTET_STREAM)
                         .content("x".getBytes(StandardCharsets.UTF_8)))
                 .andExpect(status().isUnprocessableEntity())
@@ -288,13 +288,13 @@ class SeedIT extends AbstractTenantIT {
     @Test
     void uploadBlobAndSeed_admin_answers403() throws Exception {
         RequestPostProcessor admin = jwtOf(tenant.admin().getUser());
-        mockMvc.perform(in(tenant, put("/kaya/blobs/" + sha256("x")), admin, null)
+        mockMvc.perform(in(tenant, put("/skills/blobs/" + sha256("x")), admin, null)
                         .contentType(MediaType.APPLICATION_OCTET_STREAM)
                         .content("x".getBytes(StandardCharsets.UTF_8)))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), admin, seedBody(List.of(pack("org", List.of())))))
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), admin, seedBody(List.of(pack("org", List.of())))))
                 .andExpect(status().isForbidden());
-        assertEquals(0, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ?",
+        assertEquals(0, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ?",
                 tenant.organization().getId()));
     }
 
@@ -327,7 +327,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(0, report.get("refused").size());
 
         assertEquals(repositoryId.toString(), report.at("/releases/0/repositoryId").asText());
-        MvcResult release = mockMvc.perform(in(tenant, get("/kaya/repositories/" + repositoryId + "/releases/1"),
+        MvcResult release = mockMvc.perform(in(tenant, get("/skills/repositories/" + repositoryId + "/releases/1"),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -347,11 +347,11 @@ class SeedIT extends AbstractTenantIT {
         assertEquals("../.agents/rules/" + FileMode.SYMLINK, delivered.remove(".claude/rules"));
         assertEquals(input, delivered);
         assertEquals(2, count("""
-                SELECT count(*) FROM kaya.versions v JOIN kaya.packs s ON s.id = v.pack_id
+                SELECT count(*) FROM skills.versions v JOIN skills.packs s ON s.id = v.pack_id
                 WHERE s.organization_id = ? AND v.status = 'APPROVED' AND v.source = 'SEED'
                   AND v.proposed_by = ? AND s.current_version_id = v.id
                 """, tenant.organization().getId(), tenant.owner().getUser().getId()));
-        assertEquals(1, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ? AND status = 'PASSED'",
+        assertEquals(1, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ? AND status = 'PASSED'",
                 tenant.organization().getId()));
     }
 
@@ -393,7 +393,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals("UNCHANGED", report.at("/sets/1/outcome").asText());
         assertEquals(0, report.get("releases").size());
         assertEquals(versions, versionCount());
-        assertEquals(2, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ? AND status = 'PASSED'",
+        assertEquals(2, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ? AND status = 'PASSED'",
                 tenant.organization().getId()));
     }
 
@@ -414,7 +414,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(1, report.get("releases").size());
         assertEquals(2, report.at("/releases/0/number").asInt());
         assertEquals(1, count("""
-                SELECT count(*) FROM kaya.versions v JOIN kaya.packs s ON s.id = v.pack_id
+                SELECT count(*) FROM skills.versions v JOIN skills.packs s ON s.id = v.pack_id
                 WHERE s.organization_id = ? AND v.status = 'SUPERSEDED' AND v.number = 1
                 """, tenant.organization().getId()));
     }
@@ -437,7 +437,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(1, report.get("refused").size());
         assertEquals(".agents/skills/shadcn/shadcn", report.at("/refused/0/path").asText());
         assertEquals("org", report.at("/refused/0/setName").asText());
-        assertEquals("KAY_CFG_028", report.at("/refused/0/errorCode").asText());
+        assertEquals("SKL_CFG_028", report.at("/refused/0/errorCode").asText());
         assertEquals(1, report.at("/sets/0/refusedCount").asInt());
         assertEquals(6, report.at("/sets/0/fileCount").asInt());
         assertEquals(1, report.get("releases").size());
@@ -459,7 +459,7 @@ class SeedIT extends AbstractTenantIT {
         assertTrue(report.get("applied").asBoolean());
         assertEquals(1, report.get("refused").size());
         assertEquals(".claude/skills/missing", report.at("/refused/0/path").asText());
-        assertEquals("KAY_CFG_027", report.at("/refused/0/errorCode").asText());
+        assertEquals("SKL_CFG_027", report.at("/refused/0/errorCode").asText());
         assertEquals(1, report.at("/sets/1/refusedCount").asInt());
         assertEquals(1, report.get("releases").size());
         assertEquals(7, report.at("/releases/0/fileCount").asInt());
@@ -469,7 +469,7 @@ class SeedIT extends AbstractTenantIT {
     @Test
     void seed_compositionWithAPathOfTwoOwners_discardsEveryWriteAndStoresTheFailedRun() throws Exception {
         uploadOrgPack("# Agents\n");
-        long repositories = count("SELECT count(*) FROM kaya.repositories WHERE organization_id = ?",
+        long repositories = count("SELECT count(*) FROM skills.repositories WHERE organization_id = ?",
                 tenant.organization().getId());
         List<Map<String, Object>> packFiles = orgPackFiles("# Agents\n");
         packFiles.add(file(".agents/rules/local.md", RULE));
@@ -485,9 +485,9 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(0, report.get("releases").size());
         assertEquals(2, packCount());
         assertEquals(0, versionCount());
-        assertEquals(repositories, count("SELECT count(*) FROM kaya.repositories WHERE organization_id = ?",
+        assertEquals(repositories, count("SELECT count(*) FROM skills.repositories WHERE organization_id = ?",
                 tenant.organization().getId()));
-        assertEquals(1, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ? AND status = 'FAILED'",
+        assertEquals(1, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ? AND status = 'FAILED'",
                 tenant.organization().getId()));
     }
 
@@ -533,7 +533,7 @@ class SeedIT extends AbstractTenantIT {
         JsonNode report = run.get("report");
         assertEquals(1, report.get("refused").size(), report.toString());
         assertEquals("AGENTS.md", report.at("/refused/0/path").asText());
-        assertEquals("KAY_CFG_028", report.at("/refused/0/errorCode").asText());
+        assertEquals("SKL_CFG_028", report.at("/refused/0/errorCode").asText());
         assertEquals(0, versionsHolding("AGENTS.md", FileMode.SYMLINK));
         assertEquals(".agents/AGENTS.md", releaseLinks().get("AGENTS.md"));
     }
@@ -561,7 +561,7 @@ class SeedIT extends AbstractTenantIT {
         }
         assertEquals(Set.of(".claude/rules", ".claude/templates"), refusedByPath.keySet());
         // The rules link is a link a release derives; no kind accepts the templates path at all.
-        assertEquals("KAY_CFG_028", refusedByPath.get(".claude/rules").get("errorCode").asText());
+        assertEquals("SKL_CFG_028", refusedByPath.get(".claude/rules").get("errorCode").asText());
         assertEquals("PATH_NOT_ALLOWED", refusedByPath.get(".claude/templates").at("/violations/0/rule").asText());
         assertEquals(0, versionsHolding(".claude/rules", FileMode.SYMLINK));
         assertEquals(Map.of(".claude/rules", "../.agents/rules", ".claude/skills/kazan", "../../.agents/skills/kazan"),
@@ -586,14 +586,14 @@ class SeedIT extends AbstractTenantIT {
         JsonNode report = run.get("report");
         assertEquals(1, report.get("refused").size(), report.toString());
         assertEquals(".codex/hooks.json", report.at("/refused/0/path").asText());
-        assertEquals("KAY_CFG_028", report.at("/refused/0/errorCode").asText());
+        assertEquals("SKL_CFG_028", report.at("/refused/0/errorCode").asText());
         assertTrue(report.at("/refused/0/reason").asText().contains("generates .codex/hooks.json"), report.toString());
         assertEquals(0, versionsHolding(".codex/hooks.json", FileMode.FILE));
     }
 
     // The symlinks of the repository's first release, by path.
     private Map<String, String> releaseLinks() throws Exception {
-        MvcResult release = mockMvc.perform(in(tenant, get("/kaya/repositories/" + repositoryId + "/releases/1"), jwtOf(tenant.member().getUser()), null))
+        MvcResult release = mockMvc.perform(in(tenant, get("/skills/repositories/" + repositoryId + "/releases/1"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andReturn();
         Map<String, String> links = new LinkedHashMap<>();
@@ -626,7 +626,7 @@ class SeedIT extends AbstractTenantIT {
         assertEquals("FRONTMATTER_KEY_UNKNOWN", report.at("/refused/0/violations/0/rule").asText());
         // A link is kept only beside its own skill, so the village pack's link to the org pack's skill is refused.
         assertEquals(".claude/skills/bad", report.at("/refused/1/path").asText());
-        assertEquals("KAY_CFG_027", report.at("/refused/1/errorCode").asText());
+        assertEquals("SKL_CFG_027", report.at("/refused/1/errorCode").asText());
         assertEquals(0, report.get("notImported").size());
         assertEquals(1, report.at("/sets/1/fileCount").asInt());
         assertEquals(1, report.at("/sets/1/refusedCount").asInt());
@@ -653,20 +653,20 @@ class SeedIT extends AbstractTenantIT {
         assertEquals(".mcp.json", report.at("/notImported/1/path").asText());
         assertEquals("AGENTS.md", report.at("/drift/0/path").asText());
         assertEquals(1, report.get("releases").size());
-        String stored = jdbcTemplate.queryForObject("SELECT report::text FROM kaya.seed_runs WHERE id = ?::uuid",
+        String stored = jdbcTemplate.queryForObject("SELECT report::text FROM skills.seed_runs WHERE id = ?::uuid",
                 String.class, run.get("id").asText());
         assertEquals(".mcp.json", JsonPath.read(stored, "$.notImported[1].path"));
     }
 
     @Test
     void seed_blobNotUploaded_answers422WithTheMissingHashesAndStoresNothing() throws Exception {
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner,
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner,
                         seedBody(List.of(pack("org", List.of(file("AGENTS.md", "never uploaded")))))))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_009"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_009"))
                 .andExpect(jsonPath("$.error.errorValues.missing[0]").value(sha256("never uploaded")));
         assertEquals(2, packCount());
-        assertEquals(0, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ?",
+        assertEquals(0, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ?",
                 tenant.organization().getId()));
     }
 
@@ -687,15 +687,15 @@ class SeedIT extends AbstractTenantIT {
     void seed_storedPackWithAnotherParent_answers409AndStoresNothing() throws Exception {
         upload(RULE);
 
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner,
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner,
                         seedBody(List.of(child("village", "org", List.of(file(".agents/rules/local.md", RULE)))))))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_033"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_033"))
                 .andExpect(jsonPath("$.error.errorValues.name").value("village"))
                 .andExpect(jsonPath("$.error.errorValues.parent").value("org"));
         assertEquals(null, parentOf("village"));
         assertEquals(0, versionCount());
-        assertEquals(0, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ?", tenant.organization().getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ?", tenant.organization().getId()));
     }
 
     @Test
@@ -711,9 +711,9 @@ class SeedIT extends AbstractTenantIT {
 
         assertEquals("PASSED", run.get("status").asText());
         UUID mountedRepository = jdbcTemplate.queryForObject(
-                "SELECT repository_id FROM kaya.repository_packs WHERE pack_id = ? AND root_path = 'projects/kagi'",
+                "SELECT repository_id FROM skills.repository_packs WHERE pack_id = ? AND root_path = 'projects/kagi'",
                 UUID.class, packId("kagi"));
-        MvcResult release = mockMvc.perform(in(tenant, get("/kaya/repositories/" + mountedRepository + "/releases/1"),
+        MvcResult release = mockMvc.perform(in(tenant, get("/skills/repositories/" + mountedRepository + "/releases/1"),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -731,21 +731,21 @@ class SeedIT extends AbstractTenantIT {
         upload(unscoped);
         String remote = "git@github.com:mount" + uniqueSuffix().substring(0, 8) + "/app.git";
 
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, mountingBody(remote, List.of(pack("org", orgPackFiles("# Agents\n")),
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, mountingBody(remote, List.of(pack("org", orgPackFiles("# Agents\n")),
                         child("kagi", "org", List.of(file(".agents/rules/kagi/api.md", unscoped)))))))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_034"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_034"))
                 .andExpect(jsonPath("$.error.errorValues.rule").value(".agents/rules/kagi/api.md"))
                 .andExpect(jsonPath("$.error.errorValues.folder").value("projects/kagi"));
         assertEquals(2, packCount());
         assertEquals(0, versionCount());
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE root_path = 'projects/kagi' AND repository_id IN "
-                + "(SELECT id FROM kaya.repositories WHERE organization_id = ?)", tenant.organization().getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE root_path = 'projects/kagi' AND repository_id IN "
+                + "(SELECT id FROM skills.repositories WHERE organization_id = ?)", tenant.organization().getId()));
     }
 
     @Test
     void seed_packNoRepositoryComposesOverridingARequiredPacksItem_failsWithTheLock() throws Exception {
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE organization_id = ? AND name = 'org'",
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE organization_id = ? AND name = 'org'",
                 tenant.organization().getId());
         uploadOrgPack("# Agents\n");
         List<Map<String, Object>> orgFiles = orgPackFiles("# Agents\n");
@@ -766,17 +766,17 @@ class SeedIT extends AbstractTenantIT {
     void seed_malformedRequest_answers422() throws Exception {
         upload("# Agents\n");
         Map<String, Object> agents = file("AGENTS.md", "# Agents\n");
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, seedBody(List.of(pack("org", List.of(agents, agents))))))
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, seedBody(List.of(pack("org", List.of(agents, agents))))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         Map<String, Object> project = pack("village", List.of(agents));
         project.put("kind", "PROJECT");
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, seedBody(List.of(project))))
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, seedBody(List.of(project))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("GEN_API_001"));
         Map<String, Object> unknownParent = pack("village", List.of(agents));
         unknownParent.put("parent", "nowhere");
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, seedBody(List.of(unknownParent))))
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, seedBody(List.of(unknownParent))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         assertEquals(2, packCount());
@@ -793,13 +793,13 @@ class SeedIT extends AbstractTenantIT {
             sets.add(pack("pack-" + set, files));
         }
 
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, seedBody(sets)))
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, seedBody(sets)))
                 .andExpect(status().isPayloadTooLarge())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_011"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_011"))
                 .andExpect(jsonPath("$.error.errorValues.limitFiles").value(20_000))
                 .andExpect(jsonPath("$.error.errorValues.fileCount").value(20_005));
         assertEquals(2, packCount());
-        assertEquals(0, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ?",
+        assertEquals(0, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ?",
                 tenant.organization().getId()));
     }
 
@@ -811,7 +811,7 @@ class SeedIT extends AbstractTenantIT {
     @Test
     void seed_moreContentThanOneRunTakes_answers413AndStoresNothing() throws Exception {
         List<String> sha256s = jdbcTemplate.queryForList("""
-                INSERT INTO kaya.blobs (organization_id, sha256, content, size)
+                INSERT INTO skills.blobs (organization_id, sha256, content, size)
                 SELECT ?, lpad(to_hex(n), 64, '0'), convert_to(repeat('x', 1048576), 'UTF8'), 1048576
                 FROM generate_series(1, 65) AS n
                 RETURNING sha256
@@ -825,13 +825,13 @@ class SeedIT extends AbstractTenantIT {
             files.add(file);
         }
 
-        mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, seedBody(List.of(pack("big", files)))))
+        mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, seedBody(List.of(pack("big", files)))))
                 .andExpect(status().isPayloadTooLarge())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_011"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_011"))
                 .andExpect(jsonPath("$.error.errorValues.limitBytes").value(67_108_864L))
                 .andExpect(jsonPath("$.error.errorValues.contentBytes").value(68_157_440L));
         assertEquals(2, packCount());
-        assertEquals(0, count("SELECT count(*) FROM kaya.seed_runs WHERE organization_id = ?",
+        assertEquals(0, count("SELECT count(*) FROM skills.seed_runs WHERE organization_id = ?",
                 tenant.organization().getId()));
     }
 
@@ -864,10 +864,10 @@ class SeedIT extends AbstractTenantIT {
             }));
             assertTrue(held.await(30, TimeUnit.SECONDS), "the test holds the release lock");
             Future<Integer> packChange = pool.submit(() -> mockMvc.perform(
-                            in(tenant, put("/kaya/repositories/" + repositoryId + "/packs"), owner, putBody))
+                            in(tenant, put("/skills/repositories/" + repositoryId + "/packs"), owner, putBody))
                     .andReturn().getResponse().getStatus());
             awaitLockWaiters(1);
-            Future<Integer> seedRun = pool.submit(() -> mockMvc.perform(in(tenant, post("/kaya/seed-runs"), owner, seedBody))
+            Future<Integer> seedRun = pool.submit(() -> mockMvc.perform(in(tenant, post("/skills/seed-runs"), owner, seedBody))
                     .andReturn().getResponse().getStatus());
             awaitLockWaiters(2);
             release.countDown();
@@ -879,10 +879,10 @@ class SeedIT extends AbstractTenantIT {
             pool.shutdownNow();
         }
         assertEquals(List.of(village, org), jdbcTemplate.queryForList(
-                "SELECT pack_id FROM kaya.repository_packs WHERE repository_id = ? ORDER BY position", UUID.class, repositoryId),
+                "SELECT pack_id FROM skills.repository_packs WHERE repository_id = ? ORDER BY position", UUID.class, repositoryId),
                 "the seed leaves the pack order the pack change set");
         assertEquals(List.of(1, 2, 3), jdbcTemplate.queryForList(
-                "SELECT number FROM kaya.releases WHERE repository_id = ? ORDER BY number", Integer.class, repositoryId));
+                "SELECT number FROM skills.releases WHERE repository_id = ? ORDER BY number", Integer.class, repositoryId));
     }
 
     private static void awaitOrFail(CountDownLatch latch) {
@@ -912,7 +912,7 @@ class SeedIT extends AbstractTenantIT {
     }
 
     private UUID packId(String name) {
-        return jdbcTemplate.queryForObject("SELECT id FROM kaya.packs WHERE organization_id = ? AND name = ?",
+        return jdbcTemplate.queryForObject("SELECT id FROM skills.packs WHERE organization_id = ? AND name = ?",
                 UUID.class, tenant.organization().getId(), name);
     }
 

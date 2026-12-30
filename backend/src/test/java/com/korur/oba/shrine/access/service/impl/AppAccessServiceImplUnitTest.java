@@ -151,7 +151,7 @@ class AppAccessServiceImplUnitTest {
                     .thenThrow(new NotFoundException());
 
             assertThrows(NotFoundException.class, () -> appAccessServiceImpl.grant(user(), organizationId,
-                    new AppGrantCreateRequest(App.KAYA, null, groupId)));
+                    new AppGrantCreateRequest(App.SKILLS, null, groupId)));
 
             verify(appGrantRepository, never()).save(any(AppGrant.class));
         }
@@ -180,15 +180,15 @@ class AppAccessServiceImplUnitTest {
         void existingGroupGrant_isReturnedWithoutSave() {
             UUID organizationId = UUID.randomUUID();
             OrganizationGroup group = group(organization(organizationId));
-            AppGrant existing = AppGrant.builder().organization(group.getOrganization()).app(App.KAYA)
+            AppGrant existing = AppGrant.builder().organization(group.getOrganization()).app(App.SKILLS)
                     .group(group).build();
             existing.setId(UUID.randomUUID());
             when(organizationGroupQueryService.getGroupEntity(organizationId, group.getId())).thenReturn(group);
-            when(appGrantRepository.findByGroup_IdAndApp(group.getId(), App.KAYA))
+            when(appGrantRepository.findByGroup_IdAndApp(group.getId(), App.SKILLS))
                     .thenReturn(Optional.of(existing));
 
             AppGrantResponse response = appAccessServiceImpl.grant(user(), organizationId,
-                    new AppGrantCreateRequest(App.KAYA, null, group.getId()));
+                    new AppGrantCreateRequest(App.SKILLS, null, group.getId()));
 
             assertEquals(existing.getId(), response.id());
             verify(appGrantRepository, never()).save(any(AppGrant.class));
@@ -202,7 +202,7 @@ class AppAccessServiceImplUnitTest {
             User target = user();
             OrganizationMember member = OrganizationMember.builder().organization(organization).user(target).build();
             when(organizationValidator.ensureMemberExists(organizationId, target.getId())).thenReturn(member);
-            when(appGrantRepository.findByOrganization_IdAndAppAndUser_Id(organizationId, App.KAYA, target.getId()))
+            when(appGrantRepository.findByOrganization_IdAndAppAndUser_Id(organizationId, App.SKILLS, target.getId()))
                     .thenReturn(Optional.empty());
             when(appGrantRepository.save(any(AppGrant.class))).thenAnswer(invocation -> {
                 AppGrant saved = invocation.getArgument(0);
@@ -211,14 +211,14 @@ class AppAccessServiceImplUnitTest {
             });
 
             AppGrantResponse response = appAccessServiceImpl.grant(actor, organizationId,
-                    new AppGrantCreateRequest(App.KAYA, target.getId(), null));
+                    new AppGrantCreateRequest(App.SKILLS, target.getId(), null));
 
             org.mockito.ArgumentCaptor<AppGrant> saved = org.mockito.ArgumentCaptor.forClass(AppGrant.class);
             verify(appGrantRepository).save(saved.capture());
             assertSame(actor, saved.getValue().getGrantedBy());
             assertSame(target, saved.getValue().getUser());
             assertSame(organization, saved.getValue().getOrganization());
-            assertEquals(App.KAYA, response.app());
+            assertEquals(App.SKILLS, response.app());
             verify(auditService).log(any());
         }
     }
@@ -264,17 +264,17 @@ class AppAccessServiceImplUnitTest {
         }
 
         @Test
-        void kayaGroupGrant_looksForKayaHoldersAmongTheTargetUsers() {
+        void skillsGroupGrant_looksForSkillsHoldersAmongTheTargetUsers() {
             UUID organizationId = UUID.randomUUID();
             OrganizationGroup group = group(organization(organizationId));
-            AppGrant grant = AppGrant.builder().organization(group.getOrganization()).app(App.KAYA)
+            AppGrant grant = AppGrant.builder().organization(group.getOrganization()).app(App.SKILLS)
                     .group(group).build();
             grant.setId(UUID.randomUUID());
             Set<UUID> groupUsers = Set.of(UUID.randomUUID(), UUID.randomUUID());
-            Map<App, Set<UUID>> holders = Map.of(App.KAYA, groupUsers);
+            Map<App, Set<UUID>> holders = Map.of(App.SKILLS, groupUsers);
             when(appGrantValidator.ensureGrantExists(organizationId, grant.getId())).thenReturn(grant);
             when(appAccessQueryService.findTargetUserIds(grant)).thenReturn(groupUsers);
-            when(appAccessQueryService.findAppHolders(organizationId, Set.of(App.KAYA), groupUsers))
+            when(appAccessQueryService.findAppHolders(organizationId, Set.of(App.SKILLS), groupUsers))
                     .thenReturn(holders);
 
             appAccessServiceImpl.revoke(user(), organizationId, grant.getId());
@@ -293,7 +293,7 @@ class AppAccessServiceImplUnitTest {
             User target = user();
             OrganizationGroupMember row = OrganizationGroupMember.builder().user(target).build();
             row.setId(UUID.randomUUID());
-            AppGrant grant = AppGrant.builder().app(App.KAYA).user(target).build();
+            AppGrant grant = AppGrant.builder().app(App.SKILLS).user(target).build();
             grant.setId(UUID.randomUUID());
             when(organizationGroupMemberRepository.findByGroup_Organization_IdAndUser_Id(organizationId, target.getId()))
                     .thenReturn(List.of(row));

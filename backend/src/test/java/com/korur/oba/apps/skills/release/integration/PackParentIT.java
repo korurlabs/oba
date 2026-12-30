@@ -64,7 +64,7 @@ class PackParentIT extends AbstractVersionIT {
     }
 
     private void recordOverride(UUID packId, String item, UUID basePackId) {
-        jdbcTemplate.update("INSERT INTO kaya.item_overrides (organization_id, version_id, path, base_pack_id, base_version_id) "
+        jdbcTemplate.update("INSERT INTO skills.item_overrides (organization_id, version_id, path, base_pack_id, base_version_id) "
                 + "VALUES (?, ?, ?, ?, ?)", tenant.organization().getId(), currentVersionOf(packId), item, basePackId,
                 currentVersionOf(basePackId));
     }
@@ -78,7 +78,7 @@ class PackParentIT extends AbstractVersionIT {
     }
 
     private static String parentPath(UUID packId) {
-        return "/kaya/packs/" + packId + "/parent";
+        return "/skills/packs/" + packId + "/parent";
     }
 
     private static String parentBody(UUID parentPackId) {
@@ -86,15 +86,15 @@ class PackParentIT extends AbstractVersionIT {
     }
 
     private UUID parentOf(UUID packId) {
-        return jdbcTemplate.queryForObject("SELECT parent_pack_id FROM kaya.packs WHERE id = ?", UUID.class, packId);
+        return jdbcTemplate.queryForObject("SELECT parent_pack_id FROM skills.packs WHERE id = ?", UUID.class, packId);
     }
 
     private long releasesOf(Repository repository) {
-        return count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId());
+        return count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId());
     }
 
     private List<String> releasedPaths(Repository repository, int number) throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/" + number),
+        MvcResult result = mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases/" + number),
                         member, null))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -146,9 +146,9 @@ class PackParentIT extends AbstractVersionIT {
         List<String> operatorPaths = releasedPaths(operatorRepository, 2);
         assertFalse(operatorPaths.contains(".agents/rules/java.md"), operatorPaths.toString());
         assertTrue(operatorPaths.containsAll(List.of(".agents/rules/kagi.md", ".agents/rules/operator.md")), operatorPaths.toString());
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ? AND number = 2 AND cause_version_id = ?",
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ? AND number = 2 AND cause_version_id = ?",
                 operatorRepository.getId(), currentVersionOf(operator)));
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + kagi), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + kagi), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.parentPackId").value(korur.toString()));
     }
@@ -211,7 +211,7 @@ class PackParentIT extends AbstractVersionIT {
 
         MvcResult result = mockMvc.perform(in(tenant, put(parentPath(kagi)), owner, parentBody(korur)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_001"))
                 .andReturn();
 
         List<String> violations = violations(result);
@@ -224,12 +224,12 @@ class PackParentIT extends AbstractVersionIT {
     @Test
     void setParent_itemTheNewChainLocks_answers422KayCfg031() throws Exception {
         UUID locked = packWith("locked", "AGENTS.md", "# Locked\n");
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", locked);
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE id = ?", locked);
         UUID kagi = packWith("kagi", "AGENTS.md", "# Kagi\n");
 
         mockMvc.perform(in(tenant, put(parentPath(kagi)), owner, parentBody(locked)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_031"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_031"))
                 .andExpect(jsonPath("$.error.errorValues.path").value("AGENTS.md"))
                 .andExpect(jsonPath("$.error.errorValues.pack").value(locked.toString()));
 
@@ -246,7 +246,7 @@ class PackParentIT extends AbstractVersionIT {
 
         MvcResult result = mockMvc.perform(in(tenant, put(parentPath(hooks)), owner, parentBody(null)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_001"))
                 .andReturn();
 
         assertEquals(List.of("HOOK_SCRIPT_MISSING@.agents/rules/guardrails/attribution.md:"), violations(result));
@@ -264,7 +264,7 @@ class PackParentIT extends AbstractVersionIT {
         for (UUID below : List.of(javaBackend, kagi, operator)) {
             mockMvc.perform(in(tenant, put(parentPath(javaBackend)), owner, parentBody(below)))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_CFG_037"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_CFG_037"))
                     .andExpect(jsonPath("$.error.errorValues.packId").value(javaBackend.toString()))
                     .andExpect(jsonPath("$.error.errorValues.parentPackId").value(below.toString()));
         }
@@ -278,12 +278,12 @@ class PackParentIT extends AbstractVersionIT {
         UUID kagi = childPackWith("kagi", korur, ".agents/rules/kagi.md", RULE);
         UUID foreign = insertPack(newTenant().organization(), "foreign");
         UUID deleted = insertPack(tenant.organization(), "deleted");
-        jdbcTemplate.update("UPDATE kaya.packs SET deleted_at = now() WHERE id = ?", deleted);
+        jdbcTemplate.update("UPDATE skills.packs SET deleted_at = now() WHERE id = ?", deleted);
 
         for (UUID parent : List.of(UUID.randomUUID(), foreign, deleted)) {
             mockMvc.perform(in(tenant, put(parentPath(kagi)), owner, parentBody(parent)))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.packId").value(parent.toString()));
         }
 
@@ -296,7 +296,7 @@ class PackParentIT extends AbstractVersionIT {
 
         mockMvc.perform(in(tenant, put(parentPath(UUID.randomUUID())), owner, parentBody(korur)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test

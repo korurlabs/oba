@@ -81,9 +81,9 @@ class ValidationCompositionIT extends AbstractVersionIT {
         MvcResult result = mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(packs)))
                 .andExpect(status().isUnprocessableEntity())
                 .andReturn();
-        assertEquals("KAY_CFG_001", read(result, "$.error.code"));
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
-        assertEquals(0, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals("SKL_CFG_001", read(result, "$.error.code"));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
         return result;
     }
 
@@ -121,7 +121,7 @@ class ValidationCompositionIT extends AbstractVersionIT {
                         file(".agents/skills/real/SKILL.md", skill("real")),
                         link(".claude/skills/real", "../../../etc"))));
 
-        assertEquals("KAY_CFG_027", exception.getErrorCode());
-        assertEquals(0, count("SELECT count(*) FROM kaya.skills WHERE version_id = ?", version));
+        assertEquals("SKL_CFG_027", exception.getErrorCode());
+        assertEquals(0, count("SELECT count(*) FROM skills.skills WHERE version_id = ?", version));
     }
 }

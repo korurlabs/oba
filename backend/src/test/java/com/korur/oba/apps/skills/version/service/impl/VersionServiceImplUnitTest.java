@@ -28,7 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -188,7 +188,7 @@ class VersionServiceImplUnitTest {
     void saveFile_fileDoesNotParse_propagatesInvalidFileAndWritesNothingElse() {
         // Arrange
         Version draft = givenOwnDraft();
-        ValidationException refusal = new ValidationException(ExceptionDomainKayaError.RENDER_INVALID_FILE,
+        ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.RENDER_INVALID_FILE,
                 Map.of("path", RULE, "reason", "frontmatter is not valid YAML"));
         doThrow(refusal).when(renderService).parseOneChange(eq(organizationId), eq(draftId), any(SourceFile.class),
                 anyList());
@@ -213,7 +213,7 @@ class VersionServiceImplUnitTest {
         when(releaseQueryService.getLockViolations(organizationId, packId, List.of(RULE))).thenReturn(List.of(locked));
         when(releaseQueryService.getRuleScopeViolations(eq(organizationId), eq(packId), eq(RULE), eq(FileMode.FILE), any()))
                 .thenReturn(List.of(unscoped));
-        ValidationException refusal = new ValidationException(ExceptionDomainKayaError.MOUNT_RULE_UNSCOPED, Map.of());
+        ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.MOUNT_RULE_UNSCOPED, Map.of());
         doThrow(refusal).when(validationQueryService).requireValid(List.of(locked, unscoped));
 
         // Act
@@ -355,7 +355,7 @@ class VersionServiceImplUnitTest {
                     () -> service.lockForDecision(organizationId, draftId));
 
             // Assert: the refusal is the not-found code, and the other organization's row is not read again.
-            assertEquals("KAY_NF_001", exception.getErrorCode());
+            assertEquals("SKL_NF_001", exception.getErrorCode());
             verify(entityManager, never()).refresh(elsewhere);
         }
     }

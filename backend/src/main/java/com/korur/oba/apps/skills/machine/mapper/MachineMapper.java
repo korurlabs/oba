@@ -19,7 +19,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.skills.account.entity.Account;
 import com.korur.oba.apps.skills.identity.helper.UserDisplayNameHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.machine.dto.projection.MachineAccountSummaryProjection;
 import com.korur.oba.apps.skills.machine.dto.projection.MachineUserSummaryProjection;
@@ -47,7 +47,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  *
  * Bigger picture:
  * A machine response shows the machine's live token and whether its user is still a member of the organization, which
- * this mapper reads through {@link ApiTokenQueryService} and {@link KayaUserQueryService}, once for a whole list. The
+ * this mapper reads through {@link ApiTokenQueryService} and {@link SkillsUserQueryService}, once for a whole list. The
  * usage and the session count come from the caller, for the reasons given on {@link #toResponses}; the caller leaves
  * the count null where the reader may not see it. The usage itself is built here, from the snapshots and machines
  * the usage query service reads, as given on {@link #toUsageResponse}.
@@ -63,7 +63,7 @@ public class MachineMapper {
 
     // Reads the live token of each machine, which the platform's token module keeps.
     private final ApiTokenQueryService apiTokenQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
 
     /**
      * Purpose:
@@ -104,7 +104,7 @@ public class MachineMapper {
         Map<UUID, MachineAccountEmbeddedResponse> accounts = buildAccounts(machines);
 
         // Whether each machine's user is still a member here, read in one query for the list
-        Map<UUID, OrganizationMemberStatus> memberStatuses = kayaUserQueryService.getMemberStatuses(organizationId,
+        Map<UUID, OrganizationMemberStatus> memberStatuses = skillsUserQueryService.getMemberStatuses(organizationId,
                 selectMachineUsers(machines));
 
         // One response per machine, in the list's order
@@ -143,7 +143,7 @@ public class MachineMapper {
         Map<UUID, MachineAccountEmbeddedResponse> accounts = buildAccounts(machines);
 
         // Whether the machine's user is still a member of the machine's organization; none once the user left
-        Map<UUID, OrganizationMemberStatus> memberStatuses = kayaUserQueryService.getMemberStatuses(
+        Map<UUID, OrganizationMemberStatus> memberStatuses = skillsUserQueryService.getMemberStatuses(
                 machine.getOrganizationId(), List.of(machine.getUser().getId()));
 
         // The name shown for the machine's user: the profile name, or the email while the profile has none
@@ -457,7 +457,7 @@ public class MachineMapper {
             machineIds.add(machine.getId());
         }
         // A machine token names its machine as its subject; its secret never leaves the token module
-        for (ApiToken token : apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, machineIds)) {
+        for (ApiToken token : apiTokenQueryService.findLive(ApiTokenKind.SKILLS_MACHINE, machineIds)) {
             liveTokens.put(token.getSubjectId(), MachineTokenEmbeddedResponse.builder()
                     .id(token.getId())
                     .tokenPrefix(token.getTokenPrefix())

@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.skill.service.SkillQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/skills")
+@RequestMapping("/skills/skills")
 @Tag(name = "Skills", description = "Skills of pack and project versions and the parts they link")
 public class SkillController {
 
@@ -91,7 +91,7 @@ public class SkillController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such skill, or its blob is missing"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such skill, or its blob is missing"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<SkillDetailResponse>> getSkill(

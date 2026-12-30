@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
 import com.korur.oba.apps.skills.repository.entity.Repository;
 import com.korur.oba.apps.skills.repository.service.RepositoryQueryService;
@@ -54,7 +54,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  *
  * Bigger picture:
  * A session names its repository, its user, the holder of a conflicting identity and the release it shipped in, which
- * this mapper reads through {@link RepositoryQueryService}, {@link KayaUserQueryService} and
+ * this mapper reads through {@link RepositoryQueryService}, {@link SkillsUserQueryService} and
  * {@link ReleaseQueryService}, once for a whole page, and the users the session filter offers the same way. The
  * machine names, the account each session ran under and the session's own rows come from the caller, for the
  * reasons given on {@link #toListResponses} and {@link #toFiltersResponse}.
@@ -77,7 +77,7 @@ public class SessionMapper {
             .thenComparing(SessionFilterMachineResponse::id);
 
     private final RepositoryQueryService repositoryQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final ReleaseQueryService releaseQueryService;
 
     /**
@@ -123,8 +123,8 @@ public class SessionMapper {
         // The users of the page, its own and the holders of a conflicting identity, with their names and kinds; a
         // person who left keeps both, since the session they ran stays theirs
         Set<UUID> userIds = selectUserIds(sessions);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(organizationId, userIds);
 
         // The links each tile shows, in the order the caller read them; a session without links shows none
         Map<UUID, List<SessionLinkResponse>> linksOnEachSession = buildLinksOnEachSession(sessions, links);
@@ -169,9 +169,9 @@ public class SessionMapper {
         // The session's user and the holder of a conflicting identity, with their names and kinds; a person who
         // left keeps both, since the session they ran stays theirs
         Set<UUID> userIds = selectUserIds(List.of(session));
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(),
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(),
                 userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(session.getOrganizationId(), userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(session.getOrganizationId(), userIds);
 
         // The number of the release the session shipped in; none while it is not released
         Integer releaseNumber = findReleaseNumber(session);
@@ -340,7 +340,7 @@ public class SessionMapper {
             List<SessionSubscriptionProjection> subscriptions) {
         // The users by display name, in one lookup; a person who left stays an option, by name, as long as a
         // session of theirs can be read
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
         List<SessionFilterUserResponse> users = buildFilterUsers(userIds, userNames);
 
         // Each machine once, with the user of its sessions and its name
@@ -388,7 +388,7 @@ public class SessionMapper {
      * Bigger picture:
      * Called by {@link com.korur.oba.apps.skills.session.service.impl.SessionQueryServiceImpl#getEvents} for the
      * events after the sequence number the viewer already holds. The recorder's payload is returned as it came,
-     * so the session view replays it without a Kaya-specific shape.
+     * so the session view replays it without a Skills-specific shape.
      *
      * @docType STANDARD
      * @author Kadir Kara

@@ -59,7 +59,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/delivery/lessons")
+@RequestMapping("/skills/delivery/lessons")
 @Tag(name = "Lesson delivery", description = "Lessons for the CLI, authenticated by a machine token")
 public class LessonDeliveryController {
 
@@ -76,7 +76,7 @@ public class LessonDeliveryController {
      *
      * Paged, but every page carries the ETag of all applicable lessons: the CLI sends it in
      * If-None-Match with page 1 to skip every page while nothing changed, and with etag on each later
-     * page, which answers 409 KAY_VAL_017 once the lessons changed after page 1. The CLI then starts
+     * page, which answers 409 SKL_VAL_017 once the lessons changed after page 1. The CLI then starts
      * again at page 1, so it never stores pages of two states under one ETag. A request without
      * paging gets page 1 of 100, the newest 100, in the shape of the unpaged list plus pagination,
      * under an ETag of the unpaged form: a CLI that stored only those 100 must not get 304 once it
@@ -90,7 +90,7 @@ public class LessonDeliveryController {
                     + "ones only. Paged, 100 by default and 100 at most; pagination.last marks the last page. The ETag "
                     + "covers every applicable lesson, on every page the same, and ignores since and the page; send it "
                     + "back in If-None-Match with page 1 to get 304 while nothing changed, and as etag with every later "
-                    + "page to get 409 KAY_VAL_017 once the lessons changed after page 1. A request without page gets "
+                    + "page to get 409 SKL_VAL_017 once the lessons changed after page 1. A request without page gets "
                     + "page 1 under an ETag of the unpaged form v2u-, which matches no paged request; a request with "
                     + "page gets the paged form v2-, the only form etag accepts. search keeps the lessons whose title or "
                     + "text holds it, partial and case ignored, and gives each its body; a searched answer carries no "
@@ -98,17 +98,17 @@ public class LessonDeliveryController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "One page of the lessons, possibly empty"),
             @ApiResponse(responseCode = "304", description = "If-None-Match matches the current ETag; no body"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or expired, "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or expired, "
                     + "or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: the user is not ACTIVE; ORG_SEC_001: not a "
                     + "member, or the membership is not ACTIVE; ORG_SEC_005: the organization is not ACTIVE; ORG_SEC_003: "
-                    + "the user is a GUEST; APP_SEC_001: the user has no Kaya access"),
-            @ApiResponse(responseCode = "409", description = "KAY_VAL_017: etag no longer names the lessons; read them "
+                    + "the user is a GUEST; APP_SEC_001: the user has no Skills access"),
+            @ApiResponse(responseCode = "409", description = "SKL_VAL_017: etag no longer names the lessons; read them "
                     + "again from page 1"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
+            @ApiResponse(responseCode = "422", description = "SKL_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
                     + "missing or too long, search too long, since unreadable, page or amount out of range, etag "
                     + "malformed or missing from page 2 on without search"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 600 lesson reads (pages "
+            @ApiResponse(responseCode = "429", description = "SKL_SEC_004: more than 600 lesson reads (pages "
                     + "and 304s) of the token in a minute, more than 1200 of its user, all tokens and the web app "
                     + "together, more than 3000 of its organization, all tokens and the web app together, or lesson "
                     + "reads already running on this instance, 2 of its user in all their organizations together or 3 "
@@ -155,16 +155,16 @@ public class LessonDeliveryController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Lesson added, with its page"),
             @ApiResponse(responseCode = "400", description = "The body malformed"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no repository of the organization has this remote"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; KAY_VAL_018: url not https, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no repository of the organization has this remote"),
+            @ApiResponse(responseCode = "422", description = "SKL_VAL_002: repository archived; SKL_VAL_018: url not https, "
                     + "longer than 500 characters, or on neither github.com nor the ticket host of a repository of the "
                     + "organization; GEN_VAL_001: a field missing or out of range, claudeSessionId not a session id, or "
                     + "only some of source, url and excerpt"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons added by the token in a "
+            @ApiResponse(responseCode = "429", description = "SKL_SEC_004: more than 60 lessons added by the token in a "
                     + "minute, or more than 60 by its user, all tokens and the web app together; the body carries no "
                     + "errorValues, and Retry-After gives the seconds until the window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -189,11 +189,11 @@ public class LessonDeliveryController {
                     + "without its evidence; canEdit and canDecide speak for the user of the token")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The lesson"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such APPROVED lesson"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such APPROVED lesson"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LessonDetailResponse>> getLesson(
@@ -228,15 +228,15 @@ public class LessonDeliveryController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Evidence recorded, with its id"),
             @ApiResponse(responseCode = "400", description = "The body malformed"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such APPROVED lesson"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_018: url not https, longer than 500 characters, or "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such APPROVED lesson"),
+            @ApiResponse(responseCode = "422", description = "SKL_VAL_018: url not https, longer than 500 characters, or "
                     + "on neither github.com nor the ticket host of a repository of the organization; GEN_VAL_001: a field "
                     + "missing or out of range, claudeSessionId not a session id"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons and recurrences added by "
+            @ApiResponse(responseCode = "429", description = "SKL_SEC_004: more than 60 lessons and recurrences added by "
                     + "the token in a minute, or more than 60 by its user, all tokens and the web app together; the body "
                     + "carries no errorValues, and Retry-After gives the seconds until the window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -261,11 +261,11 @@ public class LessonDeliveryController {
             description = "Bearer machine token. Open to the author, or to a user of the token who is ADMIN or OWNER")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Deleted"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: neither the author nor ADMIN or OWNER; "
                     + "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer acts in the organization; ORG_SEC_003: "
-                    + "the user is a GUEST; APP_SEC_001: the user has no Kaya access; AGT_SEC_002: the user is an agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such lesson"),
+                    + "the user is a GUEST; APP_SEC_001: the user has no Skills access; AGT_SEC_002: the user is an agent"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such lesson"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteLesson(

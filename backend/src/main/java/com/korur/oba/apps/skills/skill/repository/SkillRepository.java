@@ -42,28 +42,28 @@ public interface SkillRepository extends JpaRepository<Skill, UUID>, JpaSpecific
      */
     @Query(value = """
             SELECT 'WORKFLOW' AS kind, COUNT(l.id) AS links
-            FROM kaya.skill_workflows l
-            JOIN kaya.skills s ON s.id = l.skill_id
+            FROM skills.skill_workflows l
+            JOIN skills.skills s ON s.id = l.skill_id
             WHERE s.organization_id = :organizationId AND s.version_id IN (:versionIds)
             UNION ALL
             SELECT 'SCRIPT' AS kind, COUNT(l.id) AS links
-            FROM kaya.skill_scripts l
-            JOIN kaya.skills s ON s.id = l.skill_id
+            FROM skills.skill_scripts l
+            JOIN skills.skills s ON s.id = l.skill_id
             WHERE s.organization_id = :organizationId AND s.version_id IN (:versionIds)
             UNION ALL
             SELECT 'CONVENTION' AS kind, COUNT(l.id) AS links
-            FROM kaya.skill_conventions l
-            JOIN kaya.skills s ON s.id = l.skill_id
+            FROM skills.skill_conventions l
+            JOIN skills.skills s ON s.id = l.skill_id
             WHERE s.organization_id = :organizationId AND s.version_id IN (:versionIds)
             UNION ALL
             SELECT 'REFERENCE' AS kind, COUNT(l.id) AS links
-            FROM kaya.skill_references l
-            JOIN kaya.skills s ON s.id = l.skill_id
+            FROM skills.skill_references l
+            JOIN skills.skills s ON s.id = l.skill_id
             WHERE s.organization_id = :organizationId AND s.version_id IN (:versionIds)
             UNION ALL
             SELECT 'TOOL_PARAMETER' AS kind, COUNT(l.id) AS links
-            FROM kaya.skill_tool_parameters l
-            JOIN kaya.skills s ON s.id = l.skill_id
+            FROM skills.skill_tool_parameters l
+            JOIN skills.skills s ON s.id = l.skill_id
             WHERE s.organization_id = :organizationId AND s.version_id IN (:versionIds)
             """, nativeQuery = true)
     List<SkillPartCountProjection> countPartLinksByVersionIds(@Param("organizationId") UUID organizationId,

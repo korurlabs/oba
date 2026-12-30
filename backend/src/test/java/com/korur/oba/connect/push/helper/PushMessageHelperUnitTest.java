@@ -34,7 +34,7 @@ class PushMessageHelperUnitTest {
     private static final UUID THREAD_ID = UUID.fromString("00000000-0000-0000-0000-000000000005");
     private static final UUID MESSAGE_ID = UUID.fromString("00000000-0000-0000-0000-000000000006");
     private static final String TOKEN = "ExponentPushToken[test]";
-    private static final String SENDER = "Ayşe Kaya";
+    private static final String SENDER = "Ayşe Yılmaz";
     private static final String CHANNEL = "#general";
     private static final String THREAD = "KZN-311 root cause · #general";
     private static final Instant SENT_AT = Instant.parse("2026-11-06T09:00:00Z");
@@ -55,7 +55,7 @@ class PushMessageHelperUnitTest {
 
         // Assert
         assertEquals(CHANNEL, message.title());
-        assertEquals("Ayşe Kaya sent an attachment in #general", message.body());
+        assertEquals("Ayşe Yılmaz sent an attachment in #general", message.body());
     }
 
     @Test
@@ -67,7 +67,7 @@ class PushMessageHelperUnitTest {
         ExpoPushMessage message = toMessage(request, PushKind.REPLY, PREVIEWS_ON);
 
         // Assert
-        assertEquals("Ayşe Kaya sent an attachment in KZN-311 root cause · #general", message.body());
+        assertEquals("Ayşe Yılmaz sent an attachment in KZN-311 root cause · #general", message.body());
     }
 
     @Test
@@ -122,7 +122,7 @@ class PushMessageHelperUnitTest {
         ExpoPushMessage message = toMessage(request, PushKind.MENTION, PREVIEWS_ON);
 
         // Assert
-        assertEquals("Ayşe Kaya: Deploy is green", message.body());
+        assertEquals("Ayşe Yılmaz: Deploy is green", message.body());
     }
 
     @Test
@@ -224,7 +224,7 @@ class PushMessageHelperUnitTest {
 
         // Assert
         assertEquals("Daily update", message.title());
-        assertEquals("Ayşe Kaya reminds you to post today's update. Deadline 10:30.", message.body());
+        assertEquals("Ayşe Yılmaz reminds you to post today's update. Deadline 10:30.", message.body());
         assertEquals("mentions_replies", message.channelId());
         assertNull(message.interruptionLevel());
     }

@@ -33,7 +33,7 @@ class AgentTokenIT extends AbstractAgentIT {
     }
 
     private String routineAgent(Tenant tenant) {
-        return createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN", "KAYA");
+        return createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN", "SKILLS");
     }
 
     @Test
@@ -100,7 +100,7 @@ class AgentTokenIT extends AbstractAgentIT {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
 
-        mockMvc.perform(bearer(post("/kaya/machines"), token)
+        mockMvc.perform(bearer(post("/skills/machines"), token)
                         .header("X-Organization-ID", tenant.id())
                         .contentType("application/json").content("{\"machineName\":\"laptop\"}"))
                 .andExpect(status().isForbidden())
@@ -119,11 +119,11 @@ class AgentTokenIT extends AbstractAgentIT {
     }
 
     @Test
-    void token_onPathReservedForKayaMachineTokens_answers401() throws Exception {
+    void token_onPathReservedForSkillsMachineTokens_answers401() throws Exception {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
 
-        mockMvc.perform(bearer(post("/kaya/ingest/batches"), token)
+        mockMvc.perform(bearer(post("/skills/ingest/batches"), token)
                         .contentType("application/json").content("{}"))
                 .andExpect(status().isUnauthorized());
     }

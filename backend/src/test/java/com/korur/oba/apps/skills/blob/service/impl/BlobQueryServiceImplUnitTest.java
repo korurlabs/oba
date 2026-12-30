@@ -83,7 +83,7 @@ class BlobQueryServiceImplUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> blobQueryService.getEntityById(organizationId, blobId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
     }
 
     @Test

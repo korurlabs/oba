@@ -13,7 +13,7 @@ import java.util.UUID;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 
 /**
- * Why a QUEUED run has not started yet, as Kaya shows it next to the run: the answer to the latest fire of
+ * Why a QUEUED run has not started yet, as Skills shows it next to the run: the answer to the latest fire of
  * the agent's routine, how many fires count against the run's limit, and the ticket a build is held for
  * because both change the same files.
  */

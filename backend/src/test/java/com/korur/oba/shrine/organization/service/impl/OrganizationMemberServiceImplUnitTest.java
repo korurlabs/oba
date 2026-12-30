@@ -293,7 +293,7 @@ class OrganizationMemberServiceImplUnitTest {
             OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.GUEST);
             Map<App, Set<UUID>> holders = Map.of(
                     App.KAZAN, Set.of(targetUserId),
-                    App.KAYA, Set.of(targetUserId));
+                    App.SKILLS, Set.of(targetUserId));
 
             when(organizationValidator.ensureMemberExists(organizationId, targetUserId))
                     .thenReturn(targetMember);

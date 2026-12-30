@@ -23,14 +23,14 @@ public record PlanFeedbackDeliveryResponse(
         @Schema(description = "The plan")
         UUID planId,
 
-        @Schema(description = "The plan's page in the Kaya web app", example = "https://kaya.korur.com/plans/2b7e1c4d-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
+        @Schema(description = "The plan's page in the Skills web app", example = "https://skills.korur.com/plans/2b7e1c4d-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         String planUrl,
 
         @Schema(description = "SPEC or SESSION", example = "SPEC")
         PlanKind kind,
 
         @Schema(description = "Repository-relative path of a SPEC plan; null for a SESSION plan", nullable = true,
-                example = "docs/private/plans/kaya/04_KAYA_PLANS.md")
+                example = "docs/private/plans/skills/04_SKILLS_PLANS.md")
         String path,
 
         @Schema(description = "The version the feedback was given on", example = "1")

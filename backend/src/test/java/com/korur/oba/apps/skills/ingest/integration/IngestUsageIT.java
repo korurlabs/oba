@@ -37,7 +37,7 @@ class IngestUsageIT extends AbstractIngestIT {
     }
 
     private ResultActions usageOf(Tenant tenant, Person reader, Machine machine) throws Exception {
-        return mockMvc.perform(in(tenant, get("/kaya/machines/" + machine.machineId()), reader.jwt(), null))
+        return mockMvc.perform(in(tenant, get("/skills/machines/" + machine.machineId()), reader.jwt(), null))
                 .andExpect(status().isOk());
     }
 
@@ -45,7 +45,7 @@ class IngestUsageIT extends AbstractIngestIT {
         return jdbcTemplate.queryForMap("""
                 SELECT five_hour_used_percentage, seven_day_used_percentage, captured_at, received_at, session_id,
                        account_id
-                FROM kaya.machine_usage_snapshots WHERE machine_id = ?::uuid
+                FROM skills.machine_usage_snapshots WHERE machine_id = ?::uuid
                 """, machine.machineId());
     }
 
@@ -77,7 +77,7 @@ class IngestUsageIT extends AbstractIngestIT {
             send(machine.token(), usageBatch(machine, usage(now, 30, epoch(now) + 3600, 40, epoch(now) + 86_400)))
                     .andExpect(status().isOk());
 
-            assertEquals(1L, count("SELECT count(*) FROM kaya.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
+            assertEquals(1L, count("SELECT count(*) FROM skills.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
             assertEquals(new BigDecimal("30.00"), snapshotRow(machine).get("five_hour_used_percentage"));
         }
 
@@ -136,7 +136,7 @@ class IngestUsageIT extends AbstractIngestIT {
             send(machine.token(), usageBatch(machine, Map.of("capturedAt", Instant.now().toString())))
                     .andExpect(status().isOk());
 
-            assertEquals(0L, count("SELECT count(*) FROM kaya.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
         }
 
         @Test
@@ -153,7 +153,7 @@ class IngestUsageIT extends AbstractIngestIT {
 
             Map<String, Object> row = snapshotRow(machine);
             assertEquals(session, row.get("session_id"));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.accounts WHERE id = ?::uuid AND account_email = ?",
+            assertEquals(1L, count("SELECT count(*) FROM skills.accounts WHERE id = ?::uuid AND account_email = ?",
                     row.get("account_id").toString(), "ada.claude@" + tenant.domain()));
         }
     }
@@ -164,10 +164,10 @@ class IngestUsageIT extends AbstractIngestIT {
         private void assertRefused(Machine machine, Map<String, Object> usage, String window, String field) throws Exception {
             send(machine.token(), usageBatch(machine, usage))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_009"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_009"))
                     .andExpect(jsonPath("$.error.errorValues.window").value(window))
                     .andExpect(jsonPath("$.error.errorValues." + field).exists());
-            assertEquals(0L, count("SELECT count(*) FROM kaya.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
         }
 
         @Test
@@ -317,7 +317,7 @@ class IngestUsageIT extends AbstractIngestIT {
                 section(batch, "machine").put("account", account("ada.claude@" + tenant.domain()));
                 send(machine.token(), batch).andExpect(status().isOk());
             }
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + desktop.machineId()), ada.jwt(), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + desktop.machineId()), ada.jwt(), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk());
 
             usageOf(tenant, ada, laptop).andExpect(jsonPath("$.data.usage.sharedWith.length()").value(0));
@@ -351,7 +351,7 @@ class IngestUsageIT extends AbstractIngestIT {
             send(reporting.token(), usageBatch(reporting, usage(now, 20, epoch(now) + 3600, 60, epoch(now) + 86_400)))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, get("/kaya/machines").param("userId", ada.userId()), ada.jwt(), null))
+            mockMvc.perform(in(tenant, get("/skills/machines").param("userId", ada.userId()), ada.jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(2))
                     .andExpect(jsonPath("$.data[?(@.machineName=='laptop')].usage.state").value("KNOWN"))

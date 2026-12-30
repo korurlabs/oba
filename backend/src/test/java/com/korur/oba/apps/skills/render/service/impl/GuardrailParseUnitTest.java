@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.guardrail.entity.Guardrail;
 import com.korur.oba.apps.skills.guardrail.enums.GuardrailDecision;
 import com.korur.oba.apps.skills.guardrail.enums.GuardrailHookEvent;
@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The guardrail parse: a PERMISSION and a HOOK are accepted with every guard type, decision and shared event
  * they name, and each invalid file is refused with its reason and leaves no row. The settings source is
- * refused when it writes a key Kaya generates.
+ * refused when it writes a key Skills generates.
  */
 class GuardrailParseUnitTest {
 
@@ -74,7 +74,7 @@ class GuardrailParseUnitTest {
 
     private void assertRefused(String text, String reasonPart) {
         ValidationException exception = assertThrows(ValidationException.class, () -> parseOne(text), reasonPart);
-        assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode(), reasonPart);
+        assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode(), reasonPart);
         String reason = String.valueOf(exception.getErrorValues().get(RenderConstant.FIELD_REASON));
         assertTrue(reason.contains(reasonPart), reason);
         assertTrue(store.guardrails.isEmpty(), reasonPart);
@@ -197,7 +197,7 @@ class GuardrailParseUnitTest {
         for (String source : sources) {
             ValidationException exception = assertThrows(ValidationException.class, () -> store.renderService.parseOne(
                     store.organizationId, store.versionId, SourceFile.of(".claude/settings.json", FileMode.FILE, utf8(source))), source);
-            assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode(), source);
+            assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode(), source);
         }
     }
 

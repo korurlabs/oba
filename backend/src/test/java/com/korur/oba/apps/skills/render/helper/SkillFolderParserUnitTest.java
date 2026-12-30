@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.apps.skills.render.dto.embedded.SkillFolder;
 import com.korur.oba.apps.skills.render.dto.embedded.SkillPartFile;
@@ -84,7 +84,7 @@ class SkillFolderParserUnitTest {
         ValidationException exception = assertThrows(ValidationException.class, () -> SkillFolderParser.parse("demo", files));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
     }
 
     @Test
@@ -96,7 +96,7 @@ class SkillFolderParserUnitTest {
         ValidationException exception = assertThrows(ValidationException.class, () -> SkillFolderParser.parse("demo", files));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
     }
 
     @Test
@@ -110,6 +110,6 @@ class SkillFolderParserUnitTest {
         ValidationException exception = assertThrows(ValidationException.class, () -> SkillFolderParser.parse("demo", files));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
     }
 }

@@ -41,7 +41,7 @@ import com.korur.oba.apps.skills.toolparameter.enums.ToolParameterFormat;
  * on parse; linked by the skill domain.
  */
 @Entity
-@Table(name = "tool_parameters", schema = "kaya")
+@Table(name = "tool_parameters", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

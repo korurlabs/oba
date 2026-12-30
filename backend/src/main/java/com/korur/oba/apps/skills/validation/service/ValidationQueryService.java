@@ -75,13 +75,13 @@ public interface ValidationQueryService {
      * Refuses violations.
      *
      * @param violations the violations found
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_003 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_003 when a
      *         path is given by two packs not on one chain
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_034 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_034 when a
      *         rule of a mounted pack is not scoped to its folder, with the first such rule under "rule",
-     *         its folder under "folder" and its pack under "pack"; KAY_CFG_031 when a pack replaces a
+     *         its folder under "folder" and its pack under "pack"; SKL_CFG_031 when a pack replaces a
      *         locked item, with the first item under "path" and the pack that locks it under "pack";
-     *         KAY_CFG_001 for any other violation. Each carries every violation under "violations"
+     *         SKL_CFG_001 for any other violation. Each carries every violation under "violations"
      */
     void requireValid(List<Violation> violations);
 }

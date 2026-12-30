@@ -29,7 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.dto.request.DutyQueryRequest;
 import com.korur.oba.apps.skills.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.skills.duty.dto.response.DutyListResponse;
@@ -50,7 +50,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Proves that a duty is shown only after the check that the organization has it, that a page of duties keeps the paging
- * of what is stored, that an agent is refused before anything is read, that another Kaya domain finds or locks only a
+ * of what is stored, that an agent is refused before anything is read, that another Skills domain finds or locks only a
  * duty of its organization, and that the due list asks for the active duties of the given day.
  *
  * Bigger picture:
@@ -115,7 +115,7 @@ class DutyQueryServiceImplUnitTest {
         @DisplayName("A refused duty is never shown, and no name is looked up for it")
         void refusedDuty_isNeverMapped() {
             // Arrange: the organization does not have the duty.
-            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+            NotFoundException refusal = new NotFoundException(ExceptionDomainSkillsError.NOT_DUTY_FOUND);
             when(dutyValidator.ensureDutyExists(organizationId, dutyId)).thenThrow(refusal);
 
             // Act and Assert: the refusal reaches the reader unchanged.
@@ -130,7 +130,7 @@ class DutyQueryServiceImplUnitTest {
             // Arrange: the caller is an agent, which may not manage duties.
             ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refusal).when(agentValidator)
-                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
 
             // Act and Assert: the agent gets the refusal.
             assertThatThrownBy(() -> dutyQueryService.getDuty(user, organizationId, dutyId)).isSameAs(refusal);
@@ -174,7 +174,7 @@ class DutyQueryServiceImplUnitTest {
             // Arrange: the caller is an agent, which may not manage duties.
             ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refusal).when(agentValidator)
-                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
 
             // Act and Assert: the agent gets the refusal.
             assertThatThrownBy(() -> dutyQueryService.listDuties(user, organizationId, request)).isSameAs(refusal);
@@ -184,7 +184,7 @@ class DutyQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Finding a duty for another Kaya domain")
+    @DisplayName("Finding a duty for another Skills domain")
     class FindDuty {
 
         @Test
@@ -219,7 +219,7 @@ class DutyQueryServiceImplUnitTest {
     }
 
     @Nested
-    @DisplayName("Locking a duty for another Kaya domain")
+    @DisplayName("Locking a duty for another Skills domain")
     class LockDuty {
 
         @Test

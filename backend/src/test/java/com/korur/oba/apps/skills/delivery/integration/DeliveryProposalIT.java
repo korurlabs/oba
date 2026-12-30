@@ -49,7 +49,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
     private static final String HOOK = ".agents/hooks/check.sh";
     private static final String STYLE = "---\npaths: \"src/**\"\n---\nStyle\n";
     private static final String REASON = "Sharpen the agent instructions";
-    private static final String VERSIONS_OF_ROOT_PACK = "SELECT count(*) FROM kaya.versions WHERE pack_id = ?";
+    private static final String VERSIONS_OF_ROOT_PACK = "SELECT count(*) FROM skills.versions WHERE pack_id = ?";
     private static final String SETTINGS = ".claude/settings.json";
     private static final String SETTINGS_SOURCE = "{\"model\":\"opus\"}\n";
     private static final String CODEX_RULES = ".codex/rules/permissions.rules";
@@ -93,7 +93,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
         String body = userId == null
                 ? "{\"machineName\":\"m-" + uniqueSuffix() + "\"}"
                 : "{\"machineName\":\"m-" + uniqueSuffix() + "\",\"userId\":\"" + userId + "\"}";
-        MvcResult created = mockMvc.perform(in(tenant, post("/kaya/machines"), jwt, body))
+        MvcResult created = mockMvc.perform(in(tenant, post("/skills/machines"), jwt, body))
                 .andExpect(status().isCreated())
                 .andReturn();
         return read(created, "$.data.token");
@@ -143,7 +143,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
     }
 
     private ResultActions proposeBody(String machineToken, String body) throws Exception {
-        return mockMvc.perform(post("/kaya/delivery/proposals")
+        return mockMvc.perform(post("/skills/delivery/proposals")
                 .header("Authorization", "Bearer " + machineToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
@@ -227,9 +227,9 @@ class DeliveryProposalIT extends AbstractVersionIT {
                 .andReturn();
 
         String proposalId = read(result, "$.data.proposalId");
-        assertEquals("https://kaya.korur.com/changes/" + proposalId, read(result, "$.data.reviewUrl"));
+        assertEquals("https://skills.korur.com/changes/" + proposalId, read(result, "$.data.reviewUrl"));
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT source::text AS source, proposed_by, reason, submitted_at FROM kaya.versions WHERE id = ?::uuid",
+                "SELECT source::text AS source, proposed_by, reason, submitted_at FROM skills.versions WHERE id = ?::uuid",
                 proposalId);
         assertEquals("CLI", row.get("source"));
         assertEquals(developer.user().getId(), row.get("proposed_by"));
@@ -245,7 +245,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
         String proposalId = read(propose(token, 1, file("AGENTS.md", "# Agents v2\n")).andExpect(status().isCreated()).andReturn(),
                 "$.data.proposalId");
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + proposalId + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + proposalId + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version.status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.releases[0].number").value(2));
@@ -259,17 +259,17 @@ class DeliveryProposalIT extends AbstractVersionIT {
         jdbcTemplate.update("UPDATE shrine.organization_members SET role = 'OWNER'::shrine_organization_member_role_enum "
                 + "WHERE user_id = ?", developer.user().getId());
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + proposalId + "/reviews"), developer.jwt(),
+        mockMvc.perform(in(tenant, post("/skills/changes/" + proposalId + "/reviews"), developer.jwt(),
                         "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_004"));
     }
 
     @Test
     void propose_newPathWithTwoRootPacksOfTheSameDepth_answers422WithBothAsCandidates() throws Exception {
         propose(token, 1, file(".agents/rules/new.md", "---\npaths: \"docs/**\"\n---\nNew\n"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_019"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_019"))
                 .andExpect(jsonPath("$.error.errorValues.candidates.length()").value(2))
                 .andExpect(jsonPath("$.error.errorValues.candidates[?(@ == '" + pack + "')]").exists())
                 .andExpect(jsonPath("$.error.errorValues.candidates[?(@ == '" + rootPack + "')]").exists());
@@ -289,11 +289,11 @@ class DeliveryProposalIT extends AbstractVersionIT {
     void propose_newPathTheCurrentVersionAddedSinceTheRelease_answers409WithAnAddedConflict() throws Exception {
         UUID child = releaseWithAChildPack();
         UUID v2 = approvedVersion(child, 2);
-        insertFiles(tenant.organization(), v2, ".agents/rules/child.md", STYLE, ".agents/rules/new.md", "---\npaths: \"docs/**\"\n---\nKaya\n");
+        insertFiles(tenant.organization(), v2, ".agents/rules/child.md", STYLE, ".agents/rules/new.md", "---\npaths: \"docs/**\"\n---\nSkills\n");
 
         propose(token, 2, file(".agents/rules/new.md", "---\npaths: \"docs/**\"\n---\nNew\n"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_002"))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value(".agents/rules/new.md"))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].draftChange").value("ADDED"))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].currentChange").value("ADDED"));
@@ -306,7 +306,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
 
         propose(token, 2, file("src/main.md", "Not config\n"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_028"));
         assertEquals(1, count(VERSIONS_OF_ROOT_PACK, child));
     }
 
@@ -393,7 +393,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
 
         assertEquals("---\npaths: \"src/**\"\n---\nChild style\n", contentOf(UUID.fromString(proposalId), ".agents/rules/style.md"));
         Map<String, Object> base = jdbcTemplate.queryForMap(
-                "SELECT base_pack_id, base_version_id FROM kaya.item_overrides WHERE version_id = ?::uuid AND path = ?",
+                "SELECT base_pack_id, base_version_id FROM skills.item_overrides WHERE version_id = ?::uuid AND path = ?",
                 proposalId, ".agents/rules/style.md");
         assertEquals(pack, base.get("base_pack_id"));
         assertEquals(currentVersion(pack), base.get("base_version_id"));
@@ -406,7 +406,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
     void propose_intoAPackNotBelowTheDeliveringPack_answers422WithThePathUnderItsPack() throws Exception {
         proposeInto(rootPack, 1, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nStyle v2\n"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_040"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_040"))
                 .andExpect(jsonPath("$.error.errorValues.targetPackId").value(rootPack.toString()))
                 .andExpect(jsonPath("$.error.errorValues.owners['" + pack + "'][0]").value(".agents/rules/style.md"));
         assertEquals(1, count(VERSIONS_OF_ROOT_PACK, rootPack));
@@ -420,7 +420,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
 
         proposeInto(child, 2, file(".agents/rules/style.md", "---\npaths: \"src/**\"\n---\nChild style\n"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_002"))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value(".agents/rules/style.md"))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].currentChange").value("MODIFIED"));
         assertEquals(1, count(VERSIONS_OF_ROOT_PACK, child));
@@ -438,7 +438,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
     }
 
     @Test
-    void propose_settingsChangedInKayaSinceAReleaseWithAGuardrail_answers409WithTheConflict() throws Exception {
+    void propose_settingsChangedInSkillsSinceAReleaseWithAGuardrail_answers409WithTheConflict() throws Exception {
         UUID v2 = releaseWithAGuardrail();
         UUID v3 = approvedVersion(rootPack, 3);
         copyFiles(v2, v3, SETTINGS);
@@ -446,7 +446,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
 
         propose(token, 2, file(SETTINGS, "{\"model\":\"sonnet\"}\n"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_002"))
                 .andExpect(jsonPath("$.error.errorValues.currentVersionId").value(v3.toString()))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value(SETTINGS))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].draftChange").value("MODIFIED"))
@@ -461,20 +461,20 @@ class DeliveryProposalIT extends AbstractVersionIT {
 
         propose(token, 2, file(CODEX_RULES, "prefix_rule(pattern = [\"ls\"], decision = \"forbidden\")\n"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_028"));
         propose(token, 2, removal(CODEX_RULES))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_028"));
         assertEquals(2, count(VERSIONS_OF_ROOT_PACK, rootPack));
     }
 
     @Test
     void propose_currentChangedAProposedPathSinceTheRelease_answers409WithTheConflict() throws Exception {
-        UUID v2 = moveRootPackOn("AGENTS.md", "# Agents changed in Kaya\n");
+        UUID v2 = moveRootPackOn("AGENTS.md", "# Agents changed in Skills\n");
 
         propose(token, 1, file("AGENTS.md", "# Agents v2\n"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_002"))
                 .andExpect(jsonPath("$.error.errorValues.currentVersionId").value(v2.toString()))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value("AGENTS.md"))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].draftChange").value("MODIFIED"))
@@ -486,18 +486,18 @@ class DeliveryProposalIT extends AbstractVersionIT {
     void propose_pathsOfTwoOwners_answers422AndCreatesNothing() throws Exception {
         propose(token, 1, file("AGENTS.md", "# Agents v2\n"), file(".agents/rules/style.md", STYLE + "More\n"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_019"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_019"))
                 .andExpect(jsonPath("$.error.errorValues.owners['" + rootPack + "'][0]").value("AGENTS.md"))
                 .andExpect(jsonPath("$.error.errorValues.owners['" + pack + "'][0]").value(".agents/rules/style.md"));
         assertEquals(1, count(VERSIONS_OF_ROOT_PACK, rootPack));
-        assertEquals(1, count("SELECT count(*) FROM kaya.versions WHERE pack_id = ?", pack));
+        assertEquals(1, count("SELECT count(*) FROM skills.versions WHERE pack_id = ?", pack));
     }
 
     @Test
     void propose_unchangedFiles_answers409() throws Exception {
         propose(token, 1, file("AGENTS.md", AGENTS))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_016"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_016"));
         assertEquals(1, count(VERSIONS_OF_ROOT_PACK, rootPack));
     }
 
@@ -508,7 +508,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
 
         propose(token, 1, file("AGENTS.md", "# Agents v3\n"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_015"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_015"))
                 .andExpect(jsonPath("$.error.errorValues.inReviewVersionId").value(first));
     }
 
@@ -567,7 +567,7 @@ class DeliveryProposalIT extends AbstractVersionIT {
     void propose_unknownReleaseNumber_answers404() throws Exception {
         propose(token, 9, file("AGENTS.md", "# Agents v2\n"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
@@ -589,13 +589,13 @@ class DeliveryProposalIT extends AbstractVersionIT {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("GEN_SEC_002"))
                 .andExpect(jsonPath("$.error.errorValues.status").value("DISABLED"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.versions WHERE proposed_by = ?", developer.user().getId()));
+        assertEquals(0L, count("SELECT count(*) FROM skills.versions WHERE proposed_by = ?", developer.user().getId()));
     }
 
     @Test
     void propose_withoutToken_answers401() throws Exception {
-        mockMvc.perform(post("/kaya/delivery/proposals").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mockMvc.perform(post("/skills/delivery/proposals").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
+                .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
     }
 }

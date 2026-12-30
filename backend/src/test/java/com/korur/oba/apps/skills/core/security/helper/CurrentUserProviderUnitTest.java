@@ -22,7 +22,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.skills.identity.mock_data.IdentityMocks;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
 class CurrentUserProviderUnitTest {
 
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private LoggingService loggingService;
 
@@ -46,7 +46,7 @@ class CurrentUserProviderUnitTest {
 
     @BeforeEach
     void setUp() {
-        provider = new CurrentUserProvider(kayaUserQueryService, loggingService);
+        provider = new CurrentUserProvider(skillsUserQueryService, loggingService);
         request = new MockHttpServletRequest();
     }
 
@@ -65,14 +65,14 @@ class CurrentUserProviderUnitTest {
         Optional<User> result = provider.findCurrentUser(request);
 
         assertTrue(result.isEmpty());
-        verifyNoInteractions(kayaUserQueryService);
+        verifyNoInteractions(skillsUserQueryService);
     }
 
     @Test
     void findCurrentUser_validJwt_loadsUserOnceAndCachesIt() {
         User user = IdentityMocks.user("ada@example.com");
         authenticateWithSubject("kc-1");
-        when(kayaUserQueryService.getEntityByKeycloakId("kc-1")).thenReturn(user);
+        when(skillsUserQueryService.getEntityByKeycloakId("kc-1")).thenReturn(user);
 
         Optional<User> first = provider.findCurrentUser(request);
         Optional<User> second = provider.findCurrentUser(request);
@@ -80,7 +80,7 @@ class CurrentUserProviderUnitTest {
         assertSame(user, first.orElseThrow());
         assertSame(user, second.orElseThrow());
         assertSame(user, request.getAttribute(SecurityConstant.REQUEST_ATTRIBUTE_CURRENT_USER));
-        verify(kayaUserQueryService, times(1)).getEntityByKeycloakId("kc-1");
+        verify(skillsUserQueryService, times(1)).getEntityByKeycloakId("kc-1");
     }
 
     @Test
@@ -89,7 +89,7 @@ class CurrentUserProviderUnitTest {
         provider.cacheCurrentUser(request, user);
 
         assertSame(user, provider.findCurrentUser(request).orElseThrow());
-        verifyNoInteractions(kayaUserQueryService);
+        verifyNoInteractions(skillsUserQueryService);
     }
 
     @Test

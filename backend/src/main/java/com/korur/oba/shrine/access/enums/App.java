@@ -20,7 +20,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * new app stays closed until it has a constant and grants.
  *
  * The minimum role keeps an app out of reach of a member below it even when a grant names the member,
- * for example {@link #KAYA} for a {@link OrganizationMemberRole#GUEST}.
+ * for example {@link #SKILLS} for a {@link OrganizationMemberRole#GUEST}.
  */
 public enum App {
 
@@ -28,7 +28,7 @@ public enum App {
     KAZAN(OrganizationMemberRole.GUEST),
 
     // Agents log and agent configuration of Claude Code sessions.
-    KAYA(OrganizationMemberRole.MEMBER),
+    SKILLS(OrganizationMemberRole.MEMBER),
 
     // ISMS documentation pages; a guest can be given read access to a page.
     KALKAN(OrganizationMemberRole.GUEST),

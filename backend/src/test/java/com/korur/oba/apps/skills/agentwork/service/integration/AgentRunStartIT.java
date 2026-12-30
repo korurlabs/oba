@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * A session's start of a run on the real database. The start is one conditional update from QUEUED to
  * RUNNING, so of two sessions that start the same run only the first finds it QUEUED, however close they
- * come; the other is refused with 409 KAY_AGW_017 and changes nothing. A session that sends no URL keeps
+ * come; the other is refused with 409 SKL_AGW_017 and changes nothing. A session that sends no URL keeps
  * the one the fire stored.
  *
  * The run comes from a person's assignment and its fire, through the real endpoints and the routine
@@ -79,7 +79,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         List<Object> outcomes = new ArrayList<>();
         try {
             Holder rowLock = hold(executor, () -> jdbcTemplate.queryForList(
-                    "SELECT id FROM kaya.agent_runs WHERE id = ?::uuid FOR UPDATE", runId), true);
+                    "SELECT id FROM skills.agent_runs WHERE id = ?::uuid FOR UPDATE", runId), true);
             List<Future<AgentRun>> starts = startAll(executor, List.<Callable<AgentRun>>of(
                     () -> agentRunService.start(agent, UUID.fromString(runId), "session-a", null, null),
                     () -> agentRunService.start(agent, UUID.fromString(runId), "session-b", null, null)));
@@ -97,7 +97,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
                 .map(ConflictException.class::cast).toList();
         assertEquals(1, started.size(), "exactly one start wins: " + outcomes);
         assertEquals(1, refused.size(), "the other start is refused: " + outcomes);
-        assertEquals("KAY_AGW_017", refused.get(0).getErrorCode());
+        assertEquals("SKL_AGW_017", refused.get(0).getErrorCode());
         assertEquals(Map.of("runId", runId, "state", "RUNNING"), refused.get(0).getErrorValues());
 
         Map<String, Object> stored = run(runId);
@@ -129,7 +129,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A start of a plan run whose workflow has no published version is refused with 409 (error code KAY_AGW_026) naming
+     * A start of a plan run whose workflow has no published version is refused with 409 (error code SKL_AGW_026) naming
      * the run and the plan workflow. The refusal does not roll back the failure: the run is stored as FAILED with the
      * workflow-not-published reason and no start time, the ticket stays TODO, and the agent comments once that the
      * repository's current release does not deliver the plan workflow.
@@ -141,7 +141,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         ConflictException refused = assertThrows(ConflictException.class,
                 () -> agentRunService.start(agent, UUID.fromString(runId), "session-unpublished", null, null));
 
-        assertEquals("KAY_AGW_026", refused.getErrorCode());
+        assertEquals("SKL_AGW_026", refused.getErrorCode());
         assertEquals(Map.of("runId", runId, "workflow", AgentWorkflowConstant.WORKFLOW_PLAN), refused.getErrorValues());
         Map<String, Object> stored = run(runId);
         assertEquals("FAILED", stored.get("state"));
@@ -185,9 +185,9 @@ class AgentRunStartIT extends AbstractAgentRunIT {
                 .map(ConflictException.class::cast).toList();
         assertEquals(1, started.size(), "exactly one start wins: " + outcomes);
         assertEquals(1, refused.size(), "the other start is refused: " + outcomes);
-        assertEquals("KAY_AGW_020", refused.get(0).getErrorCode());
-        assertEquals(2L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid "
-                + "AND state = 'RUNNING'::kaya_agent_run_state_enum", agentId));
+        assertEquals("SKL_AGW_020", refused.get(0).getErrorCode());
+        assertEquals(2L, count("SELECT count(*) FROM skills.agent_runs WHERE agent_user_id = ?::uuid "
+                + "AND state = 'RUNNING'::skills_agent_run_state_enum", agentId));
         String refusedRunId = started.get(0).getId().toString().equals(second.runId()) ? third.runId() : second.runId();
         assertEquals("QUEUED", run(refusedRunId).get("state"), "the refused run waits QUEUED");
         assertNull(run(refusedRunId).get("session_id"));
@@ -222,7 +222,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
 
         assertEquals(200, update.getResponse().getStatus(), update.getResponse().getContentAsString());
         if (startOutcome instanceof ConflictException refused) {
-            assertEquals("KAY_AGW_018", refused.getErrorCode(), "a start after the move finds its ticket closed");
+            assertEquals("SKL_AGW_018", refused.getErrorCode(), "a start after the move finds its ticket closed");
         }
         assertEquals("DONE", ticketStatus(ticketId));
         assertEquals("CANCELLED", run(runId).get("state"));

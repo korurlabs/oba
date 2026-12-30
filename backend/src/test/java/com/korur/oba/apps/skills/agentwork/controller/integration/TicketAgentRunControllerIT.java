@@ -22,8 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * A person's retry and cancel of an agent's run on a ticket, over HTTP. A run spends its owner's session
  * usage and acts on the repository, so only a person controls it: an agent's credentials are refused
- * before any handler, even on its own run, its agent token with 403 AGT_SEC_002 as on all of Kaya's web
- * API and its machine token, which opens only the machine routes, with 401 KAY_SEC_003, and nothing is
+ * before any handler, even on its own run, its agent token with 403 AGT_SEC_002 as on all of Skills' web
+ * API and its machine token, which opens only the machine routes, with 401 SKL_SEC_003, and nothing is
  * queued or ended for it.
  *
  * A retry queues the kind that failed again: a BUILD on the plan a person approved. A cancel ends the open
@@ -62,12 +62,12 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     private long runCount(String ticketId) {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId);
+        return count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid", ticketId);
     }
 
     /**
      * The agent's own credentials are refused a retry on its ticket, the agent token with 403 AGT_SEC_002 and the
-     * machine token with 401 KAY_SEC_003, and the ticket keeps its single run, since only a person controls a run.
+     * machine token with 401 SKL_SEC_003, and the ticket keeps its single run, since only a person controls a run.
      */
     @Test
     void retryRun_agentsOwnCredentials_areRefusedAndQueueNothing() throws Exception {
@@ -82,7 +82,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
 
     /**
      * The agent's own credentials are refused a cancel of its own fired run, the agent token with 403 AGT_SEC_002 and
-     * the machine token with 401 KAY_SEC_003, and the run stays QUEUED.
+     * the machine token with 401 SKL_SEC_003, and the run stays QUEUED.
      */
     @Test
     void cancelRun_agentsOwnCredentials_areRefusedAndKeepTheRunOpen() throws Exception {
@@ -119,7 +119,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
 
         assertNotEquals(build.runId(), retriedRunId);
         Map<String, Object> retried = jdbcTemplate.queryForMap("SELECT kind::text AS kind, state::text AS state, "
-                + "plan_id::text AS plan_id, agent_owner_user_id::text AS owner FROM kaya.agent_runs "
+                + "plan_id::text AS plan_id, agent_owner_user_id::text AS owner FROM skills.agent_runs "
                 + "WHERE id = ?::uuid", retriedRunId);
         assertEquals(Map.of("kind", "BUILD", "state", "QUEUED", "plan_id", build.planId(), "owner",
                 ownerUserId(tenant)), retried);
@@ -152,7 +152,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A cancel of a run that has already FAILED answers 409 KAY_AGW_019 and leaves the stored run exactly as it ended.
+     * A cancel of a run that has already FAILED answers 409 SKL_AGW_019 and leaves the stored run exactly as it ended.
      */
     @Test
     void cancelRun_runEndedAlready_answers409NotRunningAndChangesNothing() throws Exception {
@@ -165,7 +165,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
 
         mockMvc.perform(in(tenant, post(runsOf(ticketId) + "/" + runId + "/cancel"), ownerJwt(tenant), null))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_019"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_019"));
 
         assertEquals(ended, run(runId));
         assertEquals("FAILED", ended.get("state"));

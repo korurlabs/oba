@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.plan.constant.PlanConstant;
 import com.korur.oba.apps.skills.plan.constant.PlanExceptionLogConstant;
@@ -68,7 +68,7 @@ public class PlanValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.AGENT_DECISION_FINAL,
                 feedback.getDecision(), feedback.getId(), plan.getId(), userId);
-        throw new ConflictException(ExceptionDomainKayaError.PLN_AGENT_DECISION_FINAL,
+        throw new ConflictException(ExceptionDomainSkillsError.PLN_AGENT_DECISION_FINAL,
                 Map.of(PlanConstant.FIELD_FEEDBACK_ID, feedback.getId().toString()));
     }
 
@@ -107,7 +107,7 @@ public class PlanValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.AGENT_PLAN_ALREADY_DECIDED,
                 decision, user.getId(), plan.getId(), version.getNumber(), plan.getReviewState());
-        throw new ConflictException(ExceptionDomainKayaError.PLN_AGENT_PLAN_DECIDED,
+        throw new ConflictException(ExceptionDomainSkillsError.PLN_AGENT_PLAN_DECIDED,
                 Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
                         PlanConstant.FIELD_REVIEW_STATE, plan.getReviewState().name()));
     }
@@ -120,7 +120,7 @@ public class PlanValidator {
      * @param plan     the plan, locked
      * @param version  the version the decision is given on
      * @param decision the decision the caller gives
-     * @throws ConflictException {@link ExceptionDomainKayaError#PLN_VERSION_NOT_LATEST} naming the version and the
+     * @throws ConflictException {@link ExceptionDomainSkillsError#PLN_VERSION_NOT_LATEST} naming the version and the
      *         latest version
      */
     public void ensureDecisionOnLatestVersion(UUID userId, Plan plan, PlanVersion version, PlanFeedbackDecision decision) {
@@ -132,7 +132,7 @@ public class PlanValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.DECISION_VERSION_NOT_LATEST,
                 decision, plan.getId(), version.getNumber(), userId, plan.getLatestVersionNumber());
         // Refuse the decision and name the latest version, so the reviewer decides on that one instead.
-        throw new ConflictException(ExceptionDomainKayaError.PLN_VERSION_NOT_LATEST,
+        throw new ConflictException(ExceptionDomainSkillsError.PLN_VERSION_NOT_LATEST,
                 Map.of(PlanConstant.FIELD_VERSION_NUMBER, version.getNumber(),
                         PlanConstant.FIELD_LATEST_VERSION_NUMBER, plan.getLatestVersionNumber()));
     }
@@ -145,14 +145,14 @@ public class PlanValidator {
      * @param plan          the plan, locked
      * @param versionNumber the number of the version the caller names
      * @return the version
-     * @throws NotFoundException {@link ExceptionDomainKayaError#NOT_PLAN_FOUND} naming the plan and the version number
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#NOT_PLAN_FOUND} naming the plan and the version number
      */
     public PlanVersion ensureVersionExists(UUID userId, Plan plan, int versionNumber) {
         // Read the version the caller names; a version the plan does not have is refused as not found.
         return planVersionRepository.findByPlanIdAndNumber(plan.getId(), versionNumber).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.VERSION_NOT_FOUND,
                     userId, versionNumber, plan.getId());
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
                             PlanConstant.FIELD_VERSION_NUMBER, versionNumber));
         });
@@ -165,7 +165,7 @@ public class PlanValidator {
      *
      * @param userId the reviewer agent
      * @param plan   the plan the reviewer agent names
-     * @throws NotFoundException {@link ExceptionDomainKayaError#NOT_PLAN_FOUND} naming the plan
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#NOT_PLAN_FOUND} naming the plan
      */
     public void ensureAgentPlan(UUID userId, Plan plan) {
         // An agent's plan is the one the reviewer agent reviews.
@@ -176,7 +176,7 @@ public class PlanValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.REVIEWER_AGENT_NOT_AGENT_PLAN,
                 userId, plan.getId(), plan.getKind());
         // Answer as if the plan did not exist, the same answer a plan of another organization gets.
-        throw new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+        throw new NotFoundException(ExceptionDomainSkillsError.NOT_PLAN_FOUND,
                 Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString()));
     }
 
@@ -189,14 +189,14 @@ public class PlanValidator {
      * @param plan      the plan
      * @param versionId the id of the version the caller names
      * @return the version
-     * @throws NotFoundException {@link ExceptionDomainKayaError#NOT_PLAN_FOUND} naming the plan and the version id
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#NOT_PLAN_FOUND} naming the plan and the version id
      */
     public PlanVersion ensureVersionOfThePlan(UUID userId, Plan plan, UUID versionId) {
         // Read the version only when it belongs to the plan; any other id is refused as not found.
         return planVersionRepository.findByIdAndPlanId(versionId, plan.getId()).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                     PlanExceptionLogConstant.REVIEWER_AGENT_VERSION_NOT_FOUND, userId, versionId, plan.getId());
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
                             PlanConstant.FIELD_VERSION_ID, versionId.toString()));
         });
@@ -210,7 +210,7 @@ public class PlanValidator {
      * @param userId  the reviewer
      * @param plan    the plan the feedback is given on
      * @param request the feedback the reviewer gives
-     * @throws ValidationException {@link ExceptionDomainKayaError#PLN_FEEDBACK_INVALID} naming the missing comment
+     * @throws ValidationException {@link ExceptionDomainSkillsError#PLN_FEEDBACK_INVALID} naming the missing comment
      */
     public void ensureCommentUnlessApproval(UUID userId, Plan plan, PlanFeedbackRequest request) {
         // An approval may come without words; any other feedback carries the comment it is about.
@@ -221,7 +221,7 @@ public class PlanValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.FEEDBACK_COMMENT_MISSING,
                 request.decision(), plan.getId(), userId);
         // Refuse the feedback and tell the reviewer that it needs a comment.
-        throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID,
+        throw new ValidationException(ExceptionDomainSkillsError.PLN_FEEDBACK_INVALID,
                 Map.of(PlanConstant.FIELD_COMMENT, PlanConstant.COMMENT_REQUIRED_MESSAGE));
     }
 
@@ -234,7 +234,7 @@ public class PlanValidator {
      * @param plan    the plan the feedback is given on
      * @param version the version the feedback is given on
      * @param request the feedback the reviewer gives
-     * @throws ValidationException {@link ExceptionDomainKayaError#PLN_FEEDBACK_INVALID} naming the bound at fault with
+     * @throws ValidationException {@link ExceptionDomainSkillsError#PLN_FEEDBACK_INVALID} naming the bound at fault with
      *         the rule it breaks, and the version's line count
      */
     public void ensureLinesWithinTheVersion(UUID userId, Plan plan, PlanVersion version, PlanFeedbackRequest request) {
@@ -247,14 +247,14 @@ public class PlanValidator {
                 plan.getId(), version.getNumber(), userId, request.lineStart(), request.lineEnd(),
                 version.getLineCount());
         // Refuse the feedback, naming the bound at fault and the line count, so the reviewer can fix the range.
-        throw new ValidationException(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID,
+        throw new ValidationException(ExceptionDomainSkillsError.PLN_FEEDBACK_INVALID,
                 buildLineRangeRefusal(version, request.lineStart(), request.lineEnd()));
     }
 
     /**
      * Ensures an approval from a session's terminal comes from the plan's own user, in the session that wrote the
      * plan's latest version: the person who read the plan in that session. An {@link PlanKind#AGENT} plan is decided in
-     * Kaya only, by an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
+     * Skills only, by an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#ADMIN} or
      * {@link com.korur.oba.shrine.organization.enums.OrganizationMemberRole#OWNER}, so it is refused even when a row
      * names the session as its latest.
      *
@@ -285,7 +285,7 @@ public class PlanValidator {
      * @param principal the machine token's principal
      * @param plan      the plan, locked
      * @param sessionId the Claude Code session id the approval was given in
-     * @throws ConflictException {@link ExceptionDomainKayaError#PLN_NOT_OPEN} naming the plan and its review state
+     * @throws ConflictException {@link ExceptionDomainSkillsError#PLN_NOT_OPEN} naming the plan and its review state
      */
     public void ensureAwaitingSessionApproval(MachinePrincipal principal, Plan plan, String sessionId) {
         // An open plan waits for its verdict, and an approved plan takes a repeated approval as it is.
@@ -296,7 +296,7 @@ public class PlanValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, PlanExceptionLogConstant.SESSION_APPROVAL_NOT_OPEN,
                 principal.userId(), plan.getId(), sessionId, plan.getReviewState());
         // Refuse the approval and name the plan's state: the reviewer's verdict, or the end of its session, stands.
-        throw new ConflictException(ExceptionDomainKayaError.PLN_NOT_OPEN,
+        throw new ConflictException(ExceptionDomainSkillsError.PLN_NOT_OPEN,
                 Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
                         PlanConstant.FIELD_REVIEW_STATE, plan.getReviewState().name()));
     }
@@ -396,7 +396,7 @@ public class PlanValidator {
      */
     private static boolean isPlanOfTheUserWrittenLastByTheSession(MachinePrincipal principal, Plan plan,
             Session session) {
-        // An AGENT plan is decided in Kaya only, whatever session its row names.
+        // An AGENT plan is decided in Skills only, whatever session its row names.
         if (plan.getKind() == PlanKind.AGENT) {
             return false;
         }

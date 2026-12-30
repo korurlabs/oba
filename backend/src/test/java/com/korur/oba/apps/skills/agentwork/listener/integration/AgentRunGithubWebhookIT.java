@@ -87,10 +87,10 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         }
         for (UUID boardId : boardIds) {
             String tickets = "SELECT id FROM kazan.tickets WHERE board_id = ?";
-            jdbcTemplate.update("DELETE FROM kaya.agent_pull_requests WHERE ticket_id IN (" + tickets + ")",
+            jdbcTemplate.update("DELETE FROM skills.agent_pull_requests WHERE ticket_id IN (" + tickets + ")",
                     boardId);
-            jdbcTemplate.update("DELETE FROM kaya.plans WHERE ticket_id IN (" + tickets + ")", boardId);
-            jdbcTemplate.update("DELETE FROM kaya.agent_runs WHERE ticket_id IN (" + tickets + ")", boardId);
+            jdbcTemplate.update("DELETE FROM skills.plans WHERE ticket_id IN (" + tickets + ")", boardId);
+            jdbcTemplate.update("DELETE FROM skills.agent_runs WHERE ticket_id IN (" + tickets + ")", boardId);
             jdbcTemplate.update("DELETE FROM kazan.tickets WHERE board_id = ?", boardId);
             jdbcTemplate.update("DELETE FROM kazan.boards WHERE id = ?", boardId);
         }
@@ -153,7 +153,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         String repository = repository();
         UUID pullRequestId = openedByAgentRun(repository);
         assertThat(count("""
-                SELECT count(*) FROM kazan.tickets t JOIN kaya.agent_pull_requests p ON p.ticket_id = t.id
+                SELECT count(*) FROM kazan.tickets t JOIN skills.agent_pull_requests p ON p.ticket_id = t.id
                 WHERE p.id = ? AND t.backlog_id IS NULL
                 """, pullRequestId)).isOne();
 
@@ -164,12 +164,12 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         assertThat(headOf(pullRequestId)).isEqualTo(SECOND_SHA);
         assertThat(pushesOf(pullRequestId)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT unchecked_push_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                "SELECT unchecked_push_head_sha FROM skills.agent_pull_requests WHERE id = ?", String.class,
                 pullRequestId)).isEqualTo(SECOND_SHA);
         assertThat(count("""
                 SELECT count(*) FROM kazan.comments c
-                JOIN kaya.agent_pull_requests p ON p.ticket_id = c.ticket_id
-                JOIN kaya.agent_runs r ON r.id = p.agent_run_id
+                JOIN skills.agent_pull_requests p ON p.ticket_id = c.ticket_id
+                JOIN skills.agent_runs r ON r.id = p.agent_run_id
                 WHERE p.id = ? AND c.author_id = r.agent_user_id AND c.content = ?
                 """, pullRequestId, String.format(AgentPullRequestConstant.COMMENT_UNCHECKED_PUSH, NUMBER,
                 SECOND_SHA))).isOne();
@@ -189,7 +189,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         deliver(deliveryId, pullRequest("opened", repository, null, FIRST_SHA));
 
         // Assert
-        assertThat(count("SELECT count(*) FROM kaya.agent_pull_requests WHERE repository_full_name = ?",
+        assertThat(count("SELECT count(*) FROM skills.agent_pull_requests WHERE repository_full_name = ?",
                 repository)).isZero();
     }
 
@@ -240,7 +240,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         assertThat(pushesOf(pullRequestId)).isZero();
         assertThat(deliveriesOf(pullRequestId)).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                "SELECT not_checked_head_sha FROM skills.agent_pull_requests WHERE id = ?", String.class,
                 pullRequestId)).isEqualTo(SECOND_SHA);
         // The other listener of the delivery ran too: the sender is recorded as the pusher of the head.
         assertThat(count("SELECT count(*) FROM kazan.pull_request_pushers WHERE repository_full_name = ? "
@@ -248,9 +248,9 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     }
 
     /**
-     * Both listeners of a pull request delivery are wired as in production, Kaya's first and the one that
+     * Both listeners of a pull request delivery are wired as in production, Skills' first and the one that
      * records who pushed after it. A signed synchronize delivery moves the head, and posting the failing push
-     * check on that head then fails on GitHub. Kaya logs the failure and does not throw, so the webhook answers
+     * check on that head then fails on GitHub. Skills logs the failure and does not throw, so the webhook answers
      * 200 and the second listener still records the sender as the pusher of the head, which is what keeps that
      * person from approving the change they pushed. The move had committed with its records, so the head is
      * not recorded as not checked.
@@ -273,12 +273,12 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         assertThat(headOf(pullRequestId)).isEqualTo(SECOND_SHA);
         assertThat(pushesOf(pullRequestId)).isOne();
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT unchecked_push_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                "SELECT unchecked_push_head_sha FROM skills.agent_pull_requests WHERE id = ?", String.class,
                 pullRequestId)).isEqualTo(SECOND_SHA);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                "SELECT not_checked_head_sha FROM skills.agent_pull_requests WHERE id = ?", String.class,
                 pullRequestId)).isNull();
-        // The listener after Kaya's ran: the sender is recorded as the pusher of the head.
+        // The listener after Skills' ran: the sender is recorded as the pusher of the head.
         assertThat(count("SELECT count(*) FROM kazan.pull_request_pushers WHERE repository_full_name = ? "
                 + "AND head_sha = ?", repository, SECOND_SHA)).isOne();
     }
@@ -319,17 +319,17 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     // ── Reads ───────────────────────────────────────────────────────────────
 
     private String headOf(UUID pullRequestId) {
-        return jdbcTemplate.queryForObject("SELECT head_sha FROM kaya.agent_pull_requests WHERE id = ?",
+        return jdbcTemplate.queryForObject("SELECT head_sha FROM skills.agent_pull_requests WHERE id = ?",
                 String.class, pullRequestId);
     }
 
     private Integer pushesOf(UUID pullRequestId) {
-        return jdbcTemplate.queryForObject("SELECT fix_runs_used FROM kaya.agent_pull_requests WHERE id = ?",
+        return jdbcTemplate.queryForObject("SELECT fix_runs_used FROM skills.agent_pull_requests WHERE id = ?",
                 Integer.class, pullRequestId);
     }
 
     private long deliveriesOf(UUID pullRequestId) {
-        return count("SELECT count(*) FROM kaya.agent_pull_request_deliveries WHERE agent_pull_request_id = ?",
+        return count("SELECT count(*) FROM skills.agent_pull_request_deliveries WHERE agent_pull_request_id = ?",
                 pullRequestId);
     }
 
@@ -379,7 +379,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
                 "b".repeat(64), owner);
         UUID buildRun = insertRun(organization, ticket, agent, owner, "BUILD", plan);
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch,
                                                               head_sha)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/menu', ?)
@@ -390,10 +390,10 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
 
     private UUID insertRun(UUID organization, UUID ticket, UUID agent, UUID owner, String kind, UUID plan) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      plan_id, kind, state)
-                VALUES (?, ?, ?, ?, ?, ?::kaya_agent_run_kind_enum,
-                        'SUCCEEDED'::kaya_agent_run_state_enum)
+                VALUES (?, ?, ?, ?, ?, ?::skills_agent_run_kind_enum,
+                        'SUCCEEDED'::skills_agent_run_state_enum)
                 RETURNING id
                 """, UUID.class, organization, ticket, agent, owner, plan, kind);
     }

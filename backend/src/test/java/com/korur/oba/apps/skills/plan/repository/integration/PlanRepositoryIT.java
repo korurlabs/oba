@@ -43,8 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class PlanRepositoryIT extends AbstractSessionIT {
 
-    private static final String SPEC_PATH = "docs/private/plans/kaya/04_KAYA_PLANS.md";
-    private static final String CONTENT = "# Kaya plans\n\n1. Goal\n2. Steps\n";
+    private static final String SPEC_PATH = "docs/private/plans/skills/04_SKILLS_PLANS.md";
+    private static final String CONTENT = "# Skills plans\n\n1. Goal\n2. Steps\n";
     private static final String SHA256 = "a".repeat(64);
     private static final Instant CAPTURED_AT = Instant.parse("2026-10-20T09:30:00Z");
 
@@ -82,8 +82,8 @@ class PlanRepositoryIT extends AbstractSessionIT {
                 .repositoryId(session.getRepositoryId())
                 .kind(PlanKind.SPEC)
                 .path(SPEC_PATH)
-                .title("Kaya plans")
-                .feature("kaya-plans")
+                .title("Skills plans")
+                .feature("skills-plans")
                 .latestVersionNumber(1)
                 .latestSessionId(session.getId())
                 .userId(session.getUserId())
@@ -113,8 +113,8 @@ class PlanRepositoryIT extends AbstractSessionIT {
         assertEquals(PlanKind.SPEC, read.getKind());
         assertEquals(SPEC_PATH, read.getPath());
         assertNull(read.getSessionId());
-        assertEquals("Kaya plans", read.getTitle());
-        assertEquals("kaya-plans", read.getFeature());
+        assertEquals("Skills plans", read.getTitle());
+        assertEquals("skills-plans", read.getFeature());
         assertNull(read.getPackId());
         assertEquals(PlanReviewState.OPEN, read.getReviewState());
         assertEquals(1, read.getLatestVersionNumber());
@@ -123,7 +123,7 @@ class PlanRepositoryIT extends AbstractSessionIT {
         assertEquals(0, read.getOpenFeedbackCount());
         assertEquals(CAPTURED_AT, read.getLastChangedAt());
         assertEquals("SPEC", jdbcTemplate.queryForObject(
-                "SELECT kind::text FROM kaya.plans WHERE id = ?", String.class, saved.getId()));
+                "SELECT kind::text FROM skills.plans WHERE id = ?", String.class, saved.getId()));
     }
 
     @Test

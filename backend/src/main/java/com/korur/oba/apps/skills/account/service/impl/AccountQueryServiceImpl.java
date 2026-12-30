@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -79,7 +79,7 @@ public class AccountQueryServiceImpl implements AccountQueryService {
         // same 404 as an unknown id.
         Account account = accountRepository.findByIdAndOrganizationId(accountId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AccountServiceLogConstant.ACCOUNT_NOT_FOUND, accountId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                     Map.of(AccountConstant.FIELD_ACCOUNT_ID, accountId.toString()));
         });
         // The users of the account, in the order the account page shows them.

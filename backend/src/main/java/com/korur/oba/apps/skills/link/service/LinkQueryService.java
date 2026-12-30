@@ -31,7 +31,7 @@ public interface LinkQueryService {
      * @param organizationId the organization of the request
      * @param request        the version, the repository, or both
      * @return the links by source path and line
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version or repository
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 when
      *         neither id is given, or with both when the version is not open or its owner is not
@@ -50,7 +50,7 @@ public interface LinkQueryService {
      *                       out
      * @param path           the path of the file relative to the repository root
      * @return the dependencies, each list by relation and path
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when no
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when no
      *         version of the scope delivers the path
      */
     DependencyResponse getDependencies(UUID organizationId, Collection<UUID> versionIds, String path);

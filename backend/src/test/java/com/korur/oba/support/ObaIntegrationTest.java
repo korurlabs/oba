@@ -87,7 +87,7 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * first for an empty database. {@code mvn test} runs the unit tests only and needs neither.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"kaya.session.stream.heartbeat=PT1S", "oba.kaya.agent-pull-requests.sweep-enabled=false"})
+        properties = {"skills.session.stream.heartbeat=PT1S", "oba.skills.agent-pull-requests.sweep-enabled=false"})
 @AutoConfigureMockMvc
 @Import({TestJwtDecoderConfiguration.class, RequestStatementsConfiguration.class})
 @MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class,
@@ -115,11 +115,11 @@ public abstract class ObaIntegrationTest {
 
     @DynamicPropertySource
     static void signingKeys(DynamicPropertyRegistry registry) {
-        registry.add("kaya.config.signing.private-key", () -> Base64.getEncoder().encodeToString(SIGNING_KEY.getPrivate().getEncoded()));
-        registry.add("kaya.config.signing.key-id", () -> SIGNING_KEY_ID);
-        registry.add("kaya.config.signing.previous-public-key", () -> SigningKeyProvider.rawPublicKey(PREVIOUS_SIGNING_KEY.getPublic()));
-        registry.add("kaya.config.signing.previous-key-id", () -> PREVIOUS_SIGNING_KEY_ID);
-        registry.add("kaya.config.signing.previous-valid-to", () -> PREVIOUS_SIGNING_KEY_VALID_TO);
+        registry.add("skills.config.signing.private-key", () -> Base64.getEncoder().encodeToString(SIGNING_KEY.getPrivate().getEncoded()));
+        registry.add("skills.config.signing.key-id", () -> SIGNING_KEY_ID);
+        registry.add("skills.config.signing.previous-public-key", () -> SigningKeyProvider.rawPublicKey(PREVIOUS_SIGNING_KEY.getPublic()));
+        registry.add("skills.config.signing.previous-key-id", () -> PREVIOUS_SIGNING_KEY_ID);
+        registry.add("skills.config.signing.previous-valid-to", () -> PREVIOUS_SIGNING_KEY_VALID_TO);
     }
 
     @DynamicPropertySource

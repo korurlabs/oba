@@ -135,7 +135,7 @@ class RoleServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> roleQueryService.getRole(organizationId, roleId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

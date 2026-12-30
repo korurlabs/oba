@@ -20,7 +20,7 @@ import com.korur.oba.apps.skills.agentwork.entity.AgentChatInput;
 import com.korur.oba.apps.skills.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.skills.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.skills.agentwork.repository.AgentChatInputRepository;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
@@ -34,17 +34,17 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * What Kazan's call to keep or remove a person's chat input stores in Kaya, through {@link KayaAgentChatInputWriter}.
+ * What Kazan's call to keep or remove a person's chat input stores in Skills, through {@link SkillsAgentChatInputWriter}.
  */
 @ExtendWith(MockitoExtension.class)
-class KayaAgentChatInputWriterUnitTest {
+class SkillsAgentChatInputWriterUnitTest {
 
     @Mock
     private AgentChatInputRepository agentChatInputRepository;
     @Mock
     private LoggingService loggingService;
 
-    private KayaAgentChatInputWriter writer;
+    private SkillsAgentChatInputWriter writer;
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
@@ -52,10 +52,10 @@ class KayaAgentChatInputWriterUnitTest {
 
     @BeforeEach
     void setUp() {
-        AgentRunMapper agentRunMapper = new AgentRunMapper(mock(KayaUserQueryService.class),
+        AgentRunMapper agentRunMapper = new AgentRunMapper(mock(SkillsUserQueryService.class),
                 mock(UserQueryService.class), mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class),
                 new AgentPullRequestProperties());
-        writer = new KayaAgentChatInputWriter(agentChatInputRepository, agentRunMapper, loggingService);
+        writer = new SkillsAgentChatInputWriter(agentChatInputRepository, agentRunMapper, loggingService);
     }
 
     /** A person with a first and a last name, as their profile holds them. */

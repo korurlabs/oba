@@ -118,7 +118,7 @@ class ReferenceServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> referenceQueryService.getReference(organizationId, referenceId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

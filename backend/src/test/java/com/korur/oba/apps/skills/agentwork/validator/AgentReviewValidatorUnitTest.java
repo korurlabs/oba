@@ -46,7 +46,7 @@ import com.korur.oba.apps.skills.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.skills.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.skills.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.skills.agentwork.properties.AgentReviewProperties;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.dto.GithubBranchRuleListPayload;
@@ -247,7 +247,7 @@ class AgentReviewValidatorUnitTest {
                 Arguments.of("no rules", List.of(), true));
     }
 
-    /** The row Kaya keeps for an agent run's pull request, with the head it last read and no guard finding. */
+    /** The row Skills keeps for an agent run's pull request, with the head it last read and no guard finding. */
     private static AgentPullRequest anAgentPullRequestAt(String recordedHeadSha) {
         return AgentPullRequest.builder().repositoryFullName(REPOSITORY).number(NUMBER).headSha(recordedHeadSha)
                 .build();
@@ -306,14 +306,14 @@ class AgentReviewValidatorUnitTest {
 
         /** No other agent may speak for the reviewer account. */
         @Test
-        @DisplayName("Another agent is refused with KAY_AGW_045 and no details")
+        @DisplayName("Another agent is refused with SKL_AGW_045 and no details")
         void anotherAgent_isRefused() {
             // Act: another agent of the organization asks.
             ForbiddenException refusal = assertThrows(ForbiddenException.class,
                     () -> validator.ensureReviewerAgent(agent(UUID.randomUUID())));
 
             // Assert: the refusal names the reviewer rule and nothing else.
-            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode());
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainSkillsError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode());
             assertThat(refusal.getErrorValues()).isNull();
         }
 
@@ -327,7 +327,7 @@ class AgentReviewValidatorUnitTest {
             // Act and Assert: only an agent may post.
             ForbiddenException refusal = assertThrows(ForbiddenException.class,
                     () -> validator.ensureReviewerAgent(person));
-            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode());
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainSkillsError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode());
         }
 
         /** With no reviewer agent configured, every agent is refused. */
@@ -401,7 +401,7 @@ class AgentReviewValidatorUnitTest {
 
         /** A repository off the list is refused with its name. */
         @Test
-        @DisplayName("A repository off the list is refused with KAY_AGW_046 naming it")
+        @DisplayName("A repository off the list is refused with SKL_AGW_046 naming it")
         void notListed_isRefusedNamingTheRepository() {
             // Act: another repository is checked.
             ValidationException refusal = assertThrows(ValidationException.class,
@@ -409,7 +409,7 @@ class AgentReviewValidatorUnitTest {
 
             // Assert: the refusal names the repository.
             assertThat(refusal.getErrorCode())
-                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
+                    .isEqualTo(ExceptionDomainSkillsError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode());
             assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", "korurlabs/other"));
         }
 
@@ -483,7 +483,7 @@ class AgentReviewValidatorUnitTest {
 
         /** Any other organization is refused, so GitHub is never read for it. */
         @Test
-        @DisplayName("An organization without GitHub is refused with KAY_AGW_040")
+        @DisplayName("An organization without GitHub is refused with SKL_AGW_040")
         void notEnabled_isRefused() {
             // Arrange: GitHub is not connected for the organization.
             when(githubClient.isEnabledFor(organizationId)).thenReturn(false);
@@ -493,7 +493,7 @@ class AgentReviewValidatorUnitTest {
                     () -> validator.ensureGithubEnabled(organizationId));
 
             // Assert: the refusal names the missing connection.
-            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_GITHUB_NOT_CONFIGURED.getCode());
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainSkillsError.AGW_GITHUB_NOT_CONFIGURED.getCode());
         }
     }
 
@@ -518,7 +518,7 @@ class AgentReviewValidatorUnitTest {
 
         /** A pull request GitHub does not know is refused with the repository. */
         @Test
-        @DisplayName("A pull request GitHub does not know is refused with KAY_AGW_042")
+        @DisplayName("A pull request GitHub does not know is refused with SKL_AGW_042")
         void missing_isRefused() {
             // Arrange: GitHub has no such pull request.
             when(githubClient.getPullRequest(REPOSITORY, NUMBER)).thenReturn(Optional.empty());
@@ -529,7 +529,7 @@ class AgentReviewValidatorUnitTest {
 
             // Assert: the refusal names the repository.
             assertThat(refusal.getErrorCode())
-                    .isEqualTo(ExceptionDomainKayaError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND.getCode());
+                    .isEqualTo(ExceptionDomainSkillsError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND.getCode());
             assertThat(refusal.getErrorValues()).isEqualTo(Map.of("repository", REPOSITORY));
         }
     }
@@ -551,7 +551,7 @@ class AgentReviewValidatorUnitTest {
         /** A closed or merged pull request takes no review, and the refusal names its state. */
         @ParameterizedTest(name = "{0}")
         @EnumSource(value = GithubPullRequestState.class, names = {"CLOSED", "MERGED"})
-        @DisplayName("A closed or merged pull request is refused with KAY_AGW_047 naming its state")
+        @DisplayName("A closed or merged pull request is refused with SKL_AGW_047 naming its state")
         void closedOrMerged_isRefusedNamingTheState(GithubPullRequestState state) {
             // Act: the pull request is checked.
             ConflictException refusal = assertThrows(ConflictException.class,
@@ -559,7 +559,7 @@ class AgentReviewValidatorUnitTest {
 
             // Assert: the refusal names the state.
             assertThat(refusal.getErrorCode())
-                    .isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_PULL_REQUEST_NOT_OPEN.getCode());
+                    .isEqualTo(ExceptionDomainSkillsError.AGW_REVIEW_PULL_REQUEST_NOT_OPEN.getCode());
             assertThat(refusal.getErrorValues()).isEqualTo(Map.of("state", state.name()));
         }
     }
@@ -585,7 +585,7 @@ class AgentReviewValidatorUnitTest {
 
         /** An outsider's pull request gets no review. */
         @Test
-        @DisplayName("A pull request whose author is no member is refused with KAY_AGW_048")
+        @DisplayName("A pull request whose author is no member is refused with SKL_AGW_048")
         void outsider_isRefused() {
             // Arrange: no membership holds the login.
             when(organizationMemberQueryService.findMemberByGithubLogin(organizationId, AUTHOR_LOGIN))
@@ -597,7 +597,7 @@ class AgentReviewValidatorUnitTest {
                             REPOSITORY));
 
             // Assert: the refusal names the author rule and nothing else.
-            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainSkillsError.AGW_REVIEW_AUTHOR_NOT_MEMBER.getCode());
             assertThat(refusal.getErrorValues()).isNull();
         }
 
@@ -925,7 +925,7 @@ class AgentReviewValidatorUnitTest {
         }
 
         /**
-         * A size check Kaya could not read is no proof of a missing check, so an outage never lets a larger pull
+         * A size check Skills could not read is no proof of a missing check, so an outage never lets a larger pull
          * request merge without a person; the failure is logged at error.
          */
         @Test
@@ -952,14 +952,14 @@ class AgentReviewValidatorUnitTest {
     class IsClearedForAutoMerge {
 
         /**
-         * A small pull request whose head Kaya read and none of its guards flagged, into the default branch, may merge
+         * A small pull request whose head Skills read and none of its guards flagged, into the default branch, may merge
          * without a person.
          */
         @Test
-        @DisplayName("A small pull request into the default branch whose approved head Kaya read and did not flag is "
+        @DisplayName("A small pull request into the default branch whose approved head Skills read and did not flag is "
                 + "cleared")
         void readAndUnflaggedHeadIntoTheDefaultBranch_isCleared() {
-            // Arrange: Kaya recorded the approved head, in upper case, and flagged nothing.
+            // Arrange: Skills recorded the approved head, in upper case, and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA.toUpperCase());
 
             // Act and Assert: the pull request into main, the default branch, is cleared.
@@ -967,11 +967,11 @@ class AgentReviewValidatorUnitTest {
                     REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).isTrue();
         }
 
-        /** A head Kaya has not read yet is one its guards have not checked. */
+        /** A head Skills has not read yet is one its guards have not checked. */
         @Test
-        @DisplayName("A pull request whose approved head Kaya has not read yet is not cleared")
-        void headKayaHasNotRead_isNotCleared() {
-            // Arrange: Kaya last recorded an older head.
+        @DisplayName("A pull request whose approved head Skills has not read yet is not cleared")
+        void headSkillsHasNotRead_isNotCleared() {
+            // Arrange: Skills last recorded an older head.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(OLDER_HEAD_SHA);
 
             // Act and Assert: the approved head is not cleared.
@@ -981,9 +981,9 @@ class AgentReviewValidatorUnitTest {
 
         /** A change of agent configuration fails a check run the branch rules do not require. */
         @Test
-        @DisplayName("A pull request Kaya found changing agent configuration is not cleared")
+        @DisplayName("A pull request Skills found changing agent configuration is not cleared")
         void agentConfigurationChanged_isNotCleared() {
-            // Arrange: Kaya read the approved head, but an earlier head changed agent configuration.
+            // Arrange: Skills read the approved head, but an earlier head changed agent configuration.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
             agentPullRequest.setAgentConfigHeadSha(OLDER_HEAD_SHA);
 
@@ -992,11 +992,11 @@ class AgentReviewValidatorUnitTest {
                     REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).isFalse();
         }
 
-        /** A push Kaya did not allow fails a check run the branch rules do not require. */
+        /** A push Skills did not allow fails a check run the branch rules do not require. */
         @Test
-        @DisplayName("A pull request that got a push Kaya did not allow is not cleared")
+        @DisplayName("A pull request that got a push Skills did not allow is not cleared")
         void pushNotAllowed_isNotCleared() {
-            // Arrange: Kaya read the approved head, but a head came without an allowance.
+            // Arrange: Skills read the approved head, but a head came without an allowance.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
             agentPullRequest.setUncheckedPushHeadSha(HEAD_SHA);
 
@@ -1005,11 +1005,11 @@ class AgentReviewValidatorUnitTest {
                     REPOSITORY, openingAgentId, AgentPullRequestSizeCheckState.ABSENT)).isFalse();
         }
 
-        /** A head Kaya could not check may hide what its guards look for. */
+        /** A head Skills could not check may hide what its guards look for. */
         @Test
-        @DisplayName("A pull request with a head Kaya could not check is not cleared")
+        @DisplayName("A pull request with a head Skills could not check is not cleared")
         void headNotChecked_isNotCleared() {
-            // Arrange: Kaya read the approved head, but could not read its changed files.
+            // Arrange: Skills read the approved head, but could not read its changed files.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
             agentPullRequest.setNotCheckedHeadSha(HEAD_SHA);
 
@@ -1024,7 +1024,7 @@ class AgentReviewValidatorUnitTest {
         @ValueSource(strings = {"develop"})
         @DisplayName("A pull request that does not merge into the default branch is not cleared")
         void baseNotTheDefaultBranch_isNotCleared(String defaultBranch) {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: a pull request into main, which is not the default branch, is not cleared.
@@ -1036,7 +1036,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A pull request with exactly 600 added plus deleted lines is cleared")
         void exactlyTheLineLimit_isCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 450 added and 150 deleted lines are cleared.
@@ -1048,7 +1048,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A pull request with 601 added plus deleted lines is not cleared")
         void oneLineOverTheLimit_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 451 added and 150 deleted lines are not cleared.
@@ -1060,7 +1060,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A pull request whose added lines GitHub did not count is not cleared")
         void addedLinesNotCounted_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: a pull request without its added lines is not cleared.
@@ -1072,7 +1072,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A pull request the reviewer agent's own run opened is not cleared")
         void reviewerAgentsOwnRun_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: the pull request the reviewer agent's own run opened is not cleared.
@@ -1080,11 +1080,11 @@ class AgentReviewValidatorUnitTest {
                     REPOSITORY, reviewerAgentId, AgentPullRequestSizeCheckState.ABSENT)).isFalse();
         }
 
-        /** A run Kaya cannot find names no agent, and work of an unknown agent is not cleared. */
+        /** A run Skills cannot find names no agent, and work of an unknown agent is not cleared. */
         @Test
-        @DisplayName("A pull request whose run Kaya cannot find is not cleared")
+        @DisplayName("A pull request whose run Skills cannot find is not cleared")
         void runNotFound_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: without the agent of the run that opened it, the pull request is not cleared.
@@ -1096,7 +1096,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A pull request another agent's run opened is cleared")
         void anotherAgentsRun_isCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: the pull request another agent's run opened is cleared.
@@ -1111,7 +1111,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A pull request the repository's size check passed is cleared, with 811 lines in GitHub's count")
         void sizeCheckPassedAboveGithubsLineLimit_isCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 811 added lines in GitHub's count, with the size check passed, are cleared.
@@ -1127,7 +1127,7 @@ class AgentReviewValidatorUnitTest {
         @DisplayName("A pull request whose size check has not passed is not cleared, even when GitHub's count is "
                 + "small")
         void sizeCheckNotPassed_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 400 lines in GitHub's count, with the size check not passed, are not cleared.
@@ -1139,7 +1139,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("Without a size check, a pull request with 811 lines in GitHub's count is not cleared")
         void noSizeCheckAboveTheLineLimit_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 811 added lines in GitHub's count, without a size check, are not cleared.
@@ -1155,7 +1155,7 @@ class AgentReviewValidatorUnitTest {
         @DisplayName("A passed size check on a pull request with the override label and 811 lines in GitHub's count "
                 + "is not cleared")
         void sizeCheckPassedWithOverrideLabelAboveTheLineLimit_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing; the pull request carries the override label.
+            // Arrange: Skills read the approved head and flagged nothing; the pull request carries the override label.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
             GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(811, 0,
                     List.of(new GithubLabelPayload("size/override")));
@@ -1170,7 +1170,7 @@ class AgentReviewValidatorUnitTest {
         @DisplayName("A passed size check on a pull request with the override label and 400 lines in GitHub's count "
                 + "is cleared")
         void sizeCheckPassedWithOverrideLabelWithinTheLineLimit_isCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing; the pull request carries the override label.
+            // Arrange: Skills read the approved head and flagged nothing; the pull request carries the override label.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
             GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(400, 0,
                     List.of(new GithubLabelPayload("size/override")));
@@ -1185,7 +1185,7 @@ class AgentReviewValidatorUnitTest {
         @DisplayName("A passed size check on a pull request whose labels GitHub did not give, with 811 lines in "
                 + "GitHub's count, is not cleared")
         void sizeCheckPassedWithLabelsUnknownAboveTheLineLimit_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing; GitHub gave no labels for the pull request.
+            // Arrange: Skills read the approved head and flagged nothing; GitHub gave no labels for the pull request.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
             GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(811, 0, null);
 
@@ -1198,10 +1198,10 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A passed size check on a pull request with other labels clears 811 lines in GitHub's count")
         void sizeCheckPassedWithOtherLabelsAboveTheLineLimit_isCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing; the pull request carries other labels only.
+            // Arrange: Skills read the approved head and flagged nothing; the pull request carries other labels only.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
             GithubPullRequestPayload pullRequest = pullRequestIntoMainChanging(811, 0,
-                    List.of(new GithubLabelPayload("kaya"), new GithubLabelPayload("size/large")));
+                    List.of(new GithubLabelPayload("skills"), new GithubLabelPayload("size/large")));
 
             // Act and Assert: 811 added lines in GitHub's count are cleared by the size check.
             assertThat(validator.isClearedForAutoMerge(agentPullRequest, pullRequest, HEAD_SHA, REPOSITORY,
@@ -1212,7 +1212,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A passed size check clears a pull request with 1400 lines in GitHub's count")
         void sizeCheckPassedWithinTheCeiling_isCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 1400 added lines in GitHub's count, with the size check passed, are cleared.
@@ -1227,7 +1227,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A passed size check does not clear a pull request with 1600 lines in GitHub's count")
         void sizeCheckPassedAboveTheCeiling_isNotCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 1600 lines in GitHub's count are not cleared, though the size check passed.
@@ -1239,7 +1239,7 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("Without a size check, a pull request with 400 lines in GitHub's count is cleared")
         void noSizeCheckWithinTheLineLimit_isCleared() {
-            // Arrange: Kaya read the approved head and flagged nothing.
+            // Arrange: Skills read the approved head and flagged nothing.
             AgentPullRequest agentPullRequest = anAgentPullRequestAt(HEAD_SHA);
 
             // Act and Assert: 400 added lines in GitHub's count, without a size check, are cleared.
@@ -1319,7 +1319,7 @@ class AgentReviewValidatorUnitTest {
 
         /** A newer head was not reviewed, and the refusal names both commits. */
         @Test
-        @DisplayName("A moved head is refused with KAY_AGW_049 naming both commits")
+        @DisplayName("A moved head is refused with SKL_AGW_049 naming both commits")
         void movedHead_isRefusedNamingBothCommits() {
             // Act: the review names an older head than GitHub reports.
             ConflictException refusal = assertThrows(ConflictException.class,
@@ -1327,7 +1327,7 @@ class AgentReviewValidatorUnitTest {
                             OLDER_HEAD_SHA, REPOSITORY));
 
             // Assert: the refusal names the review's head and the current head.
-            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainSkillsError.AGW_REVIEW_HEAD_MOVED.getCode());
             assertThat(refusal.getErrorValues())
                     .isEqualTo(Map.of("headSha", OLDER_HEAD_SHA, "currentHeadSha", HEAD_SHA));
         }
@@ -1338,14 +1338,14 @@ class AgentReviewValidatorUnitTest {
     class EnsureNoOpenRunForApproval {
 
         @Test
-        @DisplayName("An approval during an open run is refused with KAY_AGW_016")
+        @DisplayName("An approval during an open run is refused with SKL_AGW_016")
         void openRun_isRefused() {
             // Act: the ticket of the approved pull request has an open run.
             ConflictException refusal = assertThrows(ConflictException.class,
                     () -> validator.ensureNoOpenRunForApproval(true, anAgentPullRequestAt(HEAD_SHA)));
 
             // Assert: the refusal names the open run.
-            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_RUN_OPEN.getCode());
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainSkillsError.AGW_RUN_OPEN.getCode());
         }
 
         @Test
@@ -1361,14 +1361,14 @@ class AgentReviewValidatorUnitTest {
     class EnsureRecordedHeadNotMoved {
 
         @Test
-        @DisplayName("A recorded head that moved to another one is refused with KAY_AGW_049 and no further values")
+        @DisplayName("A recorded head that moved to another one is refused with SKL_AGW_049 and no further values")
         void movedToAnotherHead_isRefusedWithoutFurtherValues() {
             // Act: the record moves from the reviewed head to another one.
             ConflictException refusal = assertThrows(ConflictException.class,
                     () -> validator.ensureRecordedHeadNotMoved(HEAD_SHA, OLDER_HEAD_SHA, HEAD_SHA, REPOSITORY));
 
             // Assert: the refusal carries its code alone; the commits stay in the log.
-            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED.getCode());
+            assertThat(refusal.getErrorCode()).isEqualTo(ExceptionDomainSkillsError.AGW_REVIEW_HEAD_MOVED.getCode());
             assertThat(refusal.getErrorValues()).isNullOrEmpty();
         }
 
@@ -1412,11 +1412,11 @@ class AgentReviewValidatorUnitTest {
             verifyNoInteractions(organizationMemberQueryService);
         }
 
-        /** The ask is about the head Kaya recorded; the next sweep records a moved head first. */
+        /** The ask is about the head Skills recorded; the next sweep records a moved head first. */
         @Test
-        @DisplayName("A head that moved since Kaya recorded it wants no review yet, without a member lookup")
+        @DisplayName("A head that moved since Skills recorded it wants no review yet, without a member lookup")
         void headMoved_wantsNoReviewYet() {
-            // Arrange: Kaya recorded an older head than GitHub shows.
+            // Arrange: Skills recorded an older head than GitHub shows.
             AgentPullRequest olderHead = AgentPullRequest.builder().organizationId(organizationId)
                     .repositoryFullName(REPOSITORY).number(NUMBER).headSha(OLDER_HEAD_SHA).build();
 
@@ -1456,11 +1456,11 @@ class AgentReviewValidatorUnitTest {
             assertThat(validator.isReviewAskDue(anAgentPullRequestNeverAsked(), reviewerAgentId, NOW)).isTrue();
         }
 
-        /** The delivery's ask is not recorded before Kaya has the row, so it may still bring its verdict. */
+        /** The delivery's ask is not recorded before Skills has the row, so it may still bring its verdict. */
         @Test
         @DisplayName("A head never asked for, of a pull request recorded 29 minutes ago, is not due")
         void neverAskedAndRecordedInsideTheWait_isNotDue() {
-            // Arrange: Kaya recorded the pull request 29 minutes ago.
+            // Arrange: Skills recorded the pull request 29 minutes ago.
             AgentPullRequest recorded = anAgentPullRequestNeverAskedCreatedAt(NOW.minusSeconds(29 * 60));
 
             // Act and Assert: the head is not due.
@@ -1471,14 +1471,14 @@ class AgentReviewValidatorUnitTest {
         @Test
         @DisplayName("A head never asked for, of a pull request recorded exactly 30 minutes ago, is due")
         void neverAskedAndRecordedExactlyTheWaitAgo_isDue() {
-            // Arrange: Kaya recorded the pull request exactly 30 minutes ago.
+            // Arrange: Skills recorded the pull request exactly 30 minutes ago.
             AgentPullRequest recorded = anAgentPullRequestNeverAskedCreatedAt(NOW.minusSeconds(30 * 60));
 
             // Act and Assert: the head is due.
             assertThat(validator.isReviewAskDue(recorded, reviewerAgentId, NOW)).isTrue();
         }
 
-        /** A new commit on an older pull request gets its own wait, counted from when Kaya recorded it. */
+        /** A new commit on an older pull request gets its own wait, counted from when Skills recorded it. */
         @Test
         @DisplayName("A head never asked for, pushed 29 minutes ago to an older pull request, is not due")
         void neverAskedAndPushedInsideTheWait_isNotDue() {
@@ -1632,7 +1632,7 @@ class AgentReviewValidatorUnitTest {
                     .isFalse();
         }
 
-        // What Kaya knows about another commit says nothing about the head GitHub shows.
+        // What Skills knows about another commit says nothing about the head GitHub shows.
         @ParameterizedTest(name = "recorded head {0}")
         @NullSource
         @ValueSource(strings = OLDER_HEAD_SHA)
@@ -1702,7 +1702,7 @@ class AgentReviewValidatorUnitTest {
             assertThat(isDueNow(aHeadPushedSecondsAgo(15 * 60 - 1), true)).isFalse();
         }
 
-        // A head that never moved has no push time, so the wait counts from when Kaya recorded the pull request.
+        // A head that never moved has no push time, so the wait counts from when Skills recorded the pull request.
         @Test
         @DisplayName("Without a push time the 15 minutes count from the creation of the pull request")
         void noPushTime_countsFromTheCreation() {

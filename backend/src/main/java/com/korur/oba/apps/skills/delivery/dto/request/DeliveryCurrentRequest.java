@@ -27,7 +27,7 @@ public class DeliveryCurrentRequest {
 
     @NotBlank(message = DeliveryConstant.REMOTE_URL_REQUIRED_MESSAGE)
     @Size(max = DeliveryConstant.REMOTE_URL_MAX_LENGTH, message = DeliveryConstant.REMOTE_URL_SIZE_MESSAGE)
-    @Schema(description = "The checkout's git remote, in any form git accepts; Kaya normalises it",
+    @Schema(description = "The checkout's git remote, in any form git accepts; Skills normalises it",
             example = "git@github.com:korurlabs/village.git")
     private String remoteUrl;
 }

@@ -28,7 +28,7 @@ public interface ReferenceQueryService {
      * @param organizationId the organization of the request
      * @param referenceId the reference
      * @return the reference with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such reference, or its blob is missing
      */
     ReferenceDetailResponse getReference(UUID organizationId, UUID referenceId);
@@ -42,7 +42,7 @@ public interface ReferenceQueryService {
      * @param organizationId the organization of the request
      * @param referenceId the reference
      * @return the reference
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such reference
      */
     Reference getEntityById(UUID organizationId, UUID referenceId);

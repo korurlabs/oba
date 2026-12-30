@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * token, and that link is what keeps the agent's owner from approving the agent's own work: after the
  * finish, the owner's approval of the pull request is refused with 403 KAZ_SEC_012 and reason AGENT_OWNER,
  * and no approval is stored or posted. A pull request whose head branch lives in a fork is refused at the finish
- * with 403 KAY_AGW_002, nothing is linked and the run stays RUNNING. A linked pull request is shared in the
+ * with 403 SKL_AGW_002, nothing is linked and the run stays RUNNING. A linked pull request is shared in the
  * organization's pull requests channel in the agent's name, and its merge sets the ticket DONE and the share
  * MERGED.
  *
@@ -119,7 +119,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
     }
 
     private long linkedPullRequests() {
-        return count("SELECT count(*) FROM kaya.agent_pull_requests WHERE agent_run_id = ?::uuid",
+        return count("SELECT count(*) FROM skills.agent_pull_requests WHERE agent_run_id = ?::uuid",
                 build.runId());
     }
 
@@ -140,7 +140,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
 
         Map<String, Object> linked = jdbcTemplate.queryForMap("SELECT ticket_id::text AS ticket_id, "
                 + "plan_id::text AS plan_id, repository_full_name, number, head_sha, state::text AS state "
-                + "FROM kaya.agent_pull_requests WHERE agent_run_id = ?::uuid", build.runId());
+                + "FROM skills.agent_pull_requests WHERE agent_run_id = ?::uuid", build.runId());
         assertEquals(build.ticketId(), linked.get("ticket_id"));
         assertEquals(build.planId(), linked.get("plan_id"));
         assertEquals(APPROVAL_REPOSITORY, linked.get("repository_full_name"));
@@ -292,7 +292,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A finish that reports a pull request whose head branch is in a fork is refused with 403 KAY_AGW_002, links
+     * A finish that reports a pull request whose head branch is in a fork is refused with 403 SKL_AGW_002, links
      * nothing and leaves the run RUNNING, since anyone who can read the repository can open a pull request from a
      * fork's branch with the run's name.
      */
@@ -303,7 +303,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
                         "{\"pullRequestUrl\":\"" + url + "\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_002"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_002"));
 
         assertEquals(0L, linkedPullRequests());
         assertEquals("RUNNING", run(build.runId()).get("state"));

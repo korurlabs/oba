@@ -49,7 +49,7 @@ class IngestControllerIT extends AbstractIngestIT {
                        c.git_author_email, c.event_count, c.ended, c.started_at, c.last_event_at,
                        c.features::text AS features, c.first_prompt,
                        c.session_title, c.organization_id, c.user_id, c.identity_conflict_user_id, c.machine_id, c.repository_id
-                FROM kaya.sessions c WHERE c.session_id = ?
+                FROM skills.sessions c WHERE c.session_id = ?
                 """, sessionId);
     }
 
@@ -137,8 +137,8 @@ class IngestControllerIT extends AbstractIngestIT {
             Map<String, Object> sessionRow = sessionRowOf(session);
             assertEquals(laptop.machineId(), sessionRow.get("machine_id").toString());
             assertEquals(ada.userId(), sessionRow.get("user_id").toString());
-            assertEquals(0L, count("SELECT count(*) FROM kaya.sessions WHERE machine_id = ?::uuid", desktop.machineId()));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.machines WHERE id = ?::uuid AND machine_name = 'laptop' "
+            assertEquals(0L, count("SELECT count(*) FROM skills.sessions WHERE machine_id = ?::uuid", desktop.machineId()));
+            assertEquals(1L, count("SELECT count(*) FROM skills.machines WHERE id = ?::uuid AND machine_name = 'laptop' "
                     + "AND last_seen_at IS NOT NULL", laptop.machineId()));
         }
 
@@ -165,7 +165,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             Map<String, Object> repository = jdbcTemplate.queryForMap("""
                     SELECT r.organization_id, r.status::text AS status, r.remote_url
-                    FROM kaya.repositories r JOIN kaya.sessions c ON c.repository_id = r.id
+                    FROM skills.repositories r JOIN skills.sessions c ON c.repository_id = r.id
                     WHERE c.session_id = ?
                     """, session);
             assertEquals(tenant.id(), repository.get("organization_id").toString());
@@ -186,7 +186,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             Map<String, Object> row = jdbcTemplate.queryForMap("""
                     SELECT e.seq, e.event, e.agent_id, e.payload::text AS payload
-                    FROM kaya.session_events e JOIN kaya.sessions c ON c.id = e.session_id WHERE c.session_id = ?
+                    FROM skills.session_events e JOIN skills.sessions c ON c.id = e.session_id WHERE c.session_id = ?
                     """, session);
             assertEquals(1L, row.get("seq"));
             assertEquals("PreToolUse", row.get("event"));
@@ -252,19 +252,19 @@ class IngestControllerIT extends AbstractIngestIT {
             Map<String, Object> other = event(2, "PostToolUse");
             other.put("url", "https://example.com/not/a/pull-request");
             Map<String, Object> batch = batch(machine, session, remote(), List.of(pullRequest, other));
-            section(batch, "summary").put("ticket", "KAYA-42");
+            section(batch, "summary").put("ticket", "SKILLS-42");
 
             send(machine.token(), batch).andExpect(status().isOk());
             send(machine.token(), batch).andExpect(status().isOk());
 
             List<Map<String, Object>> links = jdbcTemplate.queryForList("""
                     SELECT l.kind::text AS kind, l.reference, l.source::text AS source
-                    FROM kaya.session_links l JOIN kaya.sessions c ON c.id = l.session_id
+                    FROM skills.session_links l JOIN skills.sessions c ON c.id = l.session_id
                     WHERE c.session_id = ? ORDER BY l.kind::text
                     """, session);
             assertEquals(2, links.size());
             assertEquals("KAZAN_TICKET", links.get(0).get("kind"));
-            assertEquals("KAYA-42", links.get(0).get("reference"));
+            assertEquals("SKILLS-42", links.get(0).get("reference"));
             assertEquals("PULL_REQUEST", links.get(1).get("kind"));
             assertEquals("https://github.com/senseylabs/village/pull/643", links.get(1).get("reference"));
             assertEquals("RECORDER", links.get(1).get("source"));
@@ -279,7 +279,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             send(machine.token(), batch).andExpect(status().isOk());
 
-            assertEquals(0L, count("SELECT count(*) FROM kaya.session_links l JOIN kaya.sessions c ON c.id = l.session_id WHERE c.session_id = ?",
+            assertEquals(0L, count("SELECT count(*) FROM skills.session_links l JOIN skills.sessions c ON c.id = l.session_id WHERE c.session_id = ?",
                     session));
         }
 
@@ -297,7 +297,7 @@ class IngestControllerIT extends AbstractIngestIT {
                     "2026-10-20T09:05:00Z")).andExpect(status().isOk());
 
             List<String> contents = jdbcTemplate.queryForList("""
-                    SELECT h.content FROM kaya.session_handoff_snapshots h JOIN kaya.sessions c ON c.id = h.session_id
+                    SELECT h.content FROM skills.session_handoff_snapshots h JOIN skills.sessions c ON c.id = h.session_id
                     WHERE c.session_id = ? AND h.path = ?
                     """, String.class, session, path);
             assertEquals(List.of("# H\n\n**Status:** DONE\n"), contents);
@@ -325,7 +325,7 @@ class IngestControllerIT extends AbstractIngestIT {
             send(machine.token(), batch(machine, session, remote, new ArrayList<>(all.subList(split, all.size()))))
                     .andExpect(status().isOk());
 
-            assertEquals((long) expected, count("SELECT count(*) FROM kaya.session_subagents s JOIN kaya.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
+            assertEquals((long) expected, count("SELECT count(*) FROM skills.session_subagents s JOIN skills.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
                     session));
             assertEquals(all.size(), sessionRowOf(session).get("event_count"));
         }
@@ -342,16 +342,16 @@ class IngestControllerIT extends AbstractIngestIT {
             batch.put("handoffs", handoffs);
 
             send(machine.token(), batch).andExpect(status().isOk());
-            long subagents = count("SELECT count(*) FROM kaya.session_subagents s JOIN kaya.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
+            long subagents = count("SELECT count(*) FROM skills.session_subagents s JOIN skills.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
                     session);
-            long skills = count("SELECT count(*) FROM kaya.session_skill_uses s JOIN kaya.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
+            long skills = count("SELECT count(*) FROM skills.session_skill_uses s JOIN skills.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
                     session);
             send(machine.token(), batch).andExpect(status().isOk());
 
             assertTrue(subagents >= 1, "the plan run names a subagent");
-            assertEquals(subagents, count("SELECT count(*) FROM kaya.session_subagents s JOIN kaya.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
+            assertEquals(subagents, count("SELECT count(*) FROM skills.session_subagents s JOIN skills.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
                     session));
-            assertEquals(skills, count("SELECT count(*) FROM kaya.session_skill_uses s JOIN kaya.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
+            assertEquals(skills, count("SELECT count(*) FROM skills.session_skill_uses s JOIN skills.sessions c ON c.id = s.session_id WHERE c.session_id = ?",
                     session));
         }
     }
@@ -401,7 +401,7 @@ class IngestControllerIT extends AbstractIngestIT {
             send(machine.token(), batch(machine, session, remote(), List.of(again))).andExpect(status().isOk());
 
             String payload = jdbcTemplate.queryForObject("""
-                    SELECT e.payload::text FROM kaya.session_events e JOIN kaya.sessions c ON c.id = e.session_id WHERE c.session_id = ?
+                    SELECT e.payload::text FROM skills.session_events e JOIN skills.sessions c ON c.id = e.session_id WHERE c.session_id = ?
                     """, String.class, session);
             assertTrue(payload.contains("original"), payload);
         }
@@ -463,7 +463,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             send(machine.token(), batch(machine, session, remote(), List.of()))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_014"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_014"))
                     .andExpect(jsonPath("$.error.errorValues.sessionId").value(session));
         }
 
@@ -475,7 +475,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             send(machine.token(), batch)
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_014"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_014"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -488,7 +488,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             send(machine.token(), batch(machine, session, remote(), events))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_013"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_013"))
                     .andExpect(jsonPath("$.error.errorValues.index").value(1))
                     .andExpect(jsonPath("$.error.errorValues.field").value(field));
 
@@ -513,12 +513,12 @@ class IngestControllerIT extends AbstractIngestIT {
             Machine machine = registerMachine(tenant, signIn(tenant, "ada"), "laptop");
             String remote = remote();
             send(machine.token(), batch(machine, sessionId(), remote, events(1, 1))).andExpect(status().isOk());
-            jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED' WHERE organization_id = ?::uuid", tenant.id());
+            jdbcTemplate.update("UPDATE skills.repositories SET status = 'ARCHIVED' WHERE organization_id = ?::uuid", tenant.id());
             String session = sessionId();
 
             send(machine.token(), batch(machine, session, remote, events(1, 1)))
                     .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_002"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_002"));
 
             assertEquals(0L, sessionCount(session));
         }
@@ -534,7 +534,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             send(bo.token(), batch(bo, session, remote, events(3, 4)))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_001"))
                     .andExpect(jsonPath("$.error.errorValues.sessionId").value(session));
 
             assertEquals(2L, eventCount(session));
@@ -555,7 +555,7 @@ class IngestControllerIT extends AbstractIngestIT {
 
             send(bo.token(), usageOnly)
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_001"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -611,7 +611,7 @@ class IngestControllerIT extends AbstractIngestIT {
             }
             send(machine.token(), batch)
                     .andExpect(status().isTooManyRequests())
-                    .andExpect(jsonPath("$.error.code").value("KAY_SEC_004"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_SEC_004"))
                     .andExpect(jsonPath("$.error.errorValues").doesNotExist())
                     .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
         }
@@ -691,7 +691,7 @@ class IngestControllerIT extends AbstractIngestIT {
                     .andExpect(jsonPath("$.data.acknowledgedSeq").value(0));
 
             assertEquals(0L, sessionCount(session));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
+            assertEquals(1L, count("SELECT count(*) FROM skills.machine_usage_snapshots WHERE machine_id = ?::uuid", machine.machineId()));
         }
 
         @Test
@@ -730,11 +730,11 @@ class IngestControllerIT extends AbstractIngestIT {
                     .andExpect(jsonPath("$.data.acknowledgedSeq").value(4));
 
             assertEquals(2L, sessionCount(session));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.sessions WHERE session_id = ? AND organization_id = ?::uuid AND event_count = 2",
+            assertEquals(1L, count("SELECT count(*) FROM skills.sessions WHERE session_id = ? AND organization_id = ?::uuid AND event_count = 2",
                     session, first.id()));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.sessions WHERE session_id = ? AND organization_id = ?::uuid AND event_count = 4",
+            assertEquals(1L, count("SELECT count(*) FROM skills.sessions WHERE session_id = ? AND organization_id = ?::uuid AND event_count = 4",
                     session, second.id()));
-            assertEquals(2L, count("SELECT count(DISTINCT repository_id) FROM kaya.sessions WHERE session_id = ?", session));
+            assertEquals(2L, count("SELECT count(DISTINCT repository_id) FROM skills.sessions WHERE session_id = ?", session));
         }
 
         @Test
@@ -753,12 +753,12 @@ class IngestControllerIT extends AbstractIngestIT {
 
             Map<String, Object> sessionRow = sessionRowOf(session);
             assertEquals(first.id(), sessionRow.get("organization_id").toString());
-            assertEquals(0L, count("SELECT count(*) FROM kaya.sessions WHERE organization_id = ?::uuid", second.id()));
-            assertEquals(0L, count("SELECT count(*) FROM kaya.repositories WHERE organization_id = ?::uuid", second.id()));
-            assertEquals(0L, count("SELECT count(*) FROM kaya.user_git_emails WHERE organization_id = ?::uuid AND source = 'RECORDER'",
+            assertEquals(0L, count("SELECT count(*) FROM skills.sessions WHERE organization_id = ?::uuid", second.id()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.repositories WHERE organization_id = ?::uuid", second.id()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.user_git_emails WHERE organization_id = ?::uuid AND source = 'RECORDER'",
                     second.id()));
-            assertEquals(0L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ?::uuid", second.id()));
-            assertEquals(0L, count("SELECT count(*) FROM kaya.machine_usage_snapshots WHERE organization_id = ?::uuid", second.id()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ?::uuid", second.id()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.machine_usage_snapshots WHERE organization_id = ?::uuid", second.id()));
             assertEquals(1L, count("SELECT count(*) FROM shrine.organization_members WHERE user_id = ?::uuid AND organization_id = ?::uuid",
                     inSecondPerson.userId(), second.id()));
         }
@@ -790,7 +790,7 @@ class IngestControllerIT extends AbstractIngestIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
             Machine machine = registerMachine(tenant, ada, "laptop");
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machine.machineId()), ada.jwt(), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machine.machineId()), ada.jwt(), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk());
             String session = sessionId();
 

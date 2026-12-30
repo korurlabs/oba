@@ -9,7 +9,7 @@ package com.korur.oba.apps.skills.render.dto.internal;
 // 4. Internal
 
 /**
- * A link one delivered Markdown file makes to a path Kaya may deliver, before it is checked against
+ * A link one delivered Markdown file makes to a path Skills may deliver, before it is checked against
  * what the scope delivers.
  *
  * @param sourcePath the delivered file that holds the link

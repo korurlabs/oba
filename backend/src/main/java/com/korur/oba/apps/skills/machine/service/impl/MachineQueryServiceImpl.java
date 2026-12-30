@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.machine.constant.MachineConstant;
 import com.korur.oba.apps.skills.machine.constant.service.MachineServiceLogConstant;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
@@ -95,7 +95,7 @@ public class MachineQueryServiceImpl implements MachineQueryService {
         // same 404 as an unknown id.
         Machine machine = machineRepository.findByIdAndOrganizationId(machineId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_NOT_FOUND, machineId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                     Map.of(MachineConstant.FIELD_MACHINE_ID, machineId.toString()));
         });
         MachineUsageResponse usage = machineUsageQueryService.usageFor(machine, Instant.now(clock));

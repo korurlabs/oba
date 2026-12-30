@@ -64,7 +64,7 @@ class AgentReminderListenerUnitTest {
         agent = User.builder().build();
         agent.setId(agentId);
         AgentWaitingItem waitingPlan = new AgentWaitingItem(UUID.randomUUID(), "KZN-7", AgentWorkPhase.PLAN_WAITING,
-                "The plan waits for your decision: https://kaya.example/runs", "Decider", Set.of(UUID.randomUUID()));
+                "The plan waits for your decision: https://skills.example/runs", "Decider", Set.of(UUID.randomUUID()));
         reminder = new AgentReminderRequestedEvent(organizationId, agentId, List.of(waitingPlan));
     }
 

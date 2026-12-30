@@ -35,7 +35,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * parse; linked by the skill domain and composed by the release domain.
  */
 @Entity
-@Table(name = "conventions", schema = "kaya")
+@Table(name = "conventions", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

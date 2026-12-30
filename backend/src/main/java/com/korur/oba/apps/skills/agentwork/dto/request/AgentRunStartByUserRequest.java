@@ -13,7 +13,7 @@ import java.util.UUID;
 import com.korur.oba.apps.skills.agentwork.constant.AgentRunConstant;
 
 /**
- * Request payload of a person's Start of a plan run on the ticket's runs in Kaya.
+ * Request payload of a person's Start of a plan run on the ticket's runs in Skills.
  */
 @Schema(description = "Agent plan run start request")
 public record AgentRunStartByUserRequest(

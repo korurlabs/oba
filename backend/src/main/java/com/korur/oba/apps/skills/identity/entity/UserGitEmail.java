@@ -36,7 +36,7 @@ import com.korur.oba.apps.skills.identity.enums.UserGitEmailSource;
 @Entity
 @Table(
         name = "user_git_emails",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "user_git_emails_organization_id_email_uk",
                 columnNames = {"organization_id", "email"}))

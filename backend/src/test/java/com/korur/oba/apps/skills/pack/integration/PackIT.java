@@ -58,11 +58,11 @@ class PackIT extends AbstractVersionIT {
     }
 
     private String descriptionOf(UUID packId) {
-        return jdbcTemplate.queryForObject("SELECT description FROM kaya.packs WHERE id = ?", String.class, packId);
+        return jdbcTemplate.queryForObject("SELECT description FROM skills.packs WHERE id = ?", String.class, packId);
     }
 
     private long packCount() {
-        return count("SELECT count(*) FROM kaya.packs WHERE organization_id = ?", tenant.organization().getId());
+        return count("SELECT count(*) FROM skills.packs WHERE organization_id = ?", tenant.organization().getId());
     }
 
     // --- GET /packs ---
@@ -72,10 +72,10 @@ class PackIT extends AbstractVersionIT {
         UUID village = insertPack(tenant.organization(), "village");
         UUID org = insertPack(tenant.organization(), "org");
         UUID current = approvedVersion(org, 1);
-        jdbcTemplate.update("UPDATE kaya.versions SET decided_at = '2026-12-18T14:02:00Z' WHERE id = ?", current);
+        jdbcTemplate.update("UPDATE skills.versions SET decided_at = '2026-12-18T14:02:00Z' WHERE id = ?", current);
         insertPack(newTenant().organization(), "foreign");
 
-        mockMvc.perform(in(tenant, get("/kaya/packs"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.length()").value(2))
@@ -94,14 +94,14 @@ class PackIT extends AbstractVersionIT {
 
     @Test
     void getPacks_withoutJwt_answers401() throws Exception {
-        mockMvc.perform(get("/kaya/packs").header("X-Organization-ID", tenant.id()))
+        mockMvc.perform(get("/skills/packs").header("X-Organization-ID", tenant.id()))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void getPacks_userOfAnotherOrganization_answers403() throws Exception {
         Tenant other = newTenant();
-        mockMvc.perform(in(tenant, get("/kaya/packs"), jwtOf(other.member().getUser()), null))
+        mockMvc.perform(in(tenant, get("/skills/packs"), jwtOf(other.member().getUser()), null))
                 .andExpect(status().isForbidden());
     }
 
@@ -109,7 +109,7 @@ class PackIT extends AbstractVersionIT {
 
     private Repository repositoryNamed(String name) {
         Repository repository = saveRepository(tenant.organization());
-        jdbcTemplate.update("UPDATE kaya.repositories SET name = ? WHERE id = ?", name, repository.getId());
+        jdbcTemplate.update("UPDATE skills.repositories SET name = ? WHERE id = ?", name, repository.getId());
         return repository;
     }
 
@@ -125,7 +125,7 @@ class PackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.release.number").value(1));
         composePacks(unreleased, org);
 
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + org), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + org), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(org.toString()))
                 .andExpect(jsonPath("$.data.name").value("org"))
@@ -141,7 +141,7 @@ class PackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.repositories[1].id").value(released.getId().toString()))
                 .andExpect(jsonPath("$.data.repositories[1].rootPath").doesNotExist())
                 .andExpect(jsonPath("$.data.repositories[1].latestReleaseNumber").value(1));
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + kagi), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + kagi), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.parentPackId").value(org.toString()))
                 .andExpect(jsonPath("$.data.mountPaths[0]").value("projects/kagi"))
@@ -156,7 +156,7 @@ class PackIT extends AbstractVersionIT {
         UUID pack = insertPack(tenant.organization(), "unused");
         saveRepository(tenant.organization());
 
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + pack), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + pack), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(pack.toString()))
                 .andExpect(jsonPath("$.data.currentVersionId").doesNotExist())
@@ -167,11 +167,11 @@ class PackIT extends AbstractVersionIT {
     @Test
     void getPack_requiredPack_returnsEveryActiveRepositoryOfTheOrganization() throws Exception {
         UUID pack = insertPack(tenant.organization(), "required");
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE id = ?", pack);
         Repository repository = saveRepository(tenant.organization());
         saveRepository(newTenant().organization());
 
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + pack), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + pack), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.required").value(true))
                 .andExpect(jsonPath("$.data.repositories.length()").value(1))
@@ -183,22 +183,22 @@ class PackIT extends AbstractVersionIT {
         UUID foreign = insertPack(newTenant().organization(), "foreign");
 
         for (UUID id : List.of(foreign, UUID.randomUUID())) {
-            mockMvc.perform(in(tenant, get("/kaya/packs/" + id), member, null))
+            mockMvc.perform(in(tenant, get("/skills/packs/" + id), member, null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
     }
 
     // --- PATCH /packs/{id} ---
 
     private String nameOf(UUID packId) {
-        return jdbcTemplate.queryForObject("SELECT name FROM kaya.packs WHERE id = ?", String.class, packId);
+        return jdbcTemplate.queryForObject("SELECT name FROM skills.packs WHERE id = ?", String.class, packId);
     }
 
     private void expectInUse(UUID packId, String condition) throws Exception {
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + packId), owner, nameBody("renamed")))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + packId), owner, nameBody("renamed")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_035"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_035"))
                 .andExpect(jsonPath("$.error.errorValues.packId").value(packId.toString()))
                 .andExpect(jsonPath("$.error.errorValues.condition").value(condition));
     }
@@ -208,7 +208,7 @@ class PackIT extends AbstractVersionIT {
         UUID pack = insertPack(tenant.organization(), "fresh");
         insertFiles(tenant.organization(), insertDraft(pack, 1, proposer), "AGENTS.md", "# Fresh\n");
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameBody("family-java")))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameBody("family-java")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(pack.toString()))
                 .andExpect(jsonPath("$.data.name").value("family-java"))
@@ -223,9 +223,9 @@ class PackIT extends AbstractVersionIT {
         UUID pack = insertPack(tenant.organization(), "fresh");
         insertPack(tenant.organization(), "taken");
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameBody("taken")))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameBody("taken")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_008"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_008"));
         assertEquals("fresh", nameOf(pack));
     }
 
@@ -233,28 +233,28 @@ class PackIT extends AbstractVersionIT {
     void updatePack_unchangedNameOfAPackInUse_answers200WithoutWriting() throws Exception {
         UUID pack = packWith("used", "AGENTS.md", "# Used\n");
         composePacks(saveRepository(tenant.organization()), pack);
-        Object updatedAt = jdbcTemplate.queryForObject("SELECT updated_at FROM kaya.packs WHERE id = ?", Object.class, pack);
+        Object updatedAt = jdbcTemplate.queryForObject("SELECT updated_at FROM skills.packs WHERE id = ?", Object.class, pack);
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameBody("used")))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameBody("used")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("used"))
                 .andExpect(jsonPath("$.data.currentVersionId").value(currentVersionOf(pack).toString()));
-        assertEquals(updatedAt, jdbcTemplate.queryForObject("SELECT updated_at FROM kaya.packs WHERE id = ?", Object.class, pack));
+        assertEquals(updatedAt, jdbcTemplate.queryForObject("SELECT updated_at FROM skills.packs WHERE id = ?", Object.class, pack));
     }
 
     @Test
     void updatePack_descriptionOnlyOfARequiredComposedPack_writesItAndKeepsTheName() throws Exception {
         UUID pack = packWith("used", "AGENTS.md", "# Used\n");
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE id = ?", pack);
         composePacks(saveRepository(tenant.organization()), pack);
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameAndDescriptionBody("used", "Shared Java rules")))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameAndDescriptionBody("used", "Shared Java rules")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("used"))
                 .andExpect(jsonPath("$.data.description").value("Shared Java rules"))
                 .andExpect(jsonPath("$.data.required").value(true));
         assertEquals("Shared Java rules", descriptionOf(pack));
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + pack), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + pack), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.description").value("Shared Java rules"));
     }
@@ -262,9 +262,9 @@ class PackIT extends AbstractVersionIT {
     @Test
     void updatePack_nullDescription_removesIt() throws Exception {
         UUID pack = insertPack(tenant.organization(), "fresh");
-        jdbcTemplate.update("UPDATE kaya.packs SET description = 'Old text' WHERE id = ?", pack);
+        jdbcTemplate.update("UPDATE skills.packs SET description = 'Old text' WHERE id = ?", pack);
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, "{\"name\":\"fresh\",\"description\":null}"))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, "{\"name\":\"fresh\",\"description\":null}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.description").doesNotExist());
         assertNull(descriptionOf(pack));
@@ -274,9 +274,9 @@ class PackIT extends AbstractVersionIT {
     void updatePack_newNameAndDescriptionOfAPackInUse_answers409AndWritesNeither() throws Exception {
         UUID pack = packWith("used", "AGENTS.md", "# Used\n");
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameAndDescriptionBody("renamed", "New text")))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameAndDescriptionBody("renamed", "New text")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_035"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_035"))
                 .andExpect(jsonPath("$.error.errorValues.condition").value("VERSIONED"));
         assertEquals("used", nameOf(pack));
         assertNull(descriptionOf(pack));
@@ -287,7 +287,7 @@ class PackIT extends AbstractVersionIT {
         UUID pack = insertPack(tenant.organization(), "fresh");
 
         for (String description : List.of("", "   ", "a".repeat(1001))) {
-            mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameAndDescriptionBody("fresh", description)))
+            mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameAndDescriptionBody("fresh", description)))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
@@ -309,7 +309,7 @@ class PackIT extends AbstractVersionIT {
     @Test
     void updatePack_requiredPack_answers409Required() throws Exception {
         UUID pack = insertPack(tenant.organization(), "required");
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE id = ?", pack);
 
         expectInUse(pack, "REQUIRED");
     }
@@ -319,7 +319,7 @@ class PackIT extends AbstractVersionIT {
         UUID approved = packWith("approved", "AGENTS.md", "# Approved\n");
         UUID inReview = insertPack(tenant.organization(), "in-review");
         UUID draft = insertDraft(inReview, 1, proposer);
-        jdbcTemplate.update("UPDATE kaya.versions SET status = 'IN_REVIEW'::version_version_status_enum WHERE id = ?", draft);
+        jdbcTemplate.update("UPDATE skills.versions SET status = 'IN_REVIEW'::version_version_status_enum WHERE id = ?", draft);
 
         expectInUse(approved, "VERSIONED");
         expectInUse(inReview, "VERSIONED");
@@ -341,9 +341,9 @@ class PackIT extends AbstractVersionIT {
         UUID foreign = insertPack(newTenant().organization(), "foreign");
 
         for (UUID id : List.of(foreign, UUID.randomUUID())) {
-            mockMvc.perform(in(tenant, patch("/kaya/packs/" + id), owner, nameBody("renamed")))
+            mockMvc.perform(in(tenant, patch("/skills/packs/" + id), owner, nameBody("renamed")))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
         assertEquals("foreign", nameOf(foreign));
     }
@@ -352,8 +352,8 @@ class PackIT extends AbstractVersionIT {
     void updatePack_memberOrAdmin_answers403AndKeepsTheName() throws Exception {
         UUID pack = insertPack(tenant.organization(), "fresh");
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), member, nameBody("renamed"))).andExpect(status().isForbidden());
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), admin, nameBody("renamed"))).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), member, nameBody("renamed"))).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), admin, nameBody("renamed"))).andExpect(status().isForbidden());
         assertEquals("fresh", nameOf(pack));
     }
 
@@ -361,7 +361,7 @@ class PackIT extends AbstractVersionIT {
     void updatePack_invalidName_answers422() throws Exception {
         UUID pack = insertPack(tenant.organization(), "fresh");
 
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameBody("Not Valid")))
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameBody("Not Valid")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         assertEquals("fresh", nameOf(pack));
@@ -371,22 +371,22 @@ class PackIT extends AbstractVersionIT {
 
     @Test
     void createPack_owner_creates201ThenRefusesTheSameName() throws Exception {
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, nameBody("family-java")))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, nameBody("family-java")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.name").value("family-java"))
                 .andExpect(jsonPath("$.data.description").doesNotExist())
                 .andExpect(jsonPath("$.data.currentVersionId").doesNotExist());
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, nameBody("family-java")))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, nameBody("family-java")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_008"));
-        assertEquals(1, count("SELECT count(*) FROM kaya.packs WHERE organization_id = ? AND name = 'family-java'",
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_008"));
+        assertEquals(1, count("SELECT count(*) FROM skills.packs WHERE organization_id = ? AND name = 'family-java'",
                 tenant.organization().getId()));
     }
 
     @Test
     void createPack_memberOrAdmin_answers403AndCreatesNothing() throws Exception {
-        mockMvc.perform(in(tenant, post("/kaya/packs"), member, nameBody("x"))).andExpect(status().isForbidden());
-        mockMvc.perform(in(tenant, post("/kaya/packs"), admin, nameBody("x"))).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, post("/skills/packs"), member, nameBody("x"))).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, post("/skills/packs"), admin, nameBody("x"))).andExpect(status().isForbidden());
         assertEquals(0, packCount());
     }
 
@@ -403,11 +403,11 @@ class PackIT extends AbstractVersionIT {
                 nameAndDescriptionBody("family-java", "a".repeat(1001))
         };
         for (String body : unprocessable) {
-            mockMvc.perform(in(tenant, post("/kaya/packs"), owner, body))
+            mockMvc.perform(in(tenant, post("/skills/packs"), owner, body))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, "{\"name\":"))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, "{\"name\":"))
                 .andExpect(status().isBadRequest());
         assertEquals(0, packCount());
     }
@@ -416,25 +416,25 @@ class PackIT extends AbstractVersionIT {
     void createPack_withDescription_returnsAndStoresIt() throws Exception {
         String description = "d".repeat(1000);
 
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, nameAndDescriptionBody("family-java", description)))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, nameAndDescriptionBody("family-java", description)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.description").value(description));
-        mockMvc.perform(in(tenant, get("/kaya/packs"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].description").value(description));
     }
 
     @Test
     void createPack_nameOfSixtyCharacters_isAccepted() throws Exception {
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, nameBody("a".repeat(60))))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, nameBody("a".repeat(60))))
                 .andExpect(status().isCreated());
     }
 
     @Test
     void createPack_sameNameInAnotherOrganization_isAllowed() throws Exception {
         Tenant other = newTenant();
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, nameBody("shared-name"))).andExpect(status().isCreated());
-        mockMvc.perform(in(other, post("/kaya/packs"), jwtOf(other.owner().getUser()), nameBody("shared-name")))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, nameBody("shared-name"))).andExpect(status().isCreated());
+        mockMvc.perform(in(other, post("/skills/packs"), jwtOf(other.owner().getUser()), nameBody("shared-name")))
                 .andExpect(status().isCreated());
     }
 
@@ -442,11 +442,11 @@ class PackIT extends AbstractVersionIT {
     void createPack_childOfAPackOfTheOrganization_creates201WithTheParent() throws Exception {
         UUID org = insertPack(tenant.organization(), "org");
 
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, "{\"name\":\"family-java\",\"parentPackId\":\"" + org + "\"}"))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, "{\"name\":\"family-java\",\"parentPackId\":\"" + org + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.name").value("family-java"))
                 .andExpect(jsonPath("$.data.parentPackId").value(org.toString()));
-        mockMvc.perform(in(tenant, get("/kaya/packs"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].name").value("family-java"))
                 .andExpect(jsonPath("$.data[0].parentPackId").value(org.toString()))
@@ -458,9 +458,9 @@ class PackIT extends AbstractVersionIT {
         UUID foreign = insertPack(newTenant().organization(), "foreign");
 
         for (UUID parent : List.of(UUID.randomUUID(), foreign)) {
-            mockMvc.perform(in(tenant, post("/kaya/packs"), owner, "{\"name\":\"child\",\"parentPackId\":\"" + parent + "\"}"))
+            mockMvc.perform(in(tenant, post("/skills/packs"), owner, "{\"name\":\"child\",\"parentPackId\":\"" + parent + "\"}"))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
         assertEquals(0, packCount());
     }
@@ -468,13 +468,13 @@ class PackIT extends AbstractVersionIT {
     // --- DELETE /packs/{id} ---
 
     private Object deletedAtOf(UUID packId) {
-        return jdbcTemplate.queryForObject("SELECT deleted_at FROM kaya.packs WHERE id = ?", Object.class, packId);
+        return jdbcTemplate.queryForObject("SELECT deleted_at FROM skills.packs WHERE id = ?", Object.class, packId);
     }
 
     private void expectDeleteBlocked(UUID packId, String condition, String... blockers) throws Exception {
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + packId), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + packId), owner, null))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_036"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_036"))
                 .andExpect(jsonPath("$.error.errorValues.packId").value(packId.toString()))
                 .andExpect(jsonPath("$.error.errorValues.condition").value(condition))
                 .andExpect(jsonPath("$.error.errorValues.blockers.length()").value(blockers.length))
@@ -485,7 +485,7 @@ class PackIT extends AbstractVersionIT {
     @Test
     void deletePack_requiredPack_answers409RequiredNamingThePack() throws Exception {
         UUID pack = packWith("required", "AGENTS.md", "# Required\n");
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE id = ?", pack);
 
         expectDeleteBlocked(pack, "REQUIRED", "required");
     }
@@ -504,7 +504,7 @@ class PackIT extends AbstractVersionIT {
         UUID pack = packWith("village", "AGENTS.md", "# Village\n");
         composePacks(repositoryNamed("village"), pack);
         composePacks(repositoryNamed("archive"), pack);
-        jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE name = 'archive' "
+        jdbcTemplate.update("UPDATE skills.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE name = 'archive' "
                 + "AND organization_id = ?", tenant.organization().getId());
 
         expectDeleteBlocked(pack, "COMPOSED", "archive", "village");
@@ -519,30 +519,30 @@ class PackIT extends AbstractVersionIT {
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(old))).andExpect(status().isOk());
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(next))).andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + old), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + old), owner, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
         assertNotNull(deletedAtOf(old));
         assertEquals(version, currentVersionOf(old));
-        mockMvc.perform(in(tenant, get("/kaya/packs"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(next.toString()))
                 .andExpect(jsonPath("$.data[0].deletedAt").doesNotExist());
-        mockMvc.perform(in(tenant, get("/kaya/packs/" + old), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs/" + old), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("old"))
                 .andExpect(jsonPath("$.data.deletedAt").exists())
                 .andExpect(jsonPath("$.data.repositories.length()").value(0));
-        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", old.toString()), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions").param("packId", old.toString()), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(version.toString()));
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + version), member, null))
+        mockMvc.perform(in(tenant, get("/skills/versions/" + version), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.files[0].path").value("AGENTS.md"));
-        mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/1"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases/1"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.causeVersionId").value(version.toString()));
     }
@@ -551,29 +551,29 @@ class PackIT extends AbstractVersionIT {
     void deletePack_deletedPack_freesItsNameAndRefusesEveryLaterChange() throws Exception {
         UUID pack = packWith("village", "AGENTS.md", "# Village\n");
         Repository repository = saveRepository(tenant.organization());
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), owner, null)).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + pack), owner, null)).andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + pack), owner, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameBody("village")))
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+        mockMvc.perform(in(tenant, patch("/skills/packs/" + pack), owner, nameBody("village")))
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(pack)))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, post("/kaya/drafts"), owner, draftBody(pack)))
+        mockMvc.perform(in(tenant, post("/skills/drafts"), owner, draftBody(pack)))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, put("/kaya/packs/" + pack + "/required"), owner, "{\"required\":true}"))
+        mockMvc.perform(in(tenant, put("/skills/packs/" + pack + "/required"), owner, "{\"required\":true}"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, put("/kaya/packs/" + pack + "/parent"), owner, "{\"parentPackId\":null}"))
+        mockMvc.perform(in(tenant, put("/skills/packs/" + pack + "/parent"), owner, "{\"parentPackId\":null}"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, "{\"name\":\"child\",\"parentPackId\":\"" + pack + "\"}"))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, "{\"name\":\"child\",\"parentPackId\":\"" + pack + "\"}"))
                 .andExpect(status().isNotFound());
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
 
-        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, nameBody("village")))
+        mockMvc.perform(in(tenant, post("/skills/packs"), owner, nameBody("village")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.name").value("village"));
-        assertEquals(2, count("SELECT count(*) FROM kaya.packs WHERE organization_id = ? AND name = 'village'",
+        assertEquals(2, count("SELECT count(*) FROM skills.packs WHERE organization_id = ? AND name = 'village'",
                 tenant.organization().getId()));
     }
 
@@ -581,12 +581,12 @@ class PackIT extends AbstractVersionIT {
     void deletePack_draftOfADeletedPack_isKeptButNoLongerEdited() throws Exception {
         UUID pack = packWith("old", "AGENTS.md", "# Old\n");
         UUID draft = startDraft(pack, owner);
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), owner, null)).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + pack), owner, null)).andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         "{\"path\":\"AGENTS.md\",\"content\":\"# Changed\\n\"}"))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, get("/kaya/versions/" + draft), owner, null))
+        mockMvc.perform(in(tenant, get("/skills/versions/" + draft), owner, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"));
     }
@@ -596,9 +596,9 @@ class PackIT extends AbstractVersionIT {
         UUID parent = insertPack(tenant.organization(), "nextjs");
         UUID child = insertChildPack(tenant.organization(), "kalkan-isms", parent);
 
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + child), owner, null)).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + child), owner, null)).andExpect(status().isOk());
         assertEquals(List.of(), packQueryService.getDescendantIds(tenant.organization().getId(), parent));
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + parent), owner, null)).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + parent), owner, null)).andExpect(status().isOk());
 
         assertNotNull(deletedAtOf(parent));
         assertEquals(List.of(parent, child), packQueryService.getChain(tenant.organization().getId(), child).stream()
@@ -610,9 +610,9 @@ class PackIT extends AbstractVersionIT {
         UUID foreign = insertPack(newTenant().organization(), "foreign");
 
         for (UUID id : List.of(foreign, UUID.randomUUID())) {
-            mockMvc.perform(in(tenant, delete("/kaya/packs/" + id), owner, null))
+            mockMvc.perform(in(tenant, delete("/skills/packs/" + id), owner, null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
         assertNull(deletedAtOf(foreign));
     }
@@ -621,8 +621,8 @@ class PackIT extends AbstractVersionIT {
     void deletePack_memberOrAdmin_answers403AndKeepsThePack() throws Exception {
         UUID pack = insertPack(tenant.organization(), "fresh");
 
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), member, null)).andExpect(status().isForbidden());
-        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), admin, null)).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + pack), member, null)).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, delete("/skills/packs/" + pack), admin, null)).andExpect(status().isForbidden());
         assertNull(deletedAtOf(pack));
     }
 

@@ -29,6 +29,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GuardrailTypesMigrationIT extends AbstractVersionIT {
 
     private static final String MIGRATION = "db/migration/V1_2_174__Kaya_Add_Guardrail_Types.sql";
+    // The applied migration is history and still names the schema by its former name, which a later
+    // migration renamed; the guard block is run against the schema as it is named today.
+    private static final String APPLIED_SCHEMA_PREFIX = "kaya.";
+    private static final String CURRENT_SCHEMA_PREFIX = "skills.";
     private static final String HOOK = "---\ntype: HOOK\ncategory: QUALITY\nevent: PRE_TOOL_USE\nmatcher: Bash\n"
             + "script: pre-bash.sh\n---\nChecks a Bash call.\n";
 
@@ -40,13 +44,13 @@ class GuardrailTypesMigrationIT extends AbstractVersionIT {
         UUID versionId = approvedVersion(insertPack(tenant.organization(), "guardrails"), 1);
         renderService.parse(tenant.organization().getId(), versionId, List.of(
                 SourceFile.of(".agents/rules/guardrails/bash.md", FileMode.FILE, HOOK.getBytes(StandardCharsets.UTF_8))));
-        guardrailId = jdbcTemplate.queryForObject("SELECT id FROM kaya.guardrails WHERE version_id = ?", UUID.class, versionId);
+        guardrailId = jdbcTemplate.queryForObject("SELECT id FROM skills.guardrails WHERE version_id = ?", UUID.class, versionId);
     }
 
     @Test
     void schema_afterMigrations_hasTheTypeColumnsAndPatternsInPlaceOfDeny() {
         List<String> columns = jdbcTemplate.queryForList(
-                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'kaya' AND table_name = 'guardrails'",
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'skills' AND table_name = 'guardrails'",
                 String.class);
 
         assertTrue(columns.containsAll(List.of("type", "guard_type", "decision", "patterns", "event", "matcher", "script")),
@@ -66,13 +70,13 @@ class GuardrailTypesMigrationIT extends AbstractVersionIT {
     @Test
     void guardrails_hookRowWithAGuardType_isRefusedByTheTypeFieldsCheck() {
         assertThrows(DataAccessException.class, () -> jdbcTemplate.update(
-                "UPDATE kaya.guardrails SET guard_type = 'COMMAND'::guardrail_permission_guard_type_enum WHERE id = ?", guardrailId));
+                "UPDATE skills.guardrails SET guard_type = 'COMMAND'::guardrail_permission_guard_type_enum WHERE id = ?", guardrailId));
     }
 
     @Test
     void guardrails_hookRowWithoutAScript_isRefusedByTheTypeFieldsCheck() {
         assertThrows(DataAccessException.class, () -> jdbcTemplate.update(
-                "UPDATE kaya.guardrails SET script = NULL WHERE id = ?", guardrailId));
+                "UPDATE skills.guardrails SET script = NULL WHERE id = ?", guardrailId));
     }
 
     @Test
@@ -80,11 +84,12 @@ class GuardrailTypesMigrationIT extends AbstractVersionIT {
         String sql = new String(new ClassPathResource(MIGRATION).getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         int start = sql.indexOf("DO $$");
         int end = sql.indexOf("$$;", start) + "$$;".length();
+        String guardBlock = sql.substring(start, end).replace(APPLIED_SCHEMA_PREFIX, CURRENT_SCHEMA_PREFIX);
 
         DataAccessException failure = assertThrows(DataAccessException.class,
-                () -> jdbcTemplate.execute(sql.substring(start, end)));
+                () -> jdbcTemplate.execute(guardBlock));
 
-        assertTrue(failure.getMostSpecificCause().getMessage().contains("kaya.guardrails holds"),
+        assertTrue(failure.getMostSpecificCause().getMessage().contains("skills.guardrails holds"),
                 failure.getMostSpecificCause().getMessage());
     }
 }

@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.validator.DutyValidator;
 import com.korur.oba.apps.skills.dutyjournal.dto.request.DutyJournalEntryQueryRequest;
 import com.korur.oba.apps.skills.dutyjournal.dto.response.DutyJournalEntryListResponse;
@@ -154,7 +154,7 @@ class DutyJournalQueryServiceImplUnitTest {
             // Arrange: the caller is an agent, which may not manage duties.
             ForbiddenException refusal = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refusal).when(agentValidator)
-                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+                    .ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
 
             // Act and Assert: the agent gets the refusal.
             assertThatThrownBy(() -> dutyJournalQueryService.listEntries(user, organizationId, dutyId, request))
@@ -167,7 +167,7 @@ class DutyJournalQueryServiceImplUnitTest {
         @DisplayName("A duty the organization does not have is refused, and no journal is read")
         void dutyNotFound_isRefusedBeforeTheJournalIsRead() {
             // Arrange: the organization does not have the duty.
-            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+            NotFoundException refusal = new NotFoundException(ExceptionDomainSkillsError.NOT_DUTY_FOUND);
             when(dutyValidator.ensureDutyExists(organizationId, dutyId)).thenThrow(refusal);
 
             // Act and Assert: the refusal reaches the reader unchanged.

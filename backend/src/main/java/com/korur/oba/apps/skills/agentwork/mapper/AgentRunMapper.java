@@ -48,7 +48,7 @@ import com.korur.oba.apps.skills.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.skills.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.skills.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.skills.dutyjournal.entity.DutyJournalEntry;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.session.dto.internal.SessionReaderInternal;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.dojo.util.TextUtil;
@@ -62,12 +62,12 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 /**
  * Purpose:
  * Maps agent runs, plan versions and linked pull requests to the responses of the agent run API, to the ticket's
- * agent work in Kaya, to the rows of the runs list and to the parts of a run's brief.
+ * agent work in Skills, to the rows of the runs list and to the parts of a run's brief.
  *
  * Bigger picture:
  * The agent work services call it inside their transactions. It looks up what a response names itself: the
- * agents' names through {@link KayaUserQueryService}, the people who decided plan versions through
- * {@link UserQueryService}, tickets through {@link AgentTicketReader}, Kaya sessions through
+ * agents' names through {@link SkillsUserQueryService}, the people who decided plan versions through
+ * {@link UserQueryService}, tickets through {@link AgentTicketReader}, Skills sessions through
  * {@link AgentRunSessionLinker} and the push limit of a pull request from {@link AgentPullRequestProperties}, once
  * per response however many runs it holds. A caller passes in only the rows the agent work reads from its own
  * tables, the plan versions it reads through a reader whose services use this mapper, and its decisions on what
@@ -82,13 +82,13 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 @RequiredArgsConstructor
 public class AgentRunMapper {
 
-    // Names the agents of runs, by the name Kaya shows for every user.
-    private final KayaUserQueryService kayaUserQueryService;
+    // Names the agents of runs, by the name Skills shows for every user.
+    private final SkillsUserQueryService skillsUserQueryService;
     // Reads the people who decided plan versions, whose first and last names the plans show.
     private final UserQueryService userQueryService;
     // Names the tickets of runs, which live in the ticket app.
     private final AgentTicketReader agentTicketReader;
-    // Links each run to the Kaya session that recorded it, by the rule the run pages share.
+    // Links each run to the Skills session that recorded it, by the rule the run pages share.
     private final AgentRunSessionLinker agentRunSessionLinker;
     // The pushes a pull request may get before a person takes over.
     private final AgentPullRequestProperties agentPullRequestProperties;
@@ -97,13 +97,13 @@ public class AgentRunMapper {
 
     /**
      * Purpose:
-     * Maps a run as the agent run API answers a person: with its agent's name, its session link, its Kaya session
+     * Maps a run as the agent run API answers a person: with its agent's name, its session link, its Skills session
      * and why it failed, without its served ticket text and fire bookkeeping.
      *
      * Bigger picture:
      * Called by {@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunServiceImpl} after a person starts a
-     * plan run, retries a run or cancels one, inside its transaction. The run carries its agent's name because Kaya
-     * shows the organization's agent list to an ADMIN or OWNER only. The name and the Kaya session are read here,
+     * plan run, retries a run or cancels one, inside its transaction. The run carries its agent's name because Skills
+     * shows the organization's agent list to an ADMIN or OWNER only. The name and the Skills session are read here,
      * one lookup each, since one run is mapped.
      *
      * @docType STANDARD
@@ -115,13 +115,13 @@ public class AgentRunMapper {
      */
     public AgentRunResponse toResponse(AgentRun run) {
         // The name of the run's agent; a deleted agent keeps it, since the run stays its work
-        String agentName = kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+        String agentName = skillsUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
                 Set.of(run.getAgentUserId())).get(run.getAgentUserId());
 
-        // The Kaya session that recorded the run's session on the web, and whether the run waits there
+        // The Skills session that recorded the run's session on the web, and whether the run waits there
         AgentRunSession session = agentRunSessionLinker.sessionOf(run);
 
-        // A run Kaya holds no recording of has no Kaya session and does not wait there
+        // A run Skills holds no recording of has no Skills session and does not wait there
         AgentRunSession recordedSession = selectRecordedSession(session);
 
         // The workflow the run's kind follows; a kind without one names none
@@ -136,7 +136,7 @@ public class AgentRunMapper {
                 .state(run.getState())
                 .planId(run.getPlanId())
                 .sessionUrl(run.getSessionUrl())
-                .kayaSessionId(recordedSession.kayaSessionId())
+                .skillsSessionId(recordedSession.skillsSessionId())
                 .waiting(recordedSession.waiting())
                 .failureReason(run.getFailureReason())
                 .createdAt(run.getCreatedAt())
@@ -162,7 +162,7 @@ public class AgentRunMapper {
      * every session of the agent may ask for the next run or end a running one with the same machine token. The
      * failure detail stays out for the same reason: it is free text the agent's session wrote, see
      * {@link AgentRun#getFailureDetail()}, and the session that failed the run already knows it. The agent's name
-     * and the Kaya session are read here, one lookup each, since one run is mapped.
+     * and the Skills session are read here, one lookup each, since one run is mapped.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -173,13 +173,13 @@ public class AgentRunMapper {
      */
     public AgentRunResponse toNextResponse(AgentRun run) {
         // The name of the run's agent; a deleted agent keeps it, since the run stays its work
-        String agentName = kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+        String agentName = skillsUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
                 Set.of(run.getAgentUserId())).get(run.getAgentUserId());
 
-        // The Kaya session that recorded the run's session on the web, and whether the run waits there
+        // The Skills session that recorded the run's session on the web, and whether the run waits there
         AgentRunSession session = agentRunSessionLinker.sessionOf(run);
 
-        // A run Kaya holds no recording of has no Kaya session and does not wait there
+        // A run Skills holds no recording of has no Skills session and does not wait there
         AgentRunSession recordedSession = selectRecordedSession(session);
 
         // The workflow the run's kind follows; a kind without one names none
@@ -195,7 +195,7 @@ public class AgentRunMapper {
                 .state(run.getState())
                 .planId(run.getPlanId())
                 .sessionUrl(null)
-                .kayaSessionId(recordedSession.kayaSessionId())
+                .skillsSessionId(recordedSession.skillsSessionId())
                 .waiting(recordedSession.waiting())
                 .failureReason(run.getFailureReason())
                 .createdAt(run.getCreatedAt())
@@ -211,7 +211,7 @@ public class AgentRunMapper {
     /**
      * Purpose:
      * Maps a page of runs to the rows of the runs list, in the page's order. Each row shows why its run failed,
-     * its agent's name, its ticket's key and title, its Kaya session, why a queued build has not started yet, and
+     * its agent's name, its ticket's key and title, its Skills session, why a queued build has not started yet, and
      * the URL, number, state and check verdict of the pull request the run opened.
      *
      * Bigger picture:
@@ -236,14 +236,14 @@ public class AgentRunMapper {
         UUID organizationId = selectOrganizationId(runs);
 
         // The display names of the page's agents; a deleted agent keeps its name, since the run stays its work
-        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+        Map<UUID, String> agentNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                 selectAgentIds(runs));
 
         // The runs' tickets and the tickets the page's queued builds are held for, deleted ones included, in one read
         Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId,
                 selectTicketIds(runs));
 
-        // The Kaya session that recorded each run, and whether the run waits there
+        // The Skills session that recorded each run, and whether the run waits there
         Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, runs);
 
         // The pull request each run opened; a plan run, and a build run that opened none, have none
@@ -255,7 +255,7 @@ public class AgentRunMapper {
 
     /**
      * Purpose:
-     * Maps everything the ticket's runs in Kaya show: the ticket's key, title and status, its runs, its plan
+     * Maps everything the ticket's runs in Skills show: the ticket's key, title and status, its runs, its plan
      * versions with their deciders and whether the ticket changed since each, its pull request with the pushes
      * it may get, why its queued run has not started yet, whether the reader may decide a plan and which agents
      * the reader may start.
@@ -263,7 +263,7 @@ public class AgentRunMapper {
      * Bigger picture:
      * Called inside the read-only transaction of
      * {@link com.korur.oba.apps.skills.agentwork.service.impl.AgentWorkQueryServiceImpl#getAgentWork}, after it
-     * checked that the reader may read the ticket's agent work. The agents' names, the Kaya sessions, the deciders
+     * checked that the reader may read the ticket's agent work. The agents' names, the Skills sessions, the deciders
      * and the ticket a queued build is held for are read here, one lookup per kind for the whole page. The
      * service passes in what this mapper may not read itself: the runs and the pull request come from the agent
      * work's own tables, which the service already read for its access check, and the plan versions come from
@@ -290,10 +290,10 @@ public class AgentRunMapper {
             boolean callerCanDecide, List<User> startableAgents) {
         // The display names of the ticket's agents, read once for all runs; a deleted agent keeps its name, since the
         // run stays its work
-        Map<UUID, String> agentNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(ticket.organizationId(),
+        Map<UUID, String> agentNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(ticket.organizationId(),
                 selectAgentIds(runs));
 
-        // The Kaya session that recorded each run, and whether the run waits there for a person
+        // The Skills session that recorded each run, and whether the run waits there for a person
         Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(ticket.organizationId(), runs);
 
         // Each run with its agent's name; only a reader of its agent's sessions sees what its session left on it
@@ -727,12 +727,12 @@ public class AgentRunMapper {
             }
 
             AgentRunSession session = sessions.get(run.getId());
-            String kayaSessionId = null;
+            String skillsSessionId = null;
             boolean waiting = false;
-            // A run Kaya holds no recording of has no Kaya session and is shown as not waiting, so the list never
+            // A run Skills holds no recording of has no Skills session and is shown as not waiting, so the list never
             // asks a person to answer it
             if (session != null) {
-                kayaSessionId = session.kayaSessionId();
+                skillsSessionId = session.skillsSessionId();
                 waiting = session.waiting();
             }
 
@@ -762,7 +762,7 @@ public class AgentRunMapper {
                     .createdAt(run.getCreatedAt())
                     .startedAt(run.getStartedAt())
                     .finishedAt(run.getFinishedAt())
-                    .kayaSessionId(kayaSessionId)
+                    .skillsSessionId(skillsSessionId)
                     .waiting(waiting)
                     .pullRequestUrl(pullRequestUrl)
                     .queue(queue)
@@ -781,12 +781,12 @@ public class AgentRunMapper {
         List<AgentRunResponse> responses = new ArrayList<>(runs.size());
         // One response per run, in the given order, with its agent's name
         for (AgentRun run : runs) {
-            // The session link, the Kaya session, the waiting state and the failure detail open, describe or were
+            // The session link, the Skills session, the waiting state and the failure detail open, describe or were
             // written by the agent's session, so only a reader of that agent's sessions sees them
             boolean readerSeesTheSession = reader.canRead(run.getAgentUserId());
             AgentRunSession session = sessions.get(run.getId());
             String sessionUrl = null;
-            String kayaSessionId = null;
+            String skillsSessionId = null;
             boolean waiting = false;
             String failureDetail = null;
             // A reader of the agent's sessions sees the link the run's fire started and what its session wrote
@@ -794,9 +794,9 @@ public class AgentRunMapper {
                 sessionUrl = run.getSessionUrl();
                 failureDetail = run.getFailureDetail();
             }
-            // A run Kaya holds no recording of has no Kaya session and is shown as not waiting
+            // A run Skills holds no recording of has no Skills session and is shown as not waiting
             if (readerSeesTheSession && session != null) {
-                kayaSessionId = session.kayaSessionId();
+                skillsSessionId = session.skillsSessionId();
                 waiting = session.waiting();
             }
 
@@ -809,7 +809,7 @@ public class AgentRunMapper {
                     .state(run.getState())
                     .planId(run.getPlanId())
                     .sessionUrl(sessionUrl)
-                    .kayaSessionId(kayaSessionId)
+                    .skillsSessionId(skillsSessionId)
                     .waiting(waiting)
                     .failureReason(run.getFailureReason())
                     .createdAt(run.getCreatedAt())

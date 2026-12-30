@@ -61,7 +61,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         String ticketId = createTicket(agentId);
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'RUNNING'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'RUNNING'::skills_agent_run_state_enum, "
                 + "started_at = now() - interval '2 hours', deadline_at = now() - interval '1 minute' "
                 + "WHERE id = ?::uuid", runId);
         long commentsBefore = comments(ticketId);
@@ -111,7 +111,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
         // The run is still within its deadline, so the application's own sweep cannot end it yet.
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'RUNNING'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'RUNNING'::skills_agent_run_state_enum, "
                 + "started_at = now() - interval '2 hours', deadline_at = now() + interval '1 hour' "
                 + "WHERE id = ?::uuid", runId);
         // No fire may still be under way, or it could wait on the ticket row too.
@@ -131,7 +131,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
             Future<MvcResult> moveToDone = executor.submit(() -> updateTicketStatus(ticketId, "DONE"));
             int firstWaiterPid = awaitSessionBlockedBy(holderPid.get());
             // Only now is the run overdue. Nobody holds the run row yet, so this update does not wait.
-            jdbcTemplate.update("UPDATE kaya.agent_runs SET deadline_at = now() - interval '1 minute' "
+            jdbcTemplate.update("UPDATE skills.agent_runs SET deadline_at = now() - interval '1 minute' "
                     + "WHERE id = ?::uuid", runId);
             // The sweep finds the overdue run and queues behind the first waiter.
             Future<Integer> sweep = executor.submit(() -> agentRunSweepService.endOverdueRuns());
@@ -169,7 +169,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
         awaitFireRoundsDone();
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET fire_count = 2, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET fire_count = 2, "
                 + "fire_status = 'FIRED'::shrine_agent_routine_fire_status_enum, fired_at = now() - interval '1 day' "
                 + "WHERE id = ?::uuid", runId);
         long commentsBefore = comments(ticketId);
@@ -177,8 +177,8 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
 
         // Act
         try {
-            Holder start = hold(executor, () -> jdbcTemplate.update("UPDATE kaya.agent_runs "
-                    + "SET state = 'RUNNING'::kaya_agent_run_state_enum, started_at = now(), "
+            Holder start = hold(executor, () -> jdbcTemplate.update("UPDATE skills.agent_runs "
+                    + "SET state = 'RUNNING'::skills_agent_run_state_enum, started_at = now(), "
                     + "deadline_at = now() + interval '1 hour' WHERE id = ?::uuid", runId), true);
             Future<Integer> sweep = executor.submit(() -> agentRunSweepService.recoverFires());
             awaitBlockedSessions(1);
@@ -210,7 +210,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         String runningTicketId = createTicket(runningAgentId);
         String runningRunId = runIdOf(runningTicketId, runningAgentId);
         awaitFired(runningRunId);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'RUNNING'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'RUNNING'::skills_agent_run_state_enum, "
                 + "started_at = now(), deadline_at = now() + interval '1 hour' WHERE id = ?::uuid", runningRunId);
         Map<String, Object> queuedBefore = run(queuedRunId);
         Map<String, Object> runningBefore = run(runningRunId);
@@ -253,7 +253,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         // Arrange
         // A duty run of an agent is running, and its deadline passed a minute ago.
         String runId = insertDutyRun(fireableAgent(), AgentRunState.RUNNING);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_at = now() - interval '3 hours', "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET started_at = now() - interval '3 hours', "
                 + "deadline_at = now() - interval '1 minute' WHERE id = ?::uuid", runId);
 
         // Act: the sweep ends the overdue runs.
@@ -275,7 +275,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         String agentId = fireableAgent();
         UUID dutyId = insertActiveDuty(agentId);
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET fire_count = 1, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET fire_count = 1, "
                 + "fire_status = 'FIRED'::shrine_agent_routine_fire_status_enum, "
                 + "fired_at = now() - interval '16 minutes' WHERE id = ?::uuid", runId);
 
@@ -288,7 +288,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         });
         String stateAfterTheSecondFire = (String) run(runId).get("state");
         // The session of the second fire does not start the run in time either.
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET fired_at = now() - interval '16 minutes' WHERE id = ?::uuid",
+        jdbcTemplate.update("UPDATE skills.agent_runs SET fired_at = now() - interval '16 minutes' WHERE id = ?::uuid",
                 runId);
         agentRunSweepService.recoverFires();
 
@@ -314,7 +314,7 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         ExecutorService executor = pool(2);
         try {
             Holder rowLock = hold(executor, () -> jdbcTemplate.queryForList(
-                    "SELECT id FROM kaya.agent_runs WHERE id = ?::uuid FOR UPDATE", runId), true);
+                    "SELECT id FROM skills.agent_runs WHERE id = ?::uuid FOR UPDATE", runId), true);
             List<Future<Integer>> sweeps = startAll(executor, List.<Callable<Integer>>of(
                     () -> agentRunSweepService.endOverdueRuns(),
                     () -> agentRunSweepService.endOverdueRuns()));

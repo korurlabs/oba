@@ -36,7 +36,7 @@ public class UserGitEmailQueryServiceImpl implements UserGitEmailQueryService {
             return holderId;
         }
         // A member's sign-in email belongs to the member without being registered as a git email,
-        // because the platform, not Kaya, now owns sign-in.
+        // because the platform, not Skills, now owns sign-in.
         return userQueryService.findUserByEmail(normalizedEmail)
                 .map(User::getId)
                 .filter(userId -> organizationMemberQueryService.findMember(organizationId, userId).isPresent());

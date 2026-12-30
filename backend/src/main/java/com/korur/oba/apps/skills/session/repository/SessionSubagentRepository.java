@@ -27,14 +27,14 @@ public interface SessionSubagentRepository extends JpaRepository<SessionSubagent
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.session_subagents (session_id, agent_id, subagent_type, model, description, started_at, ended_at)
+            INSERT INTO skills.session_subagents (session_id, agent_id, subagent_type, model, description, started_at, ended_at)
             VALUES (:sessionRowId, :agentId, :subagentType, :model, :description, :startedAt, :endedAt)
             ON CONFLICT (session_id, agent_id) DO UPDATE
             SET subagent_type = EXCLUDED.subagent_type,
-                model = COALESCE(EXCLUDED.model, kaya.session_subagents.model),
-                description = COALESCE(EXCLUDED.description, kaya.session_subagents.description),
+                model = COALESCE(EXCLUDED.model, skills.session_subagents.model),
+                description = COALESCE(EXCLUDED.description, skills.session_subagents.description),
                 started_at = EXCLUDED.started_at,
-                ended_at = COALESCE(EXCLUDED.ended_at, kaya.session_subagents.ended_at),
+                ended_at = COALESCE(EXCLUDED.ended_at, skills.session_subagents.ended_at),
                 updated_at = CURRENT_TIMESTAMP
             """, nativeQuery = true)
     int upsert(@Param("sessionRowId") UUID sessionRowId, @Param("agentId") String agentId,

@@ -14,8 +14,8 @@ import java.util.UUID;
 import com.korur.oba.apps.skills.validation.enums.ViolationRule;
 
 /**
- * One broken {@link ViolationRule}. It travels in the errorValues of a 422 KAY_CFG_001 or a 409
- * KAY_CFG_003 under the key "violations", so the editor can mark each path; only the fields that
+ * One broken {@link ViolationRule}. It travels in the errorValues of a 422 SKL_CFG_001 or a 409
+ * SKL_CFG_003 under the key "violations", so the editor can mark each path; only the fields that
  * apply are set.
  */
 @Schema(description = "A validation rule a file, a repository's composition or a pack list breaks")

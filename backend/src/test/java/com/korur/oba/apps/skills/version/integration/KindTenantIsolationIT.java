@@ -37,19 +37,19 @@ class KindTenantIsolationIT extends AbstractVersionIT {
     }
 
     private static final List<Kind> KINDS = List.of(
-            new Kind("/kaya/agents-files", "kaya.agents_files", true),
-            new Kind("/kaya/rules", "kaya.rules", true),
-            new Kind("/kaya/guardrails", "kaya.guardrails", true),
-            new Kind("/kaya/conventions", "kaya.conventions", true),
-            new Kind("/kaya/roles", "kaya.roles", true),
-            new Kind("/kaya/workflows", "kaya.workflows", true),
-            new Kind("/kaya/templates", "kaya.templates", true),
-            new Kind("/kaya/hooks", "kaya.hooks", true),
-            new Kind("/kaya/subagents", "kaya.subagents", true),
-            new Kind("/kaya/skills", "kaya.skills", true),
-            new Kind("/kaya/scripts", "kaya.scripts", false),
-            new Kind("/kaya/references", "kaya.reference_files", false),
-            new Kind("/kaya/tool-parameters", "kaya.tool_parameters", false));
+            new Kind("/skills/agents-files", "skills.agents_files", true),
+            new Kind("/skills/rules", "skills.rules", true),
+            new Kind("/skills/guardrails", "skills.guardrails", true),
+            new Kind("/skills/conventions", "skills.conventions", true),
+            new Kind("/skills/roles", "skills.roles", true),
+            new Kind("/skills/workflows", "skills.workflows", true),
+            new Kind("/skills/templates", "skills.templates", true),
+            new Kind("/skills/hooks", "skills.hooks", true),
+            new Kind("/skills/subagents", "skills.subagents", true),
+            new Kind("/skills/skills", "skills.skills", true),
+            new Kind("/skills/scripts", "skills.scripts", false),
+            new Kind("/skills/references", "skills.reference_files", false),
+            new Kind("/skills/tool-parameters", "skills.tool_parameters", false));
 
     private static final String GUARDRAIL_TEXT = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: FILE\ndecision: DENY\n"
             + "patterns:\n  - ./.env\n---\nNever read secrets.\n";

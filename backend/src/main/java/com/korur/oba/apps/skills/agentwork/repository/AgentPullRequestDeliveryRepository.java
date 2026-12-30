@@ -36,7 +36,7 @@ public interface AgentPullRequestDeliveryRepository extends JpaRepository<AgentP
      */
     @Modifying
     @Query(value = """
-            INSERT INTO kaya.agent_pull_request_deliveries
+            INSERT INTO skills.agent_pull_request_deliveries
                 (id, github_delivery_id, event, received_at, organization_id, agent_pull_request_id, created_at,
                  updated_at)
             VALUES (gen_random_uuid(), :githubDeliveryId, :event, :receivedAt, :organizationId, :agentPullRequestId,

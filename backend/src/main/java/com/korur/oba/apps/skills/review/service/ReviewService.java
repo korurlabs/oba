@@ -41,15 +41,15 @@ public interface ReviewService {
      * @param versionId      the draft
      * @param request        the reason for the change
      * @return the version, now IN_REVIEW
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_002 when the
      *         user is not the proposer
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_002 when a
-     *         rebase is needed, KAY_CFG_003 when a path comes from two owners, KAY_CFG_014 when it is
-     *         not a draft, KAY_CFG_015 when another version is in review, KAY_CFG_016 when it changes
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_002 when a
+     *         rebase is needed, SKL_CFG_003 when a path comes from two owners, SKL_CFG_014 when it is
+     *         not a draft, SKL_CFG_015 when another version is in review, SKL_CFG_016 when it changes
      *         nothing
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_001 when a
      *         composition breaks a rule
      */
     VersionResponse submit(User user, UUID organizationId, UUID versionId, ChangeSubmitRequest request);
@@ -65,15 +65,15 @@ public interface ReviewService {
      * @param versionId      the version in review
      * @param request        the decision and the comment
      * @return the review, the version after it and the new releases
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 for an
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 for an
      *         unknown version or one of another organization
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_017 when
-     *         the version is not in review, KAY_CFG_002 when the owner moved on since the submit,
-     *         KAY_CFG_003 when a composition gives a path from two owners
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_CFG_004 for the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_017 when
+     *         the version is not in review, SKL_CFG_002 when the owner moved on since the submit,
+     *         SKL_CFG_003 when a composition gives a path from two owners
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_CFG_004 for the
      *         proposer, or a role below the one the decision needs
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for
-     *         a REJECT or COMMENT without a comment, KAY_CFG_001 when an approval breaks a rule
+     *         a REJECT or COMMENT without a comment, SKL_CFG_001 when an approval breaks a rule
      */
     ReviewResultResponse review(User user, UUID organizationId, UUID versionId, ReviewRequest request);
 
@@ -98,16 +98,16 @@ public interface ReviewService {
      * @param reviewer the caller, which must be the reviewer agent
      * @param request  the version, the submit time the agent read, the decision and the comment
      * @return the decision as stored with the version's status after it
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
-     *         reviewer agent; KAY_CFG_004 with reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE when the agent may
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_045 when the caller is not the
+     *         reviewer agent; SKL_CFG_004 with reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE when the agent may
      *         not decide the change
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 for an unknown version or
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 for an unknown version or
      *         one of another organization
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_017 when the version is not
-     *         in review or was submitted again after the submit the agent read, KAY_CFG_002 when the pack moved on
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_017 when the version is not
+     *         in review or was submitted again after the submit the agent read, SKL_CFG_002 when the pack moved on
      *         since the submit
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for a COMMENT or a
-     *         REJECT without a comment, KAY_CFG_001 when an approval breaks a rule
+     *         REJECT without a comment, SKL_CFG_001 when an approval breaks a rule
      */
     AgentChangeReviewDecisionResponse decideAsReviewerAgent(User reviewer, AgentChangeReviewDecisionRequest request);
 }

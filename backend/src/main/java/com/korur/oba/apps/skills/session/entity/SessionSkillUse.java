@@ -33,7 +33,7 @@ import com.korur.oba.apps.skills.session.enums.SessionSkillUseSource;
 @Entity
 @Table(
         name = "session_skill_uses",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "session_skill_uses_session_id_skill_source_uk", columnNames = {"session_id", "skill", "source"}))
 @Getter

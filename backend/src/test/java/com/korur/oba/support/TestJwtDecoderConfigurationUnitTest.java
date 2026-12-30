@@ -38,7 +38,7 @@ class TestJwtDecoderConfigurationUnitTest {
         byte[] bytes = new byte[ApiTokenConstant.TOKEN_RANDOM_BYTES];
         Arrays.fill(bytes, (byte) 'a');
         bytes[10] = (byte) '|';
-        String machineToken = ApiTokenConstant.PREFIX_KAYA_MACHINE + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String machineToken = ApiTokenConstant.PREFIX_SKILLS_MACHINE + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         assertEquals(2, new String(Base64.getUrlDecoder().decode(machineToken), StandardCharsets.UTF_8).split("\\|").length,
                 "the token must hold the shape the decoder used to accept");
 

@@ -52,7 +52,7 @@ class AgentRunFailIT extends AbstractAgentRunIT {
      * A transaction of the test holds the ticket row until the session's fail and the person's move of the
      * ticket to DONE both wait on it. Whichever goes first, the other waits for its commit: a fail that
      * goes first ends the run FAILED and the move then finds no open run; a move that goes first cancels
-     * the run and the fail is refused with 409 KAY_AGW_019. A deadlock would end one of them with a lock
+     * the run and the fail is refused with 409 SKL_AGW_019. A deadlock would end one of them with a lock
      * failure instead, which the person sees as 500.
      */
     @Test
@@ -78,7 +78,7 @@ class AgentRunFailIT extends AbstractAgentRunIT {
         assertEquals(200, update.getResponse().getStatus(), update.getResponse().getContentAsString());
         assertEquals("DONE", ticketStatus(ticketId));
         if (failOutcome instanceof ConflictException refused) {
-            assertEquals("KAY_AGW_019", refused.getErrorCode(), "a fail after the move finds the run ended");
+            assertEquals("SKL_AGW_019", refused.getErrorCode(), "a fail after the move finds the run ended");
             assertEquals("CANCELLED", run(runId).get("state"));
         } else {
             assertEquals(AgentRunState.FAILED, assertInstanceOf(AgentRunResponse.class, failOutcome).state());

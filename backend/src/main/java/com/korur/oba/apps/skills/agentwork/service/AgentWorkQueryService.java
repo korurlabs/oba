@@ -15,12 +15,12 @@ import com.korur.oba.apps.skills.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Read operations behind the ticket's runs and the runs list in Kaya.
+ * Read operations behind the ticket's runs and the runs list in Skills.
  */
 public interface AgentWorkQueryService {
 
     /**
-     * Reads everything the ticket's runs in Kaya show: the runs, the plan versions with their decisions,
+     * Reads everything the ticket's runs in Skills show: the runs, the plan versions with their decisions,
      * the pull request of the ticket's agent runs, the review on it a person may still send to the agent,
      * and the agents assigned to the ticket that the caller may start: all of them for a person who is an
      * ADMIN or OWNER, else those the caller owns now, so an owner who may not list the organization's agents
@@ -28,9 +28,9 @@ public interface AgentWorkQueryService {
      * the ticket is QUEUED, says why it has not started yet
      * ({@link com.korur.oba.apps.skills.agentwork.dto.response.AgentRunQueueResponse}); the pull request also
      * shows how many of the pushes it may get were used. A run of an agent whose sessions the caller may not
-     * read comes without its session link, Kaya session, waiting state and failure detail.
+     * read comes without its session link, Skills session, waiting state and failure detail.
      * An ADMIN or OWNER reads it, and so does the owner of an agent assigned to the ticket or with a run on
-     * it, since that owner answers for the agent's work. Ticket text in Kaya reaches no one else, so the text
+     * it, since that owner answers for the agent's work. Ticket text in Skills reaches no one else, so the text
      * of a private board does not reach members who are not on it.
      *
      * The review is read on GitHub only while the pull request is open. When the organization has no GitHub
@@ -57,7 +57,7 @@ public interface AgentWorkQueryService {
      * @param user           the caller
      * @param organizationId the organization
      * @param request        the page and the filters on agent, state and kind
-     * @return one page of runs, each with its agent, ticket key and title, Kaya session, waiting flag, failure
+     * @return one page of runs, each with its agent, ticket key and title, Skills session, waiting flag, failure
      *         reason and the URL, number, state and check verdict of the pull request it opened, and a QUEUED run
      *         with why it has not started yet
      *         ({@link com.korur.oba.apps.skills.agentwork.dto.response.AgentRunQueueResponse})

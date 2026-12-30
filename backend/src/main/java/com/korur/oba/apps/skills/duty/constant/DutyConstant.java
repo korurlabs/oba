@@ -7,7 +7,7 @@ package com.korur.oba.apps.skills.duty.constant;
  *
  * Bigger picture:
  * The lengths, the runs per day, the ticket starts per week and the workflow name pattern equal the columns and checks
- * of kaya.duties, so a value the database would refuse is refused as a broken rule on its field.
+ * of skills.duties, so a value the database would refuse is refused as a broken rule on its field.
  *
  * @docType STANDARD
  * @author oba-agent-1

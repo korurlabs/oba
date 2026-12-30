@@ -26,7 +26,7 @@ import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.support.RequestStatements;
-import com.korur.oba.dojo.security.token.handler.KayaMachineTokenKindHandler;
+import com.korur.oba.dojo.security.token.handler.SkillsMachineTokenKindHandler;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
@@ -49,10 +49,10 @@ class MachineControllerIT extends AbstractTenantIT {
     private ApiTokenQueryService apiTokenQueryService;
 
     @Autowired
-    private KayaMachineTokenKindHandler kayaMachineTokenKindHandler;
+    private SkillsMachineTokenKindHandler skillsMachineTokenKindHandler;
 
     private MvcResult createMachine(Tenant tenant, Person person, String machineName) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/machines"), person.jwt(), "{\"machineName\":\"" + machineName + "\"}"))
+        return mockMvc.perform(in(tenant, post("/skills/machines"), person.jwt(), "{\"machineName\":\"" + machineName + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
     }
@@ -65,7 +65,7 @@ class MachineControllerIT extends AbstractTenantIT {
      * Authenticates a token as the token chain does: a live token, then an ACTIVE machine.
      */
     private MachinePrincipal authenticate(String token) {
-        return (MachinePrincipal) kayaMachineTokenKindHandler.resolvePrincipal(apiTokenQueryService.authenticate(token));
+        return (MachinePrincipal) skillsMachineTokenKindHandler.resolvePrincipal(apiTokenQueryService.authenticate(token));
     }
 
     private void assertTokenRefused(String token) {
@@ -73,17 +73,17 @@ class MachineControllerIT extends AbstractTenantIT {
     }
 
     /**
-     * Records one Kaya session for the machine, as its user's, so the machine counts it.
+     * Records one Skills session for the machine, as its user's, so the machine counts it.
      */
     private void recordSession(Tenant tenant, String machineId, String userId) {
         String repositoryId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.repositories (organization_id, name, remote_url, status)
+                INSERT INTO skills.repositories (organization_id, name, remote_url, status)
                 VALUES (?::uuid, 'repo', ?, 'ACTIVE'::repository_repository_status_enum)
                 ON CONFLICT (organization_id, remote_url) DO UPDATE SET status = 'ACTIVE'::repository_repository_status_enum
                 RETURNING id::text
                 """, String.class, tenant.id(), "github.com/acme/repo");
         jdbcTemplate.update("""
-                INSERT INTO kaya.sessions (organization_id, repository_id, machine_id, session_id, title, started_at,
+                INSERT INTO skills.sessions (organization_id, repository_id, machine_id, session_id, title, started_at,
                                            last_event_at, user_id)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?, 'a session', now(), now(), ?::uuid)
                 """, tenant.id(), repositoryId, machineId, "s-" + UUID.randomUUID(), userId);
@@ -106,7 +106,7 @@ class MachineControllerIT extends AbstractTenantIT {
 
     private MvcResult list(Tenant tenant, org.springframework.test.web.servlet.request.RequestPostProcessor jwt)
             throws Exception {
-        return mockMvc.perform(in(tenant, get("/kaya/machines"), jwt, null)).andExpect(status().isOk()).andReturn();
+        return mockMvc.perform(in(tenant, get("/skills/machines"), jwt, null)).andExpect(status().isOk()).andReturn();
     }
 
     /**
@@ -115,14 +115,14 @@ class MachineControllerIT extends AbstractTenantIT {
     private long countStatementsOfListing(Tenant tenant, int machines) throws Exception {
         // Only the listing's own statements count, not those of a scheduled job that runs beside it.
         return RequestStatements.ranBy(() ->
-            mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.admin().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines"), jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(machines))).size();
     }
 
     private MvcResult detail(Tenant tenant, org.springframework.test.web.servlet.request.RequestPostProcessor jwt,
                              String machineId) throws Exception {
-        return mockMvc.perform(in(tenant, get("/kaya/machines/" + machineId), jwt, null))
+        return mockMvc.perform(in(tenant, get("/skills/machines/" + machineId), jwt, null))
                 .andExpect(status().isOk()).andReturn();
     }
 
@@ -167,8 +167,8 @@ class MachineControllerIT extends AbstractTenantIT {
         void member_readsCountOfMachineOfOwnedAgentButNotOfAnotherAgent() throws Exception {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
-            String ownedAgent = createAgent(tenant, "Scout", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
-            String otherAgent = createAgent(tenant, "Other", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            String ownedAgent = createAgent(tenant, "Scout", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "SKILLS");
+            String otherAgent = createAgent(tenant, "Other", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "SKILLS");
             jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
                     ada.userId(), ownedAgent);
             String ownedMachine = createAgentMachine(tenant, ownedAgent, "cloud-a");
@@ -199,7 +199,7 @@ class MachineControllerIT extends AbstractTenantIT {
         }
 
         private String createAgentMachine(Tenant tenant, String agentId, String machineName) throws Exception {
-            return read(mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.admin().getUser()),
+            return read(mockMvc.perform(in(tenant, post("/skills/machines"), jwtOf(tenant.admin().getUser()),
                             "{\"machineName\":\"" + machineName + "\",\"userId\":\"" + agentId + "\"}"))
                     .andExpect(status().isCreated()).andReturn(), "$.data.machine.id");
         }
@@ -217,7 +217,7 @@ class MachineControllerIT extends AbstractTenantIT {
 
             String token = read(created, "$.data.token");
             String machineId = read(created, "$.data.machine.id");
-            assertTrue(token.matches("^kyt_[A-Za-z0-9_-]{43}$"), "token format: " + token);
+            assertTrue(token.matches("^skt_[A-Za-z0-9_-]{43}$"), "token format: " + token);
             assertEquals(47, token.length());
             assertEquals(token.substring(0, 12), read(created, "$.data.machine.token.tokenPrefix"));
             assertEquals(ada.userId(), read(created, "$.data.machine.userId"));
@@ -229,9 +229,9 @@ class MachineControllerIT extends AbstractTenantIT {
                     WHERE subject_id = ?::uuid AND (token_hash = ? OR token_prefix = ?)
                     """, machineId, token, token));
             assertEquals(0L, count("""
-                    SELECT count(*) FROM kaya.user_audit_entries WHERE user_id = ?::uuid AND details::text LIKE ?
+                    SELECT count(*) FROM skills.user_audit_entries WHERE user_id = ?::uuid AND details::text LIKE ?
                     """, ada.userId(), "%" + token + "%"));
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + machineId), ada.jwt(), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + machineId), ada.jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.token").exists())
                     .andExpect(jsonPath("$.data.token.tokenHash").doesNotExist())
@@ -263,7 +263,7 @@ class MachineControllerIT extends AbstractTenantIT {
             MvcResult created = createMachine(tenant, ada, "laptop");
 
             assertEquals(1L, count("""
-                    SELECT count(*) FROM kaya.user_audit_entries
+                    SELECT count(*) FROM skills.user_audit_entries
                     WHERE user_id = ?::uuid AND action = 'MACHINE_CREATED' AND actor_kind = 'USER' AND actor_id = ?
                       AND details ->> 'machineId' = ? AND details ->> 'machineName' = 'laptop'
                       AND details ->> 'reactivated' = 'false'
@@ -276,13 +276,13 @@ class MachineControllerIT extends AbstractTenantIT {
             Person ada = signIn(tenant, "ada");
             MvcResult first = createMachine(tenant, ada, "laptop");
 
-            mockMvc.perform(in(tenant, post("/kaya/machines"), ada.jwt(), "{\"machineName\":\"laptop\"}"))
+            mockMvc.perform(in(tenant, post("/skills/machines"), ada.jwt(), "{\"machineName\":\"laptop\"}"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_006"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_006"))
                     .andExpect(jsonPath("$.error.errorValues.machineId").value(read(first, "$.data.machine.id")));
 
-            assertEquals(1L, count("SELECT count(*) FROM kaya.machines WHERE user_id = ?::uuid", ada.userId()));
-            assertEquals(1L, count("SELECT count(*) FROM dojo.api_tokens WHERE kind = 'KAYA_MACHINE' AND user_id = ?::uuid", ada.userId()));
+            assertEquals(1L, count("SELECT count(*) FROM skills.machines WHERE user_id = ?::uuid", ada.userId()));
+            assertEquals(1L, count("SELECT count(*) FROM dojo.api_tokens WHERE kind = 'SKILLS_MACHINE' AND user_id = ?::uuid", ada.userId()));
             assertEquals(1L, auditCount(ada.userId(), "MACHINE_CREATED"));
         }
 
@@ -292,7 +292,7 @@ class MachineControllerIT extends AbstractTenantIT {
             Person ada = signIn(tenant, "ada");
             MvcResult first = createMachine(tenant, ada, "laptop");
             String machineId = read(first, "$.data.machine.id");
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk());
 
             MvcResult again = createMachine(tenant, ada, "laptop");
@@ -302,10 +302,10 @@ class MachineControllerIT extends AbstractTenantIT {
             assertNotEquals(read(first, "$.data.token"), read(again, "$.data.token"));
             assertEquals(machineId, authenticate(read(again, "$.data.token")).machineId().toString());
             assertEquals(1L, count("""
-                    SELECT count(*) FROM kaya.user_audit_entries
+                    SELECT count(*) FROM skills.user_audit_entries
                     WHERE user_id = ?::uuid AND action = 'MACHINE_CREATED' AND details ->> 'reactivated' = 'true'
                     """, ada.userId()));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.machines WHERE user_id = ?::uuid", ada.userId()));
+            assertEquals(1L, count("SELECT count(*) FROM skills.machines WHERE user_id = ?::uuid", ada.userId()));
         }
 
         @Test
@@ -313,9 +313,9 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
 
-            mockMvc.perform(in(tenant, post("/kaya/machines"), ada.jwt(), "{\"machineName\":\" \"}"))
+            mockMvc.perform(in(tenant, post("/skills/machines"), ada.jwt(), "{\"machineName\":\" \"}"))
                     .andExpect(status().isUnprocessableEntity());
-            mockMvc.perform(in(tenant, post("/kaya/machines"), ada.jwt(), "{\"machineName\":\"" + "m".repeat(256) + "\"}"))
+            mockMvc.perform(in(tenant, post("/skills/machines"), ada.jwt(), "{\"machineName\":\"" + "m".repeat(256) + "\"}"))
                     .andExpect(status().isUnprocessableEntity());
         }
 
@@ -323,7 +323,7 @@ class MachineControllerIT extends AbstractTenantIT {
         void memberWhoNeverSignedIn_createsTheMachineForOwnUser() throws Exception {
             Tenant tenant = newTenant();
 
-            mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.member().getUser()), "{\"machineName\":\"laptop\"}"))
+            mockMvc.perform(in(tenant, post("/skills/machines"), jwtOf(tenant.member().getUser()), "{\"machineName\":\"laptop\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.machine.userId").value(tenant.member().getUser().getId().toString()));
         }
@@ -333,13 +333,13 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
 
-            mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.admin().getUser()),
+            mockMvc.perform(in(tenant, post("/skills/machines"), jwtOf(tenant.admin().getUser()),
                             "{\"machineName\":\"build-box\",\"userId\":\"" + ada.userId() + "\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.machine.userId").value(ada.userId()));
 
             assertEquals(1L, count("""
-                    SELECT count(*) FROM kaya.user_audit_entries
+                    SELECT count(*) FROM skills.user_audit_entries
                     WHERE user_id = ?::uuid AND action = 'MACHINE_CREATED' AND actor_id = ?
                     """, ada.userId(), tenant.admin().getUser().getId()));
         }
@@ -350,12 +350,12 @@ class MachineControllerIT extends AbstractTenantIT {
             Person ada = signIn(tenant, "ada");
             Person bob = signIn(tenant, "bob");
 
-            mockMvc.perform(in(tenant, post("/kaya/machines"), bob.jwt(),
+            mockMvc.perform(in(tenant, post("/skills/machines"), bob.jwt(),
                             "{\"machineName\":\"x\",\"userId\":\"" + ada.userId() + "\"}"))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
 
-            assertEquals(0L, count("SELECT count(*) FROM kaya.machines WHERE user_id = ?::uuid", ada.userId()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.machines WHERE user_id = ?::uuid", ada.userId()));
         }
 
         @Test
@@ -364,7 +364,7 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant foreign = newTenant();
             Person stranger = signIn(foreign, "eve");
 
-            mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.admin().getUser()),
+            mockMvc.perform(in(tenant, post("/skills/machines"), jwtOf(tenant.admin().getUser()),
                             "{\"machineName\":\"x\",\"userId\":\"" + stranger.userId() + "\"}"))
                     .andExpect(status().isNotFound());
         }
@@ -378,9 +378,9 @@ class MachineControllerIT extends AbstractTenantIT {
             assertTokenRefused(null);
             assertTokenRefused("");
             assertTokenRefused("garbage");
-            assertTokenRefused("kyt_" + "A".repeat(42));
+            assertTokenRefused("skt_" + "A".repeat(42));
             assertTokenRefused("xyz_" + "A".repeat(43));
-            assertTokenRefused("kyt_" + "A".repeat(43));
+            assertTokenRefused("skt_" + "A".repeat(43));
         }
 
         @Test
@@ -389,7 +389,7 @@ class MachineControllerIT extends AbstractTenantIT {
             Person ada = signIn(tenant, "ada");
             String token = read(createMachine(tenant, ada, "laptop"), "$.data.token");
 
-            assertTokenRefused("kyt_" + token.substring(4).toUpperCase().replace('-', 'A'));
+            assertTokenRefused("skt_" + token.substring(4).toUpperCase().replace('-', 'A'));
         }
 
         @Test
@@ -408,7 +408,7 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
             MvcResult created = createMachine(tenant, ada, "laptop");
-            jdbcTemplate.update("UPDATE kaya.machines SET status = 'RETIRED' WHERE id = ?::uuid",
+            jdbcTemplate.update("UPDATE skills.machines SET status = 'RETIRED' WHERE id = ?::uuid",
                     read(created, "$.data.machine.id"));
 
             assertTokenRefused(read(created, "$.data.token"));
@@ -426,12 +426,12 @@ class MachineControllerIT extends AbstractTenantIT {
             String machineId = read(created, "$.data.machine.id");
             String oldToken = read(created, "$.data.token");
 
-            MvcResult rotated = mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"), ada.jwt(), null))
+            MvcResult rotated = mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"), ada.jwt(), null))
                     .andExpect(status().isCreated())
                     .andReturn();
 
             String newToken = read(rotated, "$.data.token");
-            assertTrue(newToken.matches("^kyt_[A-Za-z0-9_-]{43}$"));
+            assertTrue(newToken.matches("^skt_[A-Za-z0-9_-]{43}$"));
             assertNotEquals(oldToken, newToken);
             assertEquals(newToken.substring(0, 12), read(rotated, "$.data.tokenPrefix"));
             assertTokenRefused(oldToken);
@@ -441,7 +441,7 @@ class MachineControllerIT extends AbstractTenantIT {
             assertEquals(sha256Hex(newToken), jdbcTemplate.queryForObject(
                     "SELECT token_hash FROM dojo.api_tokens WHERE id = ?::uuid", String.class, read(rotated, "$.data.tokenId")));
             assertEquals(1L, count("""
-                    SELECT count(*) FROM kaya.user_audit_entries
+                    SELECT count(*) FROM skills.user_audit_entries
                     WHERE user_id = ?::uuid AND action = 'TOKEN_ROTATED' AND details ->> 'tokenId' = ?
                       AND details ->> 'revokedTokenId' IS NOT NULL
                     """, ada.userId(), read(rotated, "$.data.tokenId")));
@@ -452,10 +452,10 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
             String machineId = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
-            mockMvc.perform(in(tenant, delete("/kaya/machines/" + machineId + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, delete("/skills/machines/" + machineId + "/token"), ada.jwt(), null))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"), ada.jwt(), null))
                     .andExpect(status().isCreated());
 
             assertEquals(1L, auditCount(ada.userId(), "TOKEN_ISSUED"));
@@ -470,12 +470,12 @@ class MachineControllerIT extends AbstractTenantIT {
             MvcResult created = createMachine(tenant, ada, "laptop");
             String machineId = read(created, "$.data.machine.id");
 
-            mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"), jwtOf(tenant.admin().getUser()), null))
+            mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"), jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
-            mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"), jwtOf(tenant.owner().getUser()), null))
+            mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"), jwtOf(tenant.owner().getUser()), null))
                     .andExpect(status().isForbidden());
-            mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"), bob.jwt(), null))
+            mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"), bob.jwt(), null))
                     .andExpect(status().isForbidden());
 
             assertEquals(machineId, authenticate(read(created, "$.data.token")).machineId().toString());
@@ -487,12 +487,12 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
             String machineId = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"), ada.jwt(), null))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_011"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_011"));
         }
 
         @Test
@@ -503,9 +503,9 @@ class MachineControllerIT extends AbstractTenantIT {
             Person eve = signIn(foreign, "eve");
             String foreignMachine = read(createMachine(foreign, eve, "laptop"), "$.data.machine.id");
 
-            mockMvc.perform(in(tenant, post("/kaya/machines/" + UUID.randomUUID() + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, post("/skills/machines/" + UUID.randomUUID() + "/token"), ada.jwt(), null))
                     .andExpect(status().isNotFound());
-            mockMvc.perform(in(tenant, post("/kaya/machines/" + foreignMachine + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, post("/skills/machines/" + foreignMachine + "/token"), ada.jwt(), null))
                     .andExpect(status().isNotFound());
         }
     }
@@ -520,16 +520,16 @@ class MachineControllerIT extends AbstractTenantIT {
             MvcResult first = createMachine(tenant, ada, "laptop");
             MvcResult second = createMachine(tenant, ada, "desktop");
 
-            mockMvc.perform(in(tenant, delete("/kaya/machines/" + read(first, "$.data.machine.id") + "/token"),
+            mockMvc.perform(in(tenant, delete("/skills/machines/" + read(first, "$.data.machine.id") + "/token"),
                             jwtOf(tenant.admin().getUser()), null))
                     .andExpect(status().isOk());
-            mockMvc.perform(in(tenant, delete("/kaya/machines/" + read(second, "$.data.machine.id") + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, delete("/skills/machines/" + read(second, "$.data.machine.id") + "/token"), ada.jwt(), null))
                     .andExpect(status().isOk());
 
             assertTokenRefused(read(first, "$.data.token"));
             assertTokenRefused(read(second, "$.data.token"));
             assertEquals(2L, auditCount(ada.userId(), "TOKEN_REVOKED"));
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + read(first, "$.data.machine.id")), ada.jwt(), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + read(first, "$.data.machine.id")), ada.jwt(), null))
                     .andExpect(jsonPath("$.data.token").doesNotExist())
                     .andExpect(jsonPath("$.data.status").value("ACTIVE"));
         }
@@ -540,7 +540,7 @@ class MachineControllerIT extends AbstractTenantIT {
             Person ada = signIn(tenant, "ada");
             MvcResult created = createMachine(tenant, ada, "laptop");
 
-            mockMvc.perform(in(tenant, delete("/kaya/machines/" + read(created, "$.data.machine.id") + "/token"),
+            mockMvc.perform(in(tenant, delete("/skills/machines/" + read(created, "$.data.machine.id") + "/token"),
                             jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isForbidden());
 
@@ -552,10 +552,10 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
             String machineId = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
-            mockMvc.perform(in(tenant, delete("/kaya/machines/" + machineId + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, delete("/skills/machines/" + machineId + "/token"), ada.jwt(), null))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, delete("/kaya/machines/" + machineId + "/token"), ada.jwt(), null))
+            mockMvc.perform(in(tenant, delete("/skills/machines/" + machineId + "/token"), ada.jwt(), null))
                     .andExpect(status().isOk());
 
             assertEquals(1L, auditCount(ada.userId(), "TOKEN_REVOKED"));
@@ -572,14 +572,14 @@ class MachineControllerIT extends AbstractTenantIT {
             MvcResult created = createMachine(tenant, ada, "laptop");
             String machineId = read(created, "$.data.machine.id");
 
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("RETIRED"))
                     .andExpect(jsonPath("$.data.token").doesNotExist());
 
             assertTokenRefused(read(created, "$.data.token"));
             assertEquals(1L, count("""
-                    SELECT count(*) FROM kaya.user_audit_entries
+                    SELECT count(*) FROM skills.user_audit_entries
                     WHERE user_id = ?::uuid AND action = 'MACHINE_RETIRED' AND details ->> 'revokedTokenId' IS NOT NULL
                     """, ada.userId()));
         }
@@ -589,10 +589,10 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
             String machineId = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machineId), ada.jwt(), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machineId), jwtOf(tenant.admin().getUser()), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machineId), jwtOf(tenant.admin().getUser()), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("RETIRED"));
 
@@ -605,9 +605,9 @@ class MachineControllerIT extends AbstractTenantIT {
             Person ada = signIn(tenant, "ada");
             String machineId = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
 
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machineId), ada.jwt(), "{\"status\":\"ACTIVE\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machineId), ada.jwt(), "{\"status\":\"ACTIVE\"}"))
                     .andExpect(status().isUnprocessableEntity());
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + machineId), jwtOf(tenant.member().getUser()),
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + machineId), jwtOf(tenant.member().getUser()),
                             "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isForbidden());
 
@@ -626,14 +626,14 @@ class MachineControllerIT extends AbstractTenantIT {
             createMachine(tenant, ada, "laptop");
             String retired = read(createMachine(tenant, ada, "old"), "$.data.machine.id");
             createMachine(tenant, bob, "bobs");
-            mockMvc.perform(in(tenant, patch("/kaya/machines/" + retired), ada.jwt(), "{\"status\":\"RETIRED\"}"))
+            mockMvc.perform(in(tenant, patch("/skills/machines/" + retired), ada.jwt(), "{\"status\":\"RETIRED\"}"))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(jsonPath("$.data.length()").value(3));
-            mockMvc.perform(in(tenant, get("/kaya/machines").param("userId", ada.userId()), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines").param("userId", ada.userId()), jwtOf(tenant.member().getUser()), null))
                     .andExpect(jsonPath("$.data.length()").value(2));
-            mockMvc.perform(in(tenant, get("/kaya/machines").param("userId", ada.userId()).param("status", "RETIRED"),
+            mockMvc.perform(in(tenant, get("/skills/machines").param("userId", ada.userId()).param("status", "RETIRED"),
                             jwtOf(tenant.member().getUser()), null))
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].id").value(retired));
@@ -646,7 +646,7 @@ class MachineControllerIT extends AbstractTenantIT {
             Person eve = signIn(foreign, "eve");
             createMachine(foreign, eve, "laptop");
 
-            mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
@@ -656,15 +656,15 @@ class MachineControllerIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             Person ada = signIn(tenant, "ada");
             String personsMachine = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
-            String agentId = createAgent(tenant, "Scout", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
-            String agentsMachine = read(mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.admin().getUser()),
+            String agentId = createAgent(tenant, "Scout", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "SKILLS");
+            String agentsMachine = read(mockMvc.perform(in(tenant, post("/skills/machines"), jwtOf(tenant.admin().getUser()),
                             "{\"machineName\":\"cloud\",\"userId\":\"" + agentId + "\"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.machine.userKind").value("AGENT"))
                     .andReturn(), "$.data.machine.id");
 
             // A plain member, who cannot read the agent list, still sees which machine is an agent's.
-            mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(2))
                     .andExpect(jsonPath("$.data[?(@.id=='" + personsMachine + "')].userKind").value("HUMAN"))
@@ -672,7 +672,7 @@ class MachineControllerIT extends AbstractTenantIT {
                     .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userKind").value("AGENT"))
                     .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userId").value(agentId))
                     .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userDisplayName").value("Scout"));
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + agentsMachine), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + agentsMachine), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.userKind").value("AGENT"));
         }
@@ -687,9 +687,9 @@ class MachineControllerIT extends AbstractTenantIT {
             jdbcTemplate.update("DELETE FROM shrine.organization_members WHERE user_id = ?", ada.user().getId());
 
             // Act: a member opens the machine list and the laptop's page.
-            ResultActions machineList = mockMvc.perform(in(tenant, get("/kaya/machines"),
+            ResultActions machineList = mockMvc.perform(in(tenant, get("/skills/machines"),
                     jwtOf(tenant.member().getUser()), null));
-            ResultActions machinePage = mockMvc.perform(in(tenant, get("/kaya/machines/" + machineId),
+            ResultActions machinePage = mockMvc.perform(in(tenant, get("/skills/machines/" + machineId),
                     jwtOf(tenant.member().getUser()), null));
 
             // Assert: the laptop is still listed, without a member status, in both places.
@@ -708,9 +708,9 @@ class MachineControllerIT extends AbstractTenantIT {
             Person eve = signIn(foreign, "eve");
             String foreignMachine = read(createMachine(foreign, eve, "laptop"), "$.data.machine.id");
 
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + foreignMachine), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + foreignMachine), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isNotFound());
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + UUID.randomUUID()), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + UUID.randomUUID()), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isNotFound());
         }
     }

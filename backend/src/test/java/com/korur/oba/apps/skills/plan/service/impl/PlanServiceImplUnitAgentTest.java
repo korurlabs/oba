@@ -21,7 +21,7 @@ import java.util.UUID;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.skills.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.skills.plan.mapper.PlanMapper;
@@ -62,7 +62,7 @@ class PlanServiceImplUnitAgentTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                mock(PlanQueryService.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
+                mock(PlanQueryService.class), mock(SessionQueryService.class), mock(SkillsUserQueryService.class),
                 mock(UserAccessHelper.class), new AgentValidator(userQueryService, loggingService),
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
                 mock(AgentReviewFolderValidator.class),

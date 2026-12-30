@@ -28,7 +28,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -141,7 +141,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         return releaseRepository.findByRepositoryIdAndNumber(repositoryId, number).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.RELEASE_NOT_FOUND,
                     number, repositoryId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(ReleaseConstant.FIELD_REPOSITORY_ID, repositoryId.toString(), ReleaseConstant.FIELD_RELEASE, number));
         });
     }
@@ -158,7 +158,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         if (release.isEmpty() || !repositoryIdsOf(organizationId).contains(release.get().getRepositoryId())) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.RELEASE_ID_NOT_FOUND,
                     releaseId, organizationId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(ReleaseConstant.FIELD_RELEASE_ID, releaseId.toString()));
         }
         return release.get();
@@ -400,7 +400,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         if (!pack.getId().equals(version.getPackId())) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.VERSION_NOT_OF_PACK,
                     versionId, pack.getId(), organizationId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(ReleaseConstant.FIELD_VERSION_ID, versionId.toString()));
         }
         return version;

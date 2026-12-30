@@ -6,9 +6,9 @@ package com.korur.oba.apps.skills.agentwork.constant.helper;
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
-public final class KayaAgentChatInputWriterLogConstant {
+public final class SkillsAgentChatInputWriterLogConstant {
 
-    private KayaAgentChatInputWriterLogConstant() {
+    private SkillsAgentChatInputWriterLogConstant() {
         // Private constructor to prevent instantiation
     }
 

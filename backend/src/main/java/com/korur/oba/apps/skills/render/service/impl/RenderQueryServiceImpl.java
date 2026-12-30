@@ -25,7 +25,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -170,7 +170,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         }
         DeliveryPathInternal target = delivery.get();
         // A provider shortcut such as .claude/rules and a generated provider file such as .codex/hooks.json are never stored in a
-        // version: Kaya builds them only when it puts a release together, so no version has an answer for
+        // version: Skills builds them only when it puts a release together, so no version has an answer for
         // the path and the result is empty. AGENTS.md classifies as the root agents file here and is looked
         // up below like any stored file.
         if (target.kind() == FileKind.PROVIDER_SHORTCUT || target.kind() == FileKind.PROVIDER_GENERATED_FILE) {
@@ -419,7 +419,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         if (blob == null) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.BLOB_MISSING, versionId, organizationId,
                     file.blobId());
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(RenderConstant.FIELD_PATH, file.path()));
         }
         return new RenderedFile(file.path(), file.mode(), null, blob.getContent(), blob.getSha256(), blob.getId(),
@@ -448,7 +448,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
                     case SETTINGS -> requireSettingsObject(file);
                     case SKILL -> skillFiles.computeIfAbsent(delivery.skillName(), name -> new ArrayList<>()).add(file);
                     case SKILL_LINK -> skillLinks.put(delivery.skillName(), file);
-                    // A provider shortcut never gets here: requireDeliverable above refuses it, because Kaya
+                    // A provider shortcut never gets here: requireDeliverable above refuses it, because Skills
                     // derives the link in every release that delivers its source.
                     case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
                 }

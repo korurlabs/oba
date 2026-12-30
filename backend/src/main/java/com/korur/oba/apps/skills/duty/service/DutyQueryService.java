@@ -20,7 +20,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Reads duties: for a person one duty of an organization in full or a page of them as rows, for another Kaya domain the
+ * Reads duties: for a person one duty of an organization in full or a page of them as rows, for another Skills domain the
  * duty itself or a lock on its row, and for a job of the server the due duties of all organizations.
  *
  * Bigger picture:
@@ -54,7 +54,7 @@ public interface DutyQueryService {
      * @param dutyId         the duty id
      * @return the duty
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_DTY_001 when the organization has
      *         no such duty, including a duty of another organization
      */
     DutyDetailResponse getDuty(User user, UUID organizationId, UUID dutyId);
@@ -83,7 +83,7 @@ public interface DutyQueryService {
 
     /**
      * Purpose:
-     * Finds a duty of the organization for another Kaya domain.
+     * Finds a duty of the organization for another Skills domain.
      *
      * Bigger picture:
      * A missing duty is an empty answer and not an exception, because an exception would mark the caller's transaction
@@ -103,7 +103,7 @@ public interface DutyQueryService {
 
     /**
      * Purpose:
-     * Locks the row of a duty of the organization for another Kaya domain, until the caller's transaction ends.
+     * Locks the row of a duty of the organization for another Skills domain, until the caller's transaction ends.
      *
      * Bigger picture:
      * The caller waits for a change of the duty that is being saved, and later changes wait for the caller. The duty

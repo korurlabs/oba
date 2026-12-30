@@ -62,7 +62,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/delivery")
+@RequestMapping("/skills/delivery")
 @Tag(name = "Delivery", description = "Signed releases for the CLI, authenticated by a machine token")
 public class DeliveryController {
 
@@ -74,7 +74,7 @@ public class DeliveryController {
 
     /**
      * Lets the CLI recognise a checkout of the organization by comparing the checkout's remotes with
-     * this list on the laptop, instead of sending the remote of every checkout to Kaya.
+     * this list on the laptop, instead of sending the remote of every checkout to Skills.
      */
     @GetMapping("/repositories")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -84,10 +84,10 @@ public class DeliveryController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The organization and its active repositories; an empty "
                     + "list when it has none"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or expired, "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or expired, "
                     + "or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -115,13 +115,13 @@ public class DeliveryController {
                     + "repository has none"),
             @ApiResponse(responseCode = "304", description = "If-None-Match matches the current ETag; no body"),
             @ApiResponse(responseCode = "400", description = "GEN_API_001: remote URL not accepted"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or expired, "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or expired, "
                     + "or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no repository with this remote"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no repository with this remote"),
+            @ApiResponse(responseCode = "422", description = "SKL_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
                     + "missing or too long"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -151,12 +151,12 @@ public class DeliveryController {
                     + "verifies the signature over the manifest's UTF-8 bytes before it reads the file list")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Signed release"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no release of the organization has this id"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_012: the repository's remote URL changed after "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no release of the organization has this id"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_012: the repository's remote URL changed after "
                     + "the release; a new release is needed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -179,14 +179,14 @@ public class DeliveryController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Signed release"),
             @ApiResponse(responseCode = "400", description = "GEN_API_001: remote URL not accepted"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: unknown repository or release number"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_012: the repository's remote URL changed after "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: unknown repository or release number"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_012: the repository's remote URL changed after "
                     + "the release"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
+            @ApiResponse(responseCode = "422", description = "SKL_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
                     + "or number missing or invalid"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -212,11 +212,11 @@ public class DeliveryController {
                     + "organization names it. Errors answer the usual JSON envelope")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The content, application/octet-stream"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
+                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Skills "
                     + "access"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no release of the organization names this hash"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no release of the organization names this hash"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: sha256 is not 64 lower-case hex characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -248,20 +248,20 @@ public class DeliveryController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Proposal in review, with its review page"),
             @ApiResponse(responseCode = "400", description = "GEN_API_001: remote URL not accepted; the body malformed"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token refused"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: the user is not ACTIVE; ORG_SEC_001: not a "
                     + "member, or the membership is not ACTIVE; ORG_SEC_005: the organization is not ACTIVE; ORG_SEC_003: "
-                    + "the user is a GUEST; APP_SEC_001: the user has no Kaya access; AGT_SEC_002: the user is an agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: unknown repository or release number"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_002 {currentVersionId, conflicts}: the pack "
-                    + "changed a proposed path since the release, or a parent changed a path the target pack overrides; KAY_CFG_015: another version of it is in review; "
-                    + "KAY_CFG_016: the files change nothing; KAY_CFG_003: a path given by two packs"),
-            @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
-            @ApiResponse(responseCode = "422", description = "KAY_CFG_001 {violations}: a validation rule broken; KAY_CFG_019 "
+                    + "the user is a GUEST; APP_SEC_001: the user has no Skills access; AGT_SEC_002: the user is an agent"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: unknown repository or release number"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_002 {currentVersionId, conflicts}: the pack "
+                    + "changed a proposed path since the release, or a parent changed a path the target pack overrides; SKL_CFG_015: another version of it is in review; "
+                    + "SKL_CFG_016: the files change nothing; SKL_CFG_003: a path given by two packs"),
+            @ApiResponse(responseCode = "413", description = "SKL_VAL_012: body over 8 MiB"),
+            @ApiResponse(responseCode = "422", description = "SKL_CFG_001 {violations}: a validation rule broken; SKL_CFG_019 "
                     + "{owners}: paths of several packs, or {candidates}: a new path with no single deepest root pack; "
-                    + "KAY_CFG_040 {targetPackId, owners}: the target pack is unknown or not composed in the release, or not the "
-                    + "delivering pack or a child of it; KAY_CFG_028: "
-                    + "a new path no file kind accepts; KAY_VAL_002: repository archived; GEN_VAL_001: a field missing or "
+                    + "SKL_CFG_040 {targetPackId, owners}: the target pack is unknown or not composed in the release, or not the "
+                    + "delivering pack or a child of it; SKL_CFG_028: "
+                    + "a new path no file kind accepts; SKL_VAL_002: repository archived; GEN_VAL_001: a field missing or "
                     + "invalid, a path named twice, content not base64"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

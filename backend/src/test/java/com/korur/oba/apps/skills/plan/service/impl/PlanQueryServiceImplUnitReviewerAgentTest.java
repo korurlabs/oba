@@ -33,10 +33,10 @@ import com.korur.oba.apps.skills.agentwork.repository.AgentPlanVersionRepository
 import com.korur.oba.apps.skills.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.plan.dto.response.AgentPlanReviewResponse;
@@ -106,12 +106,12 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
         AgentReviewFolderValidator agentReviewFolderValidator = new AgentReviewFolderValidator(properties,
                 mock(GithubApprovalsClient.class), agentPlanVersionRepository, agentTicketReader, loggingService);
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository,
-                mock(PlanFeedbackRepository.class), mock(SessionQueryService.class), mock(KayaUserQueryService.class),
+                mock(PlanFeedbackRepository.class), mock(SessionQueryService.class), mock(SkillsUserQueryService.class),
                 repositoryQueryService, mock(OrganizationAccessQueryService.class),
-                mock(UserAccessHelper.class), new DeliveryProposalProperties("https://kaya.example.com/"),
+                mock(UserAccessHelper.class), new DeliveryProposalProperties("https://skills.example.com/"),
                 new PlanMapper(repositoryQueryService, mock(PackQueryService.class),
-                        mock(KayaUserQueryService.class), agentTicketReader, mock(AgentChatInputQueryService.class),
-                        mock(SessionQueryService.class), new DeliveryProposalProperties("https://kaya.example.com/")),
+                        mock(SkillsUserQueryService.class), agentTicketReader, mock(AgentChatInputQueryService.class),
+                        mock(SessionQueryService.class), new DeliveryProposalProperties("https://skills.example.com/")),
                 loggingService, new SortResolver(loggingService),
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator,
                 agentReviewFolderValidator);
@@ -218,7 +218,7 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
 
         @ParameterizedTest
         @MethodSource("outsideScopes")
-        @DisplayName("For a repository listed with a folder the read is refused with KAY_AGW_051 when the file scope "
+        @DisplayName("For a repository listed with a folder the read is refused with SKL_AGW_051 when the file scope "
                 + "is not known to stay inside it, so the plan waits for an admin")
         void fileScopeNotInsideTheFolder_isRefused(String[] fileScope) {
             // Arrange: an agent plan whose version has this file scope.
@@ -231,7 +231,7 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                     () -> planQueryService.getAgentPlanReview(reviewer, plan.getId(), version.getId()));
 
             // Assert: the refusal names the folder.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
         }
 
         @Test
@@ -254,7 +254,7 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
         }
 
         @Test
-        @DisplayName("An agent other than the configured reviewer is refused with KAY_AGW_045 before the plan is read")
+        @DisplayName("An agent other than the configured reviewer is refused with SKL_AGW_045 before the plan is read")
         void anotherAgent_isRefusedBeforeThePlanIsRead() {
             // Arrange: an agent that is not the configured reviewer.
             User other = agent(UUID.randomUUID());
@@ -264,12 +264,12 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                     () -> planQueryService.getAgentPlanReview(other, UUID.randomUUID(), UUID.randomUUID()));
 
             // Assert: the refusal names the reviewer rule, and no plan was read.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode(), refusal.getErrorCode());
             verifyNoInteractions(planRepository, planVersionRepository);
         }
 
         @Test
-        @DisplayName("A plan for a repository not on the review list is refused with KAY_AGW_046 before its version "
+        @DisplayName("A plan for a repository not on the review list is refused with SKL_AGW_046 before its version "
                 + "or ticket is read, so it waits for an admin")
         void repositoryNotListed_isRefusedBeforeTheVersionIsRead() {
             // Arrange: an agent plan in korurlabs/other, which the reviewer agent does not review.
@@ -282,12 +282,12 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                     () -> planQueryService.getAgentPlanReview(reviewer, plan.getId(), UUID.randomUUID()));
 
             // Assert: the refusal names the review list, and neither the version nor the ticket was read.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode(), refusal.getErrorCode());
             verifyNoInteractions(planVersionRepository, agentTicketReader);
         }
 
         @Test
-        @DisplayName("A person's spec plan answers KAY_NF_001, so the reviewer agent learns nothing of it")
+        @DisplayName("A person's spec plan answers SKL_NF_001, so the reviewer agent learns nothing of it")
         void specPlan_answersNotFound() {
             // Arrange: a person's spec plan.
             Plan plan = givenPlan(PlanKind.SPEC, 1);
@@ -297,7 +297,7 @@ class PlanQueryServiceImplUnitReviewerAgentTest {
                     () -> planQueryService.getAgentPlanReview(reviewer, plan.getId(), UUID.randomUUID()));
 
             // Assert: the plan answers as not found, and none of its versions was read.
-            assertEquals(ExceptionDomainKayaError.NOT_PLAN_FOUND.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.NOT_PLAN_FOUND.getCode(), refusal.getErrorCode());
             verifyNoInteractions(planVersionRepository);
         }
     }

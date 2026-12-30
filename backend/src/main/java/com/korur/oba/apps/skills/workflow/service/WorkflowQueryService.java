@@ -40,7 +40,7 @@ public interface WorkflowQueryService {
      * @param organizationId the organization of the request
      * @param workflowId    the workflow
      * @return the workflow with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such workflow, or its blob is missing
      */
     WorkflowDetailResponse getWorkflow(UUID organizationId, UUID workflowId);
@@ -54,7 +54,7 @@ public interface WorkflowQueryService {
      * @param organizationId the organization of the request
      * @param workflowId    the workflow
      * @return the workflow
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such workflow
      */
     Workflow getEntityById(UUID organizationId, UUID workflowId);

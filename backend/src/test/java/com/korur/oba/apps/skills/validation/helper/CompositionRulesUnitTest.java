@@ -87,7 +87,7 @@ class CompositionRulesUnitTest {
     }
 
     @Test
-    void validate_linkToADirectoryKayaDoesNotDeliver_isRefused() {
+    void validate_linkToADirectorySkillsDoesNotDeliver_isRefused() {
         List<PathCandidateInternal> files = List.of(file(".agents/rules/core.md", 10, true), link(".claude/rules", "../.git"),
                 link(".claude/templates", "../.agents"));
         assertEquals(List.of(ViolationRule.SYMLINK_TARGET_NOT_ALLOWED, ViolationRule.SYMLINK_TARGET_NOT_ALLOWED),

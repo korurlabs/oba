@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class PathMappingControllerIT extends AbstractVersionIT {
 
-    private static final String URL = "/kaya/path-mappings/comparison";
+    private static final String URL = "/skills/path-mappings/comparison";
     private static final String RULES_ROW = "$.data[?(@.kind == 'RULE')]";
 
     private UUID packVersionId;
@@ -125,9 +125,9 @@ class PathMappingControllerIT extends AbstractVersionIT {
 
     @Test
     void getProviderComparison_removedPathMappingsEndpoints_answer404() throws Exception {
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/path-mappings"), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/path-mappings"), member, null))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/path-mappings/tools"), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/path-mappings/tools"), member, null))
                 .andExpect(status().isNotFound());
     }
 

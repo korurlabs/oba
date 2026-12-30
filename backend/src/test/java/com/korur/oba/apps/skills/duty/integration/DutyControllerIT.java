@@ -57,8 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Purpose:
- * Tests the endpoints of the duties of an organization over HTTP: GET /kaya/duties, GET /kaya/duties/{id},
- * GET /kaya/duties/{id}/journal, POST /kaya/duties, PUT /kaya/duties/{id} and POST /kaya/duties/{id}/start and /stop.
+ * Tests the endpoints of the duties of an organization over HTTP: GET /skills/duties, GET /skills/duties/{id},
+ * GET /skills/duties/{id}/journal, POST /skills/duties, PUT /skills/duties/{id} and POST /skills/duties/{id}/start and /stop.
  * Shows who may list, read, create, change, start and stop them and who may read their journal, what each answer holds
  * and how every other request is refused.
  *
@@ -73,8 +73,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class DutyControllerIT extends AbstractAgentIT {
 
-    private static final String DUTIES_PATH = "/kaya/duties";
-    private static final String DUTY_PATH = "/kaya/duties/{id}";
+    private static final String DUTIES_PATH = "/skills/duties";
+    private static final String DUTY_PATH = "/skills/duties/{id}";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private Tenant tenant;
@@ -89,13 +89,13 @@ class DutyControllerIT extends AbstractAgentIT {
         tenant = newTenant();
         admin = jwtOf(tenant.admin().getUser());
         agentName = uniqueAgentName();
-        agentUserId = anAgentWithKaya(tenant, agentName);
+        agentUserId = anAgentWithSkills(tenant, agentName);
         person = tenant.member().getUser();
         dutyId = DutyFixture.insertDuty(jdbcTemplate, tenant.organization().getId(), agentUserId, person.getId());
     }
 
-    private UUID anAgentWithKaya(Tenant organization, String name) {
-        return UUID.fromString(createAgent(organization, name, AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA"));
+    private UUID anAgentWithSkills(Tenant organization, String name) {
+        return UUID.fromString(createAgent(organization, name, AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "SKILLS"));
     }
 
     private RequestPostProcessor tokenOf(UUID agentId) throws Exception {
@@ -114,7 +114,7 @@ class DutyControllerIT extends AbstractAgentIT {
     }
 
     private Instant storedInstant(String column) {
-        return jdbcTemplate.queryForObject("SELECT " + column + " FROM kaya.duties WHERE id = ?", Timestamp.class,
+        return jdbcTemplate.queryForObject("SELECT " + column + " FROM skills.duties WHERE id = ?", Timestamp.class,
                 dutyId).toInstant();
     }
 
@@ -138,25 +138,25 @@ class DutyControllerIT extends AbstractAgentIT {
     private UUID aDutyOfAnotherOrganization() {
         Tenant other = newTenant();
         return DutyFixture.insertDuty(jdbcTemplate, other.organization().getId(),
-                anAgentWithKaya(other, uniqueAgentName()), other.member().getUser().getId());
+                anAgentWithSkills(other, uniqueAgentName()), other.member().getUser().getId());
     }
 
     private UUID storedRepositoryId() {
-        return jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.duties WHERE id = ?", UUID.class, dutyId);
+        return jdbcTemplate.queryForObject("SELECT repository_id FROM skills.duties WHERE id = ?", UUID.class, dutyId);
     }
 
     // Every column of the stored duty as one text, so any changed value shows; no entry for an unknown id.
     private List<String> storedRowOf(UUID id) {
-        return jdbcTemplate.queryForList("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, id);
+        return jdbcTemplate.queryForList("SELECT d::text FROM skills.duties d WHERE d.id = ?", String.class, id);
     }
 
     private void storeStatus(UUID id, String status) {
-        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", status, id);
+        jdbcTemplate.update("UPDATE skills.duties SET status = ?::skills_duty_status_enum WHERE id = ?", status, id);
     }
 
     // Why a duty cannot be started now.
     private enum Obstacle {
-        AGENT_DISABLED, NAMED_PERSON_DISABLED, AGENT_WITHOUT_KAYA, NAMED_PERSON_WITHOUT_KAYA, REPOSITORY_ARCHIVED
+        AGENT_DISABLED, NAMED_PERSON_DISABLED, AGENT_WITHOUT_SKILLS, NAMED_PERSON_WITHOUT_SKILLS, REPOSITORY_ARCHIVED
     }
 
     private void putInTheWay(Obstacle obstacle) {
@@ -165,13 +165,13 @@ class DutyControllerIT extends AbstractAgentIT {
         switch (obstacle) {
             case AGENT_DISABLED -> jdbcTemplate.update(disableUser, agentUserId);
             case NAMED_PERSON_DISABLED -> jdbcTemplate.update(disableUser, person.getId());
-            case AGENT_WITHOUT_KAYA -> jdbcTemplate.update(
+            case AGENT_WITHOUT_SKILLS -> jdbcTemplate.update(
                     "DELETE FROM shrine.organization_app_grants WHERE user_id = ?", agentUserId);
-            // People hold Kaya through their group here, so only the owner keeps it; the agent has its own grant.
-            case NAMED_PERSON_WITHOUT_KAYA -> jdbcTemplate.update("DELETE FROM shrine.organization_app_grants "
-                    + "WHERE organization_id = ? AND app = 'KAYA'::shrine_app_grant_app_enum AND group_id IS NOT NULL",
+            // People hold Skills through their group here, so only the owner keeps it; the agent has its own grant.
+            case NAMED_PERSON_WITHOUT_SKILLS -> jdbcTemplate.update("DELETE FROM shrine.organization_app_grants "
+                    + "WHERE organization_id = ? AND app = 'SKILLS'::shrine_app_grant_app_enum AND group_id IS NOT NULL",
                     tenant.organization().getId());
-            case REPOSITORY_ARCHIVED -> jdbcTemplate.update("UPDATE kaya.repositories "
+            case REPOSITORY_ARCHIVED -> jdbcTemplate.update("UPDATE skills.repositories "
                     + "SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?", storedRepositoryId());
         }
     }
@@ -193,7 +193,7 @@ class DutyControllerIT extends AbstractAgentIT {
         void asAdmin_answersEveryStoredField() throws Exception {
             // Arrange: a person raised the weekly limit of ticket starts, and the duty has a repository.
             DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 6);
-            UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.duties WHERE id = ?",
+            UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM skills.duties WHERE id = ?",
                     UUID.class, dutyId);
 
             // Act: an admin reads the duty.
@@ -261,12 +261,12 @@ class DutyControllerIT extends AbstractAgentIT {
         }
 
         @Test
-        @DisplayName("An admin without Kaya access may not read a duty")
-        void adminWithoutKayaAccess_isRefused() throws Exception {
+        @DisplayName("An admin without Skills access may not read a duty")
+        void adminWithoutSkillsAccess_isRefused() throws Exception {
             // Arrange: an organization that grants its members no app has a duty. An owner would open every app.
             Tenant ungranted = newTenantWithoutGrants();
             UUID ungrantedDutyId = DutyFixture.insertDuty(jdbcTemplate, ungranted.organization().getId(),
-                    anAgentWithKaya(ungranted, uniqueAgentName()), ungranted.member().getUser().getId());
+                    anAgentWithSkills(ungranted, uniqueAgentName()), ungranted.member().getUser().getId());
 
             // Act: its admin reads the duty.
             ResultActions answer = readDuty(ungranted, ungrantedDutyId, jwtOf(ungranted.admin().getUser()));
@@ -298,7 +298,7 @@ class DutyControllerIT extends AbstractAgentIT {
             // Arrange: another organization has a duty.
             Tenant other = newTenant();
             UUID foreignDutyId = DutyFixture.insertDuty(jdbcTemplate, other.organization().getId(),
-                    anAgentWithKaya(other, uniqueAgentName()), other.member().getUser().getId());
+                    anAgentWithSkills(other, uniqueAgentName()), other.member().getUser().getId());
 
             // Act: an admin asks in their own organization for that duty and for an id that does not exist.
             ResultActions foreignAnswer = readDuty(tenant, foreignDutyId, admin);
@@ -306,11 +306,11 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: both are not found with the same error, and neither answer holds a duty.
             foreignAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_001"))
                     .andExpect(jsonPath("$.error.errorValues").doesNotExist())
                     .andExpect(jsonPath("$.data").doesNotExist());
             unknownAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_001"))
                     .andExpect(jsonPath("$.data").doesNotExist());
             assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
         }
@@ -318,7 +318,7 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("An agent may not read a duty, even when its membership holds the admin role")
         void agentHoldingAdmin_isRefused() throws Exception {
-            // Arrange: an agent with Kaya access was made admin in the database, which no endpoint allows.
+            // Arrange: an agent with Skills access was made admin in the database, which no endpoint allows.
             RequestPostProcessor agent = tokenOf(agentUserId);
             jdbcTemplate.update("UPDATE shrine.organization_members"
                     + " SET role = 'ADMIN'::shrine_organization_member_role_enum WHERE user_id = ?", agentUserId);
@@ -326,10 +326,10 @@ class DutyControllerIT extends AbstractAgentIT {
             // Act: the agent reads its own duty.
             ResultActions answer = readDuty(tenant, dutyId, agent);
 
-            // Assert: it is refused at the token for reaching Kaya and gets no duty.
+            // Assert: it is refused at the token for reaching Skills and gets no duty.
             answer.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
-                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 
@@ -417,7 +417,7 @@ class DutyControllerIT extends AbstractAgentIT {
         }
 
         private long dutiesOfTheOrganization() {
-            return count("SELECT count(*) FROM kaya.duties WHERE organization_id = ?", tenant.organization().getId());
+            return count("SELECT count(*) FROM skills.duties WHERE organization_id = ?", tenant.organization().getId());
         }
 
         // Sends a new duty that must be refused and checks that the organization has the duties it had before.
@@ -509,7 +509,7 @@ class DutyControllerIT extends AbstractAgentIT {
             assertNotEquals(sentId, createdId);
             // The stored duty belongs to the organization of the request.
             assertEquals(tenant.organization().getId(), jdbcTemplate.queryForObject(
-                    "SELECT organization_id FROM kaya.duties WHERE id = ?", UUID.class, createdId));
+                    "SELECT organization_id FROM skills.duties WHERE id = ?", UUID.class, createdId));
         }
 
         @Test
@@ -524,7 +524,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the disabled agent is refused.
             answer.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_003"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_003"));
         }
 
         @Test
@@ -533,7 +533,7 @@ class DutyControllerIT extends AbstractAgentIT {
             // Arrange: another organization has an active agent.
             Tenant other = newTenant();
             Map<String, Object> foreignBody = aNewDuty();
-            foreignBody.put("agentUserId", anAgentWithKaya(other, uniqueAgentName()));
+            foreignBody.put("agentUserId", anAgentWithSkills(other, uniqueAgentName()));
             Map<String, Object> unknownBody = aNewDuty();
             unknownBody.put("agentUserId", UUID.randomUUID());
 
@@ -543,7 +543,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: both are refused with the same error.
             foreignAnswer.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_003"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_003"));
             unknownAnswer.andExpect(status().isUnprocessableEntity());
             assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
         }
@@ -560,7 +560,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the person is refused as the named person.
             answer.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_004"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_004"));
         }
 
         @Test
@@ -580,10 +580,10 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: both are not found with one code, and each answer repeats only the id that was sent.
             foreignAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.repositoryId").value(foreignRepositoryId.toString()));
             unknownAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.repositoryId").value(unknownRepositoryId.toString()));
         }
 
@@ -707,7 +707,7 @@ class DutyControllerIT extends AbstractAgentIT {
         @Test
         @DisplayName("An agent may not create a duty, even when its membership holds the admin role")
         void agentHoldingAdmin_isRefused() throws Exception {
-            // Arrange: an agent with Kaya access was made admin in the database, which no endpoint allows.
+            // Arrange: an agent with Skills access was made admin in the database, which no endpoint allows.
             RequestPostProcessor agent = tokenOf(agentUserId);
             jdbcTemplate.update("UPDATE shrine.organization_members"
                     + " SET role = 'ADMIN'::shrine_organization_member_role_enum WHERE user_id = ?", agentUserId);
@@ -715,10 +715,10 @@ class DutyControllerIT extends AbstractAgentIT {
             // Act: the agent creates a duty for itself.
             ResultActions answer = createRefused(agent, aNewDuty());
 
-            // Assert: it is refused at the token for reaching Kaya.
+            // Assert: it is refused at the token for reaching Skills.
             answer.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
-                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+                    .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"));
         }
     }
 
@@ -769,10 +769,10 @@ class DutyControllerIT extends AbstractAgentIT {
         void changeOfEveryField_answersTheNewValuesAsTheReadDoes() throws Exception {
             // Arrange
             // The duty is active, which the change must keep.
-            jdbcTemplate.update("UPDATE kaya.duties SET status = 'ACTIVE'::kaya_duty_status_enum WHERE id = ?", dutyId);
+            jdbcTemplate.update("UPDATE skills.duties SET status = 'ACTIVE'::skills_duty_status_enum WHERE id = ?", dutyId);
             // The organization has another agent, person and repository to change to.
             String newAgentName = uniqueAgentName();
-            UUID newAgentUserId = anAgentWithKaya(tenant, newAgentName);
+            UUID newAgentUserId = anAgentWithSkills(tenant, newAgentName);
             User newPerson = createActiveMember(tenant.organization(), tenant.domain(), OrganizationMemberRole.MEMBER)
                     .getUser();
             UUID newRepositoryId = DutyFixture.insertRepository(jdbcTemplate, tenant.organization().getId());
@@ -852,8 +852,8 @@ class DutyControllerIT extends AbstractAgentIT {
                     .andExpect(jsonPath("$.data.approver.id").value(tenant.admin().getUser().getId().toString()));
             // The stored duty stays in its organization, and none has the sent id.
             assertEquals(tenant.organization().getId(), jdbcTemplate.queryForObject(
-                    "SELECT organization_id FROM kaya.duties WHERE id = ?", UUID.class, dutyId));
-            assertEquals(0L, count("SELECT count(*) FROM kaya.duties WHERE id = ?", sentId));
+                    "SELECT organization_id FROM skills.duties WHERE id = ?", UUID.class, dutyId));
+            assertEquals(0L, count("SELECT count(*) FROM skills.duties WHERE id = ?", sentId));
         }
 
         @Test
@@ -869,7 +869,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the change is refused as outdated.
             answer.andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_002"));
         }
 
         @Test
@@ -973,7 +973,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: both are not found with the same error.
             foreignAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_001"));
             unknownAnswer.andExpect(status().isNotFound());
             assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
         }
@@ -983,7 +983,7 @@ class DutyControllerIT extends AbstractAgentIT {
         void foreignAndUnknownAgent_answerTheSame422() throws Exception {
             // Arrange: another organization has an active agent.
             Map<String, Object> foreignBody = aChange();
-            foreignBody.put("agentUserId", anAgentWithKaya(newTenant(), uniqueAgentName()));
+            foreignBody.put("agentUserId", anAgentWithSkills(newTenant(), uniqueAgentName()));
             Map<String, Object> unknownBody = aChange();
             unknownBody.put("agentUserId", UUID.randomUUID());
 
@@ -993,7 +993,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: both are refused with the same error.
             foreignAnswer.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_003"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_003"));
             unknownAnswer.andExpect(status().isUnprocessableEntity());
             assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
         }
@@ -1010,7 +1010,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the person is refused as the named person.
             answer.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_004"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_004"));
         }
 
         @Test
@@ -1026,7 +1026,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the repository is not found.
             answer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
 
         @Test
@@ -1049,10 +1049,10 @@ class DutyControllerIT extends AbstractAgentIT {
             // Act: the agent changes its own duty.
             ResultActions answer = updateRefused(agent, dutyId, aChange());
 
-            // Assert: it is refused at the token for reaching Kaya.
+            // Assert: it is refused at the token for reaching Skills.
             answer.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
-                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+                    .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"));
         }
     }
 
@@ -1070,7 +1070,7 @@ class DutyControllerIT extends AbstractAgentIT {
         }
 
         private void createdAt(UUID id, String moment) {
-            jdbcTemplate.update("UPDATE kaya.duties SET created_at = ?::timestamptz WHERE id = ?", moment, id);
+            jdbcTemplate.update("UPDATE skills.duties SET created_at = ?::timestamptz WHERE id = ?", moment, id);
         }
 
         private List<String> idsOf(ResultActions answer) throws Exception {
@@ -1089,7 +1089,7 @@ class DutyControllerIT extends AbstractAgentIT {
         void asAdmin_answersEveryFieldOfTheRow() throws Exception {
             // Arrange: the approver differs from the named person, and the weekly limit of ticket starts was raised.
             User approver = tenant.admin().getUser();
-            jdbcTemplate.update("UPDATE kaya.duties SET approver_user_id = ? WHERE id = ?", approver.getId(), dutyId);
+            jdbcTemplate.update("UPDATE skills.duties SET approver_user_id = ? WHERE id = ?", approver.getId(), dutyId);
             DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 6);
             UUID repositoryId = storedRepositoryId();
 
@@ -1295,10 +1295,10 @@ class DutyControllerIT extends AbstractAgentIT {
             // Act: the agent lists the duties.
             ResultActions answer = list(tenant, agent, "");
 
-            // Assert: it is refused at the token for reaching Kaya and gets no duty.
+            // Assert: it is refused at the token for reaching Skills and gets no duty.
             answer.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
-                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 
@@ -1306,7 +1306,7 @@ class DutyControllerIT extends AbstractAgentIT {
         @DisplayName("A page of 2 and a page of 5 duties run the same number of statements")
         void pageOfTwoAndPageOfFive_runTheSameNumberOfStatements() throws Exception {
             // Arrange: five duties, alternating between two agents and two people.
-            UUID secondAgentUserId = anAgentWithKaya(tenant, uniqueAgentName());
+            UUID secondAgentUserId = anAgentWithSkills(tenant, uniqueAgentName());
             UUID secondPersonId = tenant.owner().getUser().getId();
             for (int index = 0; index < 4; index++) {
                 if (index % 2 == 0) {
@@ -1364,7 +1364,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
         // A duty with one entry in the given organization; returns the duty id.
         private UUID aDutyWithAnEntryIn(Tenant organization) {
-            UUID agentOfTheDuty = anAgentWithKaya(organization, uniqueAgentName());
+            UUID agentOfTheDuty = anAgentWithSkills(organization, uniqueAgentName());
             UUID storedDutyId = DutyFixture.insertDuty(jdbcTemplate, organization.organization().getId(),
                     agentOfTheDuty, organization.member().getUser().getId());
             DutyJournalFixture.insertEntry(jdbcTemplate, organization.organization().getId(), storedDutyId,
@@ -1384,7 +1384,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
         // Every column of the stored entry as one text, so any changed value shows; no element for a deleted entry.
         private List<String> storedEntryOf(UUID entryId) {
-            return jdbcTemplate.queryForList("SELECT e::text FROM kaya.duty_journal_entries e WHERE e.id = ?",
+            return jdbcTemplate.queryForList("SELECT e::text FROM skills.duty_journal_entries e WHERE e.id = ?",
                     String.class, entryId);
         }
 
@@ -1564,10 +1564,10 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: both are not found with the same error, and neither answer holds an entry.
             foreignAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_001"))
                     .andExpect(jsonPath("$.data").doesNotExist());
             unknownAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_001"))
                     .andExpect(jsonPath("$.data").doesNotExist());
             assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
         }
@@ -1604,8 +1604,8 @@ class DutyControllerIT extends AbstractAgentIT {
         }
 
         @Test
-        @DisplayName("An admin without Kaya access may not read the journal")
-        void adminWithoutKayaAccess_isRefused() throws Exception {
+        @DisplayName("An admin without Skills access may not read the journal")
+        void adminWithoutSkillsAccess_isRefused() throws Exception {
             // Arrange: an organization that grants its members no app has a duty with an entry.
             Tenant ungranted = newTenantWithoutGrants();
             UUID ungrantedDutyId = aDutyWithAnEntryIn(ungranted);
@@ -1629,10 +1629,10 @@ class DutyControllerIT extends AbstractAgentIT {
             // Act: the agent reads the journal of its duty.
             ResultActions answer = readJournal(tenant, dutyId, agent, "");
 
-            // Assert: it is refused at the token for reaching Kaya and gets no entry.
+            // Assert: it is refused at the token for reaching Skills and gets no entry.
             answer.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
-                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"))
+                    .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 
@@ -1641,7 +1641,7 @@ class DutyControllerIT extends AbstractAgentIT {
         void machineTokenOfTheAgent_answers401() throws Exception {
             // Arrange: the journal has an entry, and the owner registered a machine for the agent of the duty.
             anEntryWrittenAt(ENTRY_TIME);
-            ResultActions registration = mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+            ResultActions registration = mockMvc.perform(in(tenant, post("/skills/machines"), ownerJwt(tenant),
                     "{\"machineName\":\"cloud\",\"userId\":\"" + agentUserId + "\"}"));
             registration.andExpect(status().isCreated());
             String machineToken = read(registration.andReturn(), "$.data.token");
@@ -1651,7 +1651,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the token is refused outside the machine paths and no entry is answered.
             answer.andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 
@@ -1808,19 +1808,19 @@ class DutyControllerIT extends AbstractAgentIT {
             // Act: the agent sends the request.
             ResultActions answer = sendRefused(tenant, dutyId, agent);
 
-            // Assert: it is refused at the token for reaching Kaya.
+            // Assert: it is refused at the token for reaching Skills.
             answer.andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("AGT_SEC_002"))
-                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+                    .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"));
         }
 
         @Test
-        @DisplayName("An admin without Kaya access is refused and the duty stays as it was")
-        void adminWithoutKayaAccess_isRefused() throws Exception {
+        @DisplayName("An admin without Skills access is refused and the duty stays as it was")
+        void adminWithoutSkillsAccess_isRefused() throws Exception {
             // Arrange: an organization that grants its members no app has a duty.
             Tenant ungranted = newTenantWithoutGrants();
             UUID ungrantedDutyId = DutyFixture.insertDuty(jdbcTemplate, ungranted.organization().getId(),
-                    anAgentWithKaya(ungranted, uniqueAgentName()), ungranted.member().getUser().getId());
+                    anAgentWithSkills(ungranted, uniqueAgentName()), ungranted.member().getUser().getId());
             makeChangeable(ungrantedDutyId);
 
             // Act: its admin sends the request.
@@ -1844,7 +1844,7 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: both are not found with the same error.
             foreignAnswer.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_001"));
             unknownAnswer.andExpect(status().isNotFound());
             assertEquals(errorOf(unknownAnswer), errorOf(foreignAnswer));
         }
@@ -1897,14 +1897,14 @@ class DutyControllerIT extends AbstractAgentIT {
         void outdatedVersion_answers409(String storedStatus) throws Exception {
             // Arrange: the duty was saved again after the person read version 0.
             storeStatus(dutyId, storedStatus);
-            jdbcTemplate.update("UPDATE kaya.duties SET version = 1 WHERE id = ?", dutyId);
+            jdbcTemplate.update("UPDATE skills.duties SET version = 1 WHERE id = ?", dutyId);
 
             // Act: the admin starts the duty with the outdated version.
             ResultActions answer = startRefused(admin, FIRST_VERSION);
 
             // Assert: the start is refused as based on an outdated version.
             answer.andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_002"));
         }
 
         @ParameterizedTest(name = "body {0}")
@@ -1932,9 +1932,9 @@ class DutyControllerIT extends AbstractAgentIT {
         }
 
         @ParameterizedTest(name = "{0} gives {1}")
-        @CsvSource({"AGENT_DISABLED, KAY_DTY_003", "NAMED_PERSON_DISABLED, KAY_DTY_004",
-                "AGENT_WITHOUT_KAYA, APP_VAL_002", "NAMED_PERSON_WITHOUT_KAYA, APP_VAL_002",
-                "REPOSITORY_ARCHIVED, KAY_VAL_002"})
+        @CsvSource({"AGENT_DISABLED, SKL_DTY_003", "NAMED_PERSON_DISABLED, SKL_DTY_004",
+                "AGENT_WITHOUT_SKILLS, APP_VAL_002", "NAMED_PERSON_WITHOUT_SKILLS, APP_VAL_002",
+                "REPOSITORY_ARCHIVED, SKL_VAL_002"})
         @DisplayName("An agent, named person or repository that is not usable now refuses the start")
         void unusableReference_answers422(Obstacle obstacle, String errorCode) throws Exception {
             // Arrange: the duty's agent, named person or repository is not usable now.
@@ -1977,9 +1977,9 @@ class DutyControllerIT extends AbstractAgentIT {
 
             // Assert: the start is refused as outdated, and the duty is still active.
             answer.andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_002"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_DTY_002"));
             assertEquals("ACTIVE", jdbcTemplate.queryForObject(
-                    "SELECT status::text FROM kaya.duties WHERE id = ?", String.class, dutyId));
+                    "SELECT status::text FROM skills.duties WHERE id = ?", String.class, dutyId));
         }
     }
 

@@ -30,7 +30,7 @@ public record PlanReferenceResponse(
          * Bigger picture:
          * The plans list, its filters and a plan's page mark the agents among the users and reviewers they name,
          * so a reader tells an agent's plan or feedback from a person's. The plan mapper reads the kind through
-         * {@link com.korur.oba.apps.skills.identity.service.KayaUserQueryService#getKinds}, deleted users included,
+         * {@link com.korur.oba.apps.skills.identity.service.SkillsUserQueryService#getKinds}, deleted users included,
          * so a user who left keeps the kind.
          *
          * @docType STANDARD

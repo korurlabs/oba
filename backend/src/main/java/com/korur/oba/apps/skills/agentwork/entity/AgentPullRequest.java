@@ -36,7 +36,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * Entity representing a pull request an agent run opened for a ticket, with
  * the run that opened it, its check verdict, the counters that cap the
  * automatic rounds, the review comments waiting for an active run to end,
- * and the hold that keeps Kaya from firing a run itself.
+ * and the hold that keeps Skills from firing a run itself.
  *
  * The run names exactly which agent opened the pull request, so the approval
  * check refuses the owner of that agent without inferring the agent from the
@@ -48,7 +48,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * reading a pull request loads no ticket or user.
  */
 @Entity
-@Table(name = "agent_pull_requests", schema = "kaya")
+@Table(name = "agent_pull_requests", schema = "skills")
 @SuperBuilder
 @Getter
 @Setter
@@ -190,7 +190,7 @@ public class AgentPullRequest extends BaseEntity {
     private Instant headPushedAt;
 
     /**
-     * Kind of the run Kaya holds instead of firing it, because the pull
+     * Kind of the run Skills holds instead of firing it, because the pull
      * request changes agent configuration; null when no run is held.
      */
     @Enumerated(EnumType.STRING)
@@ -208,7 +208,7 @@ public class AgentPullRequest extends BaseEntity {
     private String[] heldPaths;
 
     /**
-     * Head commit SHA on which Kaya last reported merge conflicts; null before the first report. A head
+     * Head commit SHA on which Skills last reported merge conflicts; null before the first report. A head
      * equal to it is not reported again, and a new head with conflicts is.
      */
     @JdbcTypeCode(SqlTypes.CHAR)
@@ -216,7 +216,7 @@ public class AgentPullRequest extends BaseEntity {
     private String conflictHeadSha;
 
     /**
-     * First head commit SHA on which Kaya found the pull request changing agent configuration; null while
+     * First head commit SHA on which Skills found the pull request changing agent configuration; null while
      * no head did. Never cleared: once set, the agent's pushes to the pull request are refused and every
      * later head gets the failing agent configuration check as well.
      */
@@ -225,7 +225,7 @@ public class AgentPullRequest extends BaseEntity {
     private String agentConfigHeadSha;
 
     /**
-     * Time Kaya last allowed the agent a push to the head branch; null before the first allowance. A
+     * Time Skills last allowed the agent a push to the head branch; null before the first allowance. A
      * counted head move needs an allowance given since the move before it.
      */
     @Column(name = "push_allowed_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
@@ -241,8 +241,8 @@ public class AgentPullRequest extends BaseEntity {
     private String uncheckedPushHeadSha;
 
     /**
-     * Head commit SHA GitHub last reported that Kaya could not check, because the read of its changed files
-     * failed; null while every head Kaya saw was checked. While it is set, the agent's pushes are refused;
+     * Head commit SHA GitHub last reported that Skills could not check, because the read of its changed files
+     * failed; null while every head Skills saw was checked. While it is set, the agent's pushes are refused;
      * the sweep clears it once a read of the head GitHub shows succeeds.
      */
     @JdbcTypeCode(SqlTypes.CHAR)
@@ -272,7 +272,7 @@ public class AgentPullRequest extends BaseEntity {
     private int reviewFireCount = 0;
 
     /**
-     * Head commit SHA the reviewer agent last posted its verdict on through Kaya; null while it posted none.
+     * Head commit SHA the reviewer agent last posted its verdict on through Skills; null while it posted none.
      * A head with a verdict is never asked for again.
      */
     @JdbcTypeCode(SqlTypes.CHAR)

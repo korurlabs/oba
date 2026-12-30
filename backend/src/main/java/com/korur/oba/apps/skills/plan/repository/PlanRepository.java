@@ -79,7 +79,7 @@ public interface PlanRepository extends JpaRepository<Plan, UUID>, JpaSpecificat
 
     /**
      * The plans of a user whose latest version came from the given session: the plans that session waits on for a
-     * verdict. Plans of the excluded kind are left out: an {@link PlanKind#AGENT} plan is decided in Kaya only, never
+     * verdict. Plans of the excluded kind are left out: an {@link PlanKind#AGENT} plan is decided in Skills only, never
      * from the session of its run. The order comes from
      * {@link com.korur.oba.apps.skills.plan.dto.request.PlanSessionPlansQueryRequest}, the plan changed last first.
      *

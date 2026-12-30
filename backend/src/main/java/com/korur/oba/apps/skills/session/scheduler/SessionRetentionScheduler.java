@@ -32,7 +32,7 @@ public class SessionRetentionScheduler {
     private final LoggingService loggingService;
     private final Clock clock;
 
-    @Scheduled(cron = "${kaya.session.retention.cron:0 30 3 * * *}", zone = BusinessCalendar.SCHEDULER_ZONE_ID)
+    @Scheduled(cron = "${skills.session.retention.cron:0 30 3 * * *}", zone = BusinessCalendar.SCHEDULER_ZONE_ID)
     public void deleteExpiredSessions() {
         loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, SessionServiceLogConstant.RETENTION_STARTED);
         try {

@@ -100,7 +100,7 @@ public record PushRequest(
     }
 
     /**
-     * A reminder to post today's daily update: "Ayşe Kaya reminds you to post today's update.
+     * A reminder to post today's daily update: "Ayşe Yılmaz reminds you to post today's update.
      * Deadline 10:30."
      *
      * @param organizationId the organization of the daily update

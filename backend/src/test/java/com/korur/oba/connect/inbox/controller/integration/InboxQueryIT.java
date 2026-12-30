@@ -189,13 +189,13 @@ class InboxQueryIT extends AbstractTenantIT {
         }
 
         @Test
-        @DisplayName("A guest sees Kazan and Kalkan, not Kaya, Otak or Drive, even when every app is granted")
+        @DisplayName("A guest sees Kazan and Kalkan, not Skills, Otak or Drive, even when every app is granted")
         void guestWithEveryAppGranted_seesOnlyTheAppsOpenToGuests() throws Exception {
             // Arrange: one notification waits in each app for a guest of an organization that grants every app.
             Tenant tenant = newTenant();
             User guest = createActiveMember(tenant.organization(), tenant.domain(), OrganizationMemberRole.GUEST)
                     .getUser();
-            for (App app : List.of(App.KAZAN, App.KALKAN, App.KAYA, App.OTAK, App.DRIVE)) {
+            for (App app : List.of(App.KAZAN, App.KALKAN, App.SKILLS, App.OTAK, App.DRIVE)) {
                 anUnreadNotification(tenant.organization(), guest, app);
             }
 
@@ -367,7 +367,7 @@ class InboxQueryIT extends AbstractTenantIT {
     class CountUnread {
 
         @Test
-        @DisplayName("A guest counts the apps open to guests, not Kaya or Otak, even when every app is granted")
+        @DisplayName("A guest counts the apps open to guests, not Skills or Otak, even when every app is granted")
         void guestWithEveryAppGranted_countsOnlyTheAppsOpenToGuests() throws Exception {
             // Arrange
             // A guest belongs to an organization that grants every app to everyone.
@@ -377,7 +377,7 @@ class InboxQueryIT extends AbstractTenantIT {
             // One unread notification waits in each app.
             anUnreadNotification(tenant.organization(), guest, App.KAZAN);
             anUnreadNotification(tenant.organization(), guest, App.KALKAN);
-            anUnreadNotification(tenant.organization(), guest, App.KAYA);
+            anUnreadNotification(tenant.organization(), guest, App.SKILLS);
             anUnreadNotification(tenant.organization(), guest, App.OTAK);
 
             // Act and Assert: the guest counts the one of Kazan and the one of Kalkan.
@@ -488,7 +488,7 @@ class InboxQueryIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             User member = tenant.member().getUser();
             anUnreadNotification(tenant.organization(), member, App.KAZAN);
-            anUnreadNotification(tenant.organization(), member, App.KAYA);
+            anUnreadNotification(tenant.organization(), member, App.SKILLS);
             aReadNotification(tenant.organization(), member, App.KAZAN);
 
             // Act and Assert: the two unread ones are counted.

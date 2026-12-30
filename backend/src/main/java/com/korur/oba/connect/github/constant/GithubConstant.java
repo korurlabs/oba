@@ -288,10 +288,10 @@ public final class GithubConstant {
 
     // ── Merge conflict check run ────────────────────────────────────────────
 
-    // GitHub sends no event when a push to the base branch puts a pull request in conflict, so Kaya posts
+    // GitHub sends no event when a push to the base branch puts a pull request in conflict, so Skills posts
     // this failing check on the head of an agent's pull request, where the agent's session watching the
     // checks sees it. The name differs from the approval check's, so it is never taken for an approval.
-    public static final String CONFLICT_CHECK_RUN_NAME = "Kaya merge conflict";
+    public static final String CONFLICT_CHECK_RUN_NAME = "Skills merge conflict";
 
     public static final String CHECK_RUN_CONCLUSION_FAILURE = "failure";
 
@@ -306,7 +306,7 @@ public final class GithubConstant {
 
     // Posted failing on a head of an agent's pull request that lacks commits of the default branch, where the
     // agent's session watching the checks sees that the branch must be updated.
-    public static final String BEHIND_CHECK_RUN_NAME = "Kaya branch behind";
+    public static final String BEHIND_CHECK_RUN_NAME = "Skills branch behind";
 
     public static final String BEHIND_CHECK_RUN_TITLE = "Behind the default branch";
 
@@ -316,28 +316,28 @@ public final class GithubConstant {
     // ── Agent configuration check run ───────────────────────────────────────
 
     // Posted failing on the head of an agent's pull request that changes agent configuration, the files that
-    // steer the next agent working in the repository. Kaya refuses the agent's pushes to that pull request,
+    // steer the next agent working in the repository. Skills refuses the agent's pushes to that pull request,
     // and this check tells the agent's session why; a person reviews the change instead.
-    public static final String AGENT_CONFIGURATION_CHECK_RUN_NAME = "Kaya agent configuration";
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_NAME = "Skills agent configuration";
 
     public static final String AGENT_CONFIGURATION_CHECK_RUN_TITLE = "Changes agent configuration";
 
     public static final String AGENT_CONFIGURATION_CHECK_RUN_SUMMARY = "This commit changes files that steer the "
-            + "agents working in this repository, such as .github, .agents, .claude, .codex or .kaya, AGENTS.md, "
+            + "agents working in this repository, such as .github, .agents, .claude, .codex or .skills, AGENTS.md, "
             + "CLAUDE.md or .mcp.json. The Agents app refuses the agent's pushes to this pull request; a person "
             + "reviews the change in the pull request approval view. Every later push to this pull request gets this "
             + "check too, also one that undoes the change, because the CI of this commit already ran with it.";
 
     // ── Push check run ──────────────────────────────────────────────────────
 
-    // Posted failing on a head of an agent's pull request that reached GitHub without Kaya allowing the push
-    // first, and on every later head: the agent's session asks Kaya before each push, so a head without that
-    // question was pushed past the session's check, or by a person. Kaya refuses no push for it.
-    public static final String PUSH_CHECK_RUN_NAME = "Kaya push check";
+    // Posted failing on a head of an agent's pull request that reached GitHub without Skills allowing the push
+    // first, and on every later head: the agent's session asks Skills before each push, so a head without that
+    // question was pushed past the session's check, or by a person. Skills refuses no push for it.
+    public static final String PUSH_CHECK_RUN_NAME = "Skills push check";
 
-    public static final String PUSH_CHECK_RUN_TITLE = "Pushed without the Kaya push check";
+    public static final String PUSH_CHECK_RUN_TITLE = "Pushed without the Skills push check";
 
-    public static final String PUSH_CHECK_RUN_SUMMARY = "A push reached this pull request without the Kaya push "
+    public static final String PUSH_CHECK_RUN_SUMMARY = "A push reached this pull request without the Skills push "
             + "check that the agent's session makes before each push. If a person pushed it, this can be ignored. "
             + "Every later push to this pull request gets this check too.";
 
@@ -345,7 +345,7 @@ public final class GithubConstant {
 
     // Posted failing, because the warning fails no check itself and the agent's session would not see it. Anyone may be
     // able to reply on a public repository, so the summary says whose comment to follow.
-    public static final String CODE_QUALITY_CHECK_RUN_NAME = "Kaya code quality";
+    public static final String CODE_QUALITY_CHECK_RUN_NAME = "Skills code quality";
     public static final String CODE_QUALITY_CHECK_RUN_TITLE = "Open code quality warning";
     public static final String CODE_QUALITY_CHECK_RUN_SUMMARY = "A code quality warning is open on this pull request "
             + "and can block its merge. See the inline comment of github-code-quality, fix what it describes and "

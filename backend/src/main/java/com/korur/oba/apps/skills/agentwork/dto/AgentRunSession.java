@@ -9,12 +9,12 @@ package com.korur.oba.apps.skills.agentwork.dto;
 // 4. Internal
 
 /**
- * The Kaya session that recorded an agent run's session on the web, and whether the run waits for a person
+ * The Skills session that recorded an agent run's session on the web, and whether the run waits for a person
  * there.
  *
- * @param kayaSessionId the Claude Code session id of the Kaya session
+ * @param skillsSessionId the Claude Code session id of the Skills session
  * @param waiting       whether the run is RUNNING and its session finished its turn and has not ended, so
  *                      the agent stopped to wait for an answer
  */
-public record AgentRunSession(String kayaSessionId, boolean waiting) {
+public record AgentRunSession(String skillsSessionId, boolean waiting) {
 }

@@ -40,7 +40,7 @@ public record PullRequestApprovalViewResponse(
                 example = "[\"jane-doe\"]")
         List<String> commitAuthorLogins,
 
-        @Schema(description = "Changed agent configuration paths: .github, a .agents, .claude, .codex or .kaya "
+        @Schema(description = "Changed agent configuration paths: .github, a .agents, .claude, .codex or .skills "
                 + "directory, AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json",
                 example = "[\".claude/settings.json\"]")
         List<String> warnings,

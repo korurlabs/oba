@@ -26,14 +26,14 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.skills.release.entity.Release;
 import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.ingest.dto.request.IngestAccountRequest;
 import com.korur.oba.apps.skills.ingest.dto.request.IngestBatchRequest;
 import com.korur.oba.apps.skills.ingest.dto.request.IngestConfigReleaseRequest;
@@ -69,7 +69,7 @@ public class SessionIngestServiceImpl implements SessionIngestService {
     private static final Pattern KAZAN_TICKET = Pattern.compile(SessionConstant.KAZAN_TICKET_PATTERN);
 
     private final SessionRepository sessionRepository;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final SessionEventRepository sessionEventRepository;
     private final SessionSubagentRepository sessionSubagentRepository;
     private final SessionSkillUseRepository sessionSkillUseRepository;
@@ -95,7 +95,7 @@ public class SessionIngestServiceImpl implements SessionIngestService {
         // user and then the machines, so the user is locked here first, with the same key share lock the
         // check takes: both then lock in one order and cannot wait on each other. A batch of an existing
         // session inserts no session row and takes no lock on the user.
-        kayaUserQueryService.lockUserForKeyShare(userId);
+        skillsUserQueryService.lockUserForKeyShare(userId);
         int created = sessionRepository.insertIfAbsent(organizationId, repositoryId, userId, machineId, sessionId, startedAt);
         Session session = findSessionForUpdate(organizationId, userId, sessionId)
                 .orElseThrow(() -> new IllegalStateException(SessionServiceLogConstant.SESSION_MISSING_AFTER_INSERT));
@@ -113,7 +113,7 @@ public class SessionIngestServiceImpl implements SessionIngestService {
         if (session.isPresent() && !session.get().getUserId().equals(userId)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.SESSION_OWNED_BY_OTHER_USER,
                     sessionId, organizationId, session.get().getUserId(), userId);
-            throw new ConflictException(ExceptionDomainKayaError.VAL_SESSION_OWNED_BY_OTHER_USER,
+            throw new ConflictException(ExceptionDomainSkillsError.VAL_SESSION_OWNED_BY_OTHER_USER,
                     Map.of(SessionConstant.FIELD_SESSION_ID, sessionId));
         }
         return session;

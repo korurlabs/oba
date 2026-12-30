@@ -92,18 +92,18 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
 
     // The number of stored entries that the run wrote.
     private long entriesOfRun(UUID runId) {
-        return count("SELECT count(*) FROM kaya.duty_journal_entries WHERE run_id = ?", runId);
+        return count("SELECT count(*) FROM skills.duty_journal_entries WHERE run_id = ?", runId);
     }
 
     // Every column of every stored entry of the run, in a fixed order.
     private List<Map<String, Object>> rowsOfRun(UUID runId) {
-        return jdbcTemplate.queryForList("SELECT * FROM kaya.duty_journal_entries WHERE run_id = ? ORDER BY id",
+        return jdbcTemplate.queryForList("SELECT * FROM skills.duty_journal_entries WHERE run_id = ? ORDER BY id",
                 runId);
     }
 
     // The stored row of one entry.
     private Map<String, Object> rowOfEntry(UUID entryId) {
-        return jdbcTemplate.queryForMap("SELECT * FROM kaya.duty_journal_entries WHERE id = ?", entryId);
+        return jdbcTemplate.queryForMap("SELECT * FROM skills.duty_journal_entries WHERE id = ?", entryId);
     }
 
     @Nested
@@ -162,7 +162,7 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
             // Act and Assert: the entry is refused, because the run is not running.
             assertThatThrownBy(() -> dutyJournalService.addEntry(agent, runId, texts))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_019"));
 
             // Assert: nothing was stored.
             assertThat(entriesOfRun(runId)).isZero();
@@ -177,7 +177,7 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
             // Act and Assert: the entry is refused, because the run has no duty.
             assertThatThrownBy(() -> dutyJournalService.addEntry(agent, runId, texts))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_053"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_053"));
 
             // Assert: nothing was stored.
             assertThat(entriesOfRun(runId)).isZero();
@@ -193,7 +193,7 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
             // Act and Assert: the second agent is refused.
             assertThatThrownBy(() -> dutyJournalService.addEntry(otherAgent, runId, texts))
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_001"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_001"));
 
             // Assert: nothing was stored.
             assertThat(entriesOfRun(runId)).isZero();
@@ -205,13 +205,13 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
             // Arrange: the duty run is running, and a second organization has an agent of its own.
             UUID runId = aRunInState(AgentRunState.RUNNING);
             String otherAgentId = createAgent(newTenant(), uniqueAgentName(), AgentFlow.ROUTINE,
-                    AgentProvider.ANTHROPIC, "KAYA");
+                    AgentProvider.ANTHROPIC, "SKILLS");
             User otherAgent = userRepository.findById(UUID.fromString(otherAgentId)).orElseThrow();
 
             // Act and Assert: for that agent the run does not exist.
             assertThatThrownBy(() -> dutyJournalService.addEntry(otherAgent, runId, texts))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_012"));
 
             // Assert: nothing was stored.
             assertThat(entriesOfRun(runId)).isZero();
@@ -222,13 +222,13 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
         void stoppedDuty_isRefused() {
             // Arrange: a person stopped the duty while its run was running.
             UUID runId = aRunInState(AgentRunState.RUNNING);
-            jdbcTemplate.update("UPDATE kaya.duties SET status = 'STOPPED'::kaya_duty_status_enum WHERE id = ?",
+            jdbcTemplate.update("UPDATE skills.duties SET status = 'STOPPED'::skills_duty_status_enum WHERE id = ?",
                     dutyId);
 
             // Act and Assert: the entry is refused, because the duty takes no more writes.
             assertThatThrownBy(() -> dutyJournalService.addEntry(agent, runId, texts))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_054"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_054"));
 
             // Assert: nothing was stored.
             assertThat(entriesOfRun(runId)).isZero();
@@ -248,7 +248,7 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
             // Act and Assert: the next entry is refused, because the run is full.
             assertThatThrownBy(() -> dutyJournalService.addEntry(agent, runId, texts))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_008"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_008"));
 
             // Assert: there are still 20 entries, each as it was.
             assertThat(rowsOfRun(runId)).hasSize(20).isEqualTo(rowsBefore);
@@ -284,7 +284,7 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
             // Act: both adds wait for the duty, whose row a transaction of the test holds, then run.
             try {
                 Holder dutyLock = hold(executor, () -> jdbcTemplate.queryForList(
-                        "SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId), true);
+                        "SELECT id FROM skills.duties WHERE id = ? FOR UPDATE", dutyId), true);
                 Callable<DutyJournalEntry> add = () -> dutyJournalService.addEntry(agent, runId, texts);
                 List<Future<DutyJournalEntry>> adds = startAll(executor, List.of(add, add));
                 awaitBlockedSessions(2);
@@ -305,7 +305,7 @@ class DutyJournalServiceIT extends AbstractAgentRunIT {
             assertThat(storedEntries).hasSize(1);
             assertThat(refusals).singleElement()
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_008"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_008"));
             // The run has as many entries as one run may add.
             assertThat(entriesOfRun(runId)).isEqualTo(20);
         }

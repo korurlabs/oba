@@ -39,7 +39,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Reads duties for a person, one through the duty validator and a page of them through the duty repository, and shapes
- * them with the duty mapper. For another Kaya domain it finds or locks a duty through the duty repository, and for a
+ * them with the duty mapper. For another Skills domain it finds or locks a duty through the duty repository, and for a
  * job of the server it lists the due duties of all organizations.
  *
  * Bigger picture:
@@ -71,7 +71,7 @@ public class DutyQueryServiceImpl implements DutyQueryService {
         // Record which duty is asked for; the log context already says who asks and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_READING, dutyId);
         // A duty sets what an agent does every day, so only a person reads one here, whatever role an agent has.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
         // Only a duty of the organization may be read; any other id is refused as not found.
         Duty duty = dutyValidator.ensureDutyExists(organizationId, dutyId);
         // Show the duty with the names of its agent, its people and its repository.
@@ -87,7 +87,7 @@ public class DutyQueryServiceImpl implements DutyQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTIES_LISTING,
                 request.getPage(), request.getAmount());
         // A duty sets what an agent does every day, so only a person lists them here, whatever role an agent has.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
         // The page to read, always newest first.
         Pageable pageable = sortResolver.toPageable(request);
         // Only the duties of the organization are read and counted; those of another one stay unseen.

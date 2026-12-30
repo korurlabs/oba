@@ -30,13 +30,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class PlanControllerIT extends AbstractIngestIT {
 
-    private static final String SPEC_PATH = "docs/private/plans/kaya/04_KAYA_PLANS.md";
-    private static final String SPEC_CONTENT = "# Kaya plans\n\n## 1. Summary\n\nPlans are reviewed in Kaya.\n";
+    private static final String SPEC_PATH = "docs/private/plans/skills/04_SKILLS_PLANS.md";
+    private static final String SPEC_CONTENT = "# Skills plans\n\n## 1. Summary\n\nPlans are reviewed in Skills.\n";
     private static final String SPEC_CONTENT_REVISED = SPEC_CONTENT + "\n## 2. Stories\n";
-    private static final String PLANNING_PATH = "kaya-plans/planning.md";
+    private static final String PLANNING_PATH = "skills-plans/planning.md";
     private static final String PLANNING_CONTENT = "# Planning\n\n**Status:** DONE\n\n## Done so far\n\nSpec: `"
             + SPEC_PATH + "`.\n";
-    private static final String UNIT_PATH = "kaya-plans/backend/member-api.md";
+    private static final String UNIT_PATH = "skills-plans/backend/member-api.md";
     private static final String UNIT_CONTENT = "# Member API\n\n**Status:** PARTIAL\n\n## Scope given\n\nRole: coding-engineer. "
             + "Task: unit 4 of the spec.\n\n## Next step\n\nunit 9 is not this one.\n";
 
@@ -61,7 +61,7 @@ class PlanControllerIT extends AbstractIngestIT {
         batch.put("plans", List.of(spec(SPEC_CONTENT, "2026-10-25T09:00:00Z")));
         send(ada.token(), batch).andExpect(status().isOk());
         String planId = jdbcTemplate.queryForObject("""
-                SELECT p.id::text FROM kaya.plans p JOIN kaya.sessions s ON s.repository_id = p.repository_id
+                SELECT p.id::text FROM skills.plans p JOIN skills.sessions s ON s.repository_id = p.repository_id
                 WHERE s.session_id = ? AND p.path = ?
                 """, String.class, session, SPEC_PATH);
         return new Fixture(tenant, ada, bo, session, remote, planId);
@@ -100,13 +100,13 @@ class PlanControllerIT extends AbstractIngestIT {
     }
 
     private MvcResult give(Fixture fixture, RequestPostProcessor jwt, String body, int expectedStatus) throws Exception {
-        return mockMvc.perform(in(fixture.tenant(), post("/kaya/plans/" + fixture.planId() + "/feedback"), jwt, body))
+        return mockMvc.perform(in(fixture.tenant(), post("/skills/plans/" + fixture.planId() + "/feedback"), jwt, body))
                 .andExpect(status().is(expectedStatus))
                 .andReturn();
     }
 
     private Map<String, Object> planRow(String planId) {
-        return jdbcTemplate.queryForMap("SELECT review_state::text AS review_state, open_feedback_count FROM kaya.plans WHERE id = ?::uuid",
+        return jdbcTemplate.queryForMap("SELECT review_state::text AS review_state, open_feedback_count FROM skills.plans WHERE id = ?::uuid",
                 planId);
     }
 
@@ -117,12 +117,12 @@ class PlanControllerIT extends AbstractIngestIT {
         void getPlans_specRecorded_listsItWithNames() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans"), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].id").value(fixture.planId()))
                     .andExpect(jsonPath("$.data[0].kind").value("SPEC"))
-                    .andExpect(jsonPath("$.data[0].title").value("Kaya plans"))
+                    .andExpect(jsonPath("$.data[0].title").value("Skills plans"))
                     .andExpect(jsonPath("$.data[0].path").value(SPEC_PATH))
                     .andExpect(jsonPath("$.data[0].repository.name").value("scratch"))
                     .andExpect(jsonPath("$.data[0].user.id").value(fixture.ada().owner().userId()))
@@ -136,17 +136,17 @@ class PlanControllerIT extends AbstractIngestIT {
         void getPlans_filters_narrowTheList() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("kind", "SESSION"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("kind", "SESSION"), fixture.adaJwt(), null))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("reviewState", "APPROVED"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("reviewState", "APPROVED"), fixture.adaJwt(), null))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("search", "04_kaya"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("search", "04_skills"), fixture.adaJwt(), null))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("search", "04%kaya"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("search", "04%skills"), fixture.adaJwt(), null))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", fixture.session()), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("sessionId", fixture.session()), fixture.adaJwt(), null))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("userId", fixture.bo().userId()), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("userId", fixture.bo().userId()), fixture.adaJwt(), null))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
         }
 
@@ -154,7 +154,7 @@ class PlanControllerIT extends AbstractIngestIT {
         void getPlans_amountAboveHundred_returns422() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("amount", "101"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("amount", "101"), fixture.adaJwt(), null))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
@@ -163,7 +163,7 @@ class PlanControllerIT extends AbstractIngestIT {
         void getFilters_specRecorded_returnsRepositoryAndUser() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/filters"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/filters"), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.repositories.length()").value(1))
                     .andExpect(jsonPath("$.data.repositories[0].name").value("scratch"))
@@ -175,9 +175,9 @@ class PlanControllerIT extends AbstractIngestIT {
         void getPlan_specWithFeature_returnsVersionsHandoffsAndPlanningHandoff() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.feature").value("kaya-plans"))
+                    .andExpect(jsonPath("$.data.feature").value("skills-plans"))
                     .andExpect(jsonPath("$.data.latestSession.sessionId").value(fixture.session()))
                     .andExpect(jsonPath("$.data.latestSession.ended").value(false))
                     .andExpect(jsonPath("$.data.versions.length()").value(1))
@@ -205,7 +205,7 @@ class PlanControllerIT extends AbstractIngestIT {
                     "content", UNIT_CONTENT.replace("PARTIAL", "DONE"), "capturedAt", "2026-10-25T10:00:00Z")));
             send(fixture.ada().token(), batch).andExpect(status().isOk());
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.handoffs.length()").value(2))
                     .andExpect(jsonPath("$.data.handoffs[0].status").value("DONE"));
@@ -220,7 +220,7 @@ class PlanControllerIT extends AbstractIngestIT {
                     "content", UNIT_CONTENT.replace("unit 4", "unit 99999999999"), "capturedAt", "2026-10-25T10:00:00Z")));
             send(fixture.ada().token(), batch).andExpect(status().isOk());
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.handoffs[0].path").value(UNIT_PATH))
                     .andExpect(jsonPath("$.data.handoffs[0].unitNumber").doesNotExist());
@@ -229,7 +229,7 @@ class PlanControllerIT extends AbstractIngestIT {
         @Test
         void getPlan_canApprove_followsUserAdminAndOwner() throws Exception {
             Fixture fixture = newFixture();
-            String path = "/kaya/plans/" + fixture.planId();
+            String path = "/skills/plans/" + fixture.planId();
 
             mockMvc.perform(in(fixture.tenant(), get(path), fixture.bo().jwt(), null))
                     .andExpect(jsonPath("$.data.canApprove").value(false));
@@ -243,7 +243,7 @@ class PlanControllerIT extends AbstractIngestIT {
         void getVersionAndDiff_secondVersion_returnContentAndDiff() throws Exception {
             Fixture fixture = newFixture();
             reviseSpec(fixture);
-            String path = "/kaya/plans/" + fixture.planId() + "/versions/";
+            String path = "/skills/plans/" + fixture.planId() + "/versions/";
 
             mockMvc.perform(in(fixture.tenant(), get(path + "2"), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
@@ -264,9 +264,9 @@ class PlanControllerIT extends AbstractIngestIT {
         void getVersion_unknownNumber_returns404() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId() + "/versions/3"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId() + "/versions/3"), fixture.adaJwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
 
         @Test
@@ -275,14 +275,14 @@ class PlanControllerIT extends AbstractIngestIT {
             Tenant other = newTenant();
             RequestPostProcessor otherAdmin = jwtOf(other.admin().getUser());
 
-            mockMvc.perform(in(other, get("/kaya/plans/" + fixture.planId()), otherAdmin, null))
+            mockMvc.perform(in(other, get("/skills/plans/" + fixture.planId()), otherAdmin, null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-            mockMvc.perform(in(other, post("/kaya/plans/" + fixture.planId() + "/feedback"), otherAdmin,
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+            mockMvc.perform(in(other, post("/skills/plans/" + fixture.planId() + "/feedback"), otherAdmin,
                             feedback(1, "COMMENT", "Looks fine", null, null)))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-            mockMvc.perform(in(other, get("/kaya/plans"), otherAdmin, null))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+            mockMvc.perform(in(other, get("/skills/plans"), otherAdmin, null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
@@ -291,7 +291,7 @@ class PlanControllerIT extends AbstractIngestIT {
         void getPlan_malformedId_returns400() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/not-a-uuid"), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/not-a-uuid"), fixture.adaJwt(), null))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -311,7 +311,7 @@ class PlanControllerIT extends AbstractIngestIT {
             Map<String, Object> plan = planRow(fixture.planId());
             assertEquals("CHANGES_REQUESTED", plan.get("review_state"));
             assertEquals(1, plan.get("open_feedback_count"));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.adaJwt(), null))
                     .andExpect(jsonPath("$.data.feedback.length()").value(1))
                     .andExpect(jsonPath("$.data.feedback[0].decision").value("REQUEST_CHANGES"))
                     .andExpect(jsonPath("$.data.feedback[0].reviewer.name").value(UserDisplayNameHelper.displayNameOf(fixture.bo().user())))
@@ -357,7 +357,7 @@ class PlanControllerIT extends AbstractIngestIT {
             reviseSpec(fixture);
 
             MvcResult refused = give(fixture, fixture.bo().jwt(), feedback(1, "REQUEST_CHANGES", "Old", null, null), 409);
-            assertEquals("KAY_PLN_001", read(refused, "$.error.code"));
+            assertEquals("SKL_PLN_001", read(refused, "$.error.code"));
             give(fixture, fixture.adaJwt(), feedback(1, "APPROVE", null, null, null), 409);
 
             give(fixture, fixture.bo().jwt(), feedback(1, "COMMENT", "Still holds", 1, 1), 201);
@@ -368,15 +368,15 @@ class PlanControllerIT extends AbstractIngestIT {
         void giveFeedback_invalidCommentOrLines_returns422() throws Exception {
             Fixture fixture = newFixture();
 
-            assertEquals("KAY_PLN_002", read(give(fixture, fixture.bo().jwt(),
+            assertEquals("SKL_PLN_002", read(give(fixture, fixture.bo().jwt(),
                     feedback(1, "COMMENT", null, null, null), 422), "$.error.code"));
-            assertEquals("KAY_PLN_002", read(give(fixture, fixture.bo().jwt(),
+            assertEquals("SKL_PLN_002", read(give(fixture, fixture.bo().jwt(),
                     feedback(1, "REQUEST_CHANGES", null, 1, 2), 422), "$.error.code"));
-            assertEquals("KAY_PLN_002", read(give(fixture, fixture.bo().jwt(),
+            assertEquals("SKL_PLN_002", read(give(fixture, fixture.bo().jwt(),
                     feedback(1, "COMMENT", "Lines", 2, null), 422), "$.error.code"));
-            assertEquals("KAY_PLN_002", read(give(fixture, fixture.bo().jwt(),
+            assertEquals("SKL_PLN_002", read(give(fixture, fixture.bo().jwt(),
                     feedback(1, "COMMENT", "Lines", 4, 2), 422), "$.error.code"));
-            assertEquals("KAY_PLN_002", read(give(fixture, fixture.bo().jwt(),
+            assertEquals("SKL_PLN_002", read(give(fixture, fixture.bo().jwt(),
                     feedback(1, "COMMENT", "Lines", 5, 6), 422), "$.error.code"));
             assertEquals("GEN_VAL_001", read(give(fixture, fixture.bo().jwt(),
                     feedback(1, "COMMENT", "", null, null), 422), "$.error.code"));
@@ -391,7 +391,7 @@ class PlanControllerIT extends AbstractIngestIT {
 
             MvcResult result = give(fixture, fixture.bo().jwt(), feedback(2, "COMMENT", "Ahead", null, null), 404);
 
-            assertEquals("KAY_NF_001", read(result, "$.error.code"));
+            assertEquals("SKL_NF_001", read(result, "$.error.code"));
         }
     }
 
@@ -399,7 +399,7 @@ class PlanControllerIT extends AbstractIngestIT {
     class Withdraw {
 
         private String withdrawPath(Fixture fixture, String feedbackId) {
-            return "/kaya/plans/" + fixture.planId() + "/feedback/" + feedbackId;
+            return "/skills/plans/" + fixture.planId() + "/feedback/" + feedbackId;
         }
 
         @Test
@@ -416,7 +416,7 @@ class PlanControllerIT extends AbstractIngestIT {
             Map<String, Object> plan = planRow(fixture.planId());
             assertEquals("APPROVED", plan.get("review_state"));
             assertEquals(1, plan.get("open_feedback_count"));
-            assertEquals(0, count("SELECT count(*) FROM kaya.plan_feedback WHERE id = ?::uuid", changes));
+            assertEquals(0, count("SELECT count(*) FROM skills.plan_feedback WHERE id = ?::uuid", changes));
         }
 
         @Test
@@ -446,12 +446,12 @@ class PlanControllerIT extends AbstractIngestIT {
         void withdrawFeedback_delivered_returns409() throws Exception {
             Fixture fixture = newFixture();
             String comment = read(give(fixture, fixture.bo().jwt(), feedback(1, "COMMENT", "Sent", null, null), 201), "$.data.id");
-            jdbcTemplate.update("UPDATE kaya.plan_feedback SET delivered_at = now(), delivered_session_id = ? WHERE id = ?::uuid",
+            jdbcTemplate.update("UPDATE skills.plan_feedback SET delivered_at = now(), delivered_session_id = ? WHERE id = ?::uuid",
                     fixture.session(), comment);
 
             mockMvc.perform(in(fixture.tenant(), delete(withdrawPath(fixture, comment)), fixture.bo().jwt(), null))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_PLN_003"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_PLN_003"));
         }
 
         @Test
@@ -461,7 +461,7 @@ class PlanControllerIT extends AbstractIngestIT {
             mockMvc.perform(in(fixture.tenant(), delete(withdrawPath(fixture, UUID.randomUUID().toString())),
                             fixture.bo().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
     }
 
@@ -469,7 +469,7 @@ class PlanControllerIT extends AbstractIngestIT {
     @Nested
     class SessionVisibility {
 
-        private static final String BO_HANDOFF_PATH = "kaya-plans/backend/bo-unit.md";
+        private static final String BO_HANDOFF_PATH = "skills-plans/backend/bo-unit.md";
         private static final String BO_HANDOFF_CONTENT = "# Bo unit\n\n**Status:** DONE\n\n## Scope given\n\nTask: unit 2 of the spec.\n";
 
         /** Bo's own session in the same repository wrote a handoff of the plan's feature. */
@@ -486,7 +486,7 @@ class PlanControllerIT extends AbstractIngestIT {
         /** Bo comments on the plan, and Ada's session receives the comment. */
         private void feedbackDeliveredToAdasSession(Fixture fixture) throws Exception {
             String comment = read(give(fixture, fixture.bo().jwt(), feedback(1, "COMMENT", "Nice", null, null), 201), "$.data.id");
-            jdbcTemplate.update("UPDATE kaya.plan_feedback SET delivered_at = now(), delivered_session_id = ? WHERE id = ?::uuid",
+            jdbcTemplate.update("UPDATE skills.plan_feedback SET delivered_at = now(), delivered_session_id = ? WHERE id = ?::uuid",
                     fixture.session(), comment);
         }
 
@@ -495,7 +495,7 @@ class PlanControllerIT extends AbstractIngestIT {
             Fixture fixture = newFixture();
             feedbackDeliveredToAdasSession(fixture);
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.bo().jwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.bo().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.latestSession").doesNotExist())
                     .andExpect(jsonPath("$.data.versions.length()").value(1))
@@ -514,7 +514,7 @@ class PlanControllerIT extends AbstractIngestIT {
             Fixture fixture = newFixture();
             boWritesAHandoff(fixture);
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.bo().jwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.bo().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.handoffs.length()").value(1))
                     .andExpect(jsonPath("$.data.handoffs[0].path").value(BO_HANDOFF_PATH))
@@ -526,7 +526,7 @@ class PlanControllerIT extends AbstractIngestIT {
             Fixture fixture = newFixture();
             feedbackDeliveredToAdasSession(fixture);
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.adaJwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.latestSession.sessionId").value(fixture.session()))
                     .andExpect(jsonPath("$.data.versions[0].sessionId").value(fixture.session()))
@@ -543,7 +543,7 @@ class PlanControllerIT extends AbstractIngestIT {
 
             for (RequestPostProcessor jwt : List.of(jwtOf(fixture.tenant().admin().getUser()),
                     jwtOf(fixture.tenant().owner().getUser()))) {
-                mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), jwt, null))
+                mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), jwt, null))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.latestSession.sessionId").value(fixture.session()))
                         .andExpect(jsonPath("$.data.versions[0].sessionId").value(fixture.session()))
@@ -557,14 +557,14 @@ class PlanControllerIT extends AbstractIngestIT {
         void getPlans_memberFilteringByAColleaguesSession_returns404LikeAnUnknownId() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", fixture.session()),
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("sessionId", fixture.session()),
                             fixture.bo().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", sessionId()),
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("sessionId", sessionId()),
                             fixture.bo().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
 
         @Test
@@ -572,7 +572,7 @@ class PlanControllerIT extends AbstractIngestIT {
             Fixture fixture = newFixture();
             String boSession = boWritesAHandoff(fixture);
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", boSession), fixture.bo().jwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("sessionId", boSession), fixture.bo().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
@@ -581,7 +581,7 @@ class PlanControllerIT extends AbstractIngestIT {
         void getPlans_adminFilteringByAColleaguesSession_listsItsPlans() throws Exception {
             Fixture fixture = newFixture();
 
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("sessionId", fixture.session()),
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("sessionId", fixture.session()),
                             jwtOf(fixture.tenant().admin().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
@@ -595,13 +595,13 @@ class PlanControllerIT extends AbstractIngestIT {
      */
     private void insertSpec(Fixture fixture, String userId, int number) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.plans (organization_id, repository_id, kind, path, title, user_id,
+                INSERT INTO skills.plans (organization_id, repository_id, kind, path, title, user_id,
                                         latest_version_number, last_changed_at)
                 SELECT p.organization_id, p.repository_id, 'SPEC'::plan_plan_kind_enum, ?, ?, ?::uuid, 1,
                        now() + make_interval(mins => ?)
-                FROM kaya.plans p
+                FROM skills.plans p
                 WHERE p.id = ?::uuid
-                """, "docs/private/plans/kaya/1" + number + "_SPEC.md", "Spec " + number, userId, number,
+                """, "docs/private/plans/skills/1" + number + "_SPEC.md", "Spec " + number, userId, number,
                 fixture.planId());
     }
 
@@ -611,7 +611,7 @@ class PlanControllerIT extends AbstractIngestIT {
     private long countStatementsOfListing(Fixture fixture, int amount) throws Exception {
         // Only the listing's own statements count, not those of a scheduled job that runs beside it.
         return RequestStatements.ranBy(() ->
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans").param("amount", String.valueOf(amount))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans").param("amount", String.valueOf(amount))
                             .param("page", "1"), fixture.adaJwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(amount))).size();

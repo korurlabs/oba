@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.dto.request.PackUpdateRequest;
 import com.korur.oba.apps.skills.pack.dto.response.PackDetailResponse;
 import com.korur.oba.apps.skills.pack.dto.response.PackRepositoryResponse;
@@ -37,7 +37,7 @@ import com.korur.oba.apps.skills.version.entity.Version;
  * depends on {@link com.korur.oba.apps.skills.pack.service.PackQueryService}, which builds its
  * responses with this mapper. Either lookup made here would be a bean cycle, so the folders, the
  * repositories and the current versions are passed in. The proposers' names are read here, through
- * {@link KayaUserQueryService}, which depends on no Kaya mapper; a person who left keeps their name.
+ * {@link SkillsUserQueryService}, which depends on no Skills mapper; a person who left keeps their name.
  *
  * @docType STANDARD
  * @author Kadir Kara
@@ -48,7 +48,7 @@ import com.korur.oba.apps.skills.version.entity.Version;
 @RequiredArgsConstructor
 public class PackMapper {
 
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
 
     /**
      * Purpose:
@@ -291,7 +291,7 @@ public class PackMapper {
             return Map.of();
         }
         // Every pack of the list belongs to the same organization, so the first version names it.
-        return kayaUserQueryService.getDisplayNamesIncludingDeleted(currentVersions.getFirst().getOrganizationId(),
+        return skillsUserQueryService.getDisplayNamesIncludingDeleted(currentVersions.getFirst().getOrganizationId(),
                 proposers);
     }
 

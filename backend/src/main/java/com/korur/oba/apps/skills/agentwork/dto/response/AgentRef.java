@@ -12,7 +12,7 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * An agent as a person picks it in Kaya: its ID, which a start names, and the display name its runs show.
+ * An agent as a person picks it in Skills: its ID, which a start names, and the display name its runs show.
  */
 @Builder
 @Schema(description = "Agent by its ID and display name")

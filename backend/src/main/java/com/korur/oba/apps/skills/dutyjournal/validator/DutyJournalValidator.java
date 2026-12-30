@@ -11,7 +11,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.constant.DutyConstant;
 import com.korur.oba.apps.skills.dutyjournal.constant.DutyJournalConstant;
 import com.korur.oba.apps.skills.dutyjournal.constant.DutyJournalExceptionLogConstant;
@@ -62,11 +62,11 @@ public class DutyJournalValidator {
      */
     public void ensureTextsStorable(UUID runId, DutyJournalTextsInternal texts) {
         // The entry must say what the agent saw.
-        ensureTextStorable(runId, texts.observation(), ExceptionDomainKayaError.VAL_DUTY_JOURNAL_OBSERVATION_INVALID);
+        ensureTextStorable(runId, texts.observation(), ExceptionDomainSkillsError.VAL_DUTY_JOURNAL_OBSERVATION_INVALID);
         // The entry must say what the agent did.
-        ensureTextStorable(runId, texts.action(), ExceptionDomainKayaError.VAL_DUTY_JOURNAL_ACTION_INVALID);
+        ensureTextStorable(runId, texts.action(), ExceptionDomainSkillsError.VAL_DUTY_JOURNAL_ACTION_INVALID);
         // The entry must say why the agent did it.
-        ensureTextStorable(runId, texts.reason(), ExceptionDomainKayaError.VAL_DUTY_JOURNAL_REASON_INVALID);
+        ensureTextStorable(runId, texts.reason(), ExceptionDomainSkillsError.VAL_DUTY_JOURNAL_REASON_INVALID);
     }
 
     /**
@@ -90,11 +90,11 @@ public class DutyJournalValidator {
         if (entriesOfTheRun >= DutyJournalConstant.MAX_ENTRIES_PER_RUN) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, DutyJournalExceptionLogConstant.RUN_FULL, runId,
                     entriesOfTheRun);
-            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_JOURNAL_RUN_FULL);
+            throw new ConflictException(ExceptionDomainSkillsError.STA_DUTY_JOURNAL_RUN_FULL);
         }
     }
 
-    private void ensureTextStorable(UUID runId, String text, ExceptionDomainKayaError refusal) {
+    private void ensureTextStorable(UUID runId, String text, ExceptionDomainSkillsError refusal) {
         // A text must be there, fit its column, show something and hold only what the database stores unchanged. The
         // length is counted in characters, as the column counts them, and comes first, so no pattern reads a huge text.
         if (text == null

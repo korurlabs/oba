@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.constant.LessonExceptionLogConstant;
@@ -68,7 +68,7 @@ public class LessonValidator {
      * @param organizationId the organization of the request
      * @param lesson         the lesson decided on
      * @param decision       the decision the reviewer gives
-     * @throws ForbiddenException KAY_LSN_002 naming the lesson
+     * @throws ForbiddenException SKL_LSN_002 naming the lesson
      */
     public void ensureNotOwnLesson(User user, UUID organizationId, Lesson lesson, LessonDecision decision) {
         if (!isOwnLesson(user, lesson, userAccessHelper.findOwnedAgentIds(user, organizationId))) {
@@ -76,7 +76,7 @@ public class LessonValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, LessonExceptionLogConstant.OWN_LESSON_DECISION,
                 decision, user.getId(), lesson.getId());
-        throw new ForbiddenException(ExceptionDomainKayaError.LSN_OWN_DECISION,
+        throw new ForbiddenException(ExceptionDomainSkillsError.LSN_OWN_DECISION,
                 Map.of(LessonConstant.FIELD_LESSON_ID, lesson.getId().toString()));
     }
 
@@ -86,7 +86,7 @@ public class LessonValidator {
      * @param user     the reviewer
      * @param lesson   the lesson decided on
      * @param decision the decision the reviewer gives
-     * @throws ConflictException KAY_LSN_001 naming the lesson, its status and the decision
+     * @throws ConflictException SKL_LSN_001 naming the lesson, its status and the decision
      */
     public void ensureDecisionApplies(User user, Lesson lesson, LessonDecision decision) {
         if (decision.appliesTo(lesson.getStatus())) {
@@ -94,7 +94,7 @@ public class LessonValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, LessonExceptionLogConstant.DECISION_NOT_APPLICABLE,
                 decision, user.getId(), lesson.getId(), lesson.getStatus());
-        throw new ConflictException(ExceptionDomainKayaError.LSN_NOT_DECIDABLE,
+        throw new ConflictException(ExceptionDomainSkillsError.LSN_NOT_DECIDABLE,
                 Map.of(LessonConstant.FIELD_LESSON_ID, lesson.getId().toString(),
                         LessonConstant.FIELD_STATUS, lesson.getStatus().name(),
                         LessonConstant.FIELD_DECISION, decision.name()));
@@ -109,7 +109,7 @@ public class LessonValidator {
      * @param user           the user of the machine token that sends the evidence
      * @param organizationId the organization of the machine token
      * @param url            the link, not blank
-     * @throws ValidationException KAY_VAL_018 with the reason, never the url, which may carry a token
+     * @throws ValidationException SKL_VAL_018 with the reason, never the url, which may carry a token
      */
     public void ensureEvidenceUrlAllowed(User user, UUID organizationId, String url) {
         if (url.length() > LessonConstant.EVIDENCE_URL_MAX_LENGTH) {
@@ -140,7 +140,7 @@ public class LessonValidator {
     private ValidationException evidenceUrlRefused(User user, UUID organizationId, String reason) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, LessonExceptionLogConstant.EVIDENCE_URL_REFUSED,
                 user.getId(), organizationId, reason);
-        return new ValidationException(ExceptionDomainKayaError.VAL_LESSON_EVIDENCE_URL_INVALID,
+        return new ValidationException(ExceptionDomainSkillsError.VAL_LESSON_EVIDENCE_URL_INVALID,
                 Map.of(LessonConstant.FIELD_URL, reason));
     }
 

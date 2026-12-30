@@ -27,7 +27,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * AGENT plan: the run that submitted it, the repository it builds in, the
  * files it may change and the ticket text its run read.
  *
- * The text, its SHA-256 and the decision on it belong to the Kaya plan
+ * The text, its SHA-256 and the decision on it belong to the Skills plan
  * version the row names, where people review it like every other plan; a
  * build run and its pull request point at this row. One row exists per
  * version of a ticket and the row never changes. It is an audit record: the
@@ -37,7 +37,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * relations, so reading a version loads no ticket, user or plan.
  */
 @Entity
-@Table(name = "agent_plan_versions", schema = "kaya")
+@Table(name = "agent_plan_versions", schema = "skills")
 @SuperBuilder
 @Getter
 @Setter
@@ -72,19 +72,19 @@ public class AgentPlanVersion extends BaseEntity {
     private UUID runId;
 
     /**
-     * Kaya plan of the ticket that holds the version.
+     * Skills plan of the ticket that holds the version.
      */
     @Column(name = "plan_id", nullable = false, updatable = false)
     private UUID planId;
 
     /**
-     * Kaya plan version with the text people review.
+     * Skills plan version with the text people review.
      */
     @Column(name = "plan_version_id", nullable = false, updatable = false)
     private UUID planVersionId;
 
     /**
-     * Version number within the ticket, starting at 1, the number of the Kaya plan version.
+     * Version number within the ticket, starting at 1, the number of the Skills plan version.
      */
     @Column(name = "version_number", nullable = false, updatable = false)
     private int versionNumber;

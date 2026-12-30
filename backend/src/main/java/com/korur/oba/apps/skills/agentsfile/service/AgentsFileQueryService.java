@@ -39,7 +39,7 @@ public interface AgentsFileQueryService {
      * @param organizationId the organization of the request
      * @param agentsFileId   the agents file
      * @return the agents file with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such agents file, or its blob is missing
      */
     AgentsFileDetailResponse getAgentsFile(UUID organizationId, UUID agentsFileId);
@@ -53,7 +53,7 @@ public interface AgentsFileQueryService {
      * @param organizationId the organization of the request
      * @param agentsFileId   the agents file
      * @return the agents file
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such agents file
      */
     AgentsFile getEntityById(UUID organizationId, UUID agentsFileId);

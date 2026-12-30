@@ -21,9 +21,9 @@ import com.korur.oba.apps.skills.agentwork.constant.AgentRunConstant;
 @Schema(description = "Agent plan submit request")
 public record AgentPlanSubmitRequest(
 
-        // An ACTIVE GitHub repository of the organization's Kaya repository list.
+        // An ACTIVE GitHub repository of the organization's Skills repository list.
         @Schema(description = "Repository as owner/name, an active GitHub repository of the organization's "
-                + "Kaya repository list",
+                + "Skills repository list",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "korurlabs/sandbox")
         @NotBlank(message = AgentRunConstant.REPOSITORY_REQUIRED_MESSAGE)
         @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = AgentRunConstant.REPOSITORY_SIZE_MESSAGE)

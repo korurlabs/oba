@@ -14,7 +14,7 @@ import java.util.concurrent.Executor;
  * Turns on @Async and retries, with the executors the platform and its apps send work to.
  *
  * Class-based proxies keep a bean's own methods that its interface does not declare, such as the
- * scheduled heartbeat of Kaya's live session stream, reachable through the proxy that @Async adds.
+ * scheduled heartbeat of Skills' live session stream, reachable through the proxy that @Async adds.
  */
 @Configuration
 @EnableAsync(proxyTargetClass = true)

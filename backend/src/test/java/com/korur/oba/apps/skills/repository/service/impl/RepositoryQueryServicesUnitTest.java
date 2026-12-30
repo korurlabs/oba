@@ -82,7 +82,7 @@ class RepositoryQueryServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> repositoryQuery.getEntityById(organizationId, id));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
     }
 
@@ -138,7 +138,7 @@ class RepositoryQueryServicesUnitTest {
         }
 
         @Test
-        @DisplayName("A repository outside the organization answers KAY_NF_001 naming the repository id, as an "
+        @DisplayName("A repository outside the organization answers SKL_NF_001 naming the repository id, as an "
                 + "unknown id does")
         void repositoryOutsideTheOrganization_answersNotFound() {
             // Arrange: the organization has no repository of that id; it may belong to another organization.
@@ -150,7 +150,7 @@ class RepositoryQueryServicesUnitTest {
                     () -> repositoryQuery.getOwnerAndName(organizationId, id));
 
             // Assert: the refusal names the code and the repository id, so the repository's existence is not revealed.
-            assertEquals("KAY_NF_001", exception.getErrorCode());
+            assertEquals("SKL_NF_001", exception.getErrorCode());
             assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
         }
     }
@@ -176,7 +176,7 @@ class RepositoryQueryServicesUnitTest {
         }
 
         @Test
-        @DisplayName("An id outside the organization answers KAY_NF_001 naming the repository id")
+        @DisplayName("An id outside the organization answers SKL_NF_001 naming the repository id")
         void repositoryOutsideTheOrganization_answersNotFound() {
             // Arrange: the organization has no repository of that id.
             UUID id = UUID.randomUUID();
@@ -187,7 +187,7 @@ class RepositoryQueryServicesUnitTest {
                     () -> repositoryQuery.getRepository(organizationId, id));
 
             // Assert: the refusal names the code and the repository id.
-            assertEquals("KAY_NF_001", exception.getErrorCode());
+            assertEquals("SKL_NF_001", exception.getErrorCode());
             assertEquals(id.toString(), exception.getErrorValues().get("repositoryId"));
         }
     }

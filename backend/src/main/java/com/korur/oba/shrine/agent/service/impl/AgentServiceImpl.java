@@ -70,9 +70,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberService;
  *
  * Disabling and deleting an agent end its access the way they end a person's: {@link AccessRevokedEvent}
  * is published for the membership, so open sessions and other state built on that access are torn down
- * once the change commits. Both also retire the agent's Kaya machines and revoke their tokens through
- * {@link MachineService#retireAllOfUser}, because Kaya ingest does not check the user of each call and a
- * token suspected of a leak must not come back when the agent is enabled again. Removing the agent's Kaya
+ * once the change commits. Both also retire the agent's Skills machines and revoke their tokens through
+ * {@link MachineService#retireAllOfUser}, because Skills ingest does not check the user of each call and a
+ * token suspected of a leak must not come back when the agent is enabled again. Removing the agent's Skills
  * grant retires them as well, because ingest does not read grants either; that happens on the
  * {@link com.korur.oba.shrine.access.event.AppAccessRevokedEvent} the revoke publishes, so the generic app
  * grants page ends them the same way.

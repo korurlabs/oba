@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.release.dto.embedded.ReleaseEntry;
@@ -49,7 +49,7 @@ import com.korur.oba.apps.skills.version.service.VersionQueryService;
  * Bigger picture:
  * The cause of a listed release (its version's pack, number and proposer) is read here, through
  * {@link VersionQueryService} and {@link PackQueryService}, and the proposer's name through
- * {@link KayaUserQueryService}, each once per list; a person who left the platform keeps their name.
+ * {@link SkillsUserQueryService}, each once per list; a person who left the platform keeps their name.
  * None of them depends on this mapper, so the lookups make no bean cycle. The signed document is
  * built from the stored entries in both directions, so a release signed at creation and the
  * document a delivery rebuilds later are the same bytes. The effective items, their overrides, the
@@ -67,7 +67,7 @@ public class ReleaseMapper {
 
     private final VersionQueryService versionQueryService;
     private final PackQueryService packQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
 
     /**
      * Purpose:
@@ -104,7 +104,7 @@ public class ReleaseMapper {
         Set<UUID> proposers = selectProposers(causeVersions.values());
 
         // Their display names in one lookup; a proposer who left keeps theirs
-        Map<UUID, String> proposerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+        Map<UUID, String> proposerNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                 proposers);
 
         // One response per release, in the given order, with its cause
@@ -482,7 +482,7 @@ public class ReleaseMapper {
      *
      * Bigger picture:
      * The fifth step of {@link #toResponses}: the people it picks are named through
-     * {@link KayaUserQueryService#getDisplayNamesIncludingDeleted}, which keeps the name of a person
+     * {@link SkillsUserQueryService#getDisplayNamesIncludingDeleted}, which keeps the name of a person
      * who left.
      *
      * @docType STANDARD

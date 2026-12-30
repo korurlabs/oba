@@ -103,7 +103,7 @@ class ApiTokenQueryServiceImplUnitTest {
     @Test
     void authenticate_storedKindDiffersFromThePrefix_isRefused() {
         when(apiTokenRepository.findByTokenHash(apiTokenHelper.hash(plaintext)))
-                .thenReturn(Optional.of(stored(ApiTokenKind.KAYA_MACHINE, NOW.plusSeconds(60), null)));
+                .thenReturn(Optional.of(stored(ApiTokenKind.SKILLS_MACHINE, NOW.plusSeconds(60), null)));
 
         assertThrows(UnauthorizedException.class, () -> service.authenticate(plaintext));
     }
@@ -133,7 +133,7 @@ class ApiTokenQueryServiceImplUnitTest {
     @Test
     void findLiveOfAgentsEndingBetween_window_returnsTheTokensTheRepositoryFindsForThatWindow() {
         Instant until = NOW.plus(Duration.ofDays(30));
-        ApiToken token = stored(ApiTokenKind.KAYA_MACHINE, until, null);
+        ApiToken token = stored(ApiTokenKind.SKILLS_MACHINE, until, null);
         when(apiTokenRepository.findLiveOfAgentsEndingBetween(NOW, until)).thenReturn(List.of(token));
 
         assertEquals(List.of(token), service.findLiveOfAgentsEndingBetween(NOW, until));

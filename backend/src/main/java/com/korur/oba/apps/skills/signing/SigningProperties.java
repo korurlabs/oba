@@ -23,7 +23,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param previousKeyId     id of the replaced key; set together with previousPublicKey
  * @param previousValidTo   ISO-8601 instant until which the replaced key is trusted; optional
  */
-@ConfigurationProperties(prefix = "kaya.config.signing")
+@ConfigurationProperties(prefix = "skills.config.signing")
 public record SigningProperties(
         String privateKey,
         String keyId,

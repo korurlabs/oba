@@ -49,7 +49,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * ticket or user, whose soft-deleted rows a relation could not load.
  */
 @Entity
-@Table(name = "agent_runs", schema = "kaya")
+@Table(name = "agent_runs", schema = "skills")
 @SuperBuilder
 @Getter
 @Setter

@@ -36,11 +36,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The request access check closes every delivery handler to a machine token whose user has no Kaya
+ * The request access check closes every delivery handler to a machine token whose user has no Skills
  * grant, whatever the spelling of the path, and the token chain keeps ingest open: a plain path and a
  * percent-encoded path both answer 403 APP_SEC_001 on delivery and are accepted on ingest.
  */
-class MachineTokenKayaAccessIT extends AbstractIngestIT {
+class MachineTokenSkillsAccessIT extends AbstractIngestIT {
 
     private static final String APP_ACCESS_DENIED = "APP_SEC_001";
     private static final Pattern PATH_VARIABLE = Pattern.compile("\\{(\\w+)(?::[^}]*)?}");
@@ -52,11 +52,11 @@ class MachineTokenKayaAccessIT extends AbstractIngestIT {
     private record Call(HttpMethod method, String template) {
     }
 
-    private Machine machineWithoutKaya() throws Exception {
+    private Machine machineWithoutSkills() throws Exception {
         Tenant tenant = newTenant();
         Machine machine = registerMachine(tenant, signIn(tenant, "ada"), "laptop");
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND app = 'KAYA'::shrine_app_grant_app_enum", tenant.organization().getId());
+                + "WHERE organization_id = ? AND app = 'SKILLS'::shrine_app_grant_app_enum", tenant.organization().getId());
         return machine;
     }
 
@@ -65,7 +65,7 @@ class MachineTokenKayaAccessIT extends AbstractIngestIT {
         List<Call> calls = new ArrayList<>();
         for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
             for (String pattern : entry.getKey().getPatternValues()) {
-                if (!pattern.startsWith("/kaya/delivery")) {
+                if (!pattern.startsWith("/skills/delivery")) {
                     continue;
                 }
                 Set<RequestMethod> methods = entry.getKey().getMethodsCondition().getMethods();
@@ -93,7 +93,7 @@ class MachineTokenKayaAccessIT extends AbstractIngestIT {
     private static List<String> spellings(String path) {
         List<String> result = new ArrayList<>();
         result.add(path);
-        result.add(path.replaceFirst("^/kaya/delivery", "/kaya/%64elivery"));
+        result.add(path.replaceFirst("^/skills/delivery", "/skills/%64elivery"));
         String[] segments = path.split("/");
         if (segments.length > 3 && Character.isLetter(segments[3].charAt(0)) && !segments[3].matches("[0-9a-f-]{36}")) {
             segments[3] = "%" + Integer.toHexString(segments[3].charAt(0)) + segments[3].substring(1);
@@ -110,8 +110,8 @@ class MachineTokenKayaAccessIT extends AbstractIngestIT {
     }
 
     @Test
-    void deliveryPaths_tokenOfUserWithoutKaya_plainAndEncodedAnswer403AppAccessDenied() throws Exception {
-        Machine machine = machineWithoutKaya();
+    void deliveryPaths_tokenOfUserWithoutSkills_plainAndEncodedAnswer403AppAccessDenied() throws Exception {
+        Machine machine = machineWithoutSkills();
         List<String> failures = new ArrayList<>();
         int checked = 0;
 
@@ -133,11 +133,11 @@ class MachineTokenKayaAccessIT extends AbstractIngestIT {
 
     @Test
     void deliveryPaths_encodedProposalsAndLessons_answer403AppAccessDenied() throws Exception {
-        Machine machine = machineWithoutKaya();
+        Machine machine = machineWithoutSkills();
 
-        for (Call call : List.of(new Call(HttpMethod.POST, "/kaya/%64elivery/proposals"),
-                new Call(HttpMethod.GET, "/kaya/delivery/%6cessons/" + UUID.randomUUID()),
-                new Call(HttpMethod.POST, "/kaya/delivery/proposals"))) {
+        for (Call call : List.of(new Call(HttpMethod.POST, "/skills/%64elivery/proposals"),
+                new Call(HttpMethod.GET, "/skills/delivery/%6cessons/" + UUID.randomUUID()),
+                new Call(HttpMethod.POST, "/skills/delivery/proposals"))) {
             MvcResult result = call(machine, call.method(), call.template());
             assertEquals(403, result.getResponse().getStatus(), call.template());
             assertTrue(result.getResponse().getContentAsString().contains(APP_ACCESS_DENIED), call.template());
@@ -145,11 +145,11 @@ class MachineTokenKayaAccessIT extends AbstractIngestIT {
     }
 
     @Test
-    void ingest_tokenOfUserWithoutKaya_plainAndEncodedPathPassTheFilter() throws Exception {
-        Machine machine = machineWithoutKaya();
+    void ingest_tokenOfUserWithoutSkills_plainAndEncodedPathPassTheFilter() throws Exception {
+        Machine machine = machineWithoutSkills();
         String body = json(batch(machine, sessionId(), remote(), List.of(event(1, "SessionStart"))));
 
-        for (String path : List.of("/kaya/ingest/batches", "/kaya/%69ngest/batches", "/kaya/ingest/%62atches")) {
+        for (String path : List.of("/skills/ingest/batches", "/skills/%69ngest/batches", "/skills/ingest/%62atches")) {
             mockMvc.perform(MockMvcRequestBuilders.post(URI.create(path))
                             .header("Authorization", "Bearer " + machine.token())
                             .contentType(MediaType.APPLICATION_JSON).content(body))

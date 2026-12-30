@@ -93,7 +93,7 @@ public interface LessonRepository extends JpaRepository<Lesson, UUID>, JpaSpecif
                    encode(sha256(convert_to(COALESCE(string_agg(
                        CAST(l.id AS text) || ':' || CAST(extract(epoch FROM l.updated_at) AS text),
                        chr(10) ORDER BY l.id), ''), 'UTF8')), 'hex') AS digest
-            FROM kaya.lessons l
+            FROM skills.lessons l
             WHERE l.organization_id = :organizationId
               AND (l.repository_id = :repositoryId OR l.repository_id IS NULL)
               AND l.status = CAST(:status AS lesson_lesson_status_enum)

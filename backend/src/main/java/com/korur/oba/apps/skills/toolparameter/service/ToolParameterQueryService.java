@@ -27,7 +27,7 @@ public interface ToolParameterQueryService {
      * @param organizationId the organization of the request
      * @param toolParameterId the tool parameter file
      * @return the tool parameter file with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such tool parameter file, or its blob is missing
      */
     ToolParameterDetailResponse getToolParameter(UUID organizationId, UUID toolParameterId);
@@ -41,7 +41,7 @@ public interface ToolParameterQueryService {
      * @param organizationId the organization of the request
      * @param toolParameterId the tool parameter file
      * @return the tool parameter file
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such tool parameter file
      */
     ToolParameter getEntityById(UUID organizationId, UUID toolParameterId);

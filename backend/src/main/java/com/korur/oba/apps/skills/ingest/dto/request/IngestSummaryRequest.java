@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * The recorder's summary of the session. Its keys are the recorder's own snake_case index keys,
- * read as they are, plus the camelCase fields Kaya added. Text fields are cut to their columns
+ * read as they are, plus the camelCase fields Skills added. Text fields are cut to their columns
  * rather than refused, and an empty string reads as absent, because a refused batch would stop
  * the whole session from recording.
  */
@@ -51,7 +51,7 @@ public record IngestSummaryRequest(
         @Schema(description = "Project directory name", nullable = true)
         String project,
 
-        @Schema(description = "Kazan ticket key the session named", nullable = true, example = "KAYA-42")
+        @Schema(description = "Kazan ticket key the session named", nullable = true, example = "SKILLS-42")
         String ticket,
 
         @Schema(description = "Handoff feature directories the session wrote", nullable = true)

@@ -52,7 +52,7 @@ class DependencyIT extends AbstractVersionIT {
     }
 
     private MvcResult dependencies(String path, UUID... versionIds) throws Exception {
-        MockHttpServletRequestBuilder request = get("/kaya/links/dependencies")
+        MockHttpServletRequestBuilder request = get("/skills/links/dependencies")
                 .param("path", path);
         for (UUID versionId : versionIds) {
             request.param("versionId", versionId.toString());
@@ -98,25 +98,25 @@ class DependencyIT extends AbstractVersionIT {
 
     @Test
     void pathNoVersionDelivers_answers404() throws Exception {
-        mockMvc.perform(in(tenant, get("/kaya/links/dependencies").param("versionId", packVersion.toString())
+        mockMvc.perform(in(tenant, get("/skills/links/dependencies").param("versionId", packVersion.toString())
                         .param("path", ".agents/rules/none.md"), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
     void versionOfAnotherOrganization_isLeftOutOfTheScope() throws Exception {
         Tenant other = newTenant();
 
-        mockMvc.perform(in(other, get("/kaya/links/dependencies").param("versionId", packVersion.toString())
+        mockMvc.perform(in(other, get("/skills/links/dependencies").param("versionId", packVersion.toString())
                         .param("path", RULE), jwtOf(other.member().getUser()), null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
     void missingVersionId_answers422() throws Exception {
-        mockMvc.perform(in(tenant, get("/kaya/links/dependencies").param("path", RULE), member, null))
+        mockMvc.perform(in(tenant, get("/skills/links/dependencies").param("path", RULE), member, null))
                 .andExpect(status().isUnprocessableEntity());
     }
 }

@@ -64,7 +64,7 @@ public class IngestTextSanitizer {
     private final LoggingService loggingService;
 
     /**
-     * The batch as Kaya can store it: without its binary snapshots, and with U+FFFD for U+0000 in
+     * The batch as Skills can store it: without its binary snapshots, and with U+FFFD for U+0000 in
      * every other text.
      *
      * @param principal the machine token that sent the batch, named in the log

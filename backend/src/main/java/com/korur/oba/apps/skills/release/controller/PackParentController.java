@@ -46,7 +46,7 @@ import com.korur.oba.apps.skills.release.service.RepositoryPackService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/packs/{id}/parent")
+@RequestMapping("/skills/packs/{id}/parent")
 @Tag(name = "Repository packs", description = "The packs a repository composes, in position order")
 public class PackParentController {
 
@@ -72,13 +72,13 @@ public class PackParentController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, id not a UUID, or the body malformed"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not an OWNER of the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such pack or parent in the organization, or "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such pack or parent in the organization, or "
                     + "it is deleted; errorValues.packId names the one not found"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_037: the parent is the pack itself or a pack below "
-                    + "it; KAY_CFG_003: a changed composition gets one path from two packs not on one chain, "
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_037: the parent is the pack itself or a pack below "
+                    + "it; SKL_CFG_003: a changed composition gets one path from two packs not on one chain, "
                     + "errorValues.violations lists them"),
-            @ApiResponse(responseCode = "422", description = "KAY_CFG_031: an item of the pack or a pack below it is "
-                    + "locked by the new chain; KAY_CFG_001: an override has no matching item in the new chain "
+            @ApiResponse(responseCode = "422", description = "SKL_CFG_031: an item of the pack or a pack below it is "
+                    + "locked by the new chain; SKL_CFG_001: an override has no matching item in the new chain "
                     + "(OVERRIDE_BASE_MISSING) or a changed composition breaks a rule, such as HOOK_SCRIPT_MISSING; "
                     + "errorValues.violations lists every violation"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

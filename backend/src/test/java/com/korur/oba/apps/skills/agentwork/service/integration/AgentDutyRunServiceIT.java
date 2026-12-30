@@ -100,7 +100,7 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
         assertTrue(queued);
         Map<String, Object> storedRun = jdbcTemplate.queryForMap("SELECT id::text AS id, kind::text AS kind, "
                 + "state::text AS state, organization_id, agent_user_id, agent_owner_user_id, ticket_id, plan_id "
-                + "FROM kaya.agent_runs WHERE duty_id = ?", dutyId);
+                + "FROM skills.agent_runs WHERE duty_id = ?", dutyId);
         assertEquals("DUTY", storedRun.get("kind"));
         assertEquals("QUEUED", storedRun.get("state"));
         assertEquals(organizationId, storedRun.get("organization_id"));
@@ -125,7 +125,7 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
         boolean secondQueued;
         try {
             Holder dutyLock = hold(executor, () -> jdbcTemplate.queryForList(
-                    "SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId), true);
+                    "SELECT id FROM skills.duties WHERE id = ? FOR UPDATE", dutyId), true);
             List<Future<Boolean>> calls = startAll(executor,
                     List.<Callable<Boolean>>of(this::queueDailyRun, this::queueDailyRun));
             awaitBlockedSessions(2);
@@ -237,7 +237,7 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
     @DisplayName("A stopped or paused duty gets no run")
     void stoppedOrPausedDuty_queuesNothing(DutyStatus status) {
         // Arrange: the duty is not active.
-        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", status.name(),
+        jdbcTemplate.update("UPDATE skills.duties SET status = ?::skills_duty_status_enum WHERE id = ?", status.name(),
                 dutyId);
 
         // Act: the duty is asked for.
@@ -358,7 +358,7 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
     void stoppedOrPausedDuty_keepsItsCheckedDay(DutyStatus status) {
         // Arrange: the duty is not active.
         checkedUntilTwoDaysAgo();
-        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", status.name(),
+        jdbcTemplate.update("UPDATE skills.duties SET status = ?::skills_duty_status_enum WHERE id = ?", status.name(),
                 dutyId);
 
         // Act: the ended day is checked.
@@ -430,7 +430,7 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
         boolean secondAsked;
         try {
             Holder dutyLock = hold(executor, () -> jdbcTemplate.queryForList(
-                    "SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId), true);
+                    "SELECT id FROM skills.duties WHERE id = ? FOR UPDATE", dutyId), true);
             List<Future<Boolean>> calls = startAll(executor,
                     List.<Callable<Boolean>>of(this::checkEndedDay, this::checkEndedDay));
             awaitBlockedSessions(2);
@@ -532,33 +532,33 @@ class AgentDutyRunServiceIT extends AbstractAgentRunIT {
     }
 
     private void allowThreeRunsPerDay() {
-        jdbcTemplate.update("UPDATE kaya.duties SET max_runs_per_day = 3 WHERE id = ?", dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET max_runs_per_day = 3 WHERE id = ?", dutyId);
     }
 
     // Ends every run of the duty, after the fire that a queued run asked for has been handled.
     private void endRuns() {
         awaitFireRoundsDone();
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE duty_id = ?", dutyId);
     }
 
     // Stores an ended run of the duty that was created at the given SQL moment.
     private void insertEndedRunCreatedAt(String createdAt) {
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.SUCCEEDED);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET created_at = " + createdAt + " WHERE id = ?::uuid", runId);
+        jdbcTemplate.update("UPDATE skills.agent_runs SET created_at = " + createdAt + " WHERE id = ?::uuid", runId);
     }
 
     private long runsOfDuty() {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE duty_id = ?", dutyId);
+        return count("SELECT count(*) FROM skills.agent_runs WHERE duty_id = ?", dutyId);
     }
 
     private LocalDate lastRunDay() {
-        return jdbcTemplate.queryForObject("SELECT last_run_day FROM kaya.duties WHERE id = ?", LocalDate.class,
+        return jdbcTemplate.queryForObject("SELECT last_run_day FROM skills.duties WHERE id = ?", LocalDate.class,
                 dutyId);
     }
 
     private LocalDate lastCheckedDay() {
-        return jdbcTemplate.queryForObject("SELECT last_checked_day FROM kaya.duties WHERE id = ?", LocalDate.class,
+        return jdbcTemplate.queryForObject("SELECT last_checked_day FROM skills.duties WHERE id = ?", LocalDate.class,
                 dutyId);
     }
 }

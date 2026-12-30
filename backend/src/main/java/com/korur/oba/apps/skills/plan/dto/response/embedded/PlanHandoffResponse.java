@@ -13,7 +13,7 @@ import lombok.Builder;
 @Builder
 @Schema(description = "The newest snapshot of one handoff of the plan's feature")
 public record PlanHandoffResponse(
-        @Schema(description = "Path below handoffs/", example = "kaya-plans/backend/member-api.md")
+        @Schema(description = "Path below handoffs/", example = "skills-plans/backend/member-api.md")
         String path,
 
         @Schema(description = "Value of the Status line: PARTIAL, DONE or BLOCKED; null when the file has none", nullable = true, example = "DONE")

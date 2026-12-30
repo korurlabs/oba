@@ -184,10 +184,10 @@ class DocumentEditorFileIT extends AbstractDocumentFolderIT {
         // Arrange
         String documentId = uploadFile("Offerte.docx", uniqueContent());
         UUID machineId = jdbcTemplate.queryForObject(
-                "INSERT INTO kaya.machines (organization_id, user_id, machine_name) "
+                "INSERT INTO skills.machines (organization_id, user_id, machine_name) "
                         + "VALUES (?::uuid, ?, ?) RETURNING id",
                 UUID.class, tenant.id(), member.user().getId(), "editor-" + uniqueSuffix());
-        String token = apiTokenService.issue(ApiTokenKind.KAYA_MACHINE, machineId, member.user(),
+        String token = apiTokenService.issue(ApiTokenKind.SKILLS_MACHINE, machineId, member.user(),
                 tenant.organization().getId()).plaintext();
 
         // Act and assert

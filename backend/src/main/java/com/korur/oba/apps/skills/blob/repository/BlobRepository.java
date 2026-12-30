@@ -86,7 +86,7 @@ public interface BlobRepository extends JpaRepository<Blob, UUID>, JpaSpecificat
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.blobs (organization_id, sha256, content, size)
+            INSERT INTO skills.blobs (organization_id, sha256, content, size)
             VALUES (:organizationId, :sha256, :content, :size)
             ON CONFLICT (organization_id, sha256) DO NOTHING
             """, nativeQuery = true)

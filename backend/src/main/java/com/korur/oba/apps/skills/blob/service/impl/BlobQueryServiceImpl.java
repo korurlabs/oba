@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -47,7 +47,7 @@ public class BlobQueryServiceImpl implements BlobQueryService {
     public Blob getEntityBySha256(UUID organizationId, String sha256) {
         return blobRepository.findByOrganizationIdAndSha256(organizationId, sha256).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, BlobServiceLogConstant.BLOB_NOT_FOUND, sha256, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(BlobConstant.FIELD_SHA256, sha256));
         });
     }
@@ -58,7 +58,7 @@ public class BlobQueryServiceImpl implements BlobQueryService {
         // 404 as an unknown id.
         return blobRepository.findByIdAndOrganizationId(blobId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, BlobServiceLogConstant.BLOB_NOT_FOUND, blobId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(CommonConstant.ID, blobId.toString()));
         });
     }

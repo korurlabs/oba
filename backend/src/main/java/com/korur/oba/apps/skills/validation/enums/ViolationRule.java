@@ -12,8 +12,8 @@ import java.util.Set;
 /**
  * The rule a delivered file or a repository composition breaks, as {@link com.korur.oba.apps.skills.validation.helper.FileRules} and
  * {@link com.korur.oba.apps.skills.validation.helper.CompositionRules} report it. These are the checks the policy check
- * of the agents repository ran before Kaya held these files; the CLI repeats the path and symlink
- * rules on delivery, so a file Kaya accepts is one the CLI writes.
+ * of the agents repository ran before Skills held these files; the CLI repeats the path and symlink
+ * rules on delivery, so a file Skills accepts is one the CLI writes.
  */
 public enum ViolationRule {
 
@@ -65,7 +65,7 @@ public enum ViolationRule {
     /**
      * Whether the rule limits a size rather than what may be delivered. A seed mirrors the
      * repository as it is today, so it imports such a file and reports the rule as a warning; the
-     * limits govern the changes made through Kaya, where they refuse.
+     * limits govern the changes made through Skills, where they refuse.
      */
     public boolean isSizeLimit() {
         return SIZE_LIMITS.contains(this);

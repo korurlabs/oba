@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 import com.korur.oba.apps.skills.render.constant.RenderConstant;
 
 /**
- * Writes a JSON file Kaya generates in a release, such as .claude/settings.json by
+ * Writes a JSON file Skills generates in a release, such as .claude/settings.json by
  * {@link ClaudeSettingsFile} and .codex/hooks.json by {@link CodexFiles}: indented for a reader, "key": value
  * as people write it, line feeds only and a final line feed, so the bytes and the hash the release signs do
  * not depend on the server that composes it.

@@ -37,7 +37,7 @@ public final class DutyJournalFixture {
             Instant createdAt) {
         Timestamp entryTime = Timestamp.from(createdAt);
         return jdbc.queryForObject("""
-                INSERT INTO kaya.duty_journal_entries (organization_id, duty_id, run_id, observation, action, reason,
+                INSERT INTO skills.duty_journal_entries (organization_id, duty_id, run_id, observation, action, reason,
                                                        created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 RETURNING id
@@ -48,7 +48,7 @@ public final class DutyJournalFixture {
     public static UUID insertEntry(JdbcTemplate jdbc, UUID organizationId, UUID dutyId, UUID runId,
             String observation, String action, String reason) {
         return jdbc.queryForObject("""
-                INSERT INTO kaya.duty_journal_entries (organization_id, duty_id, run_id, observation, action, reason)
+                INSERT INTO skills.duty_journal_entries (organization_id, duty_id, run_id, observation, action, reason)
                 VALUES (?, ?, ?, ?, ?, ?)
                 RETURNING id
                 """, UUID.class, organizationId, dutyId, runId, observation, action, reason);

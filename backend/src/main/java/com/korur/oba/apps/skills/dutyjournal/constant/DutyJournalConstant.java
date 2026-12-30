@@ -7,7 +7,7 @@ package com.korur.oba.apps.skills.dutyjournal.constant;
  * message, and the name of the entity field that orders that list.
  *
  * Bigger picture:
- * The length equals the three text columns of kaya.duty_journal_entries, and the pattern leaves out what those columns
+ * The length equals the three text columns of skills.duty_journal_entries, and the pattern leaves out what those columns
  * can not hold, so a check on a text refuses what the database would refuse or store changed. The number of entries
  * has no counterpart in the database: only the check before an entry is stored keeps a run within it.
  * The last page keeps a reader from making the database skip an unlimited number of entries.

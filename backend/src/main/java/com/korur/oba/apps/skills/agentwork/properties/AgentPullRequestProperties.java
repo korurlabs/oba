@@ -15,7 +15,7 @@ import com.korur.oba.apps.skills.agentwork.constant.AgentPullRequestConstant;
 
 /**
  * Limits of the loop on a pull request an agent run opened and of the sweeper that keeps runs from
- * hanging. Bound from application.properties with prefix "oba.kaya.agent-pull-requests"; the
+ * hanging. Bound from application.properties with prefix "oba.skills.agent-pull-requests"; the
  * defaults are the limits an environment gets when it sets nothing.
  */
 @Getter
@@ -30,14 +30,14 @@ public class AgentPullRequestProperties {
     private boolean sweepEnabled = true;
 
     /**
-     * Pushes one agent pull request may get after it was linked. Kaya counts every push GitHub
+     * Pushes one agent pull request may get after it was linked. Skills counts every push GitHub
      * reports, and the push that reaches this count moves the ticket back to TODO, so an agent
      * session that keeps pushing fixes on its own pull request is stopped and a person takes over.
      */
     private int maxFixRuns = 10;
 
     /**
-     * How long after a push Kaya waits for a workflow run on the head before it treats CI as not
+     * How long after a push Skills waits for a workflow run on the head before it treats CI as not
      * run and moves the ticket to review.
      */
     private Duration ciMissingAfter = Duration.ofMinutes(30);
@@ -54,7 +54,7 @@ public class AgentPullRequestProperties {
     private int maxFiresPerRun = 2;
 
     /**
-     * How long Kaya waits after the vendor failed or refused a fire for its limit before it fires
+     * How long Skills waits after the vendor failed or refused a fire for its limit before it fires
      * the run again.
      */
     private Duration refireWait = Duration.ofMinutes(5);

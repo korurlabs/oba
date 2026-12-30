@@ -40,7 +40,7 @@ import com.korur.oba.apps.skills.repository.enums.RepositoryStatus;
  * {@link com.korur.oba.apps.skills.session.service.SessionQueryService}.
  */
 @Entity
-@Table(name = "repositories", schema = "kaya")
+@Table(name = "repositories", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

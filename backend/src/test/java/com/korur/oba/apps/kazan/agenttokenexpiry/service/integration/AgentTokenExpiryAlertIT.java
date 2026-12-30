@@ -37,7 +37,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * The agent token expiry alerts against the real schema: which tokens the daily run reads, and
  * the record that keeps one token to one incident.
  *
- * The read finds an agent's own token and its cloud key (a Kaya machine token whose user is the
+ * The read finds an agent's own token and its cloud key (a Skills machine token whose user is the
  * agent) that end within 30 days, the 30th day included, and leaves out a token 31 days away, a
  * revoked one, an expired one and a person's machine token. Raising the alert opens one P1
  * incident ticket, created by the Oba system actor on the board the organization routes agent
@@ -91,7 +91,7 @@ class AgentTokenExpiryAlertIT extends AbstractAgentIT {
     }
 
     private UUID cloudKey(User user, Instant expiresAt) {
-        return insertToken("KAYA_MACHINE", UUID.randomUUID(), user.getId(), "kyt_", expiresAt, null);
+        return insertToken("SKILLS_MACHINE", UUID.randomUUID(), user.getId(), "skt_", expiresAt, null);
     }
 
     private UUID insertToken(String kind, UUID subjectId, UUID userId, String kindPrefix, Instant expiresAt,

@@ -47,7 +47,7 @@ import com.korur.oba.apps.skills.release.service.RepositoryPackService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/repositories/{id}/packs")
+@RequestMapping("/skills/repositories/{id}/packs")
 @Tag(name = "Repository packs", description = "The packs a repository composes, in position order")
 public class RepositoryPackController {
 
@@ -97,13 +97,13 @@ public class RepositoryPackController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or the body malformed"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not an OWNER of the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such repository, or a listed pack the organization "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such repository, or a listed pack the organization "
                     + "does not have"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_003: two composed packs not on one chain give one path; "
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_003: two composed packs not on one chain give one path; "
                     + "errorValues.violations lists them"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: more than 50 packs, a null pack id or a blank folder; "
-                    + "KAY_CFG_001: a pack is listed twice or the composition breaks a rule, such as PACK_MOUNT_INHERITED or "
-                    + "MOUNT_PATH_OUTSIDE_NAMESPACE; errorValues.violations lists every violation; KAY_CFG_026: a mount folder is "
+                    + "SKL_CFG_001: a pack is listed twice or the composition breaks a rule, such as PACK_MOUNT_INHERITED or "
+                    + "MOUNT_PATH_OUTSIDE_NAMESPACE; errorValues.violations lists every violation; SKL_CFG_026: a mount folder is "
                     + "malformed, below .agents, .claude or docs, given twice, or inside or around another; errorValues.rootPath "
                     + "says which"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

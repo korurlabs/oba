@@ -47,7 +47,7 @@ public interface SkillQueryService {
      * @param organizationId the organization of the request
      * @param skillId        the skill
      * @return the skill with its content and parts
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such skill, or its blob is missing
      */
     SkillDetailResponse getSkill(UUID organizationId, UUID skillId);
@@ -61,7 +61,7 @@ public interface SkillQueryService {
      * @param organizationId the organization of the request
      * @param skillId        the skill
      * @return the skill
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such skill
      */
     Skill getEntityById(UUID organizationId, UUID skillId);

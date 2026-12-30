@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -141,13 +141,13 @@ class ReviewServiceImplUnitTest {
                 UUID.randomUUID(), null));
         when(versionService.submit(any(), any(), any(), any())).thenReturn(version);
         when(releaseQueryService.validateVersion(organizationId, version)).thenReturn(violations);
-        doThrow(new ValidationException(ExceptionDomainKayaError.VALIDATION_RULES_BROKEN, Map.of()))
+        doThrow(new ValidationException(ExceptionDomainSkillsError.VALIDATION_RULES_BROKEN, Map.of()))
                 .when(validationQueryService).requireValid(violations);
 
         ValidationException exception = assertThrows(ValidationException.class,
                 () -> service.submit(proposer, organizationId, versionId, new ChangeSubmitRequest("Add a long rule")));
 
-        assertEquals("KAY_CFG_001", exception.getErrorCode());
+        assertEquals("SKL_CFG_001", exception.getErrorCode());
         verify(versionQueryService, never()).getVersionResponse(any(), any());
     }
 
@@ -250,7 +250,7 @@ class ReviewServiceImplUnitTest {
         ForbiddenException exception = assertThrows(ForbiddenException.class,
                 () -> service.review(proposer, organizationId, versionId, new ReviewRequest(ReviewDecision.APPROVE, null)));
 
-        assertEquals("KAY_CFG_004", exception.getErrorCode());
+        assertEquals("SKL_CFG_004", exception.getErrorCode());
         verify(versionService, never()).approve(any(), any());
         verify(reviewRepository, never()).save(any());
     }
@@ -284,7 +284,7 @@ class ReviewServiceImplUnitTest {
         ConflictException exception = assertThrows(ConflictException.class,
                 () -> service.review(reviewer, organizationId, versionId, new ReviewRequest(ReviewDecision.APPROVE, null)));
 
-        assertEquals("KAY_CFG_017", exception.getErrorCode());
+        assertEquals("SKL_CFG_017", exception.getErrorCode());
         verify(versionService, never()).approve(any(), any());
     }
 

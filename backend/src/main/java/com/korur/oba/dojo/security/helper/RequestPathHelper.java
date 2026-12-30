@@ -15,7 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * the context path, the same path the security chains' matchers and the MVC routing take.
  *
  * The raw request URI keeps percent-encoded letters, so a check that matched it would see
- * /kaya/%69ngest/batches where the routing serves /kaya/ingest/batches, and a pattern list would either
+ * /skills/%69ngest/batches where the routing serves /skills/ingest/batches, and a pattern list would either
  * refuse a legitimate call or let an encoded path skip a rule. Every chain, filter and interceptor
  * therefore takes its path from here.
  *

@@ -186,16 +186,16 @@ class AgentChatInputIT extends AbstractAgentRunIT {
 
     /** How many inputs the organization holds, of any ticket. */
     private long inputsOfTheOrganization() {
-        return count("SELECT count(*) FROM kaya.agent_chat_inputs WHERE organization_id = ?", organizationId);
+        return count("SELECT count(*) FROM skills.agent_chat_inputs WHERE organization_id = ?", organizationId);
     }
 
     private long inputsOfTheReply(UUID replyId) {
-        return count("SELECT count(*) FROM kaya.agent_chat_inputs WHERE chat_message_id = ?", replyId);
+        return count("SELECT count(*) FROM skills.agent_chat_inputs WHERE chat_message_id = ?", replyId);
     }
 
     private void awaitInputsOfTheTicket(long expected) {
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals(expected, count(
-                "SELECT count(*) FROM kaya.agent_chat_inputs WHERE ticket_id = ?::uuid", ticketId)));
+                "SELECT count(*) FROM skills.agent_chat_inputs WHERE ticket_id = ?::uuid", ticketId)));
     }
 
     private ResultActions startRun(String runId, String sessionId) throws Exception {
@@ -223,7 +223,7 @@ class AgentChatInputIT extends AbstractAgentRunIT {
 
     /** The tenant's ADMIN decides version 1 of the plan with the decision's body. */
     private void decideAsAdmin(String planId, String decision) throws Exception {
-        mockMvc.perform(in(tenant, post("/kaya/plans/" + planId + "/feedback"), jwtOf(tenant.admin().getUser()),
+        mockMvc.perform(in(tenant, post("/skills/plans/" + planId + "/feedback"), jwtOf(tenant.admin().getUser()),
                         decision))
                 .andExpect(status().is2xxSuccessful());
     }
@@ -231,10 +231,10 @@ class AgentChatInputIT extends AbstractAgentRunIT {
     /** Waits until the ticket has the run of the kind next to the plan run, and returns it once it is fired. */
     private String awaitTheNextRun(String kind) {
         Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(1L, count(
-                "SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                        + "AND kind = ?::kaya_agent_run_kind_enum AND id <> ?::uuid", ticketId, kind, planRunId)));
-        String nextRunId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = ?::kaya_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, kind, planRunId);
+                "SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                        + "AND kind = ?::skills_agent_run_kind_enum AND id <> ?::uuid", ticketId, kind, planRunId)));
+        String nextRunId = jdbcTemplate.queryForObject("SELECT id::text FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = ?::skills_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, kind, planRunId);
         awaitFired(nextRunId);
         return nextRunId;
     }
@@ -278,14 +278,14 @@ class AgentChatInputIT extends AbstractAgentRunIT {
                     + "ON m.id = mm.message_id WHERE m.client_nonce = ? AND m.thread_id = ? AND mm.user_id = ?",
                     String.format(DailyUpdateConstant.AGENT_INPUT_ANSWER_NONCE, replyId), agentThreadId,
                     member.getId()));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.agent_chat_inputs WHERE chat_message_id = ? "
+            assertEquals(1L, count("SELECT count(*) FROM skills.agent_chat_inputs WHERE chat_message_id = ? "
                     + "AND ticket_id = ?::uuid AND author_user_id = ?", replyId, ticketId, member.getId()));
             // Assert: the agent's own answer gives no input and gets no answer, and no run is queued.
             Awaitility.await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
                 assertEquals(1L, answersOfTheAgent());
                 assertEquals(1L, inputsOfTheOrganization());
             });
-            assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId));
+            assertEquals(1L, count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid", ticketId));
             // Assert: the plan run's brief serves the reply's words, mentions as names, with the member's name.
             startRun(planRunId, "session-plan")
                     .andExpect(status().isOk())

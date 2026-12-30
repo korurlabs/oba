@@ -97,7 +97,7 @@ class PushDispatchServiceImplUnitTest {
     }
 
     private PushRequest chat(Map<UUID, PushKind> recipients) {
-        return PushRequest.chat(organizationId, recipients, authorId, "#general", "Ayse Kaya", "Deploy is green",
+        return PushRequest.chat(organizationId, recipients, authorId, "#general", "Ayse Yilmaz", "Deploy is green",
                 false, channelId, null, UUID.randomUUID(), null);
     }
 

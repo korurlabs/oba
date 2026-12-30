@@ -37,9 +37,9 @@ public interface LessonService {
      * @param request        the title, text and optional repository
      * @return the lesson
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_002 for
      *         an archived repository
      */
     LessonDetailResponse create(User user, UUID organizationId, LessonRequest request);
@@ -50,7 +50,7 @@ public interface LessonService {
      * {@link #create(User, UUID, LessonRequest)}, so a refused lesson takes no connection of the pool.
      *
      * @param user the signed-in member
-     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException KAY_SEC_004 when
+     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException SKL_SEC_004 when
      *         the member added more than
      *         {@link com.korur.oba.apps.skills.lesson.constant.LessonConstant#USER_LESSONS_PER_MINUTE}
      *         lessons in the minute
@@ -68,11 +68,11 @@ public interface LessonService {
      * @param lessonId       the lesson
      * @param request        the new title, text and repository
      * @return the lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such lesson or repository
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 for a
      *         member who is neither the author nor ADMIN or OWNER
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 when
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_002 when
      *         the lesson moves to an archived repository
      */
     LessonDetailResponse update(User user, UUID organizationId, UUID lessonId, LessonRequest request);
@@ -83,7 +83,7 @@ public interface LessonService {
      * @param user           the signed-in user
      * @param organizationId the organization of the request
      * @param lessonId       the lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such lesson
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 for a
      *         member who is neither the author nor ADMIN or OWNER
@@ -101,11 +101,11 @@ public interface LessonService {
      * @param request        the decision and its reason
      * @return the lesson after the decision
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent,
-     *         GEN_SEC_003 below ADMIN, KAY_LSN_002 for the author of the lesson or the owner of the
+     *         GEN_SEC_003 below ADMIN, SKL_LSN_002 for the author of the lesson or the owner of the
      *         agent that wrote it
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_LSN_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_LSN_001 when the
      *         decision does not apply to the lesson's status
      */
     LessonDetailResponse decide(User user, UUID organizationId, UUID lessonId, LessonDecisionRequest request);
@@ -118,11 +118,11 @@ public interface LessonService {
      * @param principal the machine token
      * @param request   the lesson, the checkout's remote and the optional evidence
      * @return the id of the lesson and its page in the web app
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_018 for an
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_018 for an
      *         evidence url a reviewer cannot trust
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when a
      *         lesson of the repository names a remote the organization does not have
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_002 for
      *         an archived repository
      */
     LessonDeliveryCreatedResponse create(MachinePrincipal principal, LessonDeliveryRequest request);
@@ -135,7 +135,7 @@ public interface LessonService {
      * connection of the pool.
      *
      * @param principal the machine token
-     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException KAY_SEC_004
+     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException SKL_SEC_004
      *         when the token added more lessons in a minute than
      *         {@link com.korur.oba.apps.skills.lesson.constant.LessonConstant#DELIVERY_PROPOSALS_PER_MINUTE},
      *         or its user more than
@@ -151,7 +151,7 @@ public interface LessonService {
      * @param lessonId  the lesson
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the
      *         user of the token is neither the author nor ADMIN or OWNER
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such lesson
      */
     void delete(MachinePrincipal principal, UUID lessonId);
@@ -166,9 +166,9 @@ public interface LessonService {
      * @param lessonId  the lesson
      * @param request   the event
      * @return the id of the evidence
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such APPROVED lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_018 for a
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_018 for a
      *         url a reviewer cannot trust
      */
     LessonEvidenceCreatedResponse addEvidence(MachinePrincipal principal, UUID lessonId, LessonEvidenceRequest request);

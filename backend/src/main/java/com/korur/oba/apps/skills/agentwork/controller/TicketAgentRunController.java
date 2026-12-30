@@ -36,13 +36,13 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for a person's control of the agent runs of a ticket in the Kaya web app: Retry queues the
+ * REST controller for a person's control of the agent runs of a ticket in the Skills web app: Retry queues the
  * ticket's failed, timed-out or cancelled run again, and Cancel ends an open run.
  *
  * Why the name: the controllers of agent runs split by caller. {@link AgentRunController} serves the agent's
- * own session, authenticated by the agent's machine token under /kaya/delivery, and acts on the run as the
+ * own session, authenticated by the agent's machine token under /skills/delivery, and acts on the run as the
  * agent. The "Ticket" controllers serve a person, authenticated by a JWT and the X-Organization-ID header,
- * on the path of one ticket, /kaya/runs/boards/{boardId}/tickets/{ticketId}. This one acts on a run that
+ * on the path of one ticket, /skills/runs/boards/{boardId}/tickets/{ticketId}. This one acts on a run that
  * already exists, through {@link AgentRunService#retry} and {@link AgentRunService#cancelByUser};
  * {@link TicketAgentWorkController}, on the same path, reads the ticket's agent work as a whole and starts new
  * work; {@link AgentRunListController} lists the runs of every ticket.
@@ -50,7 +50,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * In the agent loop described on {@link AgentRunController}, this is where a person steps in when a run
  * failed, timed out or must stop.
  *
- * Every call names the organization in the X-Organization-ID header and needs Kaya access and the MEMBER
+ * Every call names the organization in the X-Organization-ID header and needs Skills access and the MEMBER
  * role. It is open to an ADMIN or OWNER of the organization and to the owner of the agent whose run it
  * queues or ends, since that owner answers for the agent. An agent is refused with 403 AGT_SEC_002 whatever its role, because a run
  * spends its owner's session usage and works in the repository, so a session steered by text it read must
@@ -58,7 +58,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/runs/boards/{boardId}/tickets/{ticketId}")
+@RequestMapping("/skills/runs/boards/{boardId}/tickets/{ticketId}")
 @Tag(name = "Ticket Agent Runs", description = "A person's Retry and Cancel of a ticket's agent runs")
 public class TicketAgentRunController {
 
@@ -79,16 +79,16 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
+            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Skills access "
                     + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the agent the retry queues "
                     + "(GEN_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
-                    + "(KAY_AGW_039)"),
-            @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAY_AGW_016), or there "
+                    + "(SKL_AGW_039)"),
+            @ApiResponse(responseCode = "409", description = "The ticket has an open run (SKL_AGW_016), or there "
                     + "is nothing to retry: no failed, timed-out or cancelled run, the ticket is DONE, or the run's "
-                    + "plan is no longer approved (KAY_AGW_023)"),
+                    + "plan is no longer approved (SKL_AGW_023)"),
             @ApiResponse(responseCode = "422", description = "The agent is no longer assigned or cannot be "
-                    + "started (KAY_AGW_011)"),
+                    + "started (SKL_AGW_011)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
                     + "(GEN_API_004); Retry-After gives the seconds until the oldest of them leaves the window"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -118,11 +118,11 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
+            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Skills access "
                     + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the run's agent (GEN_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
-                    + "(KAY_AGW_039), or the ticket has no such run (KAY_AGW_012)"),
-            @ApiResponse(responseCode = "409", description = "The run had ended (KAY_AGW_019)"),
+                    + "(SKL_AGW_039), or the ticket has no such run (SKL_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run had ended (SKL_AGW_019)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentRunResponse>> cancelRun(

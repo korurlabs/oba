@@ -2,7 +2,7 @@ package com.korur.oba.apps.skills.agentwork.enums;
 
 /**
  * Purpose:
- * Whether the approved head of an agent's pull request may merge without a person, as Kaya judged it.
+ * Whether the approved head of an agent's pull request may merge without a person, as Skills judged it.
  *
  * Bigger picture:
  * Judged before the approval is posted, because an auto-merge turned on for an older head could merge this one as
@@ -27,6 +27,6 @@ public enum AgentPullRequestClearance {
     // The head waits for a person: it was not cleared or lost its clearance, a run is open, or changes were requested.
     NOT_CLEARED,
 
-    // Kaya knows the pull request, but judging it failed, so nothing shows that it may merge without a person.
+    // Skills knows the pull request, but judging it failed, so nothing shows that it may merge without a person.
     NOT_JUDGED
 }

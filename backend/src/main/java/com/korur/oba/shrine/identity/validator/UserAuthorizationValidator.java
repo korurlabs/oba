@@ -281,7 +281,7 @@ public class UserAuthorizationValidator {
      *
      * Whether the member may open the app is decided by
      * {@link AppAccessQueryService#hasAppAccess(OrganizationMember, App)}, which also refuses a member
-     * below the minimum role of the app: a GUEST is refused {@link App#KAYA} even when a grant names the
+     * below the minimum role of the app: a GUEST is refused {@link App#SKILLS} even when a grant names the
      * GUEST. Call it after the role check, so a member below the role of the handler is refused for the role.
      *
      * @param member         the ACTIVE membership of an ACTIVE organization from the earlier steps

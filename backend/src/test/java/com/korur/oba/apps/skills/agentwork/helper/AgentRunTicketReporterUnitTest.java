@@ -47,7 +47,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 @ExtendWith(MockitoExtension.class)
 class AgentRunTicketReporterUnitTest {
 
-    private static final String WEB_URL = "https://kaya.example.com";
+    private static final String WEB_URL = "https://skills.example.com";
     private static final String COMMENT = "The PLAN run failed: no plan. Session: none";
 
     @Mock
@@ -196,12 +196,12 @@ class AgentRunTicketReporterUnitTest {
 
         /**
          * notifyDeciders hands AgentHelper.requestTicketNotice the organization, the agent, the ticket, the text and,
-         * as recipients, the active ADMIN and OWNER members that the app access lookup keeps as able to open Kaya,
+         * as recipients, the active ADMIN and OWNER members that the app access lookup keeps as able to open Skills,
          * with the phase PLAN_WAITING, and publishes the AgentTicketPhaseChangedEvent of that phase for the card.
          */
         @Test
-        @DisplayName("The active admins and owners who may open Kaya are the ones told about the plan")
-        void adminsAndOwnersWithKaya_areTheOnesTold() {
+        @DisplayName("The active admins and owners who may open Skills are the ones told about the plan")
+        void adminsAndOwnersWithSkills_areTheOnesTold() {
             // Arrange
             // The organization has three active admins and owners who are people.
             UUID admin = UUID.randomUUID();
@@ -209,14 +209,14 @@ class AgentRunTicketReporterUnitTest {
             Set<UUID> adminsAndOwners = Set.of(admin, owner, UUID.randomUUID());
             when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                     Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(adminsAndOwners);
-            // Only two of them may open Kaya, where the plan is decided.
-            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, adminsAndOwners))
+            // Only two of them may open Skills, where the plan is decided.
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.SKILLS, adminsAndOwners))
                     .thenReturn(Set.of(admin, owner));
 
             // Act: the agent's plan waits for a decision.
             reporter.notifyDeciders(organizationId, agentUserId, ticketId, COMMENT);
 
-            // Assert: the message is asked for the two who may open Kaya, and the card shows that the plan waits.
+            // Assert: the message is asked for the two who may open Skills, and the card shows that the plan waits.
             verify(agentHelper).requestTicketNotice(organizationId, agentUserId, ticketId,
                     AgentWorkPhase.PLAN_WAITING, COMMENT, AgentRunConstant.NOTICE_LABEL_REVIEWER,
                     Set.of(admin, owner));
@@ -229,13 +229,13 @@ class AgentRunTicketReporterUnitTest {
          * an empty set of recipients, for which no message is asked.
          */
         @Test
-        @DisplayName("Without an admin or owner who may open Kaya, nobody is told")
+        @DisplayName("Without an admin or owner who may open Skills, nobody is told")
         void nobodyMayDecide_nobodyIsTold() {
             // Arrange
-            // The organization has no active admin or owner who is a person, so nobody may open Kaya to decide.
+            // The organization has no active admin or owner who is a person, so nobody may open Skills to decide.
             when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                     Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of());
-            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of()))
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.SKILLS, Set.of()))
                     .thenReturn(Set.of());
 
             // Act: the agent's plan waits for a decision.
@@ -418,19 +418,19 @@ class AgentRunTicketReporterUnitTest {
         /**
          * With a plan waiting, a build waiting and a run to retry, requestReminder publishes one
          * AgentReminderRequestedEvent with one item per ticket in the given order: the plan names the active
-         * admins and owners who may open Kaya as Reviewer, the build and the retry name the agent's owner as Owner,
+         * admins and owners who may open Skills as Reviewer, the build and the retry name the agent's owner as Owner,
          * and each text is its reminder with the link of the ticket's agent runs.
          */
         @Test
         @DisplayName("Each waiting ticket gets its block, naming the deciders for a plan and the owner otherwise")
         void planBuildAndRetry_eachNamesItsPeopleWithTheLink() {
             // Arrange
-            // The organization has an admin who may open Kaya, and the agent has an owner.
+            // The organization has an admin who may open Skills, and the agent has an owner.
             UUID admin = UUID.randomUUID();
             UUID ownerUserId = UUID.randomUUID();
             when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                     Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of(admin));
-            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of(admin)))
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.SKILLS, Set.of(admin)))
                     .thenReturn(Set.of(admin));
             when(agentHelper.findOwnerOfAgent(organizationId, agentUserId)).thenReturn(Set.of(ownerUserId));
             // Three tickets on one board wait: a plan, a build and a run to retry.
@@ -475,7 +475,7 @@ class AgentRunTicketReporterUnitTest {
             // Nobody may decide a plan, and the agent has no owner in the organization.
             when(organizationMemberQueryService.findActiveHumanUserIdsByRoles(organizationId,
                     Set.of(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER))).thenReturn(Set.of());
-            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, Set.of()))
+            when(appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.SKILLS, Set.of()))
                     .thenReturn(Set.of());
             when(agentHelper.findOwnerOfAgent(organizationId, agentUserId)).thenReturn(Set.of());
             UUID boardId = UUID.randomUUID();

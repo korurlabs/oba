@@ -134,7 +134,7 @@ class AgentsFileServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> agentsFileQueryService.getAgentsFile(organizationId, agentsFileId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

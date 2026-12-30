@@ -12,8 +12,8 @@ package com.korur.oba.apps.skills.render.enums;
  * How a source under .agents/ reaches one provider, the word in each provider cell of the provider comparison
  * that {@link com.korur.oba.apps.skills.render.helper.ProviderComparisons} builds.
  *
- * - SHORTCUT: a link to the file in .agents/, which Kaya adds to the release.
- * - GENERATED: Kaya writes the file in the provider's own format.
+ * - SHORTCUT: a link to the file in .agents/, which Skills adds to the release.
+ * - GENERATED: Skills writes the file in the provider's own format.
  * - READS_ITSELF: the provider finds the file without help.
  * - NOT_READ: the provider does not read it; the cell's note says why.
  */

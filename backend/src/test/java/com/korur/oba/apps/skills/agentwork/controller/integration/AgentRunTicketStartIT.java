@@ -109,7 +109,7 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
             List<UUID> ticketRuns = runs(ticketId);
             assertThat(ticketRuns).hasSize(1);
             Map<String, Object> planRun = jdbcTemplate.queryForMap("SELECT kind::text AS kind, state::text AS state, "
-                    + "agent_user_id, started_by_duty_id FROM kaya.agent_runs WHERE id = ?", ticketRuns.getFirst());
+                    + "agent_user_id, started_by_duty_id FROM skills.agent_runs WHERE id = ?", ticketRuns.getFirst());
             assertThat(planRun)
                     .containsEntry("kind", "PLAN")
                     .containsEntry("state", "QUEUED")
@@ -120,7 +120,7 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("Another agent of the organization cannot start a ticket through the run: 403 KAY_AGW_001")
+        @DisplayName("Another agent of the organization cannot start a ticket through the run: 403 SKL_AGW_001")
         void runOfAnotherAgent_isForbiddenAndStartsNothing() throws Exception {
             // Arrange: the organization has a second agent with a machine of its own.
             String otherMachineToken = issueMachineToken(fireableAgent());
@@ -129,12 +129,12 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
             ResultActions answer = startTicket(otherMachineToken, dutyRunId);
 
             // Assert: the call is forbidden, and the ticket is as it was.
-            answer.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("KAY_AGW_001"));
+            answer.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("SKL_AGW_001"));
             assertNothingStarted(ticketId);
         }
 
         @Test
-        @DisplayName("The sign-in of the agent's owner is no machine token: 401 KAY_SEC_003")
+        @DisplayName("The sign-in of the agent's owner is no machine token: 401 SKL_SEC_003")
         void signInOfTheOwner_isRefusedAndStartsNothing() throws Exception {
             // Act: the person who owns the agent calls with a sign-in.
             ResultActions answer = mockMvc.perform(
@@ -147,7 +147,7 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("A call without a token is refused: 401 KAY_SEC_003")
+        @DisplayName("A call without a token is refused: 401 SKL_SEC_003")
         void noToken_isRefusedAndStartsNothing() throws Exception {
             // Act: a caller sends the request without any credential.
             ResultActions answer = mockMvc.perform(post(ticketStartsPath(dutyRunId))
@@ -160,13 +160,13 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("The run of another organization's agent is not found: 404 KAY_AGW_012")
+        @DisplayName("The run of another organization's agent is not found: 404 SKL_AGW_012")
         void runOfAnotherOrganizationsAgent_isNotFoundAndStartsNothing() throws Exception {
             // Arrange
             // Another organization has an agent of its own.
             Tenant otherTenant = newTenant();
             UUID otherAgentUserId = UUID.fromString(createAgent(otherTenant, uniqueAgentName(), AgentFlow.ROUTINE,
-                    AgentProvider.ANTHROPIC, "KAZAN", "KAYA"));
+                    AgentProvider.ANTHROPIC, "KAZAN", "SKILLS"));
             // A duty run of that agent is running there.
             UUID foreignRunId = aRunningDutyRun(otherTenant.organization().getId(),
                     aDutyOfAnotherOrganization(otherTenant, otherAgentUserId), otherAgentUserId);
@@ -175,12 +175,12 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
             ResultActions answer = startTicket(machineToken, foreignRunId);
 
             // Assert: the run is not found, and the ticket is as it was.
-            answer.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAY_AGW_012"));
+            answer.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("SKL_AGW_012"));
             assertNothingStarted(ticketId);
         }
 
         @Test
-        @DisplayName("A run of another organization that names the calling agent is not found: 404 KAY_AGW_012")
+        @DisplayName("A run of another organization that names the calling agent is not found: 404 SKL_AGW_012")
         void runOfAnotherOrganizationThatNamesTheAgent_isNotFoundAndStartsNothing() throws Exception {
             // Arrange: another organization has a running run of its own duty, and both name this agent.
             Tenant otherTenant = newTenant();
@@ -191,12 +191,12 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
             ResultActions answer = startTicket(machineToken, foreignRunId);
 
             // Assert: the run is not found, and the ticket is as it was.
-            answer.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAY_AGW_012"));
+            answer.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("SKL_AGW_012"));
             assertNothingStarted(ticketId);
         }
 
         @Test
-        @DisplayName("The machine of a person finds no run, not even when the person owns the agent: 404 KAY_AGW_012")
+        @DisplayName("The machine of a person finds no run, not even when the person owns the agent: 404 SKL_AGW_012")
         void machineOfAPerson_findsNoRunAndStartsNothing() throws Exception {
             // Arrange: the person who owns the agent has a machine.
             String personToken = issueMachineToken(ownerUserId(tenant));
@@ -205,7 +205,7 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
             ResultActions answer = startTicket(personToken, dutyRunId);
 
             // Assert: the run is not found, and the ticket is as it was.
-            answer.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAY_AGW_012"));
+            answer.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("SKL_AGW_012"));
             assertNothingStarted(ticketId);
         }
 
@@ -224,7 +224,7 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("A duty with a weekly maximum of 0 starts nothing: 409 KAY_DTY_009")
+        @DisplayName("A duty with a weekly maximum of 0 starts nothing: 409 SKL_DTY_009")
         void weeklyMaximumOfZero_isRefusedAndStartsNothing() throws Exception {
             // Arrange: nobody allowed the duty to start tickets.
             DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, 0);
@@ -233,7 +233,7 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
             ResultActions answer = startTicket(machineToken, dutyRunId);
 
             // Assert: the start is refused, and the ticket is as it was.
-            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_009"));
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_DTY_009"));
             assertNothingStarted(ticketId);
         }
     }
@@ -243,10 +243,10 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
     class SubmitPlan {
 
         @Test
-        @DisplayName("A plan for a repository other than the duty's is refused and not stored: 422 KAY_AGW_055")
+        @DisplayName("A plan for a repository other than the duty's is refused and not stored: 422 SKL_AGW_055")
         void repositoryOtherThanTheDutys_isRefusedAndNotStored() throws Exception {
             // Arrange
-            // The GitHub installation lists the repository the plan will name, which is also ACTIVE in Kaya, so only
+            // The GitHub installation lists the repository the plan will name, which is also ACTIVE in Skills, so only
             // the rule of the duty can refuse it.
             doReturn(true).when(githubClient).isEnabledFor(organizationId);
             doReturn(List.of(new GithubRepositoryPayload(1L, APPROVAL_REPOSITORY, true)))
@@ -266,8 +266,8 @@ class AgentRunTicketStartIT extends AbstractAgentRunIT {
 
             // Assert: the plan is refused, and the ticket has no plan version.
             answer.andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_AGW_055"));
-            assertThat(count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?", ticketId)).isZero();
+                    .andExpect(jsonPath("$.error.code").value("SKL_AGW_055"));
+            assertThat(count("SELECT count(*) FROM skills.agent_plan_versions WHERE ticket_id = ?", ticketId)).isZero();
         }
     }
 }

@@ -36,7 +36,7 @@ class BlobQueryServiceIT extends ObaIntegrationTest {
 
     private UUID insertBlob(Organization organization, byte[] content, String sha256) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.blobs (organization_id, sha256, content, size) VALUES (?, ?, ?, ?)
+                INSERT INTO skills.blobs (organization_id, sha256, content, size) VALUES (?, ?, ?, ?)
                 RETURNING id
                 """, UUID.class, organization.getId(), sha256, content, content.length);
     }

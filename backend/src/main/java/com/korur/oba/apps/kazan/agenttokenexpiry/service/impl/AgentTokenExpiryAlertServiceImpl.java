@@ -114,12 +114,12 @@ public class AgentTokenExpiryAlertServiceImpl implements AgentTokenExpiryAlertSe
     }
 
     /**
-     * Tells the agent's Kaya cloud key, a machine token whose user is the agent, from the agent's
+     * Tells the agent's Skills cloud key, a machine token whose user is the agent, from the agent's
      * own token. Every kind is named, so a new kind fails to compile here until its text exists.
      */
     private static boolean isCloudKey(ApiTokenKind kind) {
         return switch (kind) {
-            case KAYA_MACHINE -> true;
+            case SKILLS_MACHINE -> true;
             case AGENT -> false;
         };
     }

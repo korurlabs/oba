@@ -24,7 +24,7 @@ import com.korur.oba.apps.skills.duty.dto.response.DutyDetailResponse;
 import com.korur.oba.apps.skills.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.skills.duty.dto.response.embedded.DutyReferenceResponse;
 import com.korur.oba.apps.skills.duty.entity.Duty;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.repository.entity.Repository;
 import com.korur.oba.apps.skills.repository.service.RepositoryQueryService;
 import com.korur.oba.dojo.util.TextUtil;
@@ -47,7 +47,7 @@ import com.korur.oba.dojo.util.TextUtil;
 @RequiredArgsConstructor
 public class DutyMapper {
 
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final RepositoryQueryService repositoryQueryService;
 
     /**
@@ -67,7 +67,7 @@ public class DutyMapper {
      */
     public DutyDetailResponse toDetailResponse(Duty duty) {
         // The agent, the named person and the approver in one lookup; one who left still answers for the duty by name
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(duty.getOrganizationId(),
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(duty.getOrganizationId(),
                 List.of(duty.getAgentUserId(), duty.getNamedUserId(), duty.getApproverUserId()));
 
         // The repository the runs work in, an archived one included
@@ -117,7 +117,7 @@ public class DutyMapper {
         Set<UUID> people = selectPeople(duties);
 
         // Their names in one lookup; one who left still answers for the duty by name
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, people);
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, people);
 
         // The repository of every duty, each once
         Set<UUID> repositories = selectRepositories(duties);

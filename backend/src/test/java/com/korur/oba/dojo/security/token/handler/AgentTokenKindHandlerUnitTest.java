@@ -110,7 +110,7 @@ class AgentTokenKindHandlerUnitTest {
         List<ApiTokenRefusedPaths> refused = handler.refusedPaths();
 
         assertEquals(5, refused.size());
-        assertRefusedGroup(refused.get(0), "/kaya/**", "KAYA_ACCESS");
+        assertRefusedGroup(refused.get(0), "/skills/**", "SKILLS_ACCESS");
         assertRefusedGroup(refused.get(1), "/kazan/github/**", "KAZAN_GITHUB_ACCESS");
         assertRefusedGroup(refused.get(2), "/kazan/pull-request-shares/**", "KAZAN_PULL_REQUEST_SHARE_ACCESS");
         assertRefusedGroup(refused.get(3), List.of("/kazan/chat/**", "/chat/**"), "KAZAN_CHAT_ACCESS");
@@ -119,12 +119,12 @@ class AgentTokenKindHandlerUnitTest {
 
     /** The agent token is refused on these paths and no others, so its grants still reach the rest of Kazan. */
     @Test
-    void refusedPaths_agentToken_refusesExactlyKayaGithubPullRequestSharesChatAndUpdates() {
+    void refusedPaths_agentToken_refusesExactlySkillsGithubPullRequestSharesChatAndUpdates() {
         List<String> patterns = handler.refusedPaths().stream()
                 .flatMap((ApiTokenRefusedPaths group) -> group.pathPatterns().stream())
                 .toList();
 
-        assertEquals(List.of("/kaya/**", "/kazan/github/**", "/kazan/pull-request-shares/**", "/kazan/chat/**",
+        assertEquals(List.of("/skills/**", "/kazan/github/**", "/kazan/pull-request-shares/**", "/kazan/chat/**",
                 "/chat/**", "/kazan/updates/**"), patterns);
     }
 

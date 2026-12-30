@@ -32,13 +32,13 @@ public record IngestPlanRequest(
 
         @Schema(description = "Repository-relative path of a SPEC, worktree prefix removed, matching "
                 + "^docs/(.+/)?plans/.+\\.md$; null for a SESSION plan", nullable = true,
-                example = "docs/private/plans/kaya/04_KAYA_PLANS.md")
+                example = "docs/private/plans/skills/04_SKILLS_PLANS.md")
         @Size(max = IngestConstant.PLAN_PATH_MAX_LENGTH, message = IngestConstant.PLAN_PATH_SIZE_MESSAGE)
         String path,
 
         @Schema(description = "The markdown of the plan, 1 to 200000 characters. Content that holds U+0000 is a "
                 + "binary file: it is accepted at any length and not stored", requiredMode = Schema.RequiredMode.REQUIRED,
-                example = "# Kaya plans\n\n## 1. Summary\n")
+                example = "# Skills plans\n\n## 1. Summary\n")
         @NotNull(message = IngestConstant.PLAN_CONTENT_REQUIRED_MESSAGE)
         @Size(min = IngestConstant.PLAN_CONTENT_MIN_LENGTH, message = IngestConstant.PLAN_CONTENT_SIZE_MESSAGE)
         String content,

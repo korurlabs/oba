@@ -25,7 +25,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * content. The item is a file path, or a skill directory ending in a slash.
  */
 @Entity
-@Table(name = "item_overrides", schema = "kaya")
+@Table(name = "item_overrides", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

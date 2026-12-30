@@ -33,7 +33,7 @@ public interface SkillService {
      * @param versionId      the version
      * @param skills         the index of each skill directory of the version; may be empty
      * @return the skills written, in the given order
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when a link
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when a link
      *         names a part that is not one of the version's, so a skill never reaches into another version
      */
     List<Skill> replaceVersion(UUID organizationId, UUID versionId, List<SkillIndex> skills);

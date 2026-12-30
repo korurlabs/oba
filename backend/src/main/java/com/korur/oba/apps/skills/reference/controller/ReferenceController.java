@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.reference.service.ReferenceQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/references")
+@RequestMapping("/skills/references")
 @Tag(name = "References", description = "Documentation and asset files of the skills of pack and project versions")
 public class ReferenceController {
 
@@ -59,7 +59,7 @@ public class ReferenceController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such reference"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such reference"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ReferenceDetailResponse>> getReference(

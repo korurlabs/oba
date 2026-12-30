@@ -50,7 +50,7 @@ class SessionActivityDeriverUnitTest {
     @Test
     void fixtures_coverEveryRunDirectoryOfTheFrontend() throws Exception {
         List<String> directories;
-        try (Stream<Path> entries = Files.list(Path.of("..", "frontend", "apps", "kaya", "fixtures", "runs"))) {
+        try (Stream<Path> entries = Files.list(Path.of("..", "frontend", "apps", "skills", "fixtures", "runs"))) {
             directories = entries.map(path -> path.getFileName().toString()).sorted().toList();
         }
 

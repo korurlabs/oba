@@ -36,9 +36,9 @@ public interface PackService {
      * @param organizationId the organization of the request
      * @param request        the name, the optional description and the optional parent
      * @return the created pack
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no pack of the parent id, or deleted it
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_008 when
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_008 when
      *         the organization already has a pack of that name that is not deleted
      */
     PackResponse createPack(User actor, UUID organizationId, PackCreateRequest request);
@@ -56,10 +56,10 @@ public interface PackService {
      * @param packId         the pack
      * @param request        the name and the description
      * @return the pack, with its mount folders
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack, or deleted it
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_035 when
-     *         the name changes and the pack is in use, naming the condition; KAY_CFG_008 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_035 when
+     *         the name changes and the pack is in use, naming the condition; SKL_CFG_008 when the
      *         organization already has a pack of the new name
      */
     PackResponse updatePack(User actor, UUID organizationId, UUID packId, PackUpdateRequest request);
@@ -71,7 +71,7 @@ public interface PackService {
      * @param packId         the pack
      * @param versionId      the newly approved version of that pack
      * @return the updated pack
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack
      */
     Pack setCurrentVersion(UUID organizationId, UUID packId, UUID versionId);
@@ -84,7 +84,7 @@ public interface PackService {
      * @param packId         the pack
      * @param required       true to compose the pack into every repository
      * @return the updated pack
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack, or deleted it
      */
     Pack setRequired(UUID organizationId, UUID packId, boolean required);
@@ -98,7 +98,7 @@ public interface PackService {
      * @param packId         the pack
      * @param parentPackId   the new parent; null for a root pack
      * @return the updated pack
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack, or deleted it
      */
     Pack setParent(UUID organizationId, UUID packId, UUID parentPackId);
@@ -112,9 +112,9 @@ public interface PackService {
      * @param actor          the OWNER deleting it
      * @param organizationId the organization of the request
      * @param packId         the pack
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when
      *         the organization has no such pack, or deleted it already
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_036 when
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_036 when
      *         the pack is still used; errorValues names the condition (REQUIRED, CHILD_PACKS or
      *         COMPOSED) and the blockers by name: the pack, its child packs or the repositories
      */

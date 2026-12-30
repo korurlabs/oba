@@ -44,14 +44,14 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * REST controller for the agent runs of an organization across its tickets, the list a person watches to see
  * which runs work, wait for an answer or ended.
  *
- * Every call names the organization in the X-Organization-ID header and needs Kaya access. An ADMIN or OWNER
+ * Every call names the organization in the X-Organization-ID header and needs Skills access. An ADMIN or OWNER
  * reads every run; anyone else reads the runs of the agents they own now, since that owner answers for the
  * agent's work, and a member who owns no agent is refused. An agent token is refused with 403 AGT_SEC_002,
- * because Kaya's web API serves people.
+ * because Skills' web API serves people.
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/runs")
+@RequestMapping("/skills/runs")
 @Tag(name = "Agent Runs", description = "The agent runs of the organization")
 public class AgentRunListController {
 
@@ -69,7 +69,7 @@ public class AgentRunListController {
             description = "Paged, 25 by default and 50 at most; newest run first, sortBy and sortDirection are "
                     + "ignored. agentUserId, state and kind narrow the list. An ADMIN or OWNER lists every run; "
                     + "anyone else lists the runs of the agents they own now, and a filter on another agent gives "
-                    + "an empty page. waiting is true while a RUNNING run's Kaya session finished its turn and "
+                    + "an empty page. waiting is true while a RUNNING run's Skills session finished its turn and "
                     + "has not ended")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -78,7 +78,7 @@ public class AgentRunListController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), not a member of the "
                     + "organization, membership or organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005), "
-                    + "no Kaya access (APP_SEC_001), or neither an ADMIN or OWNER nor the owner of an agent of the "
+                    + "no Skills access (APP_SEC_001), or neither an ADMIN or OWNER nor the owner of an agent of the "
                     + "organization (GEN_SEC_003)"),
             @ApiResponse(responseCode = "422", description = "A paging value out of range, or a filter that "
                     + "cannot be read as its type, such as an unknown state (GEN_VAL_001)"),

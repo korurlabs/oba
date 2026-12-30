@@ -55,7 +55,7 @@ import com.korur.oba.apps.skills.guardrail.enums.PermissionGuardType;
  * composed by the release domain.
  */
 @Entity
-@Table(name = "guardrails", schema = "kaya")
+@Table(name = "guardrails", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

@@ -13,8 +13,8 @@ import com.korur.oba.apps.skills.agentwork.dto.response.AgentChatInputRef;
 
 /**
  * Reads what people asked of an agent about a ticket in its thread in Updates, the inputs
- * {@link com.korur.oba.apps.skills.agentwork.helper.KayaAgentChatInputWriter} keeps. A plan run's brief serves them
- * through {@link AgentRunQueryService#getBrief}, and the ticket's plan in Kaya shows the same inputs through
+ * {@link com.korur.oba.apps.skills.agentwork.helper.SkillsAgentChatInputWriter} keeps. A plan run's brief serves them
+ * through {@link AgentRunQueryService#getBrief}, and the ticket's plan in Skills shows the same inputs through
  * {@link com.korur.oba.apps.skills.plan.service.PlanQueryService#getPlan}, so the people who decide a plan see the
  * text its agent read.
  */

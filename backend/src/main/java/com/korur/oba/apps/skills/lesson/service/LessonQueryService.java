@@ -52,7 +52,7 @@ public interface LessonQueryService {
      *
      * @param user           the signed-in member
      * @param organizationId the organization of the request
-     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException KAY_SEC_004
+     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException SKL_SEC_004
      *         when the member made more lesson reads in a minute than
      *         {@link com.korur.oba.apps.skills.lesson.constant.LessonConstant#DELIVERY_USER_READS_PER_MINUTE},
      *         or the organization more than
@@ -77,7 +77,7 @@ public interface LessonQueryService {
      * @param organizationId the organization of the request
      * @param lessonId       the lesson
      * @return the lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such lesson
      */
     LessonDetailResponse getLesson(User user, UUID organizationId, UUID lessonId);
@@ -100,7 +100,7 @@ public interface LessonQueryService {
      * @param organizationId the organization the lesson must belong to
      * @param lessonId       the lesson
      * @return the lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 otherwise
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 otherwise
      */
     Lesson getEntity(UUID organizationId, UUID lessonId);
 
@@ -136,9 +136,9 @@ public interface LessonQueryService {
      *                  search, the text to find, null or blank for none
      * @return the page and the ETag, of the paged form when the request names a page and of the
      *         unpaged form otherwise; null for a searched page
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for an
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_002 for an
      *         archived repository
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_017 when etag
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_VAL_017 when etag
      *         no longer names the lessons
      * @throws org.springframework.dao.QueryTimeoutException when the read runs past
      *         {@link com.korur.oba.apps.skills.lesson.constant.LessonConstant#DELIVERY_READ_TIMEOUT_SECONDS},
@@ -157,7 +157,7 @@ public interface LessonQueryService {
      * @param request   the request of {@link #listForCheckout}
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for an
      *         unreadable since or a later page without etag and search; such a request is not charged
-     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException KAY_SEC_004
+     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException SKL_SEC_004
      *         when the token made more lesson reads in a minute than
      *         {@link com.korur.oba.apps.skills.lesson.constant.LessonConstant#DELIVERY_READS_PER_MINUTE},
      *         the tokens of its user together more than
@@ -176,7 +176,7 @@ public interface LessonQueryService {
      * @param principal the machine token
      * @param lessonId  the lesson
      * @return the lesson, with canEdit and canDecide of the token's user and no evidence
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such APPROVED lesson
      */
     LessonDetailResponse getLesson(MachinePrincipal principal, UUID lessonId);
@@ -189,15 +189,15 @@ public interface LessonQueryService {
      * @param principal the machine token
      * @param lessonId  the lesson
      * @return the lesson
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 otherwise,
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 otherwise,
      *         the same answer as for an unknown id
      */
     Lesson getDeliveredEntity(MachinePrincipal principal, UUID lessonId);
 
     /**
      * The user of a machine token. The machine token chain has already refused a token whose user
-     * no longer acts in the organization with the Kaya app: a token outlives a user disabled, a
-     * membership ended or a Kaya grant revoked after it was issued.
+     * no longer acts in the organization with the Skills app: a token outlives a user disabled, a
+     * membership ended or a Skills grant revoked after it was issued.
      *
      * @param principal the machine token
      * @return the user
@@ -213,7 +213,7 @@ public interface LessonQueryService {
      * @param organizationId the organization of the machine token
      * @param remoteUrl      the checkout's git remote, raw
      * @return the repository, or empty when the remote is unknown or unreadable
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_002 for
      *         an archived repository
      */
     Optional<RepositoryResponse> findCheckoutRepository(UUID organizationId, String remoteUrl);

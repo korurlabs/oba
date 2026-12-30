@@ -42,7 +42,7 @@ import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/packs/{id}/effective")
+@RequestMapping("/skills/packs/{id}/effective")
 @Tag(name = "Repository packs", description = "The packs a repository composes, in position order")
 public class PackEffectiveController {
 
@@ -67,7 +67,7 @@ public class PackEffectiveController {
                     + "malformed"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such pack in the organization, or the version "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such pack in the organization, or the version "
                     + "is not one of the pack's"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

@@ -82,7 +82,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * It is a separate class because its caller is not a person in the browser but the session, which has no
  * JWT. Every call carries the machine token an admin registered for the agent, and the base path sits under
- * /kaya/delivery, which only a machine token may call. The token names the organization and the machine's
+ * /skills/delivery, which only a machine token may call. The token names the organization and the machine's
  * user, so the request carries no X-Organization-ID, and the machine's user, the agent, is the caller. The
  * work goes to {@link AgentRunService}, {@link AgentRunQueryService} and {@link DutyJournalService} with that
  * agent, where the people's controllers pass an organization, a board and a ticket.
@@ -93,7 +93,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/delivery/agent-runs")
+@RequestMapping("/skills/delivery/agent-runs")
 @Tag(name = "Agent Runs", description = "An agent session's own runs, authenticated by the agent's machine token: "
         + "next, start, plan, journal, ticket start, finish, fail and push allowance")
 public class AgentRunController {
@@ -132,11 +132,11 @@ public class AgentRunController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "204", description = "No run waits"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access"),
+                    + "Skills access"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentRunResponse>> getNextRun(
@@ -163,7 +163,7 @@ public class AgentRunController {
      * was served in its brief, and once the pull request is open, that pull request's head while it has pushes
      * left. It may never push the default branch, a colleague's branch or another agent's pull request. Its own
      * pull request is refused once a push changed agent configuration, which a person must review, or while
-     * Kaya cannot check and count its heads on GitHub yet. The hook sends its session id, so only the session
+     * Skills cannot check and count its heads on GitHub yet. The hook sends its session id, so only the session
      * of the run that owns the branch may push it, not a plan run's session of the same agent. Each answer
      * carries its reason as a {@link com.korur.oba.apps.skills.agentwork.enums.AgentPushAllowanceReason}.
      *
@@ -184,11 +184,11 @@ public class AgentRunController {
                     + "recorded on it, so a later push without one is noticed")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access"),
+                    + "Skills access"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: repository missing, blank or longer "
                     + "than 200 characters, branch missing, blank or longer than 255 characters, or session id "
                     + "longer than 200 characters"),
@@ -245,22 +245,22 @@ public class AgentRunController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access, or the run belongs to another "
-                    + "agent (KAY_AGW_001)"),
+                    + "Skills access, or the run belongs to another "
+                    + "agent (SKL_AGW_001)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
-                    + "caller is not an agent (KAY_AGW_012)"),
-            @ApiResponse(responseCode = "409", description = "The run is not QUEUED (KAY_AGW_017), its ticket is "
-                    + "closed and the run was cancelled (KAY_AGW_018), the agent runs as many runs as it may "
-                    + "(KAY_AGW_020), the current release of the run's repository does not deliver its workflow "
-                    + "and the run failed (KAY_AGW_026), the run waits for the build of another ticket that "
-                    + "changes the same files (KAY_AGW_034), the session is not the one the run's fire "
-                    + "started, or no fire named one, while Kaya requires it (KAY_AGW_044), or the duty of a "
+                    + "caller is not an agent (SKL_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run is not QUEUED (SKL_AGW_017), its ticket is "
+                    + "closed and the run was cancelled (SKL_AGW_018), the agent runs as many runs as it may "
+                    + "(SKL_AGW_020), the current release of the run's repository does not deliver its workflow "
+                    + "and the run failed (SKL_AGW_026), the run waits for the build of another ticket that "
+                    + "changes the same files (SKL_AGW_034), the session is not the one the run's fire "
+                    + "started, or no fire named one, while Skills requires it (SKL_AGW_044), or the duty of a "
                     + "duty run is stopped, paused, gone or belongs to another agent and the run was cancelled "
-                    + "(KAY_AGW_052)"),
+                    + "(SKL_AGW_052)"),
             @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
                     + "an HTTPS URL, or a release number below 1 (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -285,30 +285,30 @@ public class AgentRunController {
     @PostMapping("/{runId}/plan")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Submit agent plan",
-            description = "Stores the plan as the next version of the ticket's AGENT plan in Kaya, creating that "
+            description = "Stores the plan as the next version of the ticket's AGENT plan in Skills, creating that "
                     + "plan with its first version, opens it for review again and comments in the agent's name that "
                     + "it waits for approval. A human ADMIN or OWNER approves it or requests changes as plan "
                     + "feedback; an earlier version that nobody decided on is superseded")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access, or the run belongs to another "
-                    + "agent (KAY_AGW_001)"),
+                    + "Skills access, or the run belongs to another "
+                    + "agent (SKL_AGW_001)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
-                    + "caller is not an agent (KAY_AGW_012); the organization has no GitHub connection (KAY_AGW_040); "
-                    + "the organization's GitHub App installation does not list the repository (KAY_AGW_041)"),
-            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019), is not a PLAN "
-                    + "run (KAY_AGW_022), or another version of the ticket was stored at the same time "
-                    + "(KAY_AGW_024)"),
+                    + "caller is not an agent (SKL_AGW_012); the organization has no GitHub connection (SKL_AGW_040); "
+                    + "the organization's GitHub App installation does not list the repository (SKL_AGW_041)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (SKL_AGW_019), is not a PLAN "
+                    + "run (SKL_AGW_022), or another version of the ticket was stored at the same time "
+                    + "(SKL_AGW_024)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), a "
-                    + "repository agent runs may not work in (KAY_AGW_009), a repository other than the one of the "
-                    + "duty that started the work on the ticket (KAY_AGW_055), a file scope entry that is not a "
-                    + "repository path (KAY_AGW_006), an empty file scope on a ticket that is not worked "
-                    + "without a pull request (a drill, or an incident with a playbook) (KAY_AGW_043), or a repository Kaya archived (KAY_VAL_002)"),
+                    + "repository agent runs may not work in (SKL_AGW_009), a repository other than the one of the "
+                    + "duty that started the work on the ticket (SKL_AGW_055), a file scope entry that is not a "
+                    + "repository path (SKL_AGW_006), an empty file scope on a ticket that is not worked "
+                    + "without a pull request (a drill, or an incident with a playbook) (SKL_AGW_043), or a repository Skills archived (SKL_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> submitPlan(
@@ -350,18 +350,18 @@ public class AgentRunController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Malformed body, or a run id that is not a UUID"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access, or the run belongs to another agent (KAY_AGW_001)"),
+                    + "Skills access, or the run belongs to another agent (SKL_AGW_001)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
-                    + "caller is not an agent (KAY_AGW_012)"),
-            @ApiResponse(responseCode = "409", description = "The run works on a ticket (KAY_AGW_053), is not RUNNING, "
-                    + "as after a stop of its duty (KAY_AGW_019), its duty is stopped, paused, gone or belongs to "
-                    + "another agent (KAY_AGW_054), or the run already added 20 entries (KAY_DTY_008)"),
-            @ApiResponse(responseCode = "422", description = "The observation (KAY_DTY_005), the action (KAY_DTY_006) "
-                    + "or the reason (KAY_DTY_007) is missing, holds only spaces or separators, is longer than 2,000 "
+                    + "caller is not an agent (SKL_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run works on a ticket (SKL_AGW_053), is not RUNNING, "
+                    + "as after a stop of its duty (SKL_AGW_019), its duty is stopped, paused, gone or belongs to "
+                    + "another agent (SKL_AGW_054), or the run already added 20 entries (SKL_DTY_008)"),
+            @ApiResponse(responseCode = "422", description = "The observation (SKL_DTY_005), the action (SKL_DTY_006) "
+                    + "or the reason (SKL_DTY_007) is missing, holds only spaces or separators, is longer than 2,000 "
                     + "characters, or holds a NUL character or an unpaired surrogate"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -407,23 +407,23 @@ public class AgentRunController {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Malformed body, or a run id or ticket id that is not a "
                     + "UUID"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access, the run belongs to another agent (KAY_AGW_001), or the agent's role on the "
+                    + "Skills access, the run belongs to another agent (SKL_AGW_001), or the agent's role on the "
                     + "ticket's board is below MEMBER (KAZ_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
-                    + "caller is not an agent (KAY_AGW_012); the organization has no such ticket (KAY_AGW_039); the "
+                    + "caller is not an agent (SKL_AGW_012); the organization has no such ticket (SKL_AGW_039); the "
                     + "agent is not a member of the ticket's board (KAZ_NOT_002)"),
-            @ApiResponse(responseCode = "409", description = "The run works on a ticket (KAY_AGW_053), is not RUNNING, "
-                    + "as after a stop of its duty (KAY_AGW_019), or its duty is stopped, paused, gone or belongs to "
-                    + "another agent (KAY_AGW_054); the duty already started as many tickets as it may in 7 days "
-                    + "(KAY_DTY_009); the ticket is not a new one the agent made during this run, or it had an "
-                    + "assignee before (KAY_DTY_010), is not in TODO (KAY_DTY_011), already had an agent run "
-                    + "(KAY_DTY_012), or got another run at the same time (KAY_AGW_016)"),
+            @ApiResponse(responseCode = "409", description = "The run works on a ticket (SKL_AGW_053), is not RUNNING, "
+                    + "as after a stop of its duty (SKL_AGW_019), or its duty is stopped, paused, gone or belongs to "
+                    + "another agent (SKL_AGW_054); the duty already started as many tickets as it may in 7 days "
+                    + "(SKL_DTY_009); the ticket is not a new one the agent made during this run, or it had an "
+                    + "assignee before (SKL_DTY_010), is not in TODO (SKL_DTY_011), already had an agent run "
+                    + "(SKL_DTY_012), or got another run at the same time (SKL_AGW_016)"),
             @ApiResponse(responseCode = "422", description = "The ticket id is missing (GEN_VAL_001), the agent cannot "
-                    + "be started (KAY_AGW_011), or the agent has no Kazan access in the organization (APP_VAL_002)"),
+                    + "be started (SKL_AGW_011), or the agent has no Kazan access in the organization (APP_VAL_002)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day (GEN_API_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -456,25 +456,25 @@ public class AgentRunController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access, the run belongs to another "
-                    + "agent (KAY_AGW_001), or the pull request comes from a fork or from a repository GitHub no "
-                    + "longer has (KAY_AGW_002)"),
+                    + "Skills access, the run belongs to another "
+                    + "agent (SKL_AGW_001), or the pull request comes from a fork or from a repository GitHub no "
+                    + "longer has (SKL_AGW_002)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
-                    + "caller is not an agent (KAY_AGW_012); the organization does not own the GitHub "
-                    + "integration (KAY_AGW_040); the GitHub installation does not list the repository "
-                    + "(KAY_AGW_041); GitHub has no such pull request (KAY_AGW_042); GitHub reports the pull "
-                    + "request closed or merged (KAY_AGW_013)"),
-            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019), a PLAN run "
-                    + "submitted no plan (KAY_AGW_021), or the pull request or another open one of the ticket is "
-                    + "linked already (KAY_AGW_025)"),
+                    + "caller is not an agent (SKL_AGW_012); the organization does not own the GitHub "
+                    + "integration (SKL_AGW_040); the GitHub installation does not list the repository "
+                    + "(SKL_AGW_041); GitHub has no such pull request (SKL_AGW_042); GitHub reports the pull "
+                    + "request closed or merged (SKL_AGW_013)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (SKL_AGW_019), a PLAN run "
+                    + "submitted no plan (SKL_AGW_021), or the pull request or another open one of the ticket is "
+                    + "linked already (SKL_AGW_025)"),
             @ApiResponse(responseCode = "422", description = "A pull request report that does not fit the kind "
-                    + "(KAY_AGW_010), a URL that is not a GitHub pull request (KAY_AGW_003), a pull request in "
-                    + "another repository than the approved plan's (KAY_AGW_004), or from another branch than the "
-                    + "run's (KAY_AGW_005)"),
+                    + "(SKL_AGW_010), a URL that is not a GitHub pull request (SKL_AGW_003), a pull request in "
+                    + "another repository than the approved plan's (SKL_AGW_004), or from another branch than the "
+                    + "run's (SKL_AGW_005)"),
             @ApiResponse(responseCode = "500", description = "Internal server error"),
             @ApiResponse(responseCode = "502", description = "GitHub unreachable (GHB_UPS_001) or refused the App's "
                     + "credentials (GHB_UPS_002); nothing is stored and the run stays RUNNING"),
@@ -506,15 +506,15 @@ public class AgentRunController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access, or the run belongs to another "
-                    + "agent (KAY_AGW_001)"),
+                    + "Skills access, or the run belongs to another "
+                    + "agent (SKL_AGW_001)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
-                    + "caller is not an agent (KAY_AGW_012)"),
-            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019)"),
+                    + "caller is not an agent (SKL_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (SKL_AGW_019)"),
             @ApiResponse(responseCode = "422", description = "Missing reason, or a reason or detail out of its "
                     + "limits (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

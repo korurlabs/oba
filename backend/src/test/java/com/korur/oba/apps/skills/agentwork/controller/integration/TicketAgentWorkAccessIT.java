@@ -30,11 +30,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Who reads and acts on a ticket's agent work in Kaya, over HTTP. An ADMIN or OWNER of the organization does,
+ * Who reads and acts on a ticket's agent work in Skills, over HTTP. An ADMIN or OWNER of the organization does,
  * and so does the person who owns the agent, since that owner answers for the agent's work and pays its
  * session usage. A member of the ticket's board who is none of these is refused with 403 GEN_SEC_003 and
  * nothing is queued or ended for them, so being on the board grants nothing here. Another organization
- * never reaches the ticket: under its own header the ticket is unknown (404 KAY_AGW_039), and under this
+ * never reaches the ticket: under its own header the ticket is unknown (404 SKL_AGW_039), and under this
  * organization's header its people are no members (403).
  *
  * The agent is owned by the tenant's MEMBER, so the ADMIN and the OWNER pass by their role alone.
@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
 
     private static final String INCORRECT_ROLE = "GEN_SEC_003";
-    private static final String TICKET_NOT_FOUND = "KAY_AGW_039";
+    private static final String TICKET_NOT_FOUND = "SKL_AGW_039";
 
     private String agentId;
     private String ticketId;
@@ -76,12 +76,12 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
     }
 
     private String runState() {
-        return jdbcTemplate.queryForObject("SELECT state::text FROM kaya.agent_runs WHERE id = ?::uuid",
+        return jdbcTemplate.queryForObject("SELECT state::text FROM skills.agent_runs WHERE id = ?::uuid",
                 String.class, runId);
     }
 
     private long runCount() {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId);
+        return count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid", ticketId);
     }
 
     /**
@@ -121,7 +121,7 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
      * were fired, so both carry that URL.
      */
     private String addRunOfAnAgentTheMemberDoesNotOwn() throws Exception {
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", runId);
         String otherAgentId = fireableAgent();
         assertEquals(2, assign(ticketId, agentId, otherAgentId).getResponse().getStatus() / 100);
@@ -142,7 +142,7 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
     }
 
     /**
-     * The member who owns one agent of the ticket reads the work of both agents, but the session URL, the Kaya
+     * The member who owns one agent of the ticket reads the work of both agents, but the session URL, the Skills
      * session id and the waiting state only of the run of the agent the member owns.
      */
     @Test
@@ -155,7 +155,7 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertEquals(SESSION_URL, ownRun.get("sessionUrl"));
         Map<String, Object> foreignRun = runOfAgent(answer, otherAgentId);
         assertNull(foreignRun.get("sessionUrl"));
-        assertNull(foreignRun.get("kayaSessionId"));
+        assertNull(foreignRun.get("skillsSessionId"));
         assertFalse((Boolean) foreignRun.get("waiting"));
     }
 
@@ -170,7 +170,7 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         // Arrange: the ticket has a run of the member's agent and a run of an agent the member does not own, and
         // both failed with a reason code and a free text detail.
         String otherAgentId = addRunOfAnAgentTheMemberDoesNotOwn();
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET failure_reason = 'VERIFICATION_FAILED', "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET failure_reason = 'VERIFICATION_FAILED', "
                 + "failure_detail = 'mvn clean verify failed' WHERE ticket_id = ?::uuid", ticketId);
 
         // Act: the member who owns one agent and an ADMIN read the ticket's runs.
@@ -229,7 +229,7 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
 
     /**
      * The OWNER of another organization never reads the ticket's agent work: under that organization's header the
-     * ticket is unknown (404 KAY_AGW_039), and under the ticket's organization header the caller is refused (403).
+     * ticket is unknown (404 SKL_AGW_039), and under the ticket's organization header the caller is refused (403).
      */
     @Test
     void getAgentWork_ownerOfAnotherOrganization_neverReachesTheTicket() throws Exception {
@@ -254,7 +254,7 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
     }
 
     /**
-     * The OWNER of another organization who cancels the run under that organization's header gets 404 KAY_AGW_039, and
+     * The OWNER of another organization who cancels the run under that organization's header gets 404 SKL_AGW_039, and
      * the run stays QUEUED.
      */
     @Test

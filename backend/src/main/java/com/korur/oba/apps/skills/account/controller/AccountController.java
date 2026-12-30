@@ -45,7 +45,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/accounts")
+@RequestMapping("/skills/accounts")
 @Tag(name = "Accounts", description = "AI provider accounts of the organization, their users and usage")
 public class AccountController {
 
@@ -90,7 +90,7 @@ public class AccountController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or the id is not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such account in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such account in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AccountDetailResponse>> getAccount(

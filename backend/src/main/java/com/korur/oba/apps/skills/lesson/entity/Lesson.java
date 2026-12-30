@@ -35,7 +35,7 @@ import com.korur.oba.apps.skills.lesson.enums.LessonStatus;
  * entity of another domain.
  */
 @Entity
-@Table(name = "lessons", schema = "kaya")
+@Table(name = "lessons", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -50,7 +50,7 @@ public class Lesson extends BaseEntity {
     private String body;
 
     // The Claude Code session that recorded the lesson. Text and not a foreign key, because a
-    // lesson can arrive before the first batch of its session reaches Kaya.
+    // lesson can arrive before the first batch of its session reaches Skills.
     @Column(name = "claude_session_id", length = 100, updatable = false)
     private String claudeSessionId;
 

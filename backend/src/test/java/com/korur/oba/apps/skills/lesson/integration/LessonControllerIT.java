@@ -29,11 +29,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class LessonControllerIT extends AbstractLessonIT {
 
-    private static final String LESSONS = "/kaya/lessons";
+    private static final String LESSONS = "/skills/lessons";
     private static final String ERROR_CODE = "$.error.code";
 
     private long lessonRows(String lessonId) {
-        return count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid", lessonId);
+        return count("SELECT count(*) FROM skills.lessons WHERE id = ?::uuid", lessonId);
     }
 
     @Nested
@@ -89,7 +89,7 @@ class LessonControllerIT extends AbstractLessonIT {
             mockMvc.perform(in(fixture.tenant(), post(LESSONS), fixture.ada().jwt(),
                             lessonBody("Scoped", "Body.", other.repositoryId())))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_NF_001"));
         }
 
         @Test
@@ -99,19 +99,19 @@ class LessonControllerIT extends AbstractLessonIT {
             mockMvc.perform(in(fixture.tenant(), post(LESSONS), fixture.ada().jwt(),
                             lessonBody("Scoped", "Body.", UUID.randomUUID().toString())))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_NF_001"));
         }
 
         @Test
         void createLesson_archivedRepository_returns422() throws Exception {
             Fixture fixture = newFixture();
-            jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?::uuid",
+            jdbcTemplate.update("UPDATE skills.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?::uuid",
                     fixture.repositoryId());
 
             mockMvc.perform(in(fixture.tenant(), post(LESSONS), fixture.ada().jwt(),
                             lessonBody("Scoped", "Body.", fixture.repositoryId())))
                     .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_VAL_002"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_VAL_002"));
         }
 
         @Test
@@ -220,7 +220,7 @@ class LessonControllerIT extends AbstractLessonIT {
         @Test
         void getLessons_sessionFilter_returnsOnlyThatSessionsLessons() throws Exception {
             Fixture fixture = newFixture();
-            // A session Kaya knows and Ada may read: below ADMIN, a filter by an unknown session lists none.
+            // A session Skills knows and Ada may read: below ADMIN, a filter by an unknown session lists none.
             String session = ingestSession(fixture.adaMachine(), fixture.remote(), 1);
             addFromCheckout(fixture.adaMachine().token(), checkoutLessonWithSession(fixture, "From session", session))
                     .andExpect(status().isCreated());
@@ -239,7 +239,7 @@ class LessonControllerIT extends AbstractLessonIT {
         }
 
         @Test
-        void getLessons_rowsOfKnownAndUnknownSessions_carryTheSessionOnlyWhenKayaKnowsIt() throws Exception {
+        void getLessons_rowsOfKnownAndUnknownSessions_carryTheSessionOnlyWhenSkillsKnowsIt() throws Exception {
             Fixture fixture = newFixture();
             String known = ingestSession(fixture.adaMachine(), fixture.remote(), 1);
             String unknown = sessionId();
@@ -255,7 +255,7 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(status().isCreated());
             createLesson(fixture, fixture.ada().jwt(), "none", null);
             String knownRowId = jdbcTemplate.queryForObject(
-                    "SELECT id::text FROM kaya.sessions WHERE organization_id = ? AND session_id = ?", String.class,
+                    "SELECT id::text FROM skills.sessions WHERE organization_id = ? AND session_id = ?", String.class,
                     fixture.tenant().organization().getId(), known);
 
             mockMvc.perform(in(fixture.tenant(), get(LESSONS).param("search", "twin"), fixture.ada().jwt(), null))
@@ -341,7 +341,7 @@ class LessonControllerIT extends AbstractLessonIT {
 
             mockMvc.perform(in(fixture.tenant(), get(LESSONS + "/" + id), fixture.ada().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_NF_001"));
         }
 
         @Test
@@ -367,7 +367,7 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(jsonPath("$.data.title").value("After"))
                     .andExpect(jsonPath("$.data.body").value("New body."))
                     .andExpect(jsonPath("$.data.repository").doesNotExist());
-            assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid AND repository_id IS NULL AND title = 'After'", id));
+            assertEquals(1L, count("SELECT count(*) FROM skills.lessons WHERE id = ?::uuid AND repository_id IS NULL AND title = 'After'", id));
         }
 
         @Test
@@ -403,28 +403,28 @@ class LessonControllerIT extends AbstractLessonIT {
                             lessonBody("Hijacked", "Body.", null)))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath(ERROR_CODE).value("GEN_SEC_003"));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid AND title = 'Before'", id));
+            assertEquals(1L, count("SELECT count(*) FROM skills.lessons WHERE id = ?::uuid AND title = 'Before'", id));
         }
 
         @Test
         void updateLesson_moveToArchivedRepository_returns422() throws Exception {
             Fixture fixture = newFixture();
             String archived = secondRepository(fixture, remote());
-            jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?::uuid",
+            jdbcTemplate.update("UPDATE skills.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?::uuid",
                     archived);
             String id = createLesson(fixture, fixture.ada().jwt(), "Before", null);
 
             mockMvc.perform(in(fixture.tenant(), put(LESSONS + "/" + id), fixture.ada().jwt(),
                             lessonBody("Moved", "Body.", archived)))
                     .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_VAL_002"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_VAL_002"));
         }
 
         @Test
         void updateLesson_inRepositoryArchivedLater_stillSucceedsInPlace() throws Exception {
             Fixture fixture = newFixture();
             String id = createLesson(fixture, fixture.ada().jwt(), "Before", fixture.repositoryId());
-            jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?::uuid",
+            jdbcTemplate.update("UPDATE skills.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE id = ?::uuid",
                     fixture.repositoryId());
 
             mockMvc.perform(in(fixture.tenant(), put(LESSONS + "/" + id), fixture.ada().jwt(),
@@ -445,7 +445,7 @@ class LessonControllerIT extends AbstractLessonIT {
             mockMvc.perform(in(fixture.tenant(), put(LESSONS + "/" + foreign), fixture.bo().jwt(),
                             lessonBody("X", "Y", null)))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_NF_001"));
         }
 
         @Test
@@ -510,7 +510,7 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(status().isNotFound());
             mockMvc.perform(in(fixture.tenant(), delete(LESSONS + "/" + foreign), fixture.adminJwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_NF_001"));
             assertEquals(1L, lessonRows(foreign));
         }
     }
@@ -523,7 +523,7 @@ class LessonControllerIT extends AbstractLessonIT {
             Fixture fixture = newFixture();
             Tenant tenant = fixture.tenant();
             Machine adminMachine = registerMachineForUser(tenant, tenant.admin().getUser().getId().toString(), "admin-laptop");
-            String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "SKILLS");
             jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?::uuid",
                     tenant.owner().getUser().getId(), agentId);
             Machine agentMachine = registerMachineForUser(tenant, agentId, "cloud");
@@ -539,11 +539,11 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(jsonPath("$.data.canDecide").value(false));
             decide(fixture, fixture.adminJwt(), byAdmin, "APPROVE", null)
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_002"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_LSN_002"));
             decide(fixture, fixture.ownerJwt(), byAgent, "APPROVE", null)
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_002"));
-            assertEquals(2L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ?::uuid AND status = 'PROPOSED'",
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_LSN_002"));
+            assertEquals(2L, count("SELECT count(*) FROM skills.lessons WHERE organization_id = ?::uuid AND status = 'PROPOSED'",
                     tenant.id()));
 
             mockMvc.perform(in(tenant, get(LESSONS + "/" + byAgent), otherOwnerJwt, null))
@@ -568,11 +568,11 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(status().isForbidden());
             decide(fixture, fixture.ownerJwt(), id, "RETIRE", "Not needed")
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_LSN_001"));
             decide(fixture, fixture.ownerJwt(), id, "REJECT", null)
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath(ERROR_CODE).value("GEN_VAL_001"));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid AND status = 'PROPOSED' "
+            assertEquals(1L, count("SELECT count(*) FROM skills.lessons WHERE id = ?::uuid AND status = 'PROPOSED' "
                     + "AND decided_at IS NULL", id));
 
             decide(fixture, fixture.ownerJwt(), id, "REJECT", "Too specific")
@@ -582,7 +582,7 @@ class LessonControllerIT extends AbstractLessonIT {
                     .andExpect(jsonPath("$.data.canDecide").value(false));
             decide(fixture, fixture.ownerJwt(), id, "APPROVE", null)
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath(ERROR_CODE).value("KAY_LSN_001"));
+                    .andExpect(jsonPath(ERROR_CODE).value("SKL_LSN_001"));
         }
     }
 
@@ -605,7 +605,7 @@ class LessonControllerIT extends AbstractLessonIT {
 
         private void insertEvidence(Fixture fixture, String lessonId, String source, String session) {
             jdbcTemplate.update("""
-                    INSERT INTO kaya.lesson_evidence (lesson_id, user_id, kind, source, url, excerpt, claude_session_id)
+                    INSERT INTO skills.lesson_evidence (lesson_id, user_id, kind, source, url, excerpt, claude_session_id)
                     VALUES (?::uuid, ?, 'RECURRENCE'::lesson_lesson_evidence_kind_enum,
                             ?::lesson_lesson_evidence_source_enum, 'https://example.com/e', ?, ?)
                     """, lessonId, fixture.ada().user().getId(), source, "Excerpt of " + source, session);
@@ -680,7 +680,7 @@ class LessonControllerIT extends AbstractLessonIT {
         void getLessons_sessionOfAnOwnedAgent_isVisibleToItsOwnerOnly() throws Exception {
             Fixture fixture = newFixture();
             Tenant tenant = fixture.tenant();
-            String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "SKILLS");
             jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?::uuid",
                     fixture.bo().user().getId(), agentId);
             Machine agentMachine = registerMachineForUser(tenant, agentId, "cloud");

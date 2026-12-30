@@ -25,7 +25,7 @@ import com.korur.oba.apps.skills.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.skills.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.skills.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.skills.agentwork.repository.AgentChatInputRepository;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -37,7 +37,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * The chat inputs of a ticket that a plan run's brief and the ticket's plan in Kaya show, read through
+ * The chat inputs of a ticket that a plan run's brief and the ticket's plan in Skills show, read through
  * {@link AgentChatInputQueryServiceImpl}.
  */
 @ExtendWith(MockitoExtension.class)
@@ -58,7 +58,7 @@ class AgentChatInputQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         agentChatInputQueryService = new AgentChatInputQueryServiceImpl(agentChatInputRepository,
-                organizationMemberQueryService, new AgentRunMapper(mock(KayaUserQueryService.class),
+                organizationMemberQueryService, new AgentRunMapper(mock(SkillsUserQueryService.class),
                         mock(UserQueryService.class), mock(AgentTicketReader.class), mock(AgentRunSessionLinker.class),
                         new AgentPullRequestProperties()), loggingService);
     }

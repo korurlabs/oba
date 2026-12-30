@@ -19,7 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.skills.identity.enums.UserAuditAction;
 import com.korur.oba.apps.skills.identity.enums.UserAuditActorKind;
 import com.korur.oba.apps.skills.identity.helper.EmailDomainHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.skills.machine.constant.MachineConstant;
 
@@ -51,7 +51,7 @@ public class AccountServiceImpl implements AccountService {
 
     private final AccountRepository accountRepository;
     private final AccountUserRepository accountUserRepository;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final UserAuditRecorder userAuditRecorder;
     private final Clock clock;
     private final LoggingService loggingService;
@@ -70,7 +70,7 @@ public class AccountServiceImpl implements AccountService {
 
         // Locked only to link, so steady batches of a linked account take no lock; the second
         // check sees a link a concurrent batch of the same user made meanwhile.
-        User user = kayaUserQueryService.getMemberEntityForUpdate(organizationId, userId);
+        User user = skillsUserQueryService.getMemberEntityForUpdate(organizationId, userId);
         linked = refreshIfLinked(organizationId, userId, key, report);
         if (linked.isPresent()) {
             return linked.get();
@@ -108,7 +108,7 @@ public class AccountServiceImpl implements AccountService {
                 .orElseThrow(() -> {
                     loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AccountServiceLogConstant.LINK_NOT_FOUND,
                             accountId, userId, organizationId);
-                    return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+                    return new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                             Map.of(AccountConstant.FIELD_ACCOUNT_ID, accountId.toString()));
                 });
         Account account = link.getAccount();
@@ -177,7 +177,7 @@ public class AccountServiceImpl implements AccountService {
         } catch (DataIntegrityViolationException exception) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AccountServiceLogConstant.LINK_LEARNED_CONCURRENTLY,
                     account.getId(), user.getId());
-            throw new ConflictException(ExceptionDomainKayaError.VAL_ACCOUNT_LEARNED_CONCURRENTLY,
+            throw new ConflictException(ExceptionDomainSkillsError.VAL_ACCOUNT_LEARNED_CONCURRENTLY,
                     Map.of(AccountConstant.FIELD_ACCOUNT_ID, account.getId().toString(),
                             AccountConstant.FIELD_USER_ID, user.getId().toString()));
         }
@@ -220,7 +220,7 @@ public class AccountServiceImpl implements AccountService {
         } catch (DataIntegrityViolationException exception) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AccountServiceLogConstant.ACCOUNT_LEARNED_CONCURRENTLY,
                     key.provider(), key.accountEmail(), organizationId);
-            throw new ConflictException(ExceptionDomainKayaError.VAL_ACCOUNT_LEARNED_CONCURRENTLY,
+            throw new ConflictException(ExceptionDomainSkillsError.VAL_ACCOUNT_LEARNED_CONCURRENTLY,
                     Map.of(AccountConstant.FIELD_ACCOUNT_EMAIL, key.accountEmail()));
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AccountServiceLogConstant.ACCOUNT_CREATED,
@@ -267,7 +267,7 @@ public class AccountServiceImpl implements AccountService {
 
     /**
      * What identifies an account within an organization. It matches the unique key of
-     * kaya.accounts, where a null organization UUID (a personal account) equals another null.
+     * skills.accounts, where a null organization UUID (a personal account) equals another null.
      *
      * @param provider                the AI provider
      * @param accountEmail            the account email, normalized

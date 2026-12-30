@@ -32,7 +32,7 @@ public interface SessionLinkRepository extends JpaRepository<SessionLink, UUID>,
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.session_links (session_id, kind, reference, url, source)
+            INSERT INTO skills.session_links (session_id, kind, reference, url, source)
             VALUES (:sessionRowId, CAST(:kind AS session_session_link_kind_enum), :reference, :url,
                     CAST('RECORDER' AS session_session_link_source_enum))
             ON CONFLICT (session_id, kind, reference) DO NOTHING
@@ -50,7 +50,7 @@ public interface SessionLinkRepository extends JpaRepository<SessionLink, UUID>,
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.session_links (session_id, kind, reference, url, source, created_by)
+            INSERT INTO skills.session_links (session_id, kind, reference, url, source, created_by)
             VALUES (:sessionRowId, CAST(:kind AS session_session_link_kind_enum), :reference, :url,
                     CAST('MANUAL' AS session_session_link_source_enum), :createdBy)
             ON CONFLICT (session_id, kind, reference) DO NOTHING
@@ -67,7 +67,7 @@ public interface SessionLinkRepository extends JpaRepository<SessionLink, UUID>,
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.session_links (session_id, kind, reference, url, source)
+            INSERT INTO skills.session_links (session_id, kind, reference, url, source)
             VALUES (:sessionRowId, CAST(:kind AS session_session_link_kind_enum), :reference, :url,
                     CAST('AGENT_RUN' AS session_session_link_source_enum))
             ON CONFLICT (session_id, kind, reference) DO NOTHING

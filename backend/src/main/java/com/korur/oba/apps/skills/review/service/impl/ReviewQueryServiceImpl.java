@@ -29,7 +29,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
@@ -75,7 +75,7 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
     private final ReviewAccessHelper reviewAccessHelper;
     private final ReviewMapper reviewMapper;
     private final LoggingService loggingService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final PackQueryService packQueryService;
     private final AgentReviewValidator agentReviewValidator;
@@ -233,7 +233,7 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
         if (proposerId == null) {
             return false;
         }
-        Map<UUID, UserKind> kinds = kayaUserQueryService.getKinds(organizationId, List.of(proposerId));
+        Map<UUID, UserKind> kinds = skillsUserQueryService.getKinds(organizationId, List.of(proposerId));
         return kinds.get(proposerId) == UserKind.AGENT;
     }
 

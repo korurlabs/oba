@@ -50,7 +50,7 @@ class AppAccessSetReadIT extends AbstractTenantIT {
 
     private UUID ownerId;
     private UUID directKazanGuestId;
-    private UUID directKayaGuestId;
+    private UUID directSkillsGuestId;
     private UUID customGroupMemberId;
     private UUID removedGroupMemberId;
     private UUID deletedGroupMemberId;
@@ -66,7 +66,7 @@ class AppAccessSetReadIT extends AbstractTenantIT {
 
         ownerId = tenant.owner().getUser().getId();
         directKazanGuestId = member(OrganizationMemberRole.GUEST, OrganizationMemberStatus.ACTIVE);
-        directKayaGuestId = member(OrganizationMemberRole.GUEST, OrganizationMemberStatus.ACTIVE);
+        directSkillsGuestId = member(OrganizationMemberRole.GUEST, OrganizationMemberStatus.ACTIVE);
         customGroupMemberId = member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE);
         removedGroupMemberId = member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE);
         deletedGroupMemberId = member(OrganizationMemberRole.ADMIN, OrganizationMemberStatus.ACTIVE);
@@ -74,13 +74,13 @@ class AppAccessSetReadIT extends AbstractTenantIT {
         disabledMemberId = member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.DISABLED);
         deletedGrantMemberId = member(OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE);
         outsiderId = createUser().getId();
-        userIds.addAll(List.of(ownerId, tenant.admin().getUser().getId(), directKazanGuestId, directKayaGuestId,
+        userIds.addAll(List.of(ownerId, tenant.admin().getUser().getId(), directKazanGuestId, directSkillsGuestId,
                 customGroupMemberId, removedGroupMemberId, deletedGroupMemberId, everyoneMemberId, disabledMemberId,
                 deletedGrantMemberId, outsiderId));
 
         directGrant(directKazanGuestId, "KAZAN", false);
-        // A guest is below Kaya's minimum role, so this grant opens nothing.
-        directGrant(directKayaGuestId, "KAYA", false);
+        // A guest is below Skills' minimum role, so this grant opens nothing.
+        directGrant(directSkillsGuestId, "SKILLS", false);
         directGrant(disabledMemberId, "KAZAN", false);
         directGrant(deletedGrantMemberId, "KAZAN", true);
         // A grant to a user of another organization opens nothing in this one.
@@ -90,7 +90,7 @@ class AppAccessSetReadIT extends AbstractTenantIT {
         groupMember(customGroup, customGroupMemberId, false);
         groupMember(customGroup, removedGroupMemberId, true);
         groupGrant(customGroup, "KAZAN");
-        groupGrant(customGroup, "KAYA");
+        groupGrant(customGroup, "SKILLS");
 
         UUID deletedGroup = group("CUSTOM", true);
         groupMember(deletedGroup, deletedGroupMemberId, false);
@@ -158,9 +158,9 @@ class AppAccessSetReadIT extends AbstractTenantIT {
     }
 
     @Test
-    void findUserIdsWithAppAccess_kaya_leavesOutTheGuestWithAGrant() {
+    void findUserIdsWithAppAccess_skills_leavesOutTheGuestWithAGrant() {
         // Act
-        Set<UUID> holders = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.KAYA, userIds);
+        Set<UUID> holders = appAccessQueryService.findUserIdsWithAppAccess(organizationId, App.SKILLS, userIds);
 
         // Assert
         assertEquals(Set.of(ownerId, customGroupMemberId), holders);

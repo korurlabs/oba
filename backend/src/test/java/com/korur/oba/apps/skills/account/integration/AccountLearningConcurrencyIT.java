@@ -66,14 +66,14 @@ class AccountLearningConcurrencyIT extends AbstractIngestIT {
                     linked++;
                 } catch (ExecutionException e) {
                     ConflictException conflict = (ConflictException) e.getCause();
-                    assertEquals("KAY_VAL_016", conflict.getErrorCode());
+                    assertEquals("SKL_VAL_016", conflict.getErrorCode());
                 }
             }
 
-            assertEquals(1L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ? AND account_email = ?",
+            assertEquals(1L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ? AND account_email = ?",
                     tenant.organization().getId(), email));
             assertEquals(linked, count("""
-                    SELECT count(*) FROM kaya.account_users l JOIN kaya.accounts a ON a.id = l.account_id
+                    SELECT count(*) FROM skills.account_users l JOIN skills.accounts a ON a.id = l.account_id
                     WHERE a.organization_id = ? AND a.account_email = ?
                     """, tenant.organization().getId(), email));
             assertTrue(linked >= 1, "at least the winner links the account");

@@ -32,7 +32,7 @@ import com.korur.oba.apps.skills.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.skills.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.skills.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.skills.agentwork.util.RepositoryPathUtil;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.entity.Duty;
 import com.korur.oba.apps.skills.duty.enums.DutyStatus;
 import com.korur.oba.apps.skills.repository.dto.response.RepositoryResponse;
@@ -88,7 +88,7 @@ public class AgentRunValidator {
      * @param openRunExists whether the ticket has an open run
      * @param ticketId      the ticket
      * @param agentUserId   the agent a run was asked for
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_OPEN} naming the ticket
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_OPEN} naming the ticket
      */
     public void ensureNoOpenRun(boolean openRunExists, UUID ticketId, UUID agentUserId) {
         if (!openRunExists) {
@@ -107,7 +107,7 @@ public class AgentRunValidator {
      * @param exception   the failure of the store
      * @param ticketId    the ticket
      * @param agentUserId the agent a run was asked for
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_OPEN}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_OPEN}
      *         naming the ticket when the index refused the run
      */
     public void ensureNoParallelRun(DataIntegrityViolationException exception, UUID ticketId, UUID agentUserId) {
@@ -170,7 +170,7 @@ public class AgentRunValidator {
      *
      * @param run      the run
      * @param callerId the calling agent
-     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_RUN_OF_ANOTHER_AGENT} naming the run
+     * @throws ForbiddenException {@link ExceptionDomainSkillsError#AGW_RUN_OF_ANOTHER_AGENT} naming the run
      */
     public void ensureRunOfCaller(AgentRun run, UUID callerId) {
         if (run.getAgentUserId().equals(callerId)) {
@@ -178,19 +178,19 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_ANOTHER_AGENT,
                 run.getId(), callerId);
-        throw new ForbiddenException(ExceptionDomainKayaError.AGW_RUN_OF_ANOTHER_AGENT,
+        throw new ForbiddenException(ExceptionDomainSkillsError.AGW_RUN_OF_ANOTHER_AGENT,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
     /**
      * @param runId          the run asked for
      * @param organizationId the organization of the caller
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the run, logged
+     * @return {@link ExceptionDomainSkillsError#AGW_RUN_NOT_FOUND} naming the run, logged
      */
     public NotFoundException runNotFound(UUID runId, UUID organizationId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FOUND,
                 runId, organizationId);
-        return new NotFoundException(ExceptionDomainKayaError.AGW_RUN_NOT_FOUND,
+        return new NotFoundException(ExceptionDomainSkillsError.AGW_RUN_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, runId.toString()));
     }
 
@@ -201,7 +201,7 @@ public class AgentRunValidator {
      * @param runId          the run asked for
      * @param organizationId the organization of the caller
      * @return the run
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the run
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_FOUND} naming the run
      */
     public AgentRun ensureRunFound(Optional<AgentRun> found, UUID runId, UUID organizationId) {
         return found.orElseThrow(() -> runNotFound(runId, organizationId));
@@ -213,7 +213,7 @@ public class AgentRunValidator {
      * @param live     whether the ticket's row was found and locked
      * @param boardId  the board of the request
      * @param ticketId the ticket asked for
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND} naming the ticket
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_TICKET_NOT_FOUND} naming the ticket
      */
     public void ensureTicketOnBoard(boolean live, UUID boardId, UUID ticketId) {
         if (live) {
@@ -230,7 +230,7 @@ public class AgentRunValidator {
      * @param boardId  the board of the request
      * @param ticketId the ticket asked for
      * @return the ticket
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND} naming the ticket
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_TICKET_NOT_FOUND} naming the ticket
      */
     public AgentTicketView ensureTicketOnBoard(Optional<AgentTicketView> ticket, UUID boardId, UUID ticketId) {
         return ticket.orElseThrow(() -> ticketNotInBoard(boardId, ticketId));
@@ -239,36 +239,36 @@ public class AgentRunValidator {
     /**
      * @param boardId  the board of the request
      * @param ticketId the ticket asked for
-     * @return {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND} naming the ticket, logged
+     * @return {@link ExceptionDomainSkillsError#AGW_TICKET_NOT_FOUND} naming the ticket, logged
      */
     private NotFoundException ticketNotInBoard(UUID boardId, UUID ticketId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.TICKET_NOT_IN_BOARD,
                 boardId, ticketId);
-        return new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND,
+        return new NotFoundException(ExceptionDomainSkillsError.AGW_TICKET_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_BOARD_ID, boardId.toString(),
                         AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 
     /**
      * @param run the run that is not QUEUED
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_QUEUED} naming the run and its state, logged
+     * @return {@link ExceptionDomainSkillsError#AGW_RUN_NOT_QUEUED} naming the run and its state, logged
      */
     public ConflictException notQueued(AgentRun run) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_QUEUED,
                 run.getId(), run.getState());
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_QUEUED,
+        return new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOT_QUEUED,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_STATE, run.getState().name()));
     }
 
     /**
      * @param run the run whose ticket is gone, DONE or no longer assigned to its agent
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run, logged
+     * @return {@link ExceptionDomainSkillsError#AGW_RUN_TICKET_CLOSED} naming the run, logged
      */
     public ConflictException ticketClosed(AgentRun run) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_TICKET_CLOSED,
                 run.getId(), run.getTicketId());
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_TICKET_CLOSED,
+        return new ConflictException(ExceptionDomainSkillsError.AGW_RUN_TICKET_CLOSED,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
@@ -277,7 +277,7 @@ public class AgentRunValidator {
      *
      * @param live whether the ticket's row was found and locked
      * @param run  the run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_TICKET_CLOSED} naming the run
      */
     public void ensureTicketOpen(boolean live, AgentRun run) {
         if (live) {
@@ -292,7 +292,7 @@ public class AgentRunValidator {
      * @param ticket the run's live ticket, empty when it is gone
      * @param run    the run
      * @return the ticket
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_TICKET_CLOSED} naming the run
      */
     public AgentTicketView ensureTicketOpen(Optional<AgentTicketView> ticket, AgentRun run) {
         return ticket.orElseThrow(() -> ticketClosed(run));
@@ -329,7 +329,7 @@ public class AgentRunValidator {
      * was cancelled or has not started yet.
      *
      * @param run the run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING} naming the run and its state
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_RUNNING} naming the run and its state
      */
     public void ensureRunning(AgentRun run) {
         if (run.getState() == AgentRunState.RUNNING) {
@@ -340,7 +340,7 @@ public class AgentRunValidator {
 
     /**
      * @param run the run that is not RUNNING
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING} naming the run and its state, logged
+     * @return {@link ExceptionDomainSkillsError#AGW_RUN_NOT_RUNNING} naming the run and its state, logged
      */
     private ConflictException notRunning(AgentRun run) {
         return notRunning(run.getId(), run.getState());
@@ -352,8 +352,8 @@ public class AgentRunValidator {
      *
      * @param run         the run as first read
      * @param storedState the run's state as stored now, empty when the run is gone
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the run when it is gone
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING}
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_FOUND} naming the run when it is gone
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_RUNNING}
      *         naming the run and its stored state
      */
     public void ensureStillRunning(AgentRun run, Optional<AgentRunState> storedState) {
@@ -370,7 +370,7 @@ public class AgentRunValidator {
      *
      * @param ended the rows the end updated
      * @param run   the run as the caller loaded it
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_RUNNING}
      *         naming the run and its stored state
      */
     public void ensureEnded(int ended, AgentRun run) {
@@ -388,7 +388,7 @@ public class AgentRunValidator {
      * @param ticket the run's live ticket, empty when it is gone
      * @param run    the run as the caller loaded it
      * @return the ticket
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_RUNNING}
      *         naming the run and its stored state
      */
     public AgentTicketView ensureTicketOfRunningRun(Optional<AgentTicketView> ticket, AgentRun run) {
@@ -402,7 +402,7 @@ public class AgentRunValidator {
      * @param running        the agent's RUNNING runs, counted under its fire lock
      * @param maxBusyRuns    the most it may run at once
      * @param run            the run that asks to start
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_AGENT_BUSY} naming the run and the limit
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_AGENT_BUSY} naming the run and the limit
      */
     public void ensureAgentNotBusy(long running, int maxBusyRuns, AgentRun run) {
         if (running < maxBusyRuns) {
@@ -410,7 +410,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_AGENT_BUSY,
                 run.getId(), run.getAgentUserId(), running);
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_AGENT_BUSY,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_AGENT_BUSY,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_MAX_BUSY_RUNS, maxBusyRuns));
     }
@@ -421,7 +421,7 @@ public class AgentRunValidator {
      *
      * @param planSubmitted whether the run stored a plan version
      * @param run           the plan run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_PLAN_NOT_SUBMITTED} naming the run
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_PLAN_NOT_SUBMITTED} naming the run
      */
     public void ensurePlanSubmitted(boolean planSubmitted, AgentRun run) {
         if (planSubmitted) {
@@ -429,7 +429,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_PLAN_NOT_SUBMITTED,
                 run.getId());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_PLAN_NOT_SUBMITTED,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_PLAN_NOT_SUBMITTED,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
@@ -438,7 +438,7 @@ public class AgentRunValidator {
      * replace the plan a person approved.
      *
      * @param run the run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_PLAN_RUN} naming the run and its kind
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_PLAN_RUN} naming the run and its kind
      */
     public void ensurePlanRun(AgentRun run) {
         if (run.getKind() == AgentRunKind.PLAN) {
@@ -446,7 +446,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_PLAN_RUN,
                 run.getId(), run.getKind());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_PLAN_RUN,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOT_PLAN_RUN,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_KIND, run.getKind().name()));
     }
@@ -457,7 +457,7 @@ public class AgentRunValidator {
      * @param newest   the ticket's newest run, empty when it never had one
      * @param ticketId the ticket a person asked to retry a run of
      * @return the newest run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public AgentRun ensureRunToRetry(Optional<AgentRun> newest, UUID ticketId) {
         return newest.orElseThrow(() -> nothingToRetry(ticketId));
@@ -470,7 +470,7 @@ public class AgentRunValidator {
      * @param stage    the ticket's stage
      * @param last     the ticket's newest run
      * @param ticketId the ticket a person asked to retry a run of
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public void ensureRetryable(AgentTicketStage stage, AgentRun last, UUID ticketId) {
         if (stage != AgentTicketStage.DONE && AgentRunConstant.RETRYABLE_STATES.contains(last.getState())) {
@@ -486,7 +486,7 @@ public class AgentRunValidator {
      * @param last         the ticket's newest run
      * @param approvedPlan the run's plan while it is approved; empty when the run has none or it lost its approval
      * @param ticketId     the ticket a person asked to retry a run of
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public void ensurePlanStillApproved(AgentRun last, Optional<AgentPlanVersionView> approvedPlan, UUID ticketId) {
         if (last.getKind() == AgentRunKind.PLAN || approvedPlan.isPresent()) {
@@ -497,12 +497,12 @@ public class AgentRunValidator {
 
     /**
      * @param ticketId the ticket a person asked to retry a run of
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket, logged
+     * @return {@link ExceptionDomainSkillsError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket, logged
      */
     private ConflictException nothingToRetry(UUID ticketId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOTHING_TO_RETRY,
                 ticketId);
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOTHING_TO_RETRY,
+        return new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOTHING_TO_RETRY,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 
@@ -515,7 +515,7 @@ public class AgentRunValidator {
      * @param ticketId    the ticket
      * @param agentUserId the agent
      * @return the owner
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_AGENT_NOT_STARTABLE}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_RUN_AGENT_NOT_STARTABLE}
      *         naming the ticket and the agent
      */
     public UUID ensureAgentStartable(Optional<UUID> ownerUserId, UUID ticketId, UUID agentUserId) {
@@ -524,21 +524,21 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_AGENT_NOT_STARTABLE,
                 ticketId, agentUserId);
-        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_AGENT_NOT_STARTABLE,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_RUN_AGENT_NOT_STARTABLE,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
                         AgentRunConstant.FIELD_AGENT_USER_ID, agentUserId.toString()));
     }
 
     /**
      * Ensures a plan targets a repository the organization allows agent runs in: an ACTIVE repository of
-     * its Kaya repository list, the repositories its people record sessions in. The caller finds that
+     * its Skills repository list, the repositories its people record sessions in. The caller finds that
      * repository, so the list is read through the repository domain only.
      *
      * @param run        the plan run
      * @param repository the repository the plan names, as "owner/name"
      * @param listed     the ACTIVE listed repository the plan names; empty when the list has none
      * @return the listed repository
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_REPOSITORY_NOT_ALLOWED} naming the repository
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_RUN_REPOSITORY_NOT_ALLOWED} naming the repository
      */
     public RepositoryResponse ensureRepositoryAllowed(AgentRun run, String repository,
             Optional<RepositoryResponse> listed) {
@@ -547,7 +547,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_ALLOWED,
                 run.getId(), repository);
-        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_REPOSITORY_NOT_ALLOWED,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_RUN_REPOSITORY_NOT_ALLOWED,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository));
     }
 
@@ -567,7 +567,7 @@ public class AgentRunValidator {
      * @param repository the listed repository the plan names
      * @param dutyId     the duty that started the work on the ticket
      * @param duty       that duty as stored now, empty when it is gone
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_PLAN_REPOSITORY_NOT_OF_DUTY}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_PLAN_REPOSITORY_NOT_OF_DUTY}
      */
     public void ensureRepositoryOfStartingDuty(AgentRun run, RepositoryResponse repository, UUID dutyId,
                                                Optional<Duty> duty) {
@@ -576,7 +576,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_OF_DUTY,
                 run.getId(), dutyId, repository.id());
-        throw new ValidationException(ExceptionDomainKayaError.AGW_PLAN_REPOSITORY_NOT_OF_DUTY);
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_PLAN_REPOSITORY_NOT_OF_DUTY);
     }
 
     /**
@@ -586,7 +586,7 @@ public class AgentRunValidator {
      *
      * @param run   the plan run
      * @param paths the file scope
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_PLAN_FILE_SCOPE_INVALID}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_PLAN_FILE_SCOPE_INVALID}
      *         naming the first bad entry
      */
     public void ensureFileScope(AgentRun run, List<String> paths) {
@@ -594,7 +594,7 @@ public class AgentRunValidator {
             if (!RepositoryPathUtil.isRepositoryPath(path)) {
                 loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                         AgentRunExceptionLogConstant.PLAN_FILE_SCOPE_INVALID, run.getId());
-                throw new ValidationException(ExceptionDomainKayaError.AGW_PLAN_FILE_SCOPE_INVALID,
+                throw new ValidationException(ExceptionDomainSkillsError.AGW_PLAN_FILE_SCOPE_INVALID,
                         Map.of(AgentRunConstant.FIELD_PATH, path));
             }
         }
@@ -610,7 +610,7 @@ public class AgentRunValidator {
      * @param paths              the file scope
      * @param withoutPullRequest whether the run's ticket is worked without a pull request (a drill, or an
      *                           incident with a playbook)
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_PLAN_FILE_SCOPE_REQUIRED} naming the run
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_PLAN_FILE_SCOPE_REQUIRED} naming the run
      */
     public void ensureFileScopeGiven(AgentRun run, List<String> paths, boolean withoutPullRequest) {
         if (!paths.isEmpty()) {
@@ -621,7 +621,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_FILE_SCOPE_EMPTY,
                 run.getId());
-        throw new ValidationException(ExceptionDomainKayaError.AGW_PLAN_FILE_SCOPE_REQUIRED,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_PLAN_FILE_SCOPE_REQUIRED,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
@@ -632,7 +632,7 @@ public class AgentRunValidator {
      *
      * @param exception the failure of the store
      * @param run       the plan run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_PLAN_STORED_IN_PARALLEL} naming the run
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_PLAN_STORED_IN_PARALLEL} naming the run
      */
     public void ensureNoParallelPlan(DataIntegrityViolationException exception, AgentRun run) {
         if (!violates(exception, Set.of(AgentRunConstant.PLAN_VERSION_UNIQUE_CONSTRAINT))) {
@@ -640,7 +640,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_STORED_IN_PARALLEL,
                 run.getId(), run.getTicketId());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_PLAN_STORED_IN_PARALLEL,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_PLAN_STORED_IN_PARALLEL,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
@@ -654,7 +654,7 @@ public class AgentRunValidator {
      * @param pullRequestUrl     the pull request it reports, null when none
      * @param withoutPullRequest whether the run's ticket is worked without a pull request (a drill, or an
      *                           incident with a playbook)
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_REPORT}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_RUN_PULL_REQUEST_REPORT}
      *         naming the run and its kind
      */
     public void ensurePullRequestReport(AgentRun run, String pullRequestUrl, boolean withoutPullRequest) {
@@ -668,7 +668,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_REPORT_INVALID,
                 run.getId(), run.getKind());
-        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_PULL_REQUEST_REPORT,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_RUN_PULL_REQUEST_REPORT,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_KIND, run.getKind().name()));
     }
@@ -679,7 +679,7 @@ public class AgentRunValidator {
      * @param matches        whether the URL matches that form
      * @param run            the build run
      * @param pullRequestUrl the URL it reported
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_URL_INVALID} naming the URL
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_RUN_PULL_REQUEST_URL_INVALID} naming the URL
      */
     public void ensurePullRequestUrlValid(boolean matches, AgentRun run, String pullRequestUrl) {
         if (matches) {
@@ -687,7 +687,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_URL_INVALID,
                 run.getId());
-        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_PULL_REQUEST_URL_INVALID,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_RUN_PULL_REQUEST_URL_INVALID,
                 Map.of(AgentRunConstant.FIELD_PULL_REQUEST_URL, pullRequestUrl));
     }
 
@@ -698,7 +698,7 @@ public class AgentRunValidator {
      * @param run        the build run
      * @param repository the pull request's repository, as "owner/name"
      * @param expected   the approved plan's repository
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_REPOSITORY_MISMATCH} naming both
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_RUN_PULL_REQUEST_REPOSITORY_MISMATCH} naming both
      */
     public void ensurePullRequestRepository(AgentRun run, String repository, String expected) {
         if (repository.equalsIgnoreCase(expected)) {
@@ -706,7 +706,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                 AgentRunExceptionLogConstant.PULL_REQUEST_REPOSITORY_MISMATCH, run.getId(), repository, expected);
-        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_PULL_REQUEST_REPOSITORY_MISMATCH,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_RUN_PULL_REQUEST_REPOSITORY_MISMATCH,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository,
                         AgentRunConstant.FIELD_EXPECTED_REPOSITORY, expected));
     }
@@ -720,7 +720,7 @@ public class AgentRunValidator {
      * @param run            the build run
      * @param headRepository the "owner/name" of the repository of the head branch, null when GitHub has none
      * @param repository     the repository the pull request was read from, which is its base
-     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_FROM_FORK} naming both
+     * @throws ForbiddenException {@link ExceptionDomainSkillsError#AGW_RUN_PULL_REQUEST_FROM_FORK} naming both
      */
     public void ensurePullRequestNotFromFork(AgentRun run, String headRepository, String repository) {
         if (headRepository != null && headRepository.equalsIgnoreCase(repository)) {
@@ -729,7 +729,7 @@ public class AgentRunValidator {
         String reported = headRepository == null ? "" : headRepository;
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_FROM_FORK,
                 run.getId(), reported, repository);
-        throw new ForbiddenException(ExceptionDomainKayaError.AGW_RUN_PULL_REQUEST_FROM_FORK,
+        throw new ForbiddenException(ExceptionDomainSkillsError.AGW_RUN_PULL_REQUEST_FROM_FORK,
                 Map.of(AgentRunConstant.FIELD_HEAD_REPOSITORY, reported, AgentRunConstant.FIELD_REPOSITORY, repository));
     }
 
@@ -742,7 +742,7 @@ public class AgentRunValidator {
      * @param state      the pull request's state, as GitHub reports it
      * @param repository the repository, as the GitHub installation spells it
      * @param number     the pull request number
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_OPEN_PULL_REQUEST_NOT_FOUND}
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_RUN_OPEN_PULL_REQUEST_NOT_FOUND}
      *         naming the repository and the state
      */
     public void ensurePullRequestOpen(AgentRun run, GithubPullRequestState state, String repository, int number) {
@@ -752,7 +752,7 @@ public class AgentRunValidator {
         String reported = state == null ? "" : state.name();
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_NOT_OPEN,
                 run.getId(), repository, number, reported);
-        throw new NotFoundException(ExceptionDomainKayaError.AGW_RUN_OPEN_PULL_REQUEST_NOT_FOUND,
+        throw new NotFoundException(ExceptionDomainSkillsError.AGW_RUN_OPEN_PULL_REQUEST_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository, AgentRunConstant.FIELD_STATE, reported));
     }
 
@@ -763,7 +763,7 @@ public class AgentRunValidator {
      * @param run      the build run
      * @param branch   the pull request's head branch, as GitHub reports it
      * @param expected the branch of the run's brief
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_BRANCH_MISMATCH} naming both
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_RUN_PULL_REQUEST_BRANCH_MISMATCH} naming both
      */
     public void ensurePullRequestBranch(AgentRun run, String branch, String expected) {
         if (expected.equals(branch)) {
@@ -772,7 +772,7 @@ public class AgentRunValidator {
         String reported = branch == null ? "" : branch;
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_BRANCH_MISMATCH,
                 run.getId(), reported, expected);
-        throw new ValidationException(ExceptionDomainKayaError.AGW_RUN_PULL_REQUEST_BRANCH_MISMATCH,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_RUN_PULL_REQUEST_BRANCH_MISMATCH,
                 Map.of(AgentRunConstant.FIELD_BRANCH, reported, AgentRunConstant.FIELD_EXPECTED_BRANCH, expected));
     }
 
@@ -781,7 +781,7 @@ public class AgentRunValidator {
      *
      * @param configured whether GitHub is enabled for the run's organization
      * @param run        the plan or build run
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_NOT_CONFIGURED} naming the run
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_GITHUB_NOT_CONFIGURED} naming the run
      */
     public void ensureGithubConfigured(boolean configured, AgentRun run) {
         if (configured) {
@@ -789,7 +789,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.GITHUB_NOT_CONFIGURED,
                 run.getId(), run.getOrganizationId());
-        throw new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_NOT_CONFIGURED,
+        throw new NotFoundException(ExceptionDomainSkillsError.AGW_GITHUB_NOT_CONFIGURED,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
@@ -802,7 +802,7 @@ public class AgentRunValidator {
      * @param run        the plan or build run
      * @param repository the repository the plan or the pull request URL names
      * @return the installation's repository, with its "owner/name" and GitHub's ID of it
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_REPOSITORY_NOT_FOUND} naming the repository
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_GITHUB_REPOSITORY_NOT_FOUND} naming the repository
      */
     public GithubRepositoryPayload ensureRepositoryInstalled(Optional<GithubRepositoryPayload> installed, AgentRun run,
                                                              String repository) {
@@ -811,7 +811,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.GITHUB_REPOSITORY_NOT_FOUND,
                 run.getId(), repository);
-        throw new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_REPOSITORY_NOT_FOUND,
+        throw new NotFoundException(ExceptionDomainSkillsError.AGW_GITHUB_REPOSITORY_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository));
     }
 
@@ -823,7 +823,7 @@ public class AgentRunValidator {
      * @param repository  the repository the URL names
      * @param number      the pull request number the URL names
      * @return the pull request
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_PULL_REQUEST_NOT_FOUND}
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_GITHUB_PULL_REQUEST_NOT_FOUND}
      *         naming the repository
      */
     public GithubPullRequestPayload ensurePullRequestFound(Optional<GithubPullRequestPayload> pullRequest,
@@ -833,7 +833,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_NOT_FOUND,
                 run.getId(), repository, number);
-        throw new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND,
+        throw new NotFoundException(ExceptionDomainSkillsError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository));
     }
 
@@ -846,7 +846,7 @@ public class AgentRunValidator {
      * @param run        the build run
      * @param repository the pull request's repository
      * @param number     the pull request number
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_PULL_REQUEST_ALREADY_LINKED} naming the repository
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_PULL_REQUEST_ALREADY_LINKED} naming the repository
      */
     public void ensurePullRequestNotLinked(DataIntegrityViolationException exception, AgentRun run,
                                            String repository, int number) {
@@ -855,7 +855,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_ALREADY_LINKED,
                 run.getId(), repository, number);
-        throw new ConflictException(ExceptionDomainKayaError.AGW_PULL_REQUEST_ALREADY_LINKED,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_PULL_REQUEST_ALREADY_LINKED,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository));
     }
 
@@ -1087,7 +1087,7 @@ public class AgentRunValidator {
     }
 
     private static ConflictException openRun(UUID ticketId) {
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN,
+        return new ConflictException(ExceptionDomainSkillsError.AGW_RUN_OPEN,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 
@@ -1123,7 +1123,7 @@ public class AgentRunValidator {
     private ConflictException notRunning(UUID runId, AgentRunState state) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_RUNNING,
                 runId, state);
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_RUNNING,
+        return new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOT_RUNNING,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, runId.toString(), AgentRunConstant.FIELD_STATE, state.name()));
     }
 
@@ -1135,7 +1135,7 @@ public class AgentRunValidator {
      * @param released     whether the release delivers the workflow
      * @param run          the run to start
      * @param workflowName the name of the run's workflow
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_WORKFLOW_NOT_PUBLISHED}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_WORKFLOW_NOT_PUBLISHED}
      *         naming the run and the workflow
      */
     public void ensureWorkflowPublished(boolean released, AgentRun run, String workflowName) {
@@ -1144,7 +1144,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentWorkflowExceptionLogConstant.WORKFLOW_NOT_PUBLISHED,
                 run.getId(), run.getOrganizationId(), workflowName);
-        throw new ConflictException(ExceptionDomainKayaError.AGW_WORKFLOW_NOT_PUBLISHED,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_WORKFLOW_NOT_PUBLISHED,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentWorkflowConstant.FIELD_WORKFLOW, workflowName));
     }
@@ -1154,7 +1154,7 @@ public class AgentRunValidator {
      *
      * @param ticketId the ticket
      * @param status   its status
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_TICKET_NOT_TODO}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_TICKET_NOT_TODO}
      */
     public void ensureTicketInTodo(UUID ticketId, AgentTicketStage status) {
         if (status == AgentTicketStage.TODO) {
@@ -1162,7 +1162,7 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_TICKET_NOT_TODO,
                 ticketId, status);
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_TICKET_NOT_TODO,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_TICKET_NOT_TODO,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 
@@ -1171,14 +1171,14 @@ public class AgentRunValidator {
      *
      * @param approved whether the ticket has an approved plan
      * @param ticketId the ticket a person pressed Start on
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_PLAN_APPROVED} naming the ticket
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_PLAN_APPROVED} naming the ticket
      */
     public void ensureNoApprovedPlan(boolean approved, UUID ticketId) {
         if (!approved) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_PLAN_APPROVED, ticketId);
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_PLAN_APPROVED,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_PLAN_APPROVED,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 
@@ -1194,12 +1194,12 @@ public class AgentRunValidator {
      * @since 2026-12-28
      * @updated 2026-12-28
      * @param run the cancelled run, whose duty is stopped, paused, gone or given to another agent
-     * @return {@link ExceptionDomainKayaError#AGW_RUN_DUTY_NOT_WANTED}, logged
+     * @return {@link ExceptionDomainSkillsError#AGW_RUN_DUTY_NOT_WANTED}, logged
      */
     public ConflictException dutyNotWanted(AgentRun run) {
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_OF_DUTY_NOT_STARTED,
                 run.getId(), run.getDutyId());
-        return new ConflictException(ExceptionDomainKayaError.AGW_RUN_DUTY_NOT_WANTED);
+        return new ConflictException(ExceptionDomainSkillsError.AGW_RUN_DUTY_NOT_WANTED);
     }
 
     /**
@@ -1216,8 +1216,8 @@ public class AgentRunValidator {
      * @updated 2026-12-28
      * @param run         the run as first read
      * @param storedState the run's state as stored now, empty when the run is gone
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} when the run is gone
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_QUEUED}
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_FOUND} when the run is gone
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_QUEUED}
      */
     public void ensureStillQueued(AgentRun run, Optional<AgentRunState> storedState) {
         AgentRunState state = storedState.orElseThrow(() -> runNotFound(run.getId(), run.getOrganizationId()));
@@ -1226,7 +1226,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_QUEUED,
                 run.getId(), state);
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_QUEUED);
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOT_QUEUED);
     }
 
     /**
@@ -1266,7 +1266,7 @@ public class AgentRunValidator {
      * @since 2026-12-29
      * @updated 2026-12-29
      * @param run the run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_DUTY_RUN}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_DUTY_RUN}
      */
     public void ensureDutyRun(AgentRun run) {
         if (run.getKind() == AgentRunKind.DUTY) {
@@ -1274,7 +1274,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_DUTY_RUN,
                 run.getId(), run.getKind());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_DUTY_RUN);
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOT_DUTY_RUN);
     }
 
     /**
@@ -1291,7 +1291,7 @@ public class AgentRunValidator {
      * @updated 2026-12-29
      * @param duty the run's duty as stored now, empty when it is gone
      * @param run  the duty run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT}
      */
     public void ensureDutyActiveForRun(Optional<Duty> duty, AgentRun run) {
         if (duty.isPresent() && duty.get().getStatus() == DutyStatus.ACTIVE
@@ -1300,7 +1300,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_DUTY_NOT_ACTIVE_FOR_AGENT,
                 run.getId(), run.getDutyId());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT);
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_DUTY_NOT_ACTIVE_FOR_AGENT);
     }
 
     /**
@@ -1318,7 +1318,7 @@ public class AgentRunValidator {
      * @param duty           the duty of the run
      * @param runId          the duty run that asks for the start
      * @param startsInWindow the tickets the duty started within {@link AgentRunConstant#DUTY_TICKET_START_WINDOW}
-     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_START_LIMIT_REACHED}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#STA_DUTY_TICKET_START_LIMIT_REACHED}
      */
     public void ensureDutyHasTicketStartsLeft(Duty duty, UUID runId, long startsInWindow) {
         if (startsInWindow < duty.getMaxTicketStartsPerWeek()) {
@@ -1326,7 +1326,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                 AgentRunExceptionLogConstant.DUTY_TICKET_START_LIMIT_REACHED, runId, duty.getId(), startsInWindow);
-        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_START_LIMIT_REACHED);
+        throw new ConflictException(ExceptionDomainSkillsError.STA_DUTY_TICKET_START_LIMIT_REACHED);
     }
 
     /**
@@ -1537,7 +1537,7 @@ public class AgentRunValidator {
      * @param live     whether the ticket exists and is not deleted
      * @param runId    the duty run that asks for the start
      * @param ticketId the ticket to start
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND}
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_TICKET_NOT_FOUND}
      */
     public void ensureTicketToStartFound(boolean live, UUID runId, UUID ticketId) {
         if (live) {
@@ -1545,7 +1545,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_TO_START_NOT_FOUND,
                 runId, ticketId);
-        throw new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND);
+        throw new NotFoundException(ExceptionDomainSkillsError.AGW_TICKET_NOT_FOUND);
     }
 
     /**
@@ -1564,7 +1564,7 @@ public class AgentRunValidator {
      * @param dutyRun  the duty run that asks for the start
      * @param ticketId the ticket to start
      * @return the origin of the ticket
-     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_NOT_OF_RUN}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#STA_DUTY_TICKET_NOT_OF_RUN}
      */
     public AgentTicketOrigin ensureTicketMadeByAgentOfRun(Optional<AgentTicketOrigin> origin, AgentRun dutyRun,
                                                           UUID ticketId) {
@@ -1573,7 +1573,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_NOT_MADE_BY_AGENT,
                 dutyRun.getId(), ticketId);
-        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_NOT_OF_RUN);
+        throw new ConflictException(ExceptionDomainSkillsError.STA_DUTY_TICKET_NOT_OF_RUN);
     }
 
     /**
@@ -1592,7 +1592,7 @@ public class AgentRunValidator {
      * @param newestRun the newest run of the ticket, empty when it never had one
      * @param runId     the duty run that asks for the start
      * @param ticketId  the ticket to start
-     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_HAS_RUN}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#STA_DUTY_TICKET_HAS_RUN}
      */
     public void ensureTicketNeverHadRun(Optional<AgentRun> newestRun, UUID runId, UUID ticketId) {
         if (newestRun.isEmpty()) {
@@ -1600,7 +1600,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_HAD_RUN,
                 runId, ticketId);
-        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_HAS_RUN);
+        throw new ConflictException(ExceptionDomainSkillsError.STA_DUTY_TICKET_HAS_RUN);
     }
 
     /**
@@ -1619,7 +1619,7 @@ public class AgentRunValidator {
      * @param origin   where the ticket comes from
      * @param dutyRun  the duty run that asks for the start
      * @param ticketId the ticket to start
-     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_NOT_OF_RUN}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#STA_DUTY_TICKET_NOT_OF_RUN}
      */
     public void ensureNewTicketOfDutyRun(AgentTicketOrigin origin, AgentRun dutyRun, UUID ticketId) {
         if (dutyRun.getStartedAt() != null && !origin.createdAt().isBefore(dutyRun.getStartedAt())
@@ -1628,7 +1628,7 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_NOT_NEW,
                 dutyRun.getId(), ticketId);
-        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_NOT_OF_RUN);
+        throw new ConflictException(ExceptionDomainSkillsError.STA_DUTY_TICKET_NOT_OF_RUN);
     }
 
     /**
@@ -1646,7 +1646,7 @@ public class AgentRunValidator {
      * @param ticket   the ticket as it is now, empty when it is gone
      * @param runId    the duty run that asks for the start
      * @param ticketId the ticket to start
-     * @throws ConflictException {@link ExceptionDomainKayaError#STA_DUTY_TICKET_NOT_TODO}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#STA_DUTY_TICKET_NOT_TODO}
      */
     public void ensureTicketToStartInTodo(Optional<AgentTicketView> ticket, UUID runId, UUID ticketId) {
         if (ticket.isPresent() && ticket.get().stage() == AgentTicketStage.TODO) {
@@ -1654,15 +1654,15 @@ public class AgentRunValidator {
         }
         loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DUTY_TICKET_TO_START_NOT_TODO,
                 runId, ticketId);
-        throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_TICKET_NOT_TODO);
+        throw new ConflictException(ExceptionDomainSkillsError.STA_DUTY_TICKET_NOT_TODO);
     }
 
     /**
-     * Refuses the start of a run that waits for another ticket's build on the same files. Kaya never fires
+     * Refuses the start of a run that waits for another ticket's build on the same files. Skills never fires
      * such a run, so only a session that read the run id elsewhere asks.
      *
      * @param run the run to start
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_WAITING}
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_WAITING}
      */
     public void ensureNotWaiting(AgentRun run) {
         if (run.getWaitingForTicketId() == null) {
@@ -1670,14 +1670,14 @@ public class AgentRunValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_WAITING,
                 run.getId(), run.getWaitingForTicketId());
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_WAITING,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_WAITING,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_WAITING_FOR_TICKET_ID, run.getWaitingForTicketId().toString()));
     }
 
     /**
      * Refuses the start of a run from another session than the one its fire started, while the check is
-     * required. Every session of an agent calls Kaya with the same machine token, so without this a session
+     * required. Every session of an agent calls Skills with the same machine token, so without this a session
      * steered by text it read, such as a plan run's, could start the agent's queued build run as itself and then
      * push as that run, which {@link #isPushFromRunSession} would allow.
      *
@@ -1698,7 +1698,7 @@ public class AgentRunValidator {
      * @param run                the QUEUED run to start, with {@link AgentRun#getFiredSessionId()}
      * @param sessionId          the id the starting session reported
      * @param runSessionRequired whether a start from another session than the fired one is refused
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FIRED_SESSION} naming the run, when
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_NOT_FIRED_SESSION} naming the run, when
      *         another session asks, or no fire named one, while the check is required
      */
     public void ensureStartedByFiredSession(User agent, AgentRun run, String sessionId, boolean runSessionRequired) {
@@ -1722,7 +1722,7 @@ public class AgentRunValidator {
         if (!runSessionRequired) {
             return;
         }
-        throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_FIRED_SESSION,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOT_FIRED_SESSION,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 

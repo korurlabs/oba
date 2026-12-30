@@ -139,7 +139,7 @@ class WorkflowServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> workflowQueryService.getWorkflow(organizationId, workflowId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

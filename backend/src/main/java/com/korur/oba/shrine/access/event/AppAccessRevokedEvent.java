@@ -22,7 +22,7 @@ import com.korur.oba.shrine.access.enums.App;
  * {@link com.korur.oba.shrine.organization.event.AccessRevokedEvent}, which covers every app at once.
  * A consumer that holds state built on one app listens to both. Most consumers act after the transaction
  * commits, so a change that rolls back revokes nothing. A consumer that must end a credential together
- * with the grant, as Kaya does with an agent's machines, listens synchronously instead: it runs inside
+ * with the grant, as Skills does with an agent's machines, listens synchronously instead: it runs inside
  * the publishing transaction and rolls back with it. Each consumer decides which apps concern it; the
  * publisher names the app and nothing more.
  *

@@ -15,8 +15,8 @@ import com.korur.oba.apps.skills.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.skills.agentwork.enums.AgentRunState;
 
 /**
- * One agent run as a session or the ticket's runs in Kaya see it: its agent by name, its kind and state, its session
- * on the web, the Kaya session that recorded it, whether it waits for a person there, and how it ended. The ticket
+ * One agent run as a session or the ticket's runs in Skills see it: its agent by name, its kind and state, its session
+ * on the web, the Skills session that recorded it, whether it waits for a person there, and how it ended. The ticket
  * text it served and the fire bookkeeping stay on the server.
  *
  * How it ended is the reason code and the free text detail of
@@ -33,7 +33,7 @@ public record AgentRunResponse(
         UUID ticketId,
         @Schema(description = "ID of the agent user that runs it", example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         UUID agentUserId,
-        @Schema(description = "Display name of the agent, as Kaya shows every user, kept after the agent is "
+        @Schema(description = "Display name of the agent, as Skills shows every user, kept after the agent is "
                 + "deleted; null when no user has the id", nullable = true, example = "Builder")
         String agentName,
         @Schema(description = "Kind of the run", example = "PLAN")
@@ -47,14 +47,14 @@ public record AgentRunResponse(
                 + "and null when the session is not yours to read",
                 nullable = true, example = "https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv")
         String sessionUrl,
-        @Schema(description = "Claude Code session id of the Kaya session that recorded the run's session on the "
-                + "web, the key of its Kaya session page; null before the start or while Kaya holds no recording "
+        @Schema(description = "Claude Code session id of the Skills session that recorded the run's session on the "
+                + "web, the key of its Skills session page; null before the start or while Skills holds no recording "
                 + "of it, and null when the session is not yours to read", nullable = true,
                 example = "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60")
-        String kayaSessionId,
-        @Schema(description = "Whether the run waits for a person: it is RUNNING and its Kaya session finished "
+        String skillsSessionId,
+        @Schema(description = "Whether the run waits for a person: it is RUNNING and its Skills session finished "
                 + "its turn and has not ended, the state the session page shows as waiting; false for a run "
-                + "without a Kaya session, and false when the session is not yours to read", example = "false")
+                + "without a Skills session, and false when the session is not yours to read", example = "false")
         boolean waiting,
         @Schema(description = "Why the run failed or was cancelled; null for an open or succeeded run",
                 nullable = true, example = "VERIFICATION_FAILED")

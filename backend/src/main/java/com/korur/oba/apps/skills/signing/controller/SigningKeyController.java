@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.signing.service.SigningQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/signing-keys")
+@RequestMapping("/skills/signing-keys")
 @Tag(name = "Signing keys", description = "Public keys of release signing")
 public class SigningKeyController {
 

@@ -19,7 +19,7 @@ class AgentConfigPathMatcherUnitTest {
 
     /**
      * Paths that steer an agent count as agent configuration: the top-level .github directory and anything under it, a
-     * .agents, .claude, .codex or .kaya directory at any depth and any file inside it, and AGENTS.md, CLAUDE.md,
+     * .agents, .claude, .codex or .skills directory at any depth and any file inside it, and AGENTS.md, CLAUDE.md,
      * CLAUDE.local.md or .mcp.json in any directory, with names compared ignoring case.
      */
     @ParameterizedTest
@@ -32,8 +32,8 @@ class AgentConfigPathMatcherUnitTest {
             "backend/.claude/agents/reviewer.md",
             ".Codex/hooks.json",
             "tools/.codex/x",
-            ".kaya/config.json",
-            "tools/.kaya/hooks/record.sh",
+            ".skills/config.json",
+            "tools/.skills/hooks/record.sh",
             "AGENTS.md",
             "backend/AGENTS.md",
             "CLAUDE.md",
@@ -46,7 +46,7 @@ class AgentConfigPathMatcherUnitTest {
             ".github",
             ".claude",
             ".codex",
-            ".kaya",
+            ".skills",
             "docs/.agents",
             "tools/.Claude"
     })
@@ -127,22 +127,22 @@ class AgentConfigPathMatcherUnitTest {
     }
 
     /**
-     * A rename that moves a path named .claude away and one that moves a path to tools/.kaya each list their
+     * A rename that moves a path named .claude away and one that moves a path to tools/.skills each list their
      * configuration path. GitHub lists a symbolic link or a submodule as one path, and a link named like a
      * configuration directory makes the files it points at agent configuration.
      */
     @Test
     void findAgentConfigPaths_renameToOrFromAConfigDirectoryEntry_listsThatPath() {
-        // Arrange: a link named .claude renamed away, and another link renamed to tools/.kaya
+        // Arrange: a link named .claude renamed away, and another link renamed to tools/.skills
         List<GithubPullRequestFilePayload> files = List.of(
                 new GithubPullRequestFilePayload("notes", ".claude", "renamed"),
-                new GithubPullRequestFilePayload("tools/.kaya", "tools/kaya-old", "renamed"));
+                new GithubPullRequestFilePayload("tools/.skills", "tools/skills-old", "renamed"));
 
         // Act
         List<String> result = matcher.findAgentConfigPaths(files);
 
         // Assert
-        assertThat(result).containsExactly(".claude", "tools/.kaya");
+        assertThat(result).containsExactly(".claude", "tools/.skills");
     }
 
     /**

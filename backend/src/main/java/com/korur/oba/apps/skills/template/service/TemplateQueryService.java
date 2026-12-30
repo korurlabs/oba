@@ -38,7 +38,7 @@ public interface TemplateQueryService {
      * @param organizationId the organization of the request
      * @param templateId     the template
      * @return the template with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such template, or its blob is missing
      */
     TemplateDetailResponse getTemplate(UUID organizationId, UUID templateId);
@@ -52,7 +52,7 @@ public interface TemplateQueryService {
      * @param organizationId the organization of the request
      * @param templateId     the template
      * @return the template
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such template
      */
     Template getEntityById(UUID organizationId, UUID templateId);

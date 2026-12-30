@@ -479,7 +479,7 @@ class MailboxQueryServiceImplUnitTest {
         void unreadMail_showsItsSender() {
             // Arrange: one unread mail in the inbox.
             bench.stalwart.answerMethod("Email/query", "{\"ids\":[\"m1\"]}");
-            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"from\":[{\"name\":\"Selin Kaya\","
+            bench.stalwart.answerMethod("Email/get", "{\"list\":[{\"id\":\"m1\",\"from\":[{\"name\":\"Selin Yılmaz\","
                     + "\"email\":\"selin@out.test\"}],\"subject\":\"Offer\",\"preview\":\"Hello\","
                     + "\"receivedAt\":\"2026-12-24T09:00:00Z\"}]}");
 
@@ -489,7 +489,7 @@ class MailboxQueryServiceImplUnitTest {
 
             // Assert: the whole row.
             assertThat(mails).containsExactly(new MailboxMessageSummaryResponse("own.m1", MailboxFolder.INBOX, null,
-                    new MailboxContactResponse("Selin Kaya", "selin@out.test"), false,
+                    new MailboxContactResponse("Selin Yılmaz", "selin@out.test"), false,
                     Instant.parse("2026-12-24T09:00:00Z"), "Offer", "Hello", true, false, null));
         }
 

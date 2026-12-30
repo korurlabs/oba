@@ -16,11 +16,11 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
- * Kaya's reads of platform users: the user of a JWT, a user by id, and the users of an
+ * Skills' reads of platform users: the user of a JWT, a user by id, and the users of an
  * organization. It reads them through the platform's query services and adds the organization
- * scope every Kaya caller needs.
+ * scope every Skills caller needs.
  */
-public interface KayaUserQueryService {
+public interface SkillsUserQueryService {
 
     /**
      * Returns the platform user of a Keycloak subject.
@@ -57,7 +57,7 @@ public interface KayaUserQueryService {
      * @param organizationId the organization of the request
      * @param userId         the user
      * @return the user
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         user is not a member of the organization; a user of another organization answers the
      *         same as an unknown id
      */
@@ -71,7 +71,7 @@ public interface KayaUserQueryService {
      * @param organizationId the organization of the request
      * @param userId         the user
      * @return the locked user
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         user is not a member of the organization
      * @throws org.springframework.transaction.IllegalTransactionStateException without a caller transaction
      */

@@ -27,8 +27,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class PlanIngestIT extends AbstractIngestIT {
 
-    private static final String SPEC_PATH = "docs/private/plans/kaya/04_KAYA_PLANS.md";
-    private static final String SPEC_CONTENT = "# Kaya plans\n\n## 1. Summary\n\nPlans are reviewed in Kaya.\n";
+    private static final String SPEC_PATH = "docs/private/plans/skills/04_SKILLS_PLANS.md";
+    private static final String SPEC_CONTENT = "# Skills plans\n\n## 1. Summary\n\nPlans are reviewed in Skills.\n";
     private static final String SPEC_CONTENT_REVISED = SPEC_CONTENT + "\n## 2. Stories\n";
     private static final String SESSION_PLAN = "1. **Goal**: Store plans from the recorder.\n2. **Steps**:\n   1. Add it.\n";
 
@@ -62,41 +62,41 @@ class PlanIngestIT extends AbstractIngestIT {
     }
 
     private UUID repositoryOf(String sessionId) {
-        return jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.sessions WHERE session_id = ?", UUID.class,
+        return jdbcTemplate.queryForObject("SELECT repository_id FROM skills.sessions WHERE session_id = ?", UUID.class,
                 sessionId);
     }
 
     private UUID sessionRowOf(String sessionId) {
-        return jdbcTemplate.queryForObject("SELECT id FROM kaya.sessions WHERE session_id = ?", UUID.class, sessionId);
+        return jdbcTemplate.queryForObject("SELECT id FROM skills.sessions WHERE session_id = ?", UUID.class, sessionId);
     }
 
     private Map<String, Object> specRow(UUID repositoryId, String path) {
         return jdbcTemplate.queryForMap("""
                 SELECT p.id, p.title, p.review_state::text AS review_state, p.latest_version_number, p.latest_session_id,
                        p.user_id, p.pack_id, p.feature, p.organization_id
-                FROM kaya.plans p WHERE p.repository_id = ? AND p.path = ? AND p.kind = 'SPEC'
+                FROM skills.plans p WHERE p.repository_id = ? AND p.path = ? AND p.kind = 'SPEC'
                 """, repositoryId, path);
     }
 
     private List<Map<String, Object>> versionsOf(Object planId) {
         return jdbcTemplate.queryForList("""
                 SELECT v.number, v.source::text AS source, v.session_id, v.content, v.content_sha256, v.line_count
-                FROM kaya.plan_versions v WHERE v.plan_id = ? ORDER BY v.number
+                FROM skills.plan_versions v WHERE v.plan_id = ? ORDER BY v.number
                 """, planId);
     }
 
     /** Creates a pack of the repository's organization, a child of the parent when one is given. */
     private UUID insertPack(UUID repositoryId, String name, UUID parentPackId) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.packs (organization_id, name, parent_pack_id)
-                SELECT organization_id, ?, ? FROM kaya.repositories WHERE id = ? RETURNING id
+                INSERT INTO skills.packs (organization_id, name, parent_pack_id)
+                SELECT organization_id, ?, ? FROM skills.repositories WHERE id = ? RETURNING id
                 """, UUID.class, name, parentPackId, repositoryId);
     }
 
     private void usePack(UUID repositoryId, UUID packId) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.repository_packs (repository_id, pack_id, position)
-                SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM kaya.repository_packs WHERE repository_id = ?
+                INSERT INTO skills.repository_packs (repository_id, pack_id, position)
+                SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM skills.repository_packs WHERE repository_id = ?
                 """, repositoryId, packId, repositoryId);
     }
 
@@ -113,7 +113,7 @@ class PlanIngestIT extends AbstractIngestIT {
                     .andExpect(status().isOk());
 
             Map<String, Object> plan = specRow(repositoryOf(session), SPEC_PATH);
-            assertEquals("Kaya plans", plan.get("title"));
+            assertEquals("Skills plans", plan.get("title"));
             assertEquals("OPEN", plan.get("review_state"));
             assertEquals(1, plan.get("latest_version_number"));
             assertEquals(sessionRowOf(session), plan.get("latest_session_id"));
@@ -132,7 +132,7 @@ class PlanIngestIT extends AbstractIngestIT {
             Machine machine = newMachine();
             String session = sessionId();
             String remote = remote();
-            String childSpec = "docs/claude/plans/kaya/01_PACKS.md";
+            String childSpec = "docs/claude/plans/skills/01_PACKS.md";
             String parentSpec = "docs/claude/plans/org/01_ORG.md";
             String otherSpec = "docs/claude/plans/elsewhere/01_OTHER.md";
             send(machine.token(), withPlans(batch(machine, session, remote, events(1, 1)),
@@ -140,15 +140,15 @@ class PlanIngestIT extends AbstractIngestIT {
             UUID repositoryId = repositoryOf(session);
             assertNull(specRow(repositoryId, childSpec).get("pack_id"), "the repository used no pack yet");
             UUID org = insertPack(repositoryId, "org", null);
-            UUID kaya = insertPack(repositoryId, "kaya", org);
-            usePack(repositoryId, kaya);
+            UUID skills = insertPack(repositoryId, "skills", org);
+            usePack(repositoryId, skills);
 
             send(machine.token(), withPlans(batch(machine, session, remote, events(2, 2)), List.of(
                     spec(childSpec, SPEC_CONTENT_REVISED, "2026-10-25T09:05:00Z"),
                     spec(parentSpec, SPEC_CONTENT, "2026-10-25T09:05:00Z"),
                     spec(otherSpec, SPEC_CONTENT, "2026-10-25T09:05:00Z")))).andExpect(status().isOk());
 
-            assertEquals(kaya, specRow(repositoryId, childSpec).get("pack_id"));
+            assertEquals(skills, specRow(repositoryId, childSpec).get("pack_id"));
             assertEquals(org, specRow(repositoryId, parentSpec).get("pack_id"));
             assertNull(specRow(repositoryId, otherSpec).get("pack_id"));
         }
@@ -177,7 +177,7 @@ class PlanIngestIT extends AbstractIngestIT {
             send(machine.token(), withPlans(batch(machine, session, remote, events(1, 1)),
                     List.of(spec(SPEC_PATH, SPEC_CONTENT, "2026-10-25T09:00:00Z")))).andExpect(status().isOk());
             Object planId = specRow(repositoryOf(session), SPEC_PATH).get("id");
-            jdbcTemplate.update("UPDATE kaya.plans SET review_state = 'APPROVED' WHERE id = ?", planId);
+            jdbcTemplate.update("UPDATE skills.plans SET review_state = 'APPROVED' WHERE id = ?", planId);
 
             send(machine.token(), withPlans(batch(machine, session, remote, events(2, 2)),
                     List.of(spec(SPEC_PATH, SPEC_CONTENT_REVISED, "2026-10-25T09:05:00Z")))).andExpect(status().isOk());
@@ -220,7 +220,7 @@ class PlanIngestIT extends AbstractIngestIT {
 
             UUID repositoryId = repositoryOf(first);
             assertEquals(repositoryId, repositoryOf(second));
-            assertEquals(1, count("SELECT count(*) FROM kaya.plans WHERE repository_id = ? AND path = ?", repositoryId, SPEC_PATH));
+            assertEquals(1, count("SELECT count(*) FROM skills.plans WHERE repository_id = ? AND path = ?", repositoryId, SPEC_PATH));
             Map<String, Object> plan = specRow(repositoryId, SPEC_PATH);
             assertEquals(2, plan.get("latest_version_number"));
             assertEquals(sessionRowOf(second), plan.get("latest_session_id"));
@@ -262,7 +262,7 @@ class PlanIngestIT extends AbstractIngestIT {
                     .andExpect(status().isOk());
 
             List<Map<String, Object>> plans = jdbcTemplate.queryForList("""
-                    SELECT p.id, p.title, p.latest_version_number, p.path FROM kaya.plans p WHERE p.session_id = ?
+                    SELECT p.id, p.title, p.latest_version_number, p.path FROM skills.plans p WHERE p.session_id = ?
                     """, sessionRowOf(session));
             assertEquals(1, plans.size());
             assertEquals("Ship the plan ingest.", plans.getFirst().get("title"));
@@ -283,7 +283,7 @@ class PlanIngestIT extends AbstractIngestIT {
                     .andExpect(status().isOk());
 
             assertEquals("Store plans from the recorder.", jdbcTemplate.queryForObject(
-                    "SELECT title FROM kaya.plans WHERE session_id = ?", String.class, sessionRowOf(session)));
+                    "SELECT title FROM skills.plans WHERE session_id = ?", String.class, sessionRowOf(session)));
         }
 
         @Test
@@ -298,15 +298,15 @@ class PlanIngestIT extends AbstractIngestIT {
             send(machine.token(), withPlans(batch(machine, second, remote, events(1, 1)),
                     List.of(plan("SESSION", "PLAN_MODE", null, SESSION_PLAN, "2026-10-25T09:00:00Z")))).andExpect(status().isOk());
 
-            assertEquals(1, count("SELECT count(*) FROM kaya.plans WHERE session_id = ?", sessionRowOf(first)));
-            assertEquals(1, count("SELECT count(*) FROM kaya.plans WHERE session_id = ?", sessionRowOf(second)));
+            assertEquals(1, count("SELECT count(*) FROM skills.plans WHERE session_id = ?", sessionRowOf(first)));
+            assertEquals(1, count("SELECT count(*) FROM skills.plans WHERE session_id = ?", sessionRowOf(second)));
         }
     }
 
     @Nested
     class Features {
 
-        private static final String PLANNING = "# Handoff: kaya-plans / planning\n\n**Status:** DONE\n\nSpec: `"
+        private static final String PLANNING = "# Handoff: skills-plans / planning\n\n**Status:** DONE\n\nSpec: `"
                 + SPEC_PATH + "`.\n";
 
         @Test
@@ -314,12 +314,12 @@ class PlanIngestIT extends AbstractIngestIT {
             Machine machine = newMachine();
             String session = sessionId();
             Map<String, Object> batch = withHandoff(batch(machine, session, remote(), events(1, 1)),
-                    "kaya-plans/planning.md", PLANNING, "2026-10-25T09:00:00Z");
+                    "skills-plans/planning.md", PLANNING, "2026-10-25T09:00:00Z");
 
             send(machine.token(), withPlans(batch, List.of(spec(SPEC_PATH, SPEC_CONTENT, "2026-10-25T09:00:00Z"))))
                     .andExpect(status().isOk());
 
-            assertEquals("kaya-plans", specRow(repositoryOf(session), SPEC_PATH).get("feature"));
+            assertEquals("skills-plans", specRow(repositoryOf(session), SPEC_PATH).get("feature"));
         }
 
         @Test
@@ -331,11 +331,11 @@ class PlanIngestIT extends AbstractIngestIT {
                     List.of(spec(SPEC_PATH, SPEC_CONTENT, "2026-10-25T09:00:00Z")))).andExpect(status().isOk());
             assertNull(specRow(repositoryOf(session), SPEC_PATH).get("feature"));
 
-            send(machine.token(), withHandoff(batch(machine, session, remote, events(2, 2)), "kaya-plans/planning.md",
+            send(machine.token(), withHandoff(batch(machine, session, remote, events(2, 2)), "skills-plans/planning.md",
                     "Worktree copy: /repo/.claude/worktrees/x/" + SPEC_PATH + "\n", "2026-10-25T09:05:00Z"))
                     .andExpect(status().isOk());
 
-            assertEquals("kaya-plans", specRow(repositoryOf(session), SPEC_PATH).get("feature"));
+            assertEquals("skills-plans", specRow(repositoryOf(session), SPEC_PATH).get("feature"));
         }
 
         @Test
@@ -346,7 +346,7 @@ class PlanIngestIT extends AbstractIngestIT {
             send(machine.token(), withPlans(batch(machine, session, remote, events(1, 1)),
                     List.of(spec(SPEC_PATH, SPEC_CONTENT, "2026-10-25T09:00:00Z")))).andExpect(status().isOk());
 
-            send(machine.token(), withHandoff(batch(machine, session, remote, events(2, 2)), "kaya-plans/backend/ingest.md",
+            send(machine.token(), withHandoff(batch(machine, session, remote, events(2, 2)), "skills-plans/backend/ingest.md",
                     PLANNING, "2026-10-25T09:05:00Z")).andExpect(status().isOk());
 
             assertNull(specRow(repositoryOf(session), SPEC_PATH).get("feature"));

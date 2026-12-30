@@ -38,7 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class KayaMachineTokenKindHandlerUnitTest {
+class SkillsMachineTokenKindHandlerUnitTest {
 
     @Mock
     private MachineQueryService machineQueryService;
@@ -46,15 +46,15 @@ class KayaMachineTokenKindHandlerUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    private KayaMachineTokenKindHandler handler;
+    private SkillsMachineTokenKindHandler handler;
     private ApiToken token;
 
     @BeforeEach
     void setUp() {
-        handler = new KayaMachineTokenKindHandler(machineQueryService, loggingService);
+        handler = new SkillsMachineTokenKindHandler(machineQueryService, loggingService);
         token = ApiToken.builder()
                 .id(UUID.randomUUID())
-                .kind(ApiTokenKind.KAYA_MACHINE)
+                .kind(ApiTokenKind.SKILLS_MACHINE)
                 .subjectId(UUID.randomUUID())
                 .organizationId(UUID.randomUUID())
                 .build();
@@ -77,7 +77,7 @@ class KayaMachineTokenKindHandlerUnitTest {
 
         UnauthorizedException exception = assertThrows(UnauthorizedException.class, () -> handler.resolvePrincipal(token));
 
-        assertEquals("KAY_SEC_003", exception.getErrorCode());
+        assertEquals("SKL_SEC_003", exception.getErrorCode());
         verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.HANDLER), eq(SecurityLogConstant.MACHINE_NOT_ACTIVE),
                 eq(token.getId()), eq(token.getSubjectId()), eq(token.getOrganizationId()));
     }
@@ -92,16 +92,16 @@ class KayaMachineTokenKindHandlerUnitTest {
         assertEquals(1, handler.exemptEndpoints().size());
         ApiTokenEndpoint endpoint = handler.exemptEndpoints().get(0);
         assertEquals(HttpMethod.POST, endpoint.method());
-        assertEquals(SecurityConstant.KAYA_MACHINE_TOKEN_INGEST_PATH, endpoint.pathPattern());
+        assertEquals(SecurityConstant.SKILLS_MACHINE_TOKEN_INGEST_PATH, endpoint.pathPattern());
     }
 
     @Test
-    void bodyLimit_kayaPaths_capsTheBodyWithTheKayaError() {
+    void bodyLimit_skillsPaths_capsTheBodyWithTheSkillsError() {
         Optional<ApiTokenBodyLimit> limit = handler.bodyLimit();
 
         assertTrue(limit.isPresent());
-        assertEquals(SecurityConstant.KAYA_MACHINE_TOKEN_MAX_BODY_BYTES, limit.get().maxBytes());
-        assertEquals("KAY_VAL_012", limit.get().tooLargeError().getCode());
+        assertEquals(SecurityConstant.SKILLS_MACHINE_TOKEN_MAX_BODY_BYTES, limit.get().maxBytes());
+        assertEquals("SKL_VAL_012", limit.get().tooLargeError().getCode());
     }
 
     @Test

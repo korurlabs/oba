@@ -28,7 +28,7 @@ import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.dojo.dto.SortResolver;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -37,7 +37,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.plan.constant.PlanConstant;
@@ -87,7 +87,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final PlanVersionRepository planVersionRepository;
     private final PlanFeedbackRepository planFeedbackRepository;
     private final SessionQueryService sessionQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final RepositoryQueryService repositoryQueryService;
     private final OrganizationAccessQueryService organizationAccessQueryService;
     private final UserAccessHelper userAccessHelper;
@@ -231,7 +231,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         // as an unknown id.
         return planRepository.findByIdAndOrganizationId(planId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PLAN_NOT_FOUND, planId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString()));
         });
     }
@@ -291,7 +291,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.DELIVERY_QUERY_INVALID, principal.machineId(),
                 sessionsGiven ? request.getSessionId().size() : 0, remoteGiven, branchGiven);
-        throw new BadRequestException(ExceptionDomainKayaError.PLN_DELIVERY_QUERY_INVALID,
+        throw new BadRequestException(ExceptionDomainSkillsError.PLN_DELIVERY_QUERY_INVALID,
                 Map.of(PlanConstant.FIELD_QUERY, PlanConstant.DELIVERY_QUERY_INVALID_MESSAGE));
     }
 
@@ -332,12 +332,12 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     /**
      * The {@link PlanKind#SPEC} and {@link PlanKind#SESSION} plans of the machine's user whose latest version the
      * session wrote, in the fixed order of {@link PlanSessionPlansQueryRequest}: the plan changed last first. A session
-     * Kaya has not received yet wrote none, and a session of another user matches none of the user's plans.
+     * Skills has not received yet wrote none, and a session of another user matches none of the user's plans.
      */
     private List<Plan> findPlansTheSessionWroteLast(MachinePrincipal principal, PlanSessionPlansQueryRequest query) {
         Optional<Session> session = sessionQueryService.findEntityBySessionId(principal.organizationId(),
                 query.getSessionId());
-        // A session Kaya has not received yet has written no plan; the CLI may ask before its first batch lands.
+        // A session Skills has not received yet has written no plan; the CLI may ask before its first batch lands.
         if (session.isEmpty()) {
             return List.of();
         }
@@ -376,7 +376,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_PENDING_FOR_BRANCH,
                 principal.userId(), principal.organizationId());
         // Resolved without the throwing lookup of delivery: a remote the organization does not know,
-        // or one Kaya cannot read, has no plans, so the answer is the empty list rather than an error.
+        // or one Skills cannot read, has no plans, so the answer is the empty list rather than an error.
         String normalizedRemoteUrl = RemoteUrlHelper.normalize(remoteUrl);
         Optional<RepositoryResponse> repository = normalizedRemoteUrl == null ? Optional.empty()
                 : repositoryQueryService.getRepositories(principal.organizationId()).stream()
@@ -432,7 +432,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private PlanVersion getVersionEntity(Plan plan, int number) {
         return planVersionRepository.findByPlanIdAndNumber(plan.getId(), number).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.VERSION_NOT_FOUND, number, plan.getId());
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(), PlanConstant.FIELD_VERSION_NUMBER, number));
         });
     }
@@ -497,7 +497,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
             return List.of();
         }
         Map<UUID, Plan> plansById = plans.stream().collect(Collectors.toMap(Plan::getId, Function.identity()));
-        Map<UUID, User> reviewers = kayaUserQueryService.getHumanEntitiesByIds(
+        Map<UUID, User> reviewers = skillsUserQueryService.getHumanEntitiesByIds(
                 planFeedbackRepository.findReviewerIdsOfPending(plansById.keySet()));
         if (reviewers.isEmpty()) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PENDING_RESOLVED, 0,

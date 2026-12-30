@@ -42,8 +42,8 @@ public record DeliveryProposalResponse(
                 example = "false")
         Boolean executableChange,
 
-        @Schema(description = "The review page of the proposal in the Kaya web app",
-                example = "https://kaya.korur.com/changes/2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
+        @Schema(description = "The review page of the proposal in the Skills web app",
+                example = "https://skills.korur.com/changes/2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
         String reviewUrl
 ) {
 }

@@ -22,10 +22,10 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.constant.SecurityLogConstant;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 
 /**
- * Resolves the Kaya user of the request's Keycloak JWT, once per request.
+ * Resolves the Skills user of the request's Keycloak JWT, once per request.
  *
  * {@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor} stores the user on the
  * request once its checks pass, and this provider returns that stored user. Only where no
@@ -39,7 +39,7 @@ public class CurrentUserProvider {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(CurrentUserProvider.class);
 
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -69,7 +69,7 @@ public class CurrentUserProvider {
             throw new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
         }
 
-        User user = kayaUserQueryService.getEntityByKeycloakId(keycloakId);
+        User user = skillsUserQueryService.getEntityByKeycloakId(keycloakId);
         request.setAttribute(SecurityConstant.REQUEST_ATTRIBUTE_CURRENT_USER, user);
         loggingService.debug(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.RESOLVED_CURRENT_USER, user.getId(), keycloakId);
         return Optional.of(user);

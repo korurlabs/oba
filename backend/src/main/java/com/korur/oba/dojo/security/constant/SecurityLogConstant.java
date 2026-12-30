@@ -10,7 +10,7 @@ package com.korur.oba.dojo.security.constant;
 
 /**
  * Log messages of the current-user resolution, the RequiredUserAccess check, the API token filter and
- * the Kaya machine token filter. They carry token ids, never a token.
+ * the Skills machine token filter. They carry token ids, never a token.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -48,8 +48,8 @@ public final class SecurityLogConstant {
     public static final String API_TOKEN_RATE_LIMITED = "{} token {} of user {} refused on {} {}: more than {} requests in a minute";
     public static final String API_TOKEN_ERROR_WRITE_FAILED = "Could not write the error response of {} {}";
 
-    // --- Kaya machine token kind ---
-    public static final String MACHINE_NOT_ACTIVE = "KAYA_MACHINE token {} refused: machine {} of organization {} is not ACTIVE";
+    // --- Skills machine token kind ---
+    public static final String MACHINE_NOT_ACTIVE = "SKILLS_MACHINE token {} refused: machine {} of organization {} is not ACTIVE";
 
     // --- Alertmanager webhook filter: one line per call with the method, the URI, the remote address and
     // the outcome, which names the external token when that one matched; the bearer token is never part

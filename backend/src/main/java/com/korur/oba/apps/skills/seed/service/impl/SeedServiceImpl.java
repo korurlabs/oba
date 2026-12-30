@@ -25,7 +25,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -205,7 +205,7 @@ public class SeedServiceImpl implements SeedService {
         if (files > SeedConstant.SEED_FILES_MAX) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SeedServiceLogConstant.SEED_TOO_MANY_FILES,
                     organizationId, files, SeedConstant.SEED_FILES_MAX);
-            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionDomainKayaError.SEED_TOO_LARGE,
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionDomainSkillsError.SEED_TOO_LARGE,
                     Map.of(SeedConstant.FIELD_LIMIT_FILES, SeedConstant.SEED_FILES_MAX,
                             SeedConstant.FIELD_FILE_COUNT, files));
         }
@@ -316,7 +316,7 @@ public class SeedServiceImpl implements SeedService {
         if (contentBytes > SeedConstant.SEED_CONTENT_MAX_BYTES) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SeedServiceLogConstant.SEED_CONTENT_TOO_LARGE,
                     organizationId, contentBytes, SeedConstant.SEED_CONTENT_MAX_BYTES);
-            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionDomainKayaError.SEED_TOO_LARGE,
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionDomainSkillsError.SEED_TOO_LARGE,
                     Map.of(BlobConstant.FIELD_LIMIT_BYTES, SeedConstant.SEED_CONTENT_MAX_BYTES,
                             SeedConstant.FIELD_CONTENT_BYTES, contentBytes));
         }
@@ -325,7 +325,7 @@ public class SeedServiceImpl implements SeedService {
         if (!missing.isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SeedServiceLogConstant.SEED_BLOBS_MISSING,
                     organizationId, missing.size());
-            throw new ValidationException(ExceptionDomainKayaError.SEED_BLOBS_MISSING,
+            throw new ValidationException(ExceptionDomainSkillsError.SEED_BLOBS_MISSING,
                     Map.of(SeedConstant.FIELD_MISSING, missing));
         }
         return contents;
@@ -344,7 +344,7 @@ public class SeedServiceImpl implements SeedService {
      * on its own (path, mode, target, content) run once per file; a file that breaks only size
      * limits is imported and its violations are kept as warnings. What render cannot store (a path
      * no kind takes, a file that does not parse, a skill directory without SKILL.md) is left out
-     * next, with its reason; a file Kaya generates in every release (a path of
+     * next, with its reason; a file Skills generates in every release (a path of
      * {@link DeliveryPaths#providerGeneratedFileOf}) skips the file rules and is refused there as generated. The
      * link rules depend on the other files, and leaving a file out can break another one (a file below
      * a link that pointed into it), so only they repeat on the remaining files until those keep them;
@@ -357,7 +357,7 @@ public class SeedServiceImpl implements SeedService {
         // Apply the rules of a file on its own to every file of the set before render sees any.
         for (SeedFileRequest file : work.request.files()) {
             SeedFile seedFile = SeedFile.of(file, file.sha256() == null ? null : contents.get(file.sha256()));
-            // A file Kaya generates in every release goes straight to render's screen, which refuses it
+            // A file Skills generates in every release goes straight to render's screen, which refuses it
             // as generated; the file rules would refuse its path first as not allowed and hide why.
             if (DeliveryPaths.providerGeneratedFileOf(file.path()).isPresent()) {
                 generated.add(seedFile.toSource());
@@ -511,7 +511,7 @@ public class SeedServiceImpl implements SeedService {
                 values.put(SeedConstant.FIELD_PARENT, parent == null ? "" : parent);
                 values.put(SeedConstant.FIELD_STORED_PARENT_PACK_ID,
                         work.storedParentPackId == null ? "" : work.storedParentPackId.toString());
-                throw new ConflictException(ExceptionDomainKayaError.SEED_PARENT_FIXED, values);
+                throw new ConflictException(ExceptionDomainSkillsError.SEED_PARENT_FIXED, values);
             }
         }
     }

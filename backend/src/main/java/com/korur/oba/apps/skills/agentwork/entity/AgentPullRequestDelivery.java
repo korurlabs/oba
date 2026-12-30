@@ -27,7 +27,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * changes nothing twice.
  */
 @Entity
-@Table(name = "agent_pull_request_deliveries", schema = "kaya")
+@Table(name = "agent_pull_request_deliveries", schema = "skills")
 @SuperBuilder
 @Getter
 @Setter
@@ -63,7 +63,7 @@ public class AgentPullRequestDelivery extends BaseEntity {
     private String event;
 
     /**
-     * Time Kaya applied the delivery.
+     * Time Skills applied the delivery.
      */
     @Column(name = "received_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false, updatable = false)
     private Instant receivedAt;

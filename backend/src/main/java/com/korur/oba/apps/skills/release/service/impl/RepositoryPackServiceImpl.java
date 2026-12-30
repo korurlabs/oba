@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -252,7 +252,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
             if (parentId.equals(packId) || packQueryService.getDescendantIds(organizationId, packId).contains(parentId)) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_PARENT_CYCLE,
                         packId, organizationId, parentId);
-                throw new ConflictException(ExceptionDomainKayaError.PACK_PARENT_CYCLE, Map.of(
+                throw new ConflictException(ExceptionDomainSkillsError.PACK_PARENT_CYCLE, Map.of(
                         ReleaseConstant.FIELD_PACK_ID, packId.toString(), ReleaseConstant.FIELD_PARENT_PACK_ID, parentId.toString()));
             }
         }
@@ -319,7 +319,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
      *   no row, because every repository of the organization gets it anyway.
      * - Step 8 writes release 1: korur at the repository root first, then backend-java in services/api.
      * - When neither korur nor backend-java, nor a parent pack of either, has an approved version,
-     *   step 5 refuses with 409 KAY_CFG_038 and no repository is created.
+     *   step 5 refuses with 409 SKL_CFG_038 and no repository is created.
      */
     @Override
     @Transactional
@@ -396,7 +396,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
 
     /**
      * Refuses a chosen pack the organization does not have, has deleted, or that is listed twice.
-     * Example: a pack id of another organization answers 404 KAY_NF_001 with that packId.
+     * Example: a pack id of another organization answers 404 SKL_NF_001 with that packId.
      */
     private void ensureEveryChosenPackExistsInOrganization(UUID organizationId, List<PackMountInternal> packsChosenByOwner) {
         // Without chosen packs there is nothing to check.
@@ -491,7 +491,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
     private ValidationException mountInvalid(UUID organizationId, UUID repositoryId, String root, String reason) {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.MOUNT_REFUSED, root, repositoryId, organizationId,
                 reason);
-        return new ValidationException(ExceptionDomainKayaError.PACK_MOUNT_INVALID, Map.of(ReleaseConstant.FIELD_ROOT_PATH, reason));
+        return new ValidationException(ExceptionDomainSkillsError.PACK_MOUNT_INVALID, Map.of(ReleaseConstant.FIELD_ROOT_PATH, reason));
     }
 
     private List<UUID> currentPackIds(UUID repositoryId) {
@@ -519,7 +519,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
             // A deleted pack is kept only as history, so it is composed nowhere and answers like an unknown id.
             if (pack == null || pack.getDeletedAt() != null) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_NOT_FOUND, packId, organizationId);
-                throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+                throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                         Map.of(ReleaseConstant.FIELD_PACK_ID, packId.toString()));
             }
             if (!seen.add(packId)) {

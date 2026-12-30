@@ -20,7 +20,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionUpstreamError;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 
@@ -112,7 +112,7 @@ class LessonDeliveryBulkheadUnitTest {
                             () -> bulkhead.run(machineOf(UUID.randomUUID(), userId), () -> ANSWER)));
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, refusal.getStatusCode());
-            assertEquals(ExceptionDomainKayaError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
             assertNull(refusal.getErrorValues());
             assertEquals(LessonConstant.DELIVERY_BUSY_RETRY_AFTER, refusal.getRetryAfter());
         }
@@ -236,7 +236,7 @@ class LessonDeliveryBulkheadUnitTest {
                             () -> bulkhead.run(machineOf(organizationId), () -> ANSWER)));
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, refusal.getStatusCode());
-            assertEquals(ExceptionDomainKayaError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
             assertNull(refusal.getErrorValues());
             assertEquals(LessonConstant.DELIVERY_BUSY_RETRY_AFTER, refusal.getRetryAfter());
         }

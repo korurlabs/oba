@@ -22,7 +22,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 public final class AgentTokenExpiryAlertMocks {
 
     public static final String TOKEN_PREFIX = "oat_AbCdEfGh";
-    public static final String CLOUD_KEY_PREFIX = "kyt_AbCdEfGh";
+    public static final String CLOUD_KEY_PREFIX = "skt_AbCdEfGh";
 
     private AgentTokenExpiryAlertMocks() {
         throw new UnsupportedOperationException("Utility class");
@@ -55,9 +55,9 @@ public final class AgentTokenExpiryAlertMocks {
         return token(ApiTokenKind.AGENT, agent.getId(), agent, TOKEN_PREFIX, expiresAt);
     }
 
-    /** The Kaya machine token of a machine registered for the agent, ending at the given instant. */
+    /** The Skills machine token of a machine registered for the agent, ending at the given instant. */
     public static ApiToken cloudKey(User agent, Instant expiresAt) {
-        return token(ApiTokenKind.KAYA_MACHINE, UUID.randomUUID(), agent, CLOUD_KEY_PREFIX, expiresAt);
+        return token(ApiTokenKind.SKILLS_MACHINE, UUID.randomUUID(), agent, CLOUD_KEY_PREFIX, expiresAt);
     }
 
     private static ApiToken token(ApiTokenKind kind, UUID subjectId, User agent, String prefix, Instant expiresAt) {

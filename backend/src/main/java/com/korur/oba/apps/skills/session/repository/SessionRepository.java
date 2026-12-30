@@ -39,7 +39,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.sessions (organization_id, repository_id, user_id, machine_id, session_id, title,
+            INSERT INTO skills.sessions (organization_id, repository_id, user_id, machine_id, session_id, title,
                                     started_at, last_event_at, features)
             VALUES (:organizationId, :repositoryId, :userId, :machineId, :sessionId, '', :startedAt, :startedAt,
                     CAST('[]' AS jsonb))
@@ -78,9 +78,9 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
     @Query(value = """
             SELECT DISTINCT ON (c.user_id, e.remote_session_id)
                    c.session_id AS sessionId, c.user_id AS userId, e.remote_session_id AS remoteSessionId
-            FROM kaya.sessions c
+            FROM skills.sessions c
             CROSS JOIN LATERAL (SELECT ev.payload ->> 'remote_session_id' AS remote_session_id
-                                FROM kaya.session_events ev
+                                FROM skills.session_events ev
                                 WHERE ev.session_id = c.id
                                   AND ev.event = 'SessionStart'
                                 ORDER BY ev.seq
@@ -105,9 +105,9 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Query(value = """
             SELECT c.session_id AS sessionId, c.user_id AS userId, e.remote_session_id AS remoteSessionId
-            FROM kaya.sessions c
+            FROM skills.sessions c
             CROSS JOIN LATERAL (SELECT ev.payload ->> 'remote_session_id' AS remote_session_id
-                                FROM kaya.session_events ev
+                                FROM skills.session_events ev
                                 WHERE ev.session_id = c.id
                                   AND ev.event = 'SessionStart'
                                 ORDER BY ev.seq
@@ -132,9 +132,9 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Query(value = """
             SELECT c.session_id
-            FROM kaya.sessions c
+            FROM skills.sessions c
             CROSS JOIN LATERAL (SELECT ev.event
-                                FROM kaya.session_events ev
+                                FROM skills.session_events ev
                                 WHERE ev.session_id = c.id
                                   AND (ev.event IN ('UserPromptSubmit', 'UserPromptExpansion')
                                        OR (ev.event IN ('Stop', 'PreToolUse') AND COALESCE(ev.agent_id, '') = ''))
@@ -145,7 +145,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
               AND NOT c.ended
               AND last_turn.event = 'Stop'
               AND NOT EXISTS (SELECT 1
-                              FROM kaya.session_events ended
+                              FROM skills.session_events ended
                               WHERE ended.session_id = c.id
                                 AND ended.event = 'SessionEnd')
             """, nativeQuery = true)
@@ -159,7 +159,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Query(value = """
             SELECT c.user_id AS id, COUNT(*) AS sessions, MAX(c.last_event_at) AS lastEventAt
-            FROM kaya.sessions c
+            FROM skills.sessions c
             WHERE c.organization_id = :organizationId
               AND c.user_id IN (:userIds)
             GROUP BY c.user_id
@@ -174,7 +174,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Query(value = """
             SELECT c.machine_id AS id, COUNT(*) AS sessions, MAX(c.last_event_at) AS lastEventAt
-            FROM kaya.sessions c
+            FROM skills.sessions c
             WHERE c.organization_id = :organizationId
               AND c.machine_id IN (:machineIds)
             GROUP BY c.machine_id
@@ -189,7 +189,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Query(value = """
             SELECT DISTINCT c.user_id
-            FROM kaya.sessions c
+            FROM skills.sessions c
             WHERE c.organization_id = :organizationId
               AND (:readsEverySession OR c.user_id IN (:readableUserIds))
             """, nativeQuery = true)
@@ -199,7 +199,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
 
     @Query(value = """
             SELECT DISTINCT c.machine_id AS machineId, c.user_id AS userId
-            FROM kaya.sessions c
+            FROM skills.sessions c
             WHERE c.organization_id = :organizationId
               AND (:readsEverySession OR c.user_id IN (:readableUserIds))
             """, nativeQuery = true)
@@ -209,7 +209,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
 
     @Query(value = """
             SELECT DISTINCT c.model
-            FROM kaya.sessions c
+            FROM skills.sessions c
             WHERE c.organization_id = :organizationId
               AND c.model IS NOT NULL
               AND (:readsEverySession OR c.user_id IN (:readableUserIds))
@@ -230,7 +230,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
                          c.account_organization_name AS name,
                          c.billing_type AS billingType,
                          c.seat_tier AS seatTier
-                  FROM kaya.sessions c
+                  FROM skills.sessions c
                   WHERE c.organization_id = :organizationId
                     AND c.account_organization_uuid IS NOT NULL
                     AND (:readsEverySession OR c.user_id IN (:readableUserIds))
@@ -243,7 +243,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
 
     /**
      * Deletes every session whose last event is older than its organization's retention_days in
-     * kaya.organization_settings, or 180 days, the column's default, for an organization without a
+     * skills.organization_settings, or 180 days, the column's default, for an organization without a
      * row. A session of an AGENT user is kept at least the given agent retention, whatever the
      * organization keeps: those sessions are the only record that tells what an agent did from what
      * a person did, so a short retention must not erase them. The user row outlives its sessions, as
@@ -258,10 +258,10 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
-            DELETE FROM kaya.sessions c
+            DELETE FROM skills.sessions c
             WHERE c.last_event_at < CAST(:now AS timestamptz) - make_interval(days => GREATEST(
                 COALESCE(
-                    (SELECT s.retention_days FROM kaya.organization_settings s WHERE s.organization_id = c.organization_id),
+                    (SELECT s.retention_days FROM skills.organization_settings s WHERE s.organization_id = c.organization_id),
                     180),
                 CASE WHEN EXISTS (SELECT 1 FROM shrine.users u WHERE u.id = c.user_id AND u.kind = 'AGENT')
                      THEN :agentRetentionDays ELSE 0 END))

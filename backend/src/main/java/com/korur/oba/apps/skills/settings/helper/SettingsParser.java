@@ -28,7 +28,7 @@ public class SettingsParser {
 
     // Joins a key to the object that holds it, as a refusal names permissions.deny.
     private static final String KEY_SEPARATOR = ".";
-    // The permission lists Kaya generates from PERMISSION guardrails, in the order a refusal names them.
+    // The permission lists Skills generates from PERMISSION guardrails, in the order a refusal names them.
     private static final List<String> GENERATED_PERMISSION_KEYS = List.of(SettingsConstant.SETTINGS_ALLOW,
             SettingsConstant.SETTINGS_ASK, SettingsConstant.SETTINGS_DENY);
 
@@ -57,7 +57,7 @@ public class SettingsParser {
     }
 
     /**
-     * The keys of a settings source that Kaya generates from the guardrails in every release: hooks
+     * The keys of a settings source that Skills generates from the guardrails in every release: hooks
      * from HOOK guardrails, and permissions.allow, ask and deny from PERMISSION guardrails. A source
      * that writes one of them would be overwritten, or would drift from the guardrails it duplicates,
      * so the parse of a source refuses it. Other permissions keys, such as defaultMode, stay the

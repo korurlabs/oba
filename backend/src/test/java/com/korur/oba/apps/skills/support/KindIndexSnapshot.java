@@ -16,13 +16,13 @@ import java.util.UUID;
 public final class KindIndexSnapshot {
 
     private static final List<String> KIND_TABLES = List.of(
-            "kaya.agents_files", "kaya.rules", "kaya.conventions", "kaya.roles", "kaya.workflows",
-            "kaya.templates", "kaya.hooks", "kaya.subagents", "kaya.settings",
-            "kaya.scripts", "kaya.reference_files", "kaya.tool_parameters", "kaya.skills");
+            "skills.agents_files", "skills.rules", "skills.conventions", "skills.roles", "skills.workflows",
+            "skills.templates", "skills.hooks", "skills.subagents", "skills.settings",
+            "skills.scripts", "skills.reference_files", "skills.tool_parameters", "skills.skills");
 
     private static final List<String> SKILL_LINKS = List.of(
-            "kaya.skill_workflows", "kaya.skill_scripts", "kaya.skill_conventions", "kaya.skill_references",
-            "kaya.skill_tool_parameters");
+            "skills.skill_workflows", "skills.skill_scripts", "skills.skill_conventions", "skills.skill_references",
+            "skills.skill_tool_parameters");
 
     private KindIndexSnapshot() {
     }
@@ -47,13 +47,13 @@ public final class KindIndexSnapshot {
             }
         }
         String rule = content ? "r.relative_path || ' > ' || l.convention_path" : "to_jsonb(l)::text";
-        for (String row : jdbc.queryForList("SELECT " + rule + " FROM kaya.rule_conventions l JOIN kaya.rules r ON r.id = l.rule_id "
+        for (String row : jdbc.queryForList("SELECT " + rule + " FROM skills.rule_conventions l JOIN skills.rules r ON r.id = l.rule_id "
                 + "WHERE r.version_id = ? ORDER BY 1", String.class, versionId)) {
-            lines.add("kaya.rule_conventions " + row);
+            lines.add("skills.rule_conventions " + row);
         }
         for (String link : SKILL_LINKS) {
             String value = content ? "s.name || ' ' || l.path" : "to_jsonb(l)::text";
-            for (String row : jdbc.queryForList("SELECT " + value + " FROM " + link + " l JOIN kaya.skills s ON s.id = l.skill_id "
+            for (String row : jdbc.queryForList("SELECT " + value + " FROM " + link + " l JOIN skills.skills s ON s.id = l.skill_id "
                     + "WHERE s.version_id = ? ORDER BY 1", String.class, versionId)) {
                 lines.add(link + " " + row);
             }

@@ -96,7 +96,7 @@ import com.korur.oba.apps.skills.agentwork.repository.AgentPullRequestRepository
 import com.korur.oba.apps.skills.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.skills.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.skills.agentwork.validator.AgentRunValidator;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.entity.Duty;
 import com.korur.oba.apps.skills.duty.enums.DutyStatus;
 import com.korur.oba.apps.skills.duty.service.DutyQueryService;
@@ -409,7 +409,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(false);
         }
 
-        private static final String RUNS_URL = "https://kaya.example.com/runs/boards/b/tickets/t";
+        private static final String RUNS_URL = "https://skills.example.com/runs/boards/b/tickets/t";
 
         /** An agent of the organization, owned by the owner, that runs in the given flow. */
         private User anAgentThatRunsIn(AgentFlow flow) {
@@ -656,7 +656,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A TODO ticket that still has a QUEUED or RUNNING run refuses the assignment with a ConflictException of code
-         * KAY_AGW_016 and status 409, stores no run and requests no fire, so a ticket never has two open runs.
+         * SKL_AGW_016 and status 409, stores no run and requests no fire, so a ticket never has two open runs.
          */
         @Test
         void ticketWithOpenRun_throws409AndQueuesNothing() {
@@ -668,7 +668,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_016");
                         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     });
             verify(agentRunRepository, never()).saveAndFlush(any());
@@ -735,7 +735,7 @@ class AgentRunServiceImplUnitTest {
         // Two assignments that pass the check at once: the partial unique index refuses the second as the same 409.
         /**
          * When storing the new run hits the one-open-run unique constraint, queuing the plan run throws the same
-         * ConflictException of code KAY_AGW_016 as the check before it and requests no fire.
+         * ConflictException of code SKL_AGW_016 as the check before it and requests no fire.
          */
         @Test
         void runQueuedInParallel_indexRefusal_throws409() {
@@ -746,7 +746,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, personId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_016"));
             verifyNoInteractions(applicationEventPublisher);
         }
 
@@ -1384,7 +1384,7 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * Failing an unfireable run that does not exist throws a NotFoundException of code KAY_AGW_012.
+         * Failing an unfireable run that does not exist throws a NotFoundException of code SKL_AGW_012.
          */
         @Test
         void runMissing_throws404() {
@@ -1393,7 +1393,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.failUnfireable(runId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_012"));
         }
     }
 
@@ -1419,9 +1419,9 @@ class AgentRunServiceImplUnitTest {
 
         // A build works in the repository its plan names, so another repository's release does not count.
         /**
-         * A queued BUILD run whose plan names a repository that is not on the organization's Kaya repository list ends
+         * A queued BUILD run whose plan names a repository that is not on the organization's Skills repository list ends
          * FAILED with the workflow-not-published reason, and the start is refused with a ConflictException of code
-         * KAY_AGW_026 without reading any release, although another repository releases every workflow.
+         * SKL_AGW_026 without reading any release, although another repository releases every workflow.
          */
         @Test
         void buildRunWhosePlanRepositoryHasNoReleasedWorkflow_failsAndThrows409() {
@@ -1437,14 +1437,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_026"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_026"));
             verify(releaseQueryService, never()).findLatest(any(), any());
         }
 
         // The fired run held a slot of its agent; its failure lets the agent's next queued run be fired.
         /**
          * A fired FIX run whose plan's repository releases only the PLAN and BUILD workflows refuses the start with a
-         * ConflictException of code KAY_AGW_026 that names the agent-run-fix workflow. The run is not started, it ends
+         * ConflictException of code SKL_AGW_026 that names the agent-run-fix workflow. The run is not started, it ends
          * FAILED, the ticket gets the comment that names the FIX kind and .agents/workflows/agent-run-fix.md, and a
          * fire is requested for the agent.
          */
@@ -1465,7 +1465,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent, run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_026");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_026");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentWorkflowConstant.FIELD_WORKFLOW, "agent-run-fix");
                     });
@@ -1558,7 +1558,7 @@ class AgentRunServiceImplUnitTest {
         // Only RUNNING runs count, so the fired run being started never counts against itself.
         /**
          * An agent that already has as many RUNNING runs as it may have is refused with a ConflictException of code
-         * KAY_AGW_020. The run is neither started nor ended, so it stays QUEUED, and no ticket report, audit entry or
+         * SKL_AGW_020. The run is neither started nor ended, so it stays QUEUED, and no ticket report, audit entry or
          * release read happens.
          */
         @Test
@@ -1571,7 +1571,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_020"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_020"));
             verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                     any(), any());
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
@@ -1580,7 +1580,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * When the ticket row is gone by the time the start locks it, the run is cancelled with the ticket-closed
-         * reason and the start is refused with a ConflictException of code KAY_AGW_018, without reading the ticket,
+         * reason and the start is refused with a ConflictException of code SKL_AGW_018, without reading the ticket,
          * reporting on it or writing an audit entry.
          */
         @Test
@@ -1591,7 +1591,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_018"));
             verify(agentTicketReader, never()).findLive(organizationId, ticketId);
             verifyNoInteractions(agentRunTicketReporter, userAuditRecorder);
         }
@@ -1653,7 +1653,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A start by an agent for a queued run of another agent is refused with a ForbiddenException of code
-         * KAY_AGW_001. No run is ended and nothing is reported on the ticket.
+         * SKL_AGW_001. No run is ended and nothing is reported on the ticket.
          */
         @Test
         void runOfAnotherAgent_throws403AndChangesNothing() {
@@ -1662,14 +1662,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_001"));
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter);
         }
 
         /**
          * A start for a run that the calling agent's organization does not hold is refused with a NotFoundException of
-         * code KAY_AGW_012, so an agent never reaches another organization's run.
+         * code SKL_AGW_012, so an agent never reaches another organization's run.
          */
         @Test
         void runOfAnotherOrganization_throws404() {
@@ -1678,7 +1678,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), runId, SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_012"));
         }
 
         /**
@@ -1695,7 +1695,7 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * A run in any state other than QUEUED refuses the start with a ConflictException of code KAY_AGW_017. No run
+         * A run in any state other than QUEUED refuses the start with a ConflictException of code SKL_AGW_017. No run
          * is ended and nothing is reported on the ticket.
          */
         @ParameterizedTest
@@ -1706,7 +1706,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_017"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_017"));
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter);
         }
@@ -1714,7 +1714,7 @@ class AgentRunServiceImplUnitTest {
         // A scheduled pickup and a refire start the same run: the conditional update lets one through.
         /**
          * When the conditional start updates no row, because another start of the same run came first, the start is
-         * refused with a ConflictException of code KAY_AGW_017 that names the state read again, RUNNING, and the ticket
+         * refused with a ConflictException of code SKL_AGW_017 that names the state read again, RUNNING, and the ticket
          * is not moved.
          */
         @Test
@@ -1731,7 +1731,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_017");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_017");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_STATE, AgentRunState.RUNNING.name());
                     });
@@ -1740,7 +1740,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A start for a run whose ticket is DONE cancels the run with the ticket-closed reason and is refused with a
-         * ConflictException of code KAY_AGW_018. The run is not started and nothing is reported on the ticket.
+         * ConflictException of code SKL_AGW_018. The run is not started and nothing is reported on the ticket.
          */
         @Test
         void ticketMovedToDone_cancelsTheRunAndThrows409() {
@@ -1751,7 +1751,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_018"));
             verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                     any(), any());
             verifyNoInteractions(agentRunTicketReporter);
@@ -1759,7 +1759,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A start for a run whose agent is no longer assigned to the ticket cancels the run with the ticket-closed
-         * reason and is refused with a ConflictException of code KAY_AGW_018.
+         * reason and is refused with a ConflictException of code SKL_AGW_018.
          */
         @Test
         void agentNoLongerAssigned_cancelsTheRunAndThrows409() {
@@ -1770,7 +1770,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_018"));
         }
 
         // The fired run held a slot of its agent; its cancel lets the agent's next queued run be fired.
@@ -1806,9 +1806,9 @@ class AgentRunServiceImplUnitTest {
             assertThat(transactional.noRollbackFor()).containsExactly(ConflictException.class);
         }
 
-        /** Once the run session is required, another session than the fired one gets KAY_AGW_044 before any lock. */
+        /** Once the run session is required, another session than the fired one gets SKL_AGW_044 before any lock. */
         @Test
-        @DisplayName("Once required, another session than the fired one is refused with KAY_AGW_044 before any lock")
+        @DisplayName("Once required, another session than the fired one is refused with SKL_AGW_044 before any lock")
         void anotherSessionThanTheFiredOneWhileRequired_answersConflictAndStartsNothing() {
             // Arrange
             // The setting requires the fired session, and the fire of a queued build run started session_01Fired.
@@ -1816,10 +1816,10 @@ class AgentRunServiceImplUnitTest {
             AgentRun fired = queuedRun(AgentRunKind.BUILD);
             fired.setFiredSessionId("session_01Fired");
 
-            // Act and assert: a plan session asks to start it and is refused with KAY_AGW_044.
+            // Act and assert: a plan session asks to start it and is refused with SKL_AGW_044.
             assertThatThrownBy(() -> service.start(agent(), fired.getId(), "cse_01Plan", SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_044"));
 
             // Assert: no lock was taken and nothing was started.
             verify(agentRunRepository, never()).lockFires(anyString());
@@ -1956,7 +1956,7 @@ class AgentRunServiceImplUnitTest {
                 "ACTIVE, true, DUTY_CHANGED",
                 ", false, DUTY_CHANGED"
         })
-        @DisplayName("A run its duty no longer wants is cancelled with the reason and refused with KAY_AGW_052, also "
+        @DisplayName("A run its duty no longer wants is cancelled with the reason and refused with SKL_AGW_052, also "
                 + "when the agent is busy")
         void dutyNoLongerWantsTheRun_cancelsItAndRefuses(DutyStatus status, boolean givenToAnotherAgent,
                 String reason) {
@@ -1979,7 +1979,7 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = refusalOfTheStart(dutyRun);
 
             // Assert: the session is told to stop, and the run was cancelled, never started and asks for no notice.
-            assertRefusedWith(refusal, "KAY_AGW_052");
+            assertRefusedWith(refusal, "SKL_AGW_052");
             verify(agentRunRepository).end(eq(dutyRun.getId()), eq(AgentRunState.CANCELLED), eq(reason), isNull(),
                     any(), any());
             assertNeverStarted();
@@ -2004,7 +2004,7 @@ class AgentRunServiceImplUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = AgentRunState.class, names = "QUEUED", mode = EnumSource.Mode.EXCLUDE)
-        @DisplayName("A duty run that is not queued is refused with KAY_AGW_017 before any lock")
+        @DisplayName("A duty run that is not queued is refused with SKL_AGW_017 before any lock")
         void dutyRunNotQueued_isRefused(AgentRunState state) {
             // Arrange: the run has started or ended before.
             AgentRun dutyRun = aStoredDutyRun();
@@ -2014,14 +2014,14 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = refusalOfTheStart(dutyRun);
 
             // Assert: nothing is locked, ended or started.
-            assertRefusedWith(refusal, "KAY_AGW_017");
+            assertRefusedWith(refusal, "SKL_AGW_017");
             verify(agentRunRepository, never()).lockFires(anyString());
             assertNeverEnded();
             assertNeverStarted();
         }
 
         @Test
-        @DisplayName("A run another session started while this start waited is refused with KAY_AGW_017 and goes on, "
+        @DisplayName("A run another session started while this start waited is refused with SKL_AGW_017 and goes on, "
                 + "although its duty was stopped")
         void runStartedWhileTheStartWaited_isRefusedAndNotEnded() {
             // Arrange
@@ -2036,13 +2036,13 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = refusalOfTheStart(dutyRun);
 
             // Assert: the run of the first session is left alone.
-            assertRefusedWith(refusal, "KAY_AGW_017");
+            assertRefusedWith(refusal, "SKL_AGW_017");
             assertNeverEnded();
             assertNeverStarted();
         }
 
         @Test
-        @DisplayName("A duty run that leaves the queue just before it is written is refused with KAY_AGW_017")
+        @DisplayName("A duty run that leaves the queue just before it is written is refused with SKL_AGW_017")
         void dutyRunLeavesTheQueueBeforeTheWrite_isRefused() {
             // Arrange
             // The duty wants the run, but the run is no longer queued when it is written.
@@ -2058,12 +2058,12 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = refusalOfTheStart(dutyRun);
 
             // Assert: the start is refused and ends nothing.
-            assertRefusedWith(refusal, "KAY_AGW_017");
+            assertRefusedWith(refusal, "SKL_AGW_017");
             assertNeverEnded();
         }
 
         @Test
-        @DisplayName("The duty run of another agent is refused with KAY_AGW_001 before any lock")
+        @DisplayName("The duty run of another agent is refused with SKL_AGW_001 before any lock")
         void dutyRunOfAnotherAgent_isForbidden() {
             // Arrange: the run belongs to another agent of the organization.
             AgentRun dutyRun = aStoredDutyRun();
@@ -2074,14 +2074,14 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: the start is forbidden, and nothing is locked or ended.
             assertThat(refusal).isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_001"));
             verify(agentRunRepository, never()).lockFires(anyString());
             verifyNoInteractions(dutyQueryService);
             assertNeverEnded();
         }
 
         @Test
-        @DisplayName("Once required, another session than the fired one is refused a duty run with KAY_AGW_044 before "
+        @DisplayName("Once required, another session than the fired one is refused a duty run with SKL_AGW_044 before "
                 + "any lock")
         void anotherSessionStartsTheDutyRunWhileRequired_isRefused() {
             // Arrange: only the fired session may start a run, and the fire of the run started another session.
@@ -2093,14 +2093,14 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = refusalOfTheStart(dutyRun);
 
             // Assert: the run waits for its own session, and nothing is locked.
-            assertRefusedWith(refusal, "KAY_AGW_044");
+            assertRefusedWith(refusal, "SKL_AGW_044");
             verify(agentRunRepository, never()).lockFires(anyString());
             verifyNoInteractions(dutyQueryService);
             assertNeverEnded();
         }
 
         @Test
-        @DisplayName("A duty run whose workflow is not released ends as failed, and KAY_AGW_026 names that workflow")
+        @DisplayName("A duty run whose workflow is not released ends as failed, and SKL_AGW_026 names that workflow")
         void dutyWorkflowNotReleased_failsTheRunAndNamesTheWorkflow() {
             // Arrange: the release of the duty's repository delivers another workflow only.
             AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
@@ -2115,7 +2115,7 @@ class AgentRunServiceImplUnitTest {
             // Assert
             // The refusal names the workflow of the duty.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_026");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_026");
                 assertThat(exception.getErrorValues())
                         .containsEntry(AgentWorkflowConstant.FIELD_WORKFLOW, "sample-workflow");
             });
@@ -2130,7 +2130,7 @@ class AgentRunServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A duty run of a busy agent is refused with KAY_AGW_020 and stays queued")
+        @DisplayName("A duty run of a busy agent is refused with SKL_AGW_020 and stays queued")
         void busyAgentWithAWantedDutyRun_leavesTheRunQueued() {
             // Arrange: the duty wants the run, and the agent already runs as many runs as it may.
             AgentRun dutyRun = aDutyRunStillQueuedUnderTheLock();
@@ -2142,7 +2142,7 @@ class AgentRunServiceImplUnitTest {
             Throwable refusal = refusalOfTheStart(dutyRun);
 
             // Assert: the run is neither ended nor started.
-            assertRefusedWith(refusal, "KAY_AGW_020");
+            assertRefusedWith(refusal, "SKL_AGW_020");
             assertNeverEnded();
             assertNeverStarted();
         }
@@ -2274,7 +2274,7 @@ class AgentRunServiceImplUnitTest {
         // as a malformed URL before the parse, and GitHub is never asked.
         /**
          * A pull request URL whose number has ten or more digits is refused with a ValidationException of code
-         * KAY_AGW_003. GitHub is never called, no link is stored, the run is not ended and no event is published.
+         * SKL_AGW_003. GitHub is never called, no link is stored, the run is not ended and no event is published.
          */
         @ParameterizedTest
         @ValueSource(strings = {"https://github.com/korurlabs/sandbox/pull/1000000000",
@@ -2288,14 +2288,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(pullRequestUrl)))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_003"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_003"));
             verifyNoInteractions(githubClient);
             assertNothingStoredAndRunNotEnded();
         }
 
         /**
          * When the GitHub integration is not enabled for the run's organization, the finish is refused with a
-         * NotFoundException of code KAY_AGW_040 before the pull request is read. No link is stored and the run is not
+         * NotFoundException of code SKL_AGW_040 before the pull request is read. No link is stored and the run is not
          * ended.
          */
         @Test
@@ -2305,14 +2305,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_040"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_040"));
             verify(githubClient, never()).getPullRequest(anyString(), anyInt());
             assertNothingStoredAndRunNotEnded();
         }
 
         /**
          * When the GitHub installation does not list the plan's repository, the finish is refused with a
-         * NotFoundException of code KAY_AGW_041 before the pull request is read. No link is stored and the run is not
+         * NotFoundException of code SKL_AGW_041 before the pull request is read. No link is stored and the run is not
          * ended, so a build never links work outside the GitHub organization.
          */
         @Test
@@ -2324,14 +2324,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_041"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_041"));
             verify(githubClient, never()).getPullRequest(anyString(), anyInt());
             assertNothingStoredAndRunNotEnded();
         }
 
         /**
          * An open pull request whose head branch is not the run's branch refuses the finish with a ValidationException
-         * of code KAY_AGW_005. No link is stored and the run is not ended.
+         * of code SKL_AGW_005. No link is stored and the run is not ended.
          */
         @Test
         void finish_pullRequestFromAnotherBranch_throwsValidationAndStoresNothing() {
@@ -2340,14 +2340,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_005"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_005"));
             assertNothingStoredAndRunNotEnded();
         }
 
         // Anyone who can read the repository can fork it and push a branch with the run's name.
         /**
          * A pull request from a fork whose branch has the run's branch name refuses the finish with a
-         * ForbiddenException of code KAY_AGW_002. No link is stored and the run is not ended.
+         * ForbiddenException of code SKL_AGW_002. No link is stored and the run is not ended.
          */
         @Test
         void finish_pullRequestFromAForkWithTheRunsBranchName_throwsForbiddenAndStoresNothing() {
@@ -2356,14 +2356,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_002"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_002"));
             assertNothingStoredAndRunNotEnded();
         }
 
         // GitHub answers a null head repository once the fork the pull request came from is deleted.
         /**
          * A pull request for which GitHub answers no head repository refuses the finish with a ForbiddenException of
-         * code KAY_AGW_002, as a fork does. No link is stored and the run is not ended.
+         * code SKL_AGW_002, as a fork does. No link is stored and the run is not ended.
          */
         @Test
         void finish_pullRequestWithoutHeadRepository_throwsForbiddenAndStoresNothing() {
@@ -2372,7 +2372,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_002"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_002"));
             assertNothingStoredAndRunNotEnded();
         }
 
@@ -2401,7 +2401,7 @@ class AgentRunServiceImplUnitTest {
 
         // A merged pull request leaves the ticket IN_PROGRESS with nothing to review or watch.
         /**
-         * A merged pull request refuses the finish with a NotFoundException of code KAY_AGW_013 that names the state
+         * A merged pull request refuses the finish with a NotFoundException of code SKL_AGW_013 that names the state
          * MERGED. No link is stored, the run is not ended and the ticket row is never locked.
          */
         @Test
@@ -2411,7 +2411,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_013");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_013");
                         assertThat(exception.getErrorValues()).containsEntry(AgentRunConstant.FIELD_STATE, "MERGED");
                     });
             assertNothingStoredAndRunNotEnded();
@@ -2419,7 +2419,7 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * A closed pull request refuses the finish with a NotFoundException of code KAY_AGW_013 that names the state
+         * A closed pull request refuses the finish with a NotFoundException of code SKL_AGW_013 that names the state
          * CLOSED. No link is stored and the run is not ended, because only an open pull request is linked.
          */
         @Test
@@ -2429,7 +2429,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_013");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_013");
                         assertThat(exception.getErrorValues()).containsEntry(AgentRunConstant.FIELD_STATE, "CLOSED");
                     });
             assertNothingStoredAndRunNotEnded();
@@ -2460,7 +2460,7 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * The finish links the pull request with its head on record as not checked. Kaya has not read the files of
+         * The finish links the pull request with its head on record as not checked. Skills has not read the files of
          * the head the run finished on, so the push allowance refuses the agent's next push as HEAD_NOT_CHECKED until
          * a sweep has read that head on GitHub and cleared the record. Without it, the first push could add and
          * then remove agent configuration with no check of the linked head.
@@ -2489,7 +2489,7 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * A pull request that GitHub does not find refuses the finish with a NotFoundException of code KAY_AGW_042. No
+         * A pull request that GitHub does not find refuses the finish with a NotFoundException of code SKL_AGW_042. No
          * link is stored and the run is not ended, so a link is never stored from the URL alone.
          */
         @Test
@@ -2500,13 +2500,13 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_042"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_042"));
             assertNothingStoredAndRunNotEnded();
         }
 
         /**
          * When storing the link hits the unique constraint on repository and number, because the pull request is linked
-         * already, the finish is refused with a ConflictException of code KAY_AGW_025 and the run is not ended.
+         * already, the finish is refused with a ConflictException of code SKL_AGW_025 and the run is not ended.
          */
         @Test
         void finish_pullRequestLinkedAlready_throwsConflictAndDoesNotEndTheRun() {
@@ -2517,7 +2517,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_025"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_025"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
         }
 
@@ -2607,7 +2607,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A RUNNING BUILD run on a ticket that is not a drill must still report its pull request: a finish without one
-         * is refused with a ValidationException of code KAY_AGW_010, before GitHub is asked or any row is locked, and
+         * is refused with a ValidationException of code SKL_AGW_010, before GitHub is asked or any row is locked, and
          * the run stays RUNNING with nothing stored and the ticket not moved.
          */
         @Test
@@ -2618,14 +2618,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(null)))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_010"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_010"));
             verifyNoInteractions(githubClient, agentTicketLock, agentRunTicketReporter);
             assertNothingStoredAndRunNotEnded();
         }
 
         /**
          * A RUNNING BUILD run whose ticket is gone counts as no drill: a finish without a pull request is refused with
-         * KAY_AGW_010 and the run stays RUNNING.
+         * SKL_AGW_010 and the run stays RUNNING.
          */
         @Test
         void finish_buildWithoutPullRequestOnTicketGone_throwsValidationAndStoresNothing() {
@@ -2634,7 +2634,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(null)))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_010"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_010"));
             verifyNoInteractions(agentRunTicketReporter);
             assertNothingStoredAndRunNotEnded();
         }
@@ -2714,7 +2714,7 @@ class AgentRunServiceImplUnitTest {
         // One agent's session must never end another agent's run.
         /**
          * A fail by an agent for a RUNNING run of another agent is refused with a ForbiddenException of code
-         * KAY_AGW_001. The run is not ended, nothing is reported on the ticket and no fire is requested.
+         * SKL_AGW_001. The run is not ended, nothing is reported on the ticket and no fire is requested.
          */
         @Test
         void fail_runOfAnotherAgent_throwsForbiddenAndEndsNothing() {
@@ -2722,26 +2722,26 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.fail(agent(), run.getId(), new AgentRunFailRequest(REASON, DETAIL)))
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_001"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
         /**
          * A fail called by a person, who has no agent organization, is refused with a NotFoundException of code
-         * KAY_AGW_012 without reading any run or reporting on a ticket.
+         * SKL_AGW_012 without reading any run or reporting on a ticket.
          */
         @Test
         void fail_callerIsAPerson_throwsNotFoundAndReadsNoRun() {
             assertThatThrownBy(() -> service.fail(person(), UUID.randomUUID(),
                     new AgentRunFailRequest(REASON, DETAIL)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_012"));
             verifyNoInteractions(agentRunRepository, agentRunTicketReporter);
         }
 
         /**
-         * A fail for a run that is still QUEUED is refused with a ConflictException of code KAY_AGW_019. The run is not
+         * A fail for a run that is still QUEUED is refused with a ConflictException of code SKL_AGW_019. The run is not
          * ended and nothing is reported on the ticket, because only a RUNNING run can be failed by its session.
          */
         @Test
@@ -2752,7 +2752,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.fail(agent(), run.getId(), new AgentRunFailRequest(REASON, DETAIL)))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_019"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(agentRunTicketReporter);
         }
@@ -2760,7 +2760,7 @@ class AgentRunServiceImplUnitTest {
         // A person's cancel can end the run between the read and the end; that end stands.
         /**
          * When the FAILED end updates no row because the run was cancelled meanwhile, the fail is refused with a
-         * ConflictException of code KAY_AGW_019. Nothing is reported on the ticket and no fire is requested.
+         * ConflictException of code SKL_AGW_019. Nothing is reported on the ticket and no fire is requested.
          */
         @Test
         void fail_runEndedMeanwhile_throwsConflictAndReportsNothing() {
@@ -2772,7 +2772,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.fail(agent(), run.getId(), new AgentRunFailRequest(REASON, DETAIL)))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_019"));
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
@@ -2897,7 +2897,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A retry for a ticket of another organization, which the ticket app reads as unknown in the caller's
-         * organization, is refused with a NotFoundException of code KAY_AGW_039 before the access check runs. No ticket
+         * organization, is refused with a NotFoundException of code SKL_AGW_039 before the access check runs. No ticket
          * row is locked and no fire is requested.
          */
         @Test
@@ -2908,7 +2908,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(person, organizationId, foreign.boardId(), ticketId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_039"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_039"));
             verifyNoInteractions(userAccessHelper, agentTicketLock, applicationEventPublisher);
         }
 
@@ -2952,7 +2952,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A retry of a failed BUILD run whose plan is no longer approved is refused with a ConflictException of code
-         * KAY_AGW_023, because work after a plan is built only on a plan a person approved. No run is stored and no
+         * SKL_AGW_023, because work after a plan is built only on a plan a person approved. No run is stored and no
          * fire is requested.
          */
         @Test
@@ -2964,14 +2964,14 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_023"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_023"));
             verify(agentRunRepository, never()).saveAndFlush(any());
             verifyNoInteractions(applicationEventPublisher);
         }
 
         /**
          * A retry on a ticket that still has a QUEUED or RUNNING run is refused with a ConflictException of code
-         * KAY_AGW_016 and no run is stored, so a ticket never has two open runs.
+         * SKL_AGW_016 and no run is stored, so a ticket never has two open runs.
          */
         @Test
         void retry_openRunOnTheTicket_throwsConflictAndQueuesNothing() {
@@ -2982,12 +2982,12 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_016"));
             verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
         /**
-         * A retry when the ticket's newest run SUCCEEDED is refused with a ConflictException of code KAY_AGW_023 and no
+         * A retry when the ticket's newest run SUCCEEDED is refused with a ConflictException of code SKL_AGW_023 and no
          * run is stored.
          */
         @Test
@@ -2998,13 +2998,13 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_023"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_023"));
             verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
         /**
          * A retry of a failed BUILD run whose agent is no longer assigned to the ticket is refused with a
-         * ValidationException of code KAY_AGW_011. The routine service is not asked for a firing owner and no run is
+         * ValidationException of code SKL_AGW_011. The routine service is not asked for a firing owner and no run is
          * stored.
          */
         @Test
@@ -3016,13 +3016,13 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_011"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_011"));
             verifyNoInteractions(agentRoutineService);
             verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
         /**
-         * A retry that names a board the ticket is not on is refused with a NotFoundException of code KAY_AGW_039
+         * A retry that names a board the ticket is not on is refused with a NotFoundException of code SKL_AGW_039
          * without reading any run, so a request never reaches a ticket through another board.
          */
         @Test
@@ -3031,7 +3031,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(person(), organizationId, UUID.randomUUID(), ticketId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_039"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_039"));
             verifyNoInteractions(agentRunRepository);
         }
     }
@@ -3111,7 +3111,7 @@ class AgentRunServiceImplUnitTest {
         // The end applies only to a QUEUED or RUNNING run, so a run that already ended keeps its end.
         /**
          * A person's cancel of a run that already SUCCEEDED, so the conditional end updates no row, is refused with a
-         * ConflictException of code KAY_AGW_019. No other end is written and no fire is requested.
+         * ConflictException of code SKL_AGW_019. No other end is written and no fire is requested.
          */
         @Test
         void cancelByUser_runEndedAlready_throwsConflictAndKeepsItsEnd() {
@@ -3122,7 +3122,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.cancelByUser(person(), organizationId, boardId, ticketId, run.getId()))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_019"));
             verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.CANCELLED,
                     AgentRunConstant.REASON_CANCELLED_BY_USER, null, AgentRunConstant.OPEN_STATES, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
@@ -3163,7 +3163,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A cancel that names a run of another ticket than the request's is refused with a NotFoundException of code
-         * KAY_AGW_012. The run is not ended and no fire is requested.
+         * SKL_AGW_012. The run is not ended and no fire is requested.
          */
         @Test
         void cancelByUser_runOfAnotherTicket_throwsNotFoundAndCancelsNothing() {
@@ -3173,7 +3173,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.cancelByUser(person(), organizationId, boardId, ticketId, run.getId()))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_012"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(applicationEventPublisher);
         }
@@ -3488,7 +3488,7 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * An approval whose plan shares a file with another ticket's build tells the agent's owner, through the ticket
-         * reporter and for this ticket, that the build waits, with the link to this ticket's runs in Kaya. The whole
+         * reporter and for this ticket, that the build waits, with the link to this ticket's runs in Skills. The whole
          * organization reads that notice, so it names neither the shared files nor the other ticket's key; the
          * ticket comment keeps both.
          */
@@ -3501,8 +3501,8 @@ class AgentRunServiceImplUnitTest {
             AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
             AgentPlanVersionView plan = planOnLockedTicket(PlanReviewState.APPROVED, 1, ticket);
             when(agentPlanReader.findLatest(ticketId)).thenReturn(Optional.of(plan));
-            // This ticket's runs page in Kaya, on this ticket's board.
-            String runsUrl = "https://kaya.example.com/runs/boards/board/tickets/ticket";
+            // This ticket's runs page in Skills, on this ticket's board.
+            String runsUrl = "https://skills.example.com/runs/boards/board/tickets/ticket";
             when(agentRunTicketReporter.ticketRunsUrl(ticket.boardId(), ticketId)).thenReturn(runsUrl);
             // No open run and no build yet on the ticket, and an agent that fires.
             openRun(false);
@@ -3555,7 +3555,7 @@ class AgentRunServiceImplUnitTest {
             decidedPlan(PlanReviewState.CHANGES_REQUESTED, 3, 3);
             openRun(false);
             noReplanYet(3L);
-            String runsUrl = "https://kaya.example.com/runs/boards/board/tickets/ticket";
+            String runsUrl = "https://skills.example.com/runs/boards/board/tickets/ticket";
             when(agentRunTicketReporter.ticketRunsUrl(any(UUID.class), eq(ticketId))).thenReturn(runsUrl);
 
             service.queueAfterDecision(organizationId, ticketId, planId);
@@ -3835,7 +3835,7 @@ class AgentRunServiceImplUnitTest {
             return run;
         }
 
-        private void kayaLists(String remoteUrl, RepositoryStatus status) {
+        private void skillsLists(String remoteUrl, RepositoryStatus status) {
             when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of(
                     new RepositoryResponse(UUID.randomUUID(), "other", "github.com/korurlabs/other", null,
                             RepositoryStatus.ACTIVE, NOW, NOW),
@@ -3853,12 +3853,12 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * A running plan run of the ticket's agent whose plan for korurlabs/sandbox, an ACTIVE repository on the
-         * Kaya list and in the GitHub installation, passes every check on an open ticket and is stored as the given
-         * version of the ticket's plan, whose page is https://kaya.example.com/plan.
+         * Skills list and in the GitHub installation, passes every check on an open ticket and is stored as the given
+         * version of the ticket's plan, whose page is https://skills.example.com/plan.
          */
         private AgentRun aRunningPlanRunWhosePlanIsStoredAsVersion(int versionNumber) {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             githubInstallationLists("korurlabs/sandbox");
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
             when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
@@ -3868,7 +3868,7 @@ class AgentRunServiceImplUnitTest {
                     .number(versionNumber).content(CONTENT).build();
             when(planService.submitAgentVersion(organizationId, ticketId, agentId, repositoryId, TITLE, CONTENT))
                     .thenReturn(planVersion);
-            when(planQueryService.getPlanPageUrl(planVersion.getPlanId())).thenReturn("https://kaya.example.com/plan");
+            when(planQueryService.getPlanPageUrl(planVersion.getPlanId())).thenReturn("https://skills.example.com/plan");
             when(agentPlanVersionRepository.saveAndFlush(any(AgentPlanVersion.class)))
                     .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
             return run;
@@ -3895,7 +3895,7 @@ class AgentRunServiceImplUnitTest {
             // Assert
             // The deciders are told version 1 waits, with the plan's page link.
             verify(agentRunTicketReporter).notifyDeciders(organizationId, agentId, ticketId,
-                    "Plan v1 is waiting for approval: [review the plan in the Agents app](https://kaya.example.com/plan)");
+                    "Plan v1 is waiting for approval: [review the plan in the Agents app](https://skills.example.com/plan)");
             // The run's stored plans were read before the new plan was stored.
             InOrder planStoreOrder = inOrder(agentPlanVersionRepository);
             planStoreOrder.verify(agentPlanVersionRepository).existsByRunId(run.getId());
@@ -3923,23 +3923,23 @@ class AgentRunServiceImplUnitTest {
             // Assert
             // The ticket says, in the agent's name, that version 2 waits, with the plan's page link.
             verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
-                    "Plan v2 is waiting for approval: [review the plan in the Agents app](https://kaya.example.com/plan)");
+                    "Plan v2 is waiting for approval: [review the plan in the Agents app](https://skills.example.com/plan)");
             // No decider is sent a notice.
             verify(agentRunTicketReporter, never()).notifyDeciders(any(), any(), any(), any());
         }
 
         // GitHub names are case-insensitive, so the plan's spelling finds the listed repository and the
-        // installation's repository, and the plan is stored under the Kaya repository with the name as the
+        // installation's repository, and the plan is stored under the Skills repository with the name as the
         // installation spells it, the name its pull requests carry.
         /**
-         * A RUNNING plan run that submits a plan for KorurLabs/Sandbox, an ACTIVE repository of the Kaya list that the
-         * GitHub installation lists too, creates the plan version under that Kaya repository and stores the agent plan
+         * A RUNNING plan run that submits a plan for KorurLabs/Sandbox, an ACTIVE repository of the Skills list that the
+         * GitHub installation lists too, creates the plan version under that Skills repository and stores the agent plan
          * version with the repository name KorurLabs/Sandbox and the id of the created plan version.
          */
         @Test
-        void submitPlan_activeKayaRepositoryInTheGithubInstallation_storesThePlanUnderTheInstallationName() {
+        void submitPlan_activeSkillsRepositoryInTheGithubInstallation_storesThePlanUnderTheInstallationName() {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             githubInstallationLists("KorurLabs/Other", "KorurLabs/Sandbox");
             AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
@@ -3962,23 +3962,23 @@ class AgentRunServiceImplUnitTest {
             assertThat(stored.getValue().getPlanVersionId()).isEqualTo(planVersion.getId());
         }
 
-        // An agent's own machine token can add a repository to the Kaya list, so the list alone is not enough:
+        // An agent's own machine token can add a repository to the Skills list, so the list alone is not enough:
         // only an organization Owner chooses the installation's repositories.
         /**
-         * A plan for a repository that is ACTIVE on the Kaya list but not listed by the GitHub installation is refused
-         * with a NotFoundException of code KAY_AGW_041 that names the repository. No plan version is created or stored
+         * A plan for a repository that is ACTIVE on the Skills list but not listed by the GitHub installation is refused
+         * with a NotFoundException of code SKL_AGW_041 that names the repository. No plan version is created or stored
          * and no ticket row is locked.
          */
         @Test
-        void submitPlan_activeKayaRepositoryNotInTheGithubInstallation_throwsNotFoundAndStoresNoPlan() {
+        void submitPlan_activeSkillsRepositoryNotInTheGithubInstallation_throwsNotFoundAndStoresNoPlan() {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             githubInstallationLists("korurlabs/other");
 
             assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_041");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_041");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/sandbox");
                     });
@@ -3987,54 +3987,54 @@ class AgentRunServiceImplUnitTest {
 
         /**
          * When GitHub is not connected for the run's organization, a plan for a listed repository is refused with a
-         * NotFoundException of code KAY_AGW_040 without asking GitHub for its repositories. No plan version is created
+         * NotFoundException of code SKL_AGW_040 without asking GitHub for its repositories. No plan version is created
          * or stored and no ticket row is locked.
          */
         @Test
         void submitPlan_githubNotConnectedForTheOrganization_throwsNotFoundAndStoresNoPlan() {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             when(githubClient.isEnabledFor(organizationId)).thenReturn(false);
 
             assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_040"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_040"));
             verify(githubClient, never()).listRepositories();
             verifyNoInteractions(planService, agentPlanVersionRepository, agentTicketLock);
         }
 
         // An archived repository is closed to agents as it is to recording.
         /**
-         * A plan for a repository that is ARCHIVED on the Kaya list is refused with a ValidationException of code
-         * KAY_AGW_009 before GitHub is asked. No plan version is created or stored.
+         * A plan for a repository that is ARCHIVED on the Skills list is refused with a ValidationException of code
+         * SKL_AGW_009 before GitHub is asked. No plan version is created or stored.
          */
         @Test
         void submitPlan_archivedRepository_isRefusedAndStoresNoPlan() {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ARCHIVED);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ARCHIVED);
 
             assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_009"));
             verifyNoInteractions(planService, agentPlanVersionRepository, githubClient);
         }
 
         // A repository on another host with the same owner and name is not the GitHub repository the plan names.
         /**
-         * A plan for korurlabs/sandbox when the Kaya list holds that owner and name only on gitlab.com is refused with
-         * a ValidationException of code KAY_AGW_009 that names the repository. No plan version is created or stored.
+         * A plan for korurlabs/sandbox when the Skills list holds that owner and name only on gitlab.com is refused with
+         * a ValidationException of code SKL_AGW_009 that names the repository. No plan version is created or stored.
          */
         @Test
-        void submitPlan_repositoryNotOnTheKayaListAsGithubRepository_isRefusedAndStoresNoPlan() {
+        void submitPlan_repositoryNotOnTheSkillsListAsGithubRepository_isRefusedAndStoresNoPlan() {
             AgentRun run = runningPlan();
-            kayaLists("gitlab.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("gitlab.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
 
             assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_009");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/sandbox");
                     });
@@ -4048,7 +4048,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void submitPlan_emptyScopeOnDrillTicket_storesThePlanWithAnEmptyScope() {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             githubInstallationLists("korurlabs/sandbox");
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
             when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
@@ -4073,12 +4073,12 @@ class AgentRunServiceImplUnitTest {
         // An empty scope shares no file with any build, so a code plan without one would skip the conflict check.
         /**
          * A plan with an empty file scope on a ticket that is not a drill is refused with a ValidationException of
-         * code KAY_AGW_043 that names the run. No plan version is created or stored.
+         * code SKL_AGW_043 that names the run. No plan version is created or stored.
          */
         @Test
         void submitPlan_emptyScopeOnOtherTicket_throwsValidationAndStoresNoPlan() {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             githubInstallationLists("korurlabs/sandbox");
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
             when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
@@ -4088,7 +4088,7 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, List.of())))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_043");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_043");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
                     });
@@ -4098,7 +4098,7 @@ class AgentRunServiceImplUnitTest {
         /** A running plan run whose plan for korurlabs/sandbox passes every check up to the ticket row. */
         private AgentRun aRunningPlanRunThatReachesTheTicketRow() {
             AgentRun run = runningPlan();
-            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            skillsLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             githubInstallationLists("korurlabs/sandbox");
             when(agentTicketLock.lock(organizationId, ticketId)).thenReturn(true);
             return run;
@@ -4184,10 +4184,10 @@ class AgentRunServiceImplUnitTest {
             assertRefusedForTheStartingDuty(refusal);
         }
 
-        /** The refusal carries KAY_AGW_055 and left no plan behind. */
+        /** The refusal carries SKL_AGW_055 and left no plan behind. */
         private void assertRefusedForTheStartingDuty(Throwable refusal) {
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_055"));
             verifyNoInteractions(planService, agentPlanVersionRepository);
         }
 
@@ -4223,7 +4223,7 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: the run is refused as not running.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_019"));
             // The starting duty was neither looked up nor read, and no plan is stored.
             verify(agentRunRepository, never()).findStartingDutyId(any(), any());
             verifyNoInteractions(dutyQueryService, planService, agentPlanVersionRepository);
@@ -4346,7 +4346,7 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * A start of a plan run on a ticket IN_REVIEW is refused with a ConflictException of code KAY_AGW_031 and no
+         * A start of a plan run on a ticket IN_REVIEW is refused with a ConflictException of code SKL_AGW_031 and no
          * run is stored.
          */
         @Test
@@ -4357,13 +4357,13 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.boardId(), ticketId,
                     agentId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_031"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_031"));
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
         /**
          * A start of a plan run on a TODO ticket that already has an approved plan is refused with a ConflictException
-         * of code KAY_AGW_032 and no run is stored, because an approved plan is built, not planned again.
+         * of code SKL_AGW_032 and no run is stored, because an approved plan is built, not planned again.
          */
         @Test
         void startPlan_ticketHasAnApprovedPlan_answersConflictAndQueuesNothing() {
@@ -4374,13 +4374,13 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.boardId(), ticketId,
                     agentId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_032"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_032"));
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
         /**
          * A start of a plan run for a user who is not an assigned agent of the ticket is refused with a
-         * ValidationException of code KAY_AGW_011. No firing owner is looked up and no run is stored.
+         * ValidationException of code SKL_AGW_011. No firing owner is looked up and no run is stored.
          */
         @Test
         void startPlan_userIsNotAnAssignedAgent_answersUnprocessableAndQueuesNothing() {
@@ -4389,7 +4389,7 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.boardId(), ticketId,
                     agentId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_011"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_011"));
             verifyNoInteractions(agentRoutineService);
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
@@ -4501,7 +4501,7 @@ class AgentRunServiceImplUnitTest {
         @DisplayName("A duty run that may not start a ticket is refused before any ticket is read")
         void refusedDutyRun_readsNoTicket() {
             // Arrange: the duty run has already ended.
-            ConflictException refused = new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOT_RUNNING);
+            ConflictException refused = new ConflictException(ExceptionDomainSkillsError.AGW_RUN_NOT_RUNNING);
             when(agentRunQueryService.lockRunningDutyRun(callingAgent, dutyRun.getId())).thenThrow(refused);
 
             // Act: the ended duty run asks for a start.
@@ -4529,7 +4529,7 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: the refusal names the stage as the reason, and nobody is assigned and nothing is queued.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_011"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_011"));
             verifyNoInteractions(agentTicketAssigner, applicationEventPublisher, agentRunTicketReporter);
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
@@ -4549,7 +4549,7 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: the start is refused, and nobody is assigned and nothing is queued.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_011"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_011"));
             verifyNoInteractions(agentTicketAssigner, applicationEventPublisher, agentRunTicketReporter);
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
@@ -4609,7 +4609,7 @@ class AgentRunServiceImplUnitTest {
 
             // Assert: the caller hears that the ticket has an open run, and no fire or comment follows.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_016"));
             verifyNoInteractions(applicationEventPublisher, agentRunTicketReporter);
         }
 
@@ -4665,7 +4665,7 @@ class AgentRunServiceImplUnitTest {
     // Kazan never fires a waiting run, so only a session that read its id elsewhere can ask to start it.
     /**
      * A start of a QUEUED BUILD run that waits for another ticket is refused with a ConflictException of code
-     * KAY_AGW_034 before the agent's fire lock or the ticket row is taken.
+     * SKL_AGW_034 before the agent's fire lock or the ticket row is taken.
      */
     @Test
     void start_runWaitsForAnotherTicket_answersConflictAndTakesNoLock() {
@@ -4676,7 +4676,7 @@ class AgentRunServiceImplUnitTest {
 
         assertThatThrownBy(() -> service.start(agent(), waiting.getId(), SESSION_ID, SESSION_URL, null))
                 .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_034"));
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_034"));
         verify(agentRunRepository, never()).lockFires(anyString());
         verifyNoInteractions(agentTicketLock);
     }

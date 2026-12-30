@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Mail contact response")
 public record MailboxContactResponse(
 
-        @Schema(description = "The name, or the address when the mail names nobody", example = "Selin Kaya",
+        @Schema(description = "The name, or the address when the mail names nobody", example = "Selin Yılmaz",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String name,
 

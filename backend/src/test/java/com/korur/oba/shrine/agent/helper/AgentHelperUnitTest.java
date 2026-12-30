@@ -88,7 +88,7 @@ class AgentHelperUnitTest {
         UUID agentGrantId = UUID.randomUUID();
         when(appAccessQueryService.listGrants(actor, organizationId)).thenReturn(List.of(
                 grant(agentGrantId, App.KAZAN, AppGrantTargetType.USER, agentId),
-                grant(UUID.randomUUID(), App.KAYA, AppGrantTargetType.USER, UUID.randomUUID()),
+                grant(UUID.randomUUID(), App.SKILLS, AppGrantTargetType.USER, UUID.randomUUID()),
                 grant(UUID.randomUUID(), App.KALKAN, AppGrantTargetType.GROUP, null)));
 
         Map<UUID, App> grants = agentHelper.userGrants(actor, organizationId, agentId);

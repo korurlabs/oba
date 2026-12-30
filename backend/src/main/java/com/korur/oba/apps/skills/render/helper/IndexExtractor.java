@@ -83,7 +83,7 @@ public final class IndexExtractor {
      *
      * A PERMISSION guardrail names a {@link PermissionGuardType}, a {@link GuardrailDecision} and 1 to
      * 20 provider-neutral patterns, each held by {@link PermissionRules} to the value rule of its guard type
-     * and none twice, because Kaya spells each pattern per provider in every release. A HOOK guardrail names a {@link GuardrailHookEvent}, an optional matcher
+     * and none twice, because Skills spells each pattern per provider in every release. A HOOK guardrail names a {@link GuardrailHookEvent}, an optional matcher
      * of {@link GuardrailConstant#MATCHER_PATTERN} and a script below .agents/hooks/ of
      * {@link GuardrailConstant#SCRIPT_PATTERN}.
      */

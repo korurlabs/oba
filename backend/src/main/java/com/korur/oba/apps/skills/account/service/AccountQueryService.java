@@ -41,7 +41,7 @@ public interface AccountQueryService {
      * @param organizationId the organization of the request
      * @param accountId      the account
      * @return the account
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such account, including an account of another organization
      */
     AccountDetailResponse getAccount(UUID organizationId, UUID accountId);

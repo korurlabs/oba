@@ -127,7 +127,7 @@ class AppAccessQueryServiceImplUnitTest {
             OrganizationMember member = activeMember(OrganizationMemberRole.OWNER);
 
             assertTrue(appAccessQueryServiceImpl.hasAppAccess(member, App.KAZAN));
-            assertTrue(appAccessQueryServiceImpl.hasAppAccess(member, App.KAYA));
+            assertTrue(appAccessQueryServiceImpl.hasAppAccess(member, App.SKILLS));
 
             verifyNoInteractions(appGrantRepository);
         }
@@ -154,10 +154,10 @@ class AppAccessQueryServiceImplUnitTest {
         }
 
         @Test
-        void guestWithKayaGrant_hasNoAccessBelowMinimumRole() {
+        void guestWithSkillsGrant_hasNoAccessBelowMinimumRole() {
             OrganizationMember member = activeMember(OrganizationMemberRole.GUEST);
 
-            assertFalse(appAccessQueryServiceImpl.hasAppAccess(member, App.KAYA));
+            assertFalse(appAccessQueryServiceImpl.hasAppAccess(member, App.SKILLS));
 
             verifyNoInteractions(appGrantRepository);
         }
@@ -222,7 +222,7 @@ class AppAccessQueryServiceImplUnitTest {
             UUID userId = member.getUser().getId();
             when(organizationMemberQueryService.findMember(organizationId, userId)).thenReturn(Optional.of(member));
 
-            appAccessQueryServiceImpl.verifyAppAccess(organizationId, userId, App.KAYA);
+            appAccessQueryServiceImpl.verifyAppAccess(organizationId, userId, App.SKILLS);
 
             verify(loggingService, never()).warn(any(), any(), any(String.class), any(Object[].class));
         }
@@ -234,11 +234,11 @@ class AppAccessQueryServiceImplUnitTest {
             when(organizationMemberQueryService.findMember(organizationId, userId)).thenReturn(Optional.empty());
 
             ForbiddenException exception = assertThrows(ForbiddenException.class,
-                    () -> appAccessQueryServiceImpl.verifyAppAccess(organizationId, userId, App.KAYA));
+                    () -> appAccessQueryServiceImpl.verifyAppAccess(organizationId, userId, App.SKILLS));
 
             assertEquals("APP_SEC_001", exception.getErrorCode());
             assertEquals(organizationId, exception.getErrorValues().get(OrganizationConstant.FIELD_ORGANIZATION_ID));
-            assertEquals("KAYA", exception.getErrorValues().get(AccessConstant.FIELD_APP));
+            assertEquals("SKILLS", exception.getErrorValues().get(AccessConstant.FIELD_APP));
         }
     }
 
@@ -252,7 +252,7 @@ class AppAccessQueryServiceImplUnitTest {
         }
 
         @Test
-        void guestWithBothGrants_dropsKayaBelowMinimumRole() {
+        void guestWithBothGrants_dropsSkillsBelowMinimumRole() {
             OrganizationMember member = activeMember(OrganizationMemberRole.GUEST);
             when(appGrantRepository.existsGrantForUser(member.getOrganization().getId(),
                     member.getUser().getId(), App.KAZAN)).thenReturn(true);
@@ -261,14 +261,14 @@ class AppAccessQueryServiceImplUnitTest {
         }
 
         @Test
-        void memberWithKayaGrantOnly_listsKaya() {
+        void memberWithSkillsGrantOnly_listsSkills() {
             OrganizationMember member = activeMember(OrganizationMemberRole.MEMBER);
             UUID organizationId = member.getOrganization().getId();
             UUID userId = member.getUser().getId();
             when(appGrantRepository.existsGrantForUser(organizationId, userId, App.KAZAN)).thenReturn(false);
-            when(appGrantRepository.existsGrantForUser(organizationId, userId, App.KAYA)).thenReturn(true);
+            when(appGrantRepository.existsGrantForUser(organizationId, userId, App.SKILLS)).thenReturn(true);
 
-            assertEquals(List.of(App.KAYA), appAccessQueryServiceImpl.listAccessibleApps(member));
+            assertEquals(List.of(App.SKILLS), appAccessQueryServiceImpl.listAccessibleApps(member));
         }
 
         @Test
@@ -333,13 +333,13 @@ class AppAccessQueryServiceImplUnitTest {
                             grantRow(adminOrganizationId, App.OTAK),
                             grantRow(adminOrganizationId, App.KAZAN),
                             grantRow(guestOrganizationId, App.KAZAN),
-                            grantRow(guestOrganizationId, App.KAYA)));
+                            grantRow(guestOrganizationId, App.SKILLS)));
 
             // Act
             Map<UUID, List<App>> apps = appAccessQueryServiceImpl.listAccessibleAppsByOrganization(user);
 
             // Assert
-            // A guest keeps no Kaya grant, an owner needs no grant, and a closed membership is left out.
+            // A guest keeps no Skills grant, an owner needs no grant, and a closed membership is left out.
             assertEquals(Map.of(
                     adminOrganizationId, List.of(App.KAZAN, App.OTAK),
                     guestOrganizationId, List.of(App.KAZAN),
@@ -373,18 +373,18 @@ class AppAccessQueryServiceImplUnitTest {
             User zoe = user("Zoe", "Zed");
             OrganizationGroup group = OrganizationGroup.builder().organization(organization).name("beta").build();
             group.setId(UUID.randomUUID());
-            AppGrant kayaZoe = AppGrant.builder().organization(organization).app(App.KAYA).user(zoe).build();
+            AppGrant skillsZoe = AppGrant.builder().organization(organization).app(App.SKILLS).user(zoe).build();
             AppGrant kazanGroup = AppGrant.builder().organization(organization).app(App.KAZAN).group(group)
                     .build();
             AppGrant kazanZoe = AppGrant.builder().organization(organization).app(App.KAZAN).user(zoe).build();
             AppGrant kazanAda = AppGrant.builder().organization(organization).app(App.KAZAN)
                     .user(user("Ada", "Lovelace")).build();
             when(appGrantRepository.findByOrganization_Id(organizationId))
-                    .thenReturn(List.of(kayaZoe, kazanZoe, kazanGroup, kazanAda));
+                    .thenReturn(List.of(skillsZoe, kazanZoe, kazanGroup, kazanAda));
 
             List<AppGrantResponse> result = appAccessQueryServiceImpl.listGrants(user("Ada", "Lovelace"), organizationId);
 
-            assertEquals(List.of(App.KAZAN, App.KAZAN, App.KAZAN, App.KAYA),
+            assertEquals(List.of(App.KAZAN, App.KAZAN, App.KAZAN, App.SKILLS),
                     result.stream().map(AppGrantResponse::app).toList());
             assertEquals("Ada Lovelace", result.get(0).userFullName());
             assertEquals("beta", result.get(1).groupName());
@@ -417,7 +417,7 @@ class AppAccessQueryServiceImplUnitTest {
                     response(disabledId, "dis", OrganizationMemberRole.MEMBER, OrganizationMemberStatus.DISABLED),
                     response(ownerId, "Amy", OrganizationMemberRole.OWNER, OrganizationMemberStatus.ACTIVE)));
             when(appGrantRepository.existsGrantForUser(organizationId, memberId, App.KAZAN)).thenReturn(true);
-            when(appGrantRepository.existsGrantForUser(organizationId, memberId, App.KAYA)).thenReturn(false);
+            when(appGrantRepository.existsGrantForUser(organizationId, memberId, App.SKILLS)).thenReturn(false);
 
             List<MemberAppAccessResponse> result = appAccessQueryServiceImpl.listMemberAccess(actor, organizationId);
 
@@ -515,11 +515,11 @@ class AppAccessQueryServiceImplUnitTest {
             // Arrange
             UUID organizationId = UUID.randomUUID();
             UUID userId = UUID.randomUUID();
-            when(appGrantRepository.findUserIdsWithAppByAppName(organizationId, "KAYA", MEMBER_AND_ABOVE,
+            when(appGrantRepository.findUserIdsWithAppByAppName(organizationId, "SKILLS", MEMBER_AND_ABOVE,
                     Set.of(userId))).thenReturn(List.of());
 
             // Act
-            Set<UUID> result = appAccessQueryServiceImpl.findUserIdsWithAppAccess(organizationId, App.KAYA,
+            Set<UUID> result = appAccessQueryServiceImpl.findUserIdsWithAppAccess(organizationId, App.SKILLS,
                     List.of(userId));
 
             // Assert
@@ -539,17 +539,17 @@ class AppAccessQueryServiceImplUnitTest {
             Set<UUID> userIds = Set.of(kazanHolderId, bothHolderId);
             when(appGrantRepository.findUserIdsWithAppByAppName(organizationId, "KAZAN", ALL_ROLES, userIds))
                     .thenReturn(List.of(kazanHolderId, bothHolderId));
-            when(appGrantRepository.findUserIdsWithAppByAppName(organizationId, "KAYA", MEMBER_AND_ABOVE, userIds))
+            when(appGrantRepository.findUserIdsWithAppByAppName(organizationId, "SKILLS", MEMBER_AND_ABOVE, userIds))
                     .thenReturn(List.of(bothHolderId));
             when(appGrantRepository.findUserIdsWithAppByAppName(organizationId, "OTAK", MEMBER_AND_ABOVE, userIds))
                     .thenReturn(List.of());
 
             // Act
             Map<App, Set<UUID>> result = appAccessQueryServiceImpl.findAppHolders(organizationId,
-                    List.of(App.KAZAN, App.KAYA, App.OTAK), List.of(kazanHolderId, bothHolderId));
+                    List.of(App.KAZAN, App.SKILLS, App.OTAK), List.of(kazanHolderId, bothHolderId));
 
             // Assert
-            assertEquals(Map.of(App.KAZAN, Set.of(kazanHolderId, bothHolderId), App.KAYA, Set.of(bothHolderId)),
+            assertEquals(Map.of(App.KAZAN, Set.of(kazanHolderId, bothHolderId), App.SKILLS, Set.of(bothHolderId)),
                     result);
         }
 

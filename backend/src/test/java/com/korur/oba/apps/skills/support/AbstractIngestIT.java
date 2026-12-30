@@ -38,7 +38,7 @@ public abstract class AbstractIngestIT extends AbstractTenantIT {
     }
 
     protected Machine registerMachine(Tenant tenant, Person owner, String machineName) throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, post("/kaya/machines"), owner.jwt(), "{\"machineName\":\"" + machineName + "\"}"))
+        MvcResult result = mockMvc.perform(in(tenant, post("/skills/machines"), owner.jwt(), "{\"machineName\":\"" + machineName + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return new Machine(read(result, "$.data.machine.id"), read(result, "$.data.token"), machineName, owner);
@@ -46,7 +46,7 @@ public abstract class AbstractIngestIT extends AbstractTenantIT {
 
     /** A machine for a user, registered by the tenant's ADMIN. */
     protected Machine registerMachineForUser(Tenant tenant, String userId, String machineName) throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.admin().getUser()),
+        MvcResult result = mockMvc.perform(in(tenant, post("/skills/machines"), jwtOf(tenant.admin().getUser()),
                         "{\"machineName\":\"" + machineName + "\",\"userId\":\"" + userId + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
@@ -108,7 +108,7 @@ public abstract class AbstractIngestIT extends AbstractTenantIT {
     }
 
     protected ResultActions send(String token, Object body) throws Exception {
-        return mockMvc.perform(post("/kaya/ingest/batches")
+        return mockMvc.perform(post("/skills/ingest/batches")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json(body)));
@@ -119,12 +119,12 @@ public abstract class AbstractIngestIT extends AbstractTenantIT {
     }
 
     protected long sessionCount(String sessionId) {
-        return count("SELECT count(*) FROM kaya.sessions WHERE session_id = ?", sessionId);
+        return count("SELECT count(*) FROM skills.sessions WHERE session_id = ?", sessionId);
     }
 
     protected long eventCount(String sessionId) {
         return count("""
-                SELECT count(*) FROM kaya.session_events e JOIN kaya.sessions c ON c.id = e.session_id
+                SELECT count(*) FROM skills.session_events e JOIN skills.sessions c ON c.id = e.session_id
                 WHERE c.session_id = ?
                 """, sessionId);
     }

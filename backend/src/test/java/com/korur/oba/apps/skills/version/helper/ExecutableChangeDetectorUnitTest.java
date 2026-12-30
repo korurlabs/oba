@@ -525,7 +525,7 @@ class ExecutableChangeDetectorUnitTest {
         }
 
         @Test
-        @DisplayName("A skill that holds command text is executable on any edit, since Kaya does not guess how Claude "
+        @DisplayName("A skill that holds command text is executable on any edit, since Skills does not guess how Claude "
                 + "Code reads it")
         void skillHoldingCommandTextEdited_isExecutable() {
             // Arrange: the commands stay; only the text after them changes.

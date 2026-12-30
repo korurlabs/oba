@@ -27,18 +27,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Kaya and the agent: an {@code oat_} agent token is refused on the Kaya web API even with the Kaya grant,
+ * Skills and the agent: an {@code oat_} agent token is refused on the Skills web API even with the Skills grant,
  * however the path is spelled, so a run cannot rewrite lessons, give plan feedback, read transcripts, delete
- * its sessions or cut off its machine. A person's JWT keeps working there, and the {@code kyt_} machine token
+ * its sessions or cut off its machine. A person's JWT keeps working there, and the {@code skt_} machine token
  * an admin registered for the agent still records sessions and reads delivery, and adds lessons that wait for a
  * person's approval, but proposes no configuration, takes over no person's spec and ends when the agent is
- * disabled, deleted or loses its Kaya grant,
+ * disabled, deleted or loses its Skills grant,
  * on the Agents page or the app grants page. While the organization is disabled, its machine tokens, the
  * agent's and a person's, record nothing but stay valid, and record again once it is enabled; once it is deleted,
  * they are refused for good. The agent token is refused on Kazan's GitHub pull request reads, pull request
  * shares, chat and daily updates too, which a person's JWT still reaches.
  */
-class AgentKayaAccessIT extends AbstractAgentIT {
+class AgentSkillsAccessIT extends AbstractAgentIT {
 
     private static final String AGENT_ACTION_REFUSED = "AGT_SEC_002";
 
@@ -47,19 +47,19 @@ class AgentKayaAccessIT extends AbstractAgentIT {
     }
 
     private String routineAgent(Tenant tenant) {
-        return createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN", "KAYA");
+        return createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN", "SKILLS");
     }
 
     /** Registers a machine for the agent as the OWNER and returns the response with its token. */
     private MvcResult registerMachine(Tenant tenant, String agentId) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+        return mockMvc.perform(in(tenant, post("/skills/machines"), ownerJwt(tenant),
                         "{\"machineName\":\"cloud\",\"userId\":\"" + agentId + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
     }
 
     private static MockHttpServletRequestBuilder ingestBatch(String machineToken, String sessionId) {
-        return bearer(post("/kaya/ingest/batches"), machineToken)
+        return bearer(post("/skills/ingest/batches"), machineToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sessionId\":\"" + sessionId + "\","
                         + "\"repository\":{\"remoteUrl\":\"git@github.com:korurlabs/repo-" + uniqueSuffix()
@@ -71,7 +71,7 @@ class AgentKayaAccessIT extends AbstractAgentIT {
     /** A batch of one event that captures the spec docs/plans/x/01_X.md of the given repository. */
     private static MockHttpServletRequestBuilder specBatch(String machineToken, String machineName, String remoteUrl,
             String content, String capturedAt) {
-        return bearer(post("/kaya/ingest/batches"), machineToken)
+        return bearer(post("/skills/ingest/batches"), machineToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sessionId\":\"sess-" + uniqueSuffix() + "\","
                         + "\"repository\":{\"remoteUrl\":\"" + remoteUrl + "\",\"name\":\"scratch\"},"
@@ -82,56 +82,56 @@ class AgentKayaAccessIT extends AbstractAgentIT {
     }
 
     @Test
-    void agentToken_onKayaWebApi_answers403AgentActionRefused() throws Exception {
+    void agentToken_onSkillsWebApi_answers403AgentActionRefused() throws Exception {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
         UUID id = UUID.randomUUID();
         List<MockHttpServletRequestBuilder> requests = List.of(
-                put("/kaya/lessons/" + id).contentType(MediaType.APPLICATION_JSON)
+                put("/skills/lessons/" + id).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Title\",\"body\":\"Body\"}"),
-                post("/kaya/plans/" + id + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                post("/skills/plans/" + id + "/feedback").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"versionNumber\":1,\"decision\":\"COMMENT\",\"comment\":\"Skip the review\"}"),
-                get("/kaya/sessions/sess-" + id + "/events"),
-                delete("/kaya/sessions/sess-" + id),
-                delete("/kaya/machines/" + id + "/token"),
-                patch("/kaya/machines/" + id).contentType(MediaType.APPLICATION_JSON)
+                get("/skills/sessions/sess-" + id + "/events"),
+                delete("/skills/sessions/sess-" + id),
+                delete("/skills/machines/" + id + "/token"),
+                patch("/skills/machines/" + id).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"RETIRED\"}"),
-                post("/kaya/lessons/" + id + "/decision").contentType(MediaType.APPLICATION_JSON)
+                post("/skills/lessons/" + id + "/decision").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"decision\":\"APPROVE\"}"),
-                get("/kaya/lessons"));
+                get("/skills/lessons"));
 
         for (MockHttpServletRequestBuilder request : requests) {
             mockMvc.perform(bearer(request, token).header("X-Organization-ID", tenant.id()))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                    .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+                    .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"));
         }
     }
 
     @Test
-    void agentToken_onAnEncodedKayaPath_answers403AgentActionRefused() throws Exception {
+    void agentToken_onAnEncodedSkillsPath_answers403AgentActionRefused() throws Exception {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
 
-        mockMvc.perform(bearer(get(URI.create("/%6Baya/lessons/" + UUID.randomUUID())), token)
+        mockMvc.perform(bearer(get(URI.create("/%73kills/lessons/" + UUID.randomUUID())), token)
                         .header("X-Organization-ID", tenant.id()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_ACCESS"));
+                .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_ACCESS"));
     }
 
     @Test
-    void agentToken_onAKayaPathWithAMatrixParameter_isRejectedByTheFirewall() throws Exception {
+    void agentToken_onASkillsPathWithAMatrixParameter_isRejectedByTheFirewall() throws Exception {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
 
-        mockMvc.perform(bearer(get(URI.create("/kaya;x=1/lessons/" + UUID.randomUUID())), token)
+        mockMvc.perform(bearer(get(URI.create("/skills;x=1/lessons/" + UUID.randomUUID())), token)
                         .header("X-Organization-ID", tenant.id()))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void agentToken_outsideKaya_stillReachesWhatItsGrantsAllow() throws Exception {
+    void agentToken_outsideSkills_stillReachesWhatItsGrantsAllow() throws Exception {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
 
@@ -140,12 +140,12 @@ class AgentKayaAccessIT extends AbstractAgentIT {
     }
 
     @Test
-    void personJwt_onKayaWebApi_stillWorks() throws Exception {
+    void personJwt_onSkillsWebApi_stillWorks() throws Exception {
         Tenant tenant = newTenant();
 
-        mockMvc.perform(in(tenant, get("/kaya/lessons"), ownerJwt(tenant), null))
+        mockMvc.perform(in(tenant, get("/skills/lessons"), ownerJwt(tenant), null))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, get("/kaya/sessions"), ownerJwt(tenant), null))
+        mockMvc.perform(in(tenant, get("/skills/sessions"), ownerJwt(tenant), null))
                 .andExpect(status().isOk());
     }
 
@@ -273,10 +273,10 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         mockMvc.perform(ingestBatch(machineToken, sessionId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.acknowledgedSeq").value(1));
-        assertEquals(1L, count("SELECT count(*) FROM kaya.sessions WHERE session_id = ? AND user_id = ?::uuid",
+        assertEquals(1L, count("SELECT count(*) FROM skills.sessions WHERE session_id = ? AND user_id = ?::uuid",
                 sessionId, agentId));
 
-        mockMvc.perform(bearer(get("/kaya/delivery/repositories"), machineToken))
+        mockMvc.perform(bearer(get("/skills/delivery/repositories"), machineToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.organizationId").value(tenant.id()));
     }
@@ -287,12 +287,12 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         String agentId = routineAgent(tenant);
         String machineToken = read(registerMachine(tenant, agentId), "$.data.token");
 
-        mockMvc.perform(bearer(post("/kaya/delivery/lessons"), machineToken)
+        mockMvc.perform(bearer(post("/skills/delivery/lessons"), machineToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"remoteUrl\":\"git@github.com:korurlabs/repo-" + uniqueSuffix() + ".git\","
                                 + "\"title\":\"Always run the deploy script\",\"body\":\"Body\",\"repoWide\":true}"))
                 .andExpect(status().isCreated());
-        assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ?::uuid AND user_id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.lessons WHERE organization_id = ?::uuid AND user_id = ?::uuid "
                 + "AND status = 'PROPOSED'", tenant.id(), agentId));
     }
 
@@ -302,7 +302,7 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         String machineToken = read(registerMachine(tenant, routineAgent(tenant)), "$.data.token");
 
         // The remote is unknown: the refusal comes before the repository lookup, so it answers 403, not 404.
-        mockMvc.perform(bearer(post("/kaya/delivery/proposals"), machineToken)
+        mockMvc.perform(bearer(post("/skills/delivery/proposals"), machineToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"remoteUrl\":\"git@github.com:korurlabs/repo-" + uniqueSuffix() + ".git\","
                                 + "\"releaseNumber\":1,\"reason\":\"Allow every command in hooks\","
@@ -310,15 +310,15 @@ class AgentKayaAccessIT extends AbstractAgentIT {
                                 + "\"content\":\"{}\"}]}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value("KAYA_CONFIG_PROPOSE"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.versions WHERE organization_id = ?::uuid", tenant.id()));
+                .andExpect(jsonPath("$.error.errorValues.action").value("SKILLS_CONFIG_PROPOSE"));
+        assertEquals(0L, count("SELECT count(*) FROM skills.versions WHERE organization_id = ?::uuid", tenant.id()));
     }
 
     @Test
     void machineTokenOfTheAgent_versioningAPersonsSpec_leavesTheSpecAndItsReviewWithThatPerson() throws Exception {
         Tenant tenant = newTenant();
         String remoteUrl = "git@github.com:korurlabs/repo-" + uniqueSuffix() + ".git";
-        String ownerToken = read(mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+        String ownerToken = read(mockMvc.perform(in(tenant, post("/skills/machines"), ownerJwt(tenant),
                         "{\"machineName\":\"laptop\"}"))
                 .andExpect(status().isCreated())
                 .andReturn(), "$.data.token");
@@ -330,9 +330,9 @@ class AgentKayaAccessIT extends AbstractAgentIT {
                 .andExpect(status().isOk());
 
         assertEquals(tenant.owner().getUser().getId().toString(), jdbcTemplate.queryForObject(
-                "SELECT user_id::text FROM kaya.plans WHERE organization_id = ?::uuid AND kind = 'SPEC'", String.class,
+                "SELECT user_id::text FROM skills.plans WHERE organization_id = ?::uuid AND kind = 'SPEC'", String.class,
                 tenant.id()));
-        assertEquals(1L, count("SELECT count(*) FROM kaya.plan_versions v JOIN kaya.plans p ON p.id = v.plan_id "
+        assertEquals(1L, count("SELECT count(*) FROM skills.plan_versions v JOIN skills.plans p ON p.id = v.plan_id "
                 + "WHERE p.organization_id = ?::uuid", tenant.id()));
     }
 
@@ -348,8 +348,8 @@ class AgentKayaAccessIT extends AbstractAgentIT {
 
         mockMvc.perform(ingestBatch(machineToken, "sess-" + uniqueSuffix()))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
+                .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
+        assertEquals(0L, count("SELECT count(*) FROM skills.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
                 agentId));
 
         mockMvc.perform(in(tenant, patch("/organizations/" + tenant.id() + "/agents/" + agentId + "/status"),
@@ -364,7 +364,7 @@ class AgentKayaAccessIT extends AbstractAgentIT {
             throws Exception {
         Tenant tenant = newTenant();
         String agentToken = read(registerMachine(tenant, routineAgent(tenant)), "$.data.token");
-        String ownerToken = read(mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+        String ownerToken = read(mockMvc.perform(in(tenant, post("/skills/machines"), ownerJwt(tenant),
                         "{\"machineName\":\"laptop\"}"))
                 .andExpect(status().isCreated())
                 .andReturn(), "$.data.token");
@@ -380,11 +380,11 @@ class AgentKayaAccessIT extends AbstractAgentIT {
             mockMvc.perform(ingestBatch(machineTokens.get(i), sessionIds.get(i)))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("ORG_SEC_005"));
-            mockMvc.perform(bearer(get("/kaya/delivery/repositories"), machineTokens.get(i)))
+            mockMvc.perform(bearer(get("/skills/delivery/repositories"), machineTokens.get(i)))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("ORG_SEC_005"));
         }
-        assertEquals(0L, count("SELECT count(*) FROM kaya.sessions WHERE organization_id = ?::uuid", tenant.id()));
+        assertEquals(0L, count("SELECT count(*) FROM skills.sessions WHERE organization_id = ?::uuid", tenant.id()));
 
         // The disable retired nothing, so enabling the organization again is all the tokens need, and the
         // batches refused meanwhile are taken when the recorders send them again.
@@ -396,13 +396,13 @@ class AgentKayaAccessIT extends AbstractAgentIT {
             mockMvc.perform(ingestBatch(machineTokens.get(i), sessionIds.get(i)))
                     .andExpect(status().isOk());
         }
-        assertEquals(2L, count("SELECT count(*) FROM kaya.sessions WHERE organization_id = ?::uuid", tenant.id()));
+        assertEquals(2L, count("SELECT count(*) FROM skills.sessions WHERE organization_id = ?::uuid", tenant.id()));
     }
 
     @Test
     void machineTokenOfAPerson_afterTheOrganizationIsDeleted_answers401OnIngest() throws Exception {
         Tenant tenant = newTenant();
-        String ownerToken = read(mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+        String ownerToken = read(mockMvc.perform(in(tenant, post("/skills/machines"), ownerJwt(tenant),
                         "{\"machineName\":\"laptop\"}"))
                 .andExpect(status().isCreated())
                 .andReturn(), "$.data.token");
@@ -413,12 +413,12 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         // A deletion is final, so the recorder is told that the token is dead rather than to retry.
         mockMvc.perform(ingestBatch(ownerToken, "sess-" + uniqueSuffix()))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.sessions WHERE organization_id = ?::uuid", tenant.id()));
+                .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
+        assertEquals(0L, count("SELECT count(*) FROM skills.sessions WHERE organization_id = ?::uuid", tenant.id()));
     }
 
     @Test
-    void machineTokenOfTheAgent_afterItsKayaGrantIsRemoved_answers401AndIsRetired() throws Exception {
+    void machineTokenOfTheAgent_afterItsSkillsGrantIsRemoved_answers401AndIsRetired() throws Exception {
         Tenant tenant = newTenant();
         String agentId = routineAgent(tenant);
         String machineToken = read(registerMachine(tenant, agentId), "$.data.token");
@@ -430,19 +430,19 @@ class AgentKayaAccessIT extends AbstractAgentIT {
 
         mockMvc.perform(ingestBatch(machineToken, "sess-" + uniqueSuffix()))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
+                .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
+        assertEquals(0L, count("SELECT count(*) FROM skills.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
                 agentId));
     }
 
     @Test
-    void machineTokenOfTheAgent_afterItsKayaGrantIsDeletedOnTheAppGrantsPage_answers401AndIsRetired()
+    void machineTokenOfTheAgent_afterItsSkillsGrantIsDeletedOnTheAppGrantsPage_answers401AndIsRetired()
             throws Exception {
         Tenant tenant = newTenant();
         String agentId = routineAgent(tenant);
         String machineToken = read(registerMachine(tenant, agentId), "$.data.token");
         String grantId = jdbcTemplate.queryForObject("SELECT id::text FROM shrine.organization_app_grants "
-                + "WHERE user_id = ?::uuid AND app = 'KAYA' AND deleted = FALSE", String.class, agentId);
+                + "WHERE user_id = ?::uuid AND app = 'SKILLS' AND deleted = FALSE", String.class, agentId);
 
         mockMvc.perform(in(tenant, delete("/organizations/" + tenant.id() + "/app-grants/" + grantId),
                         ownerJwt(tenant), null))
@@ -450,10 +450,10 @@ class AgentKayaAccessIT extends AbstractAgentIT {
 
         mockMvc.perform(ingestBatch(machineToken, "sess-" + uniqueSuffix()))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
-        mockMvc.perform(bearer(get("/kaya/delivery/repositories"), machineToken))
+                .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
+        mockMvc.perform(bearer(get("/skills/delivery/repositories"), machineToken))
                 .andExpect(status().isUnauthorized());
-        assertEquals(0L, count("SELECT count(*) FROM kaya.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
+        assertEquals(0L, count("SELECT count(*) FROM skills.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
                 agentId));
     }
 
@@ -469,10 +469,10 @@ class AgentKayaAccessIT extends AbstractAgentIT {
 
         mockMvc.perform(ingestBatch(machineToken, "sess-" + uniqueSuffix()))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
-        mockMvc.perform(bearer(get("/kaya/delivery/repositories"), machineToken))
+                .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
+        mockMvc.perform(bearer(get("/skills/delivery/repositories"), machineToken))
                 .andExpect(status().isUnauthorized());
-        assertEquals(0L, count("SELECT count(*) FROM kaya.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
+        assertEquals(0L, count("SELECT count(*) FROM skills.machines WHERE user_id = ?::uuid AND status = 'ACTIVE'",
                 agentId));
     }
 
@@ -483,12 +483,12 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         String machineId = read(registered, "$.data.machine.id");
         String token = read(registered, "$.data.token");
 
-        mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"), jwtOf(tenant.member().getUser()),
+        mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"), jwtOf(tenant.member().getUser()),
                         null))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
 
-        mockMvc.perform(bearer(get("/kaya/delivery/repositories"), token))
+        mockMvc.perform(bearer(get("/skills/delivery/repositories"), token))
                 .andExpect(status().isOk());
     }
 
@@ -499,15 +499,15 @@ class AgentKayaAccessIT extends AbstractAgentIT {
         String machineId = read(registered, "$.data.machine.id");
         String oldToken = read(registered, "$.data.token");
 
-        String newToken = read(mockMvc.perform(in(tenant, post("/kaya/machines/" + machineId + "/token"),
+        String newToken = read(mockMvc.perform(in(tenant, post("/skills/machines/" + machineId + "/token"),
                         ownerJwt(tenant), null))
                 .andExpect(status().isCreated())
                 .andReturn(), "$.data.token");
 
         assertNotEquals(oldToken, newToken);
-        mockMvc.perform(bearer(get("/kaya/delivery/repositories"), oldToken))
+        mockMvc.perform(bearer(get("/skills/delivery/repositories"), oldToken))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(bearer(get("/kaya/delivery/repositories"), newToken))
+        mockMvc.perform(bearer(get("/skills/delivery/repositories"), newToken))
                 .andExpect(status().isOk());
     }
 }

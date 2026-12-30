@@ -39,10 +39,10 @@ public record PlanListResponse(
         @Schema(description = "SPEC or SESSION", example = "SPEC")
         PlanKind kind,
 
-        @Schema(description = "First heading of a spec or Goal line of a session plan", example = "04 Kaya plans")
+        @Schema(description = "First heading of a spec or Goal line of a session plan", example = "04 Skills plans")
         String title,
 
-        @Schema(description = "Repository-relative path of a spec; null for a session or agent plan", nullable = true, example = "docs/private/plans/kaya/04_KAYA_PLANS.md")
+        @Schema(description = "Repository-relative path of a spec; null for a session or agent plan", nullable = true, example = "docs/private/plans/skills/04_SKILLS_PLANS.md")
         String path,
 
         @Schema(description = "Ticket of an agent plan; null for the other kinds", nullable = true, example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")

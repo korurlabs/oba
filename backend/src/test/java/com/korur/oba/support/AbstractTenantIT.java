@@ -141,7 +141,7 @@ public abstract class AbstractTenantIT extends ObaIntegrationTest {
 
     /** Registers a git email on the user of the tenant; returns the id of the email row, stored lower-cased. */
     protected String addGitEmail(Tenant tenant, String userId, String email) {
-        return jdbcTemplate.queryForObject("INSERT INTO kaya.user_git_emails (organization_id, user_id, email, source) "
+        return jdbcTemplate.queryForObject("INSERT INTO skills.user_git_emails (organization_id, user_id, email, source) "
                 + "VALUES (?::uuid, ?::uuid, lower(?), 'SIGN_IN'::identity_user_git_email_source_enum) RETURNING id::text",
                 String.class, tenant.id(), userId, email);
     }
@@ -162,7 +162,7 @@ public abstract class AbstractTenantIT extends ObaIntegrationTest {
     }
 
     protected long auditCount(String userId, String action) {
-        return count("SELECT count(*) FROM kaya.user_audit_entries WHERE user_id = ?::uuid AND action::text = ?",
+        return count("SELECT count(*) FROM skills.user_audit_entries WHERE user_id = ?::uuid AND action::text = ?",
                 userId, action);
     }
 
@@ -173,7 +173,7 @@ public abstract class AbstractTenantIT extends ObaIntegrationTest {
     protected String insertAccount(Tenant tenant, String userId, String provider, String email,
                                    String providerOrganizationUuid, String providerOrganizationName) {
         UUID accountId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.accounts
+                INSERT INTO skills.accounts
                     (organization_id, provider, account_email, account_organization_uuid, account_organization_name)
                 VALUES (?, ?::account_account_provider_enum, ?, ?, ?)
                 RETURNING id
@@ -186,7 +186,7 @@ public abstract class AbstractTenantIT extends ObaIntegrationTest {
     /** Links an existing account to another user with source RECORDER. */
     protected void linkAccount(Tenant tenant, String accountId, String userId) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.account_users (organization_id, account_id, user_id, source)
+                INSERT INTO skills.account_users (organization_id, account_id, user_id, source)
                 VALUES (?, ?::uuid, ?::uuid, 'RECORDER')
                 """, tenant.organization().getId(), accountId, userId);
     }

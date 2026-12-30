@@ -65,7 +65,7 @@ public final class RenderConstant {
             ProviderShortcutName.CLAUDE_RULES, RULES_FOLDER
     );
 
-    // --- Generated provider files: the fixed path of each file Kaya generates in a provider's own format, and the
+    // --- Generated provider files: the fixed path of each file Skills generates in a provider's own format, and the
     // source it is generated from ---
     public static final Map<ProviderGeneratedFileName, String> PROVIDER_GENERATED_FILE_PATHS = Map.of(
             ProviderGeneratedFileName.CODEX_HOOKS, CodexPathConstant.HOOKS_FILE,

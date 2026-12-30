@@ -53,10 +53,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * The agent session's endpoints over HTTP with the machine token an admin registered for the agent. A run
  * is answered only to the agent it belongs to: the agent's own machine starts it and reads it as its next
- * run, another agent's machine of the same organization is refused with 403 KAY_AGW_001, and a person's
- * machine, whose user has no agent organization, finds no run at all (404 KAY_AGW_012), so a leaked or
+ * run, another agent's machine of the same organization is refused with 403 SKL_AGW_001, and a person's
+ * machine, whose user has no agent organization, finds no run at all (404 SKL_AGW_012), so a leaked or
  * steered credential never acts on a run that is not its own. The routes take no other credential: a
- * person's JWT and the agent token are both refused with 401 KAY_SEC_003. Every refusal leaves the run
+ * person's JWT and the agent token are both refused with 401 SKL_SEC_003. Every refusal leaves the run
  * QUEUED.
  *
  * Each accepted start writes one AGENT_RUN_STARTED entry on the agent's user audit trail, naming the run
@@ -74,9 +74,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class AgentRunControllerIT extends AbstractAgentRunIT {
 
-    private static final String RUN_NOT_FOUND = "KAY_AGW_012";
-    private static final String RUN_OF_ANOTHER_AGENT = "KAY_AGW_001";
-    private static final String WORKFLOW_NOT_PUBLISHED = "KAY_AGW_026";
+    private static final String RUN_NOT_FOUND = "SKL_AGW_012";
+    private static final String RUN_OF_ANOTHER_AGENT = "SKL_AGW_001";
+    private static final String WORKFLOW_NOT_PUBLISHED = "SKL_AGW_026";
     private static final String INVALID_VALUE = "GEN_VAL_001";
     private static final String PUSH_ALLOWANCE = AGENT_RUNS + "push-allowance";
     private static final String BRANCH = "claude/push-it";
@@ -131,12 +131,12 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * Lets the plan of the run reach the plan checks: the repository is ACTIVE in Kaya and listed by the GitHub App
+     * Lets the plan of the run reach the plan checks: the repository is ACTIVE in Skills and listed by the GitHub App
      * installation, and the run is started, as the session does before it submits its plan.
      */
     private void readyToSubmitPlan() throws Exception {
         jdbcTemplate.update("""
-                INSERT INTO kaya.repositories (organization_id, name, remote_url, status)
+                INSERT INTO skills.repositories (organization_id, name, remote_url, status)
                 VALUES (?::uuid, ?, ?, 'ACTIVE'::repository_repository_status_enum)
                 ON CONFLICT (organization_id, remote_url)
                 DO UPDATE SET status = 'ACTIVE'::repository_repository_status_enum
@@ -160,7 +160,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     private long plansOfTicket() {
-        return count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid", ticketId);
+        return count("SELECT count(*) FROM skills.agent_plan_versions WHERE ticket_id = ?::uuid", ticketId);
     }
 
     // A valid ticket id, since a missing one is refused with 422 before the run is looked up.
@@ -178,7 +178,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     /** The values of one detail field of the agent's AGENT_RUN_STARTED audit entries. */
     private List<String> startEntryDetails(String field) {
-        return jdbcTemplate.queryForList("SELECT details ->> ? FROM kaya.user_audit_entries WHERE user_id = ?::uuid "
+        return jdbcTemplate.queryForList("SELECT details ->> ? FROM skills.user_audit_entries WHERE user_id = ?::uuid "
                 + "AND action::text = 'AGENT_RUN_STARTED'", String.class, field, agentId);
     }
 
@@ -278,12 +278,12 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     /**
      * The machine of another agent of the same organization is refused the run's start, plan, journal, ticket start,
-     * finish and fail with 403 KAY_AGW_001 and finds no next run (204), and the run stays QUEUED without a session.
+     * finish and fail with 403 SKL_AGW_001 and finds no next run (204), and the run stays QUEUED without a session.
      */
     @Test
     void agentEndpoints_anotherAgentsMachine_answer403RunOfAnotherAgentAndLeaveTheRunQueued() throws Exception {
         String otherAgentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                "KAZAN", "KAYA");
+                "KAZAN", "SKILLS");
         String otherToken = issueMachineToken(otherAgentId);
 
         for (MockHttpServletRequestBuilder call : agentCalls(otherToken)) {
@@ -299,7 +299,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     /**
      * A machine registered for the tenant's owner, a person, finds the run under none of its start, plan, journal,
-     * ticket start, finish and fail routes (404 KAY_AGW_012) and finds no next run (204), and the run stays QUEUED
+     * ticket start, finish and fail routes (404 SKL_AGW_012) and finds no next run (204), and the run stays QUEUED
      * without a session.
      */
     @Test
@@ -319,7 +319,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     /**
      * The owner's JWT is refused on the run's start, plan, journal, ticket start, finish and fail and on the next run
-     * route with 401 KAY_SEC_003, since these routes take only a machine token, and the run stays QUEUED.
+     * route with 401 SKL_SEC_003, since these routes take only a machine token, and the run stays QUEUED.
      */
     @Test
     void agentEndpoints_personsJwt_answer401MachineTokenRefusedAndLeaveTheRunQueued() throws Exception {
@@ -338,7 +338,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     // The agent token opens Kazan for the session's ticket work; only the machine token acts on a run.
     /**
      * The agent's own agent token is refused on the run's start, plan, journal, ticket start, finish and fail and on
-     * the next run route with 401 KAY_SEC_003, and the run stays QUEUED.
+     * the next run route with 401 SKL_SEC_003, and the run stays QUEUED.
      */
     @Test
     void agentEndpoints_agentsOwnAgentToken_answer401MachineTokenRefusedAndLeaveTheRunQueued() throws Exception {
@@ -357,7 +357,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A second start of a run that already started answers 409 KAY_AGW_017, and the agent's audit trail holds one
+     * A second start of a run that already started answers 409 SKL_AGW_017, and the agent's audit trail holds one
      * AGENT_RUN_STARTED entry, naming the run, the first start's session and the PLAN kind.
      */
     @Test
@@ -366,7 +366,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
         startAsAgent("session-repeated")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_017"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_017"));
 
         assertEquals(1L, auditCount(agentId, "AGENT_RUN_STARTED"));
         assertEquals(List.of(runId), startEntryDetails(AgentRunConstant.FIELD_RUN_ID));
@@ -375,7 +375,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * With two runs of the agent running, the start of a third is refused as busy with 409 KAY_AGW_020: the audit trail
+     * With two runs of the agent running, the start of a third is refused as busy with 409 SKL_AGW_020: the audit trail
      * holds the AGENT_RUN_STARTED entries of the two accepted starts only, and the third run stays QUEUED.
      */
     @Test
@@ -390,7 +390,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + busyRunId + "/start"),
                         startBody("session-busy")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_020"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_020"));
 
         assertEquals(2L, auditCount(agentId, "AGENT_RUN_STARTED"));
         assertEquals(List.of("session-first", "session-second"),
@@ -399,7 +399,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * With the organization's repositories left without a release, the start answers 409 KAY_AGW_026 naming the run and
+     * With the organization's repositories left without a release, the start answers 409 SKL_AGW_026 naming the run and
      * the plan workflow: the run is stored FAILED for the unpublished workflow, without a session or a start time, and
      * no AGENT_RUN_STARTED entry is written.
      */
@@ -486,7 +486,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     // A build works in the repository its plan names, so the newest release of that repository decides.
     /**
      * After a newer release of the repository delivers only the plan and fix workflows, the start of a queued BUILD run
-     * answers 409 KAY_AGW_026 naming the build workflow, and the run is stored FAILED for the unpublished workflow.
+     * answers 409 SKL_AGW_026 naming the build workflow, and the run is stored FAILED for the unpublished workflow.
      */
     @Test
     void startRun_buildRunWhosePlanRepositoryReleaseLacksTheBuildWorkflow_answers409AndFailsTheRun()
@@ -514,7 +514,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
             throws Exception {
         int maxPushes = agentPullRequestProperties.getMaxFixRuns();
         String pullRequestId = openPullRequestOf(agentId, maxPushes - 1);
-        // Kaya counts and checks the agent's pushes through the approvals App, and takes them in through the main
+        // Skills counts and checks the agent's pushes through the approvals App, and takes them in through the main
         // App, so both must be set up for the agent's organization.
         doReturn(true).when(githubApprovalsClient).isConfigured();
         doReturn(true).when(githubClient).isEnabledFor(UUID.fromString(tenant.id()));
@@ -526,7 +526,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.maxPushes").value(maxPushes))
                 .andExpect(jsonPath("$.data.reason").value("OWN_PULL_REQUEST"));
 
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET fix_runs_used = ? WHERE id = ?::uuid", maxPushes,
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET fix_runs_used = ? WHERE id = ?::uuid", maxPushes,
                 pullRequestId);
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
@@ -547,7 +547,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
             throws Exception {
         String pullRequestId = openPullRequestOf(agentId, 1);
         String headSha = "0123456789abcdef0123456789abcdef01234567";
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, agent_config_head_sha = ? "
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET head_sha = ?, agent_config_head_sha = ? "
                 + "WHERE id = ?::uuid", headSha, headSha, pullRequestId);
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
@@ -557,7 +557,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.reason").value("AGENT_CONFIGURATION"));
 
         // A later head, which may undo the change, leaves the record where it is.
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ? WHERE id = ?::uuid",
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET head_sha = ? WHERE id = ?::uuid",
                 "89abcdef0123456789abcdef0123456789abcdef", pullRequestId);
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
@@ -571,7 +571,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
      * A push allowance answered OWN_PULL_REQUEST through the controller stamps push_allowed_at on the agent's
      * pull request, so the first head move after it is covered and records nothing. A later head move counted
      * with no new allowance is noticed: that head is recorded in unchecked_push_head_sha and the push is
-     * counted all the same, because Kaya warns about such a push and refuses none.
+     * counted all the same, because Skills warns about such a push and refuses none.
      */
     @Test
     void getPushAllowance_stampsThePullRequest_andALaterMoveWithoutAnAllowanceRecordsTheUncheckedHead()
@@ -580,9 +580,9 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         String firstHead = "1111111111111111111111111111111111111111";
         String secondHead = "2222222222222222222222222222222222222222";
         String thirdHead = "3333333333333333333333333333333333333333";
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ? WHERE id = ?::uuid", firstHead,
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET head_sha = ? WHERE id = ?::uuid", firstHead,
                 pullRequestId);
-        int number = jdbcTemplate.queryForObject("SELECT number FROM kaya.agent_pull_requests WHERE id = ?::uuid",
+        int number = jdbcTemplate.queryForObject("SELECT number FROM skills.agent_pull_requests WHERE id = ?::uuid",
                 Integer.class, pullRequestId);
         // GitHub is played by the spies: the integration is on for this organization and every head changes
         // one application file, never agent configuration.
@@ -607,7 +607,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 "main", secondHead, thirdHead);
         assertEquals(thirdHead, uncheckedHeadOf(pullRequestId));
         assertEquals(2, jdbcTemplate.queryForObject(
-                "SELECT fix_runs_used FROM kaya.agent_pull_requests WHERE id = ?::uuid", Integer.class,
+                "SELECT fix_runs_used FROM skills.agent_pull_requests WHERE id = ?::uuid", Integer.class,
                 pullRequestId));
     }
 
@@ -622,7 +622,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         String pullRequestId = openPullRequestOf(agentId, 1);
         doReturn(true).when(githubApprovalsClient).isConfigured();
         doReturn(true).when(githubClient).isEnabledFor(UUID.fromString(tenant.id()));
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET not_checked_head_sha = ? WHERE id = ?::uuid",
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET not_checked_head_sha = ? WHERE id = ?::uuid",
                 "89abcdef0123456789abcdef0123456789abcdef", pullRequestId);
 
         // Act and assert: refused while the record is there.
@@ -633,7 +633,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.reason").value("HEAD_NOT_CHECKED"));
 
         // A sweep that reads the head clears the record; the agent may push again.
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET not_checked_head_sha = NULL WHERE id = ?::uuid",
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET not_checked_head_sha = NULL WHERE id = ?::uuid",
                 pullRequestId);
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
@@ -643,7 +643,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * With a blank approvals App configuration, as in this test environment, Kaya can neither count nor check
+     * With a blank approvals App configuration, as in this test environment, Skills can neither count nor check
      * the agent's pushes, so the agent's own open pull request with pushes left is refused as
      * HEAD_NOT_CHECKED instead of allowed as OWN_PULL_REQUEST.
      */
@@ -662,13 +662,13 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     private Object pushAllowedAt(String pullRequestId) {
         return jdbcTemplate.queryForObject(
-                "SELECT push_allowed_at FROM kaya.agent_pull_requests WHERE id = ?::uuid", Object.class,
+                "SELECT push_allowed_at FROM skills.agent_pull_requests WHERE id = ?::uuid", Object.class,
                 pullRequestId);
     }
 
     private String uncheckedHeadOf(String pullRequestId) {
         return jdbcTemplate.queryForObject(
-                "SELECT unchecked_push_head_sha FROM kaya.agent_pull_requests WHERE id = ?::uuid", String.class,
+                "SELECT unchecked_push_head_sha FROM skills.agent_pull_requests WHERE id = ?::uuid", String.class,
                 pullRequestId);
     }
 
@@ -680,7 +680,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     void getPushAllowance_anotherAgentsMachine_isRefusedWithoutTheOwnersCount() throws Exception {
         openPullRequestOf(agentId, 2);
         String otherAgentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                "KAZAN", "KAYA");
+                "KAZAN", "SKILLS");
 
         askPushAllowance(issueMachineToken(otherAgentId), APPROVAL_REPOSITORY, BRANCH)
                 .andExpect(status().isOk())
@@ -705,7 +705,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.pushesUsed").value(0))
                 .andExpect(jsonPath("$.data.reason").value("NOT_OWN_BRANCH"));
 
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET state = 'CLOSED'::kaya_agent_pull_request_state_enum "
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET state = 'CLOSED'::skills_agent_pull_request_state_enum "
                 + "WHERE id = ?::uuid", pullRequestId);
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
@@ -737,7 +737,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.pushesUsed").value(0))
                 .andExpect(jsonPath("$.data.reason").value("OWN_RUN"));
 
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", buildRunId);
 
         askPushAllowance(machineToken, servedRepository, servedBranch)
@@ -781,8 +781,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     void getPushAllowance_ownPullRequestFromAnotherSession_isRefusedAsNotTheRunSession() throws Exception {
         // Arrange: the agent's open pull request, opened by a build run started from the watch session.
         String pullRequestId = openPullRequestOf(agentId, 0);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET session_id = 'session-watch' WHERE id = "
-                + "(SELECT agent_run_id FROM kaya.agent_pull_requests WHERE id = ?::uuid)", pullRequestId);
+        jdbcTemplate.update("UPDATE skills.agent_runs SET session_id = 'session-watch' WHERE id = "
+                + "(SELECT agent_run_id FROM skills.agent_pull_requests WHERE id = ?::uuid)", pullRequestId);
 
         // Act and assert
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH, "session-plan-run")
@@ -820,7 +820,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * The route takes only the machine token: a person's JWT is refused with 401 KAY_SEC_003.
+     * The route takes only the machine token: a person's JWT is refused with 401 SKL_SEC_003.
      */
     @Test
     void getPushAllowance_personsJwt_answers401MachineTokenRefused() throws Exception {
@@ -845,7 +845,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(201, answer.getResponse().getStatus());
         assertEquals(1L, plansOfTicket());
         assertEquals(0, jdbcTemplate.queryForObject(
-                "SELECT coalesce(cardinality(file_scope), -1) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid",
+                "SELECT coalesce(cardinality(file_scope), -1) FROM skills.agent_plan_versions WHERE ticket_id = ?::uuid",
                 Integer.class, ticketId));
     }
 
@@ -858,7 +858,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/plan"), planBody(",\"fileScope\":[]")))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_043"))
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_043"))
                 .andExpect(jsonPath("$.error.errorValues.runId").value(runId));
 
         assertEquals(0L, plansOfTicket());
@@ -891,7 +891,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         void olderQueuedDutyRun_answersTheTicketRun() throws Exception {
             // Arrange: next to its queued ticket run, the agent has a duty run queued an hour earlier.
             String dutyRunId = insertDutyRun(agentId, AgentRunState.QUEUED);
-            jdbcTemplate.update("UPDATE kaya.agent_runs SET created_at = created_at - interval '1 hour' "
+            jdbcTemplate.update("UPDATE skills.agent_runs SET created_at = created_at - interval '1 hour' "
                     + "WHERE id = ?::uuid", dutyRunId);
 
             // Act: the agent's session asks for its next run.
@@ -940,12 +940,12 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
      */
     private String openPullRequestOf(String agentUserId, int pushesUsed) throws Exception {
         BuildRun build = queuedBuildRun(agentUserId);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         // A pull request number is unique per repository across every test class, so each test draws its own.
         int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                       repository_full_name, number, url, head_branch, fix_runs_used)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, ?)
                 RETURNING id::text

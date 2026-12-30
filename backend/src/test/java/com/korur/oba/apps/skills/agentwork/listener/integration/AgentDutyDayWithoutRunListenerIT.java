@@ -74,7 +74,7 @@ class AgentDutyDayWithoutRunListenerIT extends AbstractAgentRunIT {
         organizationId = tenant.organization().getId();
         namedPersonId = tenant.member().getUser().getId();
         dutyId = insertActiveDuty(agentId);
-        jdbcTemplate.update("UPDATE kaya.duties SET named_user_id = ? WHERE id = ?", namedPersonId, dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET named_user_id = ? WHERE id = ?", namedPersonId, dutyId);
     }
 
     @Test

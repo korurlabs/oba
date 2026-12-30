@@ -45,7 +45,7 @@ its name is free again, and nothing composes, versions or moves it any more.
  * version, release and seed domains.
  */
 @Entity
-@Table(name = "packs", schema = "kaya")
+@Table(name = "packs", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

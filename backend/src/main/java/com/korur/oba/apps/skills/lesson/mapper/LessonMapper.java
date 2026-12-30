@@ -21,7 +21,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.skills.lesson.dto.internal.LessonEvidenceViewInternal;
@@ -56,7 +56,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * Bigger picture:
  * A lesson keeps plain ids of other domains. This mapper names them itself: repositories through
  * {@link RepositoryQueryService}, and authors, reviewers and evidence senders with whether each is a person or
- * an agent through {@link KayaUserQueryService}, once per page or lesson, the repositories of delivered lessons
+ * an agent through {@link SkillsUserQueryService}, once per page or lesson, the repositories of delivered lessons
  * included. The lesson's session, its recurrence count, its evidence and what the signed-in user may do with it
  * always come from the caller, for the reasons given on {@link #toListResponses}.
  *
@@ -75,7 +75,7 @@ public class LessonMapper {
             .thenComparing(LessonReferenceResponse::id);
 
     private final RepositoryQueryService repositoryQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final DeliveryProposalProperties deliveryProposalProperties;
 
     /**
@@ -115,8 +115,8 @@ public class LessonMapper {
         // The authors and reviewers of the page with their names and whether each is a person or an agent; a person
         // who left keeps both, since the lesson they wrote or decided stays theirs
         Set<UUID> userIds = selectUserIds(lessons);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(organizationId, userIds);
 
         // One row per lesson, in the page's order
         return buildListRows(lessons, repositoryNames, userNames, userKinds, readerViews, recurrences);
@@ -156,13 +156,13 @@ public class LessonMapper {
         // or an agent, one lookup each; a person who left keeps both, since what they wrote stays theirs
         Set<UUID> userIds = selectUserIds(List.of(lesson));
         userIds.addAll(selectEvidenceUserIds(evidence));
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(),
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(),
                 userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(lesson.getOrganizationId(), userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(lesson.getOrganizationId(), userIds);
         LessonReferenceResponse user = buildUserReference(lesson.getUserId(), userNames, userKinds);
         LessonReferenceResponse decidedBy = buildUserReference(lesson.getDecidedByUserId(), userNames, userKinds);
 
-        // The session the reader may see; none when Kaya does not know it or the reader may not read it
+        // The session the reader may see; none when Skills does not know it or the reader may not read it
         LessonSessionResponse session = buildSession(readerView.session());
 
         return LessonDetailResponse.builder()
@@ -213,8 +213,8 @@ public class LessonMapper {
 
         // The authors with their display names and whether each is a person or an agent; an author who left stays an
         // option, by name, as long as a lesson of theirs is listed
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(organizationId, userIds);
 
         // A repository has no kind; only the authors are marked as a person or an agent
         return LessonFiltersResponse.builder()
@@ -235,7 +235,7 @@ public class LessonMapper {
      * names are read here in one lookup, however many lessons the page holds. The organization comes from the
      * caller because a title row carries no organization id; it is the scope of that lookup. The moment the
      * checkout last read the lessons comes from the caller, which takes it from the checkout's request and refuses
-     * a malformed one; Kaya stores it nowhere, so it exists only for this read.
+     * a malformed one; Skills stores it nowhere, so it exists only for this read.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -317,7 +317,7 @@ public class LessonMapper {
      * Bigger picture:
      * Called by {@link com.korur.oba.apps.skills.lesson.service.LessonService#create} once the lesson is saved, so
      * the CLI can show the member where a person decides on it. The page address is built here from the web
-     * address Kaya is configured with, {@link DeliveryProposalProperties#webUrl}, and the new lesson's id.
+     * address Skills is configured with, {@link DeliveryProposalProperties#webUrl}, and the new lesson's id.
      *
      * @docType STANDARD
      * @author Kadir Kara
@@ -327,7 +327,7 @@ public class LessonMapper {
      * @return the answer
      */
     public LessonDeliveryCreatedResponse toDeliveryCreatedResponse(Lesson lesson) {
-        // The page a person reviews the lesson on, under the web address Kaya is configured with.
+        // The page a person reviews the lesson on, under the web address Skills is configured with.
         String url = buildLessonUrl(lesson.getId());
 
         return LessonDeliveryCreatedResponse.builder()
@@ -590,7 +590,7 @@ public class LessonMapper {
     }
 
     private LessonSessionResponse buildSession(Session session) {
-        // A session Kaya does not know, or one the reader may not read, is not shown
+        // A session Skills does not know, or one the reader may not read, is not shown
         if (session == null) {
             return null;
         }
@@ -729,7 +729,7 @@ public class LessonMapper {
                         .userKind(userKinds.get(lesson.getDecidedByUserId()))
                         .build();
             }
-            // The session the reader may see; none when Kaya does not know it or the reader may not read it
+            // The session the reader may see; none when Skills does not know it or the reader may not read it
             LessonReaderViewInternal readerView = readerViews.get(lesson.getId());
             LessonSessionResponse session = null;
             if (readerView.session() != null) {

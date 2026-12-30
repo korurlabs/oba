@@ -55,7 +55,7 @@ public interface UserQueryService {
      *
      * Bigger picture:
      * {@link #getUserEntitiesByIds} leaves deleted users out, which suits a lookup of who may act now.
-     * This one serves names on history, such as the people behind Kaya's versions and reviews, where
+     * This one serves names on history, such as the people behind Skills' versions and reviews, where
      * the person who made a change stays its author after leaving. The lookup is limited to the members
      * of the organization, removed members included, and to its agents, so an id of another
      * organization's user finds nothing. It reads past the soft delete filter through

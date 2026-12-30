@@ -50,7 +50,7 @@ class SessionControllerIT extends AbstractSessionIT {
     }
 
     private MvcResult listAs(Team team, RequestPostProcessor jwt, String query) throws Exception {
-        return mockMvc.perform(in(team.tenant(), get("/kaya/sessions" + query), jwt, null))
+        return mockMvc.perform(in(team.tenant(), get("/skills/sessions" + query), jwt, null))
                 .andExpect(status().isOk())
                 .andReturn();
     }
@@ -62,7 +62,7 @@ class SessionControllerIT extends AbstractSessionIT {
     private long countStatementsOfListing(Team team, int amount) throws Exception {
         // Only the listing's own statements count, not those of a scheduled job that runs beside it.
         return RequestStatements.ranBy(() ->
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions").param("amount", String.valueOf(amount))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions").param("amount", String.valueOf(amount))
                             .param("page", "1"), jwtOf(team.tenant().admin().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(amount))).size();
@@ -70,7 +70,7 @@ class SessionControllerIT extends AbstractSessionIT {
 
     private String agentOwnedBy(Team team, Person owner) {
         String agentId = createAgent(team.tenant(), "agent " + uniqueSuffix(), AgentFlow.ROUTINE,
-                AgentProvider.ANTHROPIC, "KAZAN", "KAYA");
+                AgentProvider.ANTHROPIC, "KAZAN", "SKILLS");
         jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
                 owner.userId(), agentId);
         return agentId;
@@ -80,9 +80,9 @@ class SessionControllerIT extends AbstractSessionIT {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].sessionId");
     }
 
-    /** The id of the Kaya account ingest learned for the email in the team's organization. */
+    /** The id of the Skills account ingest learned for the email in the team's organization. */
     private String accountIdOf(Team team, String email) {
-        return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.accounts WHERE organization_id = ? AND account_email = ?",
+        return jdbcTemplate.queryForObject("SELECT id::text FROM skills.accounts WHERE organization_id = ? AND account_email = ?",
                 String.class, team.tenant().organization().getId(), email);
     }
 
@@ -132,11 +132,11 @@ class SessionControllerIT extends AbstractSessionIT {
                 section(batch, "summary").put("title", "Export the board");
                 section(batch, "summary").put("branch", "feature/board-export");
                 section(batch, "summary").put("model", "claude-opus-5-5");
-                section(batch, "summary").put("ticket", "KAYA-42");
+                section(batch, "summary").put("ticket", "SKILLS-42");
                 section(batch, "machine").put("account", account("ada.claude@" + team.tenant().domain()));
             });
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].sessionId").value(session))
@@ -160,7 +160,7 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             ingestSession(team.adaLaptop(), remote(), 1);
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions"), team.ada().jwt(), null))
                     .andExpect(jsonPath("$.data[0].links.length()").value(0));
         }
 
@@ -168,7 +168,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void emptyOrganization_returnsAnEmptyPage() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0))
                     .andExpect(jsonPath("$.pagination.totalElements").value(0));
@@ -199,9 +199,9 @@ class SessionControllerIT extends AbstractSessionIT {
 
             assertEquals("60", read(list(team, ""), "$.pagination.pageSize"));
             assertEquals("60", read(list(team, "?amount=60"), "$.pagination.pageSize"));
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions?amount=61"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions?amount=61"), team.ada().jwt(), null))
                     .andExpect(status().isUnprocessableEntity());
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions?amount=0"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions?amount=0"), team.ada().jwt(), null))
                     .andExpect(status().isUnprocessableEntity());
         }
 
@@ -209,7 +209,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void searchOverLimit_isRefused() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions").param("search", "x".repeat(201)), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions").param("search", "x".repeat(201)), team.ada().jwt(), null))
                     .andExpect(status().isUnprocessableEntity());
         }
     }
@@ -219,7 +219,7 @@ class SessionControllerIT extends AbstractSessionIT {
     class ReaderScope {
 
         private MvcResult filtersAs(Team team, RequestPostProcessor jwt) throws Exception {
-            return mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), jwt, null))
+            return mockMvc.perform(in(team.tenant(), get("/skills/sessions/filters"), jwt, null))
                     .andExpect(status().isOk())
                     .andReturn();
         }
@@ -227,7 +227,7 @@ class SessionControllerIT extends AbstractSessionIT {
         private void expectNotFound(Team team, Person reader, String path, String session) throws Exception {
             mockMvc.perform(in(team.tenant(), get(path), reader.jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.sessionId").value(session));
         }
 
@@ -288,7 +288,7 @@ class SessionControllerIT extends AbstractSessionIT {
             ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("model", "claude-opus-5-5"));
             ingestSession(team.cyDesktop(), remote, 1, batch -> section(batch, "summary").put("model", "claude-haiku-5"));
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/filters"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.users.length()").value(1))
                     .andExpect(jsonPath("$.data.users[0].id").value(team.ada().userId()))
@@ -309,22 +309,22 @@ class SessionControllerIT extends AbstractSessionIT {
             for (RequestPostProcessor jwt : new RequestPostProcessor[] {jwtOf(team.tenant().admin().getUser()),
                     jwtOf(team.tenant().owner().getUser())}) {
                 assertEquals(2, sessionsOf(listAs(team, jwt, "")).size());
-                mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), jwt, null))
+                mockMvc.perform(in(team.tenant(), get("/skills/sessions/filters"), jwt, null))
                         .andExpect(jsonPath("$.data.users.length()").value(2))
                         .andExpect(jsonPath("$.data.machines.length()").value(2));
             }
         }
 
         @Test
-        @DisplayName("A member opening another member's session, events or handoffs gets 404 KAY_NF_001")
+        @DisplayName("A member opening another member's session, events or handoffs gets 404 SKL_NF_001")
         void member_anotherMembersSession_answers404OnEveryRead() throws Exception {
             Team team = newTeam();
             String cys = ingestSession(team.cyDesktop(), remote(), 2, batch -> withHandoffs(batch,
                     handoff(HANDOFF_PATH, HANDOFF_CONTENT, "2026-10-20T09:10:00Z")));
 
-            expectNotFound(team, team.ada(), "/kaya/sessions/" + cys, cys);
-            expectNotFound(team, team.ada(), "/kaya/sessions/" + cys + "/events", cys);
-            expectNotFound(team, team.ada(), "/kaya/sessions/" + cys + "/handoffs", cys);
+            expectNotFound(team, team.ada(), "/skills/sessions/" + cys, cys);
+            expectNotFound(team, team.ada(), "/skills/sessions/" + cys + "/events", cys);
+            expectNotFound(team, team.ada(), "/skills/sessions/" + cys + "/handoffs", cys);
         }
 
         @Test
@@ -333,9 +333,9 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             String cys = ingestSession(team.cyDesktop(), remote(), 1);
 
-            MvcResult unreadable = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + cys), team.ada().jwt(), null))
+            MvcResult unreadable = mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + cys), team.ada().jwt(), null))
                     .andReturn();
-            MvcResult unknown = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + cys + "x"), team.ada().jwt(), null))
+            MvcResult unknown = mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + cys + "x"), team.ada().jwt(), null))
                     .andReturn();
 
             assertEquals(404, unreadable.getResponse().getStatus());
@@ -350,11 +350,11 @@ class SessionControllerIT extends AbstractSessionIT {
             Machine agentMachine = registerMachineForUser(team.tenant(), agentId, "cloud");
             String session = ingestSession(agentMachine, remote(), 2);
 
-            for (String path : List.of("/kaya/sessions/" + session, "/kaya/sessions/" + session + "/events",
-                    "/kaya/sessions/" + session + "/handoffs")) {
+            for (String path : List.of("/skills/sessions/" + session, "/skills/sessions/" + session + "/events",
+                    "/skills/sessions/" + session + "/handoffs")) {
                 mockMvc.perform(in(team.tenant(), get(path), team.ada().jwt(), null)).andExpect(status().isOk());
             }
-            expectNotFound(team, team.cy(), "/kaya/sessions/" + session, session);
+            expectNotFound(team, team.cy(), "/skills/sessions/" + session, session);
         }
 
         @Test
@@ -365,8 +365,8 @@ class SessionControllerIT extends AbstractSessionIT {
 
             for (RequestPostProcessor jwt : new RequestPostProcessor[] {jwtOf(team.tenant().admin().getUser()),
                     jwtOf(team.tenant().owner().getUser())}) {
-                for (String path : List.of("/kaya/sessions/" + cys, "/kaya/sessions/" + cys + "/events",
-                        "/kaya/sessions/" + cys + "/handoffs")) {
+                for (String path : List.of("/skills/sessions/" + cys, "/skills/sessions/" + cys + "/events",
+                        "/skills/sessions/" + cys + "/handoffs")) {
                     mockMvc.perform(in(team.tenant(), get(path), jwt, null)).andExpect(status().isOk());
                 }
             }
@@ -382,11 +382,11 @@ class SessionControllerIT extends AbstractSessionIT {
             String remote = remote();
             String byTitle = ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("title", "Export the Board"));
             String byBranch = ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("branch", "feature/EXPORT-csv"));
-            String byTicket = ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("ticket", "KAYA-42"));
+            String byTicket = ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("ticket", "SKILLS-42"));
             ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("title", "Unrelated"));
 
             List<String> exports = sessionsOf(list(team, "?search=export"));
-            List<String> tickets = sessionsOf(list(team, "?search=kaya-42"));
+            List<String> tickets = sessionsOf(list(team, "?search=skills-42"));
 
             assertEquals(2, exports.size());
             assertEquals(true, exports.containsAll(List.of(byTitle, byBranch)));
@@ -401,7 +401,7 @@ class SessionControllerIT extends AbstractSessionIT {
             String percent = ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("title", "Reach 100% coverage"));
             ingestSession(team.adaLaptop(), remote, 1, batch -> section(batch, "summary").put("title", "Reach 100 percent"));
 
-            MvcResult result = mockMvc.perform(in(team.tenant(), get("/kaya/sessions").param("search", "100%"), team.ada().jwt(), null))
+            MvcResult result = mockMvc.perform(in(team.tenant(), get("/skills/sessions").param("search", "100%"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andReturn();
 
@@ -414,7 +414,7 @@ class SessionControllerIT extends AbstractSessionIT {
             String inFirst = ingestSession(team.adaLaptop(), remote(), 1);
             ingestSession(team.adaLaptop(), remote(), 1);
             String repositoryId = jdbcTemplate.queryForObject(
-                    "SELECT repository_id::text FROM kaya.sessions WHERE session_id = ?", String.class, inFirst);
+                    "SELECT repository_id::text FROM skills.sessions WHERE session_id = ?", String.class, inFirst);
 
             assertEquals(List.of(inFirst), sessionsOf(list(team, "?repositoryId=" + repositoryId)));
         }
@@ -524,7 +524,7 @@ class SessionControllerIT extends AbstractSessionIT {
             });
             ingestSession(other.adaLaptop(), remote(), 1, batch -> section(batch, "summary").put("model", "claude-other-9"));
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/filters"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.users.length()").value(1))
                     .andExpect(jsonPath("$.data.users[0].id").value(team.ada().userId()))
@@ -541,7 +541,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void filterOptions_ofAnEmptyOrganization_areEmpty() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/filters"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/filters"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.users.length()").value(0))
                     .andExpect(jsonPath("$.data.models.length()").value(0));
@@ -561,7 +561,7 @@ class SessionControllerIT extends AbstractSessionIT {
                     batch -> section(batch, "machine").put("account", account(email)));
 
             // Act: Ada opens the session's detail.
-            ResultActions detail = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session),
+            ResultActions detail = mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session),
                     team.ada().jwt(), null));
 
             // Assert: the detail is a person's and names her account.
@@ -581,7 +581,7 @@ class SessionControllerIT extends AbstractSessionIT {
                 withHandoffs(batch, handoff(HANDOFF_PATH, HANDOFF_CONTENT, "2026-10-20T09:10:00Z"));
             });
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.sessionId").value(session))
                     .andExpect(jsonPath("$.data.title").value("Export the board"))
@@ -603,9 +603,9 @@ class SessionControllerIT extends AbstractSessionIT {
         void unknownSession_answers404() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/no-such-session"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/no-such-session"), team.ada().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.sessionId").value("no-such-session"));
         }
 
@@ -613,7 +613,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void sessionIdWithForbiddenCharacters_answers422() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/bad.session"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/bad.session"), team.ada().jwt(), null))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         }
@@ -627,7 +627,7 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             String session = ingestSession(team.adaLaptop(), remote(), 3);
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/events"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/events"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(3))
                     .andExpect(jsonPath("$.data[0].seq").value(1))
@@ -641,10 +641,10 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             String session = ingestSession(team.adaLaptop(), remote(), 5);
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/events?afterSeq=3"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/events?afterSeq=3"), team.ada().jwt(), null))
                     .andExpect(jsonPath("$.data.length()").value(2))
                     .andExpect(jsonPath("$.data[0].seq").value(4));
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/events?afterSeq=5"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/events?afterSeq=5"), team.ada().jwt(), null))
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
 
@@ -657,7 +657,7 @@ class SessionControllerIT extends AbstractSessionIT {
             bash.put("command", "git status");
             send(team.adaLaptop().token(), batch(team.adaLaptop(), session, remote(), List.of(bash))).andExpect(status().isOk());
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/events"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/events"), team.ada().jwt(), null))
                     .andExpect(jsonPath("$.data[0].tool_name").value("Bash"))
                     .andExpect(jsonPath("$.data[0].command").value("git status"));
         }
@@ -667,7 +667,7 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             String session = ingestSession(team.adaLaptop(), remote(), 1);
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/events?afterSeq=-1"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/events?afterSeq=-1"), team.ada().jwt(), null))
                     .andExpect(status().isUnprocessableEntity());
         }
 
@@ -678,7 +678,7 @@ class SessionControllerIT extends AbstractSessionIT {
                     handoff("c-feature/review.md", "# R\n\n**Status:** DONE\n", "2026-10-20T09:20:00Z"),
                     handoff(HANDOFF_PATH, HANDOFF_CONTENT, "2026-10-20T09:10:00Z")));
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/handoffs"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/handoffs"), team.ada().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(2))
                     .andExpect(jsonPath("$.data[0].path").value(HANDOFF_PATH))
@@ -693,7 +693,7 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             String session = ingestSession(team.adaLaptop(), remote(), 1);
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/handoffs"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/handoffs"), team.ada().jwt(), null))
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
     }
@@ -713,12 +713,12 @@ class SessionControllerIT extends AbstractSessionIT {
             denied.put("tool_name", "Bash");
             denied.put("tool_use_id", "toolu_01");
             denied.put("reason", "Pushing to the default branch is not allowed");
-            // The member's machine sends the event to Kaya.
+            // The member's machine sends the event to Skills.
             send(team.adaLaptop().token(), batch(team.adaLaptop(), session, remote(), List.of(denied)))
                     .andExpect(status().isOk());
 
             // Act: the member opens the session's events.
-            ResultActions events = mockMvc.perform(in(team.tenant(), get("/kaya/sessions/" + session + "/events"),
+            ResultActions events = mockMvc.perform(in(team.tenant(), get("/skills/sessions/" + session + "/events"),
                     team.ada().jwt(), null));
 
             // Assert: the events show the refusal with its tool and its reason.
@@ -739,10 +739,10 @@ class SessionControllerIT extends AbstractSessionIT {
             Team other = newTeam();
             String session = ingestSession(team.adaLaptop(), remote(), 2);
 
-            for (String path : List.of("/kaya/sessions/" + session, "/kaya/sessions/" + session + "/events", "/kaya/sessions/" + session + "/handoffs")) {
+            for (String path : List.of("/skills/sessions/" + session, "/skills/sessions/" + session + "/events", "/skills/sessions/" + session + "/handoffs")) {
                 mockMvc.perform(in(other.tenant(), get(path), other.ada().jwt(), null))
                         .andExpect(status().isNotFound())
-                        .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                        .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                         .andExpect(jsonPath("$.error.errorValues.sessionId").value(session));
             }
         }
@@ -773,7 +773,7 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             Team other = newTeam();
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/sessions"), other.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/sessions"), other.ada().jwt(), null))
                     .andExpect(status().isForbidden());
         }
     }
@@ -785,7 +785,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void requestWithoutJwt_answers401() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(get("/kaya/sessions").header("X-Organization-ID", team.tenant().id()))
+            mockMvc.perform(get("/skills/sessions").header("X-Organization-ID", team.tenant().id()))
                     .andExpect(status().isUnauthorized());
         }
 
@@ -793,7 +793,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void requestWithMachineToken_answers401() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(get("/kaya/sessions")
+            mockMvc.perform(get("/skills/sessions")
                             .header("X-Organization-ID", team.tenant().id())
                             .header("Authorization", "Bearer " + team.adaLaptop().token()))
                     .andExpect(status().isUnauthorized());
@@ -803,7 +803,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void requestWithoutOrganizationHeader_isRefused() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(get("/kaya/sessions").with(team.ada().jwt()))
+            mockMvc.perform(get("/skills/sessions").with(team.ada().jwt()))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -815,7 +815,7 @@ class SessionControllerIT extends AbstractSessionIT {
         void formerChatsPath_answers404() throws Exception {
             Team team = newTeam();
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/chats"), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/chats"), team.ada().jwt(), null))
                     .andExpect(status().isNotFound());
         }
 
@@ -824,7 +824,7 @@ class SessionControllerIT extends AbstractSessionIT {
             Team team = newTeam();
             String session = ingestSession(team.adaLaptop(), remote(), 2);
 
-            mockMvc.perform(in(team.tenant(), get("/kaya/chats/" + session), team.ada().jwt(), null))
+            mockMvc.perform(in(team.tenant(), get("/skills/chats/" + session), team.ada().jwt(), null))
                     .andExpect(status().isNotFound());
         }
     }

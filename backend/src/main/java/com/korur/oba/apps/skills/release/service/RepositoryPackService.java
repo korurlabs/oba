@@ -51,12 +51,12 @@ public interface RepositoryPackService {
      * @param repositoryId   the repository
      * @param request        the packs in position order with their mount folders
      * @return the packs and the latest release
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository or pack, or deleted the pack
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when a
-     *         pack is listed twice or the composition breaks a rule, KAY_CFG_026 when a mount folder
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_001 when a
+     *         pack is listed twice or the composition breaks a rule, SKL_CFG_026 when a mount folder
      *         is malformed, below a delivered config folder, given twice, or inside or around another
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_003 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_003 when the
      *         composition gives a path from two packs not on one chain
      */
     RepositoryPackResponse replacePacks(User actor, UUID organizationId, UUID repositoryId, RepositoryPackUpdateRequest request);
@@ -71,10 +71,10 @@ public interface RepositoryPackService {
      * @param repositoryId   the repository
      * @param mounts         the packs in position order, each at the root or in its mount folder
      * @return true when the list changed
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when a
-     *         pack is listed twice, KAY_CFG_026 when a mount folder is malformed, below a delivered
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_001 when a
+     *         pack is listed twice, SKL_CFG_026 when a mount folder is malformed, below a delivered
      *         config folder, given twice, or inside or around another
      */
     boolean writePacks(UUID organizationId, UUID repositoryId, List<PackMountInternal> mounts);
@@ -93,13 +93,13 @@ public interface RepositoryPackService {
      * @param packId         the pack
      * @param request        the new parent; null for a root pack
      * @return the parent and the number of releases created
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack or parent, or deleted it
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_037 when the
-     *         parent is the pack itself or a pack below it; KAY_CFG_003 when a changed composition
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_037 when the
+     *         parent is the pack itself or a pack below it; SKL_CFG_003 when a changed composition
      *         gives a path from two owners
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_031 when the
-     *         new chain locks an item of the pack or a pack below it; KAY_CFG_001 when an override
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_031 when the
+     *         new chain locks an item of the pack or a pack below it; SKL_CFG_001 when an override
      *         has no item in the new chain or a changed composition breaks another rule
      */
     PackParentResponse setPackParent(User actor, UUID organizationId, UUID packId, PackParentRequest request);
@@ -115,11 +115,11 @@ public interface RepositoryPackService {
      * @param packId         the pack
      * @param request        the new flag
      * @return the flag and the number of releases created
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack, or deleted it
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_001 when a
      *         changed composition breaks a rule, such as a guardrail without a settings file
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_003 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_003 when a
      *         changed composition gives a path from two owners
      */
     PackRequiredResponse setPackRequired(User actor, UUID organizationId, UUID packId, PackRequiredRequest request);
@@ -150,22 +150,22 @@ public interface RepositoryPackService {
      *   no row, because every repository of the organization gets it anyway.
      * - Step 8 writes release 1: korur at the repository root first, then backend-java in services/api.
      * - When neither korur nor backend-java, nor a parent pack of either, has an approved version,
-     *   step 5 refuses with 409 KAY_CFG_038 and no repository is created.
+     *   step 5 refuses with 409 SKL_CFG_038 and no repository is created.
      *
      * @param actor          the signed-in user, OWNER of the organization
      * @param organizationId the organization of the request
      * @param request        the remote, the optional display name and the optional chosen packs
      * @return the connected repository and its first release, never null
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
-     *         remoteUrl when Kaya does not accept the remote
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 with packId
+     *         remoteUrl when Skills does not accept the remote
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 with packId
      *         when a chosen pack is not one of the organization's packs, or is deleted
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_038 when no
-     *         composed pack or ancestor of one has an approved version; KAY_VAL_019 with repositoryId
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_038 when no
+     *         composed pack or ancestor of one has an approved version; SKL_VAL_019 with repositoryId
      *         and status when the organization already has a repository with this remote, ACTIVE or
-     *         ARCHIVED; KAY_CFG_003 when the composition gives a path from two packs not on one chain
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when a
-     *         chosen pack is listed twice or the composition breaks a rule; KAY_CFG_026 with rootPath
+     *         ARCHIVED; SKL_CFG_003 when the composition gives a path from two packs not on one chain
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_001 when a
+     *         chosen pack is listed twice or the composition breaks a rule; SKL_CFG_026 with rootPath
      *         when a chosen folder is malformed, reserved, taken or overlaps another
      */
     RepositoryCreateResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request);

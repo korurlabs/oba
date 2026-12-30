@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.constant.listener.MachineAccessListenerLogConstant;
 import com.korur.oba.apps.skills.machine.service.MachineService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -22,17 +22,17 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Retires an agent's Kaya machines, and revokes their tokens, when the agent loses Kaya.
+ * Retires an agent's Skills machines, and revokes their tokens, when the agent loses Skills.
  *
- * Kaya ingest reads neither the grants nor the member's apps, only the machine and its user, so a
+ * Skills ingest reads neither the grants nor the member's apps, only the machine and its user, so a
  * machine that outlives the grant keeps recording for the agent. The event comes from every path that
  * takes an app away, the Agents page and the generic app grants page alike, and only for a user who
- * really lost the app, so an agent that keeps Kaya through another grant keeps its machines.
+ * really lost the app, so an agent that keeps Skills through another grant keeps its machines.
  *
  * The handler runs synchronously inside the revoking transaction, unlike the listeners that act after
  * the commit: the grant and the machines end together through {@link MachineService#retireAllOfUser},
  * and a failure here rolls the revoke back rather than leaving a live machine behind a removed grant.
- * Only an agent's machines are retired; a person who loses Kaya keeps them, as before.
+ * Only an agent's machines are retired; a person who loses Skills keeps them, as before.
  */
 @Component
 @RequiredArgsConstructor
@@ -40,27 +40,27 @@ public class MachineAccessListener {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MachineAccessListener.class);
 
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final MachineService machineService;
     private final LoggingService loggingService;
 
     /**
-     * Retires the machines of an agent that lost Kaya in the organization.
+     * Retires the machines of an agent that lost Skills in the organization.
      *
      * @param event the app a user lost, published inside the revoking transaction
      */
     @EventListener
     public void onAppAccessRevoked(AppAccessRevokedEvent event) {
-        if (event.app() != App.KAYA) {
+        if (event.app() != App.SKILLS) {
             return;
         }
-        User user = kayaUserQueryService.getEntityById(event.userId());
+        User user = skillsUserQueryService.getEntityById(event.userId());
         if (!AgentValidator.isAgent(user)) {
             return;
         }
         int retired = machineService.retireAllOfUser(event.organizationId(), event.userId());
         loggingService.info(LOG_PREFIX, LogLayer.HANDLER,
-                MachineAccessListenerLogConstant.AGENT_KAYA_LOST_MACHINES_RETIRED,
+                MachineAccessListenerLogConstant.AGENT_SKILLS_LOST_MACHINES_RETIRED,
                 event.organizationId(), event.userId(), retired);
     }
 }

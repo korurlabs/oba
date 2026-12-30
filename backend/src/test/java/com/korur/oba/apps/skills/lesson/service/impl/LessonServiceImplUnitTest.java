@@ -34,7 +34,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.dto.request.LessonDecisionRequest;
@@ -114,7 +114,7 @@ class LessonServiceImplUnitTest {
         service = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, new AgentValidator(mock(UserQueryService.class), loggingService),
                 new LessonValidator(userAccessHelper, repositoryQueryService, loggingService),
-                new LessonMapper(repositoryQueryService, mock(KayaUserQueryService.class),
+                new LessonMapper(repositoryQueryService, mock(SkillsUserQueryService.class),
                         new DeliveryProposalProperties(WEB_URL)), lessonDeliveryRateLimiter, loggingService,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -137,7 +137,7 @@ class LessonServiceImplUnitTest {
 
             // Assert
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(Duration.ofSeconds(42), exception.getRetryAfter());
             // A lesson the token may not add costs its user's other machines nothing.
@@ -156,7 +156,7 @@ class LessonServiceImplUnitTest {
                     () -> service.admitCreate(principal));
 
             // Assert
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(Duration.ofSeconds(25), exception.getRetryAfter());
             verifyNoInteractions(lessonQueryService, repositoryQueryService, lessonRepository);
@@ -223,7 +223,7 @@ class LessonServiceImplUnitTest {
 
             // Assert
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(Duration.ofSeconds(25), exception.getRetryAfter());
             verifyNoInteractions(lessonQueryService, repositoryQueryService, lessonRepository);
@@ -324,7 +324,7 @@ class LessonServiceImplUnitTest {
             ForbiddenException exception = assertThrows(ForbiddenException.class, () -> service.decide(
                     reviewer, principal.organizationId(), lesson.getId(), decision(LessonDecision.APPROVE, null)));
 
-            assertEquals("KAY_LSN_002", exception.getErrorCode());
+            assertEquals("SKL_LSN_002", exception.getErrorCode());
             assertEquals(LessonStatus.PROPOSED, lesson.getStatus());
             verify(lessonRepository, never()).saveAndFlush(any(Lesson.class));
         }
@@ -337,7 +337,7 @@ class LessonServiceImplUnitTest {
             ForbiddenException exception = assertThrows(ForbiddenException.class, () -> service.decide(
                     reviewer, principal.organizationId(), lesson.getId(), decision(LessonDecision.APPROVE, null)));
 
-            assertEquals("KAY_LSN_002", exception.getErrorCode());
+            assertEquals("SKL_LSN_002", exception.getErrorCode());
             verify(lessonRepository, never()).saveAndFlush(any(Lesson.class));
         }
 
@@ -422,7 +422,7 @@ class LessonServiceImplUnitTest {
                 ConflictException exception = assertThrows(ConflictException.class, () -> service.decide(
                         reviewer, principal.organizationId(), lesson.getId(), decision(decision, "A reason")));
 
-                assertEquals("KAY_LSN_001", exception.getErrorCode(), status + " " + decision);
+                assertEquals("SKL_LSN_001", exception.getErrorCode(), status + " " + decision);
                 assertEquals(status, lesson.getStatus());
             }
             verify(lessonRepository, never()).saveAndFlush(any(Lesson.class));
@@ -487,7 +487,7 @@ class LessonServiceImplUnitTest {
                 ValidationException exception = assertThrows(ValidationException.class,
                         () -> service.create(principal, withEvidence(url)));
 
-                assertEquals("KAY_VAL_018", exception.getErrorCode(), url);
+                assertEquals("SKL_VAL_018", exception.getErrorCode(), url);
             }
             verifyNoInteractions(lessonRepository, lessonEvidenceRepository);
         }
@@ -520,7 +520,7 @@ class LessonServiceImplUnitTest {
                     lesson.getId(), new LessonEvidenceRequest(LessonEvidenceSource.CI_FAILURE,
                             "https://ci.example.org/run/1", "The build failed.", null)));
 
-            assertEquals("KAY_VAL_018", exception.getErrorCode());
+            assertEquals("SKL_VAL_018", exception.getErrorCode());
             verifyNoInteractions(lessonEvidenceRepository);
         }
 

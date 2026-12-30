@@ -61,9 +61,9 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String PULL_REQUEST_GONE_ON_GITHUB =
             "Agent pull request not found on GitHub, left as it is: pullRequestId={}, repository={}, number={}";
     public static final String RECONCILE_SKIPPED_NOT_FOUND =
-            "Agent pull request not read on GitHub, Kaya has no such row: pullRequestId={}";
+            "Agent pull request not read on GitHub, Skills has no such row: pullRequestId={}";
     public static final String RECONCILE_SKIPPED_NOT_OPEN =
-            "Agent pull request not read on GitHub, it is no longer open in Kaya: pullRequestId={}, number={}, "
+            "Agent pull request not read on GitHub, it is no longer open in Skills: pullRequestId={}, number={}, "
                     + "state={}";
     public static final String RECONCILE_SKIPPED_GITHUB_NOT_ENABLED =
             "Agent pull request not read on GitHub, the integration is not enabled for its organization: "

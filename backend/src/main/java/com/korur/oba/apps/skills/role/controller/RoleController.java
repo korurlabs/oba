@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.role.service.RoleQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/roles")
+@RequestMapping("/skills/roles")
 @Tag(name = "Roles", description = "Role files of pack and project versions")
 public class RoleController {
 
@@ -90,7 +90,7 @@ public class RoleController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such role"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such role"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RoleDetailResponse>> getRole(

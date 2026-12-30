@@ -29,7 +29,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 @Entity
 @Table(
         name = "session_handoff_snapshots",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "session_handoff_snapshots_session_id_path_uk", columnNames = {"session_id", "path"}))
 @Getter

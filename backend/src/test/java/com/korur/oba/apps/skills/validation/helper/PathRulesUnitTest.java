@@ -37,7 +37,7 @@ class PathRulesUnitTest {
             "README.md", ".agents/memory/lessons.md", ".agents/docs/x.md", ".mcp.json", "projects/kagi/.mcp.json", ".mcp.json.bak", ".claude/settings.local.json",
             ".agents/rules/../../etc/passwd", ".agents/rules//core.md", ".agents/rules/./core.md", ".agents\\rules\\core.md",
             "/AGENTS.md", ".agents/rules/", ".agents/pipelines/", ".agents/pipelines/../x.yaml",
-            ".agents/pipelines/feature.yaml", ".agents/pipelines/kaya/feature.yaml", ".codex/config.toml", "docs/private/conventions/a.png",
+            ".agents/pipelines/feature.yaml", ".agents/pipelines/skills/feature.yaml", ".codex/config.toml", "docs/private/conventions/a.png",
             "docs/private/conventions/", "docs/private/conventions/.md", "docs/private/conventions/a.txt",
             "docs/private/conventions/../x.md", "docs/private/conventions//a.md", "docs/other/a.md", "docs/private/a.md",
             "a/b/c/d/e/AGENTS.md", ".x/AGENTS.md", "x/../AGENTS.md", "projects/.kagi/AGENTS.md", "projects/kagi/CLAUDE.md",

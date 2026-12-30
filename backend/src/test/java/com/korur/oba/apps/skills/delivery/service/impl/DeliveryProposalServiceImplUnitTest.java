@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
@@ -25,7 +25,7 @@ import com.korur.oba.apps.skills.delivery.dto.request.DeliveryProposalRequest;
 import com.korur.oba.apps.skills.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.skills.delivery.service.DeliveryQueryService;
 import com.korur.oba.apps.skills.delivery.validator.DeliveryValidator;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.release.dto.embedded.PackVersionEntry;
@@ -82,7 +82,7 @@ class DeliveryProposalServiceImplUnitTest {
     @Mock
     private DeliveryMapper deliveryMapper;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private AgentValidator agentValidator;
     @Mock
@@ -100,7 +100,7 @@ class DeliveryProposalServiceImplUnitTest {
     void setUp() {
         service = new DeliveryProposalServiceImpl(deliveryQueryService, releaseQueryService, packQueryService,
                 versionService, versionQueryService, validationQueryService, deliveryMapper,
-                new DeliveryProposalProperties("https://kaya.test/"), kayaUserQueryService, agentValidator,
+                new DeliveryProposalProperties("https://skills.test/"), skillsUserQueryService, agentValidator,
                 deliveryValidator, loggingService);
         organizationId = UUID.randomUUID();
         userId = UUID.randomUUID();
@@ -174,7 +174,7 @@ class DeliveryProposalServiceImplUnitTest {
             VersionResponse version = version();
             when(versionService.propose(eq(userId), eq(organizationId), eq(packId), anyMap(), anyList(),
                     eq(REASON))).thenReturn(version);
-            String reviewUrl = "https://kaya.test/changes/" + version.id();
+            String reviewUrl = "https://skills.test/changes/" + version.id();
 
             // Act: the member proposes the rule.
             service.propose(principal, request(".agents/rules/backend.md"));
@@ -194,14 +194,14 @@ class DeliveryProposalServiceImplUnitTest {
             // The validator refuses two candidates.
             when(deliveryValidator.ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(organizationId,
                     repositoryId, true, List.of(first, second))).thenThrow(new ValidationException(
-                    ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS, Map.of()));
+                    ExceptionDomainSkillsError.DELIVERY_PROPOSAL_SPANS_OWNERS, Map.of()));
 
             // Act: the member proposes a new rule at the root.
             ValidationException refusal = assertThrows(ValidationException.class,
                     () -> service.propose(principal, request(".agents/rules/new.md")));
 
-            // Assert: the refusal is KAY_CFG_019, and nothing goes to review.
-            assertEquals("KAY_CFG_019", refusal.getErrorCode());
+            // Assert: the refusal is SKL_CFG_019, and nothing goes to review.
+            assertEquals("SKL_CFG_019", refusal.getErrorCode());
             verify(versionService, never()).propose(any(), any(), any(), anyMap(), anyList(), any());
         }
 
@@ -263,14 +263,14 @@ class DeliveryProposalServiceImplUnitTest {
             releaseDelivering(entry(".agents/rules/a.md", packA), entry(".agents/rules/b.md", packB));
             when(deliveryValidator.ensureProposalChangesOnlyOnePack(eq(principal.machineId()), any(),
                     eq(Map.of(".agents/rules/a.md", packA, ".agents/rules/b.md", packB)))).thenThrow(
-                    new ValidationException(ExceptionDomainKayaError.DELIVERY_PROPOSAL_SPANS_OWNERS, Map.of()));
+                    new ValidationException(ExceptionDomainSkillsError.DELIVERY_PROPOSAL_SPANS_OWNERS, Map.of()));
 
             // Act: the member proposes both rules.
             ValidationException refusal = assertThrows(ValidationException.class,
                     () -> service.propose(principal, request(".agents/rules/a.md", ".agents/rules/b.md")));
 
-            // Assert: the refusal is KAY_CFG_019, and nothing goes to review.
-            assertEquals("KAY_CFG_019", refusal.getErrorCode());
+            // Assert: the refusal is SKL_CFG_019, and nothing goes to review.
+            assertEquals("SKL_CFG_019", refusal.getErrorCode());
             verify(versionService, never()).propose(any(), any(), any(), anyMap(), anyList(), any());
         }
     }

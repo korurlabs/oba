@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.plan.entity.Plan;
 import com.korur.oba.apps.skills.plan.enums.PlanKind;
@@ -52,7 +52,7 @@ class PlanIngestServiceImplUnitTest {
     @Mock
     private PackQueryService packQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private EntityManager entityManager;
 
@@ -64,7 +64,7 @@ class PlanIngestServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         planIngestService = new PlanIngestServiceImpl(planRepository, planVersionRepository, sessionQueryService,
-                repositoryPackQueryService, packQueryService, kayaUserQueryService, entityManager,
+                repositoryPackQueryService, packQueryService, skillsUserQueryService, entityManager,
                 new LoggingService());
     }
 
@@ -89,7 +89,7 @@ class PlanIngestServiceImplUnitTest {
             when(planRepository.findWrittenLastBySessionInStateForUpdate(endedSession.getId(), PlanReviewState.OPEN,
                     PlanKind.AGENT)).thenReturn(List.of(firstPlan, secondPlan));
 
-            // Act: Kaya closes the session's undecided plans.
+            // Act: Skills closes the session's undecided plans.
             planIngestService.closeUndecidedPlans(endedSession);
 
             // Assert: both plans are closed and stored, and keep their versions.
@@ -108,7 +108,7 @@ class PlanIngestServiceImplUnitTest {
             when(planRepository.findWrittenLastBySessionInStateForUpdate(endedSession.getId(), PlanReviewState.OPEN,
                     PlanKind.AGENT)).thenReturn(List.of());
 
-            // Act: Kaya closes the session's undecided plans.
+            // Act: Skills closes the session's undecided plans.
             planIngestService.closeUndecidedPlans(endedSession);
 
             // Assert: no plan is stored.

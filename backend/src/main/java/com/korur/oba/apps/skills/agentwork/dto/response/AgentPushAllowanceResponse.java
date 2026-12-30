@@ -11,7 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import com.korur.oba.apps.skills.agentwork.enums.AgentPushAllowanceReason;
 
 /**
- * Kaya's answer to an agent session that asks before a push whether it may push to a branch. The reason
+ * Skills' answer to an agent session that asks before a push whether it may push to a branch. The reason
  * tells the managed hook which sentence to show; pushesUsed and maxPushes fill in the sentence on the
  * agent's own pull request, and pushesUsed stays 0 on another agent's, so no agent learns another's count.
  */

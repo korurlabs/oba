@@ -38,16 +38,16 @@ public final class AgentReviewExceptionLogConstant {
     public static final String REVIEW_SKIPPED_NO_REVIEWER =
             "No pull request review asked: no reviewer agent is configured. deliveryId={}, repository={}, number={}";
     public static final String AUTO_MERGE_RUN_NOT_FOUND =
-            "Auto-merge not requested, Kaya has no run that opened the agent pull request: "
+            "Auto-merge not requested, Skills has no run that opened the agent pull request: "
                     + "repository={}, number={}, agentRunId={}";
     public static final String AUTO_MERGE_REVIEWER_AGENT_RUN =
             "Auto-merge not requested, the reviewer agent's own run opened the agent pull request: "
                     + "repository={}, number={}, agentUserId={}";
     public static final String AUTO_MERGE_HEAD_NOT_READ =
-            "Auto-merge not requested, Kaya has not read the approved head of the agent pull request yet: "
+            "Auto-merge not requested, Skills has not read the approved head of the agent pull request yet: "
                     + "repository={}, number={}, approvedHeadSha={}, recordedHeadSha={}";
     public static final String AUTO_MERGE_HEAD_FLAGGED =
-            "Auto-merge not requested, Kaya flagged a head of the agent pull request or could not check it: "
+            "Auto-merge not requested, Skills flagged a head of the agent pull request or could not check it: "
                     + "repository={}, number={}, agentConfigHeadSha={}, uncheckedPushHeadSha={}, "
                     + "notCheckedHeadSha={}";
     public static final String AUTO_MERGE_BASE_NOT_DEFAULT_BRANCH =

@@ -24,7 +24,7 @@ import com.korur.oba.apps.skills.version.dto.request.ProposalFileRequest;
  */
 @Schema(description = "A change proposed from a checkout: the files edited on top of the release it runs")
 public record DeliveryProposalRequest(
-        @Schema(description = "The checkout's git remote, in any form git accepts; Kaya normalises it",
+        @Schema(description = "The checkout's git remote, in any form git accepts; Skills normalises it",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "git@github.com:korurlabs/village.git")
         @NotBlank(message = DeliveryConstant.REMOTE_URL_REQUIRED_MESSAGE)
         @Size(max = DeliveryConstant.REMOTE_URL_MAX_LENGTH, message = DeliveryConstant.REMOTE_URL_SIZE_MESSAGE)

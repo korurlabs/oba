@@ -126,7 +126,7 @@ class DutyTablesIT extends ObaIntegrationTest {
             UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
 
             // Assert: the column default made it STOPPED
-            assertThat(jdbcTemplate.queryForObject("SELECT status::text FROM kaya.duties WHERE id = ?", String.class,
+            assertThat(jdbcTemplate.queryForObject("SELECT status::text FROM skills.duties WHERE id = ?", String.class,
                     dutyId)).isEqualTo(DutyStatus.STOPPED.name());
         }
 
@@ -137,7 +137,7 @@ class DutyTablesIT extends ObaIntegrationTest {
             UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
 
             // Assert: the column default made the limit 0
-            assertThat(jdbcTemplate.queryForObject("SELECT max_ticket_starts_per_week FROM kaya.duties WHERE id = ?",
+            assertThat(jdbcTemplate.queryForObject("SELECT max_ticket_starts_per_week FROM skills.duties WHERE id = ?",
                     Integer.class, dutyId)).isZero();
         }
 
@@ -152,7 +152,7 @@ class DutyTablesIT extends ObaIntegrationTest {
             DutyFixture.updateMaxTicketStartsPerWeek(jdbcTemplate, dutyId, maxTicketStartsPerWeek);
 
             // Assert: the column and the entity both hold that limit
-            assertThat(jdbcTemplate.queryForObject("SELECT max_ticket_starts_per_week FROM kaya.duties WHERE id = ?",
+            assertThat(jdbcTemplate.queryForObject("SELECT max_ticket_starts_per_week FROM skills.duties WHERE id = ?",
                     Integer.class, dutyId)).isEqualTo(maxTicketStartsPerWeek);
             transaction.executeWithoutResult(status -> assertThat(
                     entityManager.find(Duty.class, dutyId).getMaxTicketStartsPerWeek())
@@ -171,7 +171,7 @@ class DutyTablesIT extends ObaIntegrationTest {
             // Assert: the entity and the column both hold that time
             transaction.executeWithoutResult(status -> assertThat(
                     entityManager.find(Duty.class, duty.getId()).getStartTime()).isEqualTo(DutyFixture.START_TIME));
-            assertThat(jdbcTemplate.queryForObject("SELECT start_time::text FROM kaya.duties WHERE id = ?",
+            assertThat(jdbcTemplate.queryForObject("SELECT start_time::text FROM skills.duties WHERE id = ?",
                     String.class, duty.getId())).isEqualTo("06:30:00");
         }
 
@@ -185,7 +185,7 @@ class DutyTablesIT extends ObaIntegrationTest {
             transaction.executeWithoutResult(status -> entityManager.persist(duty));
 
             // Assert: the stored version is 0
-            assertThat(jdbcTemplate.queryForObject("SELECT version FROM kaya.duties WHERE id = ?", Long.class,
+            assertThat(jdbcTemplate.queryForObject("SELECT version FROM skills.duties WHERE id = ?", Long.class,
                     duty.getId())).isZero();
         }
 
@@ -201,7 +201,7 @@ class DutyTablesIT extends ObaIntegrationTest {
                     status -> entityManager.find(Duty.class, duty.getId()).setName("Changed duty"));
 
             // Assert: the stored version went from 0 to 1
-            assertThat(jdbcTemplate.queryForObject("SELECT version FROM kaya.duties WHERE id = ?", Long.class,
+            assertThat(jdbcTemplate.queryForObject("SELECT version FROM skills.duties WHERE id = ?", Long.class,
                     duty.getId())).isEqualTo(1L);
         }
 
@@ -215,7 +215,7 @@ class DutyTablesIT extends ObaIntegrationTest {
             transaction.executeWithoutResult(status -> entityManager.persist(duty));
 
             // Assert: the column is empty
-            assertThat(jdbcTemplate.queryForObject("SELECT last_run_day FROM kaya.duties WHERE id = ?",
+            assertThat(jdbcTemplate.queryForObject("SELECT last_run_day FROM skills.duties WHERE id = ?",
                     LocalDate.class, duty.getId())).isNull();
         }
 
@@ -252,7 +252,7 @@ class DutyTablesIT extends ObaIntegrationTest {
             transaction.executeWithoutResult(status -> entityManager.persist(duty));
 
             // Assert: the column is empty
-            assertThat(jdbcTemplate.queryForObject("SELECT last_checked_day FROM kaya.duties WHERE id = ?",
+            assertThat(jdbcTemplate.queryForObject("SELECT last_checked_day FROM skills.duties WHERE id = ?",
                     LocalDate.class, duty.getId())).isNull();
         }
 
@@ -322,7 +322,7 @@ class DutyTablesIT extends ObaIntegrationTest {
 
             // Act and Assert: an insert that names no start time is refused, so the column has no default either
             assertRefused(() -> jdbcTemplate.update("""
-                    INSERT INTO kaya.duties (organization_id, name, goal, workflow_name, max_runs_per_day,
+                    INSERT INTO skills.duties (organization_id, name, goal, workflow_name, max_runs_per_day,
                                              agent_user_id, named_user_id, approver_user_id, repository_id)
                     VALUES (?, 'Sample duty', 'Sample goal', 'sample-workflow', 1, ?, ?, ?, ?)
                     """, organizationId, agentUserId, personId, personId, repositoryId), "start_time");

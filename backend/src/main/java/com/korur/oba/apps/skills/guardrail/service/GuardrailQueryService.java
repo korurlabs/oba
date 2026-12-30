@@ -39,7 +39,7 @@ public interface GuardrailQueryService {
      * @param organizationId the organization of the request
      * @param guardrailId    the guardrail
      * @return the guardrail with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such guardrail, or its blob is missing
      */
     GuardrailDetailResponse getGuardrail(UUID organizationId, UUID guardrailId);
@@ -53,7 +53,7 @@ public interface GuardrailQueryService {
      * @param organizationId the organization of the request
      * @param guardrailId    the guardrail
      * @return the guardrail
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such guardrail
      */
     Guardrail getEntityById(UUID organizationId, UUID guardrailId);

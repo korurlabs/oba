@@ -37,19 +37,19 @@ public interface PlanService {
      * @param planId         the plan
      * @param request        the version, decision, comment and line range
      * @return the recorded feedback
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such plan or the plan no such version
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_PLN_002 for a
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_PLN_002 for a
      *         missing comment on REQUEST_CHANGES or COMMENT, one line bound without the other, an end
      *         before the start, or a range past the version's last line
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_001 for an
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_PLN_001 for an
      *         APPROVE or REQUEST_CHANGES on a version that is not the latest
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 for an
      *         APPROVE by a member who is neither the plan's user nor ADMIN or OWNER; on an AGENT plan
      *         for any feedback by a member who is neither ADMIN or OWNER nor the owner of an agent that
      *         wrote a version of it, and for an APPROVE or REQUEST_CHANGES by a member below ADMIN or by
      *         the plan's own agent
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_005 for an
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_PLN_005 for an
      *         APPROVE or REQUEST_CHANGES on an AGENT plan that is already decided
      */
     PlanFeedbackResponse giveFeedback(User user, UUID organizationId, UUID planId, PlanFeedbackRequest request);
@@ -63,16 +63,16 @@ public interface PlanService {
      * @param reviewer the configured reviewer agent, whose organization the plan must belong to
      * @param request  the plan, the version the reviewer read, the verdict and its comment
      * @return the stored verdict
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_045 when the caller is not the
      *         configured reviewer agent; GEN_SEC_003 when the reviewer agent is the plan's own agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization has
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the organization has
      *         no such plan, the plan is not an AGENT plan, or the plan has no such version
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_046 when the plan's
-     *         repository is not on the reviewer agent's review list; KAY_AGW_051 when the list names only a folder of
-     *         the repository and the version's file scope is not known to be inside it; KAY_PLN_002 for a
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_AGW_046 when the plan's
+     *         repository is not on the reviewer agent's review list; SKL_AGW_051 when the list names only a folder of
+     *         the repository and the version's file scope is not known to be inside it; SKL_PLN_002 for a
      *         REQUEST_CHANGES without a comment
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_001 when the version is not
-     *         the latest; KAY_PLN_005 when the plan is already decided
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_PLN_001 when the version is not
+     *         the latest; SKL_PLN_005 when the plan is already decided
      */
     AgentPlanReviewDecisionResponse decideAsReviewerAgent(User reviewer, AgentPlanReviewDecisionRequest request);
 
@@ -85,11 +85,11 @@ public interface PlanService {
      * @param organizationId the organization of the request
      * @param planId         the plan
      * @param feedbackId     the feedback
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such plan or the plan no such feedback
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 for
      *         another member's feedback
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_003 once
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_PLN_003 once
      *         the feedback has been delivered
      */
     void withdrawFeedback(User user, UUID organizationId, UUID planId, UUID feedbackId);
@@ -111,7 +111,7 @@ public interface PlanService {
      * Records the approval the plan's own user gave in the terminal of the session that wrote the plan's latest
      * version, and sets the plan {@link com.korur.oba.apps.skills.plan.enums.PlanReviewState#APPROVED}. The approval
      * counts as delivered to that session, so the CLI never hands it back and the open feedback count stays as it is. A
-     * plan already {@link com.korur.oba.apps.skills.plan.enums.PlanReviewState#APPROVED}, by an earlier call or in Kaya,
+     * plan already {@link com.korur.oba.apps.skills.plan.enums.PlanReviewState#APPROVED}, by an earlier call or in Skills,
      * is returned as it is and gets no second approval. An approval from a terminal stands for the person at that
      * terminal, so a token of an agent is refused before any lookup: a hosted run holds its agent's machine token and
      * never approves the plan its own session wrote.
@@ -124,18 +124,18 @@ public interface PlanService {
      *         {@link com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError#SEC_AGENT_ACTION_REFUSED} when the
      *         token belongs to an agent
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError#NOT_PLAN_FOUND} when the
+     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError#NOT_PLAN_FOUND} when the
      *         organization has no such plan or version,
-     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError#NOT_RESOURCE_FOUND} when it
+     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError#NOT_RESOURCE_FOUND} when it
      *         has no such session
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
      *         {@link com.korur.oba.dojo.exception.enums.ExceptionSecurityError#INCORRECT_ROLE} when the plan is not the
      *         machine user's, is an {@link com.korur.oba.apps.skills.plan.enums.PlanKind#AGENT} plan, or its latest
      *         version came from another session
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError#PLN_VERSION_NOT_LATEST} when
+     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError#PLN_VERSION_NOT_LATEST} when
      *         the version is not the latest,
-     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError#PLN_NOT_OPEN} when the plan
+     *         {@link com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError#PLN_NOT_OPEN} when the plan
      *         was sent back for changes or closed
      */
     PlanVerdictResponse approveFromSession(MachinePrincipal principal, UUID planId, PlanSessionApprovalRequest request);
@@ -151,7 +151,7 @@ public interface PlanService {
      * @param organizationId the organization of the run
      * @param ticketId       the ticket the run plans
      * @param agentUserId    the agent that runs it, which becomes the plan's user
-     * @param repositoryId   the Kaya repository the plan is for
+     * @param repositoryId   the Skills repository the plan is for
      * @param title          the plan's title, cut to 300 characters
      * @param content        the plan text, 1 to 200,000 characters
      * @return the stored version

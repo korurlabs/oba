@@ -36,7 +36,7 @@ import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.plan.dto.request.PlanSessionApprovalRequest;
@@ -73,7 +73,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 class PlanServiceImplUnitTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
-    private static final String PLAN_PAGE_URL = "https://kaya.example.com/plans/";
+    private static final String PLAN_PAGE_URL = "https://skills.example.com/plans/";
 
     @Mock
     private PlanRepository planRepository;
@@ -86,7 +86,7 @@ class PlanServiceImplUnitTest {
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private UserAccessHelper userAccessHelper;
     @Mock
@@ -103,19 +103,19 @@ class PlanServiceImplUnitTest {
     void setUp() {
         LoggingService loggingService = new LoggingService();
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                planQueryService, sessionQueryService, kayaUserQueryService, userAccessHelper,
+                planQueryService, sessionQueryService, skillsUserQueryService, userAccessHelper,
                 new AgentValidator(mock(UserQueryService.class), loggingService),
                 new PlanValidator(planVersionRepository, loggingService), mock(AgentReviewValidator.class),
                 mock(AgentReviewFolderValidator.class),
-                new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class), kayaUserQueryService,
+                new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class), skillsUserQueryService,
                         mock(AgentTicketReader.class), mock(AgentChatInputQueryService.class),
-                        mock(SessionQueryService.class), new DeliveryProposalProperties("https://kaya.example.com")),
+                        mock(SessionQueryService.class), new DeliveryProposalProperties("https://skills.example.com")),
                 loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
-    /** A session that Kaya has received from the machine's user, a person. */
+    /** A session that Skills has received from the machine's user, a person. */
     private Session aSessionOfTheMachineUser() {
-        when(kayaUserQueryService.getEntityById(machineUserId))
+        when(skillsUserQueryService.getEntityById(machineUserId))
                 .thenReturn(User.builder().id(machineUserId).kind(UserKind.HUMAN).build());
         Session session = Session.builder().id(UUID.randomUUID()).organizationId(organizationId)
                 .sessionId("session-" + UUID.randomUUID()).userId(machineUserId).build();
@@ -133,7 +133,7 @@ class PlanServiceImplUnitTest {
         return plan;
     }
 
-    /** A version of the plan with the given number that Kaya has stored. */
+    /** A version of the plan with the given number that Skills has stored. */
     private PlanVersion aStoredVersion(Plan plan, int number) {
         PlanVersion version = PlanVersion.builder().id(UUID.randomUUID()).planId(plan.getId()).number(number)
                 .lineCount(10).build();
@@ -207,7 +207,7 @@ class PlanServiceImplUnitTest {
         @DisplayName("A plan already approved keeps its approval and gets no second one")
         void alreadyApprovedPlan_recordsNothingAndReturnsTheApproval() {
             // Arrange
-            // The plan was approved before, in Kaya or by an earlier call from this terminal.
+            // The plan was approved before, in Skills or by an earlier call from this terminal.
             Session session = aSessionOfTheMachineUser();
             Plan plan = aLockedPlanWrittenBy(machineUserId, session, PlanReviewState.APPROVED);
             aStoredVersion(plan, 2);
@@ -227,7 +227,7 @@ class PlanServiceImplUnitTest {
         void tokenOfAnAgent_isRefusedBeforeAnyPlanIsRead() {
             // Arrange
             // The machine token belongs to an agent, whose hosted run names a plan its own session wrote.
-            when(kayaUserQueryService.getEntityById(machineUserId))
+            when(skillsUserQueryService.getEntityById(machineUserId))
                     .thenReturn(User.builder().id(machineUserId).kind(UserKind.AGENT).build());
             UUID planId = UUID.randomUUID();
             PlanSessionApprovalRequest request = new PlanSessionApprovalRequest("session-1", 1);
@@ -238,12 +238,12 @@ class PlanServiceImplUnitTest {
 
             // Assert: refused as an action an agent may not take, naming it; no plan or session is read, nothing is recorded.
             assertEquals("AGT_SEC_002", refusal.getErrorCode());
-            assertEquals("KAYA_PLAN_SESSION_APPROVE", refusal.getErrorValues().get("action"));
+            assertEquals("SKILLS_PLAN_SESSION_APPROVE", refusal.getErrorValues().get("action"));
             verifyNoInteractions(planRepository, sessionQueryService, planFeedbackRepository);
         }
 
         @Test
-        @DisplayName("A plan Kaya does not know in the machine's organization is refused as not found")
+        @DisplayName("A plan Skills does not know in the machine's organization is refused as not found")
         void unknownPlan_isRefusedAsNotFound() {
             // Arrange
             // No plan has this id in the machine's organization.
@@ -257,7 +257,7 @@ class PlanServiceImplUnitTest {
                     () -> planService.approveFromSession(machine, unknownPlanId, request));
 
             // Assert: the approval is refused as not found, and nothing is recorded.
-            assertEquals("KAY_NF_001", refusal.getErrorCode());
+            assertEquals("SKL_NF_001", refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
         }
 
@@ -295,7 +295,7 @@ class PlanServiceImplUnitTest {
                     () -> planService.approveFromSession(machine, plan.getId(), request));
 
             // Assert: the approval is refused as not found, and nothing is recorded.
-            assertEquals("KAY_NF_001", refusal.getErrorCode());
+            assertEquals("SKL_NF_001", refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
         }
 
@@ -314,7 +314,7 @@ class PlanServiceImplUnitTest {
                     () -> planService.approveFromSession(machine, plan.getId(), request));
 
             // Assert: the refusal says only the latest version is decided, and nothing is recorded.
-            assertEquals("KAY_PLN_001", refusal.getErrorCode());
+            assertEquals("SKL_PLN_001", refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
             assertEquals(PlanReviewState.OPEN, plan.getReviewState());
         }
@@ -335,7 +335,7 @@ class PlanServiceImplUnitTest {
                     () -> planService.approveFromSession(machine, plan.getId(), request));
 
             // Assert: the refusal says the plan no longer waits for approval, and the plan keeps its state.
-            assertEquals("KAY_PLN_007", refusal.getErrorCode());
+            assertEquals("SKL_PLN_007", refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
             assertEquals(state, plan.getReviewState());
         }

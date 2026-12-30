@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -316,7 +316,7 @@ class RepositoryPackServiceImplUnitTest {
         List<Violation> overrides = List.of(new Violation(".agents/rules/core.md", ViolationRule.OVERRIDE_LOCKED, "locked", null,
                 List.of(low.getId(), UUID.randomUUID())));
         when(releaseQueryService.getLockedOverrides(organizationId, low.getId())).thenReturn(overrides);
-        ValidationException refusal = new ValidationException(ExceptionDomainKayaError.ITEM_LOCKED, Map.of());
+        ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.ITEM_LOCKED, Map.of());
         doThrow(refusal).when(validationQueryService).requireValid(overrides);
 
         ValidationException exception = assertThrows(ValidationException.class, () -> service.setPackRequired(actor,
@@ -454,7 +454,7 @@ class RepositoryPackServiceImplUnitTest {
             // The organization requires two packs.
             anOrganizationWhoseRequiredPacksAre(low, high);
             // Neither they nor their ancestors have an approved version, so the connect is refused.
-            ConflictException nothingApproved = new ConflictException(ExceptionDomainKayaError.RELEASE_NOTHING_APPROVED);
+            ConflictException nothingApproved = new ConflictException(ExceptionDomainSkillsError.RELEASE_NOTHING_APPROVED);
             doThrow(nothingApproved).when(releaseValidator)
                     .ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(low.getId(), high.getId()));
 
@@ -639,7 +639,7 @@ class RepositoryPackServiceImplUnitTest {
                     () -> service.createRepository(actor, organizationId, request));
 
             // Assert: the folder is refused, and no pack row, composition or release follows.
-            assertEquals(ExceptionDomainKayaError.PACK_MOUNT_INVALID.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.PACK_MOUNT_INVALID.getCode(), refusal.getErrorCode());
             verify(repositoryPackRepository, never()).saveAll(any());
             verify(composer, never()).compose(any(), any(), anyList(), any());
             verify(releaseService, never()).releaseRepository(any(), any(), any());

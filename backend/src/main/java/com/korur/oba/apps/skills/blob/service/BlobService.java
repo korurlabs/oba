@@ -18,7 +18,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * hashes the bytes itself wherever a client names a hash, so a stored blob always matches its hash.
  *
  * Called by {@link com.korur.oba.apps.skills.blob.controller.BlobController} for the uploads of
- * oba kaya seed, and by the domains that store rendered or edited file bytes (version, release, seed).
+ * oba skills seed, and by the domains that store rendered or edited file bytes (version, release, seed).
  */
 public interface BlobService {
 
@@ -30,10 +30,10 @@ public interface BlobService {
      * @param sha256         the hash the client names, 64 lower-case hex characters
      * @param content        the request body, read up to the 5 MiB file limit
      * @return the hash, the size and whether this upload stored it
-     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException KAY_CFG_005 when
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException SKL_CFG_005 when
      *         the content does not hash to sha256
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException 413
-     *         KAY_VAL_012 when the content is over 5 MiB
+     *         SKL_VAL_012 when the content is over 5 MiB
      */
     BlobUploadResponse uploadBlob(User actor, UUID organizationId, String sha256, InputStream content);
 

@@ -19,14 +19,14 @@ import com.korur.oba.shrine.agent.dto.AgentTicketView;
  * The reads of a ticket that agent work makes: whether the ticket is live, its text and stage, its board,
  * the agents assigned to it and where it comes from.
  *
- * Agent work (Kaya) runs an agent on a ticket of the ticket app (Kazan), and the two apps never import each
+ * Agent work (Skills) runs an agent on a ticket of the ticket app (Kazan), and the two apps never import each
  * other's packages. This interface sits in shrine, which both may use, so Kazan implements it as a Spring
- * bean, {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketReader}, and Kaya calls it without
+ * bean, {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketReader}, and Skills calls it without
  * knowing Kazan. Both apps share one database and one transaction, so every read sees the ticket as it is
  * now, a change made earlier in the same transaction included, and agent work keeps no ticket data of its
  * own.
  *
- * Kaya reads through it when it queues and starts a run
+ * Skills reads through it when it queues and starts a run
  * ({@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunServiceImpl}), serves the brief and the
  * push rules of a run ({@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunQueryServiceImpl}),
  * ends orphaned runs ({@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunSweepServiceImpl}),

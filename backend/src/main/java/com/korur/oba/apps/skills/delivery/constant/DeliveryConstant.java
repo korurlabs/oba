@@ -50,7 +50,7 @@ public final class DeliveryConstant {
     public static final String OWNER_ROOT = "root";
 
     // --- Review link of a proposal ---
-    public static final String WEB_URL_DEFAULT = "https://kaya.korur.com";
+    public static final String WEB_URL_DEFAULT = "https://skills.korur.com";
     public static final String REVIEW_PATH = "/changes/";
     public static final String URL_PATH_SEPARATOR = "/";
 

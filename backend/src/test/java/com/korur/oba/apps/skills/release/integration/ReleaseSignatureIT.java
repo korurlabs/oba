@@ -66,12 +66,12 @@ class ReleaseSignatureIT extends AbstractVersionIT {
     }
 
     private MvcResult releaseDetail(int number) throws Exception {
-        return mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/" + number), member, null))
+        return mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases/" + number), member, null))
                 .andExpect(status().isOk()).andReturn();
     }
 
     private String publishedKey(String keyId) throws Exception {
-        MvcResult keys = mockMvc.perform(in(tenant, get("/kaya/signing-keys"), member, null)).andExpect(status().isOk()).andReturn();
+        MvcResult keys = mockMvc.perform(in(tenant, get("/skills/signing-keys"), member, null)).andExpect(status().isOk()).andReturn();
         return list(keys, "$.data[?(@.keyId == '" + keyId + "')].publicKey").get(0);
     }
 
@@ -137,9 +137,9 @@ class ReleaseSignatureIT extends AbstractVersionIT {
         String signature = read(detail, "$.data.signature");
         String oldRemote = repository.getRemoteUrl();
 
-        jdbcTemplate.update("UPDATE kaya.repositories SET remote_url = ? WHERE id = ?",
+        jdbcTemplate.update("UPDATE skills.repositories SET remote_url = ? WHERE id = ?",
                 "github.com/moved" + uniqueSuffix() + "/repo", repository.getId());
-        String newRemote = jdbcTemplate.queryForObject("SELECT remote_url FROM kaya.repositories WHERE id = ?", String.class,
+        String newRemote = jdbcTemplate.queryForObject("SELECT remote_url FROM skills.repositories WHERE id = ?", String.class,
                 repository.getId());
 
         assertTrue(verifyWithRawKey(key, canonicalFromApi(tenant.id(), oldRemote, detail), signature));

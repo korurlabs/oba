@@ -69,7 +69,7 @@ class ReleaseValidatorUnitTest {
                     () -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of()));
 
             // Assert: the connect is refused as having nothing approved, without reading a pack.
-            assertEquals("KAY_CFG_038", refusal.getErrorCode());
+            assertEquals("SKL_CFG_038", refusal.getErrorCode());
             verifyNoInteractions(packQueryService);
         }
 
@@ -87,7 +87,7 @@ class ReleaseValidatorUnitTest {
                     () -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(first.getId(), second.getId())));
 
             // Assert: the connect is refused as having nothing approved.
-            assertEquals("KAY_CFG_038", refusal.getErrorCode());
+            assertEquals("SKL_CFG_038", refusal.getErrorCode());
         }
 
         @Test
@@ -164,7 +164,7 @@ class ReleaseValidatorUnitTest {
                     () -> validator.ensureAtLeastOnePackOfFirstReleaseIsApproved(actor, organizationId, Set.of(required.getId(), chosen.getId())));
 
             // Assert: the connect is refused as having nothing approved.
-            assertEquals("KAY_CFG_038", refusal.getErrorCode());
+            assertEquals("SKL_CFG_038", refusal.getErrorCode());
         }
     }
 }

@@ -26,7 +26,7 @@ import static com.korur.oba.apps.kazan.agenttokenexpiry.constant.scheduler.Agent
 
 /**
  * Looks, once a day, for the unrevoked tokens of agents that end within
- * {@link AgentTokenExpiryAlertConstant#ALERT_LEAD}: each agent's own token and the Kaya cloud key
+ * {@link AgentTokenExpiryAlertConstant#ALERT_LEAD}: each agent's own token and the Skills cloud key
  * of each agent. It raises one incident per token through
  * {@link AgentTokenExpiryAlertService#raiseAlert}, so the agent's owner can issue a new token
  * before the agent stops.

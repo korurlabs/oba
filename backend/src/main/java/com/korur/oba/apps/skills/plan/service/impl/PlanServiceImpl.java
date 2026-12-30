@@ -23,7 +23,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -34,7 +34,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.FileHashUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.plan.constant.PlanConstant;
 import com.korur.oba.apps.skills.plan.constant.service.PlanServiceLogConstant;
@@ -76,7 +76,7 @@ public class PlanServiceImpl implements PlanService {
     private final PlanFeedbackRepository planFeedbackRepository;
     private final PlanQueryService planQueryService;
     private final SessionQueryService sessionQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final UserAccessHelper userAccessHelper;
     private final AgentValidator agentValidator;
     private final PlanValidator planValidator;
@@ -96,7 +96,7 @@ public class PlanServiceImpl implements PlanService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDING,
                 request.decision(), user.getId(), planId, request.versionNumber());
         // The CLI injects plan feedback into the plan owner's live session, so only a person gives it.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_PLAN_FEEDBACK);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_PLAN_FEEDBACK);
         // The plan row is locked before the version is checked, so a version stored by the ingest
         // meanwhile either commits first and makes this version old, or waits for this decision.
         Plan plan = lockedPlan(organizationId, planId);
@@ -278,7 +278,7 @@ public class PlanServiceImpl implements PlanService {
         Plan plan = lockedPlan(organizationId, planId);
         PlanFeedback feedback = planFeedbackRepository.findByIdAndPlanId(feedbackId, plan.getId()).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_NOT_FOUND, feedbackId, planId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString(), PlanConstant.FIELD_FEEDBACK_ID, feedbackId.toString()));
         });
         if (!feedback.getReviewerId().equals(user.getId())) {
@@ -291,7 +291,7 @@ public class PlanServiceImpl implements PlanService {
         if (feedback.getDeliveredAt() != null) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_ALREADY_DELIVERED,
                     feedbackId, planId, feedback.getDeliveredSessionId(), user.getId());
-            throw new ConflictException(ExceptionDomainKayaError.PLN_FEEDBACK_DELIVERED,
+            throw new ConflictException(ExceptionDomainSkillsError.PLN_FEEDBACK_DELIVERED,
                     Map.of(PlanConstant.FIELD_FEEDBACK_ID, feedbackId.toString()));
         }
 
@@ -348,13 +348,13 @@ public class PlanServiceImpl implements PlanService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.SESSION_APPROVAL_RECORDING,
                 principal.userId(), planId, request.versionNumber(), request.sessionId());
         // The user the machine token belongs to: a person at a laptop, or an agent whose hosted run holds the token.
-        User tokenUser = kayaUserQueryService.getEntityById(principal.userId());
+        User tokenUser = skillsUserQueryService.getEntityById(principal.userId());
         // An approval from a terminal stands for the person at that terminal, so an agent's run never approves the
         // plan its own session wrote. Refused before any lookup, so an agent gets the same answer whatever it names.
-        agentValidator.ensureCallerIsNotAgent(tokenUser, AgentConstant.ACTION_KAYA_PLAN_SESSION_APPROVE);
-        // Lock the plan first, so a new version or a decision in Kaya either lands before this approval or waits.
+        agentValidator.ensureCallerIsNotAgent(tokenUser, AgentConstant.ACTION_SKILLS_PLAN_SESSION_APPROVE);
+        // Lock the plan first, so a new version or a decision in Skills either lands before this approval or waits.
         Plan plan = lockedPlan(principal.organizationId(), planId);
-        // The session the approval was given in, as Kaya received it in the machine's organization.
+        // The session the approval was given in, as Skills received it in the machine's organization.
         Session session = sessionQueryService.getEntityBySessionId(principal.organizationId(), request.sessionId());
         // Only the machine's own user approves from a terminal, and only in the session that wrote the plan.
         planValidator.ensurePlanOfTheSession(principal, plan, session);
@@ -377,7 +377,7 @@ public class PlanServiceImpl implements PlanService {
      * Records the approval of the plan's own user on the version the user read, and sets the plan
      * {@link PlanReviewState#APPROVED}. The approval counts as delivered to the session that gave it, so it never waits
      * for delivery and the plan's count of undelivered feedback stays as it is. A plan already
-     * {@link PlanReviewState#APPROVED}, by this session or in Kaya, keeps that approval and gets no second one.
+     * {@link PlanReviewState#APPROVED}, by this session or in Skills, keeps that approval and gets no second one.
      */
     private void recordApprovalUnlessApproved(MachinePrincipal principal, Plan plan, PlanVersion approvedVersion,
             Session session) {
@@ -448,7 +448,7 @@ public class PlanServiceImpl implements PlanService {
     private Plan lockedPlan(UUID organizationId, UUID planId) {
         return planRepository.findByIdAndOrganizationIdForUpdate(planId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PLAN_NOT_FOUND, planId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_PLAN_FOUND,
                     Map.of(PlanConstant.FIELD_PLAN_ID, planId.toString()));
         });
     }

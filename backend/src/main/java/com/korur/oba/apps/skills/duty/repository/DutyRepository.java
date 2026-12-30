@@ -99,7 +99,7 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
      * @return the id of the locked duty, empty when the organization has no duty with that id
      */
     @Query(value = """
-            SELECT id FROM kaya.duties
+            SELECT id FROM skills.duties
             WHERE id = :id AND organization_id = :organizationId
             FOR UPDATE
             """, nativeQuery = true)
@@ -162,7 +162,7 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            UPDATE kaya.duties
+            UPDATE skills.duties
             SET last_run_day = :day
             WHERE id = :id
               AND organization_id = :organizationId
@@ -192,7 +192,7 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            UPDATE kaya.duties
+            UPDATE skills.duties
             SET last_checked_day = :day
             WHERE id = :id
               AND organization_id = :organizationId
@@ -218,7 +218,7 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            UPDATE kaya.duties
+            UPDATE skills.duties
             SET last_checked_day = NULL
             WHERE last_checked_day IS NOT NULL
             """, nativeQuery = true)
