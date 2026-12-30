@@ -23,7 +23,8 @@ const (
 
 	missingJSON = `{"error":{"code":"OTK_NOT_015","message":"Fact not found."}}`
 	invalidJSON = `{"error":{"code":"OTK_NOT_016","message":"The fact has no valid version."}}`
-	// refusedJSON is the API's answer to a member who is no admin, agentJSON the one to an agent.
+	// refusedJSON is the API's answer to a caller whose role is too low: a guest who lists, or a member
+	// who is no admin and approves. agentJSON is the one to an agent, whatever its role.
 	refusedJSON = `{"error":{"code":"ORG_SEC_003","message":"Insufficient role."}}`
 	agentJSON   = `{"error":{"code":"AGT_SEC_002","message":"Agents may not do this."}}`
 )
