@@ -169,8 +169,9 @@ func newDoctorCmd() *cobra.Command {
 			"existing oba of the running version; it is owned by root with mode 0644, its two folders are owned by " +
 			"root and writable by root only, and its content is what this oba renders; it is proved in force; the " +
 			"global git config runs Kaya's pre-commit and post-checkout hooks through this oba; the Claude Code user " +
-			"settings hold no Kaya hook once the drop-in is proved in force; claude() runs Claude Code through oba kaya " +
-			"launch; the machine token is found and accepted; the repository list is refreshed and not empty; and, " +
+			"settings hold no Kaya hook once the drop-in is proved in force; claude() runs Claude Code through oba skills " +
+			"launch; nothing is left of an install under the former kaya name (git hooks, shell block, launcher " +
+			"links, 50-kaya.json and /etc/oba-kaya); the machine token is found and accepted; the repository list is refreshed and not empty; and, " +
 			"signed in with oba login, Kaya signs releases with a key this oba trusts (skipped without a sign-in).\n\n" +
 			"Checkout checks, when run in a checkout Kaya delivers to: the remote that names it; the active release " +
 			"verifies and is Kaya's current one; every delivered path is in place; when the release placed Codex " +
