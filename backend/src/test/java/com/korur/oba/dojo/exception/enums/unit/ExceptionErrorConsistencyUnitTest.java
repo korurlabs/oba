@@ -15,6 +15,7 @@ import com.korur.oba.connect.apple.exception.ExceptionDomainAppleError;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.cloudflare.exception.ExceptionDomainCloudflareError;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.connect.google.exception.ExceptionDomainGoogleError;
 import com.korur.oba.connect.inbox.exception.ExceptionDomainInboxError;
 import com.korur.oba.connect.intelligence.exception.ExceptionDomainIntelligenceError;
 import com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError;
@@ -74,6 +75,7 @@ class ExceptionErrorConsistencyUnitTest {
         addAll(all, ExceptionDomainAzureError.values());
         addAll(all, ExceptionDomainCloudflareError.values());
         addAll(all, ExceptionDomainGithubError.values());
+        addAll(all, ExceptionDomainGoogleError.values());
         addAll(all, ExceptionDomainNvdError.values());
         addAll(all, ExceptionDomainIntelligenceError.values());
         addAll(all, ExceptionDomainNotificationError.values());

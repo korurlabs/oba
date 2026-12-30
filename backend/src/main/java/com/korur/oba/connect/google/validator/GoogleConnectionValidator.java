@@ -1,0 +1,121 @@
+package com.korur.oba.connect.google.validator;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
+
+// 4. Internal
+import com.korur.oba.connect.google.constant.GoogleConstant;
+import com.korur.oba.connect.google.exception.ExceptionDomainGoogleError;
+import com.korur.oba.connect.google.properties.GoogleConnectionProperties;
+import com.korur.oba.connect.oidc.service.OidcAssertionService;
+import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static com.korur.oba.connect.google.constant.validator.GoogleConnectionValidatorLogConstant.*;
+
+/**
+ * Purpose:
+ * Checks the settings of the deployment's one Google connection: at startup to warn the operator, and before a
+ * use to refuse it.
+ *
+ * Bigger picture:
+ * A log line names the settings an operator must correct, never a value, because each value identifies the
+ * Google project.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-30
+ * @updated 2026-12-30
+ */
+@Component
+@RequiredArgsConstructor
+public class GoogleConnectionValidator {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(GoogleConnectionValidator.class);
+
+    private final GoogleConnectionProperties properties;
+    private final OidcAssertionService oidcAssertionService;
+    private final LoggingService loggingService;
+
+    /**
+     * Purpose:
+     * Tells the operator which settings are missing when only a part is set. It never throws, so a mistake in
+     * this optional connection does not keep the server from starting.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     */
+    public void logIncompleteConfiguration() {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_SETTINGS);
+        // A server without the connection is a choice, not a mistake, also when it has no issuer.
+        if (isConnectionOff()) {
+            loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CONNECTION_OFF);
+            return;
+        }
+        // Somebody started to set the connection up, so whatever is still missing is reported.
+        List<String> missingKeys = findMissingKeys();
+        if (!missingKeys.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, NOT_CONFIGURED, missingKeys);
+            return;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, SETTINGS_CHECKED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the connection is completely set up, so nothing is sent to Google with half a configuration.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @throws ServiceUnavailableException GGL_UPS_001 when a setting is missing or invalid, or none is set
+     */
+    public void ensureConfigured() {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_SETTINGS);
+        // The log names what an operator must set; the client only learns that the connection is not configured.
+        List<String> missingKeys = findMissingKeys();
+        if (!missingKeys.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, NOT_CONFIGURED, missingKeys);
+            throw new ServiceUnavailableException(ExceptionDomainGoogleError.UPS_GOOGLE_NOT_CONFIGURED);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, SETTINGS_CHECKED);
+    }
+
+    /** Whether neither setting of the connection is set. The issuer does not count: other connections use it too. */
+    private boolean isConnectionOff() {
+        return !StringUtils.hasText(properties.providerAudience()) && !StringUtils.hasText(properties.serviceAccount());
+    }
+
+    /** The names of the settings an operator must still set or correct, empty when the connection can be used. */
+    private List<String> findMissingKeys() {
+        List<String> missingKeys = new ArrayList<>();
+        // Google exchanges a sign-in only for the full name of a provider; any other text counts as missing.
+        if (!StringUtils.hasText(properties.providerAudience())
+                || !GoogleConstant.PROVIDER_AUDIENCE_PATTERN.matcher(properties.providerAudience()).matches()) {
+            missingKeys.add(GoogleConstant.PROVIDER_AUDIENCE_KEY);
+        }
+        // The address becomes part of a URL, so text that could change that URL counts as missing.
+        if (!StringUtils.hasText(properties.serviceAccount())
+                || !GoogleConstant.SERVICE_ACCOUNT_PATTERN.matcher(properties.serviceAccount()).matches()) {
+            missingKeys.add(GoogleConstant.SERVICE_ACCOUNT_KEY);
+        }
+        // Without its own issuer the server cannot prove to Google who it is.
+        if (!oidcAssertionService.isConfigured()) {
+            missingKeys.add(GoogleConstant.ISSUER_URL_KEY);
+        }
+        return missingKeys;
+    }
+}
