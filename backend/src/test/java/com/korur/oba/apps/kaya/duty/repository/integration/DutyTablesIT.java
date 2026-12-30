@@ -44,7 +44,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 class DutyTablesIT extends ObaIntegrationTest {
 
@@ -239,6 +239,43 @@ class DutyTablesIT extends ObaIntegrationTest {
                 Duty stored = entityManager.find(Duty.class, duty.getId());
                 assertThat(stored.getName()).isEqualTo("Changed duty");
                 assertThat(stored.getLastRunDay()).isEqualTo(settledDay);
+            });
+        }
+
+        @Test
+        @DisplayName("A new duty has no checked day, and storing it through the entity writes none")
+        void newDutyWithACheckedDay_storesNoDay() {
+            // Arrange: a duty that is not stored yet but already holds a checked day
+            Duty duty = aDutyBuilder().lastCheckedDay(LocalDate.of(2027, 1, 15)).build();
+
+            // Act: the duty is stored
+            transaction.executeWithoutResult(status -> entityManager.persist(duty));
+
+            // Assert: the column is empty
+            assertThat(jdbcTemplate.queryForObject("SELECT last_checked_day FROM kaya.duties WHERE id = ?",
+                    LocalDate.class, duty.getId())).isNull();
+        }
+
+        @Test
+        @DisplayName("Changing a duty through the entity leaves its checked day as it is")
+        void changedDutyWithAnOlderCopy_keepsTheCheckedDay() {
+            // Arrange: a stored duty without a checked day
+            Duty duty = aDuty();
+            transaction.executeWithoutResult(status -> entityManager.persist(duty));
+            LocalDate checkedDay = LocalDate.of(2027, 1, 15);
+
+            // Act: the checked day is stored after the duty was read, and then the older copy is changed
+            transaction.executeWithoutResult(status -> {
+                Duty olderCopy = entityManager.find(Duty.class, duty.getId());
+                DutyFixture.updateLastCheckedDay(jdbcTemplate, duty.getId(), checkedDay);
+                olderCopy.setName("Changed duty");
+            });
+
+            // Assert: the change is stored, and the entity reads the checked day
+            transaction.executeWithoutResult(status -> {
+                Duty stored = entityManager.find(Duty.class, duty.getId());
+                assertThat(stored.getName()).isEqualTo("Changed duty");
+                assertThat(stored.getLastCheckedDay()).isEqualTo(checkedDay);
             });
         }
     }
