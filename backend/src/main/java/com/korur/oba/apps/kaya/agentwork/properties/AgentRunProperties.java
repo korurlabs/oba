@@ -86,9 +86,17 @@ public class AgentRunProperties {
     private boolean requireRunSession = false;
 
     /**
-     * Whether the server queues the daily run of every active duty at its start time in UTC. Each run
-     * uses a session of the agent's owner, so it stays off until a person turns it on. Turning it off
+     * Purpose:
+     * Whether the server queues the daily run of every active duty at its start time in UTC.
+     *
+     * Bigger picture:
+     * Each run uses a session of the agent's owner, so it stays off until a person turns it on. Turning it off
      * starts no new run and does not stop one that is open.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
      */
     private boolean dailyDutyRunsEnabled = false;
 

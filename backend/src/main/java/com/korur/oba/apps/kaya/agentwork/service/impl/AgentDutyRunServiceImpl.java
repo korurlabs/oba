@@ -85,7 +85,7 @@ public class AgentDutyRunServiceImpl implements AgentDutyRunService {
         return runQueued;
     }
 
-    /** The duty as stored now, locked until the transaction ends; null when the organization has no such duty. */
+    // The duty as stored now, locked until the transaction ends; null when the organization has no such duty.
     private Duty findDutyUnderItsLock(UUID organizationId, UUID dutyId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.DUTY_FINDING, dutyId);
         Duty duty = null;
@@ -98,7 +98,7 @@ public class AgentDutyRunServiceImpl implements AgentDutyRunService {
         return duty;
     }
 
-    /** Whether the duty may start its run of today; the validator logs the reason when it may not. */
+    // Whether the duty may start its run of today; the validator logs the reason when it may not.
     private boolean isDutyAllowedToStart(Duty duty, LocalDateTime nowInUtc) {
         // A duty that is gone starts nothing.
         if (duty == null) {
@@ -122,7 +122,7 @@ public class AgentDutyRunServiceImpl implements AgentDutyRunService {
         return mayStart;
     }
 
-    /** The person the duty's agent runs for; null when the duty may not start or its agent can not be started. */
+    // The person the duty's agent runs for; null when the duty may not start or its agent can not be started.
     private UUID findOwnerOfAStartableAgent(boolean dutyMayStart, Duty duty) {
         // The lookup logs an agent that can not be started, so it is asked only for a duty that would start.
         if (!dutyMayStart) {
@@ -141,7 +141,7 @@ public class AgentDutyRunServiceImpl implements AgentDutyRunService {
         return ownerUserId;
     }
 
-    /** Settles the day and stores its run; false when no run may start or the day was settled before. */
+    // Settles the day and stores its run; false when no run may start or the day was settled before.
     private boolean queueRunOfTheDay(UUID ownerUserId, Duty duty, LocalDate today) {
         // Without a person to run for, the day stays open.
         if (ownerUserId == null) {

@@ -11,9 +11,9 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -60,7 +60,7 @@ public class AgentDutyRunScheduler {
 
     /**
      * Purpose:
-     * Logs once whether the server starts duties, because the job is silent while it is turned off.
+     * Logs once whether the server starts duties, because the job starts nothing while it is turned off.
      *
      * Bigger picture:
      * The job is off until a person turns it on. When an active duty gets no run, this line tells the operator
@@ -73,12 +73,8 @@ public class AgentDutyRunScheduler {
      */
     @EventListener(ApplicationReadyEvent.class)
     public void logStateOnApplicationReady() {
-        if (agentRunProperties.isDailyDutyRunsEnabled()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.ENABLED,
-                    AgentRunConstant.DUTY_RUN_CRON, BusinessCalendar.SCHEDULER_ZONE_ID);
-        } else {
-            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.DISABLED);
-        }
+        // Tell the operator once whether this server starts duties.
+        logWhetherDutiesAreStarted();
     }
 
     /**
@@ -96,57 +92,74 @@ public class AgentDutyRunScheduler {
      */
     @Scheduled(cron = AgentRunConstant.DUTY_RUN_CRON, zone = BusinessCalendar.SCHEDULER_ZONE_ID)
     public void queueDueRuns() {
-        // Each run spends a session of a person, so nothing starts until a person turns the job on.
-        if (!agentRunProperties.isDailyDutyRunsEnabled()) {
-            return;
-        }
         // One request id for the whole job, so its log lines can be read together.
         LoggingMdc.putManaged(LoggingConstant.KEY_REQUEST_ID, UUID.randomUUID().toString());
         try {
-            // One moment for the whole job, in the zone of the duties' start times and days.
-            LocalDateTime nowInUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-            // The active duties whose first day has come; none when they cannot be read, which is logged.
-            List<Duty> activeDuties = findActiveDutiesDueBy(nowInUtc.toLocalDate());
+            // The duties whose start time has come today; none while the job is turned off or when they cannot be read.
+            List<Duty> dueDuties = findDueDuties();
             // Ask for each duty on its own, so one failure stops no other duty, and log how it went.
-            queueRunOfEachDueDuty(activeDuties, nowInUtc);
+            queueRunOfEachDueDuty(dueDuties);
         } finally {
             // The scheduler thread is reused, so the next job must not log under this request id.
             LoggingMdc.clearManagedContext();
         }
     }
 
-    private List<Duty> findActiveDutiesDueBy(LocalDate today) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.DUTIES_FINDING, today);
+    // Names the schedule while the job is turned on, and says that no duty is started while it is off.
+    private void logWhetherDutiesAreStarted() {
+        // Only a job that is turned on has a schedule worth naming.
+        if (agentRunProperties.isDailyDutyRunsEnabled()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.ENABLED,
+                    AgentRunConstant.DUTY_RUN_CRON, BusinessCalendar.SCHEDULER_ZONE_ID);
+        } else {
+            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.DISABLED);
+        }
+    }
+
+    // The active duties whose daily start is due now and not settled; none while the job is turned off.
+    private List<Duty> findDueDuties() {
+        // Each run spends a session of a person, so nothing is read or started until a person turns the job on.
+        if (!agentRunProperties.isDailyDutyRunsEnabled()) {
+            return List.of();
+        }
+        // One moment for the whole job, in the zone of the duties' start times and days.
+        LocalDateTime nowInUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.DUTIES_FINDING,
+                nowInUtc);
         try {
-            List<Duty> activeDuties = dutyQueryService.listActiveDutiesDueBy(today);
+            List<Duty> activeDuties = dutyQueryService.listActiveDutiesDueBy(nowInUtc.toLocalDate());
+            List<Duty> dueDuties = new ArrayList<>();
+            // Look at every active duty whose first day has come.
+            for (Duty duty : activeDuties) {
+                // Only spares a settled duty a lock every minute; the service decides again under the lock.
+                if (agentRunValidator.isDailyStartDue(duty, nowInUtc)) {
+                    dueDuties.add(duty);
+                }
+            }
             loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.DUTIES_FOUND,
-                    activeDuties.size(), today);
-            return activeDuties;
+                    dueDuties.size(), activeDuties.size(), nowInUtc);
+            return dueDuties;
         } catch (RuntimeException e) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a scheduled job has no
             // caller to rethrow to, and the job reads the duties again the next minute.
             loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.DUTIES_NOT_READ, e,
-                    today);
+                    nowInUtc.toLocalDate());
             return List.of();
         }
     }
 
-    private void queueRunOfEachDueDuty(List<Duty> activeDuties, LocalDateTime nowInUtc) {
+    // Asks for the run of each due duty and logs how many were asked, queued and failed.
+    private void queueRunOfEachDueDuty(List<Duty> dueDuties) {
         loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.RUNS_QUEUEING,
-                activeDuties.size(), nowInUtc);
-        int asked = 0;
+                dueDuties.size());
         int queued = 0;
         int failed = 0;
         // Ask for each due duty on its own and count the outcome for the closing log.
-        for (Duty duty : activeDuties) {
+        for (Duty duty : dueDuties) {
             try {
-                // Only spares a settled duty a lock every minute; the service decides again under the lock.
-                if (agentRunValidator.isDailyStartDue(duty, nowInUtc)) {
-                    asked++;
-                    // Count only a run this call queued; a duty that is held back stays due.
-                    if (agentDutyRunService.queueDailyRun(duty.getOrganizationId(), duty.getId())) {
-                        queued++;
-                    }
+                // Count only a run this call queued; a duty that is held back stays due.
+                if (agentDutyRunService.queueDailyRun(duty.getOrganizationId(), duty.getId())) {
+                    queued++;
                 }
             } catch (RuntimeException e) {
                 failed++;
@@ -159,11 +172,11 @@ public class AgentDutyRunScheduler {
         }
         // Most minutes start nothing, so only a minute with a run or a failure is worth a line at info.
         if (queued > 0 || failed > 0) {
-            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.RUN_COMPLETED, asked,
-                    queued, failed);
+            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.RUN_COMPLETED,
+                    dueDuties.size(), queued, failed);
         } else {
             loggingService.observe(LOG_PREFIX, LogLayer.SCHEDULER, AgentDutyRunSchedulerLogConstant.RUN_COMPLETED,
-                    asked, queued, failed);
+                    dueDuties.size(), queued, failed);
         }
     }
 }

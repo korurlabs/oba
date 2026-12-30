@@ -20,12 +20,11 @@ public final class AgentDutyRunSchedulerLogConstant {
 
     public static final String ENABLED = "Daily duty runs are turned on: due duties are looked for at cron {} in {}";
     public static final String DISABLED = "Daily duty runs are turned off: no duty is started by the server";
-    public static final String DUTIES_FINDING = "Finding the active duties due by {}";
-    public static final String DUTIES_FOUND = "Found {} active duties due by {}";
+    public static final String DUTIES_FINDING = "Finding the duties whose daily run is due at {} UTC";
+    public static final String DUTIES_FOUND = "Found {} due duties among {} active ones at {} UTC";
     public static final String DUTIES_NOT_READ =
             "Daily duty runs: the duties due by {} were not read; the next minute reads them again";
-    public static final String RUNS_QUEUEING =
-            "Queueing the daily runs of the due ones among {} active duties at {} UTC";
+    public static final String RUNS_QUEUEING = "Queueing the daily runs of {} due duties";
     public static final String DUTY_FAILED =
             "Daily run of duty {} of organization {} not queued; the next minute tries again while its day lasts";
     public static final String RUN_COMPLETED = "Daily duty runs: {} duties asked, {} runs queued, {} duties failed";
