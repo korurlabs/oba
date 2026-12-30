@@ -24,7 +24,7 @@ const (
 	ModeSymlink    = "SYMLINK"
 )
 
-// KindPack is the kind of every seeded set: Kaya keeps all config in packs.
+// KindPack is the kind of every seeded set: Skills keeps all config in packs.
 const KindPack = "PACK"
 
 // Seed run statuses.
@@ -81,7 +81,7 @@ type Drift struct {
 	ActualSHA256   string `json:"actualSha256,omitempty"`
 }
 
-// SeedRequest is the body of POST /kaya/seed-runs. Repositories left out keep their stored pack list.
+// SeedRequest is the body of POST /skills/seed-runs. Repositories left out keep their stored pack list.
 type SeedRequest struct {
 	SourceRef    string           `json:"sourceRef"`
 	Sets         []SeedSet        `json:"sets"`
@@ -157,7 +157,7 @@ type SeedReport struct {
 	Drift       []Drift             `json:"drift"`
 }
 
-// SeedRun is the answer of POST /kaya/seed-runs.
+// SeedRun is the answer of POST /skills/seed-runs.
 type SeedRun struct {
 	ID        string     `json:"id"`
 	SourceRef string     `json:"sourceRef"`
@@ -166,7 +166,7 @@ type SeedRun struct {
 	CreatedAt string     `json:"createdAt"`
 }
 
-// BlobUpload is the answer of PUT /kaya/blobs/{sha256}; Stored is false when the organization
+// BlobUpload is the answer of PUT /skills/blobs/{sha256}; Stored is false when the organization
 // already held the blob.
 type BlobUpload struct {
 	SHA256 string `json:"sha256"`
@@ -209,28 +209,28 @@ type Repository struct {
 // Repositories lists every repository of the organization, archived ones included (MEMBER).
 func (c *Client) Repositories(ctx context.Context) ([]Repository, error) {
 	var out []Repository
-	err := c.doJSON(ctx, http.MethodGet, "/kaya/repositories", nil, &out)
+	err := c.doJSON(ctx, http.MethodGet, "/skills/repositories", nil, &out)
 	return out, err
 }
 
 // UploadBlob stores content under its sha256 (OWNER). The server hashes the bytes again.
 func (c *Client) UploadBlob(ctx context.Context, sha256 string, content []byte) (BlobUpload, error) {
 	var out BlobUpload
-	err := c.do(ctx, http.MethodPut, "/kaya/blobs/"+url.PathEscape(sha256), "application/octet-stream", content, &out)
+	err := c.do(ctx, http.MethodPut, "/skills/blobs/"+url.PathEscape(sha256), "application/octet-stream", content, &out)
 	return out, err
 }
 
 // CreateSeedRun posts a seed run (OWNER) and returns its report.
 func (c *Client) CreateSeedRun(ctx context.Context, req SeedRequest) (SeedRun, error) {
 	var out SeedRun
-	err := c.doJSON(ctx, http.MethodPost, "/kaya/seed-runs", req, &out)
+	err := c.doJSON(ctx, http.MethodPost, "/skills/seed-runs", req, &out)
 	return out, err
 }
 
 // LatestRelease returns the newest release of a repository, or nil when it has none (MEMBER).
 func (c *Client) LatestRelease(ctx context.Context, repositoryID string) (*Release, error) {
 	var page []Release
-	path := fmt.Sprintf("/kaya/repositories/%s/releases?page=1&amount=1", url.PathEscape(repositoryID))
+	path := fmt.Sprintf("/skills/repositories/%s/releases?page=1&amount=1", url.PathEscape(repositoryID))
 	if err := c.doJSON(ctx, http.MethodGet, path, nil, &page); err != nil {
 		return nil, err
 	}
@@ -243,7 +243,7 @@ func (c *Client) LatestRelease(ctx context.Context, repositoryID string) (*Relea
 // Release reads one release of a repository with its delivered paths (MEMBER).
 func (c *Client) Release(ctx context.Context, repositoryID string, number int) (*Release, error) {
 	var out Release
-	path := fmt.Sprintf("/kaya/repositories/%s/releases/%d", url.PathEscape(repositoryID), number)
+	path := fmt.Sprintf("/skills/repositories/%s/releases/%d", url.PathEscape(repositoryID), number)
 	if err := c.doJSON(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return nil, err
 	}

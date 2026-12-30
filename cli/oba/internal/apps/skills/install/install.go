@@ -1,8 +1,8 @@
-// Package install sets a machine up for Kaya's config delivery: the VS Code extension starts
-// Claude Code through oba-kaya-launch, the terminal's claude runs through oba kaya launch, a
-// managed settings drop-in of Claude Code registers Kaya's hooks and status line, and the user's
-// global git config runs Kaya's git hooks. The drop-in is rendered as the user and installed by
-// root with a system binary. Kaya's hooks that an earlier install registered in the user settings
+// Package install sets a machine up for Skills' config delivery: the VS Code extension starts
+// Claude Code through oba-skills-launch, the terminal's claude runs through oba skills launch, a
+// managed settings drop-in of Claude Code registers Skills' hooks and status line, and the user's
+// global git config runs Skills' git hooks. The drop-in is rendered as the user and installed by
+// root with a system binary. Skills' hooks that an earlier install registered in the user settings
 // are removed once the drop-in is proved in force. Every changed file is backed up first, and a
 // second run changes nothing.
 package install
@@ -29,15 +29,15 @@ import (
 const WrapperSetting = "claudeCode.claudeProcessWrapper"
 
 // LaunchName is the name under which the oba binary acts as the VS Code wrapper.
-const LaunchName = "oba-kaya-launch"
+const LaunchName = "oba-skills-launch"
 
 const (
-	blockStart = "# >>> oba kaya >>>"
-	blockEnd   = "# <<< oba kaya <<<"
-	// legacyBlockStart and legacyBlockEnd mark the block the former kaya CLI wrote. A run
-	// removes it, since the kaya binary it calls is gone.
-	legacyBlockStart = "# >>> kaya >>>"
-	legacyBlockEnd   = "# <<< kaya <<<"
+	blockStart = "# >>> oba skills >>>"
+	blockEnd   = "# <<< oba skills <<<"
+	// legacyBlockStart and legacyBlockEnd mark the block the former skills CLI wrote. A run
+	// removes it, since the skills binary it calls is gone.
+	legacyBlockStart = "# >>> skills >>>"
+	legacyBlockEnd   = "# <<< skills <<<"
 )
 
 // Options says where the machine's files are.
@@ -53,9 +53,9 @@ type Options struct {
 	Shell string
 	// ObaPath is the absolute path of the oba binary the hooks and the shell function run.
 	ObaPath string
-	// LaunchPath is an existing oba-kaya-launch on PATH; empty creates the link LinkDir/oba-kaya-launch.
+	// LaunchPath is an existing oba-skills-launch on PATH; empty creates the link LinkDir/oba-skills-launch.
 	LaunchPath string
-	// ManagedDir is the managed settings folder of Claude Code that holds Kaya's drop-in.
+	// ManagedDir is the managed settings folder of Claude Code that holds Skills' drop-in.
 	ManagedDir string
 	// InForcePath is the in-force proof of the drop-in.
 	InForcePath string
@@ -118,7 +118,7 @@ func (p *Plan) link(path, target string) error {
 	case errors.Is(err, fs.ErrNotExist):
 	default:
 		if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&fs.ModeSymlink == 0 {
-			return fmt.Errorf("%s exists and is not a link; remove it or put oba-kaya-launch on PATH", path)
+			return fmt.Errorf("%s exists and is not a link; remove it or put oba-skills-launch on PATH", path)
 		}
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -178,8 +178,8 @@ func (p *Plan) vscode(opts Options, launch string) error {
 func (p *Plan) shell(opts Options) error {
 	block := strings.Join([]string{
 		blockStart,
-		"# Claude Code started from a terminal gets the checkout's signed Kaya config release first.",
-		"claude() { " + shellQuote(opts.ObaPath) + ` kaya launch claude "$@"; }`,
+		"# Claude Code started from a terminal gets the checkout's signed Skills config release first.",
+		"claude() { " + shellQuote(opts.ObaPath) + ` skills launch claude "$@"; }`,
 		blockEnd,
 	}, "\n") + "\n"
 	var files []string
@@ -196,7 +196,7 @@ func (p *Plan) shell(opts Options) error {
 		case "zsh":
 			files = append(files, filepath.Join(opts.Home, ".zshrc"))
 		default:
-			p.Manual = append(p.Manual, "no ~/.bashrc or ~/.zshrc; define claude as `"+shellQuote(opts.ObaPath)+" kaya launch claude \"$@\"` in your shell")
+			p.Manual = append(p.Manual, "no ~/.bashrc or ~/.zshrc; define claude as `"+shellQuote(opts.ObaPath)+" skills launch claude \"$@\"` in your shell")
 			return nil
 		}
 	}
@@ -207,10 +207,10 @@ func (p *Plan) shell(opts Options) error {
 		}
 		after := replaceBlock(removeBlock(before, legacyBlockStart, legacyBlockEnd), block)
 		if bytes.Equal(before, after) {
-			p.Unchanged = append(p.Unchanged, path+" defines claude through oba kaya launch")
+			p.Unchanged = append(p.Unchanged, path+" defines claude through oba skills launch")
 			continue
 		}
-		p.Changes = append(p.Changes, Change{Path: path, Description: "define claude() through oba kaya launch", Before: before, After: after})
+		p.Changes = append(p.Changes, Change{Path: path, Description: "define claude() through oba skills launch", Before: before, After: after})
 	}
 	return nil
 }
@@ -227,7 +227,7 @@ func removeBlock(content []byte, start, end string) []byte {
 	return []byte(text[:i] + rest)
 }
 
-// replaceBlock puts block in place of the oba kaya block of content, or at its end.
+// replaceBlock puts block in place of the oba skills block of content, or at its end.
 func replaceBlock(content []byte, block string) []byte {
 	text := string(content)
 	start := strings.Index(text, blockStart)
@@ -246,8 +246,8 @@ func replaceBlock(content []byte, block string) []byte {
 	return []byte(text + block)
 }
 
-// retiredHookEvents are events an older kaya registered and the current one no longer handles.
-// Their kaya group is removed, so Claude Code does not call a subcommand that is gone.
+// retiredHookEvents are events an older skills registered and the current one no longer handles.
+// Their skills group is removed, so Claude Code does not call a subcommand that is gone.
 var retiredHookEvents = []struct{ Event, Command string }{
 	{Event: "ConfigChange", Command: "config-change"},
 }
@@ -278,9 +278,9 @@ type hookGroup struct {
 }
 
 // hooks registers no hook: the managed drop-in does. It removes the hook of a retired event, and
-// Kaya's hooks that an earlier install registered in the user settings once the drop-in is proved
+// Skills' hooks that an earlier install registered in the user settings once the drop-in is proved
 // in force. Until then they stay, because a drop-in that Claude Code skips for a higher managed
-// source would otherwise leave the machine without Kaya's hooks; removing them then keeps every
+// source would otherwise leave the machine without Skills' hooks; removing them then keeps every
 // hook from running twice.
 func (p *Plan) hooks(opts Options) error {
 	path := ClaudeSettingsPath(opts)
@@ -290,7 +290,7 @@ func (p *Plan) hooks(opts Options) error {
 	}
 	settings, err := jsonedit.Parse(before)
 	if err != nil {
-		return fmt.Errorf("%s: %w; fix the file and run oba kaya install again", path, err)
+		return fmt.Errorf("%s: %w; fix the file and run oba skills install again", path, err)
 	}
 	hooks, err := settings.Object("hooks")
 	if err != nil {
@@ -298,7 +298,7 @@ func (p *Plan) hooks(opts Options) error {
 	}
 	var done []string
 	for _, event := range retiredHookEvents {
-		removed, err := dropKayaGroups(hooks, []string{event.Event}, []string{event.Command})
+		removed, err := dropSkillsGroups(hooks, []string{event.Event}, []string{event.Command})
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -306,20 +306,20 @@ func (p *Plan) hooks(opts Options) error {
 			done = append(done, "remove the "+event.Event+" hook that the current oba no longer handles")
 		}
 	}
-	events, commands := kayaHooks()
+	events, commands := skillsHooks()
 	dropIn := checkDropIn(opts)
 	if dropIn.inForce {
-		removed, err := dropKayaGroups(hooks, events, commands)
+		removed, err := dropSkillsGroups(hooks, events, commands)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		if removed > 0 {
-			done = append(done, "remove Kaya's hooks, which the managed drop-in registers")
+			done = append(done, "remove Skills' hooks, which the managed drop-in registers")
 		} else {
-			p.Unchanged = append(p.Unchanged, path+" holds no Kaya hook; the managed drop-in registers them")
+			p.Unchanged = append(p.Unchanged, path+" holds no Skills hook; the managed drop-in registers them")
 		}
 	} else {
-		kept, err := countKayaGroups(hooks, events, commands)
+		kept, err := countSkillsGroups(hooks, events, commands)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -341,23 +341,23 @@ func (p *Plan) hooks(opts Options) error {
 	return nil
 }
 
-// advice tells the user how to register Kaya's hooks, or to prove the drop-in in force, and
-// whether Kaya's hooks in the user settings at path stay until then.
+// advice tells the user how to register Skills' hooks, or to prove the drop-in in force, and
+// whether Skills' hooks in the user settings at path stay until then.
 func (s dropInState) advice(path string, kept int) string {
 	if !s.installed {
-		return "register Kaya's hooks and status line: run oba kaya install --managed and the sudo line it prints (" + s.reason + ")"
+		return "register Skills' hooks and status line: run oba skills install --managed and the sudo line it prints (" + s.reason + ")"
 	}
-	advice := "prove the managed drop-in in force: run oba kaya doctor --probe in a connected checkout (" + s.reason + ")"
+	advice := "prove the managed drop-in in force: run oba skills doctor --probe in a connected checkout (" + s.reason + ")"
 	if kept > 0 {
-		advice += ", then oba kaya install again; until then Kaya's hooks stay in " + path
+		advice += ", then oba skills install again; until then Skills' hooks stay in " + path
 	}
 	return advice
 }
 
-// UserSettingsKayaHooks counts Kaya's own hook groups in the Claude Code user settings: the hooks
-// the drop-in registers, under any oba path or the former kaya one. Once the drop-in is in force
+// UserSettingsSkillsHooks counts Skills' own hook groups in the Claude Code user settings: the hooks
+// the drop-in registers, under any oba path or the former skills one. Once the drop-in is in force
 // every such group makes its hook run twice.
-func UserSettingsKayaHooks(opts Options) (int, error) {
+func UserSettingsSkillsHooks(opts Options) (int, error) {
 	path := ClaudeSettingsPath(opts)
 	data, err := readOptional(path)
 	if err != nil {
@@ -371,8 +371,8 @@ func UserSettingsKayaHooks(opts Options) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", path, err)
 	}
-	events, commands := kayaHooks()
-	count, err := countKayaGroups(hooks, events, commands)
+	events, commands := skillsHooks()
+	count, err := countSkillsGroups(hooks, events, commands)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", path, err)
 	}
@@ -394,9 +394,9 @@ func MissingShellFunction(opts Options) ([]string, error) {
 	return append(missing, plan.Manual...), nil
 }
 
-// kayaHooks are the events and the subcommands of every hook the drop-in registers, which an
+// skillsHooks are the events and the subcommands of every hook the drop-in registers, which an
 // earlier install may also have registered in the user settings.
-func kayaHooks() (events, commands []string) {
+func skillsHooks() (events, commands []string) {
 	seen := map[string]bool{}
 	for _, event := range hookEvents {
 		if !seen[event.Event] {
@@ -414,9 +414,9 @@ func kayaHooks() (events, commands []string) {
 	return events, append(commands, recordCommand)
 }
 
-// withoutKayaGroups returns the groups of event without Kaya's own groups of any of commands, and
+// withoutSkillsGroups returns the groups of event without Skills' own groups of any of commands, and
 // how many groups it left out.
-func withoutKayaGroups(hooks *jsonedit.Object, event string, commands []string) ([]json.RawMessage, int, error) {
+func withoutSkillsGroups(hooks *jsonedit.Object, event string, commands []string) ([]json.RawMessage, int, error) {
 	raw, ok := hooks.Get(event)
 	if !ok {
 		return nil, 0, nil
@@ -432,18 +432,18 @@ func withoutKayaGroups(hooks *jsonedit.Object, event string, commands []string) 
 			return nil, 0, err
 		}
 		var err error
-		if kept, err = withoutKayaGroup(scratch, event, command); err != nil {
+		if kept, err = withoutSkillsGroup(scratch, event, command); err != nil {
 			return nil, 0, err
 		}
 	}
 	return kept, len(groups) - len(kept), nil
 }
 
-// countKayaGroups is how many of Kaya's own groups of commands the events of hooks hold.
-func countKayaGroups(hooks *jsonedit.Object, events, commands []string) (int, error) {
+// countSkillsGroups is how many of Skills' own groups of commands the events of hooks hold.
+func countSkillsGroups(hooks *jsonedit.Object, events, commands []string) (int, error) {
 	count := 0
 	for _, event := range events {
-		_, ours, err := withoutKayaGroups(hooks, event, commands)
+		_, ours, err := withoutSkillsGroups(hooks, event, commands)
 		if err != nil {
 			return 0, err
 		}
@@ -452,12 +452,12 @@ func countKayaGroups(hooks *jsonedit.Object, events, commands []string) (int, er
 	return count, nil
 }
 
-// dropKayaGroups removes Kaya's own groups of commands from the events of hooks, and an event
+// dropSkillsGroups removes Skills' own groups of commands from the events of hooks, and an event
 // left without groups, and returns how many groups it removed.
-func dropKayaGroups(hooks *jsonedit.Object, events, commands []string) (int, error) {
+func dropSkillsGroups(hooks *jsonedit.Object, events, commands []string) (int, error) {
 	removed := 0
 	for _, event := range events {
-		kept, ours, err := withoutKayaGroups(hooks, event, commands)
+		kept, ours, err := withoutSkillsGroups(hooks, event, commands)
 		if err != nil {
 			return 0, err
 		}
@@ -559,8 +559,8 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// GitHookEvents are the git hooks Kaya registers in the user's global git config, each run as
-// oba kaya git-hook <event>.
+// GitHookEvents are the git hooks Skills registers in the user's global git config, each run as
+// oba skills git-hook <event>.
 var GitHookEvents = []string{"pre-commit", "post-checkout"}
 
 // minGitMajor and minGitMinor name the first git that runs hooks from the git config beside the
@@ -588,22 +588,22 @@ type GitPlan struct {
 	Manual []string
 }
 
-// GitHookName is the name of Kaya's git hook for event: the global git config holds it as
+// GitHookName is the name of Skills' git hook for event: the global git config holds it as
 // hook.<name>.event and hook.<name>.command.
 func GitHookName(event string) string {
-	return "kaya-" + event
+	return "skills-" + event
 }
 
-// GitHookCommand is the command of Kaya's git hook for event. git runs it with sh and appends the
+// GitHookCommand is the command of Skills' git hook for event. git runs it with sh and appends the
 // hook's arguments, so it ends with the oba call. When obaPath is gone, after oba was removed or
 // moved, it says so on stderr and lets git go on.
 func GitHookCommand(obaPath, event string) string {
 	oba := shellQuote(obaPath)
-	return "[ -x " + oba + " ] || { printf 'oba kaya: %s is missing, so the Kaya git hook " + event +
-		" did not run; run oba kaya install\\n' " + oba + " >&2; exit 0; }; exec " + oba + " kaya git-hook " + event
+	return "[ -x " + oba + " ] || { printf 'oba skills: %s is missing, so the Skills git hook " + event +
+		" did not run; run oba skills install\\n' " + oba + " >&2; exit 0; }; exec " + oba + " skills git-hook " + event
 }
 
-// GitHookSettings are the values of Kaya's git hooks that run the oba at obaPath, each hook's
+// GitHookSettings are the values of Skills' git hooks that run the oba at obaPath, each hook's
 // command before its event, in the order they are written. git aborts every command in every
 // repository while a hook has an event but no command, and ignores a command without an event, so
 // a write that fails or is interrupted after the first value must leave the command in place.
@@ -618,7 +618,7 @@ func GitHookSettings(obaPath string) []GitSetting {
 	return settings
 }
 
-// BuildGitHooks reads the user's global git config and computes the values of Kaya's git hooks
+// BuildGitHooks reads the user's global git config and computes the values of Skills' git hooks
 // it lacks, writing nothing.
 func BuildGitHooks(opts Options) (GitPlan, error) {
 	if !filepath.IsAbs(opts.ObaPath) {
@@ -628,7 +628,7 @@ func BuildGitHooks(opts Options) (GitPlan, error) {
 	git, err := exec.LookPath("git")
 	if err != nil {
 		plan.Manual = append(plan.Manual, fmt.Sprintf("git was not found (%v); once git %d.%d or newer is installed, "+
-			"run oba kaya install again so that git runs Kaya's pre-commit and post-checkout hooks", err, minGitMajor, minGitMinor))
+			"run oba skills install again so that git runs Skills' pre-commit and post-checkout hooks", err, minGitMajor, minGitMinor))
 		return plan, nil
 	}
 	version, err := runGit(opts, git, "--version")
@@ -655,7 +655,7 @@ func BuildGitHooks(opts Options) (GitPlan, error) {
 // gitVersionAdvice names a git too old for hooks from the git config, from the output of
 // git --version; empty when the git is new enough.
 func gitVersionAdvice(version string) string {
-	need := fmt.Sprintf("Kaya's pre-commit and post-checkout hooks need git %d.%d or newer, which runs hooks from the global git config", minGitMajor, minGitMinor)
+	need := fmt.Sprintf("Skills' pre-commit and post-checkout hooks need git %d.%d or newer, which runs hooks from the global git config", minGitMajor, minGitMinor)
 	match := gitVersionPattern.FindStringSubmatch(strings.TrimSpace(version))
 	if match == nil {
 		return fmt.Sprintf("%s; the version of this git could not be read from %q", need, strings.TrimSpace(version))
@@ -706,7 +706,7 @@ func globalGitValues(opts Options, git, key string) ([]string, error) {
 // runGit runs git with the home of opts, so that --global names the user's global git config of
 // that home, unless GIT_CONFIG_GLOBAL names another file.
 func runGit(opts Options, git string, args ...string) (string, error) {
-	cmd := exec.Command(git, args...) // #nosec G204 -- git found on PATH, with fixed subcommands and Kaya's own keys and values
+	cmd := exec.Command(git, args...) // #nosec G204 -- git found on PATH, with fixed subcommands and Skills' own keys and values
 	env := make([]string, 0, len(os.Environ())+2)
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, "HOME=") && !strings.HasPrefix(entry, "XDG_CONFIG_HOME=") {

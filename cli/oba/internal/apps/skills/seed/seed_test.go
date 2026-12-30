@@ -56,7 +56,7 @@ func git(t *testing.T, dir string, args ...string) {
 }
 
 // fixture builds an agents clone with packs org and village, and a consumer repository that
-// takes both and holds its own rule, a skill link, an adapter link and files Kaya never delivers.
+// takes both and holds its own rule, a skill link, an adapter link and files Skills never delivers.
 func fixture(t *testing.T) (agents, repo string) {
 	t.Helper()
 	agents = t.TempDir()
@@ -647,7 +647,7 @@ func TestRepositoryName(t *testing.T) {
 		"git@github.com:senseylabs/village.git":                   "village",
 		"https://github.com/senseylabs/Village.git":               "village",
 		"https://github.com/senseylabs/infra_erp/":                "infra-erp",
-		"ssh://git@github.com/senseylabs/kaya":                    "kaya",
+		"ssh://git@github.com/senseylabs/skills":                  "skills",
 		"git@github.com:a/" + strings.Repeat("x", 59) + "-yz.git": strings.Repeat("x", 59),
 	} {
 		if got := RepositoryName(remote); got != want {

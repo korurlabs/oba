@@ -1,4 +1,4 @@
-// Package guardrail builds the oba kaya guardrail commands: the help on how to write a guardrail,
+// Package guardrail builds the oba skills guardrail commands: the help on how to write a guardrail,
 // and new, which writes a guardrail file to propose.
 package guardrail
 
@@ -24,7 +24,7 @@ type newOptions struct {
 
 var newOpts newOptions
 
-// NewCmd builds the oba kaya guardrail command.
+// NewCmd builds the oba skills guardrail command.
 func NewCmd() *cobra.Command {
 	newOpts = newOptions{}
 	var guardrailCmd = &cobra.Command{

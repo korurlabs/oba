@@ -33,9 +33,9 @@ func TestMain(m *testing.M) {
 	os.Exit(machinetest.AsLaptop(m.Run))
 }
 
-// runOba runs args as the oba binary runs oba kaya git-hook, and returns its exit status.
+// runOba runs args as the oba binary runs oba skills git-hook, and returns its exit status.
 func runOba(args []string) int {
-	group := &cobra.Command{Use: "kaya"}
+	group := &cobra.Command{Use: "skills"}
 	group.AddCommand(githook.NewCmd())
 	root := &cobra.Command{Use: "oba", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(group)
@@ -73,10 +73,10 @@ func requireConfigHooks(t *testing.T) {
 
 // hookedCheckout sets up a delivered checkout with release 1 in place, a global git config of the
 // test, the test binary on PATH as oba, and a repository hooks folder in core.hooksPath whose
-// pre-commit leaves a mark. It returns the fake Kaya, the checkout, the oba path and the mark.
-func hookedCheckout(t *testing.T) (*skillstest.FakeKaya, string, string, string) {
+// pre-commit leaves a mark. It returns the fake Skills, the checkout, the oba path and the mark.
+func hookedCheckout(t *testing.T) (*skillstest.FakeSkills, string, string, string) {
 	t.Helper()
-	kaya, root := skillstest.SetupDelivery(t)
+	skills, root := skillstest.SetupDelivery(t)
 	for key, value := range map[string]string{
 		"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
 		"GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
@@ -109,7 +109,7 @@ func hookedCheckout(t *testing.T) (*skillstest.FakeKaya, string, string, string)
 	}
 	skillstest.Git(t, root, "add", "README.md")
 	skillstest.Git(t, root, "commit", "-q", "-m", "first")
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "# Rules\n", ".agents/skills/demo/SKILL.md": "---\nname: demo\n---\n"})
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "# Rules\n", ".agents/skills/demo/SKILL.md": "---\nname: demo\n---\n"})
 	if out, err := skillstest.Sync(t); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
@@ -120,7 +120,7 @@ func hookedCheckout(t *testing.T) (*skillstest.FakeKaya, string, string, string)
 		t.Fatal(err)
 	}
 	skillstest.Git(t, root, "config", "core.hooksPath", hooks)
-	return kaya, root, oba, mark
+	return skills, root, oba, mark
 }
 
 // gitRun runs git in dir and returns its output and error, for a command a hook may refuse.
@@ -138,7 +138,7 @@ func readText(t *testing.T, path string) string {
 	return string(data)
 }
 
-func TestInstall_writesKayaGitHooksOnceAndGitRunsThemBesideCoreHooksPath(t *testing.T) {
+func TestInstall_writesSkillsGitHooksOnceAndGitRunsThemBesideCoreHooksPath(t *testing.T) {
 	requireConfigHooks(t)
 	_, root, oba, mark := hookedCheckout(t)
 
@@ -147,10 +147,10 @@ func TestInstall_writesKayaGitHooksOnceAndGitRunsThemBesideCoreHooksPath(t *test
 		t.Fatalf("install: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"Changed the global git config: set hook.kaya-pre-commit.event to pre-commit\n",
-		"Changed the global git config: set hook.kaya-post-checkout.event to post-checkout\n",
-		"Changed the global git config: set hook.kaya-pre-commit.command to [ -x " + oba + " ] || ",
-		"; exec " + oba + " kaya git-hook post-checkout\n",
+		"Changed the global git config: set hook.skills-pre-commit.event to pre-commit\n",
+		"Changed the global git config: set hook.skills-post-checkout.event to post-checkout\n",
+		"Changed the global git config: set hook.skills-pre-commit.command to [ -x " + oba + " ] || ",
+		"; exec " + oba + " skills git-hook post-checkout\n",
 		"Refreshed the repository list: 1 repositories of the organization.\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -163,7 +163,7 @@ func TestInstall_writesKayaGitHooksOnceAndGitRunsThemBesideCoreHooksPath(t *test
 	if err != nil {
 		t.Fatalf("second install: %v\n%s", err, out)
 	}
-	if strings.Contains(out, "the global git config: set") || !strings.Contains(out, "Already set: the global git config sets hook.kaya-post-checkout.command\n") {
+	if strings.Contains(out, "the global git config: set") || !strings.Contains(out, "Already set: the global git config sets hook.skills-post-checkout.command\n") {
 		t.Fatalf("a second install changes the git hooks:\n%s", out)
 	}
 	if again := readText(t, os.Getenv("GIT_CONFIG_GLOBAL")); again != config {
@@ -176,7 +176,7 @@ func TestInstall_writesKayaGitHooksOnceAndGitRunsThemBesideCoreHooksPath(t *test
 		t.Fatalf("git commit was not refused: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(mark); err != nil {
-		t.Fatalf("the hook of core.hooksPath did not run beside Kaya's: %v", err)
+		t.Fatalf("the hook of core.hooksPath did not run beside Skills': %v", err)
 	}
 	skillstest.Git(t, root, "rm", "-q", "-r", "--cached", "--", "AGENTS.md")
 	if out, err := gitRun(root, "commit", "-q", "--allow-empty", "-m", "nothing delivered"); err != nil {
@@ -206,12 +206,12 @@ func TestInstall_aMissingObaLetsGitGoOnAndNamesInstall(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a missing oba blocked the commit: %v\n%s", err, out)
 	}
-	want := "oba kaya: " + oba + " is missing, so the Kaya git hook pre-commit did not run; run oba kaya install"
+	want := "oba skills: " + oba + " is missing, so the Skills git hook pre-commit did not run; run oba skills install"
 	if !strings.Contains(out, want) {
 		t.Fatalf("git output lacks %q:\n%s", want, out)
 	}
 	out, err = gitRun(root, "worktree", "add", "-q", "-b", "feature", filepath.Join(t.TempDir(), "feature"))
-	if err != nil || !strings.Contains(out, "the Kaya git hook post-checkout did not run; run oba kaya install") {
+	if err != nil || !strings.Contains(out, "the Skills git hook post-checkout did not run; run oba skills install") {
 		t.Fatalf("git worktree add: %v\n%s", err, out)
 	}
 }
@@ -223,8 +223,8 @@ func TestInstall_aFailedRepositoryListRefreshIsAWarning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("install failed: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Warning: the repository list was not refreshed: Kaya refused the machine token") ||
-		!strings.Contains(out, "Changed the global git config: set hook.kaya-pre-commit.event to pre-commit\n") {
+	if !strings.Contains(out, "Warning: the repository list was not refreshed: Skills refused the machine token") ||
+		!strings.Contains(out, "Changed the global git config: set hook.skills-pre-commit.event to pre-commit\n") {
 		t.Fatalf("install output:\n%s", out)
 	}
 }

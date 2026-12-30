@@ -10,14 +10,14 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/machine"
 )
 
-// EnvDevTrustedKeys names extra public keys for a local Kaya stack, as
+// EnvDevTrustedKeys names extra public keys for a local Skills stack, as
 // "<keyId>=<base64 raw key>[,<keyId>=<base64 raw key>]". The local backend signs with an
-// ephemeral key whose public half only GET /kaya/signing-keys knows. They are trusted only
+// ephemeral key whose public half only GET /skills/signing-keys knows. They are trusted only
 // while the API is a loopback address, so the variable cannot widen trust in production.
-const EnvDevTrustedKeys = "KAYA_DEV_TRUSTED_KEYS"
+const EnvDevTrustedKeys = "SKILLS_DEV_TRUSTED_KEYS"
 
-// releaseKeys are the public keys of the production signing key (Kagi app /kaya/api,
-// CONFIG_SIGNING_KEY_ID to the raw 32-byte public key in base64, as GET /kaya/signing-keys
+// releaseKeys are the public keys of the production signing key (Kagi app /skills/api,
+// CONFIG_SIGNING_KEY_ID to the raw 32-byte public key in base64, as GET /skills/signing-keys
 // lists it). Two entries are valid while a key is rotated. They are compiled in, not fetched,
 // so a compromised API or network path cannot change what the CLI trusts. The release build
 // refuses to run with this map empty (keys_release_test.go).

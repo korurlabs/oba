@@ -63,7 +63,7 @@ func TestInstall_refusesToRunAsRootInEveryForm(t *testing.T) {
 
 			out, err := run(t, args...)
 
-			if err == nil || !strings.Contains(err.Error(), "run oba kaya install as your own user, without sudo") {
+			if err == nil || !strings.Contains(err.Error(), "run oba skills install as your own user, without sudo") {
 				t.Fatalf("install as root: %s, %v", out, err)
 			}
 			if code := client.ExitCode(err); code != 1 {
@@ -116,7 +116,7 @@ func TestInstall_managedDryRunPrintsTheDropInAndWritesNothing(t *testing.T) {
 
 	out, err := run(t, "--managed", "--dry-run")
 
-	if err != nil || !strings.Contains(out, "50-kaya.json:\n{\n") || !strings.Contains(out, "kaya hook record") || !strings.Contains(out, "kaya statusline") {
+	if err != nil || !strings.Contains(out, "50-skills.json:\n{\n") || !strings.Contains(out, "skills hook record") || !strings.Contains(out, "skills statusline") {
 		t.Fatalf("install --managed --dry-run: %s, %v", out, err)
 	}
 	if got := append(entries(t, home), entries(t, temp)...); len(got) != 0 {
@@ -181,7 +181,7 @@ func TestInstall_printFlagsPrintTheGoldenSettingsAlsoAsRootAndWriteNothing(t *te
 
 				if first != string(want) {
 					t.Fatalf("install %s printed\n%s\nwant testdata/%s; after an intended change, regenerate it in cli/oba "+
-						"with: go run . kaya install %s > cmd/apps/skills/install/testdata/%s", flag, first, golden, flag, golden)
+						"with: go run . skills install %s > cmd/apps/skills/install/testdata/%s", flag, first, golden, flag, golden)
 				}
 				if second != first {
 					t.Fatalf("two runs of install %s printed different bytes:\n%s\n%s", flag, first, second)

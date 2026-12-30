@@ -18,8 +18,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
-// feedbackKaya serves the plan feedback endpoints and hands everything else to the delivery fake.
-type feedbackKaya struct {
+// feedbackSkills serves the plan feedback endpoints and hands everything else to the delivery fake.
+type feedbackSkills struct {
 	delivery http.Handler
 	mu       sync.Mutex
 	pending  []client.PlanFeedback
@@ -28,13 +28,13 @@ type feedbackKaya struct {
 	block    bool
 }
 
-func (k *feedbackKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/kaya/delivery/lessons" {
+func (k *feedbackSkills) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/skills/delivery/lessons" {
 		w.Header().Set("ETag", `"none"`)
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": []any{}})
 		return
 	}
-	if !strings.HasPrefix(r.URL.Path, "/kaya/delivery/plan-feedback") {
+	if !strings.HasPrefix(r.URL.Path, "/skills/delivery/plan-feedback") {
 		k.delivery.ServeHTTP(w, r)
 		return
 	}
@@ -58,16 +58,16 @@ func (k *feedbackKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": k.pending})
 }
 
-// setupFeedback is a synced checkout whose hooks run as under oba kaya launch, against an API that
+// setupFeedback is a synced checkout whose hooks run as under oba skills launch, against an API that
 // also serves plan feedback, on branch feat/x.
-func setupFeedback(t *testing.T) (*feedbackKaya, string) {
+func setupFeedback(t *testing.T) (*feedbackSkills, string) {
 	t.Helper()
-	kaya, root := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
+	skills, root := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
-	fk := &feedbackKaya{delivery: kaya}
+	fk := &feedbackSkills{delivery: skills}
 	server := httptest.NewServer(fk)
 	t.Cleanup(server.Close)
 	t.Setenv(config.EnvAPIURL, server.URL)
@@ -83,8 +83,8 @@ func setupFeedback(t *testing.T) (*feedbackKaya, string) {
 
 func feedbackItem(id string) client.PlanFeedback {
 	return client.PlanFeedback{
-		ID: id, PlanID: "p-" + id, PlanURL: "https://kaya.korur.com/plans/p-" + id, Kind: "SPEC",
-		Path: "docs/claude/plans/kaya/04_X.md", VersionNumber: 2, LatestVersionNumber: 2, SessionID: "sess-1",
+		ID: id, PlanID: "p-" + id, PlanURL: "https://skills.korur.com/plans/p-" + id, Kind: "SPEC",
+		Path: "docs/claude/plans/skills/04_X.md", VersionNumber: 2, LatestVersionNumber: 2, SessionID: "sess-1",
 		ReviewerName: "Ada", Decision: client.DecisionRequestChanges, Comment: "Split step 3.",
 		LineStart: 40, LineEnd: 44, Quote: "3. Build it", CreatedAt: "2026-10-25T10:00:00Z",
 	}
@@ -92,7 +92,7 @@ func feedbackItem(id string) client.PlanFeedback {
 
 func writeInbox(t *testing.T, root, sessionID string, items []client.PlanFeedback) {
 	t.Helper()
-	dir := filepath.Join(root, ".kaya", "inbox")
+	dir := filepath.Join(root, ".skills", "inbox")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -132,12 +132,12 @@ func TestPostToolUse_addsTheInboxOnceAndQueuesItsAcks(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := additionalContext(t, out, "PostToolUse")
-	want := "Revise the plan before you implement.\nKaya plan feedback from Ada on docs/claude/plans/kaya/04_X.md version 2: " +
+	want := "Revise the plan before you implement.\nSkills plan feedback from Ada on docs/claude/plans/skills/04_X.md version 2: " +
 		"Changes requested. Lines 40-44: \"3. Build it\". Split step 3."
 	if text != want {
 		t.Fatalf("context = %q", text)
 	}
-	acks, err := os.ReadFile(filepath.Join(root, ".kaya", "inbox", "sess-1.acks.json"))
+	acks, err := os.ReadFile(filepath.Join(root, ".skills", "inbox", "sess-1.acks.json"))
 	if err != nil || !strings.Contains(string(acks), `"f-1"`) {
 		t.Fatalf("acks = %s, %v", acks, err)
 	}
@@ -174,12 +174,12 @@ func TestUserPromptSubmit_cutsAtMaxContextAndKeepsTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := additionalContext(t, out, "UserPromptSubmit")
-	if len(text) > maxContext || !strings.HasSuffix(text, "\nand 3 more on the Kaya plan page https://kaya.korur.com/plans/p-f-3") ||
-		strings.Contains(text, "Revise the plan") || strings.Count(text, "Kaya plan feedback from") != 2 {
+	if len(text) > maxContext || !strings.HasSuffix(text, "\nand 3 more on the Skills plan page https://skills.korur.com/plans/p-f-3") ||
+		strings.Contains(text, "Revise the plan") || strings.Count(text, "Skills plan feedback from") != 2 {
 		t.Fatalf("context (%d characters) ends %q", len(text), text[max(0, len(text)-120):])
 	}
 	out, err = run(t, event, "hook", "user-prompt-submit")
-	if err != nil || strings.Count(additionalContext(t, out, "UserPromptSubmit"), "Kaya plan feedback from") != 2 {
+	if err != nil || strings.Count(additionalContext(t, out, "UserPromptSubmit"), "Skills plan feedback from") != 2 {
 		t.Fatalf("second hook: %s, %v", out, err)
 	}
 }
@@ -196,7 +196,7 @@ func TestSessionStart_addsTheFeedbackOfTheBranchAndAcksIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := additionalContext(t, out, "SessionStart")
-	if !strings.HasPrefix(text, "Kaya config. ") || !strings.HasSuffix(text, "\nKaya plan feedback from Ada on the plan of session sess-old version 2: Approved.") {
+	if !strings.HasPrefix(text, "Skills config. ") || !strings.HasSuffix(text, "\nSkills plan feedback from Ada on the plan of session sess-old version 2: Approved.") {
 		t.Fatalf("context = %q", text)
 	}
 	if len(fk.queries) != 1 || fk.queries[0] != "branch=feat%2Fx&remoteUrl=git%40github.com%3Aexample%2Fdemo.git" {
@@ -216,13 +216,13 @@ func TestSessionStart_unreachableFeedbackAddsNothingWithinItsBound(t *testing.T)
 	out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "session_id": "sess-9", "source": "startup"}), "hook", "session-start")
 	elapsed := time.Since(started)
 
-	if err != nil || !strings.Contains(out, `"additionalContext":"Kaya config.`) || strings.Contains(out, "Kaya plan feedback") {
+	if err != nil || !strings.Contains(out, `"additionalContext":"Skills config.`) || strings.Contains(out, "Skills plan feedback") {
 		t.Fatalf("out = %s, err = %v", out, err)
 	}
 	if elapsed > feedbackTimeout+time.Second {
 		t.Fatalf("the session start took %v", elapsed)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".kaya", "inbox", "sess-9.acks.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, ".skills", "inbox", "sess-9.acks.json")); !os.IsNotExist(err) {
 		t.Fatalf("acks were queued for feedback the session never got: %v", err)
 	}
 }
@@ -233,7 +233,7 @@ func TestSessionEnd_removesTheInbox(t *testing.T) {
 	if out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "session_id": "sess-1", "reason": "clear"}), "hook", "session-end"); err != nil {
 		t.Fatalf("%s, %v", out, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".kaya", "inbox", "sess-1.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, ".skills", "inbox", "sess-1.json")); !os.IsNotExist(err) {
 		t.Fatalf("the inbox was kept: %v", err)
 	}
 }

@@ -26,7 +26,7 @@ func testOptions(t *testing.T) Options {
 	return Options{
 		Home: home, GOOS: "linux", Shell: "/bin/bash", ObaPath: "/usr/local/bin/oba",
 		ManagedDir:  filepath.Join(home, "managed-settings.d"),
-		InForcePath: filepath.Join(home, ".config", "oba", "kaya", InForceName),
+		InForcePath: filepath.Join(home, ".config", "oba", "skills", InForceName),
 	}
 }
 
@@ -94,7 +94,7 @@ func TestInstall_isIdempotentAndBacksUpEveryChangedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Changes) != 3 || len(plan.Manual) != 1 || !strings.Contains(plan.Manual[0], "oba kaya install --managed") {
+	if len(plan.Changes) != 3 || len(plan.Manual) != 1 || !strings.Contains(plan.Manual[0], "oba skills install --managed") {
 		t.Fatalf("plan = %+v", plan)
 	}
 	backups, err := Apply(plan.Changes, time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC))
@@ -111,7 +111,7 @@ func TestInstall_isIdempotentAndBacksUpEveryChangedFile(t *testing.T) {
 
 	link := filepath.Join(opts.Home, ".local", "share", "oba", "bin", LaunchName)
 	if target, err := os.Readlink(link); err != nil || target != opts.ObaPath {
-		t.Fatalf("oba-kaya-launch links to %q (%v)", target, err)
+		t.Fatalf("oba-skills-launch links to %q (%v)", target, err)
 	}
 	settings, err := os.ReadFile(vscode)
 	if err != nil || !strings.Contains(string(settings), `"claudeCode.claudeProcessWrapper": "`+link+`"`) || !strings.Contains(string(settings), "editor.fontSize") {
@@ -121,7 +121,7 @@ func TestInstall_isIdempotentAndBacksUpEveryChangedFile(t *testing.T) {
 		t.Fatalf("install wrote into the Claude Code user settings: %s", got)
 	}
 	rc, err := os.ReadFile(bashrc)
-	if err != nil || !strings.HasPrefix(string(rc), "export EDITOR=vim\n") || !strings.Contains(string(rc), `claude() { /usr/local/bin/oba kaya launch claude "$@"; }`) {
+	if err != nil || !strings.HasPrefix(string(rc), "export EDITOR=vim\n") || !strings.Contains(string(rc), `claude() { /usr/local/bin/oba skills launch claude "$@"; }`) {
 		t.Fatalf("bashrc = %s", rc)
 	}
 
@@ -136,7 +136,7 @@ func TestInstall_isIdempotentAndBacksUpEveryChangedFile(t *testing.T) {
 
 func TestInstall_writesNoUserSettingsWhenNoneExist(t *testing.T) {
 	opts := testOptions(t)
-	opts.LaunchPath = "/opt/bin/oba-kaya-launch"
+	opts.LaunchPath = "/opt/bin/oba-skills-launch"
 	installDropIn(t, opts)
 	apply(t, opts)
 	if _, err := os.Stat(ClaudeSettingsPath(opts)); !os.IsNotExist(err) {
@@ -146,7 +146,7 @@ func TestInstall_writesNoUserSettingsWhenNoneExist(t *testing.T) {
 
 func TestInstall_leavesAVSCodeFileWithCommentsToTheUser(t *testing.T) {
 	opts := testOptions(t)
-	opts.LaunchPath = "/opt/bin/oba-kaya-launch"
+	opts.LaunchPath = "/opt/bin/oba-skills-launch"
 	content := "{\n  // font\n  \"editor.fontSize\": 14,\n}\n"
 	write(t, VSCodeSettingsPath(opts), content)
 
@@ -191,7 +191,7 @@ func TestInstall_removesAStaleConfigChangeHook(t *testing.T) {
 	claude := ClaudeSettingsPath(opts)
 	write(t, claude, `{"hooks":{"ConfigChange":[`+
 		`{"hooks":[{"type":"command","command":"other.sh"}]},`+
-		`{"hooks":[{"type":"command","command":"/old/bin/kaya hook config-change","timeout":5}]}]}}`)
+		`{"hooks":[{"type":"command","command":"/old/bin/skills hook config-change","timeout":5}]}]}}`)
 	apply(t, opts)
 	data := readFile(t, claude)
 	var settings struct {
@@ -211,10 +211,10 @@ func TestInstall_removesAStaleConfigChangeHook(t *testing.T) {
 	}
 }
 
-func TestInstall_dropsTheConfigChangeEventWhenOnlyKayaUsedIt(t *testing.T) {
+func TestInstall_dropsTheConfigChangeEventWhenOnlySkillsUsedIt(t *testing.T) {
 	opts := testOptions(t)
 	claude := ClaudeSettingsPath(opts)
-	write(t, claude, `{"hooks":{"ConfigChange":[{"hooks":[{"type":"command","command":"'/old/bin/kaya' hook config-change"}]}]}}`)
+	write(t, claude, `{"hooks":{"ConfigChange":[{"hooks":[{"type":"command","command":"'/old/bin/skills' hook config-change"}]}]}}`)
 	apply(t, opts)
 	data := readFile(t, claude)
 	if strings.Contains(data, "ConfigChange") || strings.Contains(data, "config-change") {
@@ -229,31 +229,31 @@ func TestInstall_dropsTheConfigChangeEventWhenOnlyKayaUsedIt(t *testing.T) {
 	}
 }
 
-func TestInstall_replacesTheClaudeBlockOfTheFormerKayaCLI(t *testing.T) {
+func TestInstall_replacesTheClaudeBlockOfTheFormerSkillsCLI(t *testing.T) {
 	opts := testOptions(t)
-	opts.LaunchPath = "/opt/bin/oba-kaya-launch"
+	opts.LaunchPath = "/opt/bin/oba-skills-launch"
 	bashrc := filepath.Join(opts.Home, ".bashrc")
-	write(t, bashrc, "export EDITOR=vim\n\n# >>> kaya >>>\nclaude() { /usr/local/bin/kaya launch claude \"$@\"; }\n# <<< kaya <<<\nalias ll='ls -l'\n")
+	write(t, bashrc, "export EDITOR=vim\n\n# >>> skills >>>\nclaude() { /usr/local/bin/skills launch claude \"$@\"; }\n# <<< skills <<<\nalias ll='ls -l'\n")
 	apply(t, opts)
 	rc := readFile(t, bashrc)
-	if strings.Contains(rc, "# >>> kaya >>>") || strings.Contains(rc, "/usr/local/bin/kaya launch") ||
-		!strings.Contains(rc, "alias ll='ls -l'") || strings.Count(rc, "# >>> oba kaya >>>") != 1 {
+	if strings.Contains(rc, "# >>> skills >>>") || strings.Contains(rc, "/usr/local/bin/skills launch") ||
+		!strings.Contains(rc, "alias ll='ls -l'") || strings.Count(rc, "# >>> oba skills >>>") != 1 {
 		t.Fatalf(".bashrc = %s", rc)
 	}
 }
 
-// kayaUserSettings holds Kaya's hooks of an earlier install, of an older oba path, of the former
-// kaya CLI and a record hook, beside the developer's own guard and status line.
-const kayaUserSettings = `{"model":"opus","statusLine":{"type":"command","command":"my-line.sh"},"hooks":{` +
-	`"SessionStart":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba kaya hook session-start","timeout":10}]}],` +
-	`"SessionEnd":[{"hooks":[{"type":"command","command":"/old/bin/oba kaya hook session-end","timeout":5}]}],` +
+// skillsUserSettings holds Skills' hooks of an earlier install, of an older oba path, of the former
+// skills CLI and a record hook, beside the developer's own guard and status line.
+const skillsUserSettings = `{"model":"opus","statusLine":{"type":"command","command":"my-line.sh"},"hooks":{` +
+	`"SessionStart":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba skills hook session-start","timeout":10}]}],` +
+	`"SessionEnd":[{"hooks":[{"type":"command","command":"/old/bin/oba skills hook session-end","timeout":5}]}],` +
 	`"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard.sh"}]},` +
-	`{"matcher":"*","hooks":[{"type":"command","command":"'/opt/kaya dir/kaya' hook pre-tool-use","timeout":60}]}],` +
-	`"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba kaya hook user-prompt-submit","timeout":5}]}],` +
-	`"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"/usr/local/bin/oba kaya hook post-tool-use","timeout":5}]}],` +
-	`"Stop":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba kaya hook record","timeout":5}]}]}}`
+	`{"matcher":"*","hooks":[{"type":"command","command":"'/opt/skills dir/skills' hook pre-tool-use","timeout":60}]}],` +
+	`"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba skills hook user-prompt-submit","timeout":5}]}],` +
+	`"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"/usr/local/bin/oba skills hook post-tool-use","timeout":5}]}],` +
+	`"Stop":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba skills hook record","timeout":5}]}]}}`
 
-func TestInstall_removesKayaUserHooksOnlyWithAProofOfTheInstalledDropIn(t *testing.T) {
+func TestInstall_removesSkillsUserHooksOnlyWithAProofOfTheInstalledDropIn(t *testing.T) {
 	otherSha := strings.Repeat("a", 64)
 	tests := []struct {
 		name        string
@@ -264,7 +264,7 @@ func TestInstall_removesKayaUserHooksOnlyWithAProofOfTheInstalledDropIn(t *testi
 		{
 			name:       "no drop-in",
 			setup:      func(t *testing.T, opts Options) { writeProof(t, opts, otherSha) },
-			wantManual: "oba kaya install --managed",
+			wantManual: "oba skills install --managed",
 		},
 		{
 			name:       "a drop-in without a proof",
@@ -296,22 +296,22 @@ func TestInstall_removesKayaUserHooksOnlyWithAProofOfTheInstalledDropIn(t *testi
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			opts := testOptions(t)
-			opts.LaunchPath = "/opt/bin/oba-kaya-launch"
+			opts.LaunchPath = "/opt/bin/oba-skills-launch"
 			claude := ClaudeSettingsPath(opts)
-			write(t, claude, kayaUserSettings)
+			write(t, claude, skillsUserSettings)
 			tt.setup(t, opts)
 
 			plan := apply(t, opts)
 
 			data := readFile(t, claude)
 			if !tt.wantRemoved {
-				if data != kayaUserSettings {
+				if data != skillsUserSettings {
 					t.Fatalf("settings changed without a proof of the installed drop-in: %s", data)
 				}
 				if len(plan.Manual) != 1 || !strings.Contains(plan.Manual[0], tt.wantManual) {
 					t.Fatalf("manual = %v, want %q", plan.Manual, tt.wantManual)
 				}
-				if tt.wantManual != "oba kaya install --managed" && !strings.Contains(plan.Manual[0], "until then Kaya's hooks stay in "+claude) {
+				if tt.wantManual != "oba skills install --managed" && !strings.Contains(plan.Manual[0], "until then Skills' hooks stay in "+claude) {
 					t.Fatalf("manual = %v, want the kept hooks named", plan.Manual)
 				}
 				return
@@ -327,8 +327,8 @@ func TestInstall_removesKayaUserHooksOnlyWithAProofOfTheInstalledDropIn(t *testi
 			if err := json.Unmarshal([]byte(data), &settings); err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(data, "kaya hook") {
-				t.Fatalf("a Kaya hook is left in the user settings: %s", data)
+			if strings.Contains(data, "skills hook") {
+				t.Fatalf("a Skills hook is left in the user settings: %s", data)
 			}
 			if settings.Model != "opus" || settings.StatusLine.Command != "my-line.sh" || len(settings.Hooks) != 1 ||
 				len(settings.Hooks["PreToolUse"]) != 1 || settings.Hooks["PreToolUse"][0].Hooks[0].Command != "guard.sh" {
@@ -345,10 +345,10 @@ func TestInstall_removesKayaUserHooksOnlyWithAProofOfTheInstalledDropIn(t *testi
 	}
 }
 
-func TestInstall_dropsTheHooksKeyWhenOnlyKayaUsedIt(t *testing.T) {
+func TestInstall_dropsTheHooksKeyWhenOnlySkillsUsedIt(t *testing.T) {
 	opts := testOptions(t)
 	claude := ClaudeSettingsPath(opts)
-	write(t, claude, `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba kaya hook session-start","timeout":10}]}]}}`)
+	write(t, claude, `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"/usr/local/bin/oba skills hook session-start","timeout":10}]}]}}`)
 	writeProof(t, opts, installDropIn(t, opts))
 	apply(t, opts)
 	if data := readFile(t, claude); data != "{}\n" {
@@ -389,13 +389,13 @@ func TestGitHooks_areWrittenOnceWithTheAbsoluteObaPath(t *testing.T) {
 		t.Fatalf("plan = %+v", plan)
 	}
 	for _, event := range []string{"pre-commit", "post-checkout"} {
-		if got := globalGit(t, "hook.kaya-"+event+".event"); len(got) != 1 || got[0] != event {
-			t.Fatalf("hook.kaya-%s.event = %q", event, got)
+		if got := globalGit(t, "hook.skills-"+event+".event"); len(got) != 1 || got[0] != event {
+			t.Fatalf("hook.skills-%s.event = %q", event, got)
 		}
-		command := globalGit(t, "hook.kaya-"+event+".command")
-		if len(command) != 1 || !strings.HasSuffix(command[0], "; exec /usr/local/bin/oba kaya git-hook "+event) ||
+		command := globalGit(t, "hook.skills-"+event+".command")
+		if len(command) != 1 || !strings.HasSuffix(command[0], "; exec /usr/local/bin/oba skills git-hook "+event) ||
 			!strings.HasPrefix(command[0], "[ -x /usr/local/bin/oba ] || ") {
-			t.Fatalf("hook.kaya-%s.command = %q", event, command)
+			t.Fatalf("hook.skills-%s.command = %q", event, command)
 		}
 	}
 
@@ -412,7 +412,7 @@ func TestGitHooks_areWrittenOnceWithTheAbsoluteObaPath(t *testing.T) {
 func TestGitHooks_followAMovedObaAndKeepOneValuePerKey(t *testing.T) {
 	opts := testOptions(t)
 	applyGitHooks(t, opts)
-	if out, err := exec.Command("git", "config", "--global", "--add", "hook.kaya-pre-commit.command", "stale").CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "config", "--global", "--add", "hook.skills-pre-commit.command", "stale").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	opts.ObaPath = "/opt/homebrew/bin/oba"
@@ -421,8 +421,8 @@ func TestGitHooks_followAMovedObaAndKeepOneValuePerKey(t *testing.T) {
 		t.Fatalf("plan = %+v", plan)
 	}
 	for _, event := range []string{"pre-commit", "post-checkout"} {
-		if got := globalGit(t, "hook.kaya-"+event+".command"); len(got) != 1 || got[0] != GitHookCommand("/opt/homebrew/bin/oba", event) {
-			t.Fatalf("hook.kaya-%s.command = %q", event, got)
+		if got := globalGit(t, "hook.skills-"+event+".command"); len(got) != 1 || got[0] != GitHookCommand("/opt/homebrew/bin/oba", event) {
+			t.Fatalf("hook.skills-%s.command = %q", event, got)
 		}
 	}
 }
@@ -509,7 +509,7 @@ func TestGitHookCommand_passesGitsArgumentsAndLetsGitGoOnWithoutOba(t *testing.T
 	if _, err := runHookCommand(t, command, "abc", "def", "1"); err == nil {
 		t.Fatal("the exit status of oba was not passed on")
 	}
-	if got := readFile(t, record); got != "kaya|git-hook|post-checkout|abc|def|1|" {
+	if got := readFile(t, record); got != "skills|git-hook|post-checkout|abc|def|1|" {
 		t.Fatalf("oba got %q", got)
 	}
 
@@ -520,7 +520,7 @@ func TestGitHookCommand_passesGitsArgumentsAndLetsGitGoOnWithoutOba(t *testing.T
 	if err != nil {
 		t.Fatalf("a missing oba failed the hook: %v", err)
 	}
-	if stderr != "oba kaya: "+oba+" is missing, so the Kaya git hook post-checkout did not run; run oba kaya install\n" {
+	if stderr != "oba skills: "+oba+" is missing, so the Skills git hook post-checkout did not run; run oba skills install\n" {
 		t.Fatalf("stderr = %q", stderr)
 	}
 }

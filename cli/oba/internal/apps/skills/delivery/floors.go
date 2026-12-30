@@ -15,7 +15,7 @@ import (
 
 // Floors is the newest release this machine verified for each repository of each organization.
 // A checkout refuses a release below its repository's floor, so a new worktree, or a checkout
-// whose .kaya/ was removed, cannot be rolled back to an older signed release that its own
+// whose .skills/ was removed, cannot be rolled back to an older signed release that its own
 // state no longer remembers. A floor only rises.
 type Floors struct {
 	// Organizations maps an organization id, in lower case, to the floor of each normalised
@@ -53,14 +53,14 @@ func (f *Floors) raise(organization, remote string, number int) bool {
 	return true
 }
 
-// FloorsPath is <user config dir>/oba/kaya/floors.json, outside every checkout, so that removing
-// a checkout's .kaya/ or adding a worktree leaves it in place.
+// FloorsPath is <user config dir>/oba/skills/floors.json, outside every checkout, so that removing
+// a checkout's .skills/ or adding a worktree leaves it in place.
 func FloorsPath() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find the user config directory: %w", err)
 	}
-	return filepath.Join(base, "oba", "kaya", "floors.json"), nil
+	return filepath.Join(base, "oba", "skills", "floors.json"), nil
 }
 
 // LoadFloors reads the machine's release floors; a missing file holds none.
@@ -139,7 +139,7 @@ func lockFile(ctx context.Context, path string) (func(), error) {
 		select {
 		case <-ctx.Done():
 			_ = file.Close()
-			return nil, fmt.Errorf("another kaya command holds %s: %w", path, ctx.Err())
+			return nil, fmt.Errorf("another skills command holds %s: %w", path, ctx.Err())
 		case <-time.After(20 * time.Millisecond):
 		}
 	}

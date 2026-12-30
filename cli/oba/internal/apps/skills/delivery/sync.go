@@ -16,7 +16,7 @@ type Release struct {
 	Manifest Manifest
 }
 
-// Source is the part of the Kaya API delivery reads.
+// Source is the part of the Skills API delivery reads.
 type Source interface {
 	CurrentRelease(ctx context.Context, remoteURL, etag string) (client.DeliveryCurrent, string, bool, error)
 	ReleaseByID(ctx context.Context, releaseID string) (client.DeliveryRelease, error)
@@ -38,10 +38,10 @@ const (
 )
 
 // blobWorkers is how many blobs a sync downloads at once: 16 fetch a first release of about 300
-// files in about 18 rounds, Kaya sets no rate limit on blob downloads, and a warm sync fetches few.
+// files in about 18 rounds, Skills sets no rate limit on blob downloads, and a warm sync fetches few.
 const blobWorkers = 16
 
-// Deliverer syncs one checkout with Kaya.
+// Deliverer syncs one checkout with Skills.
 type Deliverer struct {
 	Checkout *Checkout
 	// Source is nil without a machine token, which leaves the checkout on its cached releases.
@@ -68,7 +68,7 @@ type Outcome struct {
 	Switched        bool
 	// AlwaysOnStaged: the staged release changes always-on files and needs a restart.
 	AlwaysOnStaged bool
-	// Offline is why Kaya was not reached, or why its newest release was not taken.
+	// Offline is why Skills was not reached, or why its newest release was not taken.
 	Offline      error
 	LiveSessions []Session
 	Changed      []string
@@ -81,7 +81,7 @@ type Outcome struct {
 }
 
 // Sync brings the checkout to the newest verified release the policy allows, restores delivered
-// paths changed by hand and computes the release state. A failure to reach Kaya or to take a
+// paths changed by hand and computes the release state. A failure to reach Skills or to take a
 // newer release never touches the active release.
 func (d *Deliverer) Sync(ctx context.Context, policy Policy) (Outcome, error) {
 	c := d.Checkout
@@ -112,7 +112,7 @@ func (d *Deliverer) Sync(ctx context.Context, policy Policy) (Outcome, error) {
 	}
 	state.RequestRemote, state.RemoteURL = request, normalized
 	// The machine's floor reaches a checkout that does not remember its own, such as a new
-	// worktree or one whose .kaya/ was removed.
+	// worktree or one whose .skills/ was removed.
 	if floors, err := LoadFloors(); err != nil {
 		out.Warnings = append(out.Warnings, err.Error())
 	} else {
@@ -195,7 +195,7 @@ func (d *Deliverer) loadHeld(number int, organization, remoteURL string) (*Relea
 	return &Release{Signed: signed, Manifest: manifest}, nil
 }
 
-// contact asks Kaya for the current release, and fetches and builds a newer release. Every failure is recorded in out and leaves the state of the last good contact.
+// contact asks Skills for the current release, and fetches and builds a newer release. Every failure is recorded in out and leaves the state of the last good contact.
 func (d *Deliverer) contact(ctx context.Context, state *State, out *Outcome, organization string) {
 	online, cancel := context.WithTimeout(ctx, d.OnlineTimeout)
 	defer cancel()
@@ -234,7 +234,7 @@ func (d *Deliverer) contact(ctx context.Context, state *State, out *Outcome, org
 	}
 }
 
-// fetch reads, verifies and builds a release. Nothing reaches .kaya/versions/ before the
+// fetch reads, verifies and builds a release. Nothing reaches .skills/versions/ before the
 // signature, the origin, the number and every path rule are checked and every blob hash matches.
 func (d *Deliverer) fetch(ctx context.Context, current client.DeliveryCurrent, organization string, state *State) (*Release, error) {
 	signed, err := d.Source.ReleaseByID(ctx, current.ReleaseID)
@@ -280,7 +280,7 @@ func (d *Deliverer) ensureBlobs(ctx context.Context, manifest Manifest) error {
 		return nil
 	}
 	if d.Source == nil {
-		return fmt.Errorf("%d blobs of release %d are not cached and Kaya cannot be reached", len(missing), manifest.Number)
+		return fmt.Errorf("%d blobs of release %d are not cached and Skills cannot be reached", len(missing), manifest.Number)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -416,7 +416,7 @@ func (d *Deliverer) verifyPlaced(ctx context.Context, out *Outcome, active *Rele
 }
 
 // finish fills the release state: NONE without a verified release, UNVERIFIED when the active
-// one fails its check, STALE when a newer one waits, CACHED when Kaya was not reached or its
+// one fails its check, STALE when a newer one waits, CACHED when Skills was not reached or its
 // newest release was not taken, FRESH otherwise.
 func (d *Deliverer) finish(out *Outcome, state State, active *Release, activeErr error) {
 	out.Latest = state.Latest

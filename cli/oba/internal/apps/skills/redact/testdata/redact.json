@@ -375,8 +375,8 @@
     "name": "redacted-marker-as-name"
   },
   {
-    "expected": "# Handoff\n\nUse `kagi secrets set --personal KAYA_RECORDER_TOKEN=[redacted] to set it.\n",
-    "input": "# Handoff\n\nUse `kagi secrets set --personal KAYA_RECORDER_TOKEN=kyt_abc` to set it.\n",
+    "expected": "# Handoff\n\nUse `kagi secrets set --personal SKILLS_RECORDER_TOKEN=[redacted] to set it.\n",
+    "input": "# Handoff\n\nUse `kagi secrets set --personal SKILLS_RECORDER_TOKEN=kyt_abc` to set it.\n",
     "name": "handoff-style"
   },
   {

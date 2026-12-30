@@ -18,7 +18,7 @@ func TestNew_writesAPermissionAndPrintsTheProposeLine(t *testing.T) {
 	}
 	path := filepath.Join(dir, ".agents", "rules", "guardrails", "protect-env-files.md")
 	if !strings.Contains(out, "Wrote "+path) ||
-		!strings.Contains(out, "oba kaya propose --from "+dir+" .agents/rules/guardrails/protect-env-files.md") {
+		!strings.Contains(out, "oba skills propose --from "+dir+" .agents/rules/guardrails/protect-env-files.md") {
 		t.Fatalf("out = %q", out)
 	}
 	content, err := os.ReadFile(path) // #nosec G304 -- a file the test wrote

@@ -27,7 +27,7 @@ func PrintNext(out io.Writer, run *Run) {
 	_, _ = fmt.Fprintf(out, "Run %s (%s)%s is %s.\n", guardrail.OneLine(run.ID), guardrail.OneLine(run.Kind),
 		onTicket, guardrail.OneLine(run.State))
 	printWorkflow(out, *run)
-	_, _ = fmt.Fprintf(out, "Start it with: oba kaya agent-run start --id %s\n", guardrail.OneLine(run.ID))
+	_, _ = fmt.Fprintf(out, "Start it with: oba skills agent-run start --id %s\n", guardrail.OneLine(run.ID))
 }
 
 // PrintRun prints the state a finish or fail left the run in.
@@ -40,8 +40,8 @@ func PrintRun(out io.Writer, run Run) {
 	printWorkflow(out, run)
 }
 
-// printWorkflow prints the workflow a run follows and the Kaya release its start reported, each
-// only when Kaya has it: a run that has not started has no release yet.
+// printWorkflow prints the workflow a run follows and the Skills release its start reported, each
+// only when Skills has it: a run that has not started has no release yet.
 func printWorkflow(out io.Writer, run Run) {
 	if run.WorkflowPath != nil && *run.WorkflowPath != "" {
 		_, _ = fmt.Fprintf(out, "Workflow: %s\n", guardrail.OneLine(*run.WorkflowPath))

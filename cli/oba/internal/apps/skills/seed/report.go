@@ -17,7 +17,7 @@ type RepositoryCheck struct {
 	Skipped    string
 	Mismatches []Mismatch
 	// OnPurpose are the differences made by design: a file of a seed layout's content folder, a
-	// file the layout leaves out, or a link or file Kaya writes into every release that the disk
+	// file the layout leaves out, or a link or file Skills writes into every release that the disk
 	// does not hold before the cut-over. They do not fail the seed.
 	OnPurpose []Mismatch
 }
@@ -172,8 +172,8 @@ func violationText(violations []client.Violation) string {
 	return strings.Join(parts, "; ")
 }
 
-// printSizeWarnings lists the size limits Kaya reported for files it imported anyway; a later
-// change of such a file through Kaya is refused until it fits.
+// printSizeWarnings lists the size limits Skills reported for files it imported anyway; a later
+// change of such a file through Skills is refused until it fits.
 func printSizeWarnings(w io.Writer, warnings []client.SeedWarning) {
 	if len(warnings) == 0 {
 		return

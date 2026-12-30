@@ -35,14 +35,14 @@ const (
 
 func iso(t time.Time) string { return t.UTC().Format(isoSeconds) }
 
-// fingerprint is a stable, one-way label of the token. It tells a new token from one Kaya
+// fingerprint is a stable, one-way label of the token. It tells a new token from one Skills
 // refused, so the token itself never has to be written to disk.
 func fingerprint(token string) string {
-	sum := sha256.Sum256([]byte("kaya-recorder-fingerprint:" + token))
+	sum := sha256.Sum256([]byte("skills-recorder-fingerprint:" + token))
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// parked marks a session whose batch Kaya refused for its content. It is skipped until the token
+// parked marks a session whose batch Skills refused for its content. It is skipped until the token
 // changes, because a new token is the developer's sign that something was fixed. A park after a
 // machine name refusal is the one exception, see codeMachineName. ObaVersion is the version of
 // the oba that parked the session; a park written by an oba that did not keep it has none.
@@ -54,7 +54,7 @@ type parked struct {
 	ObaVersion       string  `json:"obaVersion,omitempty"`
 }
 
-// cursor is what Kaya acknowledged of a session: the highest seq it holds and the modification
+// cursor is what Skills acknowledged of a session: the highest seq it holds and the modification
 // time, in nanoseconds, of each handoff and plan snapshot it holds.
 type cursor struct {
 	AcknowledgedSeq int64            `json:"acknowledgedSeq"`
@@ -64,7 +64,7 @@ type cursor struct {
 	Parked          *parked          `json:"parked,omitempty"`
 }
 
-// readCursor is the session's cursor. A damaged cursor starts the session over: Kaya stores each
+// readCursor is the session's cursor. A damaged cursor starts the session over: Skills stores each
 // seq once, so sending it again costs bandwidth and loses nothing. A session that cannot be sent
 // reads its cursor again every round, so the damage is logged once per run for each reason.
 func (s *run) readCursor(dir, sessionID string) *cursor {
@@ -177,7 +177,7 @@ func decodeNumbers(data []byte, target any) error {
 	return nil
 }
 
-// encodeCompact is value as one JSON text without HTML escaping, as Kaya receives it.
+// encodeCompact is value as one JSON text without HTML escaping, as Skills receives it.
 func encodeCompact(value any) ([]byte, error) {
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)

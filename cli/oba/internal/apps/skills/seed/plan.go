@@ -59,10 +59,10 @@ type Repository struct {
 	// FamilyPack is the pack the repository uses at its root that holds its own files; empty in a
 	// layout seed, whose rules place them.
 	FamilyPack string
-	// Disk is every delivered path on disk, managed files and the links and files Kaya writes
+	// Disk is every delivered path on disk, managed files and the links and files Skills writes
 	// itself included, for the release comparison.
 	Disk map[string]Entry
-	// CutOver is true when the repository has no .agents/.managed.json, so its disk is Kaya's output.
+	// CutOver is true when the repository has no .agents/.managed.json, so its disk is Skills' output.
 	CutOver bool
 	// OnPurpose holds the paths where the release differs from the disk by design, with the reason:
 	// a file of the seed tree's content folder, or a file the layout leaves out.
@@ -82,7 +82,7 @@ type Plan struct {
 	Content []ContentFile
 }
 
-// ErrCutOver means a repository has been cut over to Kaya, so its disk is Kaya's output now.
+// ErrCutOver means a repository has been cut over to Skills, so its disk is Skills' output now.
 var ErrCutOver = errors.New("cut over")
 
 // repoBuild is a repository while the plan is built: its own files still to place, and the packs
@@ -191,12 +191,12 @@ func (b *builder) addRepo(root string, names map[string]string) error {
 	cutOver := errors.Is(err, ErrNotManaged)
 	switch {
 	case cutOver && !b.opts.AfterCutover:
-		return fmt.Errorf("%s has no .agents/.managed.json, so it was cut over to Kaya and its files are Kaya's output; "+
+		return fmt.Errorf("%s has no .agents/.managed.json, so it was cut over to Skills and its files are Skills' output; "+
 			"pass --after-cutover to seed it anyway: %w", root, ErrCutOver)
 	case cutOver && b.opts.AgentsDir == "":
 		// Only the clone tells which disk files a pack delivers; without it every file would land
 		// in the family pack, which would then override org and repeat the mounted packs' paths.
-		return fmt.Errorf("%s was cut over to Kaya, so its disk holds the files of every pack; pass --agents so that "+
+		return fmt.Errorf("%s was cut over to Skills, so its disk holds the files of every pack; pass --agents so that "+
 			"the files a pack of korurlabs/agents delivers are told apart from the repository's own: %w", root, ErrCutOver)
 	case cutOver:
 	case err != nil:
@@ -269,12 +269,12 @@ func (b *builder) readRepo(root string, names map[string]string, managed Managed
 		}
 		own[path] = entry
 	}
-	// The release holds the links and files Kaya writes itself, so the comparison reads them too.
+	// The release holds the links and files Skills writes itself, so the comparison reads them too.
 	disk := map[string]Entry{}
 	for path, entry := range scan.Delivered {
 		disk[path] = entry
 	}
-	for path, entry := range scan.WrittenByKaya {
+	for path, entry := range scan.WrittenBySkills {
 		disk[path] = entry
 	}
 
@@ -462,7 +462,7 @@ func (b *builder) checkManaged(name string, scan RepoScan, managed Managed) {
 		}
 		disk, onDisk := scan.Delivered[path]
 		if !onDisk {
-			disk, onDisk = scan.WrittenByKaya[path]
+			disk, onDisk = scan.WrittenBySkills[path]
 		}
 		if target, isLink := strings.CutPrefix(expected, symlinkPrefix); isLink {
 			if !onDisk || disk.Mode != client.ModeSymlink || disk.Target != target {

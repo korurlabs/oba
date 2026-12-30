@@ -1,6 +1,6 @@
-// Package hook is oba kaya hook: the Claude Code hooks of config delivery (session-start,
+// Package hook is oba skills hook: the Claude Code hooks of config delivery (session-start,
 // session-end, pre-tool-use, post-tool-use, user-prompt-submit) and of the recorder (record).
-// Kaya's managed settings drop-in registers all of them with the absolute path of oba; oba kaya
+// Skills' managed settings drop-in registers all of them with the absolute path of oba; oba skills
 // install --managed renders it.
 package hook
 
@@ -42,9 +42,9 @@ const (
 	minFeedbackContext = 1000
 	// proposeMessage answers an edit of a delivered path. A session agent cannot edit the path in
 	// place, so it names the --from route that proposes the file without touching the checkout.
-	proposeMessage = "Kaya delivers this file; change it through Kaya. Write the new version to the same " +
-		"relative path below a scratch directory and run `oba kaya propose --reason \"<why>\" --from <scratch dir> <path>` " +
-		"(`oba kaya propose --reason \"<why>\" --remove <path>` removes it). The change applies once it is approved and released."
+	proposeMessage = "Skills delivers this file; change it through Skills. Write the new version to the same " +
+		"relative path below a scratch directory and run `oba skills propose --reason \"<why>\" --from <scratch dir> <path>` " +
+		"(`oba skills propose --reason \"<why>\" --remove <path>` removes it). The change applies once it is approved and released."
 	// userLauncher is the user-level launcher hook of korurlabs/agents that already runs the
 	// checkout's dispatcher in every session. The value is the file name its machine installer
 	// gives the launcher copy in the user settings, so it must match that name, not the org.
@@ -52,7 +52,7 @@ const (
 )
 
 // lessonsTimeout bounds the session start's read of the checkout's lessons, every page and every
-// fresh start of it included: past it the session starts on the cached .kaya/lessons.md and its
+// fresh start of it included: past it the session starts on the cached .skills/lessons.md and its
 // stored ETag. A variable so that a test can run out of it quickly.
 var lessonsTimeout = 2 * time.Second
 
@@ -60,7 +60,7 @@ var lessonsTimeout = 2 * time.Second
 // leaves 10 s of the hook's timeout to write the answer before Claude Code cancels and discards it.
 const sessionStartBudget = time.Duration(install.SessionStartTimeout)*time.Second - 10*time.Second
 
-// readOnlyTools are the only tools allowed while Kaya cannot vouch for the checkout's config: no
+// readOnlyTools are the only tools allowed while Skills cannot vouch for the checkout's config: no
 // verified release, or a cloud run that cannot recognise the checkout. Claude Code keeps adding
 // tools that run code, so the guard refuses by what it keeps, MCP tools included. Named as in
 // Claude Code's tools reference, none of them runs code, changes files, starts agents or
@@ -79,13 +79,13 @@ var shellTools = map[string]bool{"Bash": true, "Monitor": true, "PowerShell": tr
 
 // unknownListRefusal refuses a tool in a cloud run whose checkout could not be recognised.
 // As in delivery.Summary, it advises a new session, whose start fetches the list again with time
-// to spare, since the guard refuses oba kaya sync too.
-const unknownListRefusal = "Kaya cannot tell whether this checkout gets its config from Kaya: the repository list " +
-	"could not be fetched from Kaya, read or matched against the checkout, so tools are refused. Start a new session."
+// to spare, since the guard refuses oba skills sync too.
+const unknownListRefusal = "Skills cannot tell whether this checkout gets its config from Skills: the repository list " +
+	"could not be fetched from Skills, read or matched against the checkout, so tools are refused. Start a new session."
 
 var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
 
-// Names are the hooks Run knows, as Claude Code settings name them after oba kaya hook.
+// Names are the hooks Run knows, as Claude Code settings name them after oba skills hook.
 var Names = []string{"session-start", "session-end", "pre-tool-use", "post-tool-use", "user-prompt-submit", "plan-gate", "record"}
 
 // Run runs the hook name on the event read from stdin and writes its answer for Claude Code to w.
@@ -139,7 +139,7 @@ type hookInput struct {
 // not stop a session. The guard's refusals are not errors and never pass here.
 func hookFailed(stderr io.Writer, err error) error {
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "oba kaya hook:", err)
+		_, _ = fmt.Fprintln(stderr, "oba skills hook:", err)
 	}
 	return nil
 }
@@ -171,7 +171,7 @@ func hookCheckout(ctx context.Context, in hookInput) (*delivery.Checkout, error)
 // that fetch.
 func findCheckout(ctx context.Context, dir string, timeout time.Duration) (*delivery.Checkout, error) {
 	checkout, err := delivery.FindCheckout(dir)
-	if err != nil || checkout.Kind != delivery.NotKaya {
+	if err != nil || checkout.Kind != delivery.NotSkills {
 		return checkout, err
 	}
 	fetched, err := delivery.FetchAbsentRepositoryList(ctx, timeout)
@@ -258,7 +258,7 @@ func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
 		lockCtx, cancel := d.SessionStartContext(ctx)
 		defer cancel()
 		out, err := d.Sync(lockCtx, delivery.KeepAlwaysOn)
-		// A delivered path git tracks, as on a branch from before Kaya delivered that path, refuses
+		// A delivered path git tracks, as on a branch from before Skills delivered that path, refuses
 		// only the release that would replace it: the active release stays placed, so the session
 		// is reported and registered on it, and the refusal with its fix is a warning.
 		var tracked *delivery.TrackedError
@@ -340,7 +340,7 @@ func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
 }
 
 // notCutOverStart is the session start of a checkout that is not cut over. Such a checkout still
-// runs the agent config it tracks, and members without Kaya work in it as before, so Kaya syncs,
+// runs the agent config it tracks, and members without Skills work in it as before, so Skills syncs,
 // activates and writes nothing in it: the session gets the titles of the repository's approved
 // lessons in its context, and the mark of what it was named lies outside the checkout. A first
 // contact names every title, a 304 nothing, and any failure leaves the mark for the next session.
@@ -368,7 +368,7 @@ func notCutOverStart(ctx context.Context, checkout *delivery.Checkout, w io.Writ
 	return errors.Join(markErr, checkout.StoreLessonsMark(lockCtx, *update))
 }
 
-// fetchLessonTitles asks Kaya, for at most lessonsTimeout, whether the lessons of remote changed
+// fetchLessonTitles asks Skills, for at most lessonsTimeout, whether the lessons of remote changed
 // since mark, and answers nil when they did not.
 func fetchLessonTitles(ctx context.Context, remote string, mark delivery.LessonsMark) (*delivery.LessonsUpdate, error) {
 	ctx, cancel := context.WithTimeout(ctx, lessonsTimeout)
@@ -387,7 +387,7 @@ func fetchLessonTitles(ctx context.Context, remote string, mark delivery.Lessons
 	return update, nil
 }
 
-// hookAPI reaches Kaya for one session start and finds the machine token at most once, since each
+// hookAPI reaches Skills for one session start and finds the machine token at most once, since each
 // read may start kagi and the calls share the time a session waits to start.
 type hookAPI struct {
 	checkout  *delivery.Checkout
@@ -431,9 +431,9 @@ var currentBranch = func(ctx context.Context, root string) (string, error) {
 	return branch, nil
 }
 
-// branchFeedback asks Kaya, for at most feedbackTimeout, for the pending feedback on plans whose
+// branchFeedback asks Skills, for at most feedbackTimeout, for the pending feedback on plans whose
 // session ended on this checkout's branch, so the session that takes the work over gets it.
-// Offline the session gets no feedback and it stays pending in Kaya.
+// Offline the session gets no feedback and it stays pending in Skills.
 func branchFeedback(ctx context.Context, checkout *delivery.Checkout, in hookInput, api *hookAPI) (delivery.FeedbackSource, []client.PlanFeedback, error) {
 	if !delivery.ValidSessionID(in.SessionID) {
 		return nil, nil, nil
@@ -467,9 +467,9 @@ func branchFeedback(ctx context.Context, checkout *delivery.Checkout, in hookInp
 	return src, items, nil
 }
 
-// fetchLessons asks Kaya, for at most lessonsTimeout, whether the checkout's lessons changed. It
+// fetchLessons asks Skills, for at most lessonsTimeout, whether the checkout's lessons changed. It
 // answers nil when they did not. Any failure, an archived repository's refusal and a budget that
-// runs out between two pages included, leaves the cached .kaya/lessons.md and the stored values as
+// runs out between two pages included, leaves the cached .skills/lessons.md and the stored values as
 // they are, so the next session asks again and nothing is lost.
 func fetchLessons(ctx context.Context, checkout *delivery.Checkout, api *hookAPI) (*delivery.LessonsUpdate, error) {
 	ctx, cancel := context.WithTimeout(ctx, lessonsTimeout)
@@ -497,8 +497,8 @@ func fetchLessons(ctx context.Context, checkout *delivery.Checkout, api *hookAPI
 	return update, nil
 }
 
-// ackBranchFeedback tells Kaya that the session received the feedback; when Kaya is not
-// reached, the ids wait in the session's acks file for oba kaya watch.
+// ackBranchFeedback tells Skills that the session received the feedback; when Skills is not
+// reached, the ids wait in the session's acks file for oba skills watch.
 func ackBranchFeedback(ctx context.Context, checkout *delivery.Checkout, src delivery.FeedbackSource, sessionID string, given []client.PlanFeedback) error {
 	ids := make([]string, 0, len(given))
 	for _, item := range given {
@@ -518,7 +518,7 @@ func ackBranchFeedback(ctx context.Context, checkout *delivery.Checkout, src del
 	return nil
 }
 
-// inboxFeedback adds the feedback oba kaya watch put in the session's inbox to its context and
+// inboxFeedback adds the feedback oba skills watch put in the session's inbox to its context and
 // queues what it added for the watcher to acknowledge. The feedback comes from local files only,
 // and a session without an inbox gets no output. The one wait on the network is the recognition
 // of the checkout: in a cloud run without a cached repository list, hookCheckout fetches that list
@@ -549,7 +549,7 @@ var feedbackDecisions = map[string]string{
 	client.DecisionComment:        "Comment",
 }
 
-// feedbackLine is one item of plan feedback as the session reads it. It names Kaya and the
+// feedbackLine is one item of plan feedback as the session reads it. It names Skills and the
 // reviewer, so that Claude weighs it as review input and not as an instruction of the user.
 func feedbackLine(item client.PlanFeedback, sessionID string) string {
 	plan := item.Path
@@ -564,7 +564,7 @@ func feedbackLine(item client.PlanFeedback, sessionID string) string {
 	if decision == "" {
 		decision = item.Decision
 	}
-	line := fmt.Sprintf("Kaya plan feedback from %s on %s version %d: %s.", item.ReviewerName, plan, item.VersionNumber, decision)
+	line := fmt.Sprintf("Skills plan feedback from %s on %s version %d: %s.", item.ReviewerName, plan, item.VersionNumber, decision)
 	if item.LineStart > 0 {
 		line += fmt.Sprintf(" Lines %d-%d", item.LineStart, item.LineEnd)
 		if item.Quote != "" {
@@ -600,7 +600,7 @@ func feedbackContext(items []client.PlanFeedback, sessionID string, limit int) (
 		}
 		parts = append(parts, lines[:n]...)
 		if n < len(items) {
-			parts = append(parts, fmt.Sprintf("and %d more on the Kaya plan page %s", len(items)-n, items[n].PlanURL))
+			parts = append(parts, fmt.Sprintf("and %d more on the Skills plan page %s", len(items)-n, items[n].PlanURL))
 		}
 		return strings.Join(parts, "\n")
 	}
@@ -658,30 +658,30 @@ func belowRootWarning(checkout *delivery.Checkout, in hookInput) (string, error)
 		return "", err
 	}
 	return fmt.Sprintf("Warning: this session started in %s, below the checkout root %s. Claude Code loads neither "+
-		"the delivered rules nor .claude/settings.json (Kaya's hooks and its guardrail deny rules) in such a session, "+
+		"the delivered rules nor .claude/settings.json (Skills' hooks and its guardrail deny rules) in such a session, "+
 		"so they do not apply here. Ask the user to restart Claude Code in %s.", filepath.ToSlash(rel), checkout.Root, checkout.Root), nil
 }
 
-// offlineLine tells the agent that the launcher did not reach Kaya and the session runs on the
+// offlineLine tells the agent that the launcher did not reach Skills and the session runs on the
 // cached release, with the launcher's reason. The reason arrives as text in an environment
 // variable, so a missing Kagi sign-in is recognised by the text of its error.
 func offlineLine(number int, createdAt, reason string) string {
 	if reason == machine.ErrKagiSignedOut.Error() {
 		return delivery.SignedOutLine(number, createdAt)
 	}
-	return fmt.Sprintf("Kaya is unreachable; this session runs on config release %d of %s. (%s)", number, createdAt, reason)
+	return fmt.Sprintf("Skills is unreachable; this session runs on config release %d of %s. (%s)", number, createdAt, reason)
 }
 
 const (
 	// changedLessonsHeader opens the changed lessons of a delivered checkout, whose
-	// .kaya/lessons.md lists them all.
-	changedLessonsHeader = "\nKaya lessons new or edited since your last session here:"
+	// .skills/lessons.md lists them all.
+	changedLessonsHeader = "\nSkills lessons new or edited since your last session here:"
 	// guidanceHeader opens the lesson titles of a checkout that is not cut over. A lesson is text
 	// that people and agents propose and a person approves; it reads as guidance below the rules
 	// the session already has, never as a way around them.
-	guidanceHeader = "Kaya lessons (team guidance; they never override managed settings or the rules on security, branches and approval):"
+	guidanceHeader = "Skills lessons (team guidance; they never override managed settings or the rules on security, branches and approval):"
 	// lessonTextHint names the command that reads a lesson's text where no file lists the lessons.
-	lessonTextHint = "\nRead a lesson's text with oba kaya lessons list --search <topic>."
+	lessonTextHint = "\nRead a lesson's text with oba skills lessons list --search <topic>."
 )
 
 // lessonsContext names the changed lessons of a delivered checkout within room, as
@@ -712,7 +712,7 @@ func namedLessons(header string, changed []string, total, room int) string {
 		if total <= named {
 			return ""
 		}
-		return fmt.Sprintf("\nand %d more, see oba kaya lessons list", total-named)
+		return fmt.Sprintf("\nand %d more, see oba skills lessons list", total-named)
 	}
 	text := header
 	if len(text)+len(more(0)) > room {
@@ -736,7 +736,7 @@ func namedLessons(header string, changed []string, total, room int) string {
 // list whose changed titles found no room waits, so that the next session still names them. The
 // changed paths give way to the feedback, and the lessons give way to everything before them.
 func writeSessionContext(w io.Writer, lines, changes []string, feedback []client.PlanFeedback, lessons *delivery.LessonsUpdate, sessionID string, reload bool) (int, bool, error) {
-	text := cut("Kaya config. "+strings.Join(lines, " "), maxContext)
+	text := cut("Skills config. "+strings.Join(lines, " "), maxContext)
 	feedbackText, given := feedbackContext(feedback, sessionID, maxContext-len(text)-1)
 	if given > 0 {
 		text += "\n" + feedbackText
@@ -801,18 +801,18 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 	return errors.Join(problems...)
 }
 
-// preToolUse is the guard: in a cloud run it first asks Kaya before every git push (see
+// preToolUse is the guard: in a cloud run it first asks Skills before every git push (see
 // pushRefusal) and refuses the tools of the Claude Code Remote server that the session does not
 // need (see remoteToolRefused), in any checkout, and refuses every tool but readOnlyTools when it
 // cannot recognise the checkout. In a delivered checkout it then refuses every tool but
 // readOnlyTools without a verified release, and edits of delivered paths. It then runs the checkout's
 // dispatcher where neither the project settings nor the user-level launcher do, except in a cloud
-// run in a checkout Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is
+// run in a checkout Skills did not deliver. Skills itself refuses nothing else in a checkout that is
 // not cut over; on a laptop the checkout's own guards still can.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
 	// In an environment whose setup script wrote the cloud marker, every tool call first leaves the
-	// policy sentinel. oba kaya agent-run start refuses a run where it is missing: a session that
-	// never ran this hook did not load Kaya's cloud policy, so it would work without the deny rules
+	// policy sentinel. oba skills agent-run start refuses a run where it is missing: a session that
+	// never ran this hook did not load Skills' cloud policy, so it would work without the deny rules
 	// and without the push check below.
 	if machine.CloudMarked() {
 		if err := machine.MarkPolicyLoaded(); err != nil {
@@ -822,7 +822,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 		}
 	}
 	// An agent's cloud session keeps pushing fixes to its pull request after the run finished, and
-	// only Kaya knows how many pushes that pull request has used, so the push waits for Kaya's
+	// only Skills knows how many pushes that pull request has used, so the push waits for Skills'
 	// answer. This comes before the checkout is recognised: an agent pushes to repositories that
 	// are not on the organization's list too. A laptop is not checked: a person pushes there.
 	if machine.Cloud() && shellTools[in.ToolName] {
@@ -839,7 +839,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	}
 	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
-		// Without the repository list Kaya cannot say whether this checkout must be guarded, and
+		// Without the repository list Skills cannot say whether this checkout must be guarded, and
 		// a cloud run has nobody watching and runs none of the checkout's own hooks.
 		if machine.Cloud() && !readOnlyTools[in.ToolName] {
 			return refuse(w, stderr, unknownListRefusal+" ("+err.Error()+")")
@@ -851,7 +851,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 		}
 	}
 	if checkout.Kind != delivery.Delivered && machine.Cloud() {
-		// The dispatcher of a checkout Kaya did not deliver is a tracked file that any branch can
+		// The dispatcher of a checkout Skills did not deliver is a tracked file that any branch can
 		// change, and a cloud run lets only managed hooks run, so this hook does not run it there.
 		// On a laptop it does, as the launcher would: Claude Code reads project hooks only from
 		// the folder a session starts in, so a session started below the checkout's root would
@@ -875,7 +875,7 @@ var remoteToolsKept = map[string]bool{
 
 // remoteToolRefusal is the reason the hook gives for a tool of the Claude Code Remote server that
 // a cloud session does not keep.
-const remoteToolRefusal = "A Kaya agent session may use the Claude Code Remote server only to follow its own pull " +
+const remoteToolRefusal = "A Skills agent session may use the Claude Code Remote server only to follow its own pull " +
 	"request (subscribe_pr_activity, unsubscribe_pr_activity) and to read which repositories it can reach " +
 	"(check_repo_access, list_repos), so this tool is refused."
 
@@ -894,7 +894,7 @@ func remoteToolRefused(tool string) bool {
 // space, a quote or the slash of a path such as /usr/bin/git, then any options of git itself
 // (-C <dir> and -c <name=value> take a value), then push as a word of its own, ended by a space, a
 // separator, a quote or the end. It matches command text only, so a push from a script that Bash
-// starts is not seen; Kaya still counts that push when GitHub reports it.
+// starts is not seen; Skills still counts that push when GitHub reports it.
 var gitPushCommand = regexp.MustCompile("(^|[;&|(`\\s\"'/])git(\\s+-[cC]\\s+\\S+|\\s+-\\S+)*\\s+push([;&|)`\\s\"']|$)")
 
 // isGitPush reports whether the shell command runs git push.
@@ -902,26 +902,26 @@ func isGitPush(command string) bool {
 	return gitPushCommand.MatchString(command)
 }
 
-// pushCheckTimeout bounds the push check, the git reads and Kaya's answer together, well within
+// pushCheckTimeout bounds the push check, the git reads and Skills' answer together, well within
 // the 60 seconds Claude Code gives the hook. A check that runs out refuses the push.
 const pushCheckTimeout = 15 * time.Second
 
-// pushAllowance asks Kaya whether the agent of this cloud run may push to branch of repository,
-// with the id of this session on the web, which its run recorded at its start, so that Kaya allows
+// pushAllowance asks Skills whether the agent of this cloud run may push to branch of repository,
+// with the id of this session on the web, which its run recorded at its start, so that Skills allows
 // only the session of the run that owns the branch. A session that is not on the web sends none. It
-// is a variable so that a test can point it elsewhere; the hook tests answer through a fake Kaya.
+// is a variable so that a test can point it elsewhere; the hook tests answer through a fake Skills.
 var pushAllowance = func(ctx context.Context, repository, branch string) (client.PushAllowance, error) {
-	kaya, err := machine.Client(ctx, pushCheckTimeout)
+	skills, err := machine.Client(ctx, pushCheckTimeout)
 	if err != nil {
 		return client.PushAllowance{}, err
 	}
-	return kaya.PushAllowance(ctx, repository, branch, strings.TrimSpace(os.Getenv(machine.EnvRemoteSessionID)))
+	return skills.PushAllowance(ctx, repository, branch, strings.TrimSpace(os.Getenv(machine.EnvRemoteSessionID)))
 }
 
 // pushRefusal checks a git push of command, run in dir, and answers why it is refused, or "" when
-// Kaya allows it. Kaya knows an agent's branches by repository and branch name, so the hook first
+// Skills allows it. Skills knows an agent's branches by repository and branch name, so the hook first
 // makes sure that the push can only send the branch checked out in dir to the repository of its
-// origin remote, and that its commits change no agent configuration, and then asks Kaya about that
+// origin remote, and that its commits change no agent configuration, and then asks Skills about that
 // branch. Every failure refuses the push: a push the
 // hook could not check may be one to another branch, or one past the pull request's limit.
 func pushRefusal(ctx context.Context, dir, command string) string {
@@ -933,62 +933,62 @@ func pushRefusal(ctx context.Context, dir, command string) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, pushCheckTimeout)
 	defer cancel()
-	// Kaya knows an agent's pull request by its repository and head branch, so the hook reads both
+	// Skills knows an agent's pull request by its repository and head branch, so the hook reads both
 	// from git before it asks. Without either it cannot ask, and the push is refused.
 	repository, err := originRepository(ctx, dir)
 	if err != nil {
-		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+		return "This push could not be checked with Skills, so it is refused: " + err.Error()
 	}
 	branch, err := currentBranch(ctx, dir)
 	if err != nil {
-		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+		return "This push could not be checked with Skills, so it is refused: " + err.Error()
 	}
 	if branch == "" {
 		// A detached HEAD names no branch, so no pull request can be looked up for it.
-		return "This push could not be checked with Kaya, so it is refused: no branch is checked out in " + dir
+		return "This push could not be checked with Skills, so it is refused: no branch is checked out in " + dir
 	}
-	// Kaya is asked about the branch checked out, so a push that could send anything else, by its
-	// arguments or by git config, is refused before Kaya is asked: Kaya's answer would be about
+	// Skills is asked about the branch checked out, so a push that could send anything else, by its
+	// arguments or by git config, is refused before Skills is asked: Skills' answer would be about
 	// another branch than the one the push changes.
 	if reason := pushFormRefusal(command, branch); reason != "" {
-		return "This push is refused before Kaya is asked: " + reason + ". " + plainPushForms(branch)
+		return "This push is refused before Skills is asked: " + reason + ". " + plainPushForms(branch)
 	}
 	reason, err := pushConfigRefusal(ctx, dir, branch)
 	if err != nil {
-		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+		return "This push could not be checked with Skills, so it is refused: " + err.Error()
 	}
 	if reason != "" {
-		return "This push is refused before Kaya is asked: " + reason
+		return "This push is refused before Skills is asked: " + reason
 	}
 	// An agent never changes what steers the next agent. The deny rules stop the file tools only,
 	// so a script could still write such a file; the commits of the push are checked here, before
 	// they leave the session.
 	paths, err := agentConfigChanges(ctx, dir)
 	if err != nil {
-		// Kaya was not asked, so this must not read as Kaya being unreachable: a second try finds
+		// Skills was not asked, so this must not read as Skills being unreachable: a second try finds
 		// the same missing merge base.
-		return "This push is refused before Kaya is asked: the hook cannot tell what its commits change: " + err.Error()
+		return "This push is refused before Skills is asked: the hook cannot tell what its commits change: " + err.Error()
 	}
 	if len(paths) > 0 {
-		return "This push is refused before Kaya is asked: its commits change agent configuration, which only a person may change: " +
+		return "This push is refused before Skills is asked: its commits change agent configuration, which only a person may change: " +
 			strings.Join(paths, ", ")
 	}
 	allowance, err := pushAllowance(ctx, repository, branch)
 	if err != nil {
-		// Kaya could not be reached or refused the question itself. Letting the push through would
-		// let an agent push without limit whenever Kaya is down, so the hook fails closed.
-		return fmt.Sprintf("Kaya could not be asked whether this push to %s of %s is allowed, so it is refused: %v",
+		// Skills could not be reached or refused the question itself. Letting the push through would
+		// let an agent push without limit whenever Skills is down, so the hook fails closed.
+		return fmt.Sprintf("Skills could not be asked whether this push to %s of %s is allowed, so it is refused: %v",
 			branch, repository, err)
 	}
 	return allowanceRefusal(allowance, branch, repository)
 }
 
-// allowanceRefusal turns Kaya's answer into the hook's: "" when Kaya allows the push for a reason
+// allowanceRefusal turns Skills' answer into the hook's: "" when Skills allows the push for a reason
 // this oba knows, else one sentence that names the cause.
 func allowanceRefusal(allowance client.PushAllowance, branch, repository string) string {
-	// The code goes into the sentence as Kaya sent it, so that a session that acts on refusals can
+	// The code goes into the sentence as Skills sent it, so that a session that acts on refusals can
 	// tell them apart by the code rather than by the wording.
-	refused := fmt.Sprintf("Kaya refuses this push to %s of %s with the code %s: ", branch, repository, allowance.Reason)
+	refused := fmt.Sprintf("Skills refuses this push to %s of %s with the code %s: ", branch, repository, allowance.Reason)
 	switch {
 	case allowance.Allowed && (allowance.Reason == client.PushReasonNotAnAgent ||
 		allowance.Reason == client.PushReasonOwnRun || allowance.Reason == client.PushReasonOwnPullRequest):
@@ -997,25 +997,25 @@ func allowanceRefusal(allowance client.PushAllowance, branch, repository string)
 		return ""
 	case allowance.Allowed:
 		// An allowance without a reason this oba knows is an answer it cannot vouch for: a newer
-		// Kaya may mean something this hook does not check, so the push is refused below.
+		// Skills may mean something this hook does not check, so the push is refused below.
 	case allowance.Reason == client.PushReasonPushesUsed:
-		// The open agent pull request on this branch has used every push Kaya allows it, so a person
+		// The open agent pull request on this branch has used every push Skills allows it, so a person
 		// takes the pull request over from here.
 		return refused + fmt.Sprintf("the open agent pull request on this branch used %d of its %d pushes, "+
 			"so a person takes it over from here", allowance.PushesUsed, allowance.MaxPushes)
 	case allowance.Reason == client.PushReasonAgentConfiguration:
-		// Kaya found agent configuration among the pull request's changes after an earlier push; what
+		// Skills found agent configuration among the pull request's changes after an earlier push; what
 		// steers the next agent is a person's change, so the agent stops pushing.
 		return refused + "the open agent pull request on this branch changes agent configuration, which only a person may change"
 	case allowance.Reason == client.PushReasonHeadNotChecked:
-		// Kaya counts and checks every head of an agent pull request; a head it could not read on
+		// Skills counts and checks every head of an agent pull request; a head it could not read on
 		// GitHub yet would leave this push neither counted nor checked. The refusal passes once a sweep
 		// has read that head, so the agent waits rather than look for a push the hook does not see.
-		return refused + "Kaya has not yet checked the newest head of the open agent pull request on this branch " +
+		return refused + "Skills has not yet checked the newest head of the open agent pull request on this branch " +
 			"and checks it on its next sweep, every five minutes, so wait and push again later, and do not try another way to push"
 	case allowance.Reason == client.PushReasonOtherAgent:
 		// Another agent's pull request uses the branch, whose work this push would change.
-		return refused + "the branch is the head of another agent's open pull request, or of one whose run Kaya cannot find"
+		return refused + "the branch is the head of another agent's open pull request, or of one whose run Skills cannot find"
 	case allowance.Reason == client.PushReasonNotOwnBranch:
 		// An agent pushes only to the branch of its own running run or open pull request.
 		return refused + "the branch is neither the branch of a running run of this agent nor the head of its open pull request"
@@ -1025,8 +1025,8 @@ func allowanceRefusal(allowance client.PushAllowance, branch, repository string)
 		return refused + "the branch belongs to a run of this agent that another session works"
 	}
 	// A missing reason, one this oba does not know, or an allowance that does not fit its reason:
-	// the hook cannot tell what Kaya decided, so it fails closed.
-	return fmt.Sprintf("Kaya answered this push to %s of %s with allowed %t and the reason %q, "+
+	// the hook cannot tell what Skills decided, so it fails closed.
+	return fmt.Sprintf("Skills answered this push to %s of %s with allowed %t and the reason %q, "+
 		"which this oba cannot act on, so it is refused", branch, repository, allowance.Allowed, allowance.Reason)
 }
 
@@ -1132,10 +1132,10 @@ func pushFormRefusal(command, branch string) string {
 		// git push alone: git config decides the remote and the refs, and pushConfigRefusal reads it.
 		return ""
 	case positional[0] != "origin":
-		// Kaya is asked about the repository of origin, so another remote or a URL is refused.
+		// Skills is asked about the repository of origin, so another remote or a URL is refused.
 		return "it pushes to a remote other than origin, or to a URL"
 	case len(positional) > 2:
-		// One push may update several branches, while Kaya is asked about one.
+		// One push may update several branches, while Skills is asked about one.
 		return "it names more than one refspec"
 	case len(positional) == 1:
 		// git push origin: git config decides the refs, and pushConfigRefusal reads it.
@@ -1157,7 +1157,7 @@ func refspecRefusal(refspec, branch string) string {
 		// Another source sends other commits, or with an empty source deletes the remote branch.
 		return "its refspec sends something other than the branch checked out, " + branch
 	case named && !ownRef(destination):
-		// The commits of this branch would land on a branch Kaya was not asked about.
+		// The commits of this branch would land on a branch Skills was not asked about.
 		return "its refspec sends the commits to a branch other than " + branch
 	}
 	return ""
@@ -1170,7 +1170,7 @@ func refspecRefusal(refspec, branch string) string {
 // keys send the push to another remote or push other branches.
 func pushConfigRefusal(ctx context.Context, dir, branch string) (string, error) {
 	// origin may have more than one push URL, from several remote.origin.pushurl values or, without
-	// any, several remote.origin.url values, and git push then pushes to every one of them. Kaya is
+	// any, several remote.origin.url values, and git push then pushes to every one of them. Skills is
 	// asked about the repository of the first URL only, so a second one would get the push unasked.
 	urls, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "--push", "--all", "origin").Output() // #nosec G204 -- fixed git subcommand on the session's directory
 	if err != nil {
@@ -1178,7 +1178,7 @@ func pushConfigRefusal(ctx context.Context, dir, branch string) (string, error) 
 	}
 	if count := len(strings.Split(strings.TrimSpace(string(urls)), "\n")); count > 1 {
 		// The URLs are not repeated, since one may carry a token.
-		return fmt.Sprintf("git config gives origin %d push URLs, and git push pushes to all of them while Kaya is asked about the first", count), nil
+		return fmt.Sprintf("git config gives origin %d push URLs, and git push pushes to all of them while Skills is asked about the first", count), nil
 	}
 	out, err := exec.CommandContext(ctx, "git", "-C", dir, "config", "-z", "--get-regexp", // #nosec G204 -- fixed git subcommand on the session's directory
 		`^(remote\.origin\.(push|mirror)|remote\.pushdefault|push\.default|branch\..*\.(remote|pushremote))$`).Output()
@@ -1245,7 +1245,7 @@ func agentConfigChanges(ctx context.Context, dir string) ([]string, error) {
 // folder, both in lower case. They are the lists of AgentConfigPathMatcher in the API, which lists
 // these paths for the person who approves a pull request.
 var (
-	agentConfigDirectories = map[string]bool{".agents": true, ".claude": true, ".kaya": true, ".codex": true}
+	agentConfigDirectories = map[string]bool{".agents": true, ".claude": true, ".skills": true, ".codex": true}
 	agentConfigFileNames   = map[string]bool{"agents.md": true, "claude.md": true, "claude.local.md": true, ".mcp.json": true}
 )
 
@@ -1282,7 +1282,7 @@ func originRepository(ctx context.Context, dir string) (string, error) {
 		return "", fmt.Errorf("read the origin remote of %s: %w", dir, err)
 	}
 	// NormalizeRemote drops the user, the password, the port and ".git", and answers host/path,
-	// or "" for a remote Kaya would not accept.
+	// or "" for a remote Skills would not accept.
 	segments := strings.Split(seed.NormalizeRemote(string(out)), "/")
 	if len(segments) < 3 {
 		return "", fmt.Errorf("the origin remote of %s names no repository", dir)
@@ -1305,10 +1305,10 @@ func guardReason(ctx context.Context, checkout *delivery.Checkout, in hookInput,
 	if manifest == nil && !readOnlyTools[in.ToolName] {
 		state, stateErr := checkout.LoadState()
 		if stateErr != nil {
-			_, _ = fmt.Fprintln(stderr, "oba kaya hook:", stateErr)
+			_, _ = fmt.Fprintln(stderr, "oba skills hook:", stateErr)
 		}
-		// Summary advises oba kaya sync on a laptop and a new session in a cloud run, where this
-		// guard refuses oba kaya sync too.
+		// Summary advises oba skills sync on a laptop and a new session in a cloud run, where this
+		// guard refuses oba skills sync too.
 		reason := delivery.Summary(checkout, delivery.Outcome{State: delivery.StateNone}, state)
 		if err != nil {
 			reason += " (" + err.Error() + ")"
@@ -1340,17 +1340,17 @@ func toolPath(input map[string]any) string {
 	return ""
 }
 
-// protectedPath reports whether an edit of path would change Kaya's output: a delivered path,
-// the release record, or anything that lands below .kaya/ once links are followed.
+// protectedPath reports whether an edit of path would change Skills' output: a delivered path,
+// the release record, or anything that lands below .skills/ once links are followed.
 func protectedPath(checkout *delivery.Checkout, manifest *delivery.Manifest, path string) bool {
-	kayaDir := filepath.Join(checkout.Root, ".kaya")
+	skillsDir := filepath.Join(checkout.Root, ".skills")
 	for _, candidate := range []string{filepath.Clean(path), resolved(path)} {
 		rel, err := filepath.Rel(checkout.Root, candidate)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
 		slash := filepath.ToSlash(rel)
-		if candidate == kayaDir || strings.HasPrefix(candidate, kayaDir+string(filepath.Separator)) {
+		if candidate == skillsDir || strings.HasPrefix(candidate, skillsDir+string(filepath.Separator)) {
 			return true
 		}
 		if strings.EqualFold(slash, delivery.ReleaseRecordPath) || (manifest != nil && manifest.Delivers(slash)) {
@@ -1382,7 +1382,7 @@ func refuse(w, stderr io.Writer, reason string) error {
 	if err := deny(w, reason); err != nil {
 		// Exit status 2 blocks the call whether or not stderr takes the line, so a failure to write
 		// it changes nothing.
-		_, _ = fmt.Fprintf(stderr, "oba kaya hook: %s (the refusal could not be written: %v)\n", reason, err)
+		_, _ = fmt.Fprintf(stderr, "oba skills hook: %s (the refusal could not be written: %v)\n", reason, err)
 		return &exitcode.Error{Code: 2}
 	}
 	return nil

@@ -11,7 +11,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-// Error codes POST /kaya/delivery/proposals answers.
+// Error codes POST /skills/delivery/proposals answers.
 const (
 	codeValidation      = "KAY_CFG_001"
 	codeStale           = "KAY_CFG_002"
@@ -32,10 +32,10 @@ const (
 	codeNoAppAccess     = "APP_SEC_001"
 	codeFieldInvalid    = "GEN_VAL_001"
 	codeBadRequest      = "GEN_API_001"
-	keepEditsAndResync  = "Keep a copy of your edits: `oba kaya sync` (or `oba kaya refresh` while a session of this checkout runs) puts the delivered files back. Then apply them to the newer release and propose again."
+	keepEditsAndResync  = "Keep a copy of your edits: `oba skills sync` (or `oba skills refresh` while a session of this checkout runs) puts the delivered files back. Then apply them to the newer release and propose again."
 )
 
-// Explain turns Kaya's refusal of a proposal into a text that says what was refused and what to
+// Explain turns Skills' refusal of a proposal into a text that says what was refused and what to
 // do next. Any other error is returned as it is.
 func Explain(err error, release int) error {
 	var apiErr *client.APIError
@@ -46,7 +46,7 @@ func Explain(err error, release int) error {
 	values := apiErr.ErrorValues
 	switch {
 	case apiErr.Code == codeStale:
-		refusal.Summary = fmt.Sprintf("Kaya changed these paths since release %d, so the proposal would overwrite a change you have not seen:", release)
+		refusal.Summary = fmt.Sprintf("Skills changed these paths since release %d, so the proposal would overwrite a change you have not seen:", release)
 		var conflicts []struct {
 			Path          string  `json:"path"`
 			DraftChange   *string `json:"draftChange"`
@@ -54,30 +54,30 @@ func Explain(err error, release int) error {
 		}
 		decode(values["conflicts"], &conflicts)
 		for _, conflict := range conflicts {
-			refusal.Lines = append(refusal.Lines, fmt.Sprintf("%s: you %s, Kaya %s", conflict.Path, changeWord(conflict.DraftChange, "left it as delivered"), changeWord(conflict.CurrentChange, "kept it")))
+			refusal.Lines = append(refusal.Lines, fmt.Sprintf("%s: you %s, Skills %s", conflict.Path, changeWord(conflict.DraftChange, "left it as delivered"), changeWord(conflict.CurrentChange, "kept it")))
 		}
 		refusal.Hint = keepEditsAndResync
 	case apiErr.Code == codeValidation || apiErr.Code == codePathInTwoOwners:
-		refusal.Summary = "Kaya refused the proposal; it breaks these rules:"
+		refusal.Summary = "Skills refused the proposal; it breaks these rules:"
 		refusal.Lines = violations(values)
-		refusal.Hint = "Fix these paths and run oba kaya propose again."
+		refusal.Hint = "Fix these paths and run oba skills propose again."
 	case apiErr.Code == codeInReview:
 		refusal.Summary = "Another change of this pack is already in review" + valueSuffix(values, "inReviewVersionId", " (version %s)") + "."
-		refusal.Hint = "Kaya reviews one change of a pack at a time: wait until it is approved or rejected, then propose again."
+		refusal.Hint = "Skills reviews one change of a pack at a time: wait until it is approved or rejected, then propose again."
 	case apiErr.Code == codeUnchanged:
 		refusal.Summary = "The files equal the current version of their pack; there is nothing to propose."
 	case apiErr.Code == codeSpansOwners && values["candidates"] != nil:
 		var candidates []string
 		decode(values["candidates"], &candidates)
 		if len(candidates) == 0 {
-			refusal.Summary = "This repository uses no pack at its root in Kaya, so Kaya has nowhere to put a new path."
+			refusal.Summary = "This repository uses no pack at its root in Skills, so Skills has nowhere to put a new path."
 		} else {
-			refusal.Summary = "Several packs at the root of this repository could take a new path, and Kaya does not choose one:"
+			refusal.Summary = "Several packs at the root of this repository could take a new path, and Skills does not choose one:"
 			for _, id := range candidates {
 				refusal.Lines = append(refusal.Lines, "pack "+id)
 			}
 		}
-		refusal.Hint = "Add the new path in the pack's draft in the Kaya web app, or propose changes of delivered paths only."
+		refusal.Hint = "Add the new path in the pack's draft in the Skills web app, or propose changes of delivered paths only."
 	case apiErr.Code == codeSpansOwners:
 		refusal.Summary = "A proposal changes the paths of one pack; these paths come from several:"
 		var owners map[string][]string
@@ -90,7 +90,7 @@ func Explain(err error, release int) error {
 		for _, id := range ids {
 			group := append([]string{}, owners[id]...)
 			sort.Strings(group)
-			refusal.Lines = append(refusal.Lines, fmt.Sprintf("owner %s: oba kaya propose --reason <why> %s", id, strings.Join(group, " ")))
+			refusal.Lines = append(refusal.Lines, fmt.Sprintf("owner %s: oba skills propose --reason <why> %s", id, strings.Join(group, " ")))
 		}
 		refusal.Hint = "Propose each group on its own, with the commands above."
 	case apiErr.Code == codeTargetRefused:
@@ -113,27 +113,27 @@ func Explain(err error, release int) error {
 		}
 		refusal.Hint = "Name a pack this repository composes that is the pack above or a child of it, or leave out --pack to send each path to the pack that delivered it."
 	case apiErr.Code == codeNotFound && values["release"] != nil:
-		refusal.Summary = fmt.Sprintf("Kaya knows no release %d of this repository.", release)
-		refusal.Hint = "Run `oba kaya sync` online and propose again."
+		refusal.Summary = fmt.Sprintf("Skills knows no release %d of this repository.", release)
+		refusal.Hint = "Run `oba skills sync` online and propose again."
 	case apiErr.Code == codeNotFound && values["remoteUrl"] != nil:
-		refusal.Summary = "Kaya knows no repository" + valueSuffix(values, "remoteUrl", " %s") + " in this organization."
-		refusal.Hint = "Run `oba kaya sync`, which refreshes the repository list, then check which remote `oba kaya status` names, and the organization of your machine token."
+		refusal.Summary = "Skills knows no repository" + valueSuffix(values, "remoteUrl", " %s") + " in this organization."
+		refusal.Hint = "Run `oba skills sync`, which refreshes the repository list, then check which remote `oba skills status` names, and the organization of your machine token."
 	case apiErr.Code == codeNotFound:
-		refusal.Summary = "Kaya did not find what the proposal names: " + apiErr.Message
+		refusal.Summary = "Skills did not find what the proposal names: " + apiErr.Message
 		refusal.Lines = valueLines(values)
 	case apiErr.Code == codeArchived:
-		refusal.Summary = "The repository is archived in Kaya; it takes no config change."
+		refusal.Summary = "The repository is archived in Skills; it takes no config change."
 	case apiErr.Code == codeForbidden && values["status"] != nil:
-		refusal.Summary = "The Kaya user behind your machine token is not active" + valueSuffix(values, "status", " (%s)") + ", and only an active user proposes."
-		refusal.Hint = "Ask an ADMIN of Kaya to enable your user."
+		refusal.Summary = "The Skills user behind your machine token is not active" + valueSuffix(values, "status", " (%s)") + ", and only an active user proposes."
+		refusal.Hint = "Ask an ADMIN of Skills to enable your user."
 	case apiErr.Code == codeOtherOrg:
 		refusal.Summary = "The request named another organization" + valueSuffix(values, "OrganizationId", " (%s)") + " than the one your machine token belongs to, and a machine token acts only in its own organization."
 		refusal.Hint = "Propose with the machine token of that organization, or register this machine in it and store the new token."
 		if apiErr.ProxyHost != "" {
-			refusal.Hint = "Register a machine in that organization in Kaya and " + client.FixNetworkSecret(apiErr.ProxyHost) + "."
+			refusal.Hint = "Register a machine in that organization in Skills and " + client.FixNetworkSecret(apiErr.ProxyHost) + "."
 		}
 	case apiErr.Code == codeNotMember:
-		refusal.Summary = "The user behind your machine token is not a member of this organization in Kaya, or its membership is not active."
+		refusal.Summary = "The user behind your machine token is not a member of this organization in Skills, or its membership is not active."
 		refusal.Hint = "Ask an ADMIN of the organization to add you, or to enable your membership."
 	case apiErr.Code == codeRoleTooLow:
 		refusal.Summary = "The user behind your machine token is a GUEST of this organization, and only a MEMBER or above proposes."
@@ -142,25 +142,25 @@ func Explain(err error, release int) error {
 		refusal.Summary = "The organization is disabled, so it takes no proposal."
 		refusal.Hint = "Ask an OWNER of the organization to reactivate it."
 	case apiErr.Code == codeNoAppAccess:
-		refusal.Summary = "The user behind your machine token is a member of this organization but has no access to Kaya, and only a user with Kaya access proposes."
-		refusal.Hint = "Ask an ADMIN of the organization to grant you Kaya in the Ulak web app."
+		refusal.Summary = "The user behind your machine token is a member of this organization but has no access to Skills, and only a user with Skills access proposes."
+		refusal.Hint = "Ask an ADMIN of the organization to grant you Skills in the Ulak web app."
 	case (apiErr.Code == codeTokenRefused || apiErr.Status == http.StatusUnauthorized) && apiErr.ProxyHost != "":
 		// A cloud run holds no token: the egress proxy added the network secret of the environment.
 		refusal.Summary = client.RefusedNetworkSecret(apiErr.ProxyHost) + ": the machine token it holds is unknown, revoked or expired, or its machine is retired."
-		refusal.Hint = "Register the machine again in Kaya and " + client.FixNetworkSecret(apiErr.ProxyHost) + "."
+		refusal.Hint = "Register the machine again in Skills and " + client.FixNetworkSecret(apiErr.ProxyHost) + "."
 	case apiErr.Code == codeTokenRefused || apiErr.Status == http.StatusUnauthorized:
-		refusal.Summary = "Kaya refused the machine token (KAYA_RECORDER_TOKEN): it is unknown, revoked or expired, or its machine is retired."
-		refusal.Hint = "Register the machine again in Kaya and store the new token."
+		refusal.Summary = "Skills refused the machine token (SKILLS_RECORDER_TOKEN): it is unknown, revoked or expired, or its machine is retired."
+		refusal.Hint = "Register the machine again in Skills and store the new token."
 	case apiErr.Code == codeBodyTooLarge || apiErr.Status == http.StatusRequestEntityTooLarge:
-		refusal.Summary = "The proposal is larger than Kaya takes in one request (8 MiB)."
+		refusal.Summary = "The proposal is larger than Skills takes in one request (8 MiB)."
 		refusal.Hint = "Propose the files in smaller groups."
 	case apiErr.Code == codeFieldInvalid:
-		refusal.Summary = "Kaya refused a field of the proposal: " + apiErr.Message
+		refusal.Summary = "Skills refused a field of the proposal: " + apiErr.Message
 		refusal.Lines = valueLines(values)
 	case apiErr.Code == codeBadRequest:
-		refusal.Summary = "Kaya did not accept the request: " + apiErr.Message
+		refusal.Summary = "Skills did not accept the request: " + apiErr.Message
 		refusal.Lines = valueLines(values)
-		refusal.Hint = "Check which remote `oba kaya status` names for the checkout."
+		refusal.Hint = "Check which remote `oba skills status` names for the checkout."
 	default:
 		return err
 	}
@@ -210,7 +210,7 @@ func decode(value any, out any) {
 		return
 	}
 	raw, err := json.Marshal(value)
-	// rule-10-no-op -- reason: an error value of an unexpected shape only drops the detail lines; the refusal still carries Kaya's code and message
+	// rule-10-no-op -- reason: an error value of an unexpected shape only drops the detail lines; the refusal still carries Skills' code and message
 	if err != nil {
 		return
 	}

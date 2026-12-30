@@ -15,7 +15,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
-// manualTimeout bounds the API calls of a sync typed by hand, which waits longer for Kaya than a
+// manualTimeout bounds the API calls of a sync typed by hand, which waits longer for Skills than a
 // session start does.
 const manualTimeout = 60 * time.Second
 
@@ -38,7 +38,7 @@ func newRefreshCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "refresh",
 		Short: "Switch the checkout to its newest release even while sessions run",
-		Long: "Like oba kaya sync, but switches while other sessions of the checkout run, and names them: their " +
+		Long: "Like oba skills sync, but switches while other sessions of the checkout run, and names them: their " +
 			"skills change under them, their always-on rules only after a restart.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -52,8 +52,8 @@ func runSync(ctx context.Context, w io.Writer, policy delivery.Policy) error {
 	if err != nil {
 		return err
 	}
-	// The list is refreshed before the checkout is recognised, so a repository added to Kaya is
-	// synced by its first oba kaya sync.
+	// The list is refreshed before the checkout is recognised, so a repository added to Skills is
+	// synced by its first oba skills sync.
 	refreshCtx, cancelRefresh := context.WithTimeout(ctx, manualTimeout)
 	_, refreshErr := m.RefreshRepositoryList(refreshCtx)
 	cancelRefresh()

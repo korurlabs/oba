@@ -250,7 +250,7 @@ func TestBuildLayout_refusesContentItCannotSend(t *testing.T) {
 	})
 	_, err := Build(Options{AgentsDir: agents, RepoDirs: []string{repo}, SourceRef: "ref", Layout: tree})
 	if err == nil {
-		t.Fatal("content of an unknown pack and a path Kaya does not deliver must fail")
+		t.Fatal("content of an unknown pack and a path Skills does not deliver must fail")
 	}
 	for _, want := range []string{"content/other: not a folder named after a pack", "content/base/notes.txt: " + ReasonNotDelivered} {
 		if !strings.Contains(err.Error(), want) {
@@ -259,7 +259,7 @@ func TestBuildLayout_refusesContentItCannotSend(t *testing.T) {
 	}
 }
 
-func TestBuildLayout_refusesContentAtAPathKayaWrites(t *testing.T) {
+func TestBuildLayout_refusesContentAtAPathSkillsWrites(t *testing.T) {
 	agents, repo := layoutClone(t), appOne(t)
 	tree := seedTree(t, mainLayout, map[string]string{
 		"base/.codex/hooks.json":              "{}\n",
@@ -270,7 +270,7 @@ func TestBuildLayout_refusesContentAtAPathKayaWrites(t *testing.T) {
 	}
 	_, err := Build(Options{AgentsDir: agents, RepoDirs: []string{repo}, SourceRef: "ref", Layout: tree})
 	if err == nil {
-		t.Fatal("content at a path Kaya writes must fail")
+		t.Fatal("content at a path Skills writes must fail")
 	}
 	for _, want := range []string{
 		"content/base/.codex/hooks.json: " + ReasonGeneratedFile,
@@ -328,10 +328,10 @@ func TestCheck_layoutChangesOnPurposeDoNotFailTheSeed(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/kaya/repositories":
+		case "/skills/repositories":
 			answer(w, http.StatusOK, []client.Repository{{ID: "repo-1", Name: "app-one",
 				RemoteURL: NormalizeRemote("https://example.com/acme/app-one.git"), Status: "ACTIVE"}}, nil)
-		case "/kaya/repositories/repo-1/releases/1":
+		case "/skills/repositories/repo-1/releases/1":
 			answer(w, http.StatusOK, release, nil)
 		default:
 			t.Errorf("unexpected %s %s", r.Method, r.URL)
@@ -435,7 +435,7 @@ rules:
 	if len(second.Request.Repositories) != 2 || second.Request.Repositories[1].Name != "app-two" {
 		t.Errorf("second run repositories = %+v, want app-one and app-two", second.Request.Repositories)
 	}
-	// Kaya leaves a pack whose files are equal as it is, so the second run must send the same files.
+	// Skills leaves a pack whose files are equal as it is, so the second run must send the same files.
 	for _, name := range []string{"base", "web", "app-one"} {
 		if a, b := findSet(t, first, client.KindPack, name), findSet(t, second, client.KindPack, name); !reflect.DeepEqual(a, b) {
 			t.Errorf("%s differs between the runs: %+v and %+v", name, a, b)
@@ -445,7 +445,7 @@ rules:
 		t.Errorf("second run warnings = %v", second.Warnings)
 	}
 
-	// Without the clone, the packs that take its files keep what Kaya holds.
+	// Without the clone, the packs that take its files keep what Skills holds.
 	repoOnly, err := Build(Options{RepoDirs: []string{one, two}, SourceRef: "ref", Layout: tree})
 	if err != nil {
 		t.Fatal(err)
@@ -530,7 +530,7 @@ func TestBuildLayout_refusesWhatItCannotPlace(t *testing.T) {
 	}
 }
 
-func TestBuildLayout_refusesACheckoutKayaDeliversTo(t *testing.T) {
+func TestBuildLayout_refusesACheckoutSkillsDeliversTo(t *testing.T) {
 	agents, tree := layoutClone(t), mainTree(t)
 	cases := map[string]struct {
 		checkout func(t *testing.T) string
@@ -539,10 +539,10 @@ func TestBuildLayout_refusesACheckoutKayaDeliversTo(t *testing.T) {
 		"delivered agent files": {
 			checkout: func(t *testing.T) string {
 				repo := layoutRepo(t, "app-one")
-				write(t, repo, ".kaya/current/AGENTS.md", "app one\n", 0o644)
-				write(t, repo, ".kaya/current/.agents/rules/registry.md", "registry\n", 0o644)
-				link(t, repo, "AGENTS.md", ".kaya/current/AGENTS.md")
-				link(t, repo, ".agents/rules/registry.md", "../../.kaya/current/.agents/rules/registry.md")
+				write(t, repo, ".skills/current/AGENTS.md", "app one\n", 0o644)
+				write(t, repo, ".skills/current/.agents/rules/registry.md", "registry\n", 0o644)
+				link(t, repo, "AGENTS.md", ".skills/current/AGENTS.md")
+				link(t, repo, ".agents/rules/registry.md", "../../.skills/current/.agents/rules/registry.md")
 				write(t, repo, "tools/tool/AGENTS.md", "tool\n", 0o644)
 				return repo
 			},
@@ -554,8 +554,8 @@ func TestBuildLayout_refusesACheckoutKayaDeliversTo(t *testing.T) {
 				if err := os.Remove(filepath.Join(repo, "tools", "tool", "AGENTS.md")); err != nil {
 					t.Fatal(err)
 				}
-				write(t, repo, ".kaya/current/tools/tool/AGENTS.md", "tool\n", 0o644)
-				link(t, repo, "tools/tool/AGENTS.md", "../../.kaya/current/tools/tool/AGENTS.md")
+				write(t, repo, ".skills/current/tools/tool/AGENTS.md", "tool\n", 0o644)
+				link(t, repo, "tools/tool/AGENTS.md", "../../.skills/current/tools/tool/AGENTS.md")
 				return repo
 			},
 			link: "tools/tool/AGENTS.md",
@@ -566,9 +566,9 @@ func TestBuildLayout_refusesACheckoutKayaDeliversTo(t *testing.T) {
 			repo := tc.checkout(t)
 			_, err := Build(Options{AgentsDir: agents, RepoDirs: []string{repo}, SourceRef: "ref", Layout: tree})
 			if err == nil {
-				t.Fatal("a checkout Kaya delivers to was seeded")
+				t.Fatal("a checkout Skills delivers to was seeded")
 			}
-			for _, want := range []string{repo + " is a checkout Kaya delivers to", tc.link + " links into its .kaya/ folder"} {
+			for _, want := range []string{repo + " is a checkout Skills delivers to", tc.link + " links into its .skills/ folder"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Fatalf("err = %v, want it to contain %q", err, want)
 				}

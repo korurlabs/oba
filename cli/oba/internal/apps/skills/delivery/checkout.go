@@ -17,20 +17,20 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/seed"
 )
 
-// Kind says whether Kaya delivers the config of a directory's checkout.
+// Kind says whether Skills delivers the config of a directory's checkout.
 type Kind int
 
 const (
 	// NotRepository: the directory is in no git checkout.
 	NotRepository Kind = iota
-	// NotKaya: no remote of the checkout is on the repository list; its config is its own, and
-	// nothing of it, its remotes included, is sent to Kaya.
-	NotKaya
+	// NotSkills: no remote of the checkout is on the repository list; its config is its own, and
+	// nothing of it, its remotes included, is sent to Skills.
+	NotSkills
 	// NotCutOver: a remote of the checkout is on the repository list, but the checkout still syncs
 	// its agent config from elsewhere (.agents/.managed.json); its delivered paths are tracked in
 	// git and must not be replaced.
 	NotCutOver
-	// Delivered: Kaya delivers the checkout's config.
+	// Delivered: Skills delivers the checkout's config.
 	Delivered
 )
 
@@ -39,8 +39,8 @@ func (k Kind) String() string {
 	switch k {
 	case NotRepository:
 		return "NotRepository"
-	case NotKaya:
-		return "NotKaya"
+	case NotSkills:
+		return "NotSkills"
 	case NotCutOver:
 		return "NotCutOver"
 	case Delivered:
@@ -49,16 +49,16 @@ func (k Kind) String() string {
 	return fmt.Sprintf("Kind(%d)", int(k))
 }
 
-// ConfigFile is the committed file that named a checkout's repository to Kaya before Kaya
+// ConfigFile is the committed file that named a checkout's repository to Skills before Skills
 // recognised checkouts by their remotes. It is no longer read; a tracked one is a leftover.
-const ConfigFile = "kaya.yaml"
+const ConfigFile = "skills.yaml"
 
 // Checkout is one working tree; a linked worktree is a checkout of its own.
 type Checkout struct {
 	Root string
 	Kind Kind
 	// Remote is the remote on the repository list that names the checkout's repository,
-	// normalised (host/owner/name); empty in a NotKaya checkout.
+	// normalised (host/owner/name); empty in a NotSkills checkout.
 	Remote string
 	// RemoteName is the git remote it came from.
 	RemoteName string
@@ -75,7 +75,7 @@ type Checkout struct {
 
 // FindCheckout walks up from dir to the nearest directory holding .git and recognises it by its
 // remotes. When the repository list or the remotes cannot be read, it returns the checkout as
-// NotKaya together with the error, so a caller that needs only the root can go on.
+// NotSkills together with the error, so a caller that needs only the root can go on.
 func FindCheckout(dir string) (*Checkout, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -94,7 +94,7 @@ func FindCheckout(dir string) (*Checkout, error) {
 }
 
 func openCheckout(root string) (*Checkout, error) {
-	c := &Checkout{Root: root, Kind: NotKaya}
+	c := &Checkout{Root: root, Kind: NotSkills}
 	list, err := LoadRepositoryList()
 	if err != nil {
 		return c, err
@@ -224,11 +224,11 @@ func (c *Checkout) recognize(list RepositoryList, remotes []gitRemote, lookup fu
 
 // ListedRemote matches one remote against the repository list: as written, without user info,
 // and else with its ssh host alias resolved through resolver, so that a clone over an alias counts
-// as a clone over the host. request is the form that matched, as Kaya is asked about it, and
+// as a clone over the host. request is the form that matched, as Skills is asked about it, and
 // normalized the list's entry; ok is false when neither form is on the list. A host the resolver
 // cannot resolve leaves only the remote as written, and warning is the resolver's warning, given
 // only on its first lookup of that host. The warning names the remote and its host, so a remote
-// off the list must not reach a log or Kaya through it.
+// off the list must not reach a log or Skills through it.
 func ListedRemote(list RepositoryList, remote string, resolver *seed.RemoteResolver) (request, normalized, warning string, ok bool) {
 	cleaned := seed.CleanRemote(strings.TrimSpace(remote))
 	if normalized := seed.NormalizeRemote(cleaned); list.Has(normalized) {
@@ -244,21 +244,21 @@ func ListedRemote(list RepositoryList, remote string, resolver *seed.RemoteResol
 	return "", "", "", false
 }
 
-// Paths of the checkout's local delivery state; .kaya/ is gitignored after the cutover.
-func (c *Checkout) kayaDir() string     { return filepath.Join(c.Root, ".kaya") }
-func (c *Checkout) versionsDir() string { return filepath.Join(c.kayaDir(), "versions") }
+// Paths of the checkout's local delivery state; .skills/ is gitignored after the cutover.
+func (c *Checkout) skillsDir() string   { return filepath.Join(c.Root, ".skills") }
+func (c *Checkout) versionsDir() string { return filepath.Join(c.skillsDir(), "versions") }
 func (c *Checkout) versionDir(number int) string {
 	return filepath.Join(c.versionsDir(), fmt.Sprint(number))
 }
 func (c *Checkout) releasePath(number int) string {
-	return filepath.Join(c.kayaDir(), "releases", fmt.Sprintf("%d.json", number))
+	return filepath.Join(c.skillsDir(), "releases", fmt.Sprintf("%d.json", number))
 }
-func (c *Checkout) currentLink() string { return filepath.Join(c.kayaDir(), "current") }
-func (c *Checkout) sessionsDir() string { return filepath.Join(c.kayaDir(), "sessions") }
-func (c *Checkout) statePath() string   { return filepath.Join(c.kayaDir(), "state.json") }
+func (c *Checkout) currentLink() string { return filepath.Join(c.skillsDir(), "current") }
+func (c *Checkout) sessionsDir() string { return filepath.Join(c.skillsDir(), "sessions") }
+func (c *Checkout) statePath() string   { return filepath.Join(c.skillsDir(), "state.json") }
 
 // ReleaseRecordPath is the checkout file that names the active release, for agents and tools.
-const ReleaseRecordPath = ".agents/.kaya-release.json"
+const ReleaseRecordPath = ".agents/.skills-release.json"
 
 // Name is how messages name the checkout's repository.
 func (c *Checkout) Name(state State) string {
@@ -268,10 +268,10 @@ func (c *Checkout) Name(state State) string {
 	return filepath.Base(c.Root)
 }
 
-// ensureKayaDir creates .kaya/ and refuses one that is not a real directory, since every write
+// ensureSkillsDir creates .skills/ and refuses one that is not a real directory, since every write
 // below it would otherwise follow a link out of the checkout.
-func (c *Checkout) ensureKayaDir() error {
-	for _, dir := range []string{c.kayaDir(), c.versionsDir(), filepath.Dir(c.releasePath(0)), c.sessionsDir()} {
+func (c *Checkout) ensureSkillsDir() error {
+	for _, dir := range []string{c.skillsDir(), c.versionsDir(), filepath.Dir(c.releasePath(0)), c.sessionsDir()} {
 		info, err := os.Lstat(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			if err := os.Mkdir(dir, 0o750); err != nil {
@@ -291,15 +291,15 @@ func (c *Checkout) ensureKayaDir() error {
 
 // Remotes gives the remote sent to the API and the normalised remote on the repository list that
 // a manifest is signed for. A checkout without a listed remote has neither, so nothing of it is
-// ever sent to Kaya.
+// ever sent to Skills.
 func (c *Checkout) Remotes() (request, normalized string, err error) {
 	if c.Remote == "" {
-		return "", "", fmt.Errorf("no remote of %s is on the organization's repository list, so Kaya does not know its repository", c.Root)
+		return "", "", fmt.Errorf("no remote of %s is on the organization's repository list, so Skills does not know its repository", c.Root)
 	}
 	return c.requestRemote, c.Remote, nil
 }
 
-// State is the checkout's delivery state in .kaya/state.json.
+// State is the checkout's delivery state in .skills/state.json.
 type State struct {
 	Organization  string `json:"organization,omitempty"`
 	RequestRemote string `json:"requestRemote,omitempty"`
@@ -317,14 +317,14 @@ type State struct {
 	// LastSessionRelease is the release the previous session started on, for the list of
 	// changed paths a session start prints.
 	LastSessionRelease int `json:"lastSessionRelease,omitempty"`
-	// LessonsETag names the lessons .kaya/lessons.md was written from.
+	// LessonsETag names the lessons .skills/lessons.md was written from.
 	LessonsETag string `json:"lessonsEtag,omitempty"`
-	// LessonsSeenAt is the newest updatedAt Kaya answered, not a time of this machine: Kaya
+	// LessonsSeenAt is the newest updatedAt Skills answered, not a time of this machine: Skills
 	// compares it with its own clock, so a skewed laptop can neither miss nor repeat a lesson.
 	LessonsSeenAt string `json:"lessonsSeenAt,omitempty"`
 }
 
-// LoadState reads .kaya/state.json; a missing file is an empty state.
+// LoadState reads .skills/state.json; a missing file is an empty state.
 func (c *Checkout) LoadState() (State, error) {
 	var state State
 	data, err := os.ReadFile(c.statePath())
@@ -340,9 +340,9 @@ func (c *Checkout) LoadState() (State, error) {
 	return state, nil
 }
 
-// SaveState writes .kaya/state.json by rename.
+// SaveState writes .skills/state.json by rename.
 func (c *Checkout) SaveState(state State) error {
-	if err := c.ensureKayaDir(); err != nil {
+	if err := c.ensureSkillsDir(); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(state, "", "  ")
@@ -355,11 +355,11 @@ func (c *Checkout) SaveState(state State) error {
 // Lock takes the checkout's delivery lock, so that two launches never build or switch at once.
 // It waits until ctx ends.
 func (c *Checkout) Lock(ctx context.Context) (func(), error) {
-	if err := c.ensureKayaDir(); err != nil {
+	if err := c.ensureSkillsDir(); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(c.kayaDir(), "lock")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed path below the checkout's .kaya
+	path := filepath.Join(c.skillsDir(), "lock")
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed path below the checkout's .skills
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
@@ -378,7 +378,7 @@ func (c *Checkout) Lock(ctx context.Context) (func(), error) {
 		select {
 		case <-ctx.Done():
 			_ = file.Close()
-			return nil, fmt.Errorf("another kaya command holds %s: %w", path, ctx.Err())
+			return nil, fmt.Errorf("another skills command holds %s: %w", path, ctx.Err())
 		case <-time.After(20 * time.Millisecond):
 		}
 	}

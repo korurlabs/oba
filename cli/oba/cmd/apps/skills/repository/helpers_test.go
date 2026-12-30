@@ -15,7 +15,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
 
-// fakeRepositories answers POST /kaya/repositories for one organization, signed in as the user of
+// fakeRepositories answers POST /skills/repositories for one organization, signed in as the user of
 // 'oba login'.
 type fakeRepositories struct {
 	mu     sync.Mutex
@@ -41,7 +41,7 @@ func (f *fakeRepositories) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	if r.Method != http.MethodPost || r.URL.Path != "/kaya/repositories" {
+	if r.Method != http.MethodPost || r.URL.Path != "/skills/repositories" {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -56,7 +56,7 @@ func (f *fakeRepositories) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-// created is Kaya's 201 answer: the remote as given is echoed as the repository's remote.
+// created is Skills' 201 answer: the remote as given is echoed as the repository's remote.
 func created(body map[string]any) (int, map[string]any) {
 	remote, _ := body["remoteUrl"].(string)
 	name, _ := body["name"].(string)
@@ -69,7 +69,7 @@ func created(body map[string]any) (int, map[string]any) {
 	}}
 }
 
-// refused is a Kaya refusal in the CustomResponse envelope.
+// refused is a Skills refusal in the CustomResponse envelope.
 func refused(status int, code, message string, values map[string]any) (int, map[string]any) {
 	errBody := map[string]any{"code": code, "message": message}
 	if values != nil {
@@ -89,7 +89,7 @@ func setup(t *testing.T) *fakeRepositories {
 	return fake
 }
 
-// run runs oba kaya repository.
+// run runs oba skills repository.
 func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	return skillstest.Run(t, []*cobra.Command{NewCmd()}, "", args...)

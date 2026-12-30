@@ -17,7 +17,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/delivery"
 )
 
-// The queue under the state directory ($XDG_STATE_HOME/kaya, see delivery.RecorderStateDir):
+// The queue under the state directory ($XDG_STATE_HOME/skills, see delivery.RecorderStateDir):
 //
 //	queue/sessions/<id>/  events.jsonl, summary.json, session.json, config-release.json,
 //	                      cursor.json (the sender's), handoffs/, plans/, .lock, .token-warned
@@ -25,7 +25,7 @@ import (
 //	state.json            what the sender last learned about its token, never the token
 //	recorder.log          the sender's and the status line's log
 //
-// The format belongs to the kaya CLI alone. Every directory is mode 0700: the queue holds
+// The format belongs to the skills CLI alone. Every directory is mode 0700: the queue holds
 // prompts and commands.
 const (
 	EventsFile  = "events.jsonl"

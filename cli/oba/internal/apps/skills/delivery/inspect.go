@@ -15,7 +15,7 @@ import (
 type Problem struct {
 	Path   string
 	Reason string
-	// inVersion marks damage below .kaya/versions/, which needs the version rebuilt from the
+	// inVersion marks damage below .skills/versions/, which needs the version rebuilt from the
 	// cache; any other problem is fixed by placing the path again.
 	inVersion bool
 }
@@ -24,7 +24,7 @@ func (p Problem) String() string {
 	return p.Path + ": " + p.Reason
 }
 
-// Inspect compares the checkout with the active release: .kaya/current, every file of the
+// Inspect compares the checkout with the active release: .skills/current, every file of the
 // version (content hash and executable bit), every delivered link, the settings file with
 // exactly the deny rules of the release's guardrails, and the generated Codex files. It changes
 // nothing.
@@ -32,7 +32,7 @@ func (c *Checkout) Inspect(manifest Manifest, cache Cache) []Problem {
 	var problems []Problem
 	wantCurrent := filepath.Join("versions", strconv.Itoa(manifest.Number))
 	if target, err := os.Readlink(c.currentLink()); err != nil || target != wantCurrent {
-		problems = append(problems, Problem{Path: ".kaya/current", Reason: "does not point at version " + strconv.Itoa(manifest.Number)})
+		problems = append(problems, Problem{Path: ".skills/current", Reason: "does not point at version " + strconv.Itoa(manifest.Number)})
 	}
 	version := c.versionDir(manifest.Number)
 	for _, file := range manifest.Files {
@@ -47,16 +47,16 @@ func (c *Checkout) Inspect(manifest Manifest, cache Cache) []Problem {
 // run. A branch that tracks its own copy of a delivered path keeps that copy in the work tree,
 // so the work tree is not read: the release is loaded and verified again, the checkout must match
 // it as a session start checks it (Inspect), path must be a file of its manifest, and the bytes
-// returned come from the release's own copy under .kaya/versions/ and hash to the manifest's.
-// It changes nothing; oba kaya sync restores what it refuses.
+// returned come from the release's own copy under .skills/versions/ and hash to the manifest's.
+// It changes nothing; oba skills sync restores what it refuses.
 func (d *Deliverer) SignedText(path string) (string, int, error) {
 	active, state, err := d.ActiveRelease()
 	name := d.Checkout.Name(state)
 	if err != nil {
-		return "", 0, fmt.Errorf("the active Kaya release of %s does not verify: %w", name, err)
+		return "", 0, fmt.Errorf("the active Skills release of %s does not verify: %w", name, err)
 	}
 	if active == nil {
-		return "", 0, fmt.Errorf("no Kaya release is active for %s; `oba kaya sync` places one, or names what keeps it from being placed", name)
+		return "", 0, fmt.Errorf("no Skills release is active for %s; `oba skills sync` places one, or names what keeps it from being placed", name)
 	}
 	number := active.Manifest.Number
 	file, ok := active.Manifest.ByPath()[path]
@@ -67,15 +67,15 @@ func (d *Deliverer) SignedText(path string) (string, int, error) {
 		listed := make([]string, 0, len(problems))
 		for _, problem := range problems {
 			if problem.Path == path {
-				return "", number, fmt.Errorf("%s does not match release %d of %s: %s; run `oba kaya sync`, which names what keeps it from being restored",
+				return "", number, fmt.Errorf("%s does not match release %d of %s: %s; run `oba skills sync`, which names what keeps it from being restored",
 					path, number, name, problem.Reason)
 			}
 			listed = append(listed, problem.String())
 		}
-		return "", number, fmt.Errorf("the checkout does not match release %d of %s: %s; run `oba kaya sync`, which names what keeps it from being restored",
+		return "", number, fmt.Errorf("the checkout does not match release %d of %s: %s; run `oba skills sync`, which names what keeps it from being restored",
 			number, name, strings.Join(listed, "; "))
 	}
-	data, err := os.ReadFile(filepath.Join(d.Checkout.versionDir(number), filepath.FromSlash(path))) // #nosec G304 -- a path of the verified manifest, below the checkout's own .kaya/versions
+	data, err := os.ReadFile(filepath.Join(d.Checkout.versionDir(number), filepath.FromSlash(path))) // #nosec G304 -- a path of the verified manifest, below the checkout's own .skills/versions
 	if err != nil {
 		return "", number, fmt.Errorf("read %s of release %d: %w", path, number, err)
 	}
@@ -100,7 +100,7 @@ func (c *Checkout) inspectVersionFile(version string, file ManifestFile) []Probl
 	if !info.Mode().IsRegular() {
 		return []Problem{{Path: file.Path, Reason: "the cached copy is not a regular file", inVersion: true}}
 	}
-	data, err := os.ReadFile(abs) // #nosec G304 -- a file of the checkout's own .kaya/versions
+	data, err := os.ReadFile(abs) // #nosec G304 -- a file of the checkout's own .skills/versions
 	if err != nil || hashOf(data) != file.SHA256 {
 		return []Problem{{Path: file.Path, Reason: "the cached copy was changed (checksum mismatch)", inVersion: true}}
 	}

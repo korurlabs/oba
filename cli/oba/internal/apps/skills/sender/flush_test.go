@@ -21,11 +21,11 @@ import (
 // These tests run Flush as the record hook of a cloud run does: the real ingest client, the
 // credential machine.Token gives in a cloud run, and real time.
 
-// cloudFlush makes the test a cloud run against kaya.
-func cloudFlush(t *testing.T, kayaURL string) {
+// cloudFlush makes the test a cloud run against skills.
+func cloudFlush(t *testing.T, skillsURL string) {
 	t.Helper()
 	byVariable(t)
-	t.Setenv(config.EnvAPIURL, kayaURL)
+	t.Setenv(config.EnvAPIURL, skillsURL)
 }
 
 // holdLock holds sender.lock as a detached sender does, until the returned release runs.
@@ -48,7 +48,7 @@ func holdLock(t *testing.T, state string) (release func()) {
 	return release
 }
 
-// acknowledged is the seq Kaya acknowledged of the session in dir.
+// acknowledged is the seq Skills acknowledged of the session in dir.
 func acknowledged(t *testing.T, dir string) int64 {
 	t.Helper()
 	var cur cursor
@@ -80,16 +80,16 @@ func TestFlush_sendsEveryQueuedBatchBeforeItReturns(t *testing.T) {
 	state := flowEnv(t)
 	// More events than one batch carries: three batches.
 	dir := queueSession(t, state, flowSession, 2*batchEvents+1, false)
-	kaya := newCloudKaya(t, http.StatusOK)
-	cloudFlush(t, kaya.URL)
+	skills := newCloudSkills(t, http.StatusOK)
+	cloudFlush(t, skills.URL)
 
 	_, err := flushWithin(t, 20*time.Second, flowSession)
 	if err != nil {
 		t.Fatalf("Flush = %v; log:\n%s", err, logText(t, state))
 	}
-	headers, _ := kaya.seen()
+	headers, _ := skills.seen()
 	if len(headers) != 3 {
-		t.Fatalf("Kaya got %d batches, want 3", len(headers))
+		t.Fatalf("Skills got %d batches, want 3", len(headers))
 	}
 	if got := acknowledged(t, dir); got != 2*batchEvents+1 {
 		t.Fatalf("acknowledged seq = %d, want %d: the queue is not empty", got, 2*batchEvents+1)
@@ -103,13 +103,13 @@ func TestFlush_withNothingQueuedReturnsAtOnce(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 2, false)
 	writeFile(t, filepath.Join(dir, cursorFile), `{"acknowledgedSeq":2,"handoffs":{},"plans":{}}`)
-	kaya := newCloudKaya(t, http.StatusOK)
-	cloudFlush(t, kaya.URL)
+	skills := newCloudSkills(t, http.StatusOK)
+	cloudFlush(t, skills.URL)
 	if _, err := flushWithin(t, time.Second, flowSession); err != nil {
 		t.Fatal(err)
 	}
-	if headers, _ := kaya.seen(); len(headers) != 0 {
-		t.Fatalf("Kaya got %d batches, want none for an acknowledged session", len(headers))
+	if headers, _ := skills.seen(); len(headers) != 0 {
+		t.Fatalf("Skills got %d batches, want none for an acknowledged session", len(headers))
 	}
 }
 
@@ -117,11 +117,11 @@ func TestFlush_waitsForTheDetachedSenderThatHoldsTheLock(t *testing.T) {
 	t.Run("the sender sends the session", func(t *testing.T) {
 		state := flowEnv(t)
 		dir := queueSession(t, state, flowSession, 2, false)
-		kaya := newCloudKaya(t, http.StatusOK)
-		cloudFlush(t, kaya.URL)
+		skills := newCloudSkills(t, http.StatusOK)
+		cloudFlush(t, skills.URL)
 		release := holdLock(t, state)
 
-		// The detached sender gets the session's events to Kaya after a while, holding the lock
+		// The detached sender gets the session's events to Skills after a while, holding the lock
 		// throughout.
 		const sends = 600 * time.Millisecond
 		sent := make(chan error, 1)
@@ -143,7 +143,7 @@ func TestFlush_waitsForTheDetachedSenderThatHoldsTheLock(t *testing.T) {
 		if took > sends+2*time.Second {
 			t.Fatalf("Flush returned %s after the sender sent the session; it looks every %s", took-sends, flushPoll)
 		}
-		if headers, _ := kaya.seen(); len(headers) != 0 {
+		if headers, _ := skills.seen(); len(headers) != 0 {
 			t.Fatalf("Flush sent %d batches while the detached sender held the lock, want none", len(headers))
 		}
 	})
@@ -151,8 +151,8 @@ func TestFlush_waitsForTheDetachedSenderThatHoldsTheLock(t *testing.T) {
 	t.Run("the sender exits and Flush sends", func(t *testing.T) {
 		state := flowEnv(t)
 		dir := queueSession(t, state, flowSession, 2, false)
-		kaya := newCloudKaya(t, http.StatusOK)
-		cloudFlush(t, kaya.URL)
+		skills := newCloudSkills(t, http.StatusOK)
+		cloudFlush(t, skills.URL)
 		release := holdLock(t, state)
 		const exits = 600 * time.Millisecond
 		time.AfterFunc(exits, release)
@@ -164,8 +164,8 @@ func TestFlush_waitsForTheDetachedSenderThatHoldsTheLock(t *testing.T) {
 		if took < exits {
 			t.Fatalf("Flush returned after %s, before the sender released the lock at %s", took, exits)
 		}
-		if headers, _ := kaya.seen(); len(headers) != 1 || acknowledged(t, dir) != 2 {
-			t.Fatalf("Kaya got %d batches, acknowledged %d; want the session sent once the lock was free", len(headers), acknowledged(t, dir))
+		if headers, _ := skills.seen(); len(headers) != 1 || acknowledged(t, dir) != 2 {
+			t.Fatalf("Skills got %d batches, acknowledged %d; want the session sent once the lock was free", len(headers), acknowledged(t, dir))
 		}
 	})
 }
@@ -173,8 +173,8 @@ func TestFlush_waitsForTheDetachedSenderThatHoldsTheLock(t *testing.T) {
 func TestFlush_atTheDeadlineReturnsAndKeepsTheQueue(t *testing.T) {
 	const bound = 400 * time.Millisecond
 	cases := map[string]func(t *testing.T, state string){
-		// Kaya takes the batch but never answers.
-		"Kaya does not answer": func(t *testing.T, _ string) {
+		// Skills takes the batch but never answers.
+		"Skills does not answer": func(t *testing.T, _ string) {
 			stop := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				select {
@@ -190,11 +190,11 @@ func TestFlush_atTheDeadlineReturnsAndKeepsTheQueue(t *testing.T) {
 		// A detached sender holds the lock and sends nothing, as while it backs off.
 		"the detached sender holds the lock": func(t *testing.T, state string) {
 			holdLock(t, state)
-			cloudFlush(t, newCloudKaya(t, http.StatusOK).URL)
+			cloudFlush(t, newCloudSkills(t, http.StatusOK).URL)
 		},
-		// Kaya answers every batch with a gateway error.
-		"Kaya is down": func(t *testing.T, _ string) {
-			cloudFlush(t, newCloudKaya(t, http.StatusBadGateway).URL)
+		// Skills answers every batch with a gateway error.
+		"Skills is down": func(t *testing.T, _ string) {
+			cloudFlush(t, newCloudSkills(t, http.StatusBadGateway).URL)
 		},
 	}
 	for name, setup := range cases {
@@ -225,17 +225,17 @@ func TestFlush_aRefusedNetworkSecretEndsTheFlushAtOnce(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 2, false)
 	before := queueFiles(t, dir)
-	kaya := newCloudKaya(t, http.StatusUnauthorized)
-	cloudFlush(t, kaya.URL)
+	skills := newCloudSkills(t, http.StatusUnauthorized)
+	cloudFlush(t, skills.URL)
 
 	took, err := flushWithin(t, 20*time.Second, flowSession)
-	if err == nil || !strings.Contains(err.Error(), client.RefusedNetworkSecret(kaya.host(t))) {
+	if err == nil || !strings.Contains(err.Error(), client.RefusedNetworkSecret(skills.host(t))) {
 		t.Fatalf("Flush = %v, want the refused network secret named", err)
 	}
 	if took > 5*time.Second {
 		t.Fatalf("Flush took %s after a refusal, want it to end at once", took)
 	}
-	if got := readSenderState(t, state); got["refusedFingerprint"] != "proxy:"+kaya.host(t) {
+	if got := readSenderState(t, state); got["refusedFingerprint"] != "proxy:"+skills.host(t) {
 		t.Fatalf("state = %v, want the refusal recorded for the detached sender", got)
 	}
 	if after := queueFiles(t, dir); !mapsEqual(before, after) {
@@ -246,11 +246,11 @@ func TestFlush_aRefusedNetworkSecretEndsTheFlushAtOnce(t *testing.T) {
 func TestFlush_aParkedSessionEndsTheFlushAtOnce(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 2, false)
-	kaya := newCloudKaya(t, http.StatusOK)
-	cloudFlush(t, kaya.URL)
+	skills := newCloudSkills(t, http.StatusOK)
+	cloudFlush(t, skills.URL)
 	writeFile(t, filepath.Join(dir, cursorFile), fmt.Sprintf(
 		`{"acknowledgedSeq":0,"handoffs":{},"plans":{},"parked":{"status":422,"code":"KAY_VAL_001","at":"2026-11-20T09:00:00Z","tokenFingerprint":"proxy:%s"}}`,
-		kaya.host(t)))
+		skills.host(t)))
 
 	took, err := flushWithin(t, 20*time.Second, flowSession)
 	if err == nil || !strings.Contains(err.Error(), "422 KAY_VAL_001") || !strings.Contains(err.Error(), filepath.Join(state, capture.LogFile)) {
@@ -259,16 +259,16 @@ func TestFlush_aParkedSessionEndsTheFlushAtOnce(t *testing.T) {
 	if took > 5*time.Second {
 		t.Fatalf("Flush took %s for a parked session, want it to end at once", took)
 	}
-	if headers, _ := kaya.seen(); len(headers) != 0 {
-		t.Fatalf("Kaya got %d batches of a parked session, want none", len(headers))
+	if headers, _ := skills.seen(); len(headers) != 0 {
+		t.Fatalf("Skills got %d batches of a parked session, want none", len(headers))
 	}
 }
 
-// TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged checks that a plan text counts
-// as sent only after a flush delivered that exact snapshot to Kaya: not without a snapshot, queued
+// TestSessionPlanState_isSentOnlyForThePlanSnapshotSkillsAcknowledged checks that a plan text counts
+// as sent only after a flush delivered that exact snapshot to Skills: not without a snapshot, queued
 // but unsent before the flush, sent after it, unsent for a different text, and unsent again for a
-// newer snapshot of the same text that Kaya has not acknowledged.
-func TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged(t *testing.T) {
+// newer snapshot of the same text that Skills has not acknowledged.
+func TestSessionPlanState_isSentOnlyForThePlanSnapshotSkillsAcknowledged(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 1, false)
 	check := func(what, text string, wantQueued, wantSent bool) {
@@ -282,17 +282,17 @@ func TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged(t *testin
 	writeFile(t, filepath.Join(dir, "plans", sessionPlanMeta), `{"source":"PLAN_MODE"}`)
 	writeFile(t, filepath.Join(dir, "plans", sessionPlanFile), "# Plan v1\n")
 	check("before the flush", "# Plan v1\n", true, false)
-	kaya := newCloudKaya(t, http.StatusOK)
-	cloudFlush(t, kaya.URL)
+	skills := newCloudSkills(t, http.StatusOK)
+	cloudFlush(t, skills.URL)
 	if _, err := flushWithin(t, 10*time.Second, flowSession); err != nil {
 		t.Fatal(err)
 	}
-	if _, bodies := kaya.seen(); len(bodies) != 1 || !strings.Contains(bodies[0], "# Plan v1") {
-		t.Fatalf("Kaya got %v, want one batch with the plan", bodies)
+	if _, bodies := skills.seen(); len(bodies) != 1 || !strings.Contains(bodies[0], "# Plan v1") {
+		t.Fatalf("Skills got %v, want one batch with the plan", bodies)
 	}
 	check("after the flush", "# Plan v1\n", true, true)
 	check("another text", "# Plan v2\n", false, false)
-	// A newer snapshot of the same text, which Kaya has not acknowledged, is not sent.
+	// A newer snapshot of the same text, which Skills has not acknowledged, is not sent.
 	later := time.Now().Add(time.Minute)
 	if err := os.Chtimes(filepath.Join(dir, "plans", sessionPlanFile), later, later); err != nil {
 		t.Fatal(err)
@@ -302,12 +302,12 @@ func TestSessionPlanState_isSentOnlyForThePlanSnapshotKayaAcknowledged(t *testin
 
 // TestFlush_sendsAnEventWithThePlanItsHookQueuedAfterIt checks that a flush waits for the session's
 // lock while the record hook is halfway, with the event appended and the plan not yet written, so
-// Kaya gets one batch holding the event and its plan, and the plan then counts as sent.
+// Skills gets one batch holding the event and its plan, and the plan then counts as sent.
 func TestFlush_sendsAnEventWithThePlanItsHookQueuedAfterIt(t *testing.T) {
 	state := flowEnv(t)
 	dir := queueSession(t, state, flowSession, 0, false)
-	kaya := newCloudKaya(t, http.StatusOK)
-	cloudFlush(t, kaya.URL)
+	skills := newCloudSkills(t, http.StatusOK)
+	cloudFlush(t, skills.URL)
 	// The test is the record hook halfway: the event is appended, the plan not yet written.
 	unlock, err := capture.LockSession(dir)
 	if err != nil {
@@ -320,7 +320,7 @@ func TestFlush_sendsAnEventWithThePlanItsHookQueuedAfterIt(t *testing.T) {
 	go func() { done <- Flush(ctx, flowSession) }()
 	// A sender that does not wait for the lock sends the event alone in this time.
 	time.Sleep(500 * time.Millisecond)
-	_, early := kaya.seen()
+	_, early := skills.seen()
 	writeFile(t, filepath.Join(dir, "plans", sessionPlanMeta), `{"source":"PLAN_MODE"}`)
 	writeFile(t, filepath.Join(dir, "plans", sessionPlanFile), "# Plan v1\n")
 	unlock()
@@ -328,11 +328,11 @@ func TestFlush_sendsAnEventWithThePlanItsHookQueuedAfterIt(t *testing.T) {
 		t.Fatalf("Flush = %v; log:\n%s", err, logText(t, state))
 	}
 	if len(early) != 0 {
-		t.Fatalf("Kaya got %v while the hook held the session's lock, want nothing", early)
+		t.Fatalf("Skills got %v while the hook held the session's lock, want nothing", early)
 	}
-	_, bodies := kaya.seen()
+	_, bodies := skills.seen()
 	if len(bodies) != 1 || !strings.Contains(bodies[0], `"seq":1`) || !strings.Contains(bodies[0], "# Plan v1") {
-		t.Fatalf("Kaya got %v, want one batch with the event and its plan", bodies)
+		t.Fatalf("Skills got %v, want one batch with the event and its plan", bodies)
 	}
 	if _, sent, err := SessionPlanState(flowSession, "# Plan v1\n"); err != nil || !sent {
 		t.Fatalf("SessionPlanState: sent = %v, err = %v; want sent", sent, err)

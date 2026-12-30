@@ -302,7 +302,7 @@ func writtenPath(in map[string]any) any {
 	return firstTruthy(toolInput(in)["file_path"], fallback)
 }
 
-// eventFrom is the event recorded for one hook call: the fields Kaya reads, and nothing of the
+// eventFrom is the event recorded for one hook call: the fields Skills reads, and nothing of the
 // tool output beyond the ok flag, a pull request URL and the id of a started subagent. Prompts,
 // command arguments, descriptions, commands and messages are redacted before they are cut.
 func eventFrom(in map[string]any, at string) map[string]any {

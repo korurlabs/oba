@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
 // startRequest is the body of a start: the cloud session that works the run, its link, and the
-// number of the verified Kaya release the run's workflow is read from, which Kaya records on the
+// number of the verified Skills release the run's workflow is read from, which Skills records on the
 // run.
 type startRequest struct {
 	SessionID     string  `json:"sessionId"`
@@ -37,11 +37,11 @@ type failRequest struct {
 	Detail *string `json:"detail"`
 }
 
-// Each call below also returns the data of Kaya's answer as Kaya sent it, which the commands
+// Each call below also returns the data of Skills' answer as Skills sent it, which the commands
 // print with --json.
 
 // Next takes the next run queued for the calling agent; nil when none is queued (204).
-func Next(ctx context.Context, api *kayaclient.Client) (*Run, json.RawMessage, error) {
+func Next(ctx context.Context, api *skillsclient.Client) (*Run, json.RawMessage, error) {
 	data, err := api.NextAgentRun(ctx)
 	if err != nil || data == nil {
 		return nil, nil, refusal(err)
@@ -54,9 +54,9 @@ func Next(ctx context.Context, api *kayaclient.Client) (*Run, json.RawMessage, e
 }
 
 // Start starts the run in the session sessionID and returns its brief. releaseNumber is the
-// checkout's verified Kaya release (see ActiveReleaseNumber), nil when there is none. The brief
+// checkout's verified Skills release (see ActiveReleaseNumber), nil when there is none. The brief
 // names only the path of the workflow the run follows; ReleasedWorkflow reads its text.
-func Start(ctx context.Context, api *kayaclient.Client, runID, sessionID, sessionURL string, releaseNumber *int) (Brief, json.RawMessage, error) {
+func Start(ctx context.Context, api *skillsclient.Client, runID, sessionID, sessionURL string, releaseNumber *int) (Brief, json.RawMessage, error) {
 	req := startRequest{SessionID: sessionID, ReleaseNumber: releaseNumber}
 	if sessionURL != "" {
 		req.SessionURL = &sessionURL
@@ -71,7 +71,7 @@ func Start(ctx context.Context, api *kayaclient.Client, runID, sessionID, sessio
 
 // SubmitPlan stores a new plan version for the run. A nil fileScope is sent as [], since the API
 // takes an empty scope for a drill ticket but refuses a missing one.
-func SubmitPlan(ctx context.Context, api *kayaclient.Client, runID, repository, content string, fileScope []string) (PlanVersion, json.RawMessage, error) {
+func SubmitPlan(ctx context.Context, api *skillsclient.Client, runID, repository, content string, fileScope []string) (PlanVersion, json.RawMessage, error) {
 	if fileScope == nil {
 		fileScope = []string{}
 	}
@@ -84,7 +84,7 @@ func SubmitPlan(ctx context.Context, api *kayaclient.Client, runID, repository, 
 }
 
 // Finish ends the run as done. An empty pullRequestURL sends no body.
-func Finish(ctx context.Context, api *kayaclient.Client, runID, pullRequestURL string) (Run, json.RawMessage, error) {
+func Finish(ctx context.Context, api *skillsclient.Client, runID, pullRequestURL string) (Run, json.RawMessage, error) {
 	var payload any
 	if pullRequestURL != "" {
 		payload = finishRequest{PullRequestURL: pullRequestURL}
@@ -98,7 +98,7 @@ func Finish(ctx context.Context, api *kayaclient.Client, runID, pullRequestURL s
 }
 
 // Fail ends the run as failed with a reason code and an optional detail.
-func Fail(ctx context.Context, api *kayaclient.Client, runID, reason, detail string) (Run, json.RawMessage, error) {
+func Fail(ctx context.Context, api *skillsclient.Client, runID, reason, detail string) (Run, json.RawMessage, error) {
 	req := failRequest{Reason: reason}
 	if detail != "" {
 		req.Detail = &detail
@@ -118,7 +118,7 @@ func SHA256(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// parseData decodes the data of Kaya's answer; what names it in the error.
+// parseData decodes the data of Skills' answer; what names it in the error.
 func parseData[T any](data json.RawMessage, what string) (T, error) {
 	var value T
 	if len(data) == 0 {

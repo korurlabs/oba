@@ -9,8 +9,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-// Request is the body of POST /kaya/delivery/proposals. Text is sent as UTF-8, anything else as
-// base64, so that no byte is replaced on the way. It refuses a body over Kaya's 8 MiB limit.
+// Request is the body of POST /skills/delivery/proposals. Text is sent as UTF-8, anything else as
+// base64, so that no byte is replaced on the way. It refuses a body over Skills' 8 MiB limit.
 func Request(remoteURL string, release int, reason string, changes []Change) (client.ProposalRequest, error) {
 	request := client.ProposalRequest{RemoteURL: remoteURL, ReleaseNumber: release, Reason: reason}
 	for _, change := range changes {
@@ -39,7 +39,7 @@ func Request(remoteURL string, release int, reason string, changes []Change) (cl
 	}
 	if len(body) > MaxBodyBytes {
 		return client.ProposalRequest{}, &Refusal{
-			Summary: fmt.Sprintf("The proposal is %d bytes; Kaya takes at most %d in one request.", len(body), MaxBodyBytes),
+			Summary: fmt.Sprintf("The proposal is %d bytes; Skills takes at most %d in one request.", len(body), MaxBodyBytes),
 			Hint:    "Propose the files in smaller groups.",
 		}
 	}

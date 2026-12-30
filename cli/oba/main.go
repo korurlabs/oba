@@ -18,7 +18,7 @@ var (
 
 func main() {
 	cmd.SetVersion(buildVersion())
-	// Called as oba-kaya-launch, the binary is the wrapper VS Code starts Claude Code through.
+	// Called as oba-skills-launch, the binary is the wrapper VS Code starts Claude Code through.
 	if filepath.Base(os.Args[0]) == skills.LaunchName {
 		skills.ExecuteLaunch(os.Args[1:])
 		return

@@ -7,7 +7,7 @@ import (
 )
 
 // planFeedbackPath is the machine-token resource of reviewer feedback that waits for a session.
-const planFeedbackPath = "/kaya/delivery/plan-feedback"
+const planFeedbackPath = "/skills/delivery/plan-feedback"
 
 // PlanFeedback is one item of reviewer feedback on a plan that no session has received yet.
 // SessionID is the Claude Code session that wrote the plan's latest version; Path is empty for
@@ -65,7 +65,7 @@ func (c *Client) AckFeedback(ctx context.Context, sessionID string, feedbackIDs 
 }
 
 // sessionPlansPath is the machine-token resource of the plans a session wrote last.
-const sessionPlansPath = "/kaya/delivery/plans"
+const sessionPlansPath = "/skills/delivery/plans"
 
 // The review states of a plan.
 const (
@@ -76,7 +76,7 @@ const (
 )
 
 // SessionPlan is a plan whose latest version a session wrote: kind SPEC or SESSION, its page in
-// Kaya, the version a verdict is given on and where that verdict stands.
+// Skills, the version a verdict is given on and where that verdict stands.
 type SessionPlan struct {
 	PlanID              string `json:"planId"`
 	Kind                string `json:"kind"`
@@ -86,7 +86,7 @@ type SessionPlan struct {
 }
 
 // SessionPlans reads the plans whose latest version came from this session of the token's user:
-// every plan still OPEN and the plan changed last, that one first. A session Kaya has not received
+// every plan still OPEN and the plan changed last, that one first. A session Skills has not received
 // yet has none.
 func (c *Client) SessionPlans(ctx context.Context, sessionID string) ([]SessionPlan, error) {
 	query := url.Values{"sessionId": {sessionID}}

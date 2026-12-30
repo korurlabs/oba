@@ -17,14 +17,14 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
-// runAdd connects a repository to Kaya and prints its first release. In order it:
+// runAdd connects a repository to Skills and prints its first release. In order it:
 //
 //  1. takes the remote given, or the origin remote of this checkout, and cleans it;
 //  2. turns the --pack values into pack ids, which may stop the command before anything is sent;
 //  3. sends the connect request with the name and the pack ids;
 //  4. prints the answer, or the whole answer with --json.
 //
-// Example: `oba kaya repository add https://github.com/o/api.git --pack korur` connects api with
+// Example: `oba skills repository add https://github.com/o/api.git --pack korur` connects api with
 // the required packs plus korur and prints `Connected api (https://github.com/o/api.git): release
 // 1, 12 files.`
 func runAdd(cmd *cobra.Command, args []string) error {
@@ -77,7 +77,7 @@ func resolvePackFlagsToPackIDs(cmd *cobra.Command, api *client.Client) ([]string
 // remoteToConnect is the remote given, else the origin remote of the checkout the command runs
 // in, both as written: the caller cleans it before it leaves the machine.
 //
-// Example: `oba kaya repository add git@github.com:o/api.git` gives "git@github.com:o/api.git";
+// Example: `oba skills repository add git@github.com:o/api.git` gives "git@github.com:o/api.git";
 // without an argument, run in a checkout of api, it gives that checkout's origin remote.
 func remoteToConnect(args []string) (string, error) {
 	if len(args) == 1 {
@@ -102,7 +102,7 @@ func remoteToConnect(args []string) (string, error) {
 //
 // Example: a first release 1 with 12 files of the repository api prints
 // `Connected api (https://github.com/o/api.git): release 1, 12 files.` and then
-// `Run oba kaya sync in a checkout of it to deliver it.`
+// `Run oba skills sync in a checkout of it to deliver it.`
 func printCreated(w io.Writer, created client.RepositoryCreated) {
 	files := fmt.Sprintf("%d files", created.Release.FileCount)
 	if created.Release.FileCount == 1 {
@@ -110,5 +110,5 @@ func printCreated(w io.Writer, created client.RepositoryCreated) {
 	}
 	_, _ = fmt.Fprintf(w, "Connected %s (%s): release %d, %s.\n", guardrail.OneLine(created.Repository.Name),
 		guardrail.OneLine(created.Repository.RemoteURL), created.Release.Number, files)
-	_, _ = fmt.Fprintln(w, "Run oba kaya sync in a checkout of it to deliver it.")
+	_, _ = fmt.Fprintln(w, "Run oba skills sync in a checkout of it to deliver it.")
 }

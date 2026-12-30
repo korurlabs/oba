@@ -22,9 +22,9 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
-// cloudKaya is a fake Kaya behind the egress proxy of a cloud run. It records the Authorization
+// cloudSkills is a fake Skills behind the egress proxy of a cloud run. It records the Authorization
 // header and the body of every batch, and answers each with status: a 200 acknowledges every seq.
-type cloudKaya struct {
+type cloudSkills struct {
 	*httptest.Server
 	mu      sync.Mutex
 	status  int
@@ -32,9 +32,9 @@ type cloudKaya struct {
 	bodies  []string
 }
 
-func newCloudKaya(t *testing.T, status int) *cloudKaya {
+func newCloudSkills(t *testing.T, status int) *cloudSkills {
 	t.Helper()
-	k := &cloudKaya{status: status}
+	k := &cloudSkills{status: status}
 	k.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -66,7 +66,7 @@ func newCloudKaya(t *testing.T, status int) *cloudKaya {
 	return k
 }
 
-func (k *cloudKaya) host(t *testing.T) string {
+func (k *cloudSkills) host(t *testing.T) string {
 	t.Helper()
 	parsed, err := url.Parse(k.URL)
 	if err != nil {
@@ -75,14 +75,14 @@ func (k *cloudKaya) host(t *testing.T) string {
 	return parsed.Host
 }
 
-func (k *cloudKaya) seen() (headers, bodies []string) {
+func (k *cloudSkills) seen() (headers, bodies []string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return append([]string(nil), k.headers...), append([]string(nil), k.bodies...)
 }
 
 // byVariable and byMarker are the two ways a run is a cloud run: CLAUDE_CODE_REMOTE, or the cloud
-// marker the setup script of the environment writes, here without a Kaya host, so OBA_API_URL
+// marker the setup script of the environment writes, here without a Skills host, so OBA_API_URL
 // chooses it.
 var (
 	byVariable = func(t *testing.T) { t.Setenv(machinetoken.EnvRemote, "true") }
@@ -90,14 +90,14 @@ var (
 	cloudModes = map[string]func(t *testing.T){"by the variable": byVariable, "by the marker": byMarker}
 )
 
-// cloudConfig is a sender of a run that mode makes a cloud run, against kaya, with the real ingest
+// cloudConfig is a sender of a run that mode makes a cloud run, against skills, with the real ingest
 // client and the credential that machine.Token gives in a cloud run.
-func cloudConfig(t *testing.T, mode func(t *testing.T), kaya *cloudKaya) Config {
+func cloudConfig(t *testing.T, mode func(t *testing.T), skills *cloudSkills) Config {
 	t.Helper()
 	mode(t)
-	t.Setenv(config.EnvAPIURL, kaya.URL)
+	t.Setenv(config.EnvAPIURL, skills.URL)
 	return Config{
-		APIURL:   kaya.URL,
+		APIURL:   skills.URL,
 		Token:    machinetoken.Token,
 		Once:     true,
 		Version:  flowVersion,
@@ -148,13 +148,13 @@ func TestACloudRunSendsTheQueueWithoutAToken(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			state := flowEnv(t)
 			queueSession(t, state, flowSession, 2, false)
-			kaya := newCloudKaya(t, http.StatusOK)
-			if err := Run(context.Background(), cloudConfig(t, mode, kaya)); err != nil {
+			skills := newCloudSkills(t, http.StatusOK)
+			if err := Run(context.Background(), cloudConfig(t, mode, skills)); err != nil {
 				t.Fatal(err)
 			}
-			headers, _ := kaya.seen()
+			headers, _ := skills.seen()
 			if len(headers) != 1 || headers[0] != "" {
-				t.Fatalf("Kaya saw Authorization %q, want one batch without it", headers)
+				t.Fatalf("Skills saw Authorization %q, want one batch without it", headers)
 			}
 			if got := readSenderState(t, state)["token"]; got != tokenOK {
 				t.Fatalf("state token = %v, want %q after an accepted batch; log:\n%s", got, tokenOK, logText(t, state))
@@ -166,18 +166,18 @@ func TestACloudRunSendsTheQueueWithoutAToken(t *testing.T) {
 func TestACloudRunNeverSendsTheTokenOfTheEnvironment(t *testing.T) {
 	state := flowEnv(t)
 	queueSession(t, state, flowSession, 1, false)
-	kaya := newCloudKaya(t, http.StatusOK)
-	cfg := cloudConfig(t, byVariable, kaya)
+	skills := newCloudSkills(t, http.StatusOK)
+	cfg := cloudConfig(t, byVariable, skills)
 	t.Setenv(machinetoken.EnvToken, tokenA)
 	if err := Run(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	headers, bodies := kaya.seen()
+	headers, bodies := skills.seen()
 	if len(headers) != 1 || headers[0] != "" {
-		t.Fatalf("Kaya saw Authorization %q, want one batch without it", headers)
+		t.Fatalf("Skills saw Authorization %q, want one batch without it", headers)
 	}
 	if strings.Contains(bodies[0], tokenA) || strings.Contains(logText(t, state), tokenA) {
-		t.Fatal("the token of the environment reached Kaya or the log")
+		t.Fatal("the token of the environment reached Skills or the log")
 	}
 }
 
@@ -187,13 +187,13 @@ func TestACloudRunKeepsTheQueueAndNamesTheNetworkSecretOnA401(t *testing.T) {
 			state := flowEnv(t)
 			dir := queueSession(t, state, flowSession, 2, false)
 			before := queueFiles(t, dir)
-			kaya := newCloudKaya(t, http.StatusUnauthorized)
-			cfg := cloudConfig(t, mode, kaya)
+			skills := newCloudSkills(t, http.StatusUnauthorized)
+			cfg := cloudConfig(t, mode, skills)
 
 			if err := Run(context.Background(), cfg); err != nil {
 				t.Fatal(err)
 			}
-			want := "Kaya refused the network secret of this environment for " + kaya.host(t) + " (KAY_SEC_001)"
+			want := "Skills refused the network secret of this environment for " + skills.host(t) + " (KAY_SEC_001)"
 			if log := logText(t, state); !strings.Contains(log, want) || strings.Contains(log, tokenEnv) {
 				t.Fatalf("log = %q, want %q and no word of %s", log, want, tokenEnv)
 			}
@@ -201,23 +201,23 @@ func TestACloudRunKeepsTheQueueAndNamesTheNetworkSecretOnA401(t *testing.T) {
 				t.Fatalf("the queued session changed: before %v, after %v", keys(before), keys(after))
 			}
 			got := readSenderState(t, state)
-			if got["token"] != tokenRefused || got["refusedFingerprint"] != "proxy:"+kaya.host(t) {
-				t.Fatalf("state = %v, want the refusal of proxy:%s", got, kaya.host(t))
+			if got["token"] != tokenRefused || got["refusedFingerprint"] != "proxy:"+skills.host(t) {
+				t.Fatalf("state = %v, want the refusal of proxy:%s", got, skills.host(t))
 			}
 
 			// The refusal holds for this host: the next sender sends nothing and says why.
 			if err := Run(context.Background(), cfg); err != nil {
 				t.Fatal(err)
 			}
-			if headers, _ := kaya.seen(); len(headers) != 1 {
-				t.Fatalf("Kaya saw %d batches, want no second one after the refusal", len(headers))
+			if headers, _ := skills.seen(); len(headers) != 1 {
+				t.Fatalf("Skills saw %d batches, want no second one after the refusal", len(headers))
 			}
-			if log := logText(t, state); !strings.Contains(log, "network secret of this environment for "+kaya.host(t)+" before; the queue is kept") {
+			if log := logText(t, state); !strings.Contains(log, "network secret of this environment for "+skills.host(t)+" before; the queue is kept") {
 				t.Fatalf("log = %q, want the earlier refusal named", log)
 			}
 
-			// Another Kaya host is another secret, so the queue goes out there.
-			other := newCloudKaya(t, http.StatusOK)
+			// Another Skills host is another secret, so the queue goes out there.
+			other := newCloudSkills(t, http.StatusOK)
 			if err := Run(context.Background(), cloudConfig(t, mode, other)); err != nil {
 				t.Fatal(err)
 			}
@@ -231,15 +231,15 @@ func TestACloudRunKeepsTheQueueAndNamesTheNetworkSecretOnA401(t *testing.T) {
 func TestALaptopStillSendsItsMachineToken(t *testing.T) {
 	state := flowEnv(t)
 	queueSession(t, state, flowSession, 1, false)
-	kaya := newCloudKaya(t, http.StatusOK)
-	cfg := cloudConfig(t, byVariable, kaya)
+	skills := newCloudSkills(t, http.StatusOK)
+	cfg := cloudConfig(t, byVariable, skills)
 	t.Setenv(machinetoken.EnvRemote, "")
 	t.Setenv(machinetoken.EnvToken, tokenA)
 	if err := Run(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	if headers, _ := kaya.seen(); len(headers) != 1 || headers[0] != "Bearer "+tokenA {
-		t.Fatalf("Kaya saw Authorization %q, want the machine token", headers)
+	if headers, _ := skills.seen(); len(headers) != 1 || headers[0] != "Bearer "+tokenA {
+		t.Fatalf("Skills saw Authorization %q, want the machine token", headers)
 	}
 }
 

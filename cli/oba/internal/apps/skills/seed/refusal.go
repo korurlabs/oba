@@ -10,7 +10,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-// Refusal is Kaya's refusal of a seed run together with the reason it gives per field. The code
+// Refusal is Skills' refusal of a seed run together with the reason it gives per field. The code
 // and message alone say only that a field is invalid; the reason names the set, the path, the
 // folder or the --pack flag the user has to change.
 type Refusal struct {
@@ -19,7 +19,7 @@ type Refusal struct {
 
 func (r *Refusal) Error() string {
 	var text strings.Builder
-	text.WriteString("Kaya refused the seed run")
+	text.WriteString("Skills refused the seed run")
 	if r.Err.Code != "" {
 		_, _ = fmt.Fprintf(&text, " (%d %s)", r.Err.Status, r.Err.Code)
 	} else {
@@ -51,7 +51,7 @@ func explainRefusal(err error) error {
 	return &Refusal{Err: apiErr}
 }
 
-// valueText prints a reason Kaya sends as text unquoted, and any other value as JSON.
+// valueText prints a reason Skills sends as text unquoted, and any other value as JSON.
 func valueText(value any) string {
 	if text, ok := value.(string); ok {
 		return text

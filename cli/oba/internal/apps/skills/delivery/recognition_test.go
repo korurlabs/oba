@@ -135,15 +135,15 @@ func TestFindCheckout_onlyTheCheckoutsOwnConfigCounts(t *testing.T) {
 	t.Setenv("GIT_CONFIG_KEY_0", "remote.extra.url")
 	t.Setenv("GIT_CONFIG_VALUE_0", "https://github.com/example/app.git")
 	root := gitCheckout(t, "origin", "https://github.com/someone/own.git")
-	if checkout := mustFind(t, root); checkout.Kind != NotKaya {
-		t.Fatalf("checkout = %+v, want NotKaya: a listed remote outside the checkout's config counted", checkout)
+	if checkout := mustFind(t, root); checkout.Kind != NotSkills {
+		t.Fatalf("checkout = %+v, want NotSkills: a listed remote outside the checkout's config counted", checkout)
 	}
 
 	// A GIT_DIR of another repository, as a git hook runs under, is not followed either way.
 	other := gitCheckout(t, "origin", "https://github.com/example/app.git")
 	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
-	if checkout := mustFind(t, root); checkout.Kind != NotKaya {
-		t.Fatalf("checkout = %+v, want NotKaya under another repository's GIT_DIR", checkout)
+	if checkout := mustFind(t, root); checkout.Kind != NotSkills {
+		t.Fatalf("checkout = %+v, want NotSkills under another repository's GIT_DIR", checkout)
 	}
 	t.Setenv("GIT_DIR", filepath.Join(root, ".git"))
 	if checkout := mustFind(t, other); checkout.Kind != Delivered {
@@ -151,13 +151,13 @@ func TestFindCheckout_onlyTheCheckoutsOwnConfigCounts(t *testing.T) {
 	}
 }
 
-func TestFindCheckout_notKayaNamesNoRemote(t *testing.T) {
+func TestFindCheckout_notSkillsNamesNoRemote(t *testing.T) {
 	isolateConfig(t)
 	root := gitCheckout(t, "origin", "https://dev:secret@github.com/someone/private.git")
 	listRemotes(t, testOrg, "github.com/example/app")
 	checkout := mustFind(t, root)
-	if checkout.Kind != NotKaya || checkout.Remote != "" || checkout.RemoteName != "" || checkout.Organization != "" {
-		t.Fatalf("checkout = %+v, want NotKaya with no remote", checkout)
+	if checkout.Kind != NotSkills || checkout.Remote != "" || checkout.RemoteName != "" || checkout.Organization != "" {
+		t.Fatalf("checkout = %+v, want NotSkills with no remote", checkout)
 	}
 	request, normalized, err := checkout.Remotes()
 	if err == nil || request != "" || normalized != "" {
@@ -180,7 +180,7 @@ func TestFindCheckout_userInfoIsNeverSent(t *testing.T) {
 	}
 }
 
-func TestFindCheckout_aCommittedKayaYAMLIsIgnored(t *testing.T) {
+func TestFindCheckout_aCommittedSkillsYAMLIsIgnored(t *testing.T) {
 	isolateConfig(t)
 	listRemotes(t, testOrg, "github.com/example/app")
 	unlisted := gitCheckout(t, "origin", "https://github.com/someone/own.git")
@@ -191,8 +191,8 @@ func TestFindCheckout_aCommittedKayaYAMLIsIgnored(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if checkout := mustFind(t, unlisted); checkout.Kind != NotKaya {
-		t.Fatalf("checkout = %+v, want NotKaya despite its kaya.yaml", checkout)
+	if checkout := mustFind(t, unlisted); checkout.Kind != NotSkills {
+		t.Fatalf("checkout = %+v, want NotSkills despite its skills.yaml", checkout)
 	}
 	checkout := mustFind(t, listed)
 	if checkout.Kind != Delivered || checkout.Remote != "github.com/example/app" || checkout.Organization != testOrg {
@@ -200,7 +200,7 @@ func TestFindCheckout_aCommittedKayaYAMLIsIgnored(t *testing.T) {
 	}
 }
 
-func TestFindCheckout_withoutACachedListEveryCheckoutIsNotKaya(t *testing.T) {
+func TestFindCheckout_withoutACachedListEveryCheckoutIsNotSkills(t *testing.T) {
 	isolateConfig(t)
 	// A bare .git directory makes every git call fail, so this also shows that no git ran.
 	root := t.TempDir()
@@ -208,15 +208,15 @@ func TestFindCheckout_withoutACachedListEveryCheckoutIsNotKaya(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkout, err := FindCheckout(root)
-	if err != nil || checkout.Kind != NotKaya || checkout.Root != root {
-		t.Fatalf("checkout = %+v, %v; want NotKaya without an error", checkout, err)
+	if err != nil || checkout.Kind != NotSkills || checkout.Root != root {
+		t.Fatalf("checkout = %+v, %v; want NotSkills without an error", checkout, err)
 	}
 	if err := NotDelivered(checkout); err == nil || !strings.Contains(err.Error(), "repository list") {
 		t.Fatalf("NotDelivered = %v", err)
 	}
 }
 
-func TestFindCheckout_aDamagedListIsNamedAndTheCheckoutIsNotKaya(t *testing.T) {
+func TestFindCheckout_aDamagedListIsNamedAndTheCheckoutIsNotSkills(t *testing.T) {
 	isolateConfig(t)
 	root := gitCheckout(t, "origin", "https://github.com/example/app.git")
 	path, err := RepositoryListPath()
@@ -233,8 +233,8 @@ func TestFindCheckout_aDamagedListIsNamedAndTheCheckoutIsNotKaya(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("err = %v, want one naming %s", err, path)
 	}
-	if checkout == nil || checkout.Kind != NotKaya || checkout.Root != root {
-		t.Fatalf("checkout = %+v, want the root as NotKaya", checkout)
+	if checkout == nil || checkout.Kind != NotSkills || checkout.Root != root {
+		t.Fatalf("checkout = %+v, want the root as NotSkills", checkout)
 	}
 }
 
@@ -249,7 +249,7 @@ func TestRecognize_anSSHAliasIsResolvedToTheListedHost(t *testing.T) {
 		}
 		return "", errors.New("no such host")
 	}
-	c := &Checkout{Root: "/src/app", Kind: NotKaya}
+	c := &Checkout{Root: "/src/app", Kind: NotSkills}
 	c.recognize(list, []gitRemote{{name: "origin", url: "git@broken:someone/app.git"}, {name: "work", url: "git@work:Example/app.git"}}, lookup)
 	if c.Remote != "github.com/example/app" || c.RemoteName != "work" || c.requestRemote != "git@github.com:Example/app.git" {
 		t.Fatalf("checkout = %+v, want the alias remote resolved and recognised", c)
@@ -260,7 +260,7 @@ func TestRecognize_anSSHAliasIsResolvedToTheListedHost(t *testing.T) {
 
 	// A remote on the list as written is taken without asking ssh.
 	asked := false
-	c = &Checkout{Root: "/src/app", Kind: NotKaya}
+	c = &Checkout{Root: "/src/app", Kind: NotSkills}
 	c.recognize(list, []gitRemote{{name: "origin", url: "git@github.com:example/app.git"}}, func(string) (string, error) {
 		asked = true
 		return "", nil
@@ -344,8 +344,8 @@ func TestFindCheckout_aGitThatHangsIsBoundedAndNamed(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "git did not answer within 200ms") {
 		t.Fatalf("err = %v, want the hung git named", err)
 	}
-	if checkout == nil || checkout.Kind != NotKaya || checkout.Root != root {
-		t.Fatalf("checkout = %+v, want %s as NotKaya beside the error", checkout, root)
+	if checkout == nil || checkout.Kind != NotSkills || checkout.Root != root {
+		t.Fatalf("checkout = %+v, want %s as NotSkills beside the error", checkout, root)
 	}
 	if elapsed > 5*time.Second {
 		t.Fatalf("FindCheckout took %s with a git that never answers", elapsed)

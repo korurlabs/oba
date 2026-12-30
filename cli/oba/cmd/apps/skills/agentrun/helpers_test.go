@@ -21,7 +21,7 @@ const (
 	idRun    = "0d000000-0000-4000-8000-000000000001"
 	idTicket = "0b000000-0000-4000-8000-000000000001"
 
-	runsPath  = "/kaya/delivery/agent-runs"
+	runsPath  = "/skills/delivery/agent-runs"
 	startPath = runsPath + "/" + idRun + "/start"
 	planPath  = runsPath + "/" + idRun + "/plan"
 	failPath  = runsPath + "/" + idRun + "/fail"
@@ -41,16 +41,16 @@ const (
 	machineToken = "kyt_agent_machine"
 )
 
-// newRoot builds "oba kaya agent-run".
+// newRoot builds "oba skills agent-run".
 func newRoot() *cobra.Command {
-	group := &cobra.Command{Use: "kaya"}
+	group := &cobra.Command{Use: "skills"}
 	group.AddCommand(NewCmd())
 	root := &cobra.Command{Use: "oba", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(group)
 	return root
 }
 
-// newAPI starts a mock API on a laptop: OBA_API_URL points at the mock and KAYA_RECORDER_TOKEN
+// newAPI starts a mock API on a laptop: OBA_API_URL points at the mock and SKILLS_RECORDER_TOKEN
 // holds the agent's machine token. A stored sign-in to Acme and an OBA_TOKEN are there too, so
 // a test sees that the run commands send neither.
 func newAPI(t *testing.T) *clitest.MockAPI {
@@ -60,12 +60,12 @@ func newAPI(t *testing.T) *clitest.MockAPI {
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
 	t.Setenv("OBA_API_URL", api.URL())
 	t.Setenv("OBA_TOKEN", "oat_must_not_be_sent")
-	t.Setenv("KAYA_RECORDER_TOKEN", machineToken)
+	t.Setenv("SKILLS_RECORDER_TOKEN", machineToken)
 	return api
 }
 
 // newCloudAPI starts a mock API for a cloud run: no stored session and OBA_API_URL pointing at the
-// mock. OBA_TOKEN and KAYA_RECORDER_TOKEN are set, so a test sees that neither is sent.
+// mock. OBA_TOKEN and SKILLS_RECORDER_TOKEN are set, so a test sees that neither is sent.
 func newCloudAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	clitest.SetupHome(t)
@@ -73,13 +73,13 @@ func newCloudAPI(t *testing.T) *clitest.MockAPI {
 	api := clitest.NewMockAPI(t)
 	t.Setenv("OBA_API_URL", api.URL())
 	t.Setenv("OBA_TOKEN", "oat_must_not_be_sent")
-	t.Setenv("KAYA_RECORDER_TOKEN", "kyt_must_not_be_sent")
+	t.Setenv("SKILLS_RECORDER_TOKEN", "kyt_must_not_be_sent")
 	return api
 }
 
 func run(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
-	return clitest.RunCLI(t, newRoot(), "", append([]string{"kaya"}, args...)...)
+	return clitest.RunCLI(t, newRoot(), "", append([]string{"skills"}, args...)...)
 }
 
 // briefJSON is the answer of a start of a build run that follows the workflow at workflowPath.

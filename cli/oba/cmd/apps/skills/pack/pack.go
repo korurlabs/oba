@@ -1,4 +1,4 @@
-// Package pack builds oba kaya pack, which changes the packs of the organization as the signed-in
+// Package pack builds oba skills pack, which changes the packs of the organization as the signed-in
 // user.
 package pack
 
@@ -32,13 +32,13 @@ type createOptions struct {
 
 var createOpts createOptions
 
-// NewCmd builds the oba kaya pack command.
+// NewCmd builds the oba skills pack command.
 func NewCmd() *cobra.Command {
 	requiredOpts = requiredOptions{}
 	createOpts = createOptions{}
 	var packCmd = &cobra.Command{
 		Use:   "pack",
-		Short: "Change the packs of the organization in Kaya (OWNER)",
+		Short: "Change the packs of the organization in Skills (OWNER)",
 		Long: `A pack is a named set of agent config that repositories compose. These commands act as you, in
 the organization --org names, else the chosen one, with the sign-in of oba login (or OBA_TOKEN).`,
 		Args: cobra.NoArgs,
@@ -52,13 +52,13 @@ the organization --org names, else the chosen one, with the sign-in of oba login
 the repository's own packs. --off marks it not required, so only the repositories that list the
 pack compose it.
 
-Kaya checks every active repository whose composition changes and releases each one, all in one
+Skills checks every active repository whose composition changes and releases each one, all in one
 transaction. When the change breaks a rule, such as a pack below a required one overriding one of
 its items, nothing changes and the error lists every violation. Marking a pack the state it
 already has creates no release.
 
 Only an OWNER of the organization may do this. It prints the pack, its new state and the number of
-releases created; --json prints Kaya's answer: packId, required and releaseCount.`,
+releases created; --json prints Skills' answer: packId, required and releaseCount.`,
 		Args: cobra.ExactArgs(1),
 		RunE: runRequired,
 	}
@@ -74,7 +74,7 @@ releases created; --json prints Kaya's answer: packId, required and releaseCount
 the packs there are, and a name that matches several packs with case ignored is refused with their
 ids, both before anything is sent. A name the organization already has is refused.
 
-Only an OWNER of the organization may do this. It prints the pack and its id; --json prints Kaya's
+Only an OWNER of the organization may do this. It prints the pack and its id; --json prints Skills'
 answer: the pack.`,
 		Args: cobra.ExactArgs(1),
 		RunE: runCreate,
@@ -89,7 +89,7 @@ answer: the pack.`,
 // runCreate creates a pack. A --parent is turned into a pack id first, so an unknown or ambiguous
 // parent stops the command before the pack is created.
 //
-// Example: `oba kaya pack create web --parent base` prints `Created pack web (p-web), a child of base.`
+// Example: `oba skills pack create web --parent base` prints `Created pack web (p-web), a child of base.`
 func runCreate(cmd *cobra.Command, args []string) error {
 	name := strings.TrimSpace(args[0])
 	parentFlagValue := strings.TrimSpace(createOpts.parent)
@@ -125,7 +125,7 @@ func runCreate(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// explainCreateRefusal says why Kaya refused the new pack: a name taken, or a parent deleted since
+// explainCreateRefusal says why Skills refused the new pack: a name taken, or a parent deleted since
 // it was looked up. Any other refusal is explained as for every change of a pack.
 func explainCreateRefusal(err error, name string) error {
 	switch {
@@ -194,7 +194,7 @@ func printRequired(w io.Writer, name string, result client.PackRequired) {
 	_, _ = fmt.Fprintf(w, "Pack %s (%s): %s, %s created.\n", name, result.PackID, state, releases)
 }
 
-// explainRefusal says why Kaya refused the change: a 403 of this call means the user is not an
+// explainRefusal says why Skills refused the change: a 403 of this call means the user is not an
 // OWNER, since listing the packs before it needs only a membership, and a refusal with violations
 // lists each one. Any other error is returned as it is. action names the change in the message.
 func explainRefusal(err error, action string) error {

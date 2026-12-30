@@ -45,7 +45,7 @@ var summaryKeys = []string{"title", "session_title", "first_prompt", "started_at
 var (
 	configReleaseStates = map[string]bool{"FRESH": true, "CACHED": true, "STALE": true, "NONE": true, "UNVERIFIED": true}
 	configDeliveredBy   = map[string]bool{"LAUNCHER": true, "HOOK": true}
-	// planSources are the plan sources Kaya records for the plan of a session.
+	// planSources are the plan sources Skills records for the plan of a session.
 	planSources = map[string]bool{"PLAN_MODE": true, "MESSAGE": true}
 	sha256Hex   = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 )
@@ -81,7 +81,7 @@ type plan struct {
 	CapturedAt string  `json:"capturedAt"`
 }
 
-// batch is the body of POST /kaya/ingest/batches.
+// batch is the body of POST /skills/ingest/batches.
 type batch struct {
 	SessionID  string            `json:"sessionId"`
 	Repository repository        `json:"repository"`
@@ -94,13 +94,13 @@ type batch struct {
 	seqs       []int64
 }
 
-// snapshot is a handoff or plan file and the modification time Kaya acknowledges it by.
+// snapshot is a handoff or plan file and the modification time Skills acknowledges it by.
 type snapshot struct {
 	rel     string
 	mtimeNs int64
 }
 
-// carried is what a batch holds beside its events, recorded in the cursor once Kaya takes it.
+// carried is what a batch holds beside its events, recorded in the cursor once Skills takes it.
 type carried struct {
 	handoffs []snapshot
 	plans    []snapshot
@@ -131,7 +131,7 @@ func queuedEventOf(line []byte) (queuedEvent, bool) {
 
 // pendingEvents are the queued events with a seq above after, in queue order, at most limit. A
 // last line without its newline is still being written and waits for the next round. A complete
-// line that is no event is quarantined first, because Kaya acknowledges only up to the first
+// line that is no event is quarantined first, because Skills acknowledges only up to the first
 // missing seq and would never get past it.
 func (s *run) pendingEvents(dir string, after int64, limit int, repaired bool) ([]queuedEvent, error) {
 	file, size, err := openEvents(dir)
@@ -201,7 +201,7 @@ func openEvents(dir string) (*os.File, int64, error) {
 
 // quarantineInvalidLines moves every complete line of events.jsonl that is no event to
 // events.invalid.jsonl, and puts a lost event in place of each seq the moved lines leave missing
-// between the events around them, so the session's seqs stay gapless and Kaya's acknowledgement
+// between the events around them, so the session's seqs stay gapless and Skills' acknowledgement
 // moves past the loss. Invalid lines after the last event leave no gap: the hook numbers the next
 // event after the last valid one. It holds the session's lock, which the hook takes for every
 // append, and returns the number of lines moved.
@@ -296,7 +296,7 @@ func atOf(raw json.RawMessage) string {
 }
 
 // changedSnapshots lists the files below base (paths with forward slashes) whose modification
-// time is not the one Kaya acknowledged. Temporary files are skipped, and so is any file skip
+// time is not the one Skills acknowledged. Temporary files are skipped, and so is any file skip
 // names.
 func changedSnapshots(base string, sent map[string]int64, skip func(rel string) bool) ([]snapshot, error) {
 	var found []snapshot
@@ -332,7 +332,7 @@ func changedSnapshots(base string, sent map[string]int64, skip func(rel string) 
 	return found, err
 }
 
-// changedHandoffs are the handoff snapshots Kaya does not hold in this version, by path, at
+// changedHandoffs are the handoff snapshots Skills does not hold in this version, by path, at
 // most limit.
 func changedHandoffs(dir string, sent map[string]int64, limit int) ([]snapshot, error) {
 	found, err := changedSnapshots(filepath.Join(dir, "handoffs"), sent, nil)
@@ -340,7 +340,7 @@ func changedHandoffs(dir string, sent map[string]int64, limit int) ([]snapshot, 
 	return found[:min(len(found), limit)], err
 }
 
-// changedPlans are the plan snapshots Kaya does not hold in this version, in capture order (by
+// changedPlans are the plan snapshots Skills does not hold in this version, in capture order (by
 // modification time), at most limit. plans/session.json describes session.md and is no plan.
 func changedPlans(dir string, sent map[string]int64, limit int) ([]snapshot, error) {
 	found, err := changedSnapshots(filepath.Join(dir, "plans"), sent, func(rel string) bool { return rel == sessionPlanMeta })
@@ -359,14 +359,14 @@ func changedPlans(dir string, sent map[string]int64, limit int) ([]snapshot, err
 const binaryFirstBytes = 8000
 
 // errBinary is the error of a snapshot that is a binary file, such as an image kept beside the
-// notes of a handoff directory. Kaya stores snapshots as PostgreSQL text, which cannot hold
+// notes of a handoff directory. Skills stores snapshots as PostgreSQL text, which cannot hold
 // U+0000, so one such file would make it fail the whole batch.
 var errBinary = errors.New("a binary file (it holds a NUL byte)")
 
 // readText reads a snapshot as text; bytes that are not UTF-8 become U+FFFD, one for each byte. A
 // file with a NUL byte is binary and gives errBinary. As in git, the first 8000 bytes decide most
 // files without reading a large image or video to its end; the rest is checked as well, because
-// Kaya cannot store a NUL byte anywhere.
+// Skills cannot store a NUL byte anywhere.
 func readText(path string) (string, error) {
 	file, err := os.Open(path) // #nosec G304 -- a snapshot in the session's queue directory
 	if err != nil {
@@ -425,7 +425,7 @@ func handoffOf(dir string, item snapshot) (handoff, error) {
 	return handoff{Path: item.rel, Content: sendable(content, handoffLimit), CapturedAt: iso(time.Unix(0, item.mtimeNs))}, nil
 }
 
-// planOf is the plan entry of a snapshot; ok is false when the snapshot is not one Kaya accepts,
+// planOf is the plan entry of a snapshot; ok is false when the snapshot is not one Skills accepts,
 // which would make it refuse the whole batch.
 func planOf(dir string, item snapshot) (entry plan, ok bool, err error) {
 	base := filepath.Join(dir, "plans")
@@ -507,10 +507,10 @@ func truthy(v any) bool {
 	return true
 }
 
-// readConfigRelease is summary.configRelease: the release `oba kaya hook session-start` reported for
+// readConfigRelease is summary.configRelease: the release `oba skills hook session-start` reported for
 // the session. Without the report no release was verified, so the state is NONE. A report that
 // cannot be read is UNVERIFIED, an unknown state UNVERIFIED and an unknown delivery null: that is
-// what Kaya stores for them, and sending them as read could make Kaya refuse the whole batch.
+// what Skills stores for them, and sending them as read could make Skills refuse the whole batch.
 func (s *run) readConfigRelease(dir, sessionID string) map[string]any {
 	report := map[string]any{"number": nil, "manifestSha256": nil, "state": "NONE", "deliveredBy": nil}
 	path := filepath.Join(dir, configReleaseFile)
@@ -559,7 +559,7 @@ const unlisted = "no remote of it is on the organization's repository list, as r
 const unresolvedAlias = "ssh could not resolve the host alias of its recorded remote, so it is not known whether its repository is listed; " +
 	"it stays queued"
 
-// repositoryOf is the session's repository as Kaya is asked about it, or why the session is not
+// repositoryOf is the session's repository as Skills is asked about it, or why the session is not
 // sent. Only a remote on the cached repository list leaves the machine, so the sender is the last
 // gate for what a hook recorded, whichever release recorded it.
 //
@@ -575,7 +575,7 @@ func (s *run) repositoryOf(session, summary map[string]any) (*repository, string
 		return nil, "the repository list is unreadable, it stays queued: " + err.Error()
 	}
 	if len(list.Remotes) == 0 {
-		return nil, "no repository list is cached yet; it stays queued until oba kaya sync fetches one"
+		return nil, "no repository list is cached yet; it stays queued until oba skills sync fetches one"
 	}
 	recorded, _ := session["remoteUrl"].(string)
 	var remote string
@@ -687,7 +687,7 @@ func (s *run) buildBatch(dir, sessionID string, cur *cursor) (*batch, *carried, 
 	for _, item := range changed {
 		entry, err := handoffOf(dir, item)
 		if errors.Is(err, errBinary) {
-			// Kaya cannot store it; it counts as sent and is looked at again only once it changes.
+			// Skills cannot store it; it counts as sent and is looked at again only once it changes.
 			s.reportOnce(sessionID, "binary:handoffs/"+item.rel, fmt.Sprintf("handoff %s is %v, not sent", item.rel, err))
 			what.handoffs = append(what.handoffs, item)
 			continue
@@ -696,7 +696,7 @@ func (s *run) buildBatch(dir, sessionID string, cur *cursor) (*batch, *carried, 
 			s.log("%s: handoff %s unreadable, skipped: %v", sessionID, item.rel, err)
 			continue
 		}
-		// Kaya refuses an empty handoff; it counts as sent and goes out once it has content.
+		// Skills refuses an empty handoff; it counts as sent and goes out once it has content.
 		if entry.Content != "" {
 			b.Handoffs = append(b.Handoffs, entry)
 		}
@@ -709,7 +709,7 @@ func (s *run) buildBatch(dir, sessionID string, cur *cursor) (*batch, *carried, 
 	for _, item := range changed {
 		entry, ok, err := planOf(dir, item)
 		if errors.Is(err, errBinary) {
-			// Kaya cannot store it; it counts as sent and is looked at again only once it changes.
+			// Skills cannot store it; it counts as sent and is looked at again only once it changes.
 			s.reportOnce(sessionID, "binary:plans/"+item.rel, fmt.Sprintf("plan %s is %v, not sent", item.rel, err))
 			what.plans = append(what.plans, item)
 			continue
@@ -719,8 +719,8 @@ func (s *run) buildBatch(dir, sessionID string, cur *cursor) (*batch, *carried, 
 			continue
 		}
 		if !ok {
-			// Kaya would refuse the whole batch for it; it counts as sent and is never retried.
-			s.reportOnce(sessionID, "plan:"+item.rel, fmt.Sprintf("plan %s is not one Kaya accepts, not sent", item.rel))
+			// Skills would refuse the whole batch for it; it counts as sent and is never retried.
+			s.reportOnce(sessionID, "plan:"+item.rel, fmt.Sprintf("plan %s is not one Skills accepts, not sent", item.rel))
 		} else if strings.TrimSpace(entry.Content) != "" {
 			b.Plans = append(b.Plans, entry)
 		}

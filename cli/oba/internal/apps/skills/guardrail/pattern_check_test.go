@@ -23,7 +23,7 @@ func TestCheckPatterns_takesThePlainValueOfEachGuardType(t *testing.T) {
 	}
 }
 
-func TestCheckPatterns_refusesWhatKayaRefuses(t *testing.T) {
+func TestCheckPatterns_refusesWhatSkillsRefuses(t *testing.T) {
 	cases := []struct {
 		name      string
 		guardType string

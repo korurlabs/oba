@@ -9,7 +9,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/client"
 )
 
-// Store is the part of Kaya an import needs.
+// Store is the part of Skills an import needs.
 type Store interface {
 	SearchLessons(ctx context.Context, remoteURL, search string) ([]client.Lesson, error)
 	AddLesson(ctx context.Context, request client.LessonRequest) (client.LessonCreated, error)

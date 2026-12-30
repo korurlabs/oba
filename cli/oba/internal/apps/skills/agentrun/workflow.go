@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 	"github.com/korurlabs/oba-cli/internal/apps/skills/delivery"
 )
 
@@ -18,8 +18,8 @@ const (
 	maxFailureDetailLength = 2000
 )
 
-// ActiveReleaseNumber is the number of the verified active Kaya release of the working
-// directory's checkout, which a start reports to Kaya before the brief names the run's workflow;
+// ActiveReleaseNumber is the number of the verified active Skills release of the working
+// directory's checkout, which a start reports to Skills before the brief names the run's workflow;
 // nil when there is none. It refuses nothing: only a running run can be failed, so
 // ReleasedWorkflow verifies the release again once the run has started and refuses it then.
 func ActiveReleaseNumber(ctx context.Context) *int {
@@ -37,7 +37,7 @@ func ActiveReleaseNumber(ctx context.Context) *int {
 	return &number
 }
 
-// ReleasedWorkflow reads the workflow at path, as the brief names it, from the active Kaya
+// ReleasedWorkflow reads the workflow at path, as the brief names it, from the active Skills
 // release of the working directory's checkout (see delivery.Deliverer.SignedText). The brief
 // carries no workflow text and the work tree is not read, so neither the API nor a branch that
 // tracks its own copy of the file hands a run other instructions than the signed release.
@@ -56,19 +56,19 @@ func ReleasedWorkflow(ctx context.Context, path string, reported *int) (Workflow
 		return Workflow{}, err
 	}
 	if reported == nil || *reported != number {
-		return Workflow{}, fmt.Errorf("the active Kaya release changed while the run started; release %d is active now", number)
+		return Workflow{}, fmt.Errorf("the active Skills release changed while the run started; release %d is active now", number)
 	}
 	return Workflow{Path: path, ReleaseNumber: number, SHA256: SHA256(text), Content: text}, nil
 }
 
-// openDelivery opens the Kaya delivery of the working directory's checkout, from local files only.
+// openDelivery opens the Skills delivery of the working directory's checkout, from local files only.
 func openDelivery(ctx context.Context) (*delivery.Deliverer, error) {
 	checkout, err := delivery.CurrentCheckout()
 	if err != nil {
 		return nil, err
 	}
 	if checkout.Kind != delivery.Delivered {
-		return nil, fmt.Errorf("no Kaya release is active here: %w", delivery.NotDelivered(checkout))
+		return nil, fmt.Errorf("no Skills release is active here: %w", delivery.NotDelivered(checkout))
 	}
 	return delivery.Open(ctx, checkout, false)
 }
@@ -77,12 +77,12 @@ func openDelivery(ctx context.Context) (*delivery.Deliverer, error) {
 // when ReleasedWorkflow refused its workflow, with the refusal as the detail, cut to the API's
 // limit. A started run that is not reported stays running, and keeps its agent busy, until its
 // deadline.
-func FailStarted(ctx context.Context, api *kayaclient.Client, runID, reason string, refused error) (Run, error) {
+func FailStarted(ctx context.Context, api *skillsclient.Client, runID, reason string, refused error) (Run, error) {
 	run, _, err := Fail(ctx, api, runID, reason, cut(refused.Error(), maxFailureDetailLength))
 	return run, err
 }
 
-// WithWorkflow is the brief as Kaya sent it with the workflow added as "workflow", the --json
+// WithWorkflow is the brief as Skills sent it with the workflow added as "workflow", the --json
 // output of a start. A "workflow" the API sent is replaced, so only the release's text is printed.
 func WithWorkflow(data json.RawMessage, workflow Workflow) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage

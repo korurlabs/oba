@@ -16,7 +16,7 @@ const (
 // namePattern is the file name without .md: lower case letters, digits and hyphens.
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,59}$`)
 
-// Check refuses a guardrail Kaya would refuse when it is proposed, so that nothing is written that
+// Check refuses a guardrail Skills would refuse when it is proposed, so that nothing is written that
 // the review could not take.
 func Check(g Guardrail) error {
 	if !namePattern.MatchString(g.Name) {
@@ -30,14 +30,14 @@ func Check(g Guardrail) error {
 		return err
 	}
 	if size := length(g.Description); size > descriptionMax {
-		return fmt.Errorf("the description has %d characters; Kaya takes at most %d", size, descriptionMax)
+		return fmt.Errorf("the description has %d characters; Skills takes at most %d", size, descriptionMax)
 	}
 	body := strings.TrimSpace(g.Body)
 	if body == "" {
 		return errors.New("the reason is empty; pass --body, or --description, which then is the reason too")
 	}
 	if size := length(body); size > bodyMax {
-		return fmt.Errorf("the reason has %d characters; Kaya takes at most %d", size, bodyMax)
+		return fmt.Errorf("the reason has %d characters; Skills takes at most %d", size, bodyMax)
 	}
 	if g.Type == TypeHook {
 		return checkHook(g)

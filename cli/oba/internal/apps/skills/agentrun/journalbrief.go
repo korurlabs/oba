@@ -44,7 +44,7 @@ func journalText(out io.Writer, label, text string) {
 	}
 }
 
-// WithReadableJournal is the brief as Kaya sent it with the hidden characters of the journal's
+// WithReadableJournal is the brief as Skills sent it with the hidden characters of the journal's
 // texts marked (see showHidden), for the --json output of a start: a tool that decodes the JSON
 // writes the characters themselves to the terminal. Every other field keeps its value, also one
 // this CLI does not know. A brief without a journal is returned as it is.

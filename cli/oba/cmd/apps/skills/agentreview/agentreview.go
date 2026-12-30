@@ -1,6 +1,6 @@
-// Package agentreview builds the oba kaya agent-review commands, with which the session of the
+// Package agentreview builds the oba skills agent-review commands, with which the session of the
 // reviewer agent posts its review of a pull request, decides an agent's plan and decides a
-// proposed change to a Kaya pack, as the agent's machine. The session holds no GitHub token: Kaya
+// proposed change to a Skills pack, as the agent's machine. The session holds no GitHub token: Skills
 // posts the review on GitHub as the reviewer account.
 package agentreview
 
@@ -34,15 +34,15 @@ const exitReviewStale = 4
 const postHelp = "Posts the review in --body-file, or on stdin with --body-file -, of pull request " +
 	"--number of --repository, written for its head commit --head-sha. --event is APPROVE or " +
 	"REQUEST_CHANGES: every review is a verdict, so COMMENT is refused, and a change the agent cannot " +
-	"judge gets no review. Kaya posts it on GitHub as the reviewer account and refuses it unless " +
+	"judge gets no review. Skills posts it on GitHub as the reviewer account and refuses it unless " +
 	"the caller is the reviewer agent, the repository is one it reviews, the pull request is open and its " +
 	"head is still --head-sha, and the pull request's author is a member of the agent's organization, " +
 	"whatever the event. The flags are checked before anything is sent, and the post is never retried, " +
 	"since a second try could post the review twice. After a timeout the review may still be posted, so " +
-	"check the pull request before you post again. It prints the review's link and, when Kaya reports it, " +
-	"whether Kaya turned on auto-merge of the pull request after an APPROVE (auto-merge: ENABLED, " +
-	"NOT_REQUESTED or FAILED); with --json the review as Kaya sent it. FAILED means that GitHub did not " +
-	"turn auto-merge on, that Kaya could not judge the head, that an older auto-merge was not confirmed off " +
+	"check the pull request before you post again. It prints the review's link and, when Skills reports it, " +
+	"whether Skills turned on auto-merge of the pull request after an APPROVE (auto-merge: ENABLED, " +
+	"NOT_REQUESTED or FAILED); with --json the review as Skills sent it. FAILED means that GitHub did not " +
+	"turn auto-merge on, that Skills could not judge the head, that an older auto-merge was not confirmed off " +
 	"before the approval, or that a request for changes or a run crossed the approval or could not be ruled out. " +
 	"After a REQUEST_CHANGES it means that its record or the turn-off of an older auto-merge failed. The pull request " +
 	"may still merge or already be queued, so a person checks it. NOT_REQUESTED says nothing about the merge " +
@@ -51,68 +51,68 @@ const postHelp = "Posts the review in --body-file, or on stdin with --body-file 
 	"Exit codes: 0 posted; 4 the pull request moved on from --head-sha or closed (KAY_AGW_...), so review " +
 	"its new head or stop, or an APPROVE came while the ticket of an agent's pull request has an open run " +
 	"(KAY_AGW_016), so nothing is posted: stop; 2 not found; 3 refused; 1 any other error.\n\n" +
-	"  oba kaya agent-review post --repository org/repo --number 12 --head-sha <sha> --event REQUEST_CHANGES --body-file review.md"
+	"  oba skills agent-review post --repository org/repo --number 12 --head-sha <sha> --event REQUEST_CHANGES --body-file review.md"
 
 // machineHelp is the part of every help text on the credential the call sends.
 const machineHelp = "The call acts as the agent's machine and sends its machine token: " + machine.EnvToken + ", else the " +
 	"one in your Kagi personal environment. In a cloud session it carries no credential of its own: the " +
-	"egress proxy adds the agent's machine token as the network secret for the Kaya host.\n\n"
+	"egress proxy adds the agent's machine token as the network secret for the Skills host.\n\n"
 
 const planShowHelp = "Prints the version --version of the agent's plan --plan as indented JSON: the plan's review state, " +
-	"whether the version is the latest, the ticket, the repository and the version's full plan text. Kaya " +
+	"whether the version is the latest, the ticket, the repository and the version's full plan text. Skills " +
 	"answers only the reviewer agent and only for a plan whose repository it reviews. The flags are checked " +
 	"before anything is sent.\n\n" +
 	machineHelp +
 	"Exit codes: 0 printed; 2 not found; 3 refused; 1 any other error.\n\n" +
-	"  oba kaya agent-review plan show --plan <uuid> --version <uuid>"
+	"  oba skills agent-review plan show --plan <uuid> --version <uuid>"
 
 const planDecideHelp = "Decides the version --version of the agent's plan --plan. --event is APPROVE or REQUEST_CHANGES: " +
 	"every decision is a verdict, so COMMENT is refused. --body-file, or stdin with --body-file -, holds the " +
-	"comment: REQUEST_CHANGES needs one, and APPROVE takes an empty or missing file as no comment. Kaya " +
+	"comment: REQUEST_CHANGES needs one, and APPROVE takes an empty or missing file as no comment. Skills " +
 	"records the decision as the plan's verdict and queues the agent's next run, and refuses it unless the " +
 	"caller is the reviewer agent, the plan is an agent's plan of its organization that the caller did not " +
 	"write, the plan's repository is on the reviewer's review list, the version is the latest and the plan " +
 	"still waits for a decision. The flags are checked before anything is sent, and the decision is never " +
 	"retried. It prints the recorded decision; with --json the " +
-	"decision as Kaya sent it.\n\n" +
+	"decision as Skills sent it.\n\n" +
 	machineHelp +
 	"Exit codes: 0 decided; 4 a newer version came or the plan was decided already (KAY_PLN_... or " +
 	"KAY_AGW_...), so stop; 2 not found; 3 refused; 1 any other error.\n\n" +
-	"  oba kaya agent-review plan decide --plan <uuid> --version <uuid> --event REQUEST_CHANGES --body-file comment.md"
+	"  oba skills agent-review plan decide --plan <uuid> --version <uuid> --event REQUEST_CHANGES --body-file comment.md"
 
 const changeShowHelp = "Prints the proposed pack version --version as indented JSON: its number, the pack, its status, " +
 	"whether the change is executable, the proposer's reason, the proposer, the rule violations the release " +
-	"validation finds and the diff of every file it changes. Kaya answers only the reviewer agent and only for a " +
+	"validation finds and the diff of every file it changes. Skills answers only the reviewer agent and only for a " +
 	"version in review that the agent may decide. The flags are checked before anything is sent.\n\n" +
 	machineHelp +
 	"Exit codes: 0 printed; 4 the version is no longer in review or the pack moved on (KAY_CFG_...), so stop; " +
 	"2 not found; 3 refused; 1 any other error.\n\n" +
-	"  oba kaya agent-review change show --version <uuid>"
+	"  oba skills agent-review change show --version <uuid>"
 
 const changeDecideHelp = "Decides the proposed pack version --version. --submitted-at is the version's submittedAt " +
 	"exactly as 'change show' printed it: a rejected version keeps its id when its proposer submits it again with " +
-	"other content, so Kaya takes the decision only for the submit that was read and refuses it with KAY_CFG_017 " +
+	"other content, so Skills takes the decision only for the submit that was read and refuses it with KAY_CFG_017 " +
 	"after a new submit. --event is APPROVE or REJECT: every decision is a verdict, so COMMENT is refused. --body-file, or stdin with --body-file -, holds the comment: REJECT needs one, " +
-	"and APPROVE takes an empty or missing file as no comment. Kaya records the decision as a review of the version: " +
+	"and APPROVE takes an empty or missing file as no comment. Skills records the decision as a review of the version: " +
 	"an approval releases it, a rejection sends it back to its proposer as a draft. It refuses the decision unless " +
 	"the caller is the reviewer agent, the version is in review in the agent's organization, the change is not " +
 	"executable and its proposer is an admin or owner of the organization who is not an agent. The flags are " +
 	"checked before anything is sent, and the decision is never retried. It prints the recorded decision and the " +
-	"version's status after it; with --json the decision as Kaya sent it.\n\n" +
+	"version's status after it; with --json the decision as Skills sent it.\n\n" +
 	machineHelp +
 	"Exit codes: 0 decided; 4 the version is no longer in review, was submitted again after the submit that was " +
 	"read, or the pack moved on (KAY_CFG_...), so stop; 2 not found; 3 refused, such as a change the agent may not " +
 	"decide; 1 any other error.\n\n" +
-	"  oba kaya agent-review change decide --version <uuid> --submitted-at 2026-12-21T09:15:00.123456Z --event REJECT --body-file comment.md"
+	"  oba skills agent-review change decide --version <uuid> --submitted-at 2026-12-21T09:15:00.123456Z --event REJECT --body-file comment.md"
 
-// NewCmd builds the oba kaya agent-review command with its subcommands.
+// NewCmd builds the oba skills agent-review command with its subcommands.
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-review",
 		Short: "Post the reviewer agent's review of a pull request or decide an agent's plan or a pack change",
 		Long: "The commands the reviewer agent's session works with: 'post' posts its review of a pull request, " +
 			"'plan show' and 'plan decide' read and decide a version of an agent's plan, 'change show' and " +
-			"'change decide' read and decide a proposed version of a Kaya pack.",
+			"'change decide' read and decide a proposed version of a Skills pack.",
 	}
 
 	var review agentrun.ReviewRequest
@@ -136,7 +136,7 @@ func NewCmd() *cobra.Command {
 	return cmd
 }
 
-// newPlanCmd builds oba kaya agent-review plan with its show and decide subcommands.
+// newPlanCmd builds oba skills agent-review plan with its show and decide subcommands.
 func newPlanCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -177,18 +177,18 @@ func newPlanCmd() *cobra.Command {
 	return cmd
 }
 
-// newChangeCmd builds oba kaya agent-review change with its show and decide subcommands.
+// newChangeCmd builds oba skills agent-review change with its show and decide subcommands.
 func newChangeCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "change",
-		Short: "Read and decide a proposed version of a Kaya pack",
-		Long:  "The commands the reviewer agent's session reads a proposed version of a Kaya pack with, 'show', and decides it with, 'decide'.",
+		Short: "Read and decide a proposed version of a Skills pack",
+		Long:  "The commands the reviewer agent's session reads a proposed version of a Skills pack with, 'show', and decides it with, 'decide'.",
 	}
 
 	var versionID string
 	showCmd := &cobra.Command{
 		Use:   "show",
-		Short: "Print a proposed version of a Kaya pack",
+		Short: "Print a proposed version of a Skills pack",
 		Long:  changeShowHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -201,7 +201,7 @@ func newChangeCmd() *cobra.Command {
 	var bodyFile string
 	decideCmd := &cobra.Command{
 		Use:   "decide",
-		Short: "Approve a proposed version of a Kaya pack or reject it",
+		Short: "Approve a proposed version of a Skills pack or reject it",
 		Long:  changeDecideHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

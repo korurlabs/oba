@@ -1,4 +1,4 @@
-// Package machinetest makes the tests that reach the Kaya machine calls independent of the machine
+// Package machinetest makes the tests that reach the Skills machine calls independent of the machine
 // that runs them. A Claude Code session on the web sets CLAUDE_CODE_REMOTE and has the cloud
 // marker, and either one turns the cloud mode of package machine on: a test of a laptop would take
 // the cloud path there, while a test of a cloud run should need no real cloud environment.
@@ -71,7 +71,7 @@ func unset(name string) (restore func(), err error) {
 
 // Cloud makes the test a cloud run by its cloud marker, a file that holds marker as the setup
 // script of a cloud environment writes it, and returns the marker's path. The marker alone turns
-// cloud mode on, and a line kaya_host=<host> in it chooses the Kaya host. Package machine reads one
+// cloud mode on, and a line skills_host=<host> in it chooses the Skills host. Package machine reads one
 // marker per process, so Cloud is not for parallel tests. The test also gets a policy sentinel path
 // of its own, where no earlier test left one (see machine.MarkPolicyLoaded).
 func Cloud(t testing.TB, marker string) string {

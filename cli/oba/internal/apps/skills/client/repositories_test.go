@@ -15,7 +15,7 @@ import (
 func TestCreateRepository_postsTheRemoteAndNameAndKeepsTheAnswer(t *testing.T) {
 	var sent map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/kaya/repositories" ||
+		if r.Method != http.MethodPost || r.URL.Path != "/skills/repositories" ||
 			r.Header.Get("Content-Type") != "application/json" || r.Header.Get(HeaderOrganizationID) != "org-1" ||
 			r.Header.Get("Authorization") != "Bearer jwt" {
 			t.Errorf("%s %s headers %v", r.Method, r.URL.Path, r.Header)
@@ -117,7 +117,7 @@ func TestRepositoryCreated_unmarshalRejectsAMalformedAnswer(t *testing.T) {
 	}
 }
 
-func TestRepositoryCodes_matchKaya(t *testing.T) {
+func TestRepositoryCodes_matchSkills(t *testing.T) {
 	if CodeRepositoryExists != "KAY_VAL_019" || CodeNothingApproved != "KAY_CFG_038" || CodeNotFound != "KAY_NF_001" ||
 		CodePackNameTaken != "KAY_CFG_008" || CodeCompositionInvalid != "KAY_CFG_001" || CodePathConflict != "KAY_CFG_003" {
 		t.Fatalf("codes = %q, %q", CodeRepositoryExists, CodeNothingApproved)
@@ -126,7 +126,7 @@ func TestRepositoryCodes_matchKaya(t *testing.T) {
 
 func TestRepositoryPacks_readsThePackListOfTheRepository(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/kaya/repositories/r1/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" {
+		if r.Method != http.MethodGet || r.URL.Path != "/skills/repositories/r1/packs" || r.Header.Get(HeaderOrganizationID) != "org-1" {
 			t.Errorf("%s %s headers %v", r.Method, r.URL.Path, r.Header)
 		}
 		_, _ = w.Write([]byte(`{"success":true,"data":{"repositoryId":"r1","release":null,"packs":[
@@ -159,7 +159,7 @@ func TestReplaceRepositoryPacks_putsTheItemsInOrderAndAnEmptyListForNil(t *testi
 	for _, tc := range cases {
 		var sent []byte
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPut || r.URL.Path != "/kaya/repositories/r1/packs" {
+			if r.Method != http.MethodPut || r.URL.Path != "/skills/repositories/r1/packs" {
 				t.Errorf("%s %s", r.Method, r.URL.Path)
 			}
 			sent, _ = io.ReadAll(r.Body)

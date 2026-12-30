@@ -48,7 +48,7 @@ func TestCollect_deliveredLinkRetargetedOrReplacedByAFileOrADirectory(t *testing
 func TestCollect_scanSkipsTemporaryLinksUnallowedFilesAndMemory(t *testing.T) {
 	src := checkout(t, baseFiles())
 	root := src.Checkout.Root
-	write(t, root, ".agents/rules/a.md.kaya-tmp", "temporary\n", 0o644)
+	write(t, root, ".agents/rules/a.md.skills-tmp", "temporary\n", 0o644)
 	write(t, root, ".agents/memory/lessons.md", "git only\n", 0o644)
 	write(t, root, ".claude/worktrees/x/AGENTS.md", "a worktree\n", 0o644)
 	write(t, root, "README.md", "outside the allow-list\n", 0o644)
@@ -223,7 +223,7 @@ func TestCheck_twoHundredFilesPassAndTwoHundredAndOneAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Check(src, changes); err == nil || !strings.Contains(err.Error(), "201 files: Kaya takes at most 200 in one proposal") {
+	if err := Check(src, changes); err == nil || !strings.Contains(err.Error(), "201 files: Skills takes at most 200 in one proposal") {
 		t.Fatalf("201 files: %v", err)
 	}
 }
@@ -343,7 +343,7 @@ func TestCheck_settingsWithGeneratedKeysAreRefusedAndOtherKeysPass(t *testing.T)
 		t.Fatal("settings with hooks and permission lists were accepted")
 	}
 	for _, line := range []string{
-		".claude/settings.json: hooks comes from the guardrails; write a PERMISSION or HOOK guardrail instead (see oba kaya guardrail --help)",
+		".claude/settings.json: hooks comes from the guardrails; write a PERMISSION or HOOK guardrail instead (see oba skills guardrail --help)",
 		".claude/settings.json: permissions.allow comes from the guardrails",
 		".claude/settings.json: permissions.ask comes from the guardrails",
 	} {
@@ -417,20 +417,20 @@ func TestExplain_everyCodeNamesTheNextStep(t *testing.T) {
 		wraps string
 	}{
 		{"two owners path", &client.APIError{Status: 409, Code: "KAY_CFG_003", ErrorValues: map[string]any{"violations": []any{map[string]any{"path": "a.md", "rule": "PATH_IN_TWO_SETS", "message": "two owners"}}}},
-			[]string{"breaks these rules", "a.md: PATH_IN_TWO_SETS: two owners", "run oba kaya propose again"}, "KAY_CFG_003"},
+			[]string{"breaks these rules", "a.md: PATH_IN_TWO_SETS: two owners", "run oba skills propose again"}, "KAY_CFG_003"},
 		{"violations without a list", &client.APIError{Status: 422, Code: "KAY_CFG_001", ErrorValues: map[string]any{"detail": "x"}},
 			[]string{"detail: \"x\""}, "KAY_CFG_001"},
 		{"stale without conflicts", &client.APIError{Status: 409, Code: "KAY_CFG_002"},
-			[]string{"since release 4", "oba kaya sync"}, "KAY_CFG_002"},
+			[]string{"since release 4", "oba skills sync"}, "KAY_CFG_002"},
 		{"stale left as delivered", &client.APIError{Status: 409, Code: "KAY_CFG_002", ErrorValues: map[string]any{"conflicts": []any{map[string]any{"path": "x.md", "currentChange": "ADDED"}}}},
-			[]string{"x.md: you left it as delivered, Kaya added it"}, "KAY_CFG_002"},
+			[]string{"x.md: you left it as delivered, Skills added it"}, "KAY_CFG_002"},
 		{"in review without a version", &client.APIError{Status: 409, Code: "KAY_CFG_015"},
 			[]string{"already in review.", "one change of a pack at a time"}, "KAY_CFG_015"},
 		{"unchanged", &client.APIError{Status: 409, Code: "KAY_CFG_016"}, []string{"nothing to propose"}, "KAY_CFG_016"},
 		{"unknown release", &client.APIError{Status: 404, Code: "KAY_NF_001", ErrorValues: map[string]any{"repositoryId": "repo-1", "release": 4}},
-			[]string{"knows no release 4", "oba kaya sync"}, "KAY_NF_001"},
+			[]string{"knows no release 4", "oba skills sync"}, "KAY_NF_001"},
 		{"unknown repository", &client.APIError{Status: 404, Code: "KAY_NF_001", ErrorValues: map[string]any{"remoteUrl": "github.com/example/demo"}},
-			[]string{"knows no repository github.com/example/demo", "refreshes the repository list", "`oba kaya status` names"}, "KAY_NF_001"},
+			[]string{"knows no repository github.com/example/demo", "refreshes the repository list", "`oba skills status` names"}, "KAY_NF_001"},
 		{"not found without values", &client.APIError{Status: 404, Code: "KAY_NF_001", Message: "gone"},
 			[]string{"did not find what the proposal names: gone"}, "KAY_NF_001"},
 		{"archived", &client.APIError{Status: 422, Code: "KAY_VAL_002"}, []string{"archived", "no config change"}, "KAY_VAL_002"},
@@ -444,15 +444,15 @@ func TestExplain_everyCodeNamesTheNextStep(t *testing.T) {
 			[]string{"organization is disabled", "OWNER of the organization to reactivate it"}, "ORG_SEC_005"},
 		{"other organization", &client.APIError{Status: 403, Code: "GEN_SEC_005", ErrorValues: map[string]any{"OrganizationId": "org-2"}},
 			[]string{"named another organization (org-2)", "machine token of that organization"}, "GEN_SEC_005"},
-		{"no kaya access", &client.APIError{Status: 403, Code: "APP_SEC_001", ErrorValues: map[string]any{"OrganizationId": "org-1", "App": "KAYA"}},
-			[]string{"has no access to Kaya", "ADMIN of the organization to grant you Kaya in the Ulak web app"}, "APP_SEC_001"},
+		{"no skills access", &client.APIError{Status: 403, Code: "APP_SEC_001", ErrorValues: map[string]any{"OrganizationId": "org-1", "App": "SKILLS"}},
+			[]string{"has no access to Skills", "ADMIN of the organization to grant you Skills in the Ulak web app"}, "APP_SEC_001"},
 		{"token refused", &client.APIError{Status: 401, Code: "KAY_SEC_003"}, []string{"refused the machine token", "Register the machine again"}, "KAY_SEC_003"},
 		{"token by status", &client.APIError{Status: 401}, []string{"refused the machine token", "Register the machine again"}, ""},
-		{"body too large", &client.APIError{Status: 413, Code: "KAY_VAL_012"}, []string{"larger than Kaya takes", "8 MiB", "smaller groups"}, "KAY_VAL_012"},
+		{"body too large", &client.APIError{Status: 413, Code: "KAY_VAL_012"}, []string{"larger than Skills takes", "8 MiB", "smaller groups"}, "KAY_VAL_012"},
 		{"body too large by status", &client.APIError{Status: 413}, []string{"8 MiB"}, ""},
 		{"field invalid", &client.APIError{Status: 422, Code: "GEN_VAL_001", Message: "paths repeat", ErrorValues: map[string]any{"paths": []any{"a.md"}}},
 			[]string{"refused a field of the proposal: paths repeat", "paths: [\"a.md\"]"}, "GEN_VAL_001"},
-		{"bad request", &client.APIError{Status: 400, Code: "GEN_API_001", Message: "no remote"}, []string{"did not accept the request: no remote", "`oba kaya status` names for the checkout"}, "GEN_API_001"},
+		{"bad request", &client.APIError{Status: 400, Code: "GEN_API_001", Message: "no remote"}, []string{"did not accept the request: no remote", "`oba skills status` names for the checkout"}, "GEN_API_001"},
 	}
 	for _, c := range cases {
 		err := Explain(c.err, 4)
@@ -462,7 +462,7 @@ func TestExplain_everyCodeNamesTheNextStep(t *testing.T) {
 			}
 		}
 		if c.wraps != "" && !client.IsCode(err, c.wraps) {
-			t.Errorf("%s: the refusal hides Kaya's code %s", c.name, c.wraps)
+			t.Errorf("%s: the refusal hides Skills' code %s", c.name, c.wraps)
 		}
 	}
 	for name, apiErr := range map[string]*client.APIError{
@@ -470,7 +470,7 @@ func TestExplain_everyCodeNamesTheNextStep(t *testing.T) {
 		"not a member":    {Status: 403, Code: "ORG_SEC_001", ErrorValues: map[string]any{"OrganizationId": "org-1"}},
 		"forbidden":       {Status: 403, Code: "GEN_SEC_002", ErrorValues: map[string]any{"OrganizationId": "org-1"}},
 	} {
-		if got := Explain(apiErr, 4).Error(); strings.Contains(got, "no root project in Kaya") || strings.Contains(got, "disabled") {
+		if got := Explain(apiErr, 4).Error(); strings.Contains(got, "no root project in Skills") || strings.Contains(got, "disabled") {
 			t.Errorf("%s is explained as another refusal: %s", name, got)
 		}
 	}

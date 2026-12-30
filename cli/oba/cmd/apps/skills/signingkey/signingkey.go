@@ -1,5 +1,5 @@
-// Package signingkey builds oba kaya signing-keys, which prints the release signing keys of a
-// local Kaya stack for the developer's environment.
+// Package signingkey builds oba skills signing-keys, which prints the release signing keys of a
+// local Skills stack for the developer's environment.
 package signingkey
 
 import (
@@ -14,12 +14,12 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/delivery"
 )
 
-// NewCmd builds the oba kaya signingKeys command.
+// NewCmd builds the oba skills signingKeys command.
 func NewCmd() *cobra.Command {
 	var signingKeysCmd = &cobra.Command{
 		Use:   "signing-keys",
-		Short: "Print the release signing keys of a local Kaya stack for " + delivery.EnvDevTrustedKeys,
-		Long: "Lists the keys GET /kaya/signing-keys returns as a " + delivery.EnvDevTrustedKeys + " line. The " +
+		Short: "Print the release signing keys of a local Skills stack for " + delivery.EnvDevTrustedKeys,
+		Long: "Lists the keys GET /skills/signing-keys returns as a " + delivery.EnvDevTrustedKeys + " line. The " +
 			"production keys are compiled into the CLI; this line is honored only while the API is a loopback " +
 			"address, for the local stack whose backend signs with an ephemeral key. Needs oba login.",
 		Args: cobra.NoArgs,

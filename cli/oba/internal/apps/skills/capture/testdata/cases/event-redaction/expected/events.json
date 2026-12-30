@@ -11,7 +11,7 @@
     "at": "2026-10-01T09:00:01Z",
     "cwd": "{{REPO}}",
     "event": "UserPromptSubmit",
-    "prompt": "use kagi secrets set --personal KAYA_RECORDER_TOKEN=[redacted] now",
+    "prompt": "use kagi secrets set --personal SKILLS_RECORDER_TOKEN=[redacted] now",
     "seq": 2
   },
   {

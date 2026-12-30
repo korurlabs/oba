@@ -15,7 +15,7 @@ func tokenFunc(context.Context) (string, error) { return "jwt", nil }
 func TestUploadBlob_sendsBytesUnderTheHashWithTheOrganization(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if r.Method != http.MethodPut || r.URL.Path != "/kaya/blobs/abc123" ||
+		if r.Method != http.MethodPut || r.URL.Path != "/skills/blobs/abc123" ||
 			r.Header.Get("Content-Type") != "application/octet-stream" || string(body) != "bytes" ||
 			r.Header.Get("Authorization") != "Bearer jwt" || r.Header.Get(HeaderOrganizationID) != "org-1" {
 			t.Errorf("%s %s %q %q headers %v", r.Method, r.URL.Path, r.Header.Get("Content-Type"), body, r.Header)
@@ -50,7 +50,7 @@ func TestUploadBlob_hashMismatchIsAnAPIError(t *testing.T) {
 func TestCreateSeedRun_sendsTheWireShapeAndDecodesTheReport(t *testing.T) {
 	var sent map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/kaya/seed-runs" {
+		if r.Method != http.MethodPost || r.URL.Path != "/skills/seed-runs" {
 			t.Errorf("%s %s", r.Method, r.URL.Path)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
@@ -121,7 +121,7 @@ func TestCreateSeedRun_sendsTheWireShapeAndDecodesTheReport(t *testing.T) {
 
 func TestLatestRelease_noReleaseIsNil(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/kaya/repositories/r1/releases" || r.URL.Query().Get("page") != "1" || r.URL.Query().Get("amount") != "1" {
+		if r.URL.Path != "/skills/repositories/r1/releases" || r.URL.Query().Get("page") != "1" || r.URL.Query().Get("amount") != "1" {
 			t.Errorf("url = %s", r.URL)
 		}
 		_, _ = w.Write([]byte(`{"success":true,"data":[]}`))
@@ -139,9 +139,9 @@ func TestLatestRelease_noReleaseIsNil(t *testing.T) {
 func TestLatestRelease_readsTheNewestWithItsFiles(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/kaya/repositories/r1/releases":
+		case "/skills/repositories/r1/releases":
 			_, _ = w.Write([]byte(`{"success":true,"data":[{"id":"x","number":7}]}`))
-		case "/kaya/repositories/r1/releases/7":
+		case "/skills/repositories/r1/releases/7":
 			_, _ = w.Write([]byte(`{"success":true,"data":{"id":"x","repositoryId":"r1","number":7,"fileCount":1,"files":[{"path":"AGENTS.md","sha256":"h","mode":"FILE"}]}}`))
 		default:
 			t.Errorf("unexpected %s", r.URL)

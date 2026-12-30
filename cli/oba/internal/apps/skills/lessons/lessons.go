@@ -1,4 +1,4 @@
-// Package lessons holds what the oba kaya lessons commands decide locally: the limits Kaya would
+// Package lessons holds what the oba skills lessons commands decide locally: the limits Skills would
 // refuse, which session records a lesson, and how a lessons file is imported.
 package lessons
 
@@ -17,14 +17,14 @@ import (
 const (
 	maxTitle = 300
 	maxBody  = 4000
-	// maxSearch is the longest search Kaya takes.
+	// maxSearch is the longest search Skills takes.
 	maxSearch = 200
-	// maxExcerpt and maxEvidenceURL are the longest excerpt and evidence URL Kaya takes.
+	// maxExcerpt and maxEvidenceURL are the longest excerpt and evidence URL Skills takes.
 	maxExcerpt     = 2000
 	maxEvidenceURL = 500
 )
 
-// Sources are the kinds of correction a lesson can come from, as Kaya names them.
+// Sources are the kinds of correction a lesson can come from, as Skills names them.
 var Sources = []string{"PLAN_CHANGES_REQUESTED", "PR_REVIEW", "CI_FAILURE", "HUMAN_CORRECTION"}
 
 // Evidence is the correction a lesson comes from or recurs in: its kind, its link and its own
@@ -34,7 +34,7 @@ type Evidence struct {
 }
 
 // ReadEvidence reads the evidence that --source, --url and --excerpt-file give: all three or
-// none, and none answers nil. It refuses evidence Kaya would refuse before anything is sent.
+// none, and none answers nil. It refuses evidence Skills would refuse before anything is sent.
 func ReadEvidence(source, link, excerptFile string) (*Evidence, error) {
 	source, link = strings.TrimSpace(source), strings.TrimSpace(link)
 	given := 0
@@ -60,8 +60,8 @@ func ReadEvidence(source, link, excerptFile string) (*Evidence, error) {
 	return &evidence, nil
 }
 
-// checkEvidence refuses evidence Kaya would refuse. Kaya also takes only a URL on github.com or on
-// the host of the ticket URL template of one of the organization's repositories, which only Kaya
+// checkEvidence refuses evidence Skills would refuse. Skills also takes only a URL on github.com or on
+// the host of the ticket URL template of one of the organization's repositories, which only Skills
 // can check.
 func checkEvidence(evidence Evidence) error {
 	if !slices.Contains(Sources, evidence.Source) {
@@ -71,23 +71,23 @@ func checkEvidence(evidence Evidence) error {
 		return fmt.Errorf("--url %q is not an https URL", evidence.URL)
 	}
 	if size := length(evidence.URL); size > maxEvidenceURL {
-		return fmt.Errorf("--url has %d characters; Kaya takes at most %d", size, maxEvidenceURL)
+		return fmt.Errorf("--url has %d characters; Skills takes at most %d", size, maxEvidenceURL)
 	}
 	if evidence.Excerpt == "" {
 		return fmt.Errorf("the excerpt is empty; quote the correction's own words, 1 to %d characters", maxExcerpt)
 	}
 	if size := length(evidence.Excerpt); size > maxExcerpt {
-		return fmt.Errorf("the excerpt has %d characters; Kaya takes at most %d", size, maxExcerpt)
+		return fmt.Errorf("the excerpt has %d characters; Skills takes at most %d", size, maxExcerpt)
 	}
 	return nil
 }
 
-// length counts characters as Java counts them, the way Kaya checks its limits.
+// length counts characters as Java counts them, the way Skills checks its limits.
 func length(text string) int {
 	return len(utf16.Encode([]rune(text)))
 }
 
-// CheckTitle refuses a title Kaya would refuse, and one that spans lines: a title is one line of
+// CheckTitle refuses a title Skills would refuse, and one that spans lines: a title is one line of
 // the derived lessons file and of the session context.
 func CheckTitle(title string) error {
 	if strings.TrimSpace(title) == "" {
@@ -97,29 +97,29 @@ func CheckTitle(title string) error {
 		return fmt.Errorf("the title %q spans lines; state the rule as one sentence", title)
 	}
 	if size := length(title); size > maxTitle {
-		return fmt.Errorf("the title has %d characters; Kaya takes at most %d", size, maxTitle)
+		return fmt.Errorf("the title has %d characters; Skills takes at most %d", size, maxTitle)
 	}
 	return nil
 }
 
-// CheckBody refuses a text Kaya would refuse.
+// CheckBody refuses a text Skills would refuse.
 func CheckBody(body string) error {
 	if strings.TrimSpace(body) == "" {
 		return fmt.Errorf("the text is empty; say what went wrong, why, and the correct approach, 1 to %d characters", maxBody)
 	}
 	if size := length(body); size > maxBody {
-		return fmt.Errorf("the text has %d characters; Kaya takes at most %d", size, maxBody)
+		return fmt.Errorf("the text has %d characters; Skills takes at most %d", size, maxBody)
 	}
 	return nil
 }
 
-// CheckSearch refuses a search Kaya would refuse.
+// CheckSearch refuses a search Skills would refuse.
 func CheckSearch(search string) error {
 	if strings.TrimSpace(search) == "" {
 		return fmt.Errorf("the search is empty; name a topic, 1 to %d characters", maxSearch)
 	}
 	if size := length(search); size > maxSearch {
-		return fmt.Errorf("the search has %d characters; Kaya takes at most %d", size, maxSearch)
+		return fmt.Errorf("the search has %d characters; Skills takes at most %d", size, maxSearch)
 	}
 	return nil
 }

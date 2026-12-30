@@ -20,18 +20,18 @@ const (
 
 var (
 	// providerSpelling matches a pattern written the way one provider spells it, such as Bash(git push) or
-	// mcp__server__tool: Kaya adds that spelling per provider, so a guardrail never holds it.
+	// mcp__server__tool: Skills adds that spelling per provider, so a guardrail never holds it.
 	providerSpelling = regexp.MustCompile(`^(?:[A-Z][A-Za-z0-9]*\(.*\)|mcp__.*)$`)
 	// domainPattern is an exact lower-case host: no scheme, path, port or wildcard.
 	domainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 )
 
-// length counts characters as Java counts them, the way Kaya checks its limits.
+// length counts characters as Java counts them, the way Skills checks its limits.
 func length(text string) int {
 	return len(utf16.Encode([]rune(text)))
 }
 
-// CheckPatterns refuses the patterns of a PERMISSION guardrail that Kaya would refuse: none or more
+// CheckPatterns refuses the patterns of a PERMISSION guardrail that Skills would refuse: none or more
 // than PatternsMax, and each pattern that is empty, has surrounding whitespace or a control
 // character, is too long, repeats another, is written in a provider's spelling or breaks the value rule
 // of the guard type. It names every refused pattern at once, so one run shows all of them.
@@ -40,7 +40,7 @@ func CheckPatterns(guardType string, patterns []string) error {
 		return fmt.Errorf("a PERMISSION guardrail needs 1 to %d patterns; pass --pattern", PatternsMax)
 	}
 	if len(patterns) > PatternsMax {
-		return fmt.Errorf("the guardrail has %d patterns; Kaya takes at most %d, so split it into two guardrails",
+		return fmt.Errorf("the guardrail has %d patterns; Skills takes at most %d, so split it into two guardrails",
 			len(patterns), PatternsMax)
 	}
 	var problems []error
@@ -70,11 +70,11 @@ func checkPattern(guardType, pattern string) error {
 		return fmt.Errorf("the pattern %q holds a control character", pattern)
 	}
 	if size := length(pattern); size > patternMaxLength {
-		return fmt.Errorf("a pattern has %d characters; Kaya takes at most %d", size, patternMaxLength)
+		return fmt.Errorf("a pattern has %d characters; Skills takes at most %d", size, patternMaxLength)
 	}
 	if providerSpelling.MatchString(pattern) {
 		return fmt.Errorf("the pattern %q is a provider's spelling; write the plain value, such as git push * "+
-			"for Bash(git push *), and Kaya spells it per provider", pattern)
+			"for Bash(git push *), and Skills spells it per provider", pattern)
 	}
 	switch guardType {
 	case GuardCommand:

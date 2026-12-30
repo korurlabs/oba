@@ -27,7 +27,7 @@
           "body": "same as ../batch.json",
           "contentType": "application/json",
           "method": "POST",
-          "path": "/kaya/ingest/batches"
+          "path": "/skills/ingest/batches"
         }
       ],
       "state": {

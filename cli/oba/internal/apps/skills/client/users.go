@@ -20,7 +20,7 @@ type UserMe struct {
 }
 
 // ProvisionMe signs the user in to the platform: POST /users/me creates the user on the first
-// call, links the Keycloak id, and answers the same user on every later one. Kaya keeps no users
+// call, links the Keycloak id, and answers the same user on every later one. Skills keeps no users
 // or memberships of its own; the organizations come from the platform.
 func (c *Client) ProvisionMe(ctx context.Context) (UserMe, error) {
 	var out UserMe

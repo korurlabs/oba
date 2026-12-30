@@ -23,7 +23,7 @@ func TestCampaignListOneUnpagedCallWithFilters(t *testing.T) {
 	api := newCampaignAPI(t)
 	queries := recordList(api, `{"data":[`+
 		`{"id":"c1","name":"De wacht","description":null,"startDate":"2027-03-01","endDate":"2027-03-31",`+
-		`"owner":{"id":"u1","name":"Ayse Kaya"},"eventId":"e1","icpId":null,"contentCount":3},`+
+		`"owner":{"id":"u1","name":"Ayse Skills"},"eventId":"e1","icpId":null,"contentCount":3},`+
 		`{"id":"c2","name":"Teaser","description":null,"startDate":null,"endDate":null,`+
 		`"owner":null,"eventId":"e1","icpId":null,"contentCount":0}]}`)
 	out, _, err := runCLI(t, "", "otak", "campaign", "list", "--search", " wacht ", "--event", "e1")
@@ -38,7 +38,7 @@ func TestCampaignListOneUnpagedCallWithFilters(t *testing.T) {
 		t.Errorf("query = %v, want %v (no page or amount)", got, want)
 	}
 	wantOut := "NAME  START  END  CONTENTS  OWNER  ID\n" +
-		"De wacht  2027-03-01  2027-03-31  3  Ayse Kaya  c1\n" +
+		"De wacht  2027-03-01  2027-03-31  3  Ayse Skills  c1\n" +
 		"Teaser  -  -  0  -  c2\n"
 	if normalizeSpaces(out) != normalizeSpaces(wantOut) {
 		t.Errorf("out =\n%s", out)

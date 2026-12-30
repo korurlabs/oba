@@ -18,8 +18,8 @@ func TestReasonFor_everyPathFamily(t *testing.T) {
 		want         string
 	}{
 		{".agents/.managed.json", "", false, ReasonManagedState},
-		{".agents/.kaya-release.json", "", false, ReasonKayaState},
-		{".kaya/cache/x", "", false, ReasonKayaState},
+		{".agents/.skills-release.json", "", false, ReasonSkillsState},
+		{".skills/cache/x", "", false, ReasonSkillsState},
 		{".claude/settings.local.json", "", false, ReasonLocalSettings},
 		{"projects/kagi/.mcp.json", "", false, ReasonNotDelivered},
 		{".mcp.json", "", false, ReasonNotDelivered},
@@ -103,7 +103,7 @@ func TestScanRepo_splitsDeliveredFromNotImported(t *testing.T) {
 	}
 }
 
-func TestScanRepo_leavesTheProviderLinksToKaya(t *testing.T) {
+func TestScanRepo_leavesTheProviderLinksToSkills(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, ".agents/AGENTS.md", "agents\n", 0o644)
 	write(t, root, ".agents/rules/core.md", "core\n", 0o644)
@@ -123,9 +123,9 @@ func TestScanRepo_leavesTheProviderLinksToKaya(t *testing.T) {
 		".claude/rules": "../.agents/rules",
 	} {
 		if _, delivered := scan.Delivered[path]; delivered {
-			t.Errorf("%s is uploaded; Kaya derives it", path)
+			t.Errorf("%s is uploaded; Skills derives it", path)
 		}
-		entry, ok := scan.WrittenByKaya[path]
+		entry, ok := scan.WrittenBySkills[path]
 		if !ok || entry.Mode != client.ModeSymlink || entry.Target != target {
 			t.Errorf("%s = %+v (kept for the comparison %v), want a link to %s", path, entry, ok, target)
 		}
@@ -154,7 +154,7 @@ func TestScanRepo_importsMarkdownConventionDocsOnly(t *testing.T) {
 	write(t, root, "docs/private/conventions/backend/32-soft-delete-convention.md", "# Soft delete\n", 0o644)
 	write(t, root, "docs/private/conventions/README.md", "# Conventions\n", 0o644)
 	write(t, root, "docs/private/conventions/backend/diagram.png", "png", 0o644)
-	write(t, root, "docs/private/projects/kaya/notes.md", "not walked\n", 0o644)
+	write(t, root, "docs/private/projects/skills/notes.md", "not walked\n", 0o644)
 
 	scan, err := ScanRepo(root)
 	if err != nil {
@@ -174,7 +174,7 @@ func TestScanRepo_importsMarkdownConventionDocsOnly(t *testing.T) {
 			t.Errorf("the seed walked outside the convention docs: %+v", item)
 		}
 	}
-	if _, ok := scan.Delivered["docs/private/projects/kaya/notes.md"]; ok {
+	if _, ok := scan.Delivered["docs/private/projects/skills/notes.md"]; ok {
 		t.Error("a doc outside docs/private/conventions is delivered")
 	}
 }
@@ -332,7 +332,7 @@ func TestBuild_mountedPackTakesItsNamespaceAndItsFolderAgentsFile(t *testing.T) 
 		t.Errorf("mounted files = %+v", mounted.Files)
 	}
 	if root, ok := fileOf(family, "AGENTS.md"); ok {
-		t.Errorf("the family pack holds the root link %+v, which Kaya derives", root)
+		t.Errorf("the family pack holds the root link %+v, which Skills derives", root)
 	}
 	if _, ok := plan.Blobs[sum("kagi agents\n")]; !ok {
 		t.Error("the folder's AGENTS.md has no blob")
@@ -433,7 +433,7 @@ func TestPrintPlan_namesParentsAndMounts(t *testing.T) {
 	}
 }
 
-func TestScanRepo_leavesTheGeneratedCodexFilesToKaya(t *testing.T) {
+func TestScanRepo_leavesTheGeneratedCodexFilesToSkills(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, CodexHooksPath, "{}\n", 0o644)
 	write(t, root, CodexRulesPath, "# rules\n", 0o644)
@@ -446,9 +446,9 @@ func TestScanRepo_leavesTheGeneratedCodexFilesToKaya(t *testing.T) {
 
 	for _, path := range []string{CodexHooksPath, CodexRulesPath} {
 		if _, delivered := scan.Delivered[path]; delivered {
-			t.Errorf("%s is uploaded; Kaya generates it", path)
+			t.Errorf("%s is uploaded; Skills generates it", path)
 		}
-		if entry, ok := scan.WrittenByKaya[path]; !ok || entry.SHA256 == "" {
+		if entry, ok := scan.WrittenBySkills[path]; !ok || entry.SHA256 == "" {
 			t.Errorf("%s = %+v (kept for the comparison %v), want its hash", path, entry, ok)
 		}
 		if got := reasonOf(scan.NotImported, path); got != ReasonGeneratedFile {

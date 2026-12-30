@@ -10,14 +10,14 @@ import (
 const (
 	planID          = "11111111-2222-3333-4444-555555555555"
 	versionID       = "66666666-7777-8888-9999-aaaaaaaaaaaa"
-	planShowRoute   = "GET /kaya/delivery/agent-plan-reviews/" + planID + "/versions/" + versionID
-	planDecideRoute = "POST /kaya/delivery/agent-plan-reviews"
+	planShowRoute   = "GET /skills/delivery/agent-plan-reviews/" + planID + "/versions/" + versionID
+	planDecideRoute = "POST /skills/delivery/agent-plan-reviews"
 	decidedJSON     = `{"success":true,"data":{"planId":"` + planID + `","versionId":"` + versionID +
 		`","decision":"REQUEST_CHANGES","feedbackId":"fb-1"}}`
 )
 
 // TestPlanShowPrintsTheVersionAsIndentedJSON checks that show reads the version with the machine
-// token and no organization header, prints Kaya's data indented, and keeps it for --json.
+// token and no organization header, prints Skills' data indented, and keeps it for --json.
 func TestPlanShowPrintsTheVersionAsIndentedJSON(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(planShowRoute, http.StatusOK, `{"success":true,"data":{"planId":"`+planID+`","latest":true,"content":"1. Do it"}}`)
@@ -41,7 +41,7 @@ func TestPlanShowPrintsTheVersionAsIndentedJSON(t *testing.T) {
 }
 
 // TestPlanShowRefusesBadIDsBeforeAnyCall checks that an id that is not a UUID is refused before
-// Kaya is called.
+// Skills is called.
 func TestPlanShowRefusesBadIDsBeforeAnyCall(t *testing.T) {
 	cases := map[string]struct{ plan, version, want string }{
 		"plan":    {"plan-1", versionID, "--plan must be"},
@@ -109,7 +109,7 @@ func TestPlanDecideApprovesWithoutAComment(t *testing.T) {
 }
 
 // TestPlanDecideStopsWhenThePlanMovedOn checks that a 409 with a plan code, a newer version or a
-// plan decided already, exits 4 with Kaya's code on stderr, and that the decision is sent once.
+// plan decided already, exits 4 with Skills' code on stderr, and that the decision is sent once.
 func TestPlanDecideStopsWhenThePlanMovedOn(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(planDecideRoute, http.StatusConflict, `{"success":false,"error":{"code":"KAY_PLN_005",`+
@@ -141,7 +141,7 @@ func TestPlanDecideTreatsARefusedCallerAsRefused(t *testing.T) {
 }
 
 // TestPlanDecideRefusesBadFlagsBeforeAnyCall checks that a wrong id or event, COMMENT included
-// since it gives no verdict, and a request for changes without words are refused before Kaya is
+// since it gives no verdict, and a request for changes without words are refused before Skills is
 // called.
 func TestPlanDecideRefusesBadFlagsBeforeAnyCall(t *testing.T) {
 	cases := map[string]struct {

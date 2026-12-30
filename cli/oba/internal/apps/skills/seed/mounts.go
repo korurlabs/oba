@@ -122,14 +122,14 @@ func (b *builder) repositoryOf(mount Mount) (*repoBuild, error) {
 		return nil, fmt.Errorf("no repository named with --repo holds %s, the folder of the pack %s", mount.Root, mount.Name)
 	}
 	if found.CutOver {
-		return nil, fmt.Errorf("%s was cut over to Kaya, so the seed keeps its pack list; mount the pack %s in the Kaya web app",
+		return nil, fmt.Errorf("%s was cut over to Skills, so the seed keeps its pack list; mount the pack %s in the Skills web app",
 			found.Root, mount.Name)
 	}
 	return found, nil
 }
 
 // addMount gives the mounted pack the files of its namespace out of the repository's own files,
-// and its <folder>/AGENTS.md stored as AGENTS.md: Kaya delivers a mounted pack's AGENTS.md in the
+// and its <folder>/AGENTS.md stored as AGENTS.md: Skills delivers a mounted pack's AGENTS.md in the
 // mount folder, so one pack can be mounted in any folder. The agent files nested below the folder
 // are reported as not imported.
 func (b *builder) addMount(repo *repoBuild, mount Mount) (map[string]Entry, error) {

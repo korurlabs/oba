@@ -15,17 +15,17 @@ func Summary(checkout *Checkout, out Outcome, state State) string {
 	switch out.State {
 	case StateNone:
 		if machine.Cloud() {
-			// The tool guard refuses oba kaya sync here, and a cloud session has no terminal of a
+			// The tool guard refuses oba skills sync here, and a cloud session has no terminal of a
 			// person to run it in; only the start of a new session fetches the config there.
-			return fmt.Sprintf("No Kaya config on this machine for %s: the session start could not fetch it from Kaya. Start a new session.", name)
+			return fmt.Sprintf("No Skills config on this machine for %s: the session start could not fetch it from Skills. Start a new session.", name)
 		}
-		return fmt.Sprintf("No Kaya config on this machine for %s. Run `oba kaya sync` online once.", name)
+		return fmt.Sprintf("No Skills config on this machine for %s. Run `oba skills sync` online once.", name)
 	case StateUnverified:
 		if machine.Cloud() {
-			return fmt.Sprintf("The Kaya config of %s does not verify, and the session start could not fetch it again from Kaya; "+
+			return fmt.Sprintf("The Skills config of %s does not verify, and the session start could not fetch it again from Skills; "+
 				"tools are refused. Start a new session.", name)
 		}
-		return fmt.Sprintf("The Kaya config of %s does not verify; tools are refused until `oba kaya sync` restores it.", name)
+		return fmt.Sprintf("The Skills config of %s does not verify; tools are refused until `oba skills sync` restores it.", name)
 	}
 	line := fmt.Sprintf("%s: config release %d (%s)", name, out.Active, out.State)
 	if out.ActiveCreatedAt != "" {
@@ -35,9 +35,9 @@ func Summary(checkout *Checkout, out Outcome, state State) string {
 }
 
 // SignedOutLine says that the session runs on the cached release because the user is signed out of
-// Kagi. Kaya itself may be fine then, so the line does not call it unreachable.
+// Kagi. Skills itself may be fine then, so the line does not call it unreachable.
 func SignedOutLine(number int, createdAt string) string {
-	return fmt.Sprintf("Kaya was not asked for a newer config release: %v. Until then, this session runs on config release %d of %s.",
+	return fmt.Sprintf("Skills was not asked for a newer config release: %v. Until then, this session runs on config release %d of %s.",
 		machine.ErrKagiSignedOut, number, createdAt)
 }
 
@@ -52,7 +52,7 @@ func Details(out Outcome) []string {
 		case out.AlwaysOnStaged:
 			lines = append(lines, fmt.Sprintf("Config release %d changes always-on rules; restart Claude Code to use it.", out.Staged))
 		case len(out.LiveSessions) > 0:
-			lines = append(lines, fmt.Sprintf("Config release %d waits until the %d other sessions of this checkout end (or run `oba kaya refresh`).", out.Staged, len(out.LiveSessions)))
+			lines = append(lines, fmt.Sprintf("Config release %d waits until the %d other sessions of this checkout end (or run `oba skills refresh`).", out.Staged, len(out.LiveSessions)))
 		default:
 			lines = append(lines, fmt.Sprintf("Config release %d is staged for the next session.", out.Staged))
 		}
@@ -60,9 +60,9 @@ func Details(out Outcome) []string {
 	if errors.Is(out.Offline, machine.ErrKagiSignedOut) && out.Active > 0 {
 		lines = append(lines, SignedOutLine(out.Active, out.ActiveCreatedAt))
 	} else if out.Offline != nil && out.Active > 0 {
-		lines = append(lines, fmt.Sprintf("Kaya is unreachable or its newest release was not taken (%v); this session runs on config release %d of %s.", out.Offline, out.Active, out.ActiveCreatedAt))
+		lines = append(lines, fmt.Sprintf("Skills is unreachable or its newest release was not taken (%v); this session runs on config release %d of %s.", out.Offline, out.Active, out.ActiveCreatedAt))
 	} else if out.Offline != nil {
-		lines = append(lines, fmt.Sprintf("Kaya was not reached: %v", out.Offline))
+		lines = append(lines, fmt.Sprintf("Skills was not reached: %v", out.Offline))
 	}
 	for _, problem := range out.Restored {
 		lines = append(lines, "Restored "+problem.String())
@@ -77,16 +77,16 @@ func Details(out Outcome) []string {
 }
 
 // Recognition says how the checkout was recognised: its kind and the remote on the repository
-// list that names it. A NotKaya checkout's own remotes are never named, as they are not Kaya's.
+// list that names it. A NotSkills checkout's own remotes are never named, as they are not Skills'.
 func Recognition(checkout *Checkout) string {
 	switch checkout.Kind {
 	case Delivered:
 		return fmt.Sprintf("%s: recognised by remote %s (%s).", checkout.Kind, checkout.RemoteName, checkout.Remote)
 	case NotCutOver:
-		return fmt.Sprintf("%s: recognised by remote %s (%s), but .agents/.managed.json syncs its agent config from elsewhere; Kaya leaves it alone.",
+		return fmt.Sprintf("%s: recognised by remote %s (%s), but .agents/.managed.json syncs its agent config from elsewhere; Skills leaves it alone.",
 			checkout.Kind, checkout.RemoteName, checkout.Remote)
-	case NotKaya:
-		return fmt.Sprintf("%s: no remote of %s is on the organization's repository list; Kaya delivers nothing here and records nothing of it.",
+	case NotSkills:
+		return fmt.Sprintf("%s: no remote of %s is on the organization's repository list; Skills delivers nothing here and records nothing of it.",
 			checkout.Kind, checkout.Root)
 	}
 	return fmt.Sprintf("%s: %s is in no git checkout.", checkout.Kind, checkout.Root)
@@ -102,7 +102,7 @@ func UnresolvedWarnings(checkout *Checkout) []string {
 	return warnings
 }
 
-// NewRecognitionView is the --json result of oba kaya status for a checkout Kaya does not deliver.
+// NewRecognitionView is the --json result of oba skills status for a checkout Skills does not deliver.
 func NewRecognitionView(checkout *Checkout) OutcomeView {
 	return OutcomeView{
 		Checkout: checkout.Root, Kind: checkout.Kind.String(), Repository: checkout.Remote, Remote: checkout.Remote,
@@ -123,10 +123,10 @@ func SessionName(s Session) string {
 	if s.SessionID != "" {
 		return s.SessionID
 	}
-	return "started by oba kaya launch"
+	return "started by oba skills launch"
 }
 
-// OutcomeView is the --json result of oba kaya sync, refresh and status.
+// OutcomeView is the --json result of oba skills sync, refresh and status.
 type OutcomeView struct {
 	Checkout   string `json:"checkout"`
 	Kind       string `json:"kind"`

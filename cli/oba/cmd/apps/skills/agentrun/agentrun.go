@@ -1,4 +1,4 @@
-// Package agentrun builds the oba kaya agent-run commands, with which the session of an agent
+// Package agentrun builds the oba skills agent-run commands, with which the session of an agent
 // takes, starts, plans, finishes and fails a run, writes the journal of a duty and starts work on a
 // ticket that a duty run made, as the agent's machine.
 package agentrun
@@ -13,7 +13,7 @@ import (
 
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/skills/agentrun"
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 	"github.com/korurlabs/oba-cli/internal/apps/skills/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
@@ -25,13 +25,13 @@ import (
 const exitRunStopped = 4
 
 const (
-	tokenHelp = "The calls act as the agent's machine and send its machine token, as every Kaya session " +
+	tokenHelp = "The calls act as the agent's machine and send its machine token, as every Skills session " +
 		"command does: " + machine.EnvToken + ", else the one in your Kagi personal environment. Neither " +
 		"'oba login' nor OBA_TOKEN signs them, and the token names the organization. A machine of a person " +
 		"finds no run."
 	cloudHelp = "In a cloud session the calls carry no credential of their own: the egress proxy of the " +
-		"cloud environment adds the agent's machine token as the network secret for the Kaya host, the host " +
-		"of the cloud marker's kaya_host= line, else OBA_API_URL, else the production API."
+		"cloud environment adds the agent's machine token as the network secret for the Skills host, the host " +
+		"of the cloud marker's skills_host= line, else OBA_API_URL, else the production API."
 	exitHelp = "Exit codes: 0 done; 4 the run cannot go on (stop working on it): the API refused the call " +
 		"with a 409 and an agent work code (KAY_AGW_...), or start refused the run's workflow or the cloud " +
 		"session's policy and reported the run as failed; 2 not found; 3 refused; 1 any other error.\n\n" +
@@ -41,21 +41,21 @@ const (
 		"except that these answers say nothing about the ticket: a 400, a refusal of the machine token or of " +
 		"the agent's access, a 5xx, and an answer without a code. 'start-ticket --help' names their codes."
 	workflowHelp = "The brief names the path of the workflow the run follows. 'start' prints its text from the " +
-		"checkout's active Kaya release, as the signed manifest pins it, never the file of the work tree, " +
-		"which a branch can track and change, and reports that release's number with the start, which Kaya " +
+		"checkout's active Skills release, as the signed manifest pins it, never the file of the work tree, " +
+		"which a branch can track and change, and reports that release's number with the start, which Skills " +
 		"records on the run. It refuses when no release is active, the release does not verify, the release " +
 		"delivers no such file, the checkout does not match the release, or another release became active " +
 		"while the run started; the run has started then, so 'start' reports it as failed with the reason " +
 		agentrun.ReasonWorkflowNotVerified + "."
 	policyHelp = "In a cloud environment with the cloud marker, 'start' also checks, once the run has started, " +
-		"that Kaya's cloud policy holds in the session: claude --version is 2.1.319 or later, which " +
-		"permissions.denyInsteadOfPrompting needs, and its PreToolUse hook left /tmp/oba-kaya-policy-loaded, " +
+		"that Skills' cloud policy holds in the session: claude --version is 2.1.319 or later, which " +
+		"permissions.denyInsteadOfPrompting needs, and its PreToolUse hook left /tmp/oba-skills-policy-loaded, " +
 		"which shows that Claude Code read the drop-in. It prints what claude --version printed on stderr, also " +
 		"when the policy holds. Otherwise it reports the started run as failed with the reason " +
 		agentrun.ReasonPolicyNotInForce + "."
 )
 
-// NewCmd builds the oba kaya agent-run command with its subcommands.
+// NewCmd builds the oba skills agent-run command with its subcommands.
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-run",
@@ -92,13 +92,13 @@ func NewCmd() *cobra.Command {
 			"entry carry the same markers and that the workflow is added as \"workflow\": path, " +
 			"releaseNumber, sha256 and content.\n\n" + workflowHelp + "\n\n" + policyHelp + "\n\n" +
 			"The session is --session-id, else " + machine.EnvRemoteSessionID + ".\n\n" +
-			"  oba kaya agent-run start --id <run>",
+			"  oba skills agent-run start --id <run>",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runStart(cmd, startID, startSessionID, startSessionURL)
 		},
 	}
-	startCmd.Flags().StringVar(&startID, "id", "", "the run to start, from 'oba kaya agent-run next' (required)")
+	startCmd.Flags().StringVar(&startID, "id", "", "the run to start, from 'oba skills agent-run next' (required)")
 	startCmd.Flags().StringVar(&startSessionID, "session-id", "", "the session that works the run (default "+machine.EnvRemoteSessionID+")")
 	startCmd.Flags().StringVar(&startSessionURL, "session-url", "", "the https link of the session, shown on the ticket")
 
@@ -113,7 +113,7 @@ func NewCmd() *cobra.Command {
 			"UTF-16 code units, or a scope over %d paths or with a path over %d UTF-16 code units, "+
 			"is refused before it is sent. A character above U+FFFF counts as two code units, any other as "+
 			"one, as the API counts them.\n\n"+
-			"  oba kaya agent-run plan --id <run> --file plan.md --repository org/repo --scope-file scope.txt",
+			"  oba skills agent-run plan --id <run> --file plan.md --repository org/repo --scope-file scope.txt",
 			agentrun.MaxPlanLength, agentrun.MaxScopeEntries, agentrun.MaxScopeEntryLength),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -195,7 +195,7 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 	if err != nil {
 		return stopOnConflict(cmd, err)
 	}
-	// An agent may only work a run where Kaya's cloud policy holds: its deny rules and its push
+	// An agent may only work a run where Skills' cloud policy holds: its deny rules and its push
 	// check. Like the workflow below, this is checked once the run has started, so the run can be
 	// reported as failed.
 	version, err := agentrun.CloudPolicyInForce(cmd.Context())
@@ -231,7 +231,7 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 // run's deadline. The command then ends with exitRunStopped and prints no brief, so the session
 // follows no other text. When the failure cannot be reported, the error says so, and the session
 // reports it itself.
-func refuseStart(cmd *cobra.Command, api *kayaclient.Client, runID, reason string, refused error) error {
+func refuseStart(cmd *cobra.Command, api *skillsclient.Client, runID, reason string, refused error) error {
 	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Error:", refused)
 	run, err := agentrun.FailStarted(cmd.Context(), api, runID, reason, refused)
 	if err != nil {

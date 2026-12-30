@@ -49,7 +49,7 @@ func TestPackRequired_anUnchangedFlagNamesNoRelease(t *testing.T) {
 	}
 }
 
-func TestPackRequired_jsonIsKayasAnswer(t *testing.T) {
+func TestPackRequired_jsonIsSkillsAnswer(t *testing.T) {
 	setup(t, 2)
 
 	out, err := run(t, "pack", "required", "web", "--json")
@@ -127,7 +127,7 @@ func TestPackRequired_aRefusalListsEveryViolation(t *testing.T) {
 
 	_, err := run(t, "pack", "required", "base")
 
-	want := "Kaya API answered 422 KAY_CFG_031: A pack below overrides an item\n" +
+	want := "Skills API answered 422 KAY_CFG_031: A pack below overrides an item\n" +
 		"  .agents/rules/style.md: LOCKED_ITEM_OVERRIDDEN: web overrides it\n" +
 		"  HOOK_SCRIPT_MISSING: no hook script"
 	if err == nil || err.Error() != want {

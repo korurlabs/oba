@@ -105,7 +105,7 @@ func TestInbox_watcherWritesHookDeliversAndAcksArePostedThenDeleted(t *testing.T
 		t.Fatalf("acks = %v", acks)
 	}
 
-	// Kaya still lists f-1 as pending until the ack is posted; a rewrite before that round
+	// Skills still lists f-1 as pending until the ack is posted; a rewrite before that round
 	// must not hand it to the session again.
 	if err := c.writeInboxes(ctx, []string{"sess-1", "sess-2"}, []string{"sess-1"}, map[string][]client.PlanFeedback{"sess-1": {item("f-1", "sess-1"), item("f-2", "sess-1")}}); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestInbox_watcherWritesHookDeliversAndAcksArePostedThenDeleted(t *testing.T
 		t.Fatalf("inbox after a stale rewrite = %v", ids(got))
 	}
 
-	// The next round posts the ack, deletes the file, and the inbox follows Kaya again.
+	// The next round posts the ack, deletes the file, and the inbox follows Skills again.
 	if err := c.SyncFeedback(ctx, src, []string{"sess-1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestInbox_unreachedAcksStayAndAFailedFetchKeepsTheInbox(t *testing.T) {
 		t.Fatalf("inbox = %v", ids(got))
 	}
 
-	// A list Kaya refuses as malformed is dropped, or it would be sent forever.
+	// A list Skills refuses as malformed is dropped, or it would be sent forever.
 	src.ackErr = &client.APIError{Status: http.StatusUnprocessableEntity, Code: "GEN_VAL_001"}
 	if err := c.PostFeedbackAcks(ctx, src); err == nil {
 		t.Fatal("the refusal was not reported")

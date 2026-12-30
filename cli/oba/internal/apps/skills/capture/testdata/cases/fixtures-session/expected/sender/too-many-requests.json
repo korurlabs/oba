@@ -6,15 +6,15 @@
       "files": [
         "config-release.json",
         "events.jsonl",
-        "handoffs/kaya/other/recorder.md",
-        "handoffs/kaya/other/second.md",
+        "handoffs/skills/other/recorder.md",
+        "handoffs/skills/other/second.md",
         "plans/session.json",
         "plans/session.md",
         "session.json",
         "summary.json"
       ],
       "log": [
-        "Kaya answered 429 KAY_RATE_001; retrying in 2 s"
+        "Skills answered 429 KAY_RATE_001; retrying in 2 s"
       ],
       "queueAfter": {},
       "requests": [
@@ -23,7 +23,7 @@
           "body": "same as ../batch.json",
           "contentType": "application/json",
           "method": "POST",
-          "path": "/kaya/ingest/batches"
+          "path": "/skills/ingest/batches"
         }
       ],
       "state": null,
@@ -36,8 +36,8 @@
       "cursor": {
         "acknowledgedSeq": 15,
         "handoffs": {
-          "kaya/other/recorder.md": 1790845203000000000,
-          "kaya/other/second.md": 1790845204000000000
+          "skills/other/recorder.md": 1790845203000000000,
+          "skills/other/second.md": 1790845204000000000
         },
         "plans": {
           "session.md": 1790845212000000000
@@ -48,8 +48,8 @@
         "config-release.json",
         "cursor.json",
         "events.jsonl",
-        "handoffs/kaya/other/recorder.md",
-        "handoffs/kaya/other/second.md",
+        "handoffs/skills/other/recorder.md",
+        "handoffs/skills/other/second.md",
         "plans/session.json",
         "plans/session.md",
         "session.json",
@@ -63,7 +63,7 @@
           "body": "same as ../batch.json",
           "contentType": "application/json",
           "method": "POST",
-          "path": "/kaya/ingest/batches"
+          "path": "/skills/ingest/batches"
         }
       ],
       "state": {

@@ -102,7 +102,7 @@ func TestLessons_morePagesThanTheMostIsAnError(t *testing.T) {
 	if err == nil || lessons != nil || calls.Load() != 1 {
 		t.Fatalf("lessons = %d, calls = %d, err = %v; want an error after page 1", len(lessons), calls.Load(), err)
 	}
-	if want := fmt.Sprintf("Kaya reports %d pages", lessonsMaxPages+1); !strings.Contains(err.Error(), want) {
+	if want := fmt.Sprintf("Skills reports %d pages", lessonsMaxPages+1); !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v, want it to contain %q", err, want)
 	}
 }
@@ -119,7 +119,7 @@ func TestLessons_readsTheMostPages(t *testing.T) {
 }
 
 // A proxy that compresses the list answers its ETag weak. A later page names the lessons by the
-// tag without W/, which a Kaya that takes only the strong form accepts too; If-None-Match and the
+// tag without W/, which a Skills that takes only the strong form accepts too; If-None-Match and the
 // ETag answered keep the prefix.
 func TestLessons_aWeakETagGoesBackWithoutItsPrefix(t *testing.T) {
 	var calls atomic.Int32
@@ -193,13 +193,13 @@ func TestLessons_aPageWithMoreLessonsThanAskedIsAnError(t *testing.T) {
 	if err == nil || lessons != nil {
 		t.Fatalf("lessons = %d, err = %v; want an error for %d lessons on one page", len(lessons), err, LessonsPageSize+1)
 	}
-	if want := fmt.Sprintf("Kaya sent %d lessons", LessonsPageSize+1); !strings.Contains(err.Error(), want) {
+	if want := fmt.Sprintf("Skills sent %d lessons", LessonsPageSize+1); !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v, want it to contain %q", err, want)
 	}
 }
 
-// A full page of the longest lessons Kaya stores, with every character escaped, stays readable:
-// the page bound refuses only what Kaya never sends.
+// A full page of the longest lessons Skills stores, with every character escaped, stays readable:
+// the page bound refuses only what Skills never sends.
 func TestLessons_aFullPageOfTheLongestLessonsFits(t *testing.T) {
 	title := strings.Repeat(`\u0001`, 300)
 	repository := strings.Repeat(`\u0001`, 100)

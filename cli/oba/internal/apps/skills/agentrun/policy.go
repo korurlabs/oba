@@ -14,7 +14,7 @@ import (
 
 const (
 	// ReasonPolicyNotInForce is the reason a start fails its run with when CloudPolicyInForce
-	// finds that Kaya's cloud policy does not hold in the session.
+	// finds that Skills' cloud policy does not hold in the session.
 	ReasonPolicyNotInForce = "POLICY_NOT_IN_FORCE"
 	// claudeVersionTimeout bounds claude --version.
 	claudeVersionTimeout = 10 * time.Second
@@ -27,7 +27,7 @@ var minClaudeVersion = [3]int{2, 1, 319}
 // claudeVersion is the version claude --version prints first, as in "2.1.319 (Claude Code)".
 var claudeVersion = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)$`)
 
-// CloudPolicyInForce answers why Kaya's cloud policy does not hold in this session, or nil when it
+// CloudPolicyInForce answers why Skills' cloud policy does not hold in this session, or nil when it
 // does or when this is no cloud environment, with the text claude --version printed, "" when it
 // was not read. It runs only where the setup script wrote the cloud marker, the only place that
 // installs the policy, so a laptop and a session that only sets CLAUDE_CODE_REMOTE are not checked.
@@ -45,12 +45,12 @@ func CloudPolicyInForce(ctx context.Context) (version string, err error) {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "claude", "--version").Output()
 	if err != nil {
-		return "", fmt.Errorf("the Claude Code version cannot be read, and the cloud policy of Kaya needs %s or later: "+
+		return "", fmt.Errorf("the Claude Code version cannot be read, and the cloud policy of Skills needs %s or later: "+
 			"claude --version: %w", minVersionText(), err)
 	}
 	version = cut(strings.TrimSpace(string(out)), 100)
 	if fields := strings.Fields(version); len(fields) == 0 || !versionAtLeast(fields[0]) {
-		return version, fmt.Errorf("claude --version printed %q, and the cloud policy of Kaya needs Claude Code %s or later "+
+		return version, fmt.Errorf("claude --version printed %q, and the cloud policy of Skills needs Claude Code %s or later "+
 			"for permissions.denyInsteadOfPrompting", version, minVersionText())
 	}
 	// The hook of the drop-in runs before every tool call, this one included, and leaves the
@@ -58,10 +58,10 @@ func CloudPolicyInForce(ctx context.Context) (version string, err error) {
 	// deny rules and without the push check.
 	loaded, err := machine.PolicyLoaded()
 	if err != nil {
-		return version, fmt.Errorf("the cloud policy of Kaya cannot be shown to hold: %w", err)
+		return version, fmt.Errorf("the cloud policy of Skills cannot be shown to hold: %w", err)
 	}
 	if !loaded {
-		return version, fmt.Errorf("the cloud policy of Kaya did not load: its PreToolUse hook left no file at %s, so Claude Code "+
+		return version, fmt.Errorf("the cloud policy of Skills did not load: its PreToolUse hook left no file at %s, so Claude Code "+
 			"did not run that hook before this call, which happens when it did not read the drop-in in "+
 			"/etc/claude-code/managed-settings.d", machine.PolicySentinel())
 	}

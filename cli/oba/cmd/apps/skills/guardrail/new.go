@@ -23,7 +23,7 @@ func runNew(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	w := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(w, "Wrote %s\nPropose it for review with:\n  oba kaya propose --from %s %s\n",
+	_, _ = fmt.Fprintf(w, "Wrote %s\nPropose it for review with:\n  oba skills propose --from %s %s\n",
 		path, shellQuote(newOpts.dir), g.Path())
 	return nil
 }

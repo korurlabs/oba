@@ -17,18 +17,18 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/machine"
 )
 
-// RepositoryList is the list of repositories Kaya delivers to in the machine token's organization,
-// as this machine last fetched it. A checkout is Kaya's only when one of its remotes is on it, so
-// no file in a repository has to name Kaya.
+// RepositoryList is the list of repositories Skills delivers to in the machine token's organization,
+// as this machine last fetched it. A checkout is Skills' only when one of its remotes is on it, so
+// no file in a repository has to name Skills.
 type RepositoryList struct {
 	OrganizationID string `json:"organizationId,omitempty"`
-	// FetchedAt is when Kaya last answered, in RFC 3339; empty before the first fetch.
+	// FetchedAt is when Skills last answered, in RFC 3339; empty before the first fetch.
 	FetchedAt string `json:"fetchedAt,omitempty"`
 	// Remotes are normalised as the server stores them (host/owner/name in lower case), sorted.
 	Remotes []string `json:"remotes"`
 }
 
-// RepositorySource is the call of the Kaya API that lists the organization's repositories.
+// RepositorySource is the call of the Skills API that lists the organization's repositories.
 type RepositorySource interface {
 	DeliveryRepositories(ctx context.Context) (client.DeliveryRepositories, error)
 }
@@ -42,17 +42,17 @@ func (l RepositoryList) Has(remote string) bool {
 	return found
 }
 
-// RepositoryListPath is <user config dir>/oba/kaya/repositories.json, outside every checkout.
+// RepositoryListPath is <user config dir>/oba/skills/repositories.json, outside every checkout.
 func RepositoryListPath() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find the user config directory: %w", err)
 	}
-	return filepath.Join(base, "oba", "kaya", "repositories.json"), nil
+	return filepath.Join(base, "oba", "skills", "repositories.json"), nil
 }
 
 // LoadRepositoryList reads the cached list; a missing file is an empty list, under which every
-// checkout is NotKaya.
+// checkout is NotSkills.
 func LoadRepositoryList() (RepositoryList, error) {
 	var list RepositoryList
 	path, err := RepositoryListPath()
@@ -67,7 +67,7 @@ func LoadRepositoryList() (RepositoryList, error) {
 		return list, fmt.Errorf("read %s: %w", path, err)
 	}
 	if err := json.Unmarshal(data, &list); err != nil {
-		return RepositoryList{}, fmt.Errorf("%s is damaged; oba kaya sync fetches it again: %w", path, err)
+		return RepositoryList{}, fmt.Errorf("%s is damaged; oba skills sync fetches it again: %w", path, err)
 	}
 	list.Remotes = cleanRemotes(list.Remotes)
 	return list, nil
@@ -90,7 +90,7 @@ func SaveRepositoryList(list RepositoryList) error {
 	return writeFileAtomic(path, append(data, '\n'), 0o600)
 }
 
-// RefreshRepositoryList asks Kaya for the organization's repositories and adds the new ones to the
+// RefreshRepositoryList asks Skills for the organization's repositories and adds the new ones to the
 // cached list. It never removes a remote: one wrong answer must not take delivery away from every
 // checkout. A failure changes nothing; the list it returns is then the cached one.
 func RefreshRepositoryList(ctx context.Context, src RepositorySource) (RepositoryList, error) {
@@ -101,11 +101,11 @@ func RefreshRepositoryList(ctx context.Context, src RepositorySource) (Repositor
 	}
 	if answer.OrganizationID == "" {
 		cached, loadErr := LoadRepositoryList()
-		return cached, errors.Join(errors.New("the repository list was not refreshed: Kaya's answer names no organization"), loadErr)
+		return cached, errors.Join(errors.New("the repository list was not refreshed: Skills' answer names no organization"), loadErr)
 	}
 	cached, loadErr := LoadRepositoryList()
 	if loadErr != nil {
-		// A damaged file holds nothing that can be merged; Kaya's answer replaces it, and the
+		// A damaged file holds nothing that can be merged; Skills' answer replaces it, and the
 		// error still says so.
 		cached = RepositoryList{}
 	}
@@ -123,13 +123,13 @@ func RefreshRepositoryList(ctx context.Context, src RepositorySource) (Repositor
 	}
 	merged.Remotes = cleanRemotes(merged.Remotes)
 	if loadErr != nil {
-		return merged, fmt.Errorf("the cached repository list was replaced by Kaya's: %w", loadErr)
+		return merged, fmt.Errorf("the cached repository list was replaced by Skills': %w", loadErr)
 	}
 	return merged, nil
 }
 
 // RefreshRepositories finds the machine token and refreshes the cached repository list with it,
-// both within timeout. It is the refresh of commands that reach Kaya for nothing else.
+// both within timeout. It is the refresh of commands that reach Skills for nothing else.
 func RefreshRepositories(ctx context.Context, timeout time.Duration) (RepositoryList, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -143,7 +143,7 @@ func RefreshRepositories(ctx context.Context, timeout time.Duration) (Repository
 
 const (
 	// absentListRetry is how long a failed fetch of an absent repository list keeps the next hooks
-	// from fetching it again, so that a Kaya out of reach does not hold up every hook of a run.
+	// from fetching it again, so that a Skills out of reach does not hold up every hook of a run.
 	absentListRetry = 30 * time.Second
 	// absentListFailedFile, beside the repository list, holds in its modification time when a
 	// fetch of the absent list last failed.
@@ -154,7 +154,7 @@ const (
 // that has none cached. A cloud VM starts without the list, and without it no checkout is
 // recognised, so its hooks would neither record nor deliver anything. fetched is true when the
 // list was fetched and saved. A cached list, even one with no remotes, is never fetched here, and
-// a laptop never fetches here: its list comes from the launcher and oba kaya sync. After a failed
+// a laptop never fetches here: its list comes from the launcher and oba skills sync. After a failed
 // fetch the next ones wait absentListRetry, and until then the error says so.
 func FetchAbsentRepositoryList(ctx context.Context, timeout time.Duration) (fetched bool, err error) {
 	if !machine.Cloud() {
@@ -199,7 +199,7 @@ func markFetchFailed(path string) error {
 	return writeFileAtomic(path, nil, 0o600)
 }
 
-// refreshFailed names why Kaya's list was not taken; a refused credential is named as such, since
+// refreshFailed names why Skills' list was not taken; a refused credential is named as such, since
 // only a new one fixes it: the machine token on a laptop, the network secret of the environment in
 // a cloud run.
 func refreshFailed(err error) error {
@@ -208,7 +208,7 @@ func refreshFailed(err error) error {
 	case errors.As(err, &apiErr) && apiErr.NetworkSecretRefused():
 		return fmt.Errorf("the repository list was not refreshed: %s: %w", client.FixNetworkSecret(apiErr.ProxyHost), err)
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized:
-		return fmt.Errorf("the repository list was not refreshed: Kaya refused the machine token; set a valid one in %s "+
+		return fmt.Errorf("the repository list was not refreshed: Skills refused the machine token; set a valid one in %s "+
 			"or your Kagi personal environment: %w", machine.EnvToken, err)
 	}
 	return fmt.Errorf("the repository list was not refreshed: %w", err)

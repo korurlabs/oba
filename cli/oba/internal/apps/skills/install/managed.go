@@ -16,15 +16,15 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonedit"
 )
 
-// DropInName is the file name of Kaya's drop-in among the managed settings of Claude Code, which
+// DropInName is the file name of Skills' drop-in among the managed settings of Claude Code, which
 // merges managed-settings.json first and then every *.json of managed-settings.d in alphabetical
 // order.
-const DropInName = "50-kaya.json"
+const DropInName = "50-skills.json"
 
-// InForceName is the file name of the in-force proof in Kaya's folder of the user config directory.
+// InForceName is the file name of the in-force proof in Skills' folder of the user config directory.
 const InForceName = "in-force.json"
 
-// recordCommand is the subcommand of oba kaya hook that captures a session for Kaya.
+// recordCommand is the subcommand of oba skills hook that captures a session for Skills.
 const recordCommand = "record"
 
 // recordTimeout bounds the record hook in seconds: it only queues the event on disk.
@@ -37,15 +37,15 @@ const recordTimeout = 5
 const SessionStartTimeout = 90
 
 // PlanGateTimeout is the timeout in seconds of the plan gate on ExitPlanMode, which holds the call
-// while it waits for the review in Kaya. The gate answers a minute before it, because Claude Code
+// while it waits for the review in Skills. The gate answers a minute before it, because Claude Code
 // lets a call whose hook it cancelled go on to the plan dialog without the link.
 const PlanGateTimeout = 960
 
-// hookEvents are the Claude Code events Kaya's delivery hooks into, with the subcommand, its
-// timeout in seconds and the spinner text while it runs: session start may sync with Kaya (see
+// hookEvents are the Claude Code events Skills' delivery hooks into, with the subcommand, its
+// timeout in seconds and the spinner text while it runs: session start may sync with Skills (see
 // SessionStartTimeout) and fetch plan feedback (2 s at most), the plan gate waits for a plan's
 // review (see PlanGateTimeout) and records an approval given in the terminal, the others read
-// local state. PostToolUse and UserPromptSubmit hand the session the plan feedback oba kaya watch
+// local state. PostToolUse and UserPromptSubmit hand the session the plan feedback oba skills watch
 // fetched. A LaptopOnly entry is left out of the cloud renderings: nobody waits at a cloud run.
 var hookEvents = []struct {
 	Event, Command string
@@ -58,13 +58,13 @@ var hookEvents = []struct {
 	{Event: "SessionEnd", Command: "session-end", Timeout: 5},
 	{Event: "PreToolUse", Command: "pre-tool-use", Matcher: "*", Timeout: 60},
 	{Event: "PreToolUse", Command: "plan-gate", Matcher: "ExitPlanMode", Timeout: PlanGateTimeout,
-		StatusMessage: "Waiting for the plan review in Kaya", LaptopOnly: true},
+		StatusMessage: "Waiting for the plan review in Skills", LaptopOnly: true},
 	{Event: "UserPromptSubmit", Command: "user-prompt-submit", Timeout: 5},
 	{Event: "PostToolUse", Command: "post-tool-use", Matcher: "*", Timeout: 5},
 	{Event: "PostToolUse", Command: "plan-gate", Matcher: "ExitPlanMode", Timeout: 30, LaptopOnly: true},
 }
 
-// recordEvents are the Claude Code events the record hook captures for Kaya, with the tools whose
+// recordEvents are the Claude Code events the record hook captures for Skills, with the tools whose
 // calls it captures; an empty matcher captures every occurrence of the event.
 var recordEvents = []struct{ Event, Matcher string }{
 	{Event: "PreToolUse", Matcher: "Agent|Skill|ExitPlanMode"},
@@ -86,12 +86,12 @@ const CloudObaPath = "/usr/local/bin/oba"
 
 // CloudMarkerPath is the file the setup script of a cloud environment writes last, after oba and
 // the git hooks are in place. A cloud hook entry runs oba only where it exists, so the same
-// entries do nothing on a laptop, where the drop-in registers Kaya's hooks.
-const CloudMarkerPath = "/etc/oba-kaya/cloud"
+// entries do nothing on a laptop, where the drop-in registers Skills' hooks.
+const CloudMarkerPath = "/etc/oba-skills/cloud"
 
 // cloudRecordTimeouts are the record hook timeouts in seconds of a cloud environment at Stop and
 // SessionEnd. At these events the record hook of a cloud run reads the branch with git, queues the
-// event and then waits while the session's queue is sent to Kaya, for at most 20 seconds at Stop
+// event and then waits while the session's queue is sent to Skills, for at most 20 seconds at Stop
 // and 1 second at SessionEnd, because the environment can be reclaimed with the last events
 // unsent. Stop gets 25 seconds instead of recordTimeout, so the hook can wait out its 20 seconds
 // before Claude Code ends it. SessionEnd has the 5 seconds of recordTimeout,
@@ -109,7 +109,7 @@ var cloudStopEvents = map[string]bool{"Stop": true, "SubagentStop": true}
 // cloudBlockOnFailureEvents are the events at which a cloud hook entry that fails blocks the
 // action, as exit status 2 does there: the tool call, the prompt, or the expansion of a typed
 // command. Claude Code otherwise treats a hook that crashes, times out or cannot start as a
-// non-blocking error, and an unattended cloud session would act without Kaya's hooks and go
+// non-blocking error, and an unattended cloud session would act without Skills' hooks and go
 // unrecorded. The other events of the entries cannot be blocked, except Stop and SubagentStop,
 // where blocking would keep the session running and Claude Code ignores onFailure. Only the cloud
 // policy sets it, because only a cloud environment's setup script installs that drop-in. The
@@ -134,7 +134,7 @@ var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptS
 // Of the Claude Code Remote server that the control plane attaches to a cloud session, only the
 // repository tools add_repo and register_repo_root are refused here, because another repository
 // attached to the session comes with push access on the routine owner's account, so the session
-// could push outside its pull request, past the push check and outside what Kaya watches. The
+// could push outside its pull request, past the push check and outside what Skills watches. The
 // server as a whole cannot be refused: the session follows its pull request with the server's
 // subscribe_pr_activity and unsubscribe_pr_activity, and no allow rule exempts a tool from a deny.
 // The read-only check_repo_access and list_repos stay, and the pre-tool-use hook refuses the
@@ -143,7 +143,7 @@ var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptS
 // session.
 // The Edit rules refuse the file tools, a Write included, on every turn of the session; a script
 // started from Bash can still write such a file, so a person's approval on GitHub stays the gate.
-// The last rules keep the session away from what switches Kaya off: the managed settings, the
+// The last rules keep the session away from what switches Skills off: the managed settings, the
 // marker and the oba the hooks run.
 var cloudDenyRules = slices.Concat([]string{
 	"Bash(gh api *pulls/*/reviews*)",
@@ -192,14 +192,14 @@ var cloudDenyRules = slices.Concat([]string{
 	"Bash(git push * --force*)",
 	"Bash(git push * -f *)",
 	"Bash(git push * -f)",
-	// A session must not start another cloud session outside Kaya, which would run without Kaya's
+	// A session must not start another cloud session outside Skills, which would run without Skills'
 	// watch and possibly in an environment without this policy; --remote is the older name of
 	// --cloud. Like the other Bash rules these match command text only, so they add depth and are
 	// no seal.
 	"Bash(*claude *--cloud*)",
 	"Bash(*claude *--remote*)",
 	// Attaching another repository gives the session push access outside its pull request, past
-	// the push check and outside what Kaya watches. Each tool has a rule under every name of the
+	// the push check and outside what Skills watches. Each tool has a rule under every name of the
 	// server, because a rule matches the server name exactly.
 }, remoteToolRules("add_repo", "register_repo_root"), []string{
 	// The built-in tool that creates, updates and runs cloud scheduled tasks could rewrite the
@@ -210,28 +210,28 @@ var cloudDenyRules = slices.Concat([]string{
 	"Edit(.github/**)",
 	"Edit(**/.agents/**)",
 	"Edit(**/.claude/**)",
-	"Edit(**/.kaya/**)",
+	"Edit(**/.skills/**)",
 	"Edit(**/.codex/**)",
 	"Edit(**/AGENTS.md)",
 	"Edit(**/CLAUDE.md)",
 	"Edit(**/CLAUDE.local.md)",
 	"Edit(**/.mcp.json)",
 	// The managed settings, the cloud marker and the oba of the hooks: a session that deletes or
-	// replaces one of them turns off the deny rules or Kaya's hooks, and the settings reload while it
+	// replaces one of them turns off the deny rules or Skills' hooks, and the settings reload while it
 	// runs. A // path is absolute. The Bash rules catch the commands that name these paths after a
 	// word, such as rm, mv, cp, chmod and a cd into the folder.
 	"Edit(//etc/claude-code/**)",
-	"Edit(//etc/oba-kaya/**)",
+	"Edit(//etc/oba-skills/**)",
 	"Edit(//usr/local/bin/oba)",
 	"Bash(* /etc/claude-code*)",
-	"Bash(* /etc/oba-kaya*)",
+	"Bash(* /etc/oba-skills*)",
 	"Bash(* /usr/local/bin/oba*)",
 })
 
 // RemoteServerNames are the names under which the control plane registers its Claude Code Remote
 // MCP server in a cloud session, one for each way a session is created. Claude Code matches the
 // server name in a rule exactly, case included, so a rule holds for the server only under all
-// three. The pre-tool-use hook of oba kaya hook reads the same names.
+// three. The pre-tool-use hook of oba skills hook reads the same names.
 var RemoteServerNames = []string{"Claude_Code_Remote", "claude-code-remote", "bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a"}
 
 // remoteToolRules are the permission rules on each of tools of the Claude Code Remote server, one
@@ -256,8 +256,8 @@ func RefuseRoot(euid int) error {
 	if euid != 0 {
 		return nil
 	}
-	return errors.New("oba kaya install does not run as root: run oba kaya install as your own user, without sudo; " +
-		"oba kaya install --managed prints the one sudo line the managed drop-in needs")
+	return errors.New("oba skills install does not run as root: run oba skills install as your own user, without sudo; " +
+		"oba skills install --managed prints the one sudo line the managed drop-in needs")
 }
 
 // ManagedDir is the folder of the managed settings drop-ins of Claude Code on goos. Only root can
@@ -283,19 +283,19 @@ func rootGroup(goos string) (string, error) {
 	return "", fmt.Errorf("the managed settings of Claude Code are supported on macOS and Linux, not on %s", goos)
 }
 
-// DropInPath is Kaya's drop-in in the managed settings folder managedDir.
+// DropInPath is Skills' drop-in in the managed settings folder managedDir.
 func DropInPath(managedDir string) string {
 	return filepath.Join(managedDir, DropInName)
 }
 
 // DefaultInForcePath is the in-force proof in the user config directory,
-// <user config dir>/oba/kaya/in-force.json.
+// <user config dir>/oba/skills/in-force.json.
 func DefaultInForcePath() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("find the user config directory: %w", err)
 	}
-	return filepath.Join(base, "oba", "kaya", InForceName), nil
+	return filepath.Join(base, "oba", "skills", InForceName), nil
 }
 
 type statusLine struct {
@@ -303,7 +303,7 @@ type statusLine struct {
 	Command string `json:"command"`
 }
 
-// RenderManaged renders the drop-in that registers Kaya's delivery hooks, its record hook and its
+// RenderManaged renders the drop-in that registers Skills' delivery hooks, its record hook and its
 // status line with the oba at obaPath, under the keys hooks and statusLine only. The same path
 // always gives the same bytes, so an installed drop-in can be compared with the rendering of the
 // running oba.
@@ -313,7 +313,7 @@ func RenderManaged(obaPath string) ([]byte, error) {
 	}
 	oba := shellQuote(obaPath)
 	hooks, err := renderHooks(true,
-		func(_, subcommand string) string { return oba + " kaya hook " + subcommand },
+		func(_, subcommand string) string { return oba + " skills hook " + subcommand },
 		func(string) int { return recordTimeout },
 		func(string) string { return "" },
 	)
@@ -324,13 +324,13 @@ func RenderManaged(obaPath string) ([]byte, error) {
 	if err := dropIn.Set("hooks", hooks); err != nil {
 		return nil, err
 	}
-	if err := dropIn.Set("statusLine", statusLine{Type: "command", Command: oba + " kaya statusline"}); err != nil {
+	if err := dropIn.Set("statusLine", statusLine{Type: "command", Command: oba + " skills statusline"}); err != nil {
 		return nil, err
 	}
 	return dropIn.Marshal()
 }
 
-// renderHooks renders the hooks object of Kaya's delivery hooks and its record hook, in the order
+// renderHooks renders the hooks object of Skills' delivery hooks and its record hook, in the order
 // of hookEvents and recordEvents, the LaptopOnly ones only for a laptop. Each entry of an event runs command(event, subcommand) and sets
 // onFailureOf(event) as its onFailure, which an empty value leaves out, and the record entry of an
 // event waits recordTimeoutOf(event) seconds.
@@ -368,11 +368,11 @@ func renderHooks(laptop bool, command func(event, subcommand string) string, rec
 	return hooks, nil
 }
 
-// cloudHookCommand is the command of a cloud hook entry of event for oba kaya hook subcommand.
+// cloudHookCommand is the command of a cloud hook entry of event for oba skills hook subcommand.
 // Without the marker it exits 0 and runs nothing, unless requireMarker is set: then it names the
 // missing marker on stderr and exits as it does for a missing oba. With the marker but without an
 // executable oba it names the missing oba on stderr and exits 2, which blocks the tool call or the
-// prompt, because a session in an environment marked as set up must not go on without Kaya's
+// prompt, because a session in an environment marked as set up must not go on without Skills'
 // hooks. At the events of cloudStopEvents it exits 1 instead, a non-blocking error, so the session
 // still ends. Otherwise it replaces the shell with oba, which reads the hook's input and gives
 // Claude Code its exit status.
@@ -390,16 +390,16 @@ func cloudHookCommand(markerPath, obaPath, event, subcommand string, requireMark
 	if requireMarker {
 		// Only the setup script of a cloud environment installs the cloud policy, and it writes the
 		// marker last, so where the policy holds and the marker is gone a session removed it to
-		// switch Kaya's hooks off. The entry then refuses as it does for a missing oba.
-		markerTest = "[ -e " + marker + " ] || { printf 'oba kaya: %s is missing; " +
+		// switch Skills' hooks off. The entry then refuses as it does for a missing oba.
+		markerTest = "[ -e " + marker + " ] || { printf 'oba skills: %s is missing; " +
 			"the setup script of this environment did not write it\\n' " + marker + " >&2; exit " + missingStatus + "; }; "
 	}
-	return markerTest + "[ -x " + oba + " ] || { printf 'oba kaya: %s is missing; " +
+	return markerTest + "[ -x " + oba + " ] || { printf 'oba skills: %s is missing; " +
 		"the setup script of this environment did not install it\\n' " + oba + " >&2; exit " + missingStatus +
-		"; }; exec " + oba + " kaya hook " + subcommand
+		"; }; exec " + oba + " skills hook " + subcommand
 }
 
-// renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
+// renderCloudHooks renders Skills' hook entries for a cloud environment: every entry wrapped by
 // cloudHookCommand around the oba of the setup script, with the cloud record timeouts. For the
 // cloud policy, cloudPolicy is set: every entry then requires the marker, and the events of
 // cloudBlockOnFailureEvents get onFailure block.
@@ -529,7 +529,7 @@ func BuildManaged(opts Options) (ManagedPlan, error) {
 // Stage writes the rendered drop-in to a new file in tempDir, readable by its owner only, and
 // returns its path. It never opens the managed settings folder.
 func (p ManagedPlan) Stage(tempDir string) (string, error) {
-	file, err := os.CreateTemp(tempDir, "oba-kaya-drop-in-*.json")
+	file, err := os.CreateTemp(tempDir, "oba-skills-drop-in-*.json")
 	if err != nil {
 		return "", fmt.Errorf("write the drop-in into %s: %w", tempDir, err)
 	}
@@ -550,13 +550,13 @@ func (p ManagedPlan) InstallStep(staged string) string {
 		shellQuote(p.Dir), p.Group, shellQuote(staged), shellQuote(p.Path))
 }
 
-// RemoveManagedStep is the root step that removes Kaya's drop-in from managedDir; it runs only
+// RemoveManagedStep is the root step that removes Skills' drop-in from managedDir; it runs only
 // the system binary /bin/rm.
 func RemoveManagedStep(managedDir string) string {
 	return "sudo /bin/rm -f " + shellQuote(DropInPath(managedDir))
 }
 
-// InForceProof proves that Claude Code applies the installed drop-in: oba kaya doctor --probe
+// InForceProof proves that Claude Code applies the installed drop-in: oba skills doctor --probe
 // writes it when a session it started queued an event through the record hook, which only the
 // drop-in registers. A higher managed source makes Claude Code skip the drop-in without a
 // warning, so its mere presence proves nothing. The proof names the drop-in by the sha256 of its
@@ -620,7 +620,7 @@ func LoadInForce(path string) (InForceProof, bool, error) {
 	return proof, true, nil
 }
 
-// dropInState says whether Kaya's drop-in is installed and proved in force; reason says why it
+// dropInState says whether Skills' drop-in is installed and proved in force; reason says why it
 // is not in force, for the user.
 type dropInState struct {
 	installed bool

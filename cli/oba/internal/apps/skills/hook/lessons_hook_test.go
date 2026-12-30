@@ -17,18 +17,18 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
-const lessonsAnnouncement = "Kaya lessons new or edited since your last session here:"
+const lessonsAnnouncement = "Skills lessons new or edited since your last session here:"
 
-// setupLessonsHook is a synced checkout whose session starts run as under oba kaya launch, against an
+// setupLessonsHook is a synced checkout whose session starts run as under oba skills launch, against an
 // API that serves lessons.
-func setupLessonsHook(t *testing.T) (*skillstest.LessonsKaya, string) {
+func setupLessonsHook(t *testing.T) (*skillstest.LessonsSkills, string) {
 	t.Helper()
 	lk, root := skillstest.SetupLessons(t)
-	kaya, ok := lk.Delivery.(*skillstest.FakeKaya)
+	skills, ok := lk.Delivery.(*skillstest.FakeSkills)
 	if !ok {
 		t.Fatalf("delivery fake is %T", lk.Delivery)
 	}
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
@@ -77,7 +77,7 @@ func lessonsState(t *testing.T, root string) (etag, seenAt string) {
 
 func lessonsFile(t *testing.T, root string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(root, ".kaya", "lessons.md"))
+	data, err := os.ReadFile(filepath.Join(root, ".skills", "lessons.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func lesson(id, title, updatedAt string) skillstest.StoredLesson {
 
 func TestLessonsHook_firstContactWritesTheFileAndStoresBothStateFieldsAndNamesEveryTitle(t *testing.T) {
 	lk, root := setupLessonsHook(t)
-	// Kaya lists by creation, so the newest edit need not come first.
+	// Skills lists by creation, so the newest edit need not come first.
 	lk.Set(lesson("l1", "Use the factory", "2026-10-01T10:00:00Z"), lesson("l2", "Pin the base image", "2026-10-03T10:00:00.5Z"), lesson("l3", "Name the branch", "2026-10-02T10:00:00Z"))
 
 	context := startSession(t, root)
@@ -99,10 +99,10 @@ func TestLessonsHook_firstContactWritesTheFileAndStoresBothStateFieldsAndNamesEv
 		t.Fatalf("first contact: context = %q", context)
 	}
 	file := lessonsFile(t, root)
-	if file != "Derived from Kaya. Do not edit; run oba kaya lessons list for the text.\n\n- Use the factory\n- Pin the base image\n- Name the branch\n" {
+	if file != "Derived from Skills. Do not edit; run oba skills lessons list for the text.\n\n- Use the factory\n- Pin the base image\n- Name the branch\n" {
 		t.Fatalf("file = %q", file)
 	}
-	info, err := os.Stat(filepath.Join(root, ".kaya", "lessons.md"))
+	info, err := os.Stat(filepath.Join(root, ".skills", "lessons.md"))
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode = %v, err = %v", info, err)
 	}
@@ -146,7 +146,7 @@ func TestLessonsHook_namesOnlyTheChangedTitlesOnceAndCountsTheRest(t *testing.T)
 		lesson("l4", "Quote\nthe title", "2026-10-05T10:00:00Z"))
 	context := startSession(t, root)
 
-	want := "\n" + lessonsAnnouncement + "\n- Quote the title\nand 3 more, see oba kaya lessons list"
+	want := "\n" + lessonsAnnouncement + "\n- Quote the title\nand 3 more, see oba skills lessons list"
 	if !strings.HasSuffix(context, want) {
 		t.Fatalf("context = %q", context)
 	}
@@ -238,7 +238,7 @@ func TestLessonsHook_aFailedFetchKeepsTheFileAndTheStateAndTheNextGoodOneCatches
 			lk.Mu.Lock()
 			lk.FailStatus = 0
 			lk.Mu.Unlock()
-			if context := startSession(t, root); !strings.HasSuffix(context, "\n"+lessonsAnnouncement+"\n- Came meanwhile\nand 1 more, see oba kaya lessons list") {
+			if context := startSession(t, root); !strings.HasSuffix(context, "\n"+lessonsAnnouncement+"\n- Came meanwhile\nand 1 more, see oba skills lessons list") {
 				t.Fatalf("after the failure: %q", context)
 			}
 		})
@@ -257,7 +257,7 @@ func TestLessonsHook_offlineKeepsTheFileAndTheState(t *testing.T) {
 
 	context, stderr := startSessionWithStderr(t, root)
 
-	if !strings.Contains(stderr, "fetch the lessons") || !strings.HasPrefix(context, "Kaya config.") || strings.Contains(context, lessonsAnnouncement) || lessonsFile(t, root) != before {
+	if !strings.Contains(stderr, "fetch the lessons") || !strings.HasPrefix(context, "Skills config.") || strings.Contains(context, lessonsAnnouncement) || lessonsFile(t, root) != before {
 		t.Fatalf("context = %s", context)
 	}
 	if etag, seenAt := lessonsState(t, root); etag != etagBefore || seenAt != seenBefore {
@@ -269,7 +269,7 @@ func TestLessonsHook_aDeletedFileIsFetchedAgainInsteadOfAnswered304(t *testing.T
 	lk, root := setupLessonsHook(t)
 	lk.Set(lesson("l1", "Use the factory", "2026-10-01T10:00:00Z"))
 	startSession(t, root)
-	if err := os.Remove(filepath.Join(root, ".kaya", "lessons.md")); err != nil {
+	if err := os.Remove(filepath.Join(root, ".skills", "lessons.md")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -301,12 +301,12 @@ func TestWriteSessionContext_lessonsGiveWayAtTheLimitAndAreNotStored(t *testing.
 	update := updateOf([]string{"Use the factory"}, 2)
 
 	roomy, told := sessionContextOf(t, []string{"release 1"}, nil, update)
-	if !told || !strings.HasSuffix(roomy, "\n"+lessonsAnnouncement+"\n- Use the factory\nand 1 more, see oba kaya lessons list") {
+	if !told || !strings.HasSuffix(roomy, "\n"+lessonsAnnouncement+"\n- Use the factory\nand 1 more, see oba skills lessons list") {
 		t.Fatalf("roomy = %q, told = %v", roomy, told)
 	}
 
 	full, told := sessionContextOf(t, []string{strings.Repeat("x ", maxContext)}, nil, update)
-	if told || strings.Contains(full, "Kaya lessons") || len(full) > maxContext {
+	if told || strings.Contains(full, "Skills lessons") || len(full) > maxContext {
 		t.Fatalf("a full context kept lessons: told = %v, length = %d", told, len(full))
 	}
 
@@ -322,7 +322,7 @@ func TestWriteSessionContext_lessonsGiveWayAtTheLimitAndAreNotStored(t *testing.
 
 func TestWriteSessionContext_withNothingChangedTheListMayBeStored(t *testing.T) {
 	context, told := sessionContextOf(t, []string{strings.Repeat("x ", maxContext)}, nil, updateOf(nil, 3))
-	if !told || strings.Contains(context, "Kaya lessons") {
+	if !told || strings.Contains(context, "Skills lessons") {
 		t.Fatalf("told = %v, context length = %d", told, len(context))
 	}
 	if _, told := sessionContextOf(t, []string{"release 1"}, nil, nil); told {
@@ -333,11 +333,11 @@ func TestWriteSessionContext_withNothingChangedTheListMayBeStored(t *testing.T) 
 func TestLessonsContext_namesWhatFitsAndCountsTheRest(t *testing.T) {
 	long := strings.Repeat("t", 100)
 	changed := []string{long + "1", long + "2", long + "3", long + "4"}
-	room := len("\n"+lessonsAnnouncement) + 2*len("\n- "+long+"1") + len("\nand 8 more, see oba kaya lessons list") + 5
+	room := len("\n"+lessonsAnnouncement) + 2*len("\n- "+long+"1") + len("\nand 8 more, see oba skills lessons list") + 5
 
 	got := lessonsContext(changed, 10, room)
 
-	want := "\n" + lessonsAnnouncement + "\n- " + long + "1\n- " + long + "2\nand 8 more, see oba kaya lessons list"
+	want := "\n" + lessonsAnnouncement + "\n- " + long + "1\n- " + long + "2\nand 8 more, see oba skills lessons list"
 	if got != want || len(got) > room {
 		t.Fatalf("got = %q (length %d, room %d)", got, len(got), room)
 	}

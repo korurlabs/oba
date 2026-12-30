@@ -15,10 +15,10 @@ import (
 // client's own bound.
 const tokenTimeout = 30 * time.Second
 
-// Checkout is the checkout of the working directory and the remote it names to Kaya: the remote
+// Checkout is the checkout of the working directory and the remote it names to Skills: the remote
 // that puts it on the organization's repository list. A checkout not cut over yet will do, since
 // lessons are not delivered config; a checkout with no listed remote is refused, so nothing of it
-// reaches Kaya.
+// reaches Skills.
 func Checkout() (*delivery.Checkout, string, error) {
 	checkout, err := delivery.CurrentCheckout()
 	if err != nil {
@@ -46,7 +46,7 @@ func Session(stderr io.Writer, checkout *delivery.Checkout, id string) (string, 
 	}
 	live, err := checkout.LiveSessions(0)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "oba kaya lessons: the lesson gets no session link: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "oba skills lessons: the lesson gets no session link: %v\n", err)
 		return "", nil
 	}
 	return SessionOf(delivery.ClaudePID(), live), nil

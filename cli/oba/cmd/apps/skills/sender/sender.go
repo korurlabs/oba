@@ -1,5 +1,5 @@
-// Package sender builds oba kaya sender, the background process that sends the recorded
-// sessions to Kaya.
+// Package sender builds oba skills sender, the background process that sends the recorded
+// sessions to Skills.
 package sender
 
 import (
@@ -30,13 +30,13 @@ var senderOnce bool
 // senderRun is the send loop, which a test replaces to see the configuration the command passes.
 var senderRun = sender.Run
 
-// NewCmd builds the oba kaya sender command.
+// NewCmd builds the oba skills sender command.
 func NewCmd() *cobra.Command {
 	senderOnce = false
 	var senderCmd = &cobra.Command{
 		Use:    "sender",
-		Short:  "Send the queued sessions to Kaya (started by oba kaya hook record)",
-		Long:   "Sends the session queue that oba kaya hook record writes to Kaya as the machine token (KAYA_RECORDER_TOKEN, else from the Kagi personal environment). In a cloud run (CLAUDE_CODE_REMOTE=true, or the marker /etc/oba-kaya/cloud) it sends no token: the egress proxy of the cloud environment adds the environment's network secret, and a 401 stops the sender, keeps the queue and names that network secret. One sender runs per machine; it logs to recorder.log in the state directory and exits after ten idle minutes. --once sends one round.",
+		Short:  "Send the queued sessions to Skills (started by oba skills hook record)",
+		Long:   "Sends the session queue that oba skills hook record writes to Skills as the machine token (SKILLS_RECORDER_TOKEN, else from the Kagi personal environment). In a cloud run (CLAUDE_CODE_REMOTE=true, or the marker /etc/oba-skills/cloud) it sends no token: the egress proxy of the cloud environment adds the environment's network secret, and a 401 stops the sender, keeps the queue and names that network secret. One sender runs per machine; it logs to recorder.log in the state directory and exits after ten idle minutes. --once sends one round.",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -57,7 +57,7 @@ func NewCmd() *cobra.Command {
 			}
 			// A detached sender has no caller; its log is where the developer looks.
 			if logErr := capture.Log("sender failed: " + err.Error()); logErr != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "oba kaya sender: %v: sender failed: %v\n", logErr, err)
+				_, _ = fmt.Fprintf(os.Stderr, "oba skills sender: %v: sender failed: %v\n", logErr, err)
 			}
 			return err
 		},

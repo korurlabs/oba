@@ -19,8 +19,8 @@ import (
 // weakPrefix marks a weak ETag.
 const weakPrefix = "W/"
 
-// StoredLesson is a lesson as LessonsKaya keeps it. Proposed keeps it out of the list, the search
-// and show, as Kaya keeps a lesson until a person approves it.
+// StoredLesson is a lesson as LessonsSkills keeps it. Proposed keeps it out of the list, the search
+// and show, as Skills keeps a lesson until a person approves it.
 type StoredLesson struct {
 	ID, Title, Body string
 	Repository      *string
@@ -42,11 +42,11 @@ type LessonsCall struct {
 	Page, Amount, ETag                 string
 }
 
-// LessonsKaya serves /delivery/lessons like Kaya: a list in pages with an ETag over every approved
+// LessonsSkills serves /delivery/lessons like Skills: a list in pages with an ETag over every approved
 // lesson that answers 304 on page 1 and 409 on a later page once the lessons changed, a searched
 // list with the text, one lesson, create as a proposed lesson, a recurrence of an approved one,
 // and delete. Everything else goes to the delivery fake.
-type LessonsKaya struct {
+type LessonsSkills struct {
 	Delivery http.Handler
 	Mu       sync.Mutex
 	Lessons  []StoredLesson
@@ -55,7 +55,7 @@ type LessonsKaya struct {
 	// failStatus and failCode make the conditional list answer an error.
 	FailStatus int
 	FailCode   string
-	// WeakETags makes the list answer its ETag weak, W/ before the quoted tag, as Kaya does behind a
+	// WeakETags makes the list answer its ETag weak, W/ before the quoted tag, as Skills does behind a
 	// proxy that compresses the list. ETag keeps the strong form either way.
 	WeakETags bool
 	// OnPage, when set, runs before a list page is answered and outside Mu, so that it may call Set
@@ -68,7 +68,7 @@ type LessonsKaya struct {
 }
 
 // Set replaces the lessons and changes the ETag.
-func (k *LessonsKaya) Set(lessons ...StoredLesson) {
+func (k *LessonsSkills) Set(lessons ...StoredLesson) {
 	k.Mu.Lock()
 	defer k.Mu.Unlock()
 	k.Lessons = lessons
@@ -77,14 +77,14 @@ func (k *LessonsKaya) Set(lessons ...StoredLesson) {
 }
 
 // Recorded returns the calls of the lessons list and search so far.
-func (k *LessonsKaya) Recorded() []LessonsCall {
+func (k *LessonsSkills) Recorded() []LessonsCall {
 	k.Mu.Lock()
 	defer k.Mu.Unlock()
 	return append([]LessonsCall(nil), k.calls...)
 }
 
 // Approve approves every proposed lesson, which changes the ETag as a decision does.
-func (k *LessonsKaya) Approve() {
+func (k *LessonsSkills) Approve() {
 	k.Mu.Lock()
 	defer k.Mu.Unlock()
 	for i := range k.Lessons {
@@ -95,14 +95,14 @@ func (k *LessonsKaya) Approve() {
 }
 
 // Recurrences returns the recurrences posted so far.
-func (k *LessonsKaya) Recurrences() []RecordedEvidence {
+func (k *LessonsSkills) Recurrences() []RecordedEvidence {
 	k.Mu.Lock()
 	defer k.Mu.Unlock()
 	return append([]RecordedEvidence(nil), k.evidence...)
 }
 
-// approved is what Kaya delivers: the lessons a person approved. Callers hold Mu.
-func (k *LessonsKaya) approved() []StoredLesson {
+// approved is what Skills delivers: the lessons a person approved. Callers hold Mu.
+func (k *LessonsSkills) approved() []StoredLesson {
 	var lessons []StoredLesson
 	for _, l := range k.Lessons {
 		if !l.Proposed {
@@ -113,7 +113,7 @@ func (k *LessonsKaya) approved() []StoredLesson {
 }
 
 // Created returns the bodies of the lessons created so far.
-func (k *LessonsKaya) Created() []map[string]any {
+func (k *LessonsSkills) Created() []map[string]any {
 	k.Mu.Lock()
 	defer k.Mu.Unlock()
 	return append([]map[string]any(nil), k.posts...)
@@ -134,12 +134,12 @@ func lessonRow(l StoredLesson, since string, withBody bool) map[string]any {
 }
 
 // ServeHTTP answers the lessons calls and passes every other to Delivery.
-func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/kaya/delivery/lessons" && !strings.HasPrefix(r.URL.Path, "/kaya/delivery/lessons/") {
+func (k *LessonsSkills) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/skills/delivery/lessons" && !strings.HasPrefix(r.URL.Path, "/skills/delivery/lessons/") {
 		k.Delivery.ServeHTTP(w, r)
 		return
 	}
-	if r.Method == http.MethodGet && r.URL.Path == "/kaya/delivery/lessons" {
+	if r.Method == http.MethodGet && r.URL.Path == "/skills/delivery/lessons" {
 		k.Mu.Lock()
 		onPage := k.OnPage
 		k.Mu.Unlock()
@@ -160,7 +160,7 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.Query()
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/kaya/delivery/lessons":
+	case r.Method == http.MethodGet && r.URL.Path == "/skills/delivery/lessons":
 		search := strings.TrimSpace(query.Get("search"))
 		k.calls = append(k.calls, LessonsCall{
 			Remote: query.Get("remoteUrl"), Since: query.Get("since"), IfNoneMatch: r.Header.Get("If-None-Match"),
@@ -171,7 +171,7 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if search != "" {
-			// A searched list, as Kaya answers it: the matches with their text, without an ETag.
+			// A searched list, as Skills answers it: the matches with their text, without an ETag.
 			rows := []map[string]any{}
 			for _, l := range k.approved() {
 				if strings.Contains(strings.ToLower(l.Title+"\n"+l.Body), strings.ToLower(search)) {
@@ -182,7 +182,7 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		k.listPage(w, r, fail)
-	case r.Method == http.MethodPost && r.URL.Path == "/kaya/delivery/lessons":
+	case r.Method == http.MethodPost && r.URL.Path == "/skills/delivery/lessons":
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		k.posts = append(k.posts, body)
@@ -194,9 +194,9 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			lesson.Repository = &repository
 		}
 		k.Lessons = append(k.Lessons, lesson)
-		reply(http.StatusCreated, map[string]any{"id": lesson.ID, "url": "https://kaya.test/lessons/" + lesson.ID})
+		reply(http.StatusCreated, map[string]any{"id": lesson.ID, "url": "https://skills.test/lessons/" + lesson.ID})
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/evidence"):
-		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/kaya/delivery/lessons/"), "/evidence")
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/skills/delivery/lessons/"), "/evidence")
 		for _, l := range k.approved() {
 			if l.ID != id {
 				continue
@@ -209,7 +209,7 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		fail(http.StatusNotFound, "KAY_NF_001")
 	case r.Method == http.MethodGet:
-		id := strings.TrimPrefix(r.URL.Path, "/kaya/delivery/lessons/")
+		id := strings.TrimPrefix(r.URL.Path, "/skills/delivery/lessons/")
 		for _, l := range k.approved() {
 			if l.ID != id {
 				continue
@@ -226,7 +226,7 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		fail(http.StatusNotFound, "KAY_NF_001")
 	case r.Method == http.MethodDelete:
-		id := strings.TrimPrefix(r.URL.Path, "/kaya/delivery/lessons/")
+		id := strings.TrimPrefix(r.URL.Path, "/skills/delivery/lessons/")
 		for i, l := range k.Lessons {
 			if l.ID == id {
 				k.Lessons = append(k.Lessons[:i], k.Lessons[i+1:]...)
@@ -241,10 +241,10 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// listPage answers one page of the list as Kaya does: page from 1 and amount up to
+// listPage answers one page of the list as Skills does: page from 1 and amount up to
 // client.LessonsPageSize, both optional, and from page 2 on the ETag of page 1 as etag. Both
 // If-None-Match and etag compare weakly, so a W/ before the tag does not matter.
-func (k *LessonsKaya) listPage(w http.ResponseWriter, r *http.Request, fail func(int, string)) {
+func (k *LessonsSkills) listPage(w http.ResponseWriter, r *http.Request, fail func(int, string)) {
 	query := r.URL.Query()
 	page, amount := 1, client.LessonsPageSize
 	var err error
@@ -300,10 +300,10 @@ func (k *LessonsKaya) listPage(w http.ResponseWriter, r *http.Request, fail func
 }
 
 // SetupLessons is a delivered checkout whose API also serves lessons.
-func SetupLessons(t *testing.T) (*LessonsKaya, string) {
+func SetupLessons(t *testing.T) (*LessonsSkills, string) {
 	t.Helper()
-	kaya, root := SetupDelivery(t)
-	lk := &LessonsKaya{Delivery: kaya}
+	skills, root := SetupDelivery(t)
+	lk := &LessonsSkills{Delivery: skills}
 	server := httptest.NewServer(lk)
 	t.Cleanup(server.Close)
 	t.Setenv(config.EnvAPIURL, server.URL)
@@ -320,7 +320,7 @@ func CheckoutOf(t *testing.T, root string) *delivery.Checkout {
 	return checkout
 }
 
-// RemoteOf is the remote the checkout at root names to Kaya.
+// RemoteOf is the remote the checkout at root names to Skills.
 func RemoteOf(t *testing.T, root string) string {
 	t.Helper()
 	remote, _, err := CheckoutOf(t, root).Remotes()

@@ -43,7 +43,7 @@
     "at": "2026-10-01T09:00:05Z",
     "cwd": "{{REPO}}",
     "event": "PostToolUse",
-    "file_path": "{{REPO}}/projects/kaya/frontend/a.ts",
+    "file_path": "{{REPO}}/projects/skills/frontend/a.ts",
     "ok": true,
     "seq": 6,
     "tool_name": "Write",

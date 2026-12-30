@@ -40,9 +40,9 @@
     {
       "at": "2026-10-01T09:00:03Z",
       "cwd": "{{REPO}}",
-      "description": "Kaya recorder",
+      "description": "Skills recorder",
       "event": "PreToolUse",
-      "handoff": "kaya/other/recorder.md",
+      "handoff": "skills/other/recorder.md",
       "seq": 4,
       "subagent_type": "coding-engineer",
       "tool_name": "Agent",
@@ -85,7 +85,7 @@
       "at": "2026-10-01T09:00:07Z",
       "cwd": "{{REPO}}",
       "event": "PostToolUse",
-      "file_path": "{{REPO}}/handoffs/kaya/other/recorder.md",
+      "file_path": "{{REPO}}/handoffs/skills/other/recorder.md",
       "ok": true,
       "seq": 8,
       "tool_name": "Write",
@@ -104,9 +104,9 @@
     {
       "at": "2026-10-01T09:00:09Z",
       "cwd": "{{REPO}}",
-      "description": "Kaya recorder",
+      "description": "Skills recorder",
       "event": "PostToolUse",
-      "handoff": "kaya/other/recorder.md",
+      "handoff": "skills/other/recorder.md",
       "ok": true,
       "seq": 10,
       "spawned_agent_id": "a1b2c3",
@@ -164,12 +164,12 @@
     {
       "capturedAt": "2026-10-01T09:00:03Z",
       "content": "# Handoff\n\nStatus: PARTIAL\n",
-      "path": "kaya/other/recorder.md"
+      "path": "skills/other/recorder.md"
     },
     {
       "capturedAt": "2026-10-01T09:00:04Z",
       "content": "# Second handoff\ntoken=[redacted]\nAPI_KEY=[redacted]\n",
-      "path": "kaya/other/second.md"
+      "path": "skills/other/second.md"
     }
   ],
   "plans": [
@@ -189,7 +189,7 @@
   "summary": {
     "branch": "feature/golden",
     "briefed_features": [
-      "kaya"
+      "skills"
     ],
     "configRelease": {
       "deliveredBy": "LAUNCHER",
@@ -201,7 +201,7 @@
     "ended": true,
     "event_count": 15,
     "features": [
-      "kaya"
+      "skills"
     ],
     "first_prompt": "/deliver KAI-42 add the recorder",
     "gitAuthorEmail": "dev@example.com",

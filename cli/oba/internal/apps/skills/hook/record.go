@@ -13,7 +13,7 @@ import (
 )
 
 // flushBounds are how long the record hook of a cloud run waits, after it queued the event, for
-// the session's queue to reach Kaya. The VM may be reclaimed once the session stops, and with it
+// the session's queue to reach Skills. The VM may be reclaimed once the session stops, and with it
 // what the detached sender had not sent yet. Stop ends every turn and leaves time; the SessionEnd
 // hooks share a short budget, so Stop is where the queue goes out.
 var flushBounds = map[string]time.Duration{"Stop": 20 * time.Second, "SessionEnd": time.Second}
@@ -21,9 +21,9 @@ var flushBounds = map[string]time.Duration{"Stop": 20 * time.Second, "SessionEnd
 // flushQueue sends a session's queue before the hook returns; tests replace it.
 var flushQueue = sender.Flush
 
-// recordHook is `oba kaya hook record`: it queues the event for Kaya and makes sure a sender runs.
-// Only a session in a checkout Kaya recognises is recorded; in any other checkout the hook
-// writes nothing, so nothing of it, its remotes included, reaches Kaya. It prints nothing on
+// recordHook is `oba skills hook record`: it queues the event for Skills and makes sure a sender runs.
+// Only a session in a checkout Skills recognises is recorded; in any other checkout the hook
+// writes nothing, so nothing of it, its remotes included, reaches Skills. It prints nothing on
 // stdout, and every error is one stderr line with exit 0, so recording never blocks or fails
 // Claude Code. In a cloud run it also sends the session's queue itself after Stop and SessionEnd.
 func recordHook(ctx context.Context, raw []byte, stderr io.Writer) error {
@@ -39,7 +39,7 @@ func recordHook(ctx context.Context, raw []byte, stderr io.Writer) error {
 		return nil
 	}
 	// The session is reported with the remote that put the checkout on the list, not origin's,
-	// which in a fork is the developer's own repository that Kaya does not serve.
+	// which in a fork is the developer's own repository that Skills does not serve.
 	remote, _, err := checkout.Remotes()
 	if err != nil {
 		return hookFailed(stderr, fmt.Errorf("nothing recorded: %w", err))
@@ -55,9 +55,9 @@ func recordHook(ctx context.Context, raw []byte, stderr io.Writer) error {
 	return hookFailed(stderr, startSender())
 }
 
-// flushCloud sends the session's queue to Kaya before the hook returns, in a cloud run after it
+// flushCloud sends the session's queue to Skills before the hook returns, in a cloud run after it
 // queued a Stop or SessionEnd event, for at most the event's bound. A queue that does not reach
-// Kaya in that time stays queued for the sender; the error says so, and the session still stops.
+// Skills in that time stays queued for the sender; the error says so, and the session still stops.
 func flushCloud(ctx context.Context, in map[string]any) error {
 	name, _ := in["hook_event_name"].(string)
 	bound, flushes := flushBounds[name]
@@ -67,7 +67,7 @@ func flushCloud(ctx context.Context, in map[string]any) error {
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	if err := flushQueue(ctx, capture.SessionIDOf(in)); err != nil {
-		return fmt.Errorf("queued, but not sent to Kaya within %s: %w", bound, err)
+		return fmt.Errorf("queued, but not sent to Skills within %s: %w", bound, err)
 	}
 	return nil
 }
@@ -88,13 +88,13 @@ func recordedCheckout(ctx context.Context, in map[string]any) (*delivery.Checkou
 	switch checkout.Kind {
 	case delivery.NotRepository:
 		return nil, fmt.Errorf("%s is not inside a git repository", dir)
-	case delivery.NotKaya:
+	case delivery.NotSkills:
 		return nil, nil
 	}
 	return checkout, nil
 }
 
-// startSender starts the process that sends the queue to Kaya, unless one runs or was started
+// startSender starts the process that sends the queue to Skills, unless one runs or was started
 // too recently. The queue is durable, so a sender that does not start loses nothing.
 func startSender() error {
 	_, err := sender.StartDetached()

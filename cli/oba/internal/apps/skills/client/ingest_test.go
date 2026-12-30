@@ -29,7 +29,7 @@ func TestPostIngestBatch_sendsTheBodyWithTheMachineTokenAndReturnsTheData(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotMethod != http.MethodPost || gotPath != "/kaya/ingest/batches" {
+	if gotMethod != http.MethodPost || gotPath != "/skills/ingest/batches" {
 		t.Errorf("request = %s %s, want POST /ingest/batches", gotMethod, gotPath)
 	}
 	if gotAuth != "Bearer "+ingestToken || gotType != "application/json" || gotAccept != "application/json" {
@@ -126,7 +126,7 @@ func TestPostIngestBatch_followsNoRedirectAndSendsTheTokenNowhereElse(t *testing
 	}
 }
 
-func TestPostIngestBatch_unreachableKayaIsNotAnAPIError(t *testing.T) {
+func TestPostIngestBatch_unreachableSkillsIsNotAnAPIError(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	url := server.URL
 	server.Close()

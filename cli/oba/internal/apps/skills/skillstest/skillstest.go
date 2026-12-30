@@ -1,4 +1,4 @@
-// Package kayatest holds what the tests of the oba kaya commands share: a fake Kaya delivery API
+// Package skillstest holds what the tests of the oba skills commands share: a fake Skills delivery API
 // with a signing key, a scratch delivered checkout and a runner of the command tree.
 package skillstest
 
@@ -32,8 +32,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
-// FakeKaya is the delivery API of one repository, in the CustomResponse envelope.
-type FakeKaya struct {
+// FakeSkills is the delivery API of one repository, in the CustomResponse envelope.
+type FakeSkills struct {
 	priv     ed25519.PrivateKey
 	Requests atomic.Int64
 	// paths holds the path of every request in order, so a test can name what a hook called.
@@ -45,26 +45,26 @@ type FakeKaya struct {
 	// proposals holds the bodies POST /delivery/proposals received; propose answers them.
 	Proposals []map[string]any
 	Propose   func(body map[string]any) (int, map[string]any)
-	// Listed are the remotes GET /kaya/delivery/repositories lists for the organization.
+	// Listed are the remotes GET /skills/delivery/repositories lists for the organization.
 	Listed []string
-	// Packs are the packs GET /kaya/packs lists to the user of 'oba login' (clitest.LoginTo).
+	// Packs are the packs GET /skills/packs lists to the user of 'oba login' (clitest.LoginTo).
 	Packs []map[string]any
 }
 
 // PathsSince returns the paths requested after the first n requests.
-func (k *FakeKaya) PathsSince(n int64) []string {
+func (k *FakeSkills) PathsSince(n int64) []string {
 	k.pathsMu.Lock()
 	defer k.pathsMu.Unlock()
 	return slices.Clone(k.paths[n:])
 }
 
 // ServeHTTP answers the delivery and proposal calls.
-func (k *FakeKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (k *FakeSkills) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	k.Requests.Add(1)
 	k.pathsMu.Lock()
 	k.paths = append(k.paths, r.URL.Path)
 	k.pathsMu.Unlock()
-	if r.Method == http.MethodGet && r.URL.Path == "/kaya/packs" && r.Header.Get("Authorization") == "Bearer access-token" {
+	if r.Method == http.MethodGet && r.URL.Path == "/skills/packs" && r.Header.Get("Authorization") == "Bearer access-token" {
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": k.Packs})
 		return
 	}
@@ -76,26 +76,26 @@ func (k *FakeKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": value})
 	}
 	switch {
-	case r.Method == http.MethodPost && r.URL.Path == "/kaya/delivery/proposals" && k.Propose != nil:
+	case r.Method == http.MethodPost && r.URL.Path == "/skills/delivery/proposals" && k.Propose != nil:
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		k.Proposals = append(k.Proposals, body)
 		status, payload := k.Propose(body)
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(payload)
-	case r.URL.Path == "/kaya/delivery/repositories":
+	case r.URL.Path == "/skills/delivery/repositories":
 		repositories := []map[string]string{}
 		for _, remote := range k.Listed {
 			repositories = append(repositories, map[string]string{"remoteUrl": remote})
 		}
 		data(map[string]any{"organizationId": Organization, "repositories": repositories})
-	case r.URL.Path == "/kaya/delivery/current":
+	case r.URL.Path == "/skills/delivery/current":
 		w.Header().Set("ETag", fmt.Sprintf("%q", k.Current["manifestSha256"]))
 		data(k.Current)
-	case strings.HasPrefix(r.URL.Path, "/kaya/delivery/releases/"):
-		data(k.releases[strings.TrimPrefix(r.URL.Path, "/kaya/delivery/releases/")])
-	case strings.HasPrefix(r.URL.Path, "/kaya/delivery/blobs/"):
-		_, _ = w.Write(k.blobs[strings.TrimPrefix(r.URL.Path, "/kaya/delivery/blobs/")])
+	case strings.HasPrefix(r.URL.Path, "/skills/delivery/releases/"):
+		data(k.releases[strings.TrimPrefix(r.URL.Path, "/skills/delivery/releases/")])
+	case strings.HasPrefix(r.URL.Path, "/skills/delivery/blobs/"):
+		_, _ = w.Write(k.blobs[strings.TrimPrefix(r.URL.Path, "/skills/delivery/blobs/")])
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -109,7 +109,7 @@ func HexSum(data []byte) string {
 
 // Publish makes release number current, with the files AGENTS.md and the demo skill first and
 // the paths in alwaysOn marked always-on.
-func (k *FakeKaya) Publish(t *testing.T, number int, files map[string]string, alwaysOn ...string) {
+func (k *FakeSkills) Publish(t *testing.T, number int, files map[string]string, alwaysOn ...string) {
 	t.Helper()
 	type entry struct {
 		Path     string `json:"path"`
@@ -157,18 +157,18 @@ const (
 	Remote = "github.com/example/demo"
 )
 
-// SetupDelivery starts a FakeKaya, points the machine calls at it with the machine token kyt_test
+// SetupDelivery starts a FakeSkills, points the machine calls at it with the machine token kyt_test
 // and its signing key trusted, isolates HOME, the XDG directories and git's global config, and
-// changes into a scratch checkout delivered by Kaya, whose root it returns. The checkout's origin
+// changes into a scratch checkout delivered by Skills, whose root it returns. The checkout's origin
 // is on the cached repository list and on the list the fake answers.
-func SetupDelivery(t *testing.T) (*FakeKaya, string) {
+func SetupDelivery(t *testing.T) (*FakeSkills, string) {
 	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kaya := &FakeKaya{priv: priv, releases: map[string]map[string]any{}, blobs: map[string][]byte{}, Listed: []string{Remote}}
-	server := httptest.NewServer(kaya)
+	skills := &FakeSkills{priv: priv, releases: map[string]map[string]any{}, blobs: map[string][]byte{}, Listed: []string{Remote}}
+	server := httptest.NewServer(skills)
 	t.Cleanup(server.Close)
 	home := t.TempDir()
 	for key, value := range map[string]string{
@@ -192,7 +192,7 @@ func SetupDelivery(t *testing.T) (*FakeKaya, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(wd) })
-	return kaya, root
+	return skills, root
 }
 
 // Git runs git in dir (the working directory when dir is empty) and fails the test on an error.
@@ -207,7 +207,7 @@ func Git(t *testing.T, dir string, args ...string) {
 }
 
 // NotCutOver makes the checkout at root one that still syncs its agent config from elsewhere, as
-// a listed repository does until it is cut over to Kaya: it commits .agents/.managed.json, so
+// a listed repository does until it is cut over to Skills: it commits .agents/.managed.json, so
 // that git status starts clean.
 func NotCutOver(t *testing.T, root string) {
 	t.Helper()
@@ -249,19 +249,19 @@ func ListRepositories(t *testing.T, organization string, remotes ...string) {
 	}
 }
 
-// Run runs `oba kaya <args>` on a fresh command tree of cmds and returns stdout and stderr
+// Run runs `oba skills <args>` on a fresh command tree of cmds and returns stdout and stderr
 // together, as a terminal shows them. With --json among args it behaves as the root command
 // does: the human text is dropped and the output is the JSON result only, also when the run
 // failed but kept its result.
 func Run(t *testing.T, cmds []*cobra.Command, stdin string, args ...string) (string, error) {
 	t.Helper()
-	group := &cobra.Command{Use: "kaya"}
+	group := &cobra.Command{Use: "skills"}
 	group.AddCommand(cmds...)
 	root := &cobra.Command{Use: "oba", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(group)
 	jsonOn := false
 	kept := make([]string, 0, len(args)+1)
-	kept = append(kept, "kaya")
+	kept = append(kept, "skills")
 	for _, arg := range args {
 		if arg == "--json" {
 			jsonOn = true
@@ -303,7 +303,7 @@ func HookEvent(t *testing.T, fields map[string]any) string {
 	return string(data)
 }
 
-// Sync does what oba kaya sync does in the working directory's checkout and returns the outcome
+// Sync does what oba skills sync does in the working directory's checkout and returns the outcome
 // as it prints it, with an error when the checkout has no verified release.
 func Sync(t *testing.T) (string, error) {
 	t.Helper()

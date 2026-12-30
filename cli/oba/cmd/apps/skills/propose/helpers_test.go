@@ -8,7 +8,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/skills/skillstest"
 )
 
-// run runs oba kaya with propose, the delivery commands that prepare the checkout it proposes
+// run runs oba skills with propose, the delivery commands that prepare the checkout it proposes
 // from, and the hooks whose guard it relies on.
 func run(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Helper()

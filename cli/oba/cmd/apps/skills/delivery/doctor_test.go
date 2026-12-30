@@ -88,7 +88,7 @@ if does "$FAKE_CLAUDE_AGENTS_MD"; then
   printf '2026-11-24T10:53:35.815Z [DEBUG] [cc-plugin-agents-md] $.ui.log (to debug): no CLAUDE.md found; AGENTS.md loaded: %s/AGENTS.md\n' "$PWD" >> "$debug"
 fi
 if does "$FAKE_CLAUDE_RECORD"; then
-  dir="$XDG_STATE_HOME/kaya/queue/sessions/$session"
+  dir="$XDG_STATE_HOME/skills/queue/sessions/$session"
   /bin/mkdir -p "$dir"
   printf '{"seq":1,"event":"SessionStart"}\n' >> "$dir/events.jsonl"
 fi
@@ -101,12 +101,12 @@ var doctorRelease = map[string]string{
 	".claude/skills/notes/SKILL.md": "---\nname: notes\n---\n", ".claude/agents/helper.md": "---\nname: docs-helper\n---\nHelps with the docs.\n",
 }
 
-// doctorEnv is a laptop on which oba kaya doctor finds nothing wrong: a delivered checkout, the
+// doctorEnv is a laptop on which oba skills doctor finds nothing wrong: a delivered checkout, the
 // drop-in in a managed folder of the test, owned by root as far as doctor sees, the git hook
 // entries in a global git config of the test, claude() in ~/.bashrc, the in-force proof, and a
 // signing key that oba trusts.
 type doctorEnv struct {
-	kaya    *skillstest.FakeKaya
+	skills  *skillstest.FakeSkills
 	root    string
 	bin     string
 	managed string
@@ -133,8 +133,8 @@ func (f fakeInfo) Sys() any          { return &syscall.Stat_t{Uid: f.uid} }
 // setupDoctor prepares the laptop with release 1 published but not yet synced.
 func setupDoctor(t *testing.T) *doctorEnv {
 	t.Helper()
-	kaya, root := skillstest.SetupDelivery(t)
-	e := &doctorEnv{kaya: kaya, root: root, uid: map[string]uint32{}, mode: map[string]fs.FileMode{}}
+	skills, root := skillstest.SetupDelivery(t)
+	e := &doctorEnv{skills: skills, root: root, uid: map[string]uint32{}, mode: map[string]fs.FileMode{}}
 	for key, value := range map[string]string{
 		"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
 		"GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
@@ -156,7 +156,7 @@ func setupDoctor(t *testing.T) *doctorEnv {
 	t.Setenv("PATH", strings.Join([]string{e.bin, filepath.Dir(git), "/bin"}, string(os.PathListSeparator)))
 	oba := writeExecutable(t, e.bin, "oba", fakeOba)
 
-	kaya.Publish(t, 1, doctorRelease)
+	skills.Publish(t, 1, doctorRelease)
 
 	e.managed = filepath.Join(t.TempDir(), "ClaudeCode", "managed-settings.d")
 	t.Setenv("FAKE_CLAUDE_MANAGED_MCP", filepath.Join(filepath.Dir(e.managed), managedMCPFile))
@@ -232,7 +232,7 @@ func (e *doctorEnv) deliverRelease2(t *testing.T, extra map[string]string) {
 	t.Helper()
 	files := maps.Clone(doctorRelease)
 	maps.Copy(files, extra)
-	e.kaya.Publish(t, 2, files)
+	e.skills.Publish(t, 2, files)
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
@@ -266,7 +266,7 @@ func (e *doctorEnv) requireConfigHooks(t *testing.T) {
 	}
 }
 
-// doctor runs oba kaya doctor --json with args and returns its report.
+// doctor runs oba skills doctor --json with args and returns its report.
 func (e *doctorEnv) doctor(t *testing.T, args ...string) (doctorReport, error) {
 	t.Helper()
 	out, err := run(t, "", append([]string{"doctor", "--json"}, args...)...)
@@ -370,7 +370,7 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-func TestDoctor_passesOnALaptopSetUpForKaya(t *testing.T) {
+func TestDoctor_passesOnALaptopSetUpForSkills(t *testing.T) {
 	e := setupDelivered(t)
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err)
@@ -399,7 +399,7 @@ func TestDoctor_namesAMissingDropIn(t *testing.T) {
 	}
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "drop-in")
-	if check := checkNamed(t, report, "drop-in"); !strings.Contains(check.Detail, "oba kaya install --managed") {
+	if check := checkNamed(t, report, "drop-in"); !strings.Contains(check.Detail, "oba skills install --managed") {
 		t.Fatalf("drop-in: %+v", check)
 	}
 	for _, name := range []string{"drop-in owner", "drop-in content", "drop-in in force"} {
@@ -459,7 +459,7 @@ func TestDoctor_namesADropInThatIsNotWhatThisObaRenders(t *testing.T) {
 	e.installDropIn(t, other)
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "drop-in content")
-	if check := checkNamed(t, report, "drop-in content"); !strings.Contains(check.Detail, "oba kaya install --managed") {
+	if check := checkNamed(t, report, "drop-in content"); !strings.Contains(check.Detail, "oba skills install --managed") {
 		t.Fatalf("drop-in content: %+v", check)
 	}
 }
@@ -471,7 +471,7 @@ func TestDoctor_needsAProofThatNamesTheInstalledDropIn(t *testing.T) {
 	}
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "drop-in in force")
-	if check := checkNamed(t, report, "drop-in in force"); !strings.Contains(check.Detail, "oba kaya doctor --probe") {
+	if check := checkNamed(t, report, "drop-in in force"); !strings.Contains(check.Detail, "oba skills doctor --probe") {
 		t.Fatalf("drop-in in force: %+v", check)
 	}
 
@@ -489,12 +489,12 @@ func TestDoctor_needsAProofThatNamesTheInstalledDropIn(t *testing.T) {
 func TestDoctor_namesAGitHookEntryThatDoesNotRunThisOba(t *testing.T) {
 	e := setupDelivered(t)
 	e.requireConfigHooks(t)
-	if out, err := exec.Command("git", "config", "--global", "hook.kaya-pre-commit.command", "/usr/local/bin/oba kaya git-hook pre-commit").CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "config", "--global", "hook.skills-pre-commit.command", "/usr/local/bin/oba skills git-hook pre-commit").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "git hook entries")
-	if check := checkNamed(t, report, "git hook entries"); !strings.Contains(check.Detail, "hook.kaya-pre-commit.command") || strings.Contains(check.Detail, "hook.kaya-pre-commit.event") {
+	if check := checkNamed(t, report, "git hook entries"); !strings.Contains(check.Detail, "hook.skills-pre-commit.command") || strings.Contains(check.Detail, "hook.skills-pre-commit.event") {
 		t.Fatalf("git hook entries: %+v", check)
 	}
 }
@@ -511,13 +511,13 @@ func TestDoctor_namesAMissingClaudeFunction(t *testing.T) {
 	}
 }
 
-func TestDoctor_namesTheMachineTokenKayaRefusesOrThatIsMissing(t *testing.T) {
+func TestDoctor_namesTheMachineTokenSkillsRefusesOrThatIsMissing(t *testing.T) {
 	e := setupDelivered(t)
 	t.Setenv(machine.EnvToken, "kyt_revoked")
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "machine token", "repository list")
-	if check := checkNamed(t, report, "machine token"); check.Detail != "Kaya refused the machine token: create one with New machine in Kaya "+
-		"and set it in KAYA_RECORDER_TOKEN or your Kagi personal environment" {
+	if check := checkNamed(t, report, "machine token"); check.Detail != "Skills refused the machine token: create one with New machine in Skills "+
+		"and set it in SKILLS_RECORDER_TOKEN or your Kagi personal environment" {
 		t.Fatalf("machine token: %+v", check)
 	}
 	if strings.Contains(describe(report), "kyt_revoked") {
@@ -535,14 +535,14 @@ func TestDoctor_namesTheMachineTokenKayaRefusesOrThatIsMissing(t *testing.T) {
 	}
 }
 
-func TestDoctor_aCloudRunNamesTheNetworkSecretKayaRefuses(t *testing.T) {
+func TestDoctor_aCloudRunNamesTheNetworkSecretSkillsRefuses(t *testing.T) {
 	e := setupDelivered(t)
 	machinetest.Cloud(t, "0.7.0\n")
 	host := client.Host(os.Getenv(config.EnvAPIURL))
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "machine token", "repository list")
-	want := "Kaya refused the network secret of this environment for " + host + "; set a valid machine token as the network secret for " +
-		host + " in the settings of this cloud environment (New machine in Kaya creates one)"
+	want := "Skills refused the network secret of this environment for " + host + "; set a valid machine token as the network secret for " +
+		host + " in the settings of this cloud environment (New machine in Skills creates one)"
 	if check := checkNamed(t, report, "machine token"); check.Detail != want {
 		t.Fatalf("machine token: %+v, want the detail %q", check, want)
 	}
@@ -568,14 +568,14 @@ func TestDoctor_withoutACachedListOrNetworkNamesTheCause(t *testing.T) {
 	if check := checkNamed(t, report, "repository list"); !strings.Contains(check.Detail, "not refreshed") || !strings.Contains(check.Detail, "fetched never") {
 		t.Fatalf("repository list: %+v", check)
 	}
-	if report.Checkout == nil || report.Checkout.Kind != "NotKaya" || checkNamed(t, report, "recognition").Status != checkSkipped {
+	if report.Checkout == nil || report.Checkout.Kind != "NotSkills" || checkNamed(t, report, "recognition").Status != checkSkipped {
 		t.Fatalf("checkout = %+v\n%s", report.Checkout, describe(report))
 	}
 }
 
 func TestDoctor_namesAnEmptyRepositoryList(t *testing.T) {
 	e := setupDoctor(t)
-	e.kaya.Listed = nil
+	e.skills.Listed = nil
 	skillstest.ListRepositories(t, skillstest.Organization)
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "repository list")
@@ -584,7 +584,7 @@ func TestDoctor_namesAnEmptyRepositoryList(t *testing.T) {
 	}
 }
 
-func TestDoctor_checksThatKayaSignsWithAKeyThisObaTrusts(t *testing.T) {
+func TestDoctor_checksThatSkillsSignsWithAKeyThisObaTrusts(t *testing.T) {
 	e := setupDelivered(t)
 	devKey := e.keys[0].PublicKey
 	for name, keys := range map[string][]client.SigningKey{
@@ -616,12 +616,12 @@ func TestDoctor_checksThatKayaSignsWithAKeyThisObaTrusts(t *testing.T) {
 	}
 }
 
-func TestDoctor_namesKayaHooksLeftInTheUserSettingsOnceTheDropInIsInForce(t *testing.T) {
+func TestDoctor_namesSkillsHooksLeftInTheUserSettingsOnceTheDropInIsInForce(t *testing.T) {
 	e := setupDelivered(t)
-	writeTestFile(t, install.ClaudeSettingsPath(e.opts), `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "`+e.opts.ObaPath+` kaya hook record"}]}]}}`)
+	writeTestFile(t, install.ClaudeSettingsPath(e.opts), `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "`+e.opts.ObaPath+` skills hook record"}]}]}}`)
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "user settings")
-	if check := checkNamed(t, report, "user settings"); !strings.Contains(check.Detail, "run oba kaya install") {
+	if check := checkNamed(t, report, "user settings"); !strings.Contains(check.Detail, "run oba skills install") {
 		t.Fatalf("user settings: %+v", check)
 	}
 
@@ -644,15 +644,15 @@ func TestDoctor_namesEachCheckoutProblemOnItsOwn(t *testing.T) {
 	}{
 		"a damaged release state": {
 			change: func(t *testing.T, e *doctorEnv) {
-				writeTestFile(t, filepath.Join(e.root, ".kaya", "state.json"), "{")
+				writeTestFile(t, filepath.Join(e.root, ".skills", "state.json"), "{")
 			},
-			check: "release", detail: "oba kaya sync",
+			check: "release", detail: "oba skills sync",
 		},
 		"a newer current release": {
 			change: func(t *testing.T, e *doctorEnv) {
-				e.kaya.Publish(t, 2, map[string]string{"AGENTS.md": "# Rules v2\n"})
+				e.skills.Publish(t, 2, map[string]string{"AGENTS.md": "# Rules v2\n"})
 			},
-			check: "current release", detail: "Kaya's current one is 2",
+			check: "current release", detail: "Skills' current one is 2",
 		},
 		"a removed delivered file": {
 			change: func(t *testing.T, e *doctorEnv) {
@@ -685,9 +685,9 @@ func TestDoctor_namesEachCheckoutProblemOnItsOwn(t *testing.T) {
 		},
 		"a git hook switched off in the checkout": {
 			change: func(t *testing.T, e *doctorEnv) {
-				skillstest.Git(t, e.root, "config", "hook.kaya-pre-commit.enabled", "false")
+				skillstest.Git(t, e.root, "config", "hook.skills-pre-commit.enabled", "false")
 			},
-			check: "git hooks", detail: "no kaya-pre-commit hook", git: true,
+			check: "git hooks", detail: "no skills-pre-commit hook", git: true,
 		},
 		"a checkout in a session's scratchpad": {
 			change: func(t *testing.T, e *doctorEnv) {
@@ -720,33 +720,33 @@ func TestDoctor_namesEachCheckoutProblemOnItsOwn(t *testing.T) {
 	}
 }
 
-func TestDoctor_aCheckoutKayaDoesNotListRunsOnlyTheMachineChecks(t *testing.T) {
+func TestDoctor_aCheckoutSkillsDoesNotListRunsOnlyTheMachineChecks(t *testing.T) {
 	e := setupDelivered(t)
 	skillstest.Git(t, e.root, "remote", "set-url", "origin", "git@github.com:example/unlisted.git")
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err)
-	if check := checkNamed(t, report, "recognition"); check.Status != checkSkipped || !strings.HasPrefix(check.Detail, "NotKaya: ") {
+	if check := checkNamed(t, report, "recognition"); check.Status != checkSkipped || !strings.HasPrefix(check.Detail, "NotSkills: ") {
 		t.Fatalf("recognition: %+v", check)
 	}
 	for _, check := range report.Checks {
 		if check.Scope == scopeCheckout && check.Name != "recognition" {
-			t.Fatalf("a checkout check ran in a checkout Kaya does not list: %+v", check)
+			t.Fatalf("a checkout check ran in a checkout Skills does not list: %+v", check)
 		}
 	}
 }
 
 func TestDoctor_listsWhatTheCutoverDeletesInACheckoutNotCutOver(t *testing.T) {
 	e := setupDoctor(t)
-	e.kaya.Publish(t, 1, map[string]string{"AGENTS.md": "# Rules\n", "frontend/AGENTS.md": "# Frontend\n"})
+	e.skills.Publish(t, 1, map[string]string{"AGENTS.md": "# Rules\n", "frontend/AGENTS.md": "# Frontend\n"})
 	tracked := []string{
 		".agents/.managed.json", ".agents/rules/style.md", ".claude/settings.json", ".claude/skills/demo/SKILL.md",
-		".github/workflows/agents-sync.yml", ".kaya/notes.md", "AGENTS.md", "frontend/AGENTS.md", "kaya.yaml",
+		".github/workflows/agents-sync.yml", ".skills/notes.md", "AGENTS.md", "frontend/AGENTS.md", "skills.yaml",
 	}
 	for _, path := range append(slices.Clone(tracked), "README.md", ".github/workflows/ci.yml", "frontend/app.ts") {
 		writeTestFile(t, filepath.Join(e.root, filepath.FromSlash(path)), "content of "+path+"\n")
 		skillstest.Git(t, e.root, "add", "--", path)
 	}
-	for _, path := range []string{".claude/settings.local.json", ".agents/memory/lessons.md", "docs/AGENTS.md", ".kaya/state.json"} {
+	for _, path := range []string{".claude/settings.local.json", ".agents/memory/lessons.md", "docs/AGENTS.md", ".skills/state.json"} {
 		writeTestFile(t, filepath.Join(e.root, filepath.FromSlash(path)), "untracked\n")
 	}
 
@@ -758,7 +758,7 @@ func TestDoctor_listsWhatTheCutoverDeletesInACheckoutNotCutOver(t *testing.T) {
 	if !slices.Equal(report.Cutover.Paths, tracked) || report.Cutover.Incomplete != "" {
 		t.Fatalf("cutover paths = %q (%s), want %q", report.Cutover.Paths, report.Cutover.Incomplete, tracked)
 	}
-	const command = "git rm -r -- .agents .claude .github/workflows/agents-sync.yml .kaya AGENTS.md frontend/AGENTS.md kaya.yaml"
+	const command = "git rm -r -- .agents .claude .github/workflows/agents-sync.yml .skills AGENTS.md frontend/AGENTS.md skills.yaml"
 	if report.Cutover.Command != command {
 		t.Fatalf("cutover command = %q, want %q", report.Cutover.Command, command)
 	}
@@ -777,7 +777,7 @@ func TestDoctor_listsWhatTheCutoverDeletesInACheckoutNotCutOver(t *testing.T) {
 	}
 }
 
-func TestCutoverCommand_quotesForTheShellAndRemovesKayasFoldersWhole(t *testing.T) {
+func TestCutoverCommand_quotesForTheShellAndRemovesSkillsFoldersWhole(t *testing.T) {
 	paths := []string{".agents/a.md", ".agents/b c.md", ".claude/x", "docs/it's AGENTS.md", "AGENTS.md"}
 	if got := cutoverCommand(paths, false); got != `git rm -r -- .agents .claude 'docs/it'\''s AGENTS.md' AGENTS.md` {
 		t.Fatalf("cutoverCommand = %s", got)
@@ -789,13 +789,13 @@ func TestCutoverCommand_quotesForTheShellAndRemovesKayasFoldersWhole(t *testing.
 
 func TestObaOfCommand_readsTheQuotedObaPath(t *testing.T) {
 	for command, want := range map[string]string{
-		"/opt/homebrew/bin/oba kaya statusline":             "/opt/homebrew/bin/oba",
-		`'/Users/a b/bin/oba' kaya statusline`:              "/Users/a b/bin/oba",
-		`'/Users/it'\''s/bin/oba' kaya statusline`:          "/Users/it's/bin/oba",
-		"oba kaya statusline":                               "",
-		"/opt/homebrew/bin/oba kaya statusline --something": "",
+		"/opt/homebrew/bin/oba skills statusline":             "/opt/homebrew/bin/oba",
+		`'/Users/a b/bin/oba' skills statusline`:              "/Users/a b/bin/oba",
+		`'/Users/it'\''s/bin/oba' skills statusline`:          "/Users/it's/bin/oba",
+		"oba skills statusline":                               "",
+		"/opt/homebrew/bin/oba skills statusline --something": "",
 	} {
-		got, ok := obaOfCommand(command, " kaya statusline")
+		got, ok := obaOfCommand(command, " skills statusline")
 		if (want != "") != ok || (ok && got != want) {
 			t.Fatalf("obaOfCommand(%q) = %q, %v; want %q", command, got, ok, want)
 		}
@@ -1126,7 +1126,7 @@ func TestDoctorProbe_withoutARecordEventDeletesTheProofAndNamesTheSkip(t *testin
 	writeExecutable(t, e.bin, "claude", fakeClaude)
 	t.Setenv("FAKE_CLAUDE_RECORD", "no")
 	settings := install.ClaudeSettingsPath(e.opts)
-	writeTestFile(t, settings, `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "`+e.opts.ObaPath+` kaya hook record"}]}]}}`)
+	writeTestFile(t, settings, `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "`+e.opts.ObaPath+` skills hook record"}]}]}}`)
 	report, err := e.doctor(t, "--probe")
 	e.wantFailed(t, report, err, "record event", "drop-in in force")
 	check := checkNamed(t, report, "record event")
@@ -1212,7 +1212,7 @@ func TestDoctorProbe_stillNamesAMissingSkillThatClaudeCodeLists(t *testing.T) {
 			writeExecutable(t, e.bin, "claude", fakeClaude)
 			report, err := e.doctor(t, "--probe")
 			e.wantFailed(t, report, err, "skills and subagents")
-			const want = "the session did not load the delivered skill loud: run oba kaya sync and doctor again " +
+			const want = "the session did not load the delivered skill loud: run oba skills sync and doctor again " +
 				"(1 more skill with user-invocable: false is not listed by Claude Code and was not checked: quiet)"
 			if check := checkNamed(t, report, "skills and subagents"); check.Detail != want {
 				t.Fatalf("skills and subagents: %+v, want %q", check, want)
@@ -1245,24 +1245,24 @@ func TestDoctorProbe_leavesTheProofAloneWhenItProvesNothing(t *testing.T) {
 			change: func(t *testing.T, e *doctorEnv) {
 				writeExecutable(t, e.bin, "claude", fakeClaude)
 				writeTestFile(t, filepath.Join(e.root, ".claude", "settings.local.json"),
-					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "oba kaya hook record"}]}]}}`)
+					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "oba skills hook record"}]}]}}`)
 			},
-			detail: "settings.local.json registers oba kaya hook record",
+			detail: "settings.local.json registers oba skills hook record",
 		},
 		"a project file registers the record hook in another spelling": {
 			change: func(t *testing.T, e *doctorEnv) {
 				writeExecutable(t, e.bin, "claude", fakeClaude)
 				writeTestFile(t, filepath.Join(e.root, ".claude", "settings.json"),
-					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "'/opt/my tools/oba'  kaya \"hook\"\trecord"}]}]}}`)
+					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "'/opt/my tools/oba'  skills \"hook\"\trecord"}]}]}}`)
 			},
-			detail: "settings.json registers oba kaya hook record",
+			detail: "settings.json registers oba skills hook record",
 		},
-		"a checkout Kaya does not list": {
+		"a checkout Skills does not list": {
 			change: func(t *testing.T, e *doctorEnv) {
 				writeExecutable(t, e.bin, "claude", fakeClaude)
 				skillstest.Git(t, e.root, "remote", "set-url", "origin", "git@github.com:example/unlisted.git")
 			},
-			detail: "in a checkout Kaya recognises",
+			detail: "in a checkout Skills recognises",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

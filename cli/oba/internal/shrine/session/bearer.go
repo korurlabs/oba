@@ -15,7 +15,7 @@ import (
 // never leaves with a token that expires on the way.
 const refreshMargin = 30 * time.Second
 
-// Bearer is the sign-in of an API client other than dojo/client, such as the Kaya client, whose
+// Bearer is the sign-in of an API client other than dojo/client, such as the Skills client, whose
 // calls carry a context deadline and cannot retry a 401 the way dojo/client does: the API URL,
 // the current organization and a token source.
 type Bearer struct {

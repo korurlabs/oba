@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The values Kaya takes for each enum key of the frontmatter, in the order its enums declare them.
+// The values Skills takes for each enum key of the frontmatter, in the order its enums declare them.
 var (
 	Types      = []string{TypePermission, TypeHook}
 	Categories = []string{"SECURITY", "LANGUAGE", "QUALITY", "DATA", "OTHER"}
@@ -18,7 +18,7 @@ var (
 )
 
 // Value turns a flag value into the frontmatter value of the enum key, so that deny and pre-tool-use
-// are taken as DENY and PRE_TOOL_USE; it refuses a value Kaya would refuse, naming the ones it takes.
+// are taken as DENY and PRE_TOOL_USE; it refuses a value Skills would refuse, naming the ones it takes.
 func Value(key, value string, allowed []string) (string, error) {
 	upper := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(value), "-", "_"))
 	for _, candidate := range allowed {

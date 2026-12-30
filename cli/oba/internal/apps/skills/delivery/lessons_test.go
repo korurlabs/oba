@@ -125,7 +125,7 @@ func TestFetchLessons_aFirstContactAndAnEmptyAnswerBeforeItNameEverything(t *tes
 	}
 }
 
-func TestFetchLessons_aFailureAndATimeKayaWouldRefuseAreErrors(t *testing.T) {
+func TestFetchLessons_aFailureAndATimeSkillsWouldRefuseAreErrors(t *testing.T) {
 	f := newFixture(t)
 	offline := errors.New("connection refused")
 

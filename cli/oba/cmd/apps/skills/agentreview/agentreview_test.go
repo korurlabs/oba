@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	reviewsRoute = "POST /kaya/delivery/agent-reviews"
+	reviewsRoute = "POST /skills/delivery/agent-reviews"
 	headSHA      = "0123456789abcdef0123456789abcdef01234567"
 	reviewURL    = "https://github.com/korurlabs/sandbox/pull/12#pullrequestreview-77"
 	postedJSON   = `{"success":true,"data":{"reviewId":77,"state":"APPROVED","url":"` + reviewURL + `"}}`
@@ -28,7 +28,7 @@ const (
 
 // TestPostSendsTheReviewAndPrintsItsLink checks that post sends the flags and the body file as the
 // contract's JSON, with the machine token and no organization header, prints the review's link,
-// and keeps Kaya's answer for --json.
+// and keeps Skills' answer for --json.
 func TestPostSendsTheReviewAndPrintsItsLink(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(reviewsRoute, http.StatusCreated, postedJSON)
@@ -57,10 +57,10 @@ func TestPostSendsTheReviewAndPrintsItsLink(t *testing.T) {
 	}
 }
 
-// TestPostPrintsAutoMergeWhenKayaReportsIt checks that the success line ends with the auto-merge
-// result when Kaya's answer carries one; without it, as an older Kaya answers, the line is
+// TestPostPrintsAutoMergeWhenSkillsReportsIt checks that the success line ends with the auto-merge
+// result when Skills' answer carries one; without it, as an older Skills answers, the line is
 // unchanged (see TestPostSendsTheReviewAndPrintsItsLink).
-func TestPostPrintsAutoMergeWhenKayaReportsIt(t *testing.T) {
+func TestPostPrintsAutoMergeWhenSkillsReportsIt(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(reviewsRoute, http.StatusCreated, `{"success":true,"data":{"reviewId":77,"state":"APPROVED","url":"`+
 		reviewURL+`","autoMerge":"ENABLED"}}`)
@@ -90,7 +90,7 @@ func TestPostReadsTheBodyFromStdin(t *testing.T) {
 }
 
 // TestPostStopsWhenThePullRequestMovedOn checks that a 409 with an agent work code exits 4 with
-// Kaya's code and both heads on stderr, and that the post is sent once, never retried.
+// Skills' code and both heads on stderr, and that the post is sent once, never retried.
 func TestPostStopsWhenThePullRequestMovedOn(t *testing.T) {
 	api := newAPI(t)
 	api.Respond(reviewsRoute, http.StatusConflict, `{"success":false,"error":{"code":"KAY_AGW_049",`+
@@ -125,7 +125,7 @@ func TestPostTreatsARefusedCallerAsRefusedNotStale(t *testing.T) {
 }
 
 // TestPostRefusesBadFlagsBeforeAnyCall checks that a wrong event, COMMENT included since it gives
-// no verdict, a wrong head, number or an empty body is refused before Kaya is called, so a
+// no verdict, a wrong head, number or an empty body is refused before Skills is called, so a
 // malformed review never reaches GitHub.
 func TestPostRefusesBadFlagsBeforeAnyCall(t *testing.T) {
 	cases := map[string]struct {
@@ -153,7 +153,7 @@ func TestPostRefusesBadFlagsBeforeAnyCall(t *testing.T) {
 	}
 }
 
-// newAPI starts a mock API on a laptop: OBA_API_URL points at the mock and KAYA_RECORDER_TOKEN
+// newAPI starts a mock API on a laptop: OBA_API_URL points at the mock and SKILLS_RECORDER_TOKEN
 // holds the reviewer agent's machine token. A stored sign-in and an OBA_TOKEN are there too, so a
 // test sees that post sends neither.
 func newAPI(t *testing.T) *clitest.MockAPI {
@@ -163,24 +163,24 @@ func newAPI(t *testing.T) *clitest.MockAPI {
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
 	t.Setenv("OBA_API_URL", api.URL())
 	t.Setenv("OBA_TOKEN", "oat_must_not_be_sent")
-	t.Setenv("KAYA_RECORDER_TOKEN", machineToken)
+	t.Setenv("SKILLS_RECORDER_TOKEN", machineToken)
 	return api
 }
 
-// run runs "oba kaya agent-review post" with args and stdin.
+// run runs "oba skills agent-review post" with args and stdin.
 func run(t *testing.T, stdin string, args ...string) (string, string, error) {
 	t.Helper()
 	return runAgentReview(t, stdin, append([]string{"post"}, args...)...)
 }
 
-// runAgentReview runs "oba kaya agent-review" with args and stdin.
+// runAgentReview runs "oba skills agent-review" with args and stdin.
 func runAgentReview(t *testing.T, stdin string, args ...string) (string, string, error) {
 	t.Helper()
-	group := &cobra.Command{Use: "kaya"}
+	group := &cobra.Command{Use: "skills"}
 	group.AddCommand(NewCmd())
 	root := &cobra.Command{Use: "oba", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(group)
-	return clitest.RunCLI(t, root, stdin, append([]string{"kaya", "agent-review"}, args...)...)
+	return clitest.RunCLI(t, root, stdin, append([]string{"skills", "agent-review"}, args...)...)
 }
 
 // writeFile writes content to name in a new temporary folder and returns its path.

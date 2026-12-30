@@ -270,7 +270,7 @@
     "at": "2026-10-01T09:00:30Z",
     "cwd": "{{REPO}}",
     "event": "PostToolUse",
-    "file_path": "{{REPO}}/projects/kaya/cli/main.go",
+    "file_path": "{{REPO}}/projects/skills/cli/main.go",
     "ok": true,
     "seq": 31,
     "tool_name": "Write",

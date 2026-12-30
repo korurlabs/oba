@@ -38,7 +38,7 @@ type Session struct {
 // RegisterSession records a live session. Without a session id it is the launcher's record of
 // its process.
 func (c *Checkout) RegisterSession(s Session) error {
-	if err := c.ensureKayaDir(); err != nil {
+	if err := c.ensureSkillsDir(); err != nil {
 		return err
 	}
 	name := fmt.Sprintf("pid-%d.json", s.PID)
@@ -86,7 +86,7 @@ func (c *Checkout) LiveSessions(excludePID int) ([]Session, error) {
 			continue
 		}
 		path := filepath.Join(c.sessionsDir(), entry.Name())
-		data, err := os.ReadFile(path) // #nosec G304 -- a file of the checkout's own .kaya/sessions
+		data, err := os.ReadFile(path) // #nosec G304 -- a file of the checkout's own .skills/sessions
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}

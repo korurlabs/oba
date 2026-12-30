@@ -23,7 +23,7 @@ func TestSessionOf_prefersTheCallersProcessThenTheOnlyNamedSession(t *testing.T)
 		{"own launcher record falls through", 2, []delivery.Session{{PID: 1, SessionID: "a"}, {PID: 2}}, "a"},
 		{"several and none is ours", 9, []delivery.Session{{PID: 1, SessionID: "a"}, {PID: 2, SessionID: "b"}}, ""},
 		{"none", 9, nil, ""},
-		{"an id Kaya would refuse", 1, []delivery.Session{{PID: 1, SessionID: "not valid"}}, ""},
+		{"an id Skills would refuse", 1, []delivery.Session{{PID: 1, SessionID: "not valid"}}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestSplit_withoutHeadingsHoldsNoLesson(t *testing.T) {
 	}
 }
 
-// memoryStore answers like Kaya: a search sees the repository's and the organization-wide
+// memoryStore answers like Skills: a search sees the repository's and the organization-wide
 // lessons, and only finds what was added.
 type memoryStore struct {
 	lessons []client.Lesson

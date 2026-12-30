@@ -72,24 +72,24 @@ func TestDropInSha256_isLowerCaseHex(t *testing.T) {
 	}
 }
 
-func TestUserSettingsKayaHooks_countsOnlyKayasOwnGroups(t *testing.T) {
+func TestUserSettingsSkillsHooks_countsOnlySkillsOwnGroups(t *testing.T) {
 	opts := testOptions(t)
-	if count, err := UserSettingsKayaHooks(opts); err != nil || count != 0 {
+	if count, err := UserSettingsSkillsHooks(opts); err != nil || count != 0 {
 		t.Fatalf("no settings file: %d, %v", count, err)
 	}
 	write(t, ClaudeSettingsPath(opts), `{"hooks": {
   "SessionStart": [
-    {"hooks": [{"type": "command", "command": "/usr/local/bin/oba kaya hook session-start"}]},
-    {"hooks": [{"type": "command", "command": "/home/someone/.local/bin/kaya hook record"}]},
+    {"hooks": [{"type": "command", "command": "/usr/local/bin/oba skills hook session-start"}]},
+    {"hooks": [{"type": "command", "command": "/home/someone/.local/bin/skills hook record"}]},
     {"hooks": [{"type": "command", "command": "echo mine"}]}
   ],
-  "Stop": [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/oba kaya hook record"}]}]
+  "Stop": [{"hooks": [{"type": "command", "command": "/opt/homebrew/bin/oba skills hook record"}]}]
 }}`)
-	if count, err := UserSettingsKayaHooks(opts); err != nil || count != 3 {
+	if count, err := UserSettingsSkillsHooks(opts); err != nil || count != 3 {
 		t.Fatalf("count = %d, %v; want 3", count, err)
 	}
 	write(t, ClaudeSettingsPath(opts), `{"hooks": `)
-	if _, err := UserSettingsKayaHooks(opts); err == nil || !strings.Contains(err.Error(), ClaudeSettingsPath(opts)) {
+	if _, err := UserSettingsSkillsHooks(opts); err == nil || !strings.Contains(err.Error(), ClaudeSettingsPath(opts)) {
 		t.Fatalf("a damaged settings file: %v", err)
 	}
 }

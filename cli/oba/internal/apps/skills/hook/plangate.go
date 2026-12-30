@@ -32,25 +32,25 @@ var (
 	// planGateWindow is how long a call waits for the verdict: a minute less than the hook's
 	// timeout, so the gate still answers with the link before Claude Code cancels it.
 	planGateWindow = time.Duration(install.PlanGateTimeout)*time.Second - time.Minute
-	// planShowBound bounds the wait for the plan to reach Kaya before its link is shown.
+	// planShowBound bounds the wait for the plan to reach Skills before its link is shown.
 	planShowBound = 8 * time.Second
-	// planSendPoll is how often the gate looks whether the plan reached Kaya.
+	// planSendPoll is how often the gate looks whether the plan reached Skills.
 	planSendPoll = 250 * time.Millisecond
-	// planPoll is how often the gate asks Kaya for the verdict while it waits.
+	// planPoll is how often the gate asks Skills for the verdict while it waits.
 	planPoll = 3 * time.Second
-	// planState reports whether the session's queue and Kaya hold the plan; tests replace it.
+	// planState reports whether the session's queue and Skills hold the plan; tests replace it.
 	planState = sender.SessionPlanState
 )
 
-// errNotKaya is the gate's reason for a checkout Kaya does not record, where no plan reaches Kaya.
-var errNotKaya = errors.New("this checkout is not on Kaya's repository list, so the plan is not in Kaya")
+// errNotSkills is the gate's reason for a checkout Skills does not record, where no plan reaches Skills.
+var errNotSkills = errors.New("this checkout is not on Skills' repository list, so the plan is not in Skills")
 
-// gatedPlan is the Kaya plan version the gate showed for one plan text.
+// gatedPlan is the Skills plan version the gate showed for one plan text.
 type gatedPlan struct {
 	PlanID  string `json:"planId"`
 	PlanURL string `json:"planUrl"`
 	Version int    `json:"version"`
-	// Approved is set once Kaya knows the version approved: by a reviewer, or by the terminal
+	// Approved is set once Skills knows the version approved: by a reviewer, or by the terminal
 	// approval the gate reported.
 	Approved bool `json:"approved,omitempty"`
 }
@@ -64,12 +64,12 @@ type gate struct {
 	checkout              *delivery.Checkout
 }
 
-// planGate is oba kaya hook plan-gate. Before ExitPlanMode it holds the plan for the review in
-// Kaya: the first call of a plan text denies with the link of the plan version in Kaya, and tells
+// planGate is oba skills hook plan-gate. Before ExitPlanMode it holds the plan for the review in
+// Skills: the first call of a plan text denies with the link of the plan version in Skills, and tells
 // Claude to call again at once; the next call waits for the verdict and allows on an approval,
 // denies with the reviewer's text otherwise, and asks in the terminal when no verdict comes in
-// time. After ExitPlanMode it tells Kaya that the person approved the plan in the terminal. Every
-// failure leaves the call to Claude Code's plan dialog, as without Kaya.
+// time. After ExitPlanMode it tells Skills that the person approved the plan in the terminal. Every
+// failure leaves the call to Claude Code's plan dialog, as without Skills.
 func planGate(ctx context.Context, in hookInput, w, stderr io.Writer) error {
 	// A cloud agent run has nobody at a terminal, and its plan is decided through the run's ticket.
 	if machine.Cloud() {
@@ -77,13 +77,13 @@ func planGate(ctx context.Context, in hookInput, w, stderr io.Writer) error {
 	}
 	if in.Event == "PostToolUse" {
 		err := terminalApproval(ctx, in, stderr)
-		if err == nil || errors.Is(err, errNotKaya) {
+		if err == nil || errors.Is(err, errNotSkills) {
 			return nil
 		}
-		logProblem(stderr, "the approval in the terminal did not reach Kaya: "+err.Error())
+		logProblem(stderr, "the approval in the terminal did not reach Skills: "+err.Error())
 
-		// The plan already went ahead in the terminal, so only this message tells the person that Kaya missed it.
-		message := "Kaya did not record the approval you gave in the terminal, so the plan stays unapproved in Kaya: " + err.Error()
+		// The plan already went ahead in the terminal, so only this message tells the person that Skills missed it.
+		message := "Skills did not record the approval you gave in the terminal, so the plan stays unapproved in Skills: " + err.Error()
 		return hookFailed(stderr, gateAnswer(w, "", "", message, nil))
 	}
 	plan, _ := in.ToolInput["plan"].(string)
@@ -101,7 +101,7 @@ func planGate(ctx context.Context, in hookInput, w, stderr io.Writer) error {
 }
 
 // openGate reads the gate's state of the session for the plan text of the event, in a checkout
-// Kaya records.
+// Skills records.
 func openGate(ctx context.Context, in hookInput, plan string) (*gate, error) {
 	if !delivery.ValidSessionID(in.SessionID) {
 		return nil, errors.New("the event has no valid session id")
@@ -110,14 +110,14 @@ func openGate(ctx context.Context, in hookInput, plan string) (*gate, error) {
 		return nil, errors.New("the ExitPlanMode call carries no plan")
 	}
 	if utf8.RuneCountInString(plan) > capture.PlanContentLimit {
-		return nil, fmt.Errorf("the plan has more than %d characters, more than Kaya records", capture.PlanContentLimit)
+		return nil, fmt.Errorf("the plan has more than %d characters, more than Skills records", capture.PlanContentLimit)
 	}
 	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	if checkout.Kind == delivery.NotKaya || checkout.Kind == delivery.NotRepository {
-		return nil, errNotKaya
+	if checkout.Kind == delivery.NotSkills || checkout.Kind == delivery.NotRepository {
+		return nil, errNotSkills
 	}
 	stateDir, err := capture.EnsureStateDir()
 	if err != nil {
@@ -147,7 +147,7 @@ func planHash(plan string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// connect finds the machine token the gate's calls to Kaya carry.
+// connect finds the machine token the gate's calls to Skills carry.
 func (g *gate) connect(ctx context.Context) error {
 	m, err := delivery.ConnectMachine(ctx)
 	if err != nil {
@@ -175,15 +175,15 @@ func (g *gate) save(entry gatedPlan) error {
 	return nil
 }
 
-// find waits, for at most planShowBound, until Kaya holds the plan text as the session's plan, and
+// find waits, for at most planShowBound, until Skills holds the plan text as the session's plan, and
 // answers that plan with its latest version, which is then this text. The record hook queues the
 // plan beside the gate, so the gate sends the session's queue itself once the plan is queued:
-// sending before then could carry the event of the call without its plan. A plan Kaya did not take
+// sending before then could carry the event of the call without its plan. A plan Skills did not take
 // in time is an error, so no older version's link is ever shown.
 func (g *gate) find(ctx context.Context) (gatedPlan, error) {
 	ctx, cancel := context.WithTimeout(ctx, planShowBound)
 	defer cancel()
-	late := fmt.Errorf("the plan did not show in Kaya within %s", planShowBound)
+	late := fmt.Errorf("the plan did not show in Skills within %s", planShowBound)
 	for {
 		queued, sent, err := planState(g.sessionID, g.plan)
 		if err != nil {
@@ -193,7 +193,7 @@ func (g *gate) find(ctx context.Context) (gatedPlan, error) {
 		case sent:
 			plans, err := g.api.SessionPlans(ctx, g.sessionID)
 			if err != nil && ctx.Err() == nil {
-				return gatedPlan{}, fmt.Errorf("read the session's plans in Kaya: %w", err)
+				return gatedPlan{}, fmt.Errorf("read the session's plans in Skills: %w", err)
 			}
 			for _, plan := range plans {
 				if plan.Kind == "SESSION" {
@@ -202,7 +202,7 @@ func (g *gate) find(ctx context.Context) (gatedPlan, error) {
 			}
 		case queued:
 			if err := flushQueue(ctx, g.sessionID); err != nil && ctx.Err() == nil {
-				return gatedPlan{}, fmt.Errorf("the plan did not reach Kaya: %w", err)
+				return gatedPlan{}, fmt.Errorf("the plan did not reach Skills: %w", err)
 			}
 		}
 		select {
@@ -213,7 +213,7 @@ func (g *gate) find(ctx context.Context) (gatedPlan, error) {
 	}
 }
 
-// show is the first call of a plan text: it denies with the link of the plan's version in Kaya
+// show is the first call of a plan text: it denies with the link of the plan's version in Skills
 // and asks Claude to call again at once, which a deny reason that says "wait" would not do.
 func (g *gate) show(ctx context.Context, w, stderr io.Writer) error {
 	entry, err := g.find(ctx)
@@ -225,13 +225,13 @@ func (g *gate) show(ctx context.Context, w, stderr io.Writer) error {
 	if err := g.save(entry); err != nil {
 		return failOpen(w, stderr, err.Error())
 	}
-	link := fmt.Sprintf("Plan v%d is in Kaya for review: %s", entry.Version, entry.PlanURL)
+	link := fmt.Sprintf("Plan v%d is in Skills for review: %s", entry.Version, entry.PlanURL)
 	reason := link + ". Tell the user this link in one line, then call ExitPlanMode again right away: " +
-		"that call waits until a reviewer approves or asks for changes in Kaya."
+		"that call waits until a reviewer approves or asks for changes in Skills."
 	return hookFailed(stderr, gateAnswer(w, "deny", reason, link, nil))
 }
 
-// verdict is what Kaya holds on the gated version: the reviewers' feedback on it, and the decision
+// verdict is what Skills holds on the gated version: the reviewers' feedback on it, and the decision
 // that ends the wait, empty while there is none. stop says why the version can get no verdict.
 type verdict struct {
 	decision string
@@ -246,7 +246,7 @@ type verdict struct {
 func (g *gate) verdictOf(ctx context.Context, entry gatedPlan) (verdict, error) {
 	pending, err := g.api.PendingFeedback(ctx, []string{g.sessionID})
 	if err != nil {
-		return verdict{}, fmt.Errorf("read the plan feedback in Kaya: %w", err)
+		return verdict{}, fmt.Errorf("read the plan feedback in Skills: %w", err)
 	}
 	var v verdict
 	for _, item := range pending {
@@ -263,7 +263,7 @@ func (g *gate) verdictOf(ctx context.Context, entry gatedPlan) (verdict, error) 
 	}
 	plans, err := g.api.SessionPlans(ctx, g.sessionID)
 	if err != nil {
-		return verdict{}, fmt.Errorf("read the session's plans in Kaya: %w", err)
+		return verdict{}, fmt.Errorf("read the session's plans in Skills: %w", err)
 	}
 	for _, plan := range plans {
 		if plan.PlanID != entry.PlanID {
@@ -271,13 +271,13 @@ func (g *gate) verdictOf(ctx context.Context, entry gatedPlan) (verdict, error) 
 		}
 		switch {
 		case plan.LatestVersionNumber != entry.Version:
-			v.stop = fmt.Sprintf("Kaya holds plan v%d now, not v%d", plan.LatestVersionNumber, entry.Version)
+			v.stop = fmt.Sprintf("Skills holds plan v%d now, not v%d", plan.LatestVersionNumber, entry.Version)
 		case plan.ReviewState == client.ReviewApproved:
 			v.decision = client.DecisionApprove
 		case plan.ReviewState == client.ReviewChangesRequested:
 			v.decision = client.DecisionRequestChanges
 		case plan.ReviewState == client.ReviewClosed:
-			v.stop = fmt.Sprintf("plan v%d was closed in Kaya", entry.Version)
+			v.stop = fmt.Sprintf("plan v%d was closed in Skills", entry.Version)
 		}
 	}
 	if v.decision == "" && len(v.items) > 0 {
@@ -287,7 +287,7 @@ func (g *gate) verdictOf(ctx context.Context, entry gatedPlan) (verdict, error) 
 }
 
 // wait is a later call of a plan text whose link was shown: it reads the verdict every planPoll
-// for planGateWindow. A refusal of Kaya ends the wait without a decision; a call that did not get
+// for planGateWindow. A refusal of Skills ends the wait without a decision; a call that did not get
 // through is tried again at the next poll.
 func (g *gate) wait(ctx context.Context, entry gatedPlan, input map[string]any, w, stderr io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, planGateWindow)
@@ -304,7 +304,7 @@ func (g *gate) wait(ctx context.Context, entry gatedPlan, input map[string]any, 
 			return g.answer(ctx, entry, v, input, w, stderr)
 		}
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-			// The window ended during the call: no verdict, not a failure of Kaya.
+			// The window ended during the call: no verdict, not a failure of Skills.
 			err = nil
 		}
 		select {
@@ -319,10 +319,10 @@ func (g *gate) wait(ctx context.Context, entry gatedPlan, input map[string]any, 
 func (g *gate) noVerdict(entry gatedPlan, lastErr error, w, stderr io.Writer) error {
 	window := planGateWindow.Round(time.Second).String()
 	if lastErr != nil {
-		logProblem(stderr, fmt.Sprintf("no verdict on plan v%d within %s; the last call to Kaya failed: %v", entry.Version, window, lastErr))
+		logProblem(stderr, fmt.Sprintf("no verdict on plan v%d within %s; the last call to Skills failed: %v", entry.Version, window, lastErr))
 	}
-	reason := fmt.Sprintf("Plan v%d waits for review in Kaya: %s. No verdict came within %s; answer here.", entry.Version, entry.PlanURL, window)
-	message := fmt.Sprintf("No verdict in Kaya within %s on plan v%d: %s. The plan dialog decides.", window, entry.Version, entry.PlanURL)
+	reason := fmt.Sprintf("Plan v%d waits for review in Skills: %s. No verdict came within %s; answer here.", entry.Version, entry.PlanURL, window)
+	message := fmt.Sprintf("No verdict in Skills within %s on plan v%d: %s. The plan dialog decides.", window, entry.Version, entry.PlanURL)
 	return hookFailed(stderr, gateAnswer(w, "ask", reason, message, nil))
 }
 
@@ -340,20 +340,20 @@ func (g *gate) answer(ctx context.Context, entry gatedPlan, v verdict, input map
 	var err error
 	if v.decision == client.DecisionApprove {
 		if saveErr := g.save(gatedPlan{PlanID: entry.PlanID, PlanURL: entry.PlanURL, Version: entry.Version, Approved: true}); saveErr != nil {
-			// rule-10-no-op -- reason: the approval still holds; after the call the gate reports it to Kaya once more,
-			// which Kaya takes as a repeat.
+			// rule-10-no-op -- reason: the approval still holds; after the call the gate reports it to Skills once more,
+			// which Skills takes as a repeat.
 			logProblem(stderr, saveErr.Error())
 		}
-		reviewed := cut(strings.TrimSpace("Kaya: "+link+" was approved.\n"+text), maxContext)
-		err = gateAnswer(w, "allow", "Approved in Kaya: "+link, "Plan approved in Kaya: "+link,
+		reviewed := cut(strings.TrimSpace("Skills: "+link+" was approved.\n"+text), maxContext)
+		err = gateAnswer(w, "allow", "Approved in Skills: "+link, "Plan approved in Skills: "+link,
 			map[string]any{"updatedInput": input, "additionalContext": reviewed})
 	} else {
 		if text == "" {
 			text = "A reviewer asked for changes."
 		}
-		reason := cut("Kaya review of "+link+":\n"+text, maxContext-200) +
+		reason := cut("Skills review of "+link+":\n"+text, maxContext-200) +
 			"\nRevise the plan to address this feedback, then call ExitPlanMode again."
-		err = gateAnswer(w, "deny", reason, "Changes asked in Kaya on "+link, nil)
+		err = gateAnswer(w, "deny", reason, "Changes asked in Skills on "+link, nil)
 	}
 	if err != nil {
 		return hookFailed(stderr, err)
@@ -362,7 +362,7 @@ func (g *gate) answer(ctx context.Context, entry gatedPlan, v verdict, input map
 		return nil
 	}
 	if g.checkout.Kind == delivery.Delivered {
-		// An acknowledgement that does not reach Kaya waits for oba kaya watch, which also keeps the
+		// An acknowledgement that does not reach Skills waits for oba skills watch, which also keeps the
 		// feedback out of the session's inbox.
 		return hookFailed(stderr, ackBranchFeedback(context.WithoutCancel(ctx), g.checkout, g.api, g.sessionID, v.items))
 	}
@@ -375,15 +375,15 @@ func (g *gate) answer(ctx context.Context, entry gatedPlan, v verdict, input map
 	if _, err := g.api.AckFeedback(ackCtx, g.sessionID, ids); err != nil {
 		// rule-10-no-op -- reason: a checkout not cut over has no watcher to post the ids later, and there only this gate reads
 		// the feedback again: on the same version, where it gives the same verdict.
-		logProblem(stderr, "the plan feedback given to the session was not acknowledged in Kaya: "+err.Error())
+		logProblem(stderr, "the plan feedback given to the session was not acknowledged in Skills: "+err.Error())
 	}
 	return nil
 }
 
-// terminalApproval runs after ExitPlanMode: unless the gate allowed the call on Kaya's approval,
-// the person approved the plan in the terminal, and Kaya records that approval for the version.
+// terminalApproval runs after ExitPlanMode: unless the gate allowed the call on Skills' approval,
+// the person approved the plan in the terminal, and Skills records that approval for the version.
 // A call that failed carries its error text instead of the tool's answer, and approved nothing.
-// An error means Kaya did not record the approval.
+// An error means Skills did not record the approval.
 func terminalApproval(ctx context.Context, in hookInput, stderr io.Writer) error {
 	response, ok := in.ToolResponse.(map[string]any)
 	if !ok {
@@ -405,7 +405,7 @@ func terminalApproval(ctx context.Context, in hookInput, stderr io.Writer) error
 		return err
 	}
 	if !seen {
-		// The gate never showed this plan, as when Kaya was unreachable then; it may be in Kaya now.
+		// The gate never showed this plan, as when Skills was unreachable then; it may be in Skills now.
 		if entry, err = g.find(ctx); err != nil {
 			return err
 		}
@@ -415,17 +415,17 @@ func terminalApproval(ctx context.Context, in hookInput, stderr io.Writer) error
 	}
 	entry.Approved = true
 	if err := g.save(entry); err != nil {
-		// rule-10-no-op -- reason: Kaya holds the approval; without the mark the next call of the plan reports it once
-		// more, which Kaya takes as a repeat.
+		// rule-10-no-op -- reason: Skills holds the approval; without the mark the next call of the plan reports it once
+		// more, which Skills takes as a repeat.
 		logProblem(stderr, err.Error())
 	}
 	return nil
 }
 
-// failOpen gives no decision, so Claude Code shows its plan dialog as it does without Kaya, and
+// failOpen gives no decision, so Claude Code shows its plan dialog as it does without Skills, and
 // says why: in the recorder log and to the person.
 func failOpen(w, stderr io.Writer, reason string) error {
-	message := "Kaya plan review skipped, the plan dialog decides: " + reason
+	message := "Skills plan review skipped, the plan dialog decides: " + reason
 	logProblem(stderr, message)
 	return hookFailed(stderr, gateAnswer(w, "", "", message, nil))
 }

@@ -1,5 +1,5 @@
-// Package guardrail holds what oba kaya guardrail new decides locally: the values a guardrail file
-// may hold, the checks Kaya repeats when the file is proposed, and the file it writes.
+// Package guardrail holds what oba skills guardrail new decides locally: the values a guardrail file
+// may hold, the checks Skills repeats when the file is proposed, and the file it writes.
 package guardrail
 
 // Dir is where a guardrail lives in a repository, and so below the directory new writes into.

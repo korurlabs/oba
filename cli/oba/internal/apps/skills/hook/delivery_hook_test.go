@@ -24,12 +24,12 @@ var toolsBeyondReadOnly = []string{"Bash", "Monitor", "PowerShell", "Workflow", 
 var keptTools = []string{"Read", "Grep", "SubagentHandback"}
 
 func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
+	skills, root := skillstest.SetupDelivery(t)
 
 	for _, tool := range toolsBeyondReadOnly {
 		out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": map[string]any{"command": "ls"}}), "hook", "pre-tool-use")
-		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Kaya config on this machine for") ||
-			!strings.Contains(out, "Run `oba kaya sync` online once.") {
+		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Skills config on this machine for") ||
+			!strings.Contains(out, "Run `oba skills sync` online once.") {
 			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
 		}
 	}
@@ -39,23 +39,23 @@ func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
 			t.Fatalf("%s: out = %q, err = %v", tool, out, err)
 		}
 	}
-	if kaya.Requests.Load() != 0 {
-		t.Fatalf("the hook called the API %d times", kaya.Requests.Load())
+	if skills.Requests.Load() != 0 {
+		t.Fatalf("the hook called the API %d times", skills.Requests.Load())
 	}
 }
 
 // TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession checks that a cloud session
-// whose start fetched no release is not told to run oba kaya sync, which the same guard refuses,
+// whose start fetched no release is not told to run oba skills sync, which the same guard refuses,
 // but to start a new session, whose start fetches the release again.
 func TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession(t *testing.T) {
 	_, root := skillstest.SetupDelivery(t)
 	machinetest.Cloud(t, "0.7.0\n")
 
 	for _, tool := range toolsBeyondReadOnly {
-		out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": map[string]any{"command": "oba kaya sync"}}), "hook", "pre-tool-use")
+		out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": map[string]any{"command": "oba skills sync"}}), "hook", "pre-tool-use")
 
-		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "the session start could not fetch it from Kaya. Start a new session.") ||
-			strings.Contains(out, "oba kaya sync") {
+		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "the session start could not fetch it from Skills. Start a new session.") ||
+			strings.Contains(out, "oba skills sync") {
 			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
 		}
 	}
@@ -100,15 +100,15 @@ func TestSessionStartBudget_endsBeforeClaudeCodeCancelsTheHook(t *testing.T) {
 }
 
 func TestPreToolUse_refusesAnEditOfADeliveredConventionDoc(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
+	skills, root := skillstest.SetupDelivery(t)
 	doc := "docs/private/conventions/backend/32-soft-delete-convention.md"
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", doc: "# Soft delete\n"}, "AGENTS.md")
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", doc: "# Soft delete\n"}, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil || !strings.Contains(out, "config release 1 (FRESH)") {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
 
 	out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(root, filepath.FromSlash(doc))}}), "hook", "pre-tool-use")
-	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "oba kaya propose") {
+	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "oba skills propose") {
 		t.Fatalf("edit of a delivered doc: %s, %v", out, err)
 	}
 	out, err = run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(root, "docs", "private", "projects", "notes.md")}}), "hook", "pre-tool-use")
@@ -118,14 +118,14 @@ func TestPreToolUse_refusesAnEditOfADeliveredConventionDoc(t *testing.T) {
 }
 
 func TestPreToolUse_refusesAnEditOfADeliveredProjectAgentsFile(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", "projects/kagi/AGENTS.md": "# Kagi\n"}, "AGENTS.md")
+	skills, root := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", "projects/kagi/AGENTS.md": "# Kagi\n"}, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil || !strings.Contains(out, "config release 1 (FRESH)") {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
 
 	out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(root, "projects", "kagi", "AGENTS.md")}}), "hook", "pre-tool-use")
-	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "oba kaya propose") {
+	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "oba skills propose") {
 		t.Fatalf("edit of a delivered project AGENTS.md: %s, %v", out, err)
 	}
 	out, err = run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(root, "projects", "kagi", "operator", "AGENTS.md")}}), "hook", "pre-tool-use")
@@ -135,8 +135,8 @@ func TestPreToolUse_refusesAnEditOfADeliveredProjectAgentsFile(t *testing.T) {
 }
 
 func TestSessionStart_warnsWhenStartedBelowTheCheckoutRoot(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
+	skills, root := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
 	sub := filepath.Join(root, "projects", "kagi")
 	if err := os.MkdirAll(sub, 0o750); err != nil {
 		t.Fatal(err)
@@ -148,14 +148,14 @@ func TestSessionStart_warnsWhenStartedBelowTheCheckoutRoot(t *testing.T) {
 		t.Fatalf("session below the root: %s, %v", out, err)
 	}
 	out, err = run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "session_id": "sess-2", "source": "startup"}), "hook", "session-start")
-	if err != nil || !strings.Contains(out, `"additionalContext":"Kaya config.`) || strings.Contains(out, "Warning:") {
+	if err != nil || !strings.Contains(out, `"additionalContext":"Skills config.`) || strings.Contains(out, "Warning:") {
 		t.Fatalf("session at the root: %s, %v", out, err)
 	}
 }
 
-func TestSessionStart_launchedOfflineSaysKayaIsUnreachable(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
+func TestSessionStart_launchedOfflineSaysSkillsIsUnreachable(t *testing.T) {
+	skills, root := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
@@ -168,7 +168,7 @@ func TestSessionStart_launchedOfflineSaysKayaIsUnreachable(t *testing.T) {
 
 	out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "session_id": "sess-1", "source": "startup"}), "hook", "session-start")
 
-	want := "Kaya is unreachable; this session runs on config release 1 of 2026-10-24T10:00:00.000Z. (dial tcp 127.0.0.1:1: connection refused)"
+	want := "Skills is unreachable; this session runs on config release 1 of 2026-10-24T10:00:00.000Z. (dial tcp 127.0.0.1:1: connection refused)"
 	if err != nil || !strings.Contains(out, want) {
 		t.Fatalf("launched offline session start: %s, %v", out, err)
 	}
@@ -180,9 +180,9 @@ func TestSessionStart_launchedOfflineSaysKayaIsUnreachable(t *testing.T) {
 	}
 }
 
-func TestSessionStart_launchedSignedOutOfKagiDoesNotCallKayaUnreachable(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n"}, "AGENTS.md")
+func TestSessionStart_launchedSignedOutOfKagiDoesNotCallSkillsUnreachable(t *testing.T) {
+	skills, root := skillstest.SetupDelivery(t)
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n"}, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
@@ -201,13 +201,13 @@ func TestSessionStart_launchedSignedOutOfKagiDoesNotCallKayaUnreachable(t *testi
 }
 
 func TestSessionStart_aTrackedPathInANewerReleaseRegistersTheSessionOnTheActiveOne(t *testing.T) {
-	kaya, root := skillstest.SetupDelivery(t)
+	skills, root := skillstest.SetupDelivery(t)
 	files := map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}
-	kaya.Publish(t, 1, files, "AGENTS.md")
+	skills.Publish(t, 1, files, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
-	// A branch from before Kaya delivered the team conventions still tracks them.
+	// A branch from before Skills delivered the team conventions still tracks them.
 	team := filepath.Join(root, "docs", "private", "conventions", "team.md")
 	if err := os.MkdirAll(filepath.Dir(team), 0o750); err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func TestSessionStart_aTrackedPathInANewerReleaseRegistersTheSessionOnTheActiveO
 	skillstest.Git(t, root, "add", "--", "docs/private/conventions/team.md")
 	skillstest.Git(t, root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "team")
 	files["docs/private/conventions/team.md"] = "team\n"
-	kaya.Publish(t, 2, files, "AGENTS.md")
+	skills.Publish(t, 2, files, "AGENTS.md")
 
 	out, err := run(t, skillstest.HookEvent(t, map[string]any{"cwd": root, "session_id": "sess-1", "source": "startup"}), "hook", "session-start")
 
@@ -233,7 +233,7 @@ func TestSessionStart_aTrackedPathInANewerReleaseRegistersTheSessionOnTheActiveO
 	if data, err := os.ReadFile(team); err != nil || string(data) != "ours\n" {
 		t.Fatalf("team.md = %q, %v", data, err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, ".kaya", "sessions", "sess-1.json"))
+	data, err := os.ReadFile(filepath.Join(root, ".skills", "sessions", "sess-1.json"))
 	if err != nil {
 		t.Fatalf("the session was not registered: %v", err)
 	}

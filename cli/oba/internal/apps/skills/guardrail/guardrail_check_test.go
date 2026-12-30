@@ -29,7 +29,7 @@ func TestCheck_takesAValidPermissionAndHook(t *testing.T) {
 	}
 }
 
-func TestCheck_refusesWhatKayaRefuses(t *testing.T) {
+func TestCheck_refusesWhatSkillsRefuses(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(*Guardrail)

@@ -24,11 +24,11 @@ const (
 	nullSHA       = "0000000000000000000000000000000000000000"
 )
 
-// delivered sets up a checkout with one commit and release 1 of Kaya in place, and returns the
-// fake Kaya and the checkout's root, which is the working directory.
-func delivered(t *testing.T) (*skillstest.FakeKaya, string) {
+// delivered sets up a checkout with one commit and release 1 of Skills in place, and returns the
+// fake Skills and the checkout's root, which is the working directory.
+func delivered(t *testing.T) (*skillstest.FakeSkills, string) {
 	t.Helper()
-	kaya, root := skillstest.SetupDelivery(t)
+	skills, root := skillstest.SetupDelivery(t)
 	for key, value := range map[string]string{
 		"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
 		"GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
@@ -39,11 +39,11 @@ func delivered(t *testing.T) (*skillstest.FakeKaya, string) {
 	skillstest.Git(t, root, "add", "README.md")
 	skillstest.Git(t, root, "commit", "-q", "-m", "first")
 	skillstest.Git(t, root, "branch", "-M", "main")
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": agentsContent, ".agents/skills/demo/SKILL.md": skillContent})
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": agentsContent, ".agents/skills/demo/SKILL.md": skillContent})
 	if out, err := skillstest.Sync(t); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
-	return kaya, root
+	return skills, root
 }
 
 func writeFile(t *testing.T, path, content string) {
@@ -93,7 +93,7 @@ func readContent(t *testing.T, path string) string {
 	return string(data)
 }
 
-// addWorktree adds a linked worktree of root on a new branch. git runs no hook of Kaya here,
+// addWorktree adds a linked worktree of root on a new branch. git runs no hook of Skills here,
 // since the test's global git config is empty.
 func addWorktree(t *testing.T, root, name string) string {
 	t.Helper()
@@ -164,7 +164,7 @@ func TestPreCommit_refusesAForceAddedDeliveredPathAndNamesTheFix(t *testing.T) {
 
 func TestPreCommit_refusesAStagedTypeChangeOfADeliveredPath(t *testing.T) {
 	_, root := delivered(t)
-	// A commit made without the hook tracks Kaya's link; replacing it by a file is a type change.
+	// A commit made without the hook tracks Skills' link; replacing it by a file is a type change.
 	skillstest.Git(t, root, "add", "-f", "AGENTS.md")
 	skillstest.Git(t, root, "commit", "-q", "-m", "track the link")
 	if err := os.Remove(filepath.Join(root, "AGENTS.md")); err != nil {
@@ -185,19 +185,19 @@ func TestPreCommit_refusesAStagedTypeChangeOfADeliveredPath(t *testing.T) {
 func TestPreCommit_refusesAnyPathBelowTheAgentConfigFolders(t *testing.T) {
 	_, root := delivered(t)
 	writeFile(t, filepath.Join(root, ".claude", "local notes.md"), "mine\n")
-	skillstest.Git(t, root, "add", "-f", ".claude/local notes.md", ".kaya/state.json")
+	skillstest.Git(t, root, "add", "-f", ".claude/local notes.md", ".skills/state.json")
 
 	code, stderr := run(t, PreCommit)
 	if code != 1 || !strings.Contains(stderr, "git rm -r --cached -- '.claude/local notes.md'\n") ||
-		!strings.Contains(stderr, "git rm -r --cached -- .kaya/state.json\n") {
+		!strings.Contains(stderr, "git rm -r --cached -- .skills/state.json\n") {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
 }
 
 func TestUnderGuardedDir(t *testing.T) {
 	for path, want := range map[string]bool{
-		".agents/rules/core.md": true, ".claude": true, ".KAYA/x": true, ".Claude/settings.json": true,
-		"docs/.claude/x": false, ".agentsx/y": false, "AGENTS.md": false, "src/.kaya": false,
+		".agents/rules/core.md": true, ".claude": true, ".SKILLS/x": true, ".Claude/settings.json": true,
+		"docs/.claude/x": false, ".agentsx/y": false, "AGENTS.md": false, "src/.skills": false,
 	} {
 		if got := underGuardedDir(path); got != want {
 			t.Errorf("underGuardedDir(%q) = %v, want %v", path, got, want)
@@ -246,8 +246,8 @@ func TestPreCommit_exitsZeroOutsideADeliveredCheckout(t *testing.T) {
 }
 
 func TestPostCheckout_deliversANewWorktreeOnline(t *testing.T) {
-	kaya, root := delivered(t)
-	kaya.Publish(t, 2, map[string]string{"AGENTS.md": "# Rules 2\n", ".agents/skills/demo/SKILL.md": skillContent})
+	skills, root := delivered(t)
+	skills.Publish(t, 2, map[string]string{"AGENTS.md": "# Rules 2\n", ".agents/skills/demo/SKILL.md": skillContent})
 	head := gitOutput(t, root, "rev-parse", "HEAD")
 	worktree := addWorktree(t, root, "feature")
 	chdir(t, worktree)
@@ -265,16 +265,16 @@ func TestPostCheckout_deliversANewWorktreeOnline(t *testing.T) {
 }
 
 func TestPostCheckout_deliversANewWorktreeOfflineFromTheMainWorktree(t *testing.T) {
-	kaya, root := delivered(t)
+	skills, root := delivered(t)
 	head := gitOutput(t, root, "rev-parse", "HEAD")
 	mainState := loadState(t, root)
 	worktree := addWorktree(t, root, "feature")
 	unreachable(t)
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 	chdir(t, worktree)
 
 	code, stderr := run(t, PostCheckout, nullSHA, head, "1")
-	if code != 0 || !strings.Contains(stderr, "no release came from Kaya") || !strings.Contains(stderr, "config release 1, which "+realPath(t, root)) {
+	if code != 0 || !strings.Contains(stderr, "no release came from Skills") || !strings.Contains(stderr, "config release 1, which "+realPath(t, root)) {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
 	if got := readContent(t, filepath.Join(worktree, "AGENTS.md")); got != agentsContent {
@@ -287,8 +287,8 @@ func TestPostCheckout_deliversANewWorktreeOfflineFromTheMainWorktree(t *testing.
 	if state.Active != 1 || state.CheckedAt != mainState.CheckedAt || state.ETag != "" {
 		t.Fatalf("state = %+v, main worktree's = %+v", state, mainState)
 	}
-	if kaya.Requests.Load() != requests {
-		t.Fatalf("the offline delivery called the fake Kaya")
+	if skills.Requests.Load() != requests {
+		t.Fatalf("the offline delivery called the fake Skills")
 	}
 }
 
@@ -322,7 +322,7 @@ func setFloor(t *testing.T, state delivery.State, number int) {
 }
 
 func TestPostCheckout_offlineRefusesAMainWorktreeReleaseBelowTheFloor(t *testing.T) {
-	kaya, root := delivered(t)
+	skills, root := delivered(t)
 	head := gitOutput(t, root, "rev-parse", "HEAD")
 	mainState := loadState(t, root)
 	if got := floorOf(t, mainState); got != 1 {
@@ -333,18 +333,18 @@ func TestPostCheckout_offlineRefusesAMainWorktreeReleaseBelowTheFloor(t *testing
 	setFloor(t, mainState, 2)
 	worktree := addWorktree(t, root, "feature")
 	unreachable(t)
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 	chdir(t, worktree)
 
 	code, stderr := run(t, PostCheckout, nullSHA, head, "1")
 
-	if code != 0 || !strings.Contains(stderr, "oba kaya git-hook post-checkout: no release came from Kaya") ||
+	if code != 0 || !strings.Contains(stderr, "oba skills git-hook post-checkout: no release came from Skills") ||
 		!strings.Contains(stderr, "release 1 of "+realPath(t, root)+" was not taken") ||
 		!strings.Contains(stderr, "release 1 is older than release 2") ||
-		!strings.Contains(stderr, "run oba kaya sync in this checkout") {
+		!strings.Contains(stderr, "run oba skills sync in this checkout") {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
-	for _, path := range []string{"AGENTS.md", filepath.Join(".agents", "skills", "demo", "SKILL.md"), filepath.Join(".kaya", "current")} {
+	for _, path := range []string{"AGENTS.md", filepath.Join(".agents", "skills", "demo", "SKILL.md"), filepath.Join(".skills", "current")} {
 		if _, err := os.Lstat(filepath.Join(worktree, path)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s is in the worktree (err %v)", path, err)
 		}
@@ -355,8 +355,8 @@ func TestPostCheckout_offlineRefusesAMainWorktreeReleaseBelowTheFloor(t *testing
 	if got := floorOf(t, mainState); got != 2 {
 		t.Fatalf("floor = %d, want 2", got)
 	}
-	if kaya.Requests.Load() != requests {
-		t.Fatal("the offline delivery called the fake Kaya")
+	if skills.Requests.Load() != requests {
+		t.Fatal("the offline delivery called the fake Skills")
 	}
 }
 
@@ -369,8 +369,8 @@ func TestPostCheckout_offlinePlacesAMainWorktreeReleaseAtOrAboveTheFloor(t *test
 		{name: "at the floor", floor: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			kaya, root := delivered(t)
-			kaya.Publish(t, 2, map[string]string{"AGENTS.md": "# Rules 2\n", ".agents/skills/demo/SKILL.md": skillContent})
+			skills, root := delivered(t)
+			skills.Publish(t, 2, map[string]string{"AGENTS.md": "# Rules 2\n", ".agents/skills/demo/SKILL.md": skillContent})
 			if out, err := skillstest.Sync(t); err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
@@ -386,7 +386,7 @@ func TestPostCheckout_offlinePlacesAMainWorktreeReleaseAtOrAboveTheFloor(t *test
 			exclude := filepath.Join(gitOutput(t, worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"), "info", "exclude")
 			writeFile(t, exclude, "*.log\n")
 			unreachable(t)
-			requests := kaya.Requests.Load()
+			requests := skills.Requests.Load()
 			chdir(t, worktree)
 
 			code, stderr := run(t, PostCheckout, nullSHA, head, "1")
@@ -408,7 +408,7 @@ func TestPostCheckout_offlinePlacesAMainWorktreeReleaseAtOrAboveTheFloor(t *test
 			if !strings.HasPrefix(content, "*.log\n") || !slices.Contains(lines, delivery.ExcludeBegin) || !slices.Contains(lines, delivery.ExcludeEnd) {
 				t.Fatalf("%s:\n%s", exclude, content)
 			}
-			for _, entry := range []string{"/.agents", "/.claude", "/.kaya", "/AGENTS.md"} {
+			for _, entry := range []string{"/.agents", "/.claude", "/.skills", "/AGENTS.md"} {
 				if !slices.Contains(lines, entry) {
 					t.Fatalf("%s has no %s:\n%s", exclude, entry, content)
 				}
@@ -420,8 +420,8 @@ func TestPostCheckout_offlinePlacesAMainWorktreeReleaseAtOrAboveTheFloor(t *test
 			if status := gitOutput(t, worktree, "status", "--porcelain", "--untracked-files=all"); status != "" {
 				t.Fatalf("git status in the worktree:\n%s", status)
 			}
-			if kaya.Requests.Load() != requests {
-				t.Fatal("the offline delivery called the fake Kaya")
+			if skills.Requests.Load() != requests {
+				t.Fatal("the offline delivery called the fake Skills")
 			}
 		})
 	}
@@ -430,7 +430,7 @@ func TestPostCheckout_offlinePlacesAMainWorktreeReleaseAtOrAboveTheFloor(t *test
 func TestPostCheckout_refusesAMainWorktreeReleaseThatFailsVerification(t *testing.T) {
 	_, root := delivered(t)
 	head := gitOutput(t, root, "rev-parse", "HEAD")
-	releaseFile := filepath.Join(root, ".kaya", "releases", "1.json")
+	releaseFile := filepath.Join(root, ".skills", "releases", "1.json")
 	tampered := strings.Replace(readContent(t, releaseFile), `\"number\":1`, `\"number\":1,\"extra\":true`, 1)
 	if tampered == readContent(t, releaseFile) {
 		t.Fatal("the release file was not changed")
@@ -441,7 +441,7 @@ func TestPostCheckout_refusesAMainWorktreeReleaseThatFailsVerification(t *testin
 	chdir(t, worktree)
 
 	code, stderr := run(t, PostCheckout, nullSHA, head, "1")
-	if code != 0 || !strings.Contains(stderr, "oba kaya git-hook post-checkout: no release came from Kaya") ||
+	if code != 0 || !strings.Contains(stderr, "oba skills git-hook post-checkout: no release came from Skills") ||
 		!strings.Contains(stderr, "release 1 of "+realPath(t, root)+" was not taken") {
 		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 	}
@@ -454,21 +454,21 @@ func TestPostCheckout_aFailureWarnsAndExitsZero(t *testing.T) {
 	t.Run("no release anywhere", func(t *testing.T) {
 		_, root := delivered(t)
 		head := gitOutput(t, root, "rev-parse", "HEAD")
-		if err := os.RemoveAll(filepath.Join(root, ".kaya")); err != nil {
+		if err := os.RemoveAll(filepath.Join(root, ".skills")); err != nil {
 			t.Fatal(err)
 		}
 		worktree := addWorktree(t, root, "feature")
 		unreachable(t)
 		chdir(t, worktree)
 		code, stderr := run(t, PostCheckout, nullSHA, head, "1")
-		if code != 0 || !strings.Contains(stderr, "has no active release; run oba kaya sync in this checkout") {
+		if code != 0 || !strings.Contains(stderr, "has no active release; run oba skills sync in this checkout") {
 			t.Fatalf("exit %d, stderr:\n%s", code, stderr)
 		}
 	})
 	t.Run("a damaged state", func(t *testing.T) {
 		_, root := delivered(t)
 		head := gitOutput(t, root, "rev-parse", "HEAD")
-		writeFile(t, filepath.Join(root, ".kaya", "state.json"), "{")
+		writeFile(t, filepath.Join(root, ".skills", "state.json"), "{")
 		code, stderr := run(t, PostCheckout, head, head, "1")
 		if code != 0 || !strings.Contains(stderr, "state.json is damaged") {
 			t.Fatalf("exit %d, stderr:\n%s", code, stderr)
@@ -477,16 +477,16 @@ func TestPostCheckout_aFailureWarnsAndExitsZero(t *testing.T) {
 }
 
 func TestPostCheckout_aBranchSwitchPlacesTheReleaseAgain(t *testing.T) {
-	kaya, root := delivered(t)
+	skills, root := delivered(t)
 	// What git ignores it overwrites on a checkout, as it does with the delivered paths.
 	exclude := filepath.Join(root, ".git", "info", "exclude")
-	writeFile(t, exclude, readContent(t, exclude)+"/AGENTS.md\n/.agents\n/.kaya\n")
+	writeFile(t, exclude, readContent(t, exclude)+"/AGENTS.md\n/.agents\n/.skills\n")
 	main := gitOutput(t, root, "rev-parse", "HEAD")
-	skillstest.Git(t, root, "switch", "-q", "-c", "before-kaya")
+	skillstest.Git(t, root, "switch", "-q", "-c", "before-skills")
 	if err := os.Remove(filepath.Join(root, "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Tracked before Kaya\n")
+	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Tracked before Skills\n")
 	skillstest.Git(t, root, "add", "-f", "AGENTS.md")
 	skillstest.Git(t, root, "commit", "-q", "-m", "tracked agent config")
 	before := gitOutput(t, root, "rev-parse", "HEAD")
@@ -494,7 +494,7 @@ func TestPostCheckout_aBranchSwitchPlacesTheReleaseAgain(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(root, "AGENTS.md")); err == nil {
 		t.Fatal("the switch back left AGENTS.md; the test needs git to remove it")
 	}
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 
 	code, stderr := run(t, PostCheckout, before, main, "1")
 	if code != 0 || stderr != "" {
@@ -503,44 +503,44 @@ func TestPostCheckout_aBranchSwitchPlacesTheReleaseAgain(t *testing.T) {
 	if got := readContent(t, filepath.Join(root, "AGENTS.md")); got != agentsContent {
 		t.Fatalf("AGENTS.md = %q", got)
 	}
-	if kaya.Requests.Load() != requests {
-		t.Fatal("placing the active release again called Kaya")
+	if skills.Requests.Load() != requests {
+		t.Fatal("placing the active release again called Skills")
 	}
 }
 
 func TestPostCheckout_aFileCheckoutLeavesDeliveryAlone(t *testing.T) {
-	kaya, root := delivered(t)
+	skills, root := delivered(t)
 	head := gitOutput(t, root, "rev-parse", "HEAD")
 	if err := os.Remove(filepath.Join(root, "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 	if code, stderr := run(t, PostCheckout, head, head, "0"); code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if _, err := os.Lstat(filepath.Join(root, "AGENTS.md")); err == nil || kaya.Requests.Load() != requests {
+	if _, err := os.Lstat(filepath.Join(root, "AGENTS.md")); err == nil || skills.Requests.Load() != requests {
 		t.Fatal("a checkout of files changed delivery")
 	}
 }
 
-func TestPostCheckout_doesNothingInACheckoutKayaDoesNotDeliverTo(t *testing.T) {
-	kaya, root := delivered(t)
+func TestPostCheckout_doesNothingInACheckoutSkillsDoesNotDeliverTo(t *testing.T) {
+	skills, root := delivered(t)
 	head := gitOutput(t, root, "rev-parse", "HEAD")
 	skillstest.ListRepositories(t, skillstest.Organization, "github.com/example/other")
 	worktree := addWorktree(t, root, "feature")
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 	chdir(t, worktree)
 	if code, stderr := run(t, PostCheckout, nullSHA, head, "1"); code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if _, err := os.Lstat(filepath.Join(worktree, ".kaya")); err == nil || kaya.Requests.Load() != requests {
+	if _, err := os.Lstat(filepath.Join(worktree, ".skills")); err == nil || skills.Requests.Load() != requests {
 		t.Fatal("a checkout off the repository list got delivery")
 	}
 }
 
 func TestRun_anUnknownEventWarnsAndExitsZero(t *testing.T) {
 	code, stderr := run(t, "pre-push")
-	if code != 0 || !strings.Contains(stderr, "oba kaya git-hook pre-push: unknown git hook") {
+	if code != 0 || !strings.Contains(stderr, "oba skills git-hook pre-push: unknown git hook") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 }

@@ -1,13 +1,13 @@
 {
   "branch": "feature/golden",
   "briefed_features": [
-    "kaya"
+    "skills"
   ],
   "cwd": "{{REPO}}",
   "ended": true,
   "event_count": 15,
   "features": [
-    "kaya"
+    "skills"
   ],
   "first_prompt": "/deliver KAI-42 add the recorder",
   "last_event_at": "2026-10-01T09:00:14Z",

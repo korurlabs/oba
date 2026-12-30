@@ -25,7 +25,7 @@ type Pack struct {
 	UpdatedAt        string   `json:"updatedAt"`
 }
 
-// PackRequired is the answer of PUT /kaya/packs/{id}/required: the flag after the change and the
+// PackRequired is the answer of PUT /skills/packs/{id}/required: the flag after the change and the
 // releases it created, one per active repository whose composition changed. An unchanged flag
 // creates none.
 type PackRequired struct {
@@ -34,12 +34,12 @@ type PackRequired struct {
 	ReleaseCount int    `json:"releaseCount"`
 }
 
-// packRequiredRequest is the body of PUT /kaya/packs/{id}/required.
+// packRequiredRequest is the body of PUT /skills/packs/{id}/required.
 type packRequiredRequest struct {
 	Required bool `json:"required"`
 }
 
-// PackCreated is the answer of POST /kaya/packs: the new pack, and Answer, the data of Kaya's
+// PackCreated is the answer of POST /skills/packs: the new pack, and Answer, the data of Skills'
 // answer as it was sent, so --json prints every field of it and not only the ones decoded here.
 type PackCreated struct {
 	Pack   Pack
@@ -55,7 +55,7 @@ func (p *PackCreated) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// packCreateRequest is the body of POST /kaya/packs. A nil description or parent sends null: Kaya
+// packCreateRequest is the body of POST /skills/packs. A nil description or parent sends null: Skills
 // refuses a blank description, and a null parent makes a root pack.
 type packCreateRequest struct {
 	Name         string  `json:"name"`
@@ -66,16 +66,16 @@ type packCreateRequest struct {
 // Packs lists the packs of the organization, ordered by name (MEMBER).
 func (c *Client) Packs(ctx context.Context) ([]Pack, error) {
 	var out []Pack
-	err := c.doJSON(ctx, http.MethodGet, "/kaya/packs", nil, &out)
+	err := c.doJSON(ctx, http.MethodGet, "/skills/packs", nil, &out)
 	return out, err
 }
 
 // SetPackRequired sets whether every repository of the organization composes the pack (OWNER).
-// Kaya releases every active repository whose composition changes, in one transaction, and
+// Skills releases every active repository whose composition changes, in one transaction, and
 // refuses the change when a changed composition breaks a rule.
 func (c *Client) SetPackRequired(ctx context.Context, packID string, required bool) (PackRequired, error) {
 	var out PackRequired
-	err := c.doJSON(ctx, http.MethodPut, "/kaya/packs/"+url.PathEscape(packID)+"/required",
+	err := c.doJSON(ctx, http.MethodPut, "/skills/packs/"+url.PathEscape(packID)+"/required",
 		packRequiredRequest{Required: required}, &out)
 	return out, err
 }
@@ -93,7 +93,7 @@ func (c *Client) CreatePack(ctx context.Context, name, description, parentPackID
 		request.ParentPackID = &parentPackID
 	}
 	var out PackCreated
-	err := c.doJSON(ctx, http.MethodPost, "/kaya/packs", request, &out)
+	err := c.doJSON(ctx, http.MethodPost, "/skills/packs", request, &out)
 	return out, err
 }
 
@@ -134,7 +134,7 @@ func RefusalViolations(err error) []Violation {
 	return violations
 }
 
-// Refusal is Kaya's refusal of a change with every violation it names. The code and message alone
+// Refusal is Skills' refusal of a change with every violation it names. The code and message alone
 // say only that a composition breaks a rule; the violations name the paths and rules to fix.
 type Refusal struct {
 	Err        error

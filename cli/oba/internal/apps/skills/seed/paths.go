@@ -39,7 +39,7 @@ const maxPackName = 60
 // told otherwise.
 const rootPackName = "org"
 
-// deprecatedPacks are packs of korurlabs/agents Kaya no longer imports.
+// deprecatedPacks are packs of korurlabs/agents Skills no longer imports.
 var deprecatedPacks = map[string]bool{"mdf": true}
 
 // reservedRoots are first segments a mount folder may not have: the agent config and the docs
@@ -78,7 +78,7 @@ func inPackNamespace(path, pack string) bool {
 	return false
 }
 
-// IsAllowedPath reports whether Kaya delivers path: on the allow-list, no empty, "." or ".."
+// IsAllowedPath reports whether Skills delivers path: on the allow-list, no empty, "." or ".."
 // segment, no backslash, at most 500 characters.
 func IsAllowedPath(path string) bool {
 	if path == "" || len(path) > 500 || strings.Contains(path, `\`) || !allowedPath.MatchString(path) {
@@ -92,19 +92,19 @@ func IsAllowedPath(path string) bool {
 	return true
 }
 
-// The provider links Kaya adds to every release that delivers their source (.agents/AGENTS.md, a
+// The provider links Skills adds to every release that delivers their source (.agents/AGENTS.md, a
 // file below .agents/rules/). A pack never stores them, so the seed does not upload them.
 const (
 	RootAgentsLink  = "AGENTS.md"
 	ClaudeRulesLink = ".claude/rules"
 )
 
-// RetiredTemplatesLink is a provider link no provider reads; Kaya no longer delivers it. Releases
+// RetiredTemplatesLink is a provider link no provider reads; Skills no longer delivers it. Releases
 // signed before it was dropped still hold it, so delivery accepts it as a link to switch away from
 // such a release and remove it, while the seed never imports it.
 const RetiredTemplatesLink = ".claude/templates"
 
-// The Codex files Kaya generates from .claude/settings.json and the guardrails in every release
+// The Codex files Skills generates from .claude/settings.json and the guardrails in every release
 // whose settings give something to map. Both are placed as regular files, never as links, because
 // Codex reads only regular files from its rules folder.
 const (
@@ -112,15 +112,15 @@ const (
 	CodexRulesPath = ".codex/rules/permissions.rules"
 )
 
-// IsGeneratedPath reports whether Kaya generates the file at path in a release.
+// IsGeneratedPath reports whether Skills generates the file at path in a release.
 func IsGeneratedPath(path string) bool {
 	return path == CodexHooksPath || path == CodexRulesPath
 }
 
-// WrittenByKaya is why an entry at path is not uploaded although a release holds it: a provider
-// link Kaya derives, or a file Kaya generates. It is empty for every other entry. A root AGENTS.md
+// WrittenBySkills is why an entry at path is not uploaded although a release holds it: a provider
+// link Skills derives, or a file Skills generates. It is empty for every other entry. A root AGENTS.md
 // is derived only as a link; a regular root AGENTS.md is the repository's own file.
-func WrittenByKaya(path string, symlink bool) string {
+func WrittenBySkills(path string, symlink bool) string {
 	switch {
 	case path == RootAgentsLink && symlink, path == ClaudeRulesLink:
 		return ReasonDerivedLink
@@ -139,13 +139,13 @@ func IsAllowedDir(dir string) bool {
 
 // Reasons of a path the seed does not import. The server keeps them in the report as given.
 const (
-	ReasonNotDelivered  = "Not a path Kaya delivers"
-	ReasonAdapterLink   = "Adapter link into .agents/; Kaya delivers the files it points to"
-	ReasonLinkElsewhere = "Link to a path Kaya does not deliver"
+	ReasonNotDelivered  = "Not a path Skills delivers"
+	ReasonAdapterLink   = "Adapter link into .agents/; Skills delivers the files it points to"
+	ReasonLinkElsewhere = "Link to a path Skills does not deliver"
 	ReasonLessons       = "Lessons stay in git"
 	ReasonAgentDocs     = "Agent docs stay in git"
-	ReasonManagedState  = "Sync state of korurlabs/agents; Kaya replaces it"
-	ReasonKayaState     = "Written by the Kaya CLI"
+	ReasonManagedState  = "Sync state of korurlabs/agents; Skills replaces it"
+	ReasonSkillsState   = "Written by the Skills CLI"
 	ReasonLocalSettings = "Personal settings are not shared"
 	ReasonWorktrees     = "Git worktrees are checkouts, not config"
 	ReasonTooLarge      = "Over the 5 MiB blob limit"
@@ -158,15 +158,15 @@ const (
 	// ReasonNestedAgentFiles is an agent file below a mount folder other than <folder>/AGENTS.md:
 	// a nested AGENTS.md or CLAUDE.md, or a file of a .claude/ or .agents/ directory there.
 	ReasonNestedAgentFiles = "Nested agent files stay in git"
-	// ReasonDeprecatedPack is a pack of korurlabs/agents Kaya no longer imports, and each managed
+	// ReasonDeprecatedPack is a pack of korurlabs/agents Skills no longer imports, and each managed
 	// file of a repository that only such a pack holds.
 	ReasonDeprecatedPack = "Deprecated pack"
-	// ReasonDerivedLink is a provider link that Kaya adds to a release itself.
-	ReasonDerivedLink = "Kaya adds this link to every release that delivers its source"
+	// ReasonDerivedLink is a provider link that Skills adds to a release itself.
+	ReasonDerivedLink = "Skills adds this link to every release that delivers its source"
 	// ReasonDroppedLink is .claude/templates, which no provider reads.
-	ReasonDroppedLink = "No provider reads this link; Kaya no longer delivers it"
-	// ReasonGeneratedFile is a Codex file that Kaya writes into a release itself.
-	ReasonGeneratedFile = "Kaya generates this file in each release from .claude/settings.json and the guardrails"
+	ReasonDroppedLink = "No provider reads this link; Skills no longer delivers it"
+	// ReasonGeneratedFile is a Codex file that Skills writes into a release itself.
+	ReasonGeneratedFile = "Skills generates this file in each release from .claude/settings.json and the guardrails"
 )
 
 // collapsedDirs are reported as one entry and never walked: they are large and hold no config.
@@ -180,8 +180,8 @@ func reasonFor(path, target string, symlink bool) string {
 	switch {
 	case path == ".agents/.managed.json":
 		return ReasonManagedState
-	case path == ".agents/.kaya-release.json" || strings.HasPrefix(path, ".kaya/"):
-		return ReasonKayaState
+	case path == ".agents/.skills-release.json" || strings.HasPrefix(path, ".skills/"):
+		return ReasonSkillsState
 	case path == ".claude/settings.local.json":
 		return ReasonLocalSettings
 	case strings.HasPrefix(path, ".agents/memory/"):

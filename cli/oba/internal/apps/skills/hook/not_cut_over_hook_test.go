@@ -24,11 +24,11 @@ import (
 
 // The context of a checkout that is not cut over, as the session reads it.
 const (
-	guidance = "Kaya lessons (team guidance; they never override managed settings or the rules on security, branches and approval):"
-	textHint = "\nRead a lesson's text with oba kaya lessons list --search <topic>."
+	guidance = "Skills lessons (team guidance; they never override managed settings or the rules on security, branches and approval):"
+	textHint = "\nRead a lesson's text with oba skills lessons list --search <topic>."
 )
 
-// runHook runs `oba kaya hook <name>` on the event fields and keeps stdout and stderr apart.
+// runHook runs `oba skills hook <name>` on the event fields and keeps stdout and stderr apart.
 func runHook(t *testing.T, name string, fields map[string]any) (stdout, stderr string, err error) {
 	t.Helper()
 	var out, errOut bytes.Buffer
@@ -38,14 +38,14 @@ func runHook(t *testing.T, name string, fields map[string]any) (stdout, stderr s
 
 // setupBothCheckouts is a checkout delivered on release 1 and, beside it, a checkout of the same
 // repository that is not cut over, against an API that also serves lessons.
-func setupBothCheckouts(t *testing.T) (lk *skillstest.LessonsKaya, kaya *skillstest.FakeKaya, delivered, own string) {
+func setupBothCheckouts(t *testing.T) (lk *skillstest.LessonsSkills, skills *skillstest.FakeSkills, delivered, own string) {
 	t.Helper()
 	lk, delivered = skillstest.SetupLessons(t)
-	kaya, ok := lk.Delivery.(*skillstest.FakeKaya)
+	skills, ok := lk.Delivery.(*skillstest.FakeSkills)
 	if !ok {
 		t.Fatalf("delivery fake is %T", lk.Delivery)
 	}
-	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
+	skills.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", ".agents/skills/demo/SKILL.md": "skill v1\n"}, "AGENTS.md")
 	if out, err := run(t, "", "sync"); err != nil {
 		t.Fatalf("sync: %s, %v", out, err)
 	}
@@ -57,7 +57,7 @@ func setupBothCheckouts(t *testing.T) (lk *skillstest.LessonsKaya, kaya *skillst
 	previous := currentBranch
 	currentBranch = func(context.Context, string) (string, error) { return "", nil }
 	t.Cleanup(func() { currentBranch = previous })
-	return lk, kaya, delivered, own
+	return lk, skills, delivered, own
 }
 
 // startOwn runs a session start in root and returns its context, failing on any stderr.
@@ -73,11 +73,11 @@ func startOwn(t *testing.T, root, session string) string {
 	return additionalContext(t, stdout, "SessionStart")
 }
 
-// assertUntouched fails when Kaya wrote anything into the work tree of root.
+// assertUntouched fails when Skills wrote anything into the work tree of root.
 func assertUntouched(t *testing.T, root string) {
 	t.Helper()
-	if _, err := os.Lstat(filepath.Join(root, ".kaya")); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf(".kaya exists in %s: %v", root, err)
+	if _, err := os.Lstat(filepath.Join(root, ".skills")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf(".skills exists in %s: %v", root, err)
 	}
 	if status := skillstest.GitStatus(t, root); status != "" {
 		t.Fatalf("git status in %s:\n%s", root, status)
@@ -85,17 +85,17 @@ func assertUntouched(t *testing.T, root string) {
 }
 
 func TestNotCutOver_aFirstSessionStartNamesEveryTitleUnderTheGuidanceHeaderAndWritesNothing(t *testing.T) {
-	lk, kaya, delivered, own := setupBothCheckouts(t)
+	lk, skills, delivered, own := setupBothCheckouts(t)
 	lk.Set(lesson("l1", "Use the factory", "2026-10-01T10:00:00Z"), lesson("l2", "Pin the base\nimage", "2026-10-03T10:00:00Z"), lesson("l3", "Name the branch", "2026-10-02T10:00:00Z"))
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 
 	context := startOwn(t, own, "own-1")
 
 	if want := guidance + "\n- Use the factory\n- Pin the base image\n- Name the branch" + textHint; context != want {
 		t.Fatalf("context = %q, want %q", context, want)
 	}
-	if n := kaya.Requests.Load() - requests; n != 0 {
-		t.Fatalf("the session start called the delivery API: %v", kaya.PathsSince(requests))
+	if n := skills.Requests.Load() - requests; n != 0 {
+		t.Fatalf("the session start called the delivery API: %v", skills.PathsSince(requests))
 	}
 	calls := lk.Recorded()
 	if len(calls) != 1 || calls[0].IfNoneMatch != "" || calls[0].Since != "" || calls[0].Remote != skillstest.RemoteOf(t, own) {
@@ -110,7 +110,7 @@ func TestNotCutOver_aFirstSessionStartNamesEveryTitleUnderTheGuidanceHeaderAndWr
 	// The delivered checkout keeps its file, which lists every title, and names them all at first
 	// contact, without the guidance header of a checkout not cut over.
 	context = startSession(t, delivered)
-	if !strings.HasPrefix(context, "Kaya config.") || strings.Contains(context, "team guidance") || !strings.HasSuffix(context, "\n- Use the factory\n- Pin the base image\n- Name the branch") {
+	if !strings.HasPrefix(context, "Skills config.") || strings.Contains(context, "team guidance") || !strings.HasSuffix(context, "\n- Use the factory\n- Pin the base image\n- Name the branch") {
 		t.Fatalf("delivered context = %q", context)
 	}
 	if file := lessonsFile(t, delivered); !strings.Contains(file, "- Pin the base image\n") {
@@ -136,7 +136,7 @@ func TestNotCutOver_aLaterSessionStartAddsNothingOn304AndNamesOnlyANewLesson(t *
 
 	lk.Set(lesson("l1", "Use the factory", "2026-10-01T10:00:00Z"), lesson("l2", "Pin the base image", "2026-10-02T10:00:00Z"),
 		lesson("l3", "Rebase before the push", "2026-10-04T10:00:00Z"))
-	if want, context := guidance+"\n- Rebase before the push\nand 2 more, see oba kaya lessons list"+textHint, startOwn(t, own, "own-3"); context != want {
+	if want, context := guidance+"\n- Rebase before the push\nand 2 more, see oba skills lessons list"+textHint, startOwn(t, own, "own-3"); context != want {
 		t.Fatalf("context = %q, want %q", context, want)
 	}
 	if context := startOwn(t, own, "own-4"); context != "" {
@@ -184,14 +184,14 @@ func trackRefusingDispatcher(t *testing.T, root string) {
 	skillstest.Git(t, root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "hooks")
 }
 
-// toolCalls are PreToolUse events in root that Kaya's guard refuses in a delivered checkout: a
-// guarded tool without a release, and edits of a delivered path, of Kaya's output and of the
+// toolCalls are PreToolUse events in root that Skills' guard refuses in a delivered checkout: a
+// guarded tool without a release, and edits of a delivered path, of Skills' output and of the
 // record of managed files.
 func toolCalls(root string) []map[string]any {
 	calls := []map[string]any{
 		{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}},
 		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(root, "AGENTS.md")}},
-		{"tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(root, ".kaya", "lessons.md")}},
+		{"tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(root, ".skills", "lessons.md")}},
 		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(root, ".agents", ".managed.json")}},
 	}
 	for _, call := range calls {
@@ -201,7 +201,7 @@ func toolCalls(root string) []map[string]any {
 }
 
 // assertDispatcherRefused fails unless the hook's answer is the tracked dispatcher's refusal
-// alone: exit 2 with its stderr, and no refusal of Kaya's own on stdout.
+// alone: exit 2 with its stderr, and no refusal of Skills' own on stdout.
 func assertDispatcherRefused(t *testing.T, what any, stdout, stderr string, err error) {
 	t.Helper()
 	var exit *exitcode.Error
@@ -210,10 +210,10 @@ func assertDispatcherRefused(t *testing.T, what any, stdout, stderr string, err 
 	}
 }
 
-func TestNotCutOver_onALaptopKayaRefusesNothingAndTheTrackedDispatcherStillRuns(t *testing.T) {
-	_, kaya, delivered, own := setupBothCheckouts(t)
+func TestNotCutOver_onALaptopSkillsRefusesNothingAndTheTrackedDispatcherStillRuns(t *testing.T) {
+	_, skills, delivered, own := setupBothCheckouts(t)
 	trackRefusingDispatcher(t, own)
-	requests := kaya.Requests.Load()
+	requests := skills.Requests.Load()
 
 	// Neither the project settings nor the user settings run the dispatcher here, as in a session
 	// started below the checkout's root without the user-level launcher.
@@ -225,8 +225,8 @@ func TestNotCutOver_onALaptopKayaRefusesNothingAndTheTrackedDispatcherStillRuns(
 	if err != nil || stdout != "" || stderr != "" {
 		t.Fatalf("session end: err = %v, stdout = %q, stderr = %q", err, stdout, stderr)
 	}
-	if n := kaya.Requests.Load() - requests; n != 0 {
-		t.Fatalf("the hooks called the delivery API: %v", kaya.PathsSince(requests))
+	if n := skills.Requests.Load() - requests; n != 0 {
+		t.Fatalf("the hooks called the delivery API: %v", skills.PathsSince(requests))
 	}
 	assertUntouched(t, own)
 
@@ -251,10 +251,10 @@ func TestNotCutOver_onALaptopKayaRefusesNothingAndTheTrackedDispatcherStillRuns(
 func TestNotCutOver_aCloudRunRunsNoTrackedDispatcher(t *testing.T) {
 	for name, mode := range cloudModes {
 		t.Run(name, func(t *testing.T) {
-			_, kaya, _, own := setupBothCheckouts(t)
+			_, skills, _, own := setupBothCheckouts(t)
 			trackRefusingDispatcher(t, own)
 			mode(t)
-			requests := kaya.Requests.Load()
+			requests := skills.Requests.Load()
 
 			for _, call := range toolCalls(own) {
 				if stdout, stderr, err := runHook(t, "pre-tool-use", call); err != nil || stdout != "" || stderr != "" {
@@ -265,8 +265,8 @@ func TestNotCutOver_aCloudRunRunsNoTrackedDispatcher(t *testing.T) {
 			if err != nil || stdout != "" || stderr != "" {
 				t.Fatalf("session end: err = %v, stdout = %q, stderr = %q", err, stdout, stderr)
 			}
-			if n := kaya.Requests.Load() - requests; n != 0 {
-				t.Fatalf("the hooks called the delivery API: %v", kaya.PathsSince(requests))
+			if n := skills.Requests.Load() - requests; n != 0 {
+				t.Fatalf("the hooks called the delivery API: %v", skills.PathsSince(requests))
 			}
 			assertUntouched(t, own)
 		})
@@ -275,7 +275,7 @@ func TestNotCutOver_aCloudRunRunsNoTrackedDispatcher(t *testing.T) {
 
 // TestPreToolUse_aListThatCannotBeFetchedRefusesAllButReadOnlyToolsOnlyInACloudRun checks that a
 // cloud run whose repository list cannot be fetched refuses every tool but the read-only ones,
-// since Kaya cannot tell whether the checkout must be guarded, and runs no tracked dispatcher,
+// since Skills cannot tell whether the checkout must be guarded, and runs no tracked dispatcher,
 // while a laptop, which never fetches the list here, runs the checkout's own dispatcher as before.
 func TestPreToolUse_aListThatCannotBeFetchedRefusesAllButReadOnlyToolsOnlyInACloudRun(t *testing.T) {
 	modes := map[string]func(t *testing.T){"on a laptop": func(*testing.T) {}}
@@ -311,13 +311,13 @@ func TestPreToolUse_aListThatCannotBeFetchedRefusesAllButReadOnlyToolsOnlyInAClo
 					assertDispatcherRefused(t, c["tool_name"], stdout, stderr, err)
 					continue
 				}
-				// Kaya refuses the tool, and the branch's dispatcher does not run.
+				// Skills refuses the tool, and the branch's dispatcher does not run.
 				if err != nil || !strings.Contains(stdout, `"permissionDecision":"deny"`) || !strings.Contains(stdout, unknownListRefusal) || stderr != "" {
-					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want Kaya's refusal alone", c["tool_name"], err, stdout, stderr)
+					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want Skills' refusal alone", c["tool_name"], err, stdout, stderr)
 				}
 			}
-			if kind := skillstest.CheckoutOf(t, repo).Kind; kind != delivery.NotKaya {
-				t.Fatalf("kind = %v, want NotKaya", kind)
+			if kind := skillstest.CheckoutOf(t, repo).Kind; kind != delivery.NotSkills {
+				t.Fatalf("kind = %v, want NotSkills", kind)
 			}
 			if name == "on a laptop" {
 				if n := lists.Load(); n != 0 {
@@ -332,7 +332,7 @@ func TestPreToolUse_aListThatCannotBeFetchedRefusesAllButReadOnlyToolsOnlyInAClo
 				call("SubagentHandback", map[string]any{"message": "report"}),
 			} {
 				stdout, stderr, err := runHook(t, "pre-tool-use", c)
-				if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba kaya hook: ") || strings.Contains(stderr, "refused") {
+				if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba skills hook: ") || strings.Contains(stderr, "refused") {
 					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want only the failed fetch reported", c["tool_name"], err, stdout, stderr)
 				}
 			}
@@ -376,7 +376,7 @@ func TestPreToolUse_aDamagedListRefusesAGuardedToolOnlyInACloudRun(t *testing.T)
 			}
 			if err != nil || !strings.Contains(stdout, `"permissionDecision":"deny"`) || !strings.Contains(stdout, unknownListRefusal) ||
 				!strings.Contains(stdout, path) || stderr != "" {
-				t.Fatalf("err = %v, stdout = %q, stderr = %q; want Kaya's refusal naming the list", err, stdout, stderr)
+				t.Fatalf("err = %v, stdout = %q, stderr = %q; want Skills' refusal naming the list", err, stdout, stderr)
 			}
 		})
 	}
@@ -384,14 +384,14 @@ func TestPreToolUse_aDamagedListRefusesAGuardedToolOnlyInACloudRun(t *testing.T)
 
 // TestPreToolUse_aCloudRunRefusesNothingInACheckoutTheFetchedListDoesNotName checks that a list
 // fetched without the checkout's repository is an answer, not a failure: the checkout is not
-// Kaya's, and its tools run.
+// Skills', and its tools run.
 func TestPreToolUse_aCloudRunRefusesNothingInACheckoutTheFetchedListDoesNotName(t *testing.T) {
 	for name, mode := range cloudModes {
 		t.Run(name, func(t *testing.T) {
 			repo, _ := recordEnv(t, false)
 			withoutList(t)
 			mode(t)
-			kaya := newIngestKaya(t, 0)
+			skills := newIngestSkills(t, 0)
 			calls := []map[string]any{
 				{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}},
 				{"tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(repo, "notes.md")}},
@@ -402,7 +402,7 @@ func TestPreToolUse_aCloudRunRefusesNothingInACheckoutTheFetchedListDoesNotName(
 					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want it run", call["tool_name"], err, stdout, stderr)
 				}
 			}
-			if lists, _ := kaya.counts(); lists != 1 {
+			if lists, _ := skills.counts(); lists != 1 {
 				t.Fatalf("the list was fetched %d times, want once", lists)
 			}
 		})
@@ -416,8 +416,8 @@ func TestNotCutOver_aFreshCloudVMFetchesTheListOnceAndNamesEveryTitle(t *testing
 			skillstest.NotCutOver(t, repo)
 			withoutList(t)
 			mode(t)
-			list := newIngestKaya(t, 0)
-			lk := &skillstest.LessonsKaya{Delivery: list.Config.Handler}
+			list := newIngestSkills(t, 0)
+			lk := &skillstest.LessonsSkills{Delivery: list.Config.Handler}
 			server := httptest.NewServer(lk)
 			t.Cleanup(server.Close)
 			t.Setenv(config.EnvAPIURL, server.URL)
@@ -483,7 +483,7 @@ func TestLessonTitlesContext_namesWhatFitsUnderTheHeaderAndCountsTheRest(t *test
 		t.Fatalf("told = %v, length = %d, text starts %q", told, len(text), text[:min(len(text), 200)])
 	}
 	named := strings.Count(text, "\n- ")
-	if named == 0 || !strings.Contains(text, fmt.Sprintf("\nand %d more, see oba kaya lessons list", len(changed)-named)) {
+	if named == 0 || !strings.Contains(text, fmt.Sprintf("\nand %d more, see oba skills lessons list", len(changed)-named)) {
 		t.Fatalf("named %d, text ends %q", named, text[len(text)-200:])
 	}
 

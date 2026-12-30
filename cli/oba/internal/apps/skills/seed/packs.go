@@ -53,7 +53,7 @@ type Pack struct {
 type AgentsScan struct {
 	// Packs by name.
 	Packs map[string]Pack
-	// Deprecated are the packs Kaya no longer imports, by name; they are read only to tell which
+	// Deprecated are the packs Skills no longer imports, by name; they are read only to tell which
 	// managed files of a repository they delivered.
 	Deprecated map[string]Pack
 	// NotImported are the clone's paths that no consumer receives, prefixed "agents:".

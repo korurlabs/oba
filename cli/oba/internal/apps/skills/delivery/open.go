@@ -19,21 +19,21 @@ const (
 	// on a fresh machine: it fetches the whole release, some 300 files, and the session can do
 	// nothing without it.
 	ColdTimeout = 60 * time.Second
-	// lockTimeout bounds the wait for another oba kaya command of the same checkout.
+	// lockTimeout bounds the wait for another oba skills command of the same checkout.
 	lockTimeout = 10 * time.Second
 )
 
 // Variables the launcher hands to Claude Code and its hooks.
 const (
-	EnvRelease      = "KAYA_RELEASE"
-	EnvReleaseState = "KAYA_RELEASE_STATE"
-	EnvLaunched     = "KAYA_LAUNCHED"
-	EnvCheckout     = "KAYA_CHECKOUT"
-	// EnvOffline carries the reason the launcher did not reach Kaya to the session start hook.
-	EnvOffline = "KAYA_OFFLINE"
+	EnvRelease      = "SKILLS_RELEASE"
+	EnvReleaseState = "SKILLS_RELEASE_STATE"
+	EnvLaunched     = "SKILLS_LAUNCHED"
+	EnvCheckout     = "SKILLS_CHECKOUT"
+	// EnvOffline carries the reason the launcher did not reach Skills to the session start hook.
+	EnvOffline = "SKILLS_OFFLINE"
 )
 
-// Machine is how a command reaches Kaya: the API with the machine token, found once per command
+// Machine is how a command reaches Skills: the API with the machine token, found once per command
 // since each read may start kagi. API is nil without a token, and Err then says why. In a cloud
 // run API sends no token, and the egress proxy adds the environment's network secret.
 type Machine struct {
@@ -134,21 +134,21 @@ func CurrentCheckout() (*Checkout, error) {
 	return FindCheckout(dir)
 }
 
-// NotDelivered is the answer of a delivery command in a checkout Kaya does not manage.
+// NotDelivered is the answer of a delivery command in a checkout Skills does not manage.
 func NotDelivered(checkout *Checkout) error {
 	switch checkout.Kind {
 	case NotRepository:
 		return fmt.Errorf("%s is in no git checkout", checkout.Root)
-	case NotKaya:
-		err := fmt.Errorf("no remote of %s is on the organization's repository list; its agent config is not delivered by Kaya", checkout.Root)
+	case NotSkills:
+		err := fmt.Errorf("no remote of %s is on the organization's repository list; its agent config is not delivered by Skills", checkout.Root)
 		for _, warning := range UnresolvedWarnings(checkout) {
 			err = fmt.Errorf("%w; %s", err, warning)
 		}
 		return err
 	case NotCutOver:
-		return fmt.Errorf("%s still syncs from korurlabs/agents (.agents/.managed.json); Kaya delivers to it after the cutover", checkout.Root)
+		return fmt.Errorf("%s still syncs from korurlabs/agents (.agents/.managed.json); Skills delivers to it after the cutover", checkout.Root)
 	}
-	return errors.New("the checkout is delivered by Kaya")
+	return errors.New("the checkout is delivered by Skills")
 }
 
 // FeedbackSourceOf is the plan feedback source of d, nil when d has none.

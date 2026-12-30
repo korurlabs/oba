@@ -35,7 +35,7 @@ func recordEnv(t *testing.T, joined bool) (repo, state string) {
 		"HOME": filepath.Join(base, "home"), "XDG_STATE_HOME": filepath.Join(base, "xdg"), "XDG_CONFIG_HOME": filepath.Join(base, "config"),
 		"CLAUDE_CONFIG_DIR": filepath.Join(base, "claude"), "GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1",
 		"GIT_AUTHOR_NAME": "g", "GIT_AUTHOR_EMAIL": "g@example.com", "GIT_COMMITTER_NAME": "g", "GIT_COMMITTER_EMAIL": "g@example.com",
-		"KAYA_SENDER": "off", "CLAUDE_PROJECT_DIR": "", "KAYA_RECORDER_TOKEN": "",
+		"SKILLS_SENDER": "off", "CLAUDE_PROJECT_DIR": "", "SKILLS_RECORDER_TOKEN": "",
 	} {
 		t.Setenv(key, value)
 	}
@@ -47,7 +47,7 @@ func recordEnv(t *testing.T, joined bool) (repo, state string) {
 	gitIn(t, repo, "remote", "add", "origin", remote)
 	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "init")
 	skillstest.ListRepositories(t, "org-1", listedRemote)
-	return repo, filepath.Join(base, "xdg", "kaya")
+	return repo, filepath.Join(base, "xdg", "skills")
 }
 
 func gitIn(t *testing.T, dir string, args ...string) {
@@ -57,7 +57,7 @@ func gitIn(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// runRecord is `oba kaya hook record` with the event on stdin; stdout and stderr stay apart.
+// runRecord is `oba skills hook record` with the event on stdin; stdout and stderr stay apart.
 func runRecord(t *testing.T, stdin string) (stdout, stderr string, err error) {
 	t.Helper()
 	var out, errOut bytes.Buffer
@@ -103,7 +103,7 @@ func TestRecordHook_failuresAreOneStderrLineAndExitZero(t *testing.T) {
 	}
 	// Outside git the line names the directory, not the repository list.
 	exact := map[string]string{
-		"a directory outside git": "oba kaya hook: nothing recorded: " + outside + " is not inside a git repository\n",
+		"a directory outside git": "oba skills hook: nothing recorded: " + outside + " is not inside a git repository\n",
 	}
 	for name, stdin := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -111,8 +111,8 @@ func TestRecordHook_failuresAreOneStderrLineAndExitZero(t *testing.T) {
 			if err != nil || stdout != "" {
 				t.Errorf("err = %v, stdout = %q; want exit 0 and an empty stdout", err, stdout)
 			}
-			if !oneLine(stderr) || !strings.HasPrefix(stderr, "oba kaya hook: nothing recorded") {
-				t.Errorf("stderr = %q, want exactly one line starting with %q", stderr, "oba kaya hook: nothing recorded")
+			if !oneLine(stderr) || !strings.HasPrefix(stderr, "oba skills hook: nothing recorded") {
+				t.Errorf("stderr = %q, want exactly one line starting with %q", stderr, "oba skills hook: nothing recorded")
 			}
 			if want, ok := exact[name]; ok && stderr != want {
 				t.Errorf("stderr = %q, want %q", stderr, want)
@@ -130,7 +130,7 @@ func TestRecordHook_anUnwritableQueueIsOneStderrLine(t *testing.T) {
 	}
 	t.Setenv("XDG_STATE_HOME", blocker)
 	stdout, stderr, err := runRecord(t, skillstest.HookEvent(t, map[string]any{"cwd": repo, "hook_event_name": "Stop", "session_id": "rec-3"}))
-	if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba kaya hook: nothing recorded") {
+	if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba skills hook: nothing recorded") {
 		t.Errorf("err = %v, stdout = %q, stderr = %q; want exit 0 and one stderr line", err, stdout, stderr)
 	}
 }
@@ -148,11 +148,11 @@ func assertNothingRecorded(t *testing.T, state, session string) {
 
 func TestRecordHook_aCheckoutWithoutAListedRemoteWritesNothing(t *testing.T) {
 	repo, state := recordEnv(t, false)
-	// A committed kaya.yaml no longer makes a checkout Kaya's.
-	if err := os.WriteFile(filepath.Join(repo, "kaya.yaml"), []byte("remoteUrl: git@github.com:example/app.git\n"), 0o600); err != nil {
+	// A committed skills.yaml no longer makes a checkout Skills'.
+	if err := os.WriteFile(filepath.Join(repo, "skills.yaml"), []byte("remoteUrl: git@github.com:example/app.git\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, repo, "add", "kaya.yaml")
+	gitIn(t, repo, "add", "skills.yaml")
 	gitIn(t, repo, "commit", "-q", "-m", "config")
 	stdout, stderr, err := runRecord(t, skillstest.HookEvent(t, map[string]any{"cwd": repo, "hook_event_name": "SessionStart", "session_id": "rec-4"}))
 	if err != nil || stdout != "" || stderr != "" {
@@ -215,7 +215,7 @@ func TestRecordHook_senderOffStartsNoSender(t *testing.T) {
 	}
 	for _, name := range []string{"sender.started", "sender.lock"} {
 		if _, err := os.Stat(filepath.Join(state, name)); !os.IsNotExist(err) {
-			t.Errorf("%s exists with KAYA_SENDER=off: %v", name, err)
+			t.Errorf("%s exists with SKILLS_SENDER=off: %v", name, err)
 		}
 	}
 }

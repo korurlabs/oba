@@ -135,12 +135,12 @@ func TestRecordHook_aCloudRunFlushesAfterStopAndSessionEndWithinTheirBounds(t *t
 func TestRecordHook_aFlushThatFailsIsOneStderrLineAndKeepsTheEvent(t *testing.T) {
 	repo, state := recordEnv(t, true)
 	t.Setenv(machine.EnvRemote, "true")
-	fakeFlush(t, fmt.Errorf("session flush-3 did not reach Kaya in time and stays queued for the sender: %w", context.DeadlineExceeded))
+	fakeFlush(t, fmt.Errorf("session flush-3 did not reach Skills in time and stays queued for the sender: %w", context.DeadlineExceeded))
 	stdout, stderr, err := record(t, repo, "Stop", "flush-3")
 	if err != nil || stdout != "" || !oneLine(stderr) {
 		t.Fatalf("err = %v, stdout = %q, stderr = %q; want exit 0 and one stderr line", err, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "queued, but not sent to Kaya within 20s") || !strings.Contains(stderr, "stays queued") {
+	if !strings.Contains(stderr, "queued, but not sent to Skills within 20s") || !strings.Contains(stderr, "stays queued") {
 		t.Fatalf("stderr = %q, want it to say the event stays queued", stderr)
 	}
 	if got := queuedEvents(t, state, "flush-3"); len(got) != 1 || got[0] != "Stop" {
@@ -148,28 +148,28 @@ func TestRecordHook_aFlushThatFailsIsOneStderrLineAndKeepsTheEvent(t *testing.T)
 	}
 }
 
-// ingestKaya is a fake Kaya that serves the repository list with listedRemote and takes ingest
+// ingestSkills is a fake Skills that serves the repository list with listedRemote and takes ingest
 // batches, answering them after answer (never, when it is negative).
-type ingestKaya struct {
+type ingestSkills struct {
 	*httptest.Server
 	mu     sync.Mutex
 	lists  int
 	events []int64
 }
 
-func newIngestKaya(t *testing.T, answer time.Duration) *ingestKaya {
+func newIngestSkills(t *testing.T, answer time.Duration) *ingestSkills {
 	t.Helper()
-	k := &ingestKaya{}
+	k := &ingestSkills{}
 	stop := make(chan struct{})
 	k.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/kaya/delivery/repositories":
+		case "/skills/delivery/repositories":
 			k.mu.Lock()
 			k.lists++
 			k.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{
 				"organizationId": "org-1", "repositories": []map[string]string{{"remoteUrl": listedRemote}}}})
-		case "/kaya/ingest/batches":
+		case "/skills/ingest/batches":
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -211,7 +211,7 @@ func newIngestKaya(t *testing.T, answer time.Duration) *ingestKaya {
 	return k
 }
 
-func (k *ingestKaya) counts() (lists int, events []int64) {
+func (k *ingestSkills) counts() (lists int, events []int64) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.lists, append([]int64(nil), k.events...)
@@ -220,34 +220,34 @@ func (k *ingestKaya) counts() (lists int, events []int64) {
 func TestRecordHook_aCloudStopSendsTheSessionBeforeItReturns(t *testing.T) {
 	repo, _ := recordEnv(t, true)
 	t.Setenv(machine.EnvRemote, "true")
-	kaya := newIngestKaya(t, 0)
+	skills := newIngestSkills(t, 0)
 	for _, event := range []string{"SessionStart", "UserPromptSubmit"} {
 		if _, stderr, err := record(t, repo, event, "flush-4"); err != nil || stderr != "" {
 			t.Fatalf("%s: err = %v, stderr = %q", event, err, stderr)
 		}
 	}
-	if _, events := kaya.counts(); len(events) != 0 {
-		t.Fatalf("Kaya got events %v before Stop; only Stop and SessionEnd send", events)
+	if _, events := skills.counts(); len(events) != 0 {
+		t.Fatalf("Skills got events %v before Stop; only Stop and SessionEnd send", events)
 	}
 	stdout, stderr, err := record(t, repo, "Stop", "flush-4")
 	if err != nil || stdout != "" || stderr != "" {
 		t.Fatalf("err = %v, stdout = %q, stderr = %q; want a silent success", err, stdout, stderr)
 	}
-	if _, events := kaya.counts(); len(events) != 3 {
-		t.Fatalf("Kaya got events %v when Stop returned, want all three", events)
+	if _, events := skills.counts(); len(events) != 3 {
+		t.Fatalf("Skills got events %v when Stop returned, want all three", events)
 	}
 }
 
 func TestRecordHook_aLaptopStopSendsNothing(t *testing.T) {
 	repo, _ := recordEnv(t, true)
 	t.Setenv(machine.EnvToken, "kyt_ok")
-	kaya := newIngestKaya(t, 0)
+	skills := newIngestSkills(t, 0)
 	for _, event := range []string{"SessionStart", "Stop", "SessionEnd"} {
 		if _, stderr, err := record(t, repo, event, "flush-5"); err != nil || stderr != "" {
 			t.Fatalf("%s: err = %v, stderr = %q", event, err, stderr)
 		}
 	}
-	if _, events := kaya.counts(); len(events) != 0 {
+	if _, events := skills.counts(); len(events) != 0 {
 		t.Fatalf("a laptop's hook sent events %v, want none: its detached sender sends", events)
 	}
 }
@@ -255,7 +255,7 @@ func TestRecordHook_aLaptopStopSendsNothing(t *testing.T) {
 func TestRecordHook_atTheFlushDeadlineTheStopGoesOnAndTheQueueIsKept(t *testing.T) {
 	repo, state := recordEnv(t, true)
 	t.Setenv(machine.EnvRemote, "true")
-	newIngestKaya(t, -1)
+	newIngestSkills(t, -1)
 	const bound = 300 * time.Millisecond
 	saved := flushBounds
 	flushBounds = map[string]time.Duration{"Stop": bound}
@@ -275,14 +275,14 @@ func TestRecordHook_atTheFlushDeadlineTheStopGoesOnAndTheQueueIsKept(t *testing.
 	select {
 	case got = <-done:
 	case <-time.After(bound + 5*time.Second):
-		t.Fatalf("the hook still waited for Kaya %s after its flush deadline of %s", 5*time.Second, bound)
+		t.Fatalf("the hook still waited for Skills %s after its flush deadline of %s", 5*time.Second, bound)
 	}
 	took := time.Since(start)
 	stdout, stderr, err := got.stdout, got.stderr, got.err
 	if err != nil || stdout != "" || !oneLine(stderr) {
 		t.Fatalf("err = %v, stdout = %q, stderr = %q; want exit 0 and one stderr line", err, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "queued, but not sent to Kaya within 300ms") || !strings.Contains(stderr, "stays queued") {
+	if !strings.Contains(stderr, "queued, but not sent to Skills within 300ms") || !strings.Contains(stderr, "stays queued") {
 		t.Fatalf("stderr = %q, want it to say the session stays queued", stderr)
 	}
 	if took > bound+2*time.Second {
@@ -296,7 +296,7 @@ func TestRecordHook_atTheFlushDeadlineTheStopGoesOnAndTheQueueIsKept(t *testing.
 		t.Fatal(err)
 	}
 	if strings.Contains(string(cursor), `"acknowledgedSeq":1`) {
-		t.Fatalf("cursor %s acknowledges the event Kaya never took", cursor)
+		t.Fatalf("cursor %s acknowledges the event Skills never took", cursor)
 	}
 }
 
@@ -318,7 +318,7 @@ func TestRecordHook_aFreshCloudVMFetchesTheListOnceAndRecords(t *testing.T) {
 			repo, state := recordEnv(t, true)
 			withoutList(t)
 			mode(t)
-			kaya := newIngestKaya(t, 0)
+			skills := newIngestSkills(t, 0)
 			for _, event := range []string{"SessionStart", "UserPromptSubmit"} {
 				if stdout, stderr, err := record(t, repo, event, "fresh-1"); err != nil || stdout != "" || stderr != "" {
 					t.Fatalf("%s: err = %v, stdout = %q, stderr = %q; want a silent success", event, err, stdout, stderr)
@@ -327,7 +327,7 @@ func TestRecordHook_aFreshCloudVMFetchesTheListOnceAndRecords(t *testing.T) {
 			if got := queuedEvents(t, state, "fresh-1"); len(got) != 2 {
 				t.Fatalf("queued %v, want both events", got)
 			}
-			if lists, _ := kaya.counts(); lists != 1 {
+			if lists, _ := skills.counts(); lists != 1 {
 				t.Fatalf("the list was fetched %d times, want once", lists)
 			}
 		})
@@ -338,12 +338,12 @@ func TestRecordHook_aLaptopWithoutAListFetchesNothing(t *testing.T) {
 	repo, state := recordEnv(t, true)
 	withoutList(t)
 	t.Setenv(machine.EnvToken, "kyt_ok")
-	kaya := newIngestKaya(t, 0)
+	skills := newIngestSkills(t, 0)
 	if stdout, stderr, err := record(t, repo, "SessionStart", "fresh-2"); err != nil || stdout != "" || stderr != "" {
 		t.Fatalf("err = %v, stdout = %q, stderr = %q; want silence", err, stdout, stderr)
 	}
 	assertNothingRecorded(t, state, "fresh-2")
-	if lists, _ := kaya.counts(); lists != 0 {
+	if lists, _ := skills.counts(); lists != 0 {
 		t.Fatalf("a laptop fetched the list %d times, want never", lists)
 	}
 }
@@ -352,17 +352,17 @@ func TestHookCheckout_aFreshCloudVMRecognisesItsCheckout(t *testing.T) {
 	repo, _ := recordEnv(t, true)
 	withoutList(t)
 	t.Setenv(machine.EnvRemote, "true")
-	kaya := newIngestKaya(t, 0)
+	skills := newIngestSkills(t, 0)
 	for range 2 {
 		checkout, err := hookCheckout(context.Background(), hookInput{Cwd: repo})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if checkout.Kind == delivery.NotKaya || checkout.Kind == delivery.NotRepository {
+		if checkout.Kind == delivery.NotSkills || checkout.Kind == delivery.NotRepository {
 			t.Fatalf("checkout kind = %v, want it recognised", checkout.Kind)
 		}
 	}
-	if lists, _ := kaya.counts(); lists != 1 {
+	if lists, _ := skills.counts(); lists != 1 {
 		t.Fatalf("the list was fetched %d times, want once", lists)
 	}
 }

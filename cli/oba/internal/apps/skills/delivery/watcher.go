@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// watchInterval is how often the watcher asks Kaya for a newer release, so that it is built
+	// watchInterval is how often the watcher asks Skills for a newer release, so that it is built
 	// before the next session starts, and for the repository list.
 	watchInterval = 60 * time.Second
 	// feedbackInterval is how often the watcher fetches reviewer feedback on the sessions' plans
@@ -52,7 +52,7 @@ func Watch(ctx context.Context, checkout *Checkout, log io.Writer) error {
 		}
 		if liveErr == nil && len(live) == 0 {
 			// The last session may have received feedback just before it ended; its acks go
-			// out now, or Kaya would hand the same feedback to the next session on the branch.
+			// out now, or Skills would hand the same feedback to the next session on the branch.
 			if src := FeedbackSourceOf(d); src != nil {
 				if err := checkout.PostFeedbackAcks(ctx, src); err != nil {
 					logf("%v", err)
@@ -103,11 +103,11 @@ func sessionIDs(live []Session) []string {
 	return ids
 }
 
-// holdWatchLock takes .kaya/watch.lock without waiting; held is false when another watcher of
+// holdWatchLock takes .skills/watch.lock without waiting; held is false when another watcher of
 // the checkout has it.
 func holdWatchLock(checkout *Checkout) (func(), bool, error) {
-	path := filepath.Join(checkout.Root, ".kaya", "watch.lock")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed path below the checkout's .kaya
+	path := filepath.Join(checkout.Root, ".skills", "watch.lock")
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed path below the checkout's .skills
 	if err != nil {
 		return nil, false, fmt.Errorf("open %s: %w", path, err)
 	}

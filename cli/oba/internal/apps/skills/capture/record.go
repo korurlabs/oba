@@ -1,11 +1,11 @@
 // Package capture turns one Claude Code hook event into the local queue the sender sends to
-// Kaya: the event with its per-session seq, the session's summary and facts, and the plan and
+// Skills: the event with its per-session seq, the session's summary and facts, and the plan and
 // handoff snapshots the event shows.
 //
 // A hook call must never get in Claude Code's way: it reads no network, prints nothing on
 // stdout, and on tool events runs no git process of its own. Record queues every event it is
-// given; the hook records only sessions of a checkout Kaya recognises, so a session in another
-// repository never reaches Kaya.
+// given; the hook records only sessions of a checkout Skills recognises, so a session in another
+// repository never reaches Skills.
 package capture
 
 import (
@@ -54,14 +54,14 @@ func Decode(raw []byte) (map[string]any, error) {
 	return in, nil
 }
 
-// Record queues one hook event for Kaya; the caller has checked that Kaya recognises the event's
+// Record queues one hook event for Skills; the caller has checked that Skills recognises the event's
 // checkout. remote is the git remote by which it did, which the session is reported with; ""
 // records none. now stamps the event. Problems that cost a part of the record but not the event
 // (a snapshot, a git call) go to warnings as one line each; an error means the event was not
 // queued.
 func Record(in map[string]any, remote string, now time.Time, warnings io.Writer) (queued bool, err error) {
 	warn := func(format string, args ...any) {
-		_, _ = fmt.Fprintf(warnings, "kaya recorder: "+format+"\n", args...)
+		_, _ = fmt.Fprintf(warnings, "skills recorder: "+format+"\n", args...)
 	}
 	sessionID := SessionIDOf(in)
 	if sessionID == "" {
@@ -98,15 +98,15 @@ func Record(in map[string]any, remote string, now time.Time, warnings io.Writer)
 	}
 	if name == sessionStart {
 		// A session on the web carries its own id, which links the recording to the run that made
-		// it, also when the run ends before its last events reach Kaya. It is cut to
-		// remoteSessionIDLimit, so that an absurd value cannot make Kaya refuse the batch as too
+		// it, also when the run ends before its last events reach Skills. It is cut to
+		// remoteSessionIDLimit, so that an absurd value cannot make Skills refuse the batch as too
 		// large, a refusal on which the sender parks the session.
 		if remoteID := strings.TrimSpace(os.Getenv(machine.EnvRemoteSessionID)); remoteID != "" {
 			event["remote_session_id"] = cutRunes(remoteID, remoteSessionIDLimit)
 		}
 	}
 	if err := enqueue(sessionID, event, in, cwd, root, remote, now, warn); err != nil {
-		return false, fmt.Errorf("not queued for Kaya: %w", err)
+		return false, fmt.Errorf("not queued for Skills: %w", err)
 	}
 	if name == sessionStart {
 		if err := tokenWarning(sessionID, now, warn); err != nil {
@@ -229,12 +229,12 @@ func tokenWarning(sessionID string, now time.Time, warn func(string, ...any)) er
 	} else {
 		switch token {
 		case "missing":
-			reason = "no KAYA_RECORDER_TOKEN"
+			reason = "no SKILLS_RECORDER_TOKEN"
 		case "refused":
-			reason = "Kaya refused KAYA_RECORDER_TOKEN"
+			reason = "Skills refused SKILLS_RECORDER_TOKEN"
 		}
 		warn("%s: this session is recorded on this machine only and sent once a valid token is set "+
-			"(kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin, then enter KAYA_RECORDER_TOKEN=<token> and Ctrl-D)", reason)
+			"(kagi secrets set --personal --path /skills/recorder --from-file /dev/stdin, then enter SKILLS_RECORDER_TOKEN=<token> and Ctrl-D)", reason)
 	}
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", marker, err)
@@ -244,17 +244,17 @@ func tokenWarning(sessionID string, now time.Time, warn func(string, ...any)) er
 
 // cloudTokenWarning is the token warning of a cloud run for the sender's token state, with
 // notReported as the reason when the sender did not report a refusal; a cloud run never reports a
-// missing token. It names the Kaya host machine chose, whose network secret is the one to fix;
+// missing token. It names the Skills host machine chose, whose network secret is the one to fix;
 // when the cloud marker leaves no host, the sender's log says why.
 func cloudTokenWarning(token any, notReported string) string {
 	host := client.Host(machine.APIURL())
 	if host == "" {
-		return notReported + ": this session is recorded on this machine only and sent once the sender reaches Kaya"
+		return notReported + ": this session is recorded on this machine only and sent once the sender reaches Skills"
 	}
 	reason := notReported
 	if token == "refused" {
 		reason = client.RefusedNetworkSecret(host)
 	}
-	return reason + ": this session is recorded on this machine only and sent once Kaya accepts the network secret (" +
+	return reason + ": this session is recorded on this machine only and sent once Skills accepts the network secret (" +
 		client.FixNetworkSecret(host) + ")"
 }

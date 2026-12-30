@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	kayaclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
+	skillsclient "github.com/korurlabs/oba-cli/internal/apps/skills/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
 )
@@ -28,14 +28,14 @@ const ChangeApprove = "APPROVE"
 // decision is always a verdict.
 var ChangeDecisions = []string{ChangeApprove, "REJECT"}
 
-// changeCodePrefix starts every code of Kaya's config. A 409 with one of them says the version no
+// changeCodePrefix starts every code of Skills' config. A 409 with one of them says the version no
 // longer takes the decision: it left review, it was submitted again after the submit the agent
 // read, or the pack moved on from the version it was proposed on.
 const changeCodePrefix = "KAY_CFG_"
 
 // ChangeDecisionRequest is the body of a change decision. SubmittedAt is the version's submittedAt
 // as 'change show' printed it: a rejected version keeps its id when its proposer submits it again
-// with other content, so Kaya takes the decision only for the submit the agent read. Comment is
+// with other content, so Skills takes the decision only for the submit the agent read. Comment is
 // required for REJECT, since it tells the proposer what to change, and may be empty for APPROVE.
 type ChangeDecisionRequest struct {
 	VersionID   string `json:"versionId"`
@@ -44,7 +44,7 @@ type ChangeDecisionRequest struct {
 	Comment     string `json:"comment"`
 }
 
-// ChangeDecision is the decision Kaya recorded, as it answers a decide
+// ChangeDecision is the decision Skills recorded, as it answers a decide
 // (AgentChangeReviewDecisionResponse). Status is the version's status after the decision.
 type ChangeDecision struct {
 	VersionID string `json:"versionId"`
@@ -83,17 +83,17 @@ func (r ChangeDecisionRequest) Check() error {
 	return nil
 }
 
-// IsChangeConflict reports whether err is Kaya's 409 with a config code (KAY_CFG_...): the version
+// IsChangeConflict reports whether err is Skills' 409 with a config code (KAY_CFG_...): the version
 // no longer takes the decision, so the session stops reviewing it instead of retrying.
 func IsChangeConflict(err error) bool {
 	var apiErr *client.APIError
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict && strings.HasPrefix(apiErr.Code, changeCodePrefix)
 }
 
-// ShowChangeReview returns the data of Kaya's answer for the proposed pack version versionID: its
+// ShowChangeReview returns the data of Skills' answer for the proposed pack version versionID: its
 // number, pack, status, whether it is executable, its reason, proposer, rule violations and file
 // diffs.
-func ShowChangeReview(ctx context.Context, api *kayaclient.Client, versionID string) (json.RawMessage, error) {
+func ShowChangeReview(ctx context.Context, api *skillsclient.Client, versionID string) (json.RawMessage, error) {
 	data, err := api.AgentChangeReview(ctx, versionID)
 	if err != nil {
 		return nil, refusal(err)
@@ -104,9 +104,9 @@ func ShowChangeReview(ctx context.Context, api *kayaclient.Client, versionID str
 	return data, nil
 }
 
-// DecideChange has Kaya record the decision as a review of the proposed pack version, and returns
-// the recorded decision with the data of Kaya's answer, which the command prints with --json.
-func DecideChange(ctx context.Context, api *kayaclient.Client, decision ChangeDecisionRequest) (ChangeDecision, json.RawMessage, error) {
+// DecideChange has Skills record the decision as a review of the proposed pack version, and returns
+// the recorded decision with the data of Skills' answer, which the command prints with --json.
+func DecideChange(ctx context.Context, api *skillsclient.Client, decision ChangeDecisionRequest) (ChangeDecision, json.RawMessage, error) {
 	data, err := api.PostAgentChangeReview(ctx, decision)
 	if err != nil {
 		return ChangeDecision{}, nil, refusal(err)

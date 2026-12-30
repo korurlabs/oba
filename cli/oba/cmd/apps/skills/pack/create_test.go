@@ -49,7 +49,7 @@ func TestPackCreate_parentByNameIgnoringCaseOrIdAndTheDescription(t *testing.T) 
 	}
 }
 
-func TestPackCreate_jsonIsOnlyKayasAnswer(t *testing.T) {
+func TestPackCreate_jsonIsOnlySkillsAnswer(t *testing.T) {
 	setup(t, 0)
 
 	out, err := run(t, "pack", "create", "web-java", "--parent", "web", "--json")
@@ -90,7 +90,7 @@ func TestPackCreate_refusalsSayWhatWentWrong(t *testing.T) {
 		{http.StatusForbidden, "GEN_SEC_002", "only an OWNER of the organization may create a pack: "},
 		{http.StatusConflict, "KAY_CFG_008", `not created: the organization already has a pack named "web": `},
 		{http.StatusNotFound, "KAY_NF_001", "not created: the parent pack no longer exists in this organization: "},
-		{http.StatusUnprocessableEntity, "GEN_VAL_001", "Kaya API answered 422 GEN_VAL_001: "},
+		{http.StatusUnprocessableEntity, "GEN_VAL_001", "Skills API answered 422 GEN_VAL_001: "},
 	}
 	for _, tc := range cases {
 		fake := setup(t, 0)

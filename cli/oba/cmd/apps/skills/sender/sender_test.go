@@ -26,11 +26,11 @@ func TestTheSenderRunsUnderTheVersionOfTheRunningOba(t *testing.T) {
 				got = &cfg
 				return nil
 			}
-			group := &cobra.Command{Use: "kaya"}
+			group := &cobra.Command{Use: "skills"}
 			group.AddCommand(NewCmd())
 			root := &cobra.Command{Use: "oba", Version: versions.root, SilenceUsage: true, SilenceErrors: true}
 			root.AddCommand(group)
-			root.SetArgs([]string{"kaya", "sender", "--once"})
+			root.SetArgs([]string{"skills", "sender", "--once"})
 			if err := root.Execute(); err != nil {
 				t.Fatal(err)
 			}

@@ -34,7 +34,7 @@ type codexHooks struct {
 	State map[string]any `toml:"state"`
 }
 
-// checkCodexTrust warns when the checkout holds a Codex file Kaya generated but Codex would
+// checkCodexTrust warns when the checkout holds a Codex file Skills generated but Codex would
 // ignore it: the project is not trusted, or its hooks are not approved. It warns and never fails,
 // because trusting a project is the user's decision.
 func (d *doctor) checkCodexTrust() {

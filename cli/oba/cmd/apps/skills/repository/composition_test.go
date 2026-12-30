@@ -22,7 +22,7 @@ type compositionFake struct {
 	repositories []map[string]any
 	calls        []string
 	replaced     []map[string]any
-	// replaceAnswer is the status and body of PUT /kaya/repositories/{id}/packs.
+	// replaceAnswer is the status and body of PUT /skills/repositories/{id}/packs.
 	replaceAnswer func() (int, map[string]any)
 }
 
@@ -46,13 +46,13 @@ func (f *compositionFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"id": idWeb, "name": "Web", "required": false, "rootPath": "apps/web"},
 		}}}
 	switch r.Method + " " + r.URL.Path {
-	case "GET /kaya/repositories":
+	case "GET /skills/repositories":
 		reply(http.StatusOK, map[string]any{"success": true, "data": f.repositories})
-	case "GET /kaya/packs":
+	case "GET /skills/packs":
 		reply(http.StatusOK, map[string]any{"success": true, "data": orgPacks()})
-	case "GET /kaya/repositories/r-api/packs":
+	case "GET /skills/repositories/r-api/packs":
 		reply(http.StatusOK, packList)
-	case "PUT /kaya/repositories/r-api/packs":
+	case "PUT /skills/repositories/r-api/packs":
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.replaced = append(f.replaced, body)
@@ -92,13 +92,13 @@ func TestPacks_listsThePacksOfTheRepositoryOfAnyFormOfItsRemote(t *testing.T) {
 			t.Fatalf("%s: out = %q, err = %v", remote, out, err)
 		}
 		calls, replaced := fake.recorded()
-		if !reflect.DeepEqual(calls, []string{"GET /kaya/repositories", "GET /kaya/repositories/r-api/packs"}) || replaced != nil {
+		if !reflect.DeepEqual(calls, []string{"GET /skills/repositories", "GET /skills/repositories/r-api/packs"}) || replaced != nil {
 			t.Fatalf("%s: calls = %v, replaced = %v", remote, calls, replaced)
 		}
 	}
 }
 
-func TestPacks_jsonIsOnlyKayasAnswer(t *testing.T) {
+func TestPacks_jsonIsOnlySkillsAnswer(t *testing.T) {
 	setupComposition(t)
 
 	out, err := run(t, "repository", "packs", "github.com/o/api", "--json")
@@ -117,7 +117,7 @@ func TestPacks_aPartOfARemoteFindsNoRepositoryAndExitsTwo(t *testing.T) {
 	if dojoclient.ExitCode(err) != 2 || err.Error() != "repository github.com/o/ap not found in this organization" {
 		t.Fatalf("err = %v, exit %d", err, dojoclient.ExitCode(err))
 	}
-	if calls, _ := fake.recorded(); !reflect.DeepEqual(calls, []string{"GET /kaya/repositories"}) {
+	if calls, _ := fake.recorded(); !reflect.DeepEqual(calls, []string{"GET /skills/repositories"}) {
 		t.Fatalf("calls = %v", calls)
 	}
 }
@@ -148,7 +148,7 @@ func TestPacks_aBlankOrUnacceptedRemoteIsRefusedBeforeAnyCall(t *testing.T) {
 	if blank == nil || !strings.HasPrefix(blank.Error(), "the remote is empty") {
 		t.Fatalf("blank: err = %v", blank)
 	}
-	if odd == nil || odd.Error() != `"api" is not a git remote Kaya accepts` {
+	if odd == nil || odd.Error() != `"api" is not a git remote Skills accepts` {
 		t.Fatalf("odd: err = %v", odd)
 	}
 	if calls, _ := fake.recorded(); calls != nil {
@@ -165,7 +165,7 @@ func TestPacks_packFlagsReplaceTheListAtTheRootInFlagOrder(t *testing.T) {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
 	calls, replaced := fake.recorded()
-	wantCalls := []string{"GET /kaya/repositories", "GET /kaya/packs", "PUT /kaya/repositories/r-api/packs"}
+	wantCalls := []string{"GET /skills/repositories", "GET /skills/packs", "PUT /skills/repositories/r-api/packs"}
 	wantBody := []map[string]any{{"packs": []any{
 		map[string]any{"packId": idWeb, "rootPath": nil}, map[string]any{"packId": idKorur, "rootPath": nil}}}}
 	if !reflect.DeepEqual(calls, wantCalls) || !reflect.DeepEqual(replaced, wantBody) {
@@ -194,16 +194,16 @@ func TestPacks_replaceRefusalsSayWhatWentWrong(t *testing.T) {
 		want   string
 	}{
 		{http.StatusForbidden, "GEN_SEC_002", nil,
-			"only an OWNER of the organization may replace the packs of a repository: Kaya API answered 403 GEN_SEC_002: refused"},
+			"only an OWNER of the organization may replace the packs of a repository: Skills API answered 403 GEN_SEC_002: refused"},
 		{http.StatusNotFound, "KAY_NF_001", nil,
-			"packs not replaced: the repository or a pack no longer exists in this organization: Kaya API answered 404 KAY_NF_001: refused"},
+			"packs not replaced: the repository or a pack no longer exists in this organization: Skills API answered 404 KAY_NF_001: refused"},
 		{http.StatusConflict, "KAY_CFG_003", map[string]any{"violations": []any{
 			map[string]any{"path": ".agents/rules/a.md", "rule": "PATH_CONFLICT", "message": "two owners"}}},
-			"packs not replaced: the pack list breaks a rule of the composition: Kaya API answered 409 KAY_CFG_003: refused\n" +
+			"packs not replaced: the pack list breaks a rule of the composition: Skills API answered 409 KAY_CFG_003: refused\n" +
 				"  .agents/rules/a.md: PATH_CONFLICT: two owners"},
 		{http.StatusUnprocessableEntity, "KAY_CFG_001", nil,
-			"packs not replaced: the pack list breaks a rule of the composition: Kaya API answered 422 KAY_CFG_001: refused"},
-		{http.StatusBadRequest, "GEN_API_001", nil, "Kaya API answered 400 GEN_API_001: refused"},
+			"packs not replaced: the pack list breaks a rule of the composition: Skills API answered 422 KAY_CFG_001: refused"},
+		{http.StatusBadRequest, "GEN_API_001", nil, "Skills API answered 400 GEN_API_001: refused"},
 	}
 	for _, tc := range cases {
 		fake := setupComposition(t)
