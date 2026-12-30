@@ -21,7 +21,7 @@ const SAMPLE_EVENTS: readonly SampleEvent[] = [
     startsAt: "2026-12-21T09:00:00+03:00",
     endsAt: "2026-12-21T10:00:00+03:00",
     place: EventPlace.chat,
-    people: ["Ayla Demir", "Elif Şahin", "Kerem Aydın", "Deniz Kaya"],
+    people: ["Ayla Demir", "Elif Şahin", "Kerem Aydın", "Deniz Yılmaz"],
     notes: "Open tickets, and who covers the holidays.",
   },
   {
@@ -57,7 +57,7 @@ const SAMPLE_EVENTS: readonly SampleEvent[] = [
     startsAt: "2026-12-24T10:00:00+03:00",
     endsAt: "2026-12-24T11:00:00+03:00",
     place: EventPlace.chat,
-    people: ["Deniz Kaya", "Ayla Demir", "Kerem Aydın"],
+    people: ["Deniz Yılmaz", "Ayla Demir", "Kerem Aydın"],
     notes: "Admin roles, and devices that failed a check.",
     invitationMailId: "access-review",
   },
@@ -76,7 +76,7 @@ const SAMPLE_EVENTS: readonly SampleEvent[] = [
     startsAt: "2026-12-25T15:00:00+03:00",
     endsAt: "2026-12-25T16:30:00+03:00",
     place: EventPlace.office,
-    people: ["Ayla Demir", "Elif Şahin", "Kerem Aydın", "Deniz Kaya", "Mert Yıldız"],
+    people: ["Ayla Demir", "Elif Şahin", "Kerem Aydın", "Deniz Yılmaz", "Mert Yıldız"],
     notes: "With the whole team.",
   },
 ];

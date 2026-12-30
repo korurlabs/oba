@@ -12,7 +12,7 @@ import {
 
 const PROFILE = {
   firstName: "Ana",
-  lastName: "Kaya",
+  lastName: "Yılmaz",
   phoneNumber: "+31 6 1234 5678",
   userPosition: "Engineer",
   userPreferredLanguage: "nl",
@@ -21,10 +21,10 @@ const PROFILE = {
 
 describe("toProfileUpdate", () => {
   test("keeps every profile field the form does not edit", () => {
-    expect(toProfileUpdate(PROFILE, { firstName: "Anna", lastName: "Kaya" })).toEqual({
+    expect(toProfileUpdate(PROFILE, { firstName: "Anna", lastName: "Yılmaz" })).toEqual({
       ...PROFILE,
       firstName: "Anna",
-      lastName: "Kaya",
+      lastName: "Yılmaz",
     } as never);
   });
 
@@ -63,14 +63,14 @@ describe("profileFormSchema", () => {
 });
 
 describe("isProfileDirty", () => {
-  const saved = { firstName: "Ana", lastName: "Kaya" };
+  const saved = { firstName: "Ana", lastName: "Yılmaz" };
 
   test("ignores surrounding spaces", () => {
-    expect(isProfileDirty(saved, { firstName: " Ana ", lastName: "Kaya" })).toBe(false);
+    expect(isProfileDirty(saved, { firstName: " Ana ", lastName: "Yılmaz" })).toBe(false);
   });
 
   test("sees a changed name", () => {
-    expect(isProfileDirty(saved, { firstName: "Anna", lastName: "Kaya" })).toBe(true);
+    expect(isProfileDirty(saved, { firstName: "Anna", lastName: "Yılmaz" })).toBe(true);
   });
 });
 
@@ -81,7 +81,7 @@ describe("profileFormValues and displayNameOf", () => {
 
   test("show the full name, else the email", () => {
     const me = { email: "ana@example.com", profile: PROFILE } as unknown as UserMe;
-    expect(displayNameOf(me)).toBe("Ana Kaya");
+    expect(displayNameOf(me)).toBe("Ana Yılmaz");
     expect(displayNameOf({ email: "ana@example.com", profile: null } as unknown as UserMe)).toBe(
       "ana@example.com"
     );

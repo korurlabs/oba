@@ -28,12 +28,12 @@ describe("foldForSearch", () => {
 describe("matchesPerson", () => {
   it("matches every query word anywhere in the name", () => {
     expect(matchesPerson("Bartholomew Vanderbilt-Montgomery", "vander bart")).toBe(true);
-    expect(matchesPerson("Ayşe Skills", "ayse")).toBe(true);
-    expect(matchesPerson("Ayşe Skills", "mert")).toBe(false);
+    expect(matchesPerson("Ayşe Yılmaz", "ayse")).toBe(true);
+    expect(matchesPerson("Ayşe Yılmaz", "mert")).toBe(false);
   });
 
   it("matches everyone on an empty query", () => {
-    expect(matchesPerson("Ayşe Skills", "   ")).toBe(true);
+    expect(matchesPerson("Ayşe Yılmaz", "   ")).toBe(true);
   });
 });
 

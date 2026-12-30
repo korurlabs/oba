@@ -185,7 +185,7 @@ export interface ChatComposerSegment {
 /**
  * The composer's text split into typed text and picks: every picked
  * `@Name` (or ticket key) outside code is a pick. Longer picks go first, so
- * `@Ali Kaya` wins over `@Ali`; a pick followed by a letter or digit is not
+ * `@Ali Yılmaz` wins over `@Ali`; a pick followed by a letter or digit is not
  * one. The field highlights the picks; the send turns them into tokens.
  */
 export function chatComposerSegments(

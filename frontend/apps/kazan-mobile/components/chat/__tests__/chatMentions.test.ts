@@ -23,7 +23,7 @@ function member(overrides: Partial<ChatMemberResponse> = {}): ChatMemberResponse
   return {
     userId: ALICE,
     firstName: "Ayşe",
-    lastName: "Kaya",
+    lastName: "Yılmaz",
     email: "ayse@example.com",
     role: "MEMBER",
     online: true,
@@ -47,11 +47,11 @@ describe("activeChatMentionQuery", () => {
 describe("insertChatMention", () => {
   it("replaces the @ word and leaves one space after the name", () => {
     const at = { start: 3, query: "ay" };
-    expect(insertChatMention("hi @ay", 6, at, "Ayşe Skills")).toEqual({
-      text: "hi @Ayşe Skills ",
-      caret: 14,
+    expect(insertChatMention("hi @ay", 6, at, "Ayşe Yılmaz")).toEqual({
+      text: "hi @Ayşe Yılmaz ",
+      caret: 16,
     });
-    expect(insertChatMention("hi @ay there", 6, at, "Ayşe Skills").text).toBe("hi @Ayşe Skills there");
+    expect(insertChatMention("hi @ay there", 6, at, "Ayşe Yılmaz").text).toBe("hi @Ayşe Yılmaz there");
   });
 });
 
@@ -102,19 +102,19 @@ describe("chatMentionSuggestions", () => {
 });
 
 describe("serializeChatComposerText", () => {
-  const ayse = chatMentionPick({ kind: "member", key: ALICE, member: member(), name: "Ayşe Skills" });
+  const ayse = chatMentionPick({ kind: "member", key: ALICE, member: member(), name: "Ayşe Yılmaz" });
   const here = chatMentionPick({ kind: "here", key: "here" });
 
   it("turns picked names into tokens, the longest first", () => {
     const ay = { display: "@Ayşe", token: `<@${ME}>` };
-    expect(serializeChatComposerText("Thanks @Ayşe Skills, cc @here", [ay, ayse, here])).toBe(
+    expect(serializeChatComposerText("Thanks @Ayşe Yılmaz, cc @here", [ay, ayse, here])).toBe(
       `Thanks <@${ALICE}>, cc <@here>`
     );
   });
 
   it("keeps a name inside code, in a longer word, or not picked as text", () => {
-    expect(serializeChatComposerText("`@Ayşe Kaya` @Ayşe Kayalar @Mert", [ayse])).toBe(
-      "`@Ayşe Kaya` @Ayşe Kayalar @Mert"
+    expect(serializeChatComposerText("`@Ayşe Yılmaz` @Ayşe Yılmazlar @Mert", [ayse])).toBe(
+      "`@Ayşe Yılmaz` @Ayşe Yılmazlar @Mert"
     );
   });
 });
@@ -149,7 +149,7 @@ describe("chatComposerDraft", () => {
 describe("chatOutboxText", () => {
   it("names members and groups, and an unknown user as the unknown member", () => {
     expect(chatOutboxText(`<@${ALICE}> <@here> <@${ME}>`, [member()], "Unknown")).toBe(
-      "@Ayşe Skills @here @Unknown"
+      "@Ayşe Yılmaz @here @Unknown"
     );
   });
 });

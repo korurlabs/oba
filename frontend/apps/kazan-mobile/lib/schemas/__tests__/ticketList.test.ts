@@ -24,9 +24,9 @@ const ALL_TICKET_ROW = {
   dueDate: null,
   createdBy: {
     userId: "b0000000-0000-0000-0000-000000000001",
-    email: "ayse.kaya@example.com",
+    email: "ayse.yilmaz@example.com",
     firstName: "Ayşe",
-    lastName: "Kaya",
+    lastName: "Yılmaz",
   },
   createdBySystemActor: null,
   assignees: [
@@ -99,7 +99,7 @@ describe("boardTicketSchema", () => {
   it("reads the creator of a board ticket", () => {
     const { backlog: _backlog, ...row } = ALL_TICKET_ROW;
     const parsed = boardTicketSchema.parse({ ...row, parentTicket: null });
-    expect(parsed.createdBy?.lastName).toBe("Skills");
+    expect(parsed.createdBy?.lastName).toBe("Yılmaz");
     expect(parsed.labels?.map((label) => label.name)).toEqual(["payments", "customer-facing"]);
   });
 });
