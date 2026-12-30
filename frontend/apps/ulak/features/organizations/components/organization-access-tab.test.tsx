@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppGrant, MemberAppAccess } from "@oba/shared/features/organizations/schemas";
+import type { RuntimeConfig } from "@oba/shared/lib/runtime-config";
+import { RuntimeConfigProvider } from "@oba/shared/providers/RuntimeConfigProvider";
 
 // The tab reads grants and effective access through query hooks. The hooks,
 // the table, the grant dialog and the confirm dialog are replaced; the confirm
@@ -127,11 +129,32 @@ function loaded(list: AppGrant[]): GrantsResult {
   };
 }
 
-function render(searchParams = ""): string {
+const origin = (app: string) => `https://${app}.example.test`;
+const CONFIG: RuntimeConfig = {
+  apiBaseUrl: origin("api"),
+  baseUrl: origin("ulak"),
+  appUrls: {
+    kazan: origin("kazan"),
+    kaya: origin("kaya"),
+    kalkan: origin("kalkan"),
+    otak: origin("otak"),
+    drive: origin("drive"),
+    chat: origin("chat"),
+    mail: origin("mail"),
+    ulak: origin("ulak"),
+    account: origin("account"),
+  },
+  vaultUrl: origin("vault"),
+  mailEnabled: true,
+};
+
+function render(searchParams = "", config: RuntimeConfig = CONFIG): string {
   return renderToStaticMarkup(
-    <NuqsTestingAdapter searchParams={searchParams}>
-      <AccessTab organizationId="org-1" />
-    </NuqsTestingAdapter>
+    <RuntimeConfigProvider config={config}>
+      <NuqsTestingAdapter searchParams={searchParams}>
+        <AccessTab organizationId="org-1" />
+      </NuqsTestingAdapter>
+    </RuntimeConfigProvider>
   );
 }
 
@@ -154,6 +177,18 @@ describe("AccessTab grants", () => {
     expect(html).toContain("chat.name");
     expect(html).toContain("mail.name");
     expect(html.match(/access\.noGrants/g)).toHaveLength(7);
+  });
+
+  test("leaves out the Mail card where the deployment does not run Mail", () => {
+    const html = render("", { ...CONFIG, mailEnabled: false });
+
+    expect(html).not.toContain("mail.name");
+    expect(html.match(/access\.noGrants/g)).toHaveLength(6);
+  });
+
+  test("shows a grant of Mail where Mail does not run, so an admin can revoke it", () => {
+    grants = loaded([grant({ app: "MAIL" })]);
+    expect(render("", { ...CONFIG, mailEnabled: false })).toContain("mail.name");
   });
 
   test("lists a user grant and a group grant under their app with the target type badge", () => {

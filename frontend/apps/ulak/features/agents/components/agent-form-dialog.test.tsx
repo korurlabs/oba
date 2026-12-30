@@ -227,7 +227,7 @@ beforeEach(() => {
 });
 
 describe("AgentFormDialog apps", () => {
-  test("offers every grantable app except Mail, whose grant would let an agent read people's mail", () => {
+  test("offers every grantable app except Mail, since an agent's token cannot open a mailbox", () => {
     const apps = selectOf(render(null), "apps");
 
     expect(apps).toContain(

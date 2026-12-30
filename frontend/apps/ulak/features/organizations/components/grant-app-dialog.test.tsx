@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { RuntimeConfig } from "@oba/shared/lib/runtime-config";
+import { RuntimeConfigProvider } from "@oba/shared/providers/RuntimeConfigProvider";
 
 // A static render cannot pick options or click. The dialog is driven through
 // its seams: `useForm` is wrapped to keep the submit handler the dialog
@@ -86,9 +88,30 @@ afterAll(() => {
 
 const { GrantAppDialog } = await import("./grant-app-dialog");
 
-function render(): string {
+const origin = (app: string) => `https://${app}.example.test`;
+const CONFIG: RuntimeConfig = {
+  apiBaseUrl: origin("api"),
+  baseUrl: origin("ulak"),
+  appUrls: {
+    kazan: origin("kazan"),
+    kaya: origin("kaya"),
+    kalkan: origin("kalkan"),
+    otak: origin("otak"),
+    drive: origin("drive"),
+    chat: origin("chat"),
+    mail: origin("mail"),
+    ulak: origin("ulak"),
+    account: origin("account"),
+  },
+  vaultUrl: origin("vault"),
+  mailEnabled: true,
+};
+
+function render(config: RuntimeConfig = CONFIG): string {
   return renderToStaticMarkup(
-    <GrantAppDialog organizationId="org-1" open onOpenChange={() => undefined} />
+    <RuntimeConfigProvider config={config}>
+      <GrantAppDialog organizationId="org-1" open onOpenChange={() => undefined} />
+    </RuntimeConfigProvider>
   );
 }
 
@@ -106,7 +129,13 @@ describe("GrantAppDialog", () => {
     expect(html).toContain("access.grant");
   });
 
-  test("offers every grantable app, Mail included", () => {
+  test("leaves out Mail where the deployment does not run it", () => {
+    expect(render({ ...CONFIG, mailEnabled: false })).toContain(
+      "select:app|label:access.app|options:kazan.name;kaya.name;kalkan.name;otak.name;drive.name;chat.name|"
+    );
+  });
+
+  test("offers every grantable app, Mail included, where the deployment runs Mail", () => {
     expect(render()).toContain(
       "select:app|label:access.app|options:kazan.name;kaya.name;kalkan.name;otak.name;drive.name;chat.name;mail.name|"
     );
