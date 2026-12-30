@@ -18,24 +18,24 @@ public final class DailyUpdateServiceLogConstant {
     public static final String AGENT_NOTICE_POSTED = "Agent notice posted: agent {}, ticket {}, reply {}, mentioned {}";
 
     /**
-     * Log message for when an agent starts to post the notice about a duty run.
+     * Log message for when an agent starts to post the notice about a duty.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      */
-    public static final String AGENT_DUTY_NOTICE_POSTING = "Agent duty notice posting: agent {}, run {}, recipient {}";
+    public static final String AGENT_DUTY_NOTICE_POSTING = "Agent duty notice posting: agent {}, notice {}, recipient {}";
 
     /**
-     * Log message for when the notice about a duty run is posted, with the reply that carries it.
+     * Log message for when the notice about a duty is posted, with the reply that carries it.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      */
-    public static final String AGENT_DUTY_NOTICE_POSTED = "Agent duty notice posted: agent {}, run {}, reply {}";
+    public static final String AGENT_DUTY_NOTICE_POSTED = "Agent duty notice posted: agent {}, notice {}, reply {}";
 
     public static final String AGENT_CARD_PHASE_RECORDING = "Agent card phase recording: agent {}, ticket {}, phase {}";
     public static final String AGENT_CARD_PHASE_RECORDED = "Agent card phase recorded: agent {}, ticket {}, phase {}, card {}";

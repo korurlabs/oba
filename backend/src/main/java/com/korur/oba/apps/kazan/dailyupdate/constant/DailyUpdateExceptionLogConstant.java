@@ -96,24 +96,24 @@ public final class DailyUpdateExceptionLogConstant {
     public static final String AGENT_NOTICE_NOBODY_CAN_READ = "Agent notice not posted, no recipient can read the Updates channel: organizationId={}, agentUserId={}, ticket={}";
 
     /**
-     * Log message for when a duty run's notice is refused because the organization has no Updates channel.
+     * Log message for when a duty's notice is refused because the organization has no Updates channel.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      */
-    public static final String AGENT_DUTY_NOTICE_CHANNEL_ABSENT = "Duty notice refused, the organization has no Updates channel: organizationId={}, runId={}";
+    public static final String AGENT_DUTY_NOTICE_CHANNEL_ABSENT = "Duty notice refused, the organization has no Updates channel: organizationId={}, noticeId={}";
 
     /**
-     * Log message for when a duty run's notice is refused because the person it names cannot read the Updates channel.
+     * Log message for when a duty's notice is refused because the person it names cannot read the Updates channel.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      */
-    public static final String AGENT_DUTY_NOTICE_NOBODY_CAN_READ = "Duty notice refused, the named person cannot read the Updates channel: organizationId={}, runId={}";
+    public static final String AGENT_DUTY_NOTICE_NOBODY_CAN_READ = "Duty notice refused, the named person cannot read the Updates channel: organizationId={}, noticeId={}";
 
     /**
      * Log message for when an agent's card gets no line for a ticket, because the ticket is gone or on a board the

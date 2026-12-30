@@ -72,7 +72,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Creating, changing, starting, stopping and settling duties")
@@ -686,6 +686,27 @@ class DutyServiceImplUnitTest {
 
             // Act: the day is settled.
             boolean settled = dutyService.settleRunDay(organizationId, dutyId, day);
+
+            // Assert: the caller is told whether this call settled it.
+            assertThat(settled).isEqualTo(expectedAnswer);
+        }
+    }
+
+    @Nested
+    @DisplayName("Settling the check of a duty for a day without a run")
+    class SettleCheckedDay {
+
+        private final LocalDate day = LocalDate.parse("2026-11-30");
+
+        @ParameterizedTest
+        @CsvSource({"1, true", "0, false"})
+        @DisplayName("One changed row means that this call settled the checked day, and no changed row that it did not")
+        void changedRows_tellWhetherTheCheckedDayWasSettled(int changedRows, boolean expectedAnswer) {
+            // Arrange: the update of this duty of the organization changes that many rows.
+            when(dutyRepository.settleCheckedDay(dutyId, organizationId, day)).thenReturn(changedRows);
+
+            // Act: the checked day is settled.
+            boolean settled = dutyService.settleCheckedDay(organizationId, dutyId, day);
 
             // Assert: the caller is told whether this call settled it.
             assertThat(settled).isEqualTo(expectedAnswer);

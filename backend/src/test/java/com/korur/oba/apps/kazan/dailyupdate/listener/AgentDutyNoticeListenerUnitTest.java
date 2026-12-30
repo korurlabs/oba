@@ -62,7 +62,7 @@ class AgentDutyNoticeListenerUnitTest {
     }
 
     @Nested
-    @DisplayName("Posting the notice about an agent's duty run")
+    @DisplayName("Posting the notice about an agent's duty")
     class OnAgentDutyNoticeRequested {
 
         @Test
@@ -75,7 +75,7 @@ class AgentDutyNoticeListenerUnitTest {
             listener.onAgentDutyNoticeRequested(notice);
 
             // Assert: the service posts it in the agent's name with the event's values.
-            verify(dailyUpdateService).postAgentDutyNotice(agent, organizationId, notice.runId(), notice.text(),
+            verify(dailyUpdateService).postAgentDutyNotice(agent, organizationId, notice.noticeId(), notice.text(),
                     notice.recipientLabel(), notice.recipientUserId());
         }
 
@@ -106,14 +106,14 @@ class AgentDutyNoticeListenerUnitTest {
             verifyNoInteractions(dailyUpdateService);
         }
 
-        // Only the publisher knows the run, so a notice the service cannot post must reach it.
+        // Only the publisher knows what the notice is about, so a notice the service cannot post must reach it.
         @Test
         @DisplayName("A service error leaves the listener unchanged")
         void serviceError_leavesTheListener() {
             // Arrange: the agent passes the checks, and posting fails.
             when(dailyUpdateValidator.ensureAgentMayPost(organizationId, agentId)).thenReturn(agent);
             ValidationException chatRefusal = new ValidationException(ExceptionValidationError.VALIDATION);
-            doThrow(chatRefusal).when(dailyUpdateService).postAgentDutyNotice(agent, organizationId, notice.runId(),
+            doThrow(chatRefusal).when(dailyUpdateService).postAgentDutyNotice(agent, organizationId, notice.noticeId(),
                     notice.text(), notice.recipientLabel(), notice.recipientUserId());
 
             // Act and Assert: the error reaches the caller unchanged.

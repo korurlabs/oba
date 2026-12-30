@@ -40,7 +40,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * Purpose:
  * Creates, changes, starts and stops duties for a person. A start records from which day the duty is due, and a stop
  * also ends the open run of the duty through {@link AgentRunService}. For the server itself it settles the day whose
- * daily start of a duty is done.
+ * daily start of a duty is done, and the day on which a duty was checked for a day without a run.
  *
  * Bigger picture:
  * In a write for a person every check runs before a duty is built or touched, so a refused request stores nothing.
@@ -55,7 +55,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 @Service
 @RequiredArgsConstructor
@@ -203,6 +203,19 @@ public class DutyServiceImpl implements DutyService {
         boolean settled = dutyRepository.settleRunDay(dutyId, organizationId, day) == 1;
         // Record whether this call settled the day, to explain a caller that does nothing for it.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.RUN_DAY_SETTLE_ANSWERED, day,
+                dutyId, settled);
+        return settled;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean settleCheckedDay(UUID organizationId, UUID dutyId, LocalDate day) {
+        // Record which checked day of which duty is about to be settled.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.CHECKED_DAY_SETTLING, day, dutyId);
+        // Only the first call for the day changes the row, so two servers cannot both act on the same check.
+        boolean settled = dutyRepository.settleCheckedDay(dutyId, organizationId, day) == 1;
+        // Record whether this call settled the day, to explain a caller that does nothing for it.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.CHECKED_DAY_SETTLE_ANSWERED, day,
                 dutyId, settled);
         return settled;
     }

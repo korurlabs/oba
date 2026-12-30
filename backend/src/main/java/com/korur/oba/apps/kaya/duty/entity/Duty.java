@@ -40,7 +40,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 @Entity
 @Table(name = "duties", schema = "kaya")
@@ -122,4 +122,10 @@ public class Duty extends BaseEntity {
     @Column(name = "last_run_day", nullable = true, insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
     private LocalDate lastRunDay;
+
+    // Latest calendar day in UTC on which the server checked the duty for a day without a run, null if never checked.
+    // The entity never writes it, so a save of an older copy of the duty cannot bring an earlier day back.
+    @Column(name = "last_checked_day", nullable = true, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private LocalDate lastCheckedDay;
 }

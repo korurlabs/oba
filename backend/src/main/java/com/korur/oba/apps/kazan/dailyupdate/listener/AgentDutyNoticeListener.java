@@ -23,7 +23,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Posts the notice an {@link AgentDutyNoticeRequestedEvent} asks for, in the agent's own name, so that the person
- * named for a duty run hears about it.
+ * named for a duty hears about it.
  *
  * Bigger picture:
  * The server posts the notice, so no request passes
@@ -31,14 +31,14 @@ import com.korur.oba.shrine.identity.entity.User;
  * {@link DailyUpdateValidator#ensureAgentMayPost} makes the checks that interceptor makes of a person first, so
  * an agent that is gone or may no longer write in Kazan posts nothing.
  *
- * The listener runs synchronously, inside the publisher's call, and catches nothing: only the publisher knows the
- * duty run, so it must learn when nobody was told and decide what that means. A listener that waited for a commit
- * would never run for a publisher without a transaction.
+ * The listener runs synchronously, inside the publisher's call, and catches nothing: only the publisher knows
+ * what the notice is about, so it must learn when nobody was told and decide what that means. A listener that
+ * waited for a commit would never run for a publisher without a transaction.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-29
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 @Component
 @RequiredArgsConstructor
@@ -61,21 +61,21 @@ public class AgentDutyNoticeListener {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
-     * @param event the duty run, the agent, the text and the person to name
+     * @updated 2026-12-30
+     * @param event the notice's id, the agent, the text and the person to name
      */
     @EventListener
     public void onAgentDutyNoticeRequested(AgentDutyNoticeRequestedEvent event) {
-        // Record which agent must tell whom about which duty run, so a notice that never shows can be traced.
+        // Record which agent must tell whom in which notice, so one that never shows can be traced.
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, AGENT_DUTY_NOTICE_REQUESTED, event.agentUserId(),
-                event.runId(), event.recipientUserId());
+                event.noticeId(), event.recipientUserId());
         // The notice is posted in the agent's name, so the agent must pass every check a person's post passes.
         User agent = dailyUpdateValidator.ensureAgentMayPost(event.organizationId(), event.agentUserId());
-        // Post the notice under the agent's message of the day, once per run, and mention the named person.
-        dailyUpdateService.postAgentDutyNotice(agent, event.organizationId(), event.runId(), event.text(),
+        // Post the notice under the agent's message of the day, once per notice id, and mention the named person.
+        dailyUpdateService.postAgentDutyNotice(agent, event.organizationId(), event.noticeId(), event.text(),
                 event.recipientLabel(), event.recipientUserId());
         // Record that the notice was handled; the service logs the reply that carries it.
         loggingService.observe(LOG_PREFIX, LogLayer.HANDLER, AGENT_DUTY_NOTICE_HANDLED, event.agentUserId(),
-                event.runId());
+                event.noticeId());
     }
 }

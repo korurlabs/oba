@@ -11,7 +11,7 @@ package com.korur.oba.apps.kaya.duty.constant.service;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 public final class DutyServiceLogConstant {
 
@@ -48,4 +48,7 @@ public final class DutyServiceLogConstant {
     public static final String DUE_DUTIES_LISTED = "Listed {} active duties due by {}";
     public static final String RUN_DAY_SETTLING = "Settling the run day {} of duty {}";
     public static final String RUN_DAY_SETTLE_ANSWERED = "Answered the settling of run day {} of duty {}, settled: {}";
+    public static final String CHECKED_DAY_SETTLING = "Settling the checked day {} of duty {}";
+    public static final String CHECKED_DAY_SETTLE_ANSWERED =
+            "Answered the settling of checked day {} of duty {}, settled: {}";
 }

@@ -87,6 +87,12 @@ public final class DutyFixture {
         jdbc.update("UPDATE kaya.duties SET last_run_day = ? WHERE id = ?", lastRunDay, dutyId);
     }
 
+    // Sets the last checked day of a stored duty, which the entity never writes. It is apart from the inserts, so they
+    // also work on a schema that does not have the column yet.
+    public static void updateLastCheckedDay(JdbcTemplate jdbc, UUID dutyId, LocalDate lastCheckedDay) {
+        jdbc.update("UPDATE kaya.duties SET last_checked_day = ? WHERE id = ?", lastCheckedDay, dutyId);
+    }
+
     // Sets the first due day and the start time of a stored duty, because no insert sets a first due day.
     public static void updateDailyStart(JdbcTemplate jdbc, UUID dutyId, LocalDate dueFrom, LocalTime startTime) {
         jdbc.update("UPDATE kaya.duties SET due_from = ?, start_time = ? WHERE id = ?", dueFrom, startTime, dutyId);

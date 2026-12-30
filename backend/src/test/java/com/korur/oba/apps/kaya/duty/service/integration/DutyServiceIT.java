@@ -80,7 +80,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-28
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 @DisplayName("Creating, changing, starting, stopping, listing and settling duties, against the database")
 class DutyServiceIT extends AbstractAgentIT {
@@ -752,6 +752,131 @@ class DutyServiceIT extends AbstractAgentIT {
             String storedRow = storedRowOf(dutyId);
 
             // Act: the day is settled under the id of that organization.
+            boolean settled = settleInOwnTransaction(otherOrganizationId);
+
+            // Assert: nothing was settled, and no column changed.
+            assertThat(settled).isFalse();
+            assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
+        }
+    }
+
+    @Nested
+    @DisplayName("Settling the check of a duty for a day without a run")
+    class SettleCheckedDay {
+
+        private static final LocalDate DAY = LocalDate.parse("2026-11-30");
+
+        // Settles the checked day in a transaction of its own, which is committed before this returns.
+        private boolean settleInOwnTransaction(UUID ownerId) {
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+            transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return transaction.execute(
+                    (TransactionStatus status) -> dutyService.settleCheckedDay(ownerId, dutyId, DAY));
+        }
+
+        private LocalDate storedCheckedDay() {
+            return jdbcTemplate.queryForObject("SELECT last_checked_day FROM kaya.duties WHERE id = ?",
+                    LocalDate.class, dutyId);
+        }
+
+        // Every column of the stored duty except the checked day, so the run day, the version and the time of the last
+        // change show.
+        private String storedRowWithoutTheCheckedDay() {
+            return jdbcTemplate.queryForObject("SELECT (to_jsonb(d) - 'last_checked_day')::text FROM kaya.duties d "
+                    + "WHERE d.id = ?", String.class, dutyId);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = "2026-11-29")
+        @DisplayName("A checked day is settled when none or an earlier one was, and no other column changes")
+        void noOrEarlierCheckedDay_isReplacedAndNothingElse(LocalDate checkedBefore) {
+            // Arrange: the duty holds no checked day or the day before.
+            DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, checkedBefore);
+            String otherColumns = storedRowWithoutTheCheckedDay();
+
+            // Act: the checked day is settled.
+            boolean settled = settleInOwnTransaction(organizationId);
+
+            // Assert: the day is stored, and the run day, the version and the time of the last change are as they were.
+            assertThat(settled).isTrue();
+            assertThat(storedCheckedDay()).isEqualTo(DAY);
+            assertThat(storedRowWithoutTheCheckedDay()).isEqualTo(otherColumns);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2026-11-30", "2026-12-01"})
+        @DisplayName("A checked day that is settled already, or lies before the settled one, changes nothing")
+        void sameOrLaterCheckedDay_staysAndAnswersFalse(LocalDate checkedBefore) {
+            // Arrange: the duty holds the same day or the day after.
+            DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, checkedBefore);
+            String storedRow = storedRowOf(dutyId);
+
+            // Act: the checked day is settled.
+            boolean settled = settleInOwnTransaction(organizationId);
+
+            // Assert: the caller did not settle it, and no column changed.
+            assertThat(settled).isFalse();
+            assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
+        }
+
+        @Test
+        @DisplayName("A person's change that read the duty before the check was settled is saved and keeps the day")
+        void changeThatReadTheDutyBefore_isSavedAndKeepsTheCheckedDay() {
+            // Arrange: an admin has a change of the duty's name ready.
+            DutyUpdateRequest change = aChangeOfTheNameTo("Changed duty");
+            TransactionTemplate ownTransaction = new TransactionTemplate(transactionManager);
+
+            // Act: the checked day is settled and committed between the read and the write of the change.
+            ownTransaction.executeWithoutResult((TransactionStatus own) -> {
+                assertThat(dutyRepository.findByIdAndOrganizationId(dutyId, organizationId)).isPresent();
+                assertThat(settleInOwnTransaction(organizationId)).isTrue();
+                dutyService.updateDuty(admin, organizationId, dutyId, change);
+            });
+
+            // Assert: the change is stored as the next version, and the checked day is still there.
+            assertStoredDuty("Changed duty", "STOPPED", 1L, admin);
+            assertThat(storedCheckedDay()).isEqualTo(DAY);
+        }
+
+        @Test
+        @DisplayName("A duty read before the check was settled in the same transaction keeps the earlier checked day")
+        void dutyReadBefore_keepsTheEarlierCheckedDay() {
+            // Arrange: the duty was checked the day before.
+            LocalDate dayBefore = DAY.minusDays(1);
+            DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, dayBefore);
+            TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+            // Act and Assert: the duty is read, the check is settled, and the read duty still holds the day before.
+            transaction.executeWithoutResult((TransactionStatus status) -> {
+                Duty readBefore = dutyRepository.findByIdAndOrganizationId(dutyId, organizationId).orElseThrow();
+                assertThat(dutyService.settleCheckedDay(organizationId, dutyId, DAY)).isTrue();
+                assertThat(readBefore.getLastCheckedDay()).isEqualTo(dayBefore);
+            });
+
+            // Assert: the committed row holds the settled day.
+            assertThat(storedCheckedDay()).isEqualTo(DAY);
+        }
+
+        @Test
+        @DisplayName("Settling a check outside a transaction is refused, because it belongs to what the caller does")
+        void noTransaction_isRefused() {
+            // Arrange: no transaction is open, and no checked day is settled.
+
+            // Act and Assert: the call is refused, and still no checked day is settled.
+            assertThatThrownBy(() -> dutyService.settleCheckedDay(organizationId, dutyId, DAY))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+            assertThat(storedCheckedDay()).isNull();
+        }
+
+        @Test
+        @DisplayName("Another organization cannot settle a checked day of the duty")
+        void anotherOrganization_changesNothing() {
+            // Arrange: a second organization.
+            UUID otherOrganizationId = newTenant().organization().getId();
+            String storedRow = storedRowOf(dutyId);
+
+            // Act: the checked day is settled under the id of that organization.
             boolean settled = settleInOwnTransaction(otherOrganizationId);
 
             // Assert: nothing was settled, and no column changed.

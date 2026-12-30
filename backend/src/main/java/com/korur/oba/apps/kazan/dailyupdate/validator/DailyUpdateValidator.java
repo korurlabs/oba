@@ -309,35 +309,35 @@ public class DailyUpdateValidator {
 
     /**
      * Purpose:
-     * Ensures the notice about an agent's duty run can be posted: the organization has an Updates channel and the
+     * Ensures the notice about an agent's duty can be posted: the organization has an Updates channel and the
      * person the notice names can read it.
      *
      * Bigger picture:
      * Unlike {@link #isAgentNoticeAllowed}, which skips a notice, this refuses it with an exception: only the
-     * caller knows the run, so the caller must learn that nobody was told.
+     * caller knows what the notice is about, so the caller must learn that nobody was told.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      * @param organizationId       the organization of the notice
-     * @param runId                the duty run the notice is about, for the log
+     * @param noticeId             the one occurrence the notice is about, for the log
      * @param updatesChannelId     the organization's Updates channel, null when it has none
      * @param recipientsWhoCanRead the named person when they can read that channel, empty otherwise
      * @throws ConflictException DLY_STA_002 when there is no Updates channel or the named person cannot read it
      */
-    public void ensureDutyNoticeCanBeSent(UUID organizationId, UUID runId, UUID updatesChannelId,
+    public void ensureDutyNoticeCanBeSent(UUID organizationId, UUID noticeId, UUID updatesChannelId,
                                           List<UUID> recipientsWhoCanRead) {
         // Without an Updates channel there is nowhere to post the notice.
         if (updatesChannelId == null) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    DailyUpdateExceptionLogConstant.AGENT_DUTY_NOTICE_CHANNEL_ABSENT, organizationId, runId);
+                    DailyUpdateExceptionLogConstant.AGENT_DUTY_NOTICE_CHANNEL_ABSENT, organizationId, noticeId);
             throw new ConflictException(ExceptionDomainDailyUpdateError.STA_AGENT_DUTY_NOTICE_NOT_SENDABLE);
         }
         // A notice whose named person cannot read it tells nobody who can act.
         if (recipientsWhoCanRead.isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                    DailyUpdateExceptionLogConstant.AGENT_DUTY_NOTICE_NOBODY_CAN_READ, organizationId, runId);
+                    DailyUpdateExceptionLogConstant.AGENT_DUTY_NOTICE_NOBODY_CAN_READ, organizationId, noticeId);
             throw new ConflictException(ExceptionDomainDailyUpdateError.STA_AGENT_DUTY_NOTICE_NOT_SENDABLE);
         }
     }

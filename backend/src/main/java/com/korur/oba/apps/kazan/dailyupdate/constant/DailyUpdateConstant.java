@@ -256,25 +256,25 @@ public final class DailyUpdateConstant {
     public static final String AGENT_NOTICE_MENTION_SEPARATOR = " ";
 
     /**
-     * Subject of an agent's notice about a duty run, in the place where a notice about a ticket has the ticket's key,
-     * because a duty run has no ticket.
+     * Subject of an agent's notice about a duty, in the place where a notice about a ticket has the ticket's key,
+     * because a duty has no ticket.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      */
     public static final String AGENT_DUTY_NOTICE_SUBJECT = "Duty run";
 
     /**
-     * Client nonce of an agent's notice about a duty run: the run's ID and a suffix, 45 characters, within the chat's
-     * 64. The same run gives the same nonce, so the chat answers a repeated notice with the reply it stored and the
-     * named person is mentioned once per run.
+     * Client nonce of an agent's notice about a duty: the notice's ID and a suffix, 45 characters, within the chat's
+     * 64. The same ID gives the same nonce, so the chat answers a repeated notice with the reply it stored and the
+     * named person is mentioned once per ID.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      */
     public static final String AGENT_DUTY_NOTICE_NONCE = "%s:duty-run";
 
