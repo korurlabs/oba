@@ -18,7 +18,7 @@ public record MachineTokenEmbeddedResponse(
         @Schema(description = "Token id")
         UUID id,
 
-        @Schema(description = "First 12 characters of the token", example = "kyt_Q2xhdWRl")
+        @Schema(description = "First 12 characters of the token", example = "skt_Q2xhdWRl")
         String tokenPrefix,
 
         @Schema(description = "When the token was issued")

@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Skills and the agent: an {@code oat_} agent token is refused on the Skills web API even with the Skills grant,
  * however the path is spelled, so a run cannot rewrite lessons, give plan feedback, read transcripts, delete
- * its sessions or cut off its machine. A person's JWT keeps working there, and the {@code kyt_} machine token
+ * its sessions or cut off its machine. A person's JWT keeps working there, and the {@code skt_} machine token
  * an admin registered for the agent still records sessions and reads delivery, and adds lessons that wait for a
  * person's approval, but proposes no configuration, takes over no person's spec and ends when the agent is
  * disabled, deleted or loses its Skills grant,

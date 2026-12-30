@@ -18,7 +18,7 @@ import java.util.Base64;
  * other tests carry, so the real filter chain authenticates it and the user lookup runs unchanged.
  *
  * Every other bearer token is refused as a bad JWT, the way Keycloak refuses it. The marker
- * prefix is what makes that hold: a machine token (kyt_ plus URL-safe base64) is itself valid
+ * prefix is what makes that hold: a machine token (skt_ plus URL-safe base64) is itself valid
  * URL-safe base64, and about one in nine decodes to bytes with exactly one bar, which the decoder
  * would otherwise accept as a user and let the user chain answer 403 instead of 401.
  */

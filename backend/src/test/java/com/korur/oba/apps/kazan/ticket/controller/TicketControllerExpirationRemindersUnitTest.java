@@ -112,10 +112,10 @@ class TicketControllerExpirationRemindersUnitTest {
             // Arrange: the expiration ticket has one reminder sent to Ayse and the 7-day step still planned for her.
             UUID recipientId = UUID.randomUUID();
             TicketExpirationRemindersResponse reminders = new TicketExpirationRemindersResponse(
-                    List.of(new TicketExpirationReminderResponse(recipientId, "Ayse", "Skills", 30,
+                    List.of(new TicketExpirationReminderResponse(recipientId, "Ayse", "Yilmaz", 30,
                             Instant.parse("2027-01-09T21:59:59Z"), Instant.parse("2026-12-20T07:00:02Z"))),
                     List.of(new TicketExpirationPlannedReminderResponse(7, Instant.parse("2027-01-02T21:59:59Z"),
-                            List.of(new TicketExpirationRecipientResponse(recipientId, "Ayse", "Skills")))));
+                            List.of(new TicketExpirationRecipientResponse(recipientId, "Ayse", "Yilmaz")))));
             when(ticketExpirationQueryService.getReminders(user, organizationId, boardId, ticketId))
                     .thenReturn(reminders);
 
@@ -125,7 +125,7 @@ class TicketControllerExpirationRemindersUnitTest {
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.data.sent[0].recipientId").value(recipientId.toString()))
                     .andExpect(jsonPath("$.data.sent[0].recipientFirstName").value("Ayse"))
-                    .andExpect(jsonPath("$.data.sent[0].recipientLastName").value("Skills"))
+                    .andExpect(jsonPath("$.data.sent[0].recipientLastName").value("Yilmaz"))
                     .andExpect(jsonPath("$.data.sent[0].leadDays").value(30))
                     .andExpect(jsonPath("$.data.sent[0].email").doesNotExist())
                     .andExpect(jsonPath("$.data.planned[0].leadDays").value(7))

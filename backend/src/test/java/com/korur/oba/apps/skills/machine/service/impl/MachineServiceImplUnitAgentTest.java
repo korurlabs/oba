@@ -110,10 +110,10 @@ class MachineServiceImplUnitAgentTest {
             machine.setId(UUID.randomUUID());
             return machine;
         });
-        ApiToken token = ApiToken.builder().tokenPrefix("kyt_abcd").expiresAt(Instant.now()).build();
+        ApiToken token = ApiToken.builder().tokenPrefix("skt_abcd").expiresAt(Instant.now()).build();
         token.setId(UUID.randomUUID());
         when(apiTokenService.issue(eq(ApiTokenKind.SKILLS_MACHINE), any(UUID.class), eq(agent), eq(organizationId)))
-                .thenReturn(new IssuedApiToken(token, "kyt_plaintext", null));
+                .thenReturn(new IssuedApiToken(token, "skt_plaintext", null));
 
         machineService.createMachine(admin, organizationId, new MachineCreateRequest("agent-host", agent.getId()));
 
@@ -139,10 +139,10 @@ class MachineServiceImplUnitAgentTest {
         Machine machine = machineOf(agent);
         when(machineRepository.findByIdAndOrganizationIdForUpdate(machine.getId(), organizationId))
                 .thenReturn(Optional.of(machine));
-        ApiToken token = ApiToken.builder().tokenPrefix("kyt_abcd").expiresAt(Instant.now()).build();
+        ApiToken token = ApiToken.builder().tokenPrefix("skt_abcd").expiresAt(Instant.now()).build();
         token.setId(UUID.randomUUID());
         when(apiTokenService.issue(ApiTokenKind.SKILLS_MACHINE, machine.getId(), agent, organizationId))
-                .thenReturn(new IssuedApiToken(token, "kyt_plaintext", UUID.randomUUID()));
+                .thenReturn(new IssuedApiToken(token, "skt_plaintext", UUID.randomUUID()));
 
         machineService.rotateToken(admin, organizationId, machine.getId());
 
@@ -172,7 +172,7 @@ class MachineServiceImplUnitAgentTest {
         UUID withoutToken = UUID.randomUUID();
         when(machineRepository.lockIdsByOrganizationIdAndUserId(organizationId, agent.getId()))
                 .thenReturn(List.of(withToken, withoutToken));
-        ApiToken token = ApiToken.builder().tokenPrefix("kyt_abcd").expiresAt(Instant.now()).build();
+        ApiToken token = ApiToken.builder().tokenPrefix("skt_abcd").expiresAt(Instant.now()).build();
         token.setId(UUID.randomUUID());
         when(apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, withToken)).thenReturn(Optional.of(token));
         when(apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, withoutToken)).thenReturn(Optional.empty());

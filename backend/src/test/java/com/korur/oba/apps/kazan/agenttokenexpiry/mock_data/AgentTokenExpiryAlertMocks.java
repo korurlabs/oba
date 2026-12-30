@@ -22,7 +22,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 public final class AgentTokenExpiryAlertMocks {
 
     public static final String TOKEN_PREFIX = "oat_AbCdEfGh";
-    public static final String CLOUD_KEY_PREFIX = "kyt_AbCdEfGh";
+    public static final String CLOUD_KEY_PREFIX = "skt_AbCdEfGh";
 
     private AgentTokenExpiryAlertMocks() {
         throw new UnsupportedOperationException("Utility class");

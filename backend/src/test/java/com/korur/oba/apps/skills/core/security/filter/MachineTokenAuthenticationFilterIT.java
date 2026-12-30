@@ -99,7 +99,7 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         void unknownToken_returns401() throws Exception {
             Machine machine = newMachine();
 
-            assertRefused(send("kyt_" + "A".repeat(43), validBatch(machine)));
+            assertRefused(send("skt_" + "A".repeat(43), validBatch(machine)));
         }
 
         @Test

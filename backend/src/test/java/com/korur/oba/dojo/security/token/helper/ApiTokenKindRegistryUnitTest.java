@@ -23,7 +23,7 @@ class ApiTokenKindRegistryUnitTest {
     @Test
     void findByToken_prefixOfAnAcceptedKind_findsItsHandler() {
         assertEquals(ApiTokenKind.AGENT, registry.findByToken("oat_anything").orElseThrow().kind());
-        assertEquals(ApiTokenKind.SKILLS_MACHINE, registry.findByToken("kyt_anything").orElseThrow().kind());
+        assertEquals(ApiTokenKind.SKILLS_MACHINE, registry.findByToken("skt_anything").orElseThrow().kind());
     }
 
     @Test
@@ -36,7 +36,7 @@ class ApiTokenKindRegistryUnitTest {
     void findByToken_kindWithoutHandler_findsNothing() {
         ApiTokenKindRegistry agentOnly = TestTokenKinds.registryOf(new TestTokenKinds.AgentLikeHandler());
 
-        assertTrue(agentOnly.findByToken("kyt_anything").isEmpty());
+        assertTrue(agentOnly.findByToken("skt_anything").isEmpty());
     }
 
     @Test

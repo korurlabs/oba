@@ -217,7 +217,7 @@ class MachineControllerIT extends AbstractTenantIT {
 
             String token = read(created, "$.data.token");
             String machineId = read(created, "$.data.machine.id");
-            assertTrue(token.matches("^kyt_[A-Za-z0-9_-]{43}$"), "token format: " + token);
+            assertTrue(token.matches("^skt_[A-Za-z0-9_-]{43}$"), "token format: " + token);
             assertEquals(47, token.length());
             assertEquals(token.substring(0, 12), read(created, "$.data.machine.token.tokenPrefix"));
             assertEquals(ada.userId(), read(created, "$.data.machine.userId"));
@@ -378,9 +378,9 @@ class MachineControllerIT extends AbstractTenantIT {
             assertTokenRefused(null);
             assertTokenRefused("");
             assertTokenRefused("garbage");
-            assertTokenRefused("kyt_" + "A".repeat(42));
+            assertTokenRefused("skt_" + "A".repeat(42));
             assertTokenRefused("xyz_" + "A".repeat(43));
-            assertTokenRefused("kyt_" + "A".repeat(43));
+            assertTokenRefused("skt_" + "A".repeat(43));
         }
 
         @Test
@@ -389,7 +389,7 @@ class MachineControllerIT extends AbstractTenantIT {
             Person ada = signIn(tenant, "ada");
             String token = read(createMachine(tenant, ada, "laptop"), "$.data.token");
 
-            assertTokenRefused("kyt_" + token.substring(4).toUpperCase().replace('-', 'A'));
+            assertTokenRefused("skt_" + token.substring(4).toUpperCase().replace('-', 'A'));
         }
 
         @Test
@@ -431,7 +431,7 @@ class MachineControllerIT extends AbstractTenantIT {
                     .andReturn();
 
             String newToken = read(rotated, "$.data.token");
-            assertTrue(newToken.matches("^kyt_[A-Za-z0-9_-]{43}$"));
+            assertTrue(newToken.matches("^skt_[A-Za-z0-9_-]{43}$"));
             assertNotEquals(oldToken, newToken);
             assertEquals(newToken.substring(0, 12), read(rotated, "$.data.tokenPrefix"));
             assertTokenRefused(oldToken);
