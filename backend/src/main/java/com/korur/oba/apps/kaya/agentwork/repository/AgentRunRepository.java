@@ -207,6 +207,35 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
                               @Param("since") Instant since);
 
     /**
+     * Purpose:
+     * Counts the runs that work for a standing duty of the organization, created within a period, in any state.
+     *
+     * Bigger picture:
+     * The count tells whether a duty had a run on one day. The end is left out so that a run at the first moment of
+     * the next day belongs to that next day only. Every state counts, because a run that failed or was cancelled is
+     * still a run of that day. A plan run of a ticket the duty started works for the ticket and is left out, as in
+     * {@link #countRunsOfDutySince}. The query is written out because a derived one turns a null duty into IS NULL,
+     * which would count every ticket run of the organization; here a null counts nothing.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @param organizationId the organization of the runs
+     * @param dutyId         the duty the runs work for
+     * @param from           the start of the period; a run created at exactly this moment counts
+     * @param until          the end of the period; a run created at exactly this moment does not count
+     * @return the number of runs
+     */
+    @Query("""
+            SELECT count(r) FROM AgentRun r
+            WHERE r.organizationId = :organizationId AND r.dutyId = :dutyId
+              AND r.createdAt >= :from AND r.createdAt < :until
+            """)
+    long countRunsOfDutyBetween(@Param("organizationId") UUID organizationId, @Param("dutyId") UUID dutyId,
+                                @Param("from") Instant from, @Param("until") Instant until);
+
+    /**
      * Counts the runs of one kind a ticket created since a moment, in any state.
      *
      * @param ticketId the ticket
