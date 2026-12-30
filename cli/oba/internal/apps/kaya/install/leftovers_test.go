@@ -156,3 +156,47 @@ func TestRemoveLeftovers_removesTheKayaLauncherOnceVSCodeNamesTheNewOne(t *testi
 		t.Fatalf("the launcher link of the former name is still there: %v", err)
 	}
 }
+
+func TestPreviewLeftovers_keepsTheKayaLauncherWhileACommentedVSCodeSettingStillNamesIt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+	link := kayaLaunchLinkIn(t, home)
+	opts := Options{Home: home, GOOS: "linux"}
+	settings := VSCodeSettingsPath(opts)
+	write(t, settings, "{\n  // Claude Code through Kaya\n  \""+WrapperSetting+"\": \""+link+"\",\n}\n")
+
+	leftovers, err := FindLeftovers(opts)
+	if err != nil || len(leftovers) != 1 {
+		t.Fatalf("leftovers = %+v, %v", leftovers, err)
+	}
+	removable, manual, err := PreviewLeftovers(opts, leftovers, Plan{})
+	if err != nil || len(removable) != 0 || len(manual) != 1 ||
+		!strings.HasSuffix(manual[0], "remove the launcher link "+link) {
+		t.Fatalf("removable %q, manual %q, err %v", removable, manual, err)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Fatalf("a dry run removed the launcher link: %v", err)
+	}
+}
+
+func TestPreviewLeftovers_removesTheKayaLauncherWhenThePlanPointsVSCodeAtTheNewOne(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PATH", t.TempDir())
+	link := kayaLaunchLinkIn(t, home)
+	opts := Options{Home: home, GOOS: "linux"}
+	settings := VSCodeSettingsPath(opts)
+	write(t, settings, `{"`+WrapperSetting+`":"`+link+`"}`)
+	plan := Plan{Changes: []Change{{
+		Path:  settings,
+		After: []byte(`{"` + WrapperSetting + `":"` + filepath.Join(filepath.Dir(link), LaunchName) + `"}`),
+	}}}
+
+	leftovers, err := FindLeftovers(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	removable, manual, err := PreviewLeftovers(opts, leftovers, plan)
+	if err != nil || len(removable) != 1 || removable[0] != "the launcher link "+link || len(manual) != 0 {
+		t.Fatalf("removable %q, manual %q, err %v", removable, manual, err)
+	}
+}

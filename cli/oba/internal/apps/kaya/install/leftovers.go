@@ -31,6 +31,10 @@ type Leftover struct {
 	Description string
 	// remove removes it as the user; nil when only root can.
 	remove func() error
+	// keptBy says, from the content of the VS Code user settings (nil when the file does not
+	// exist), what the user does first while something still uses it; "" when nothing does. nil
+	// for a leftover the settings never keep.
+	keptBy func(vscodeSettings []byte) string
 	// rootStep is the sudo line that removes it when the user cannot.
 	rootStep string
 }
@@ -63,9 +67,11 @@ func FindLeftovers(opts Options) ([]Leftover, error) {
 		}
 	}
 	for _, path := range kayaLaunchLinks(opts) {
+		keptBy := func(vscodeSettings []byte) string { return kayaLaunchLinkKeptBy(opts, path, vscodeSettings) }
 		leftovers = append(leftovers, Leftover{
 			Description: "the launcher link " + path,
-			remove:      func() error { return removeKayaLaunchLink(opts, path) },
+			remove:      func() error { return removeKayaLaunchLink(opts, path, keptBy) },
+			keptBy:      keptBy,
 			rootStep:    "sudo /bin/rm -f " + shellQuote(path),
 		})
 	}
@@ -124,44 +130,82 @@ type keptLeftover struct {
 func (k keptLeftover) Error() string { return k.step }
 
 // removeKayaLaunchLink removes a launcher link of the former name unless VS Code still starts
-// Claude Code through one: the extension would then fail to start it. VS Code names such a link
-// when install could not rewrite its settings, a file with comments or trailing commas, so the
-// user points the setting at the new launcher by hand before the link goes. It runs after the
-// plan is applied, so the settings it reads are the ones VS Code will use.
-func removeKayaLaunchLink(opts Options, link string) error {
-	settingsPath := VSCodeSettingsPath(opts)
-	usesKaya, err := vscodeUsesKayaLauncher(settingsPath)
+// Claude Code through one: the extension would then fail to start it. It runs after the plan is
+// applied, so the settings it reads are the ones VS Code will use.
+func removeKayaLaunchLink(opts Options, link string, keptBy func([]byte) string) error {
+	content, err := readOptional(VSCodeSettingsPath(opts))
 	if err != nil {
 		return err
 	}
-	if usesKaya {
-		return keptLeftover{step: fmt.Sprintf("point %q in %s at %s first, then remove the launcher link %s",
-			WrapperSetting, settingsPath, LaunchName, link)}
+	if step := keptBy(content); step != "" {
+		return keptLeftover{step: step}
 	}
 	return os.Remove(link)
 }
 
-// vscodeUsesKayaLauncher says whether the VS Code settings start Claude Code through a launcher
-// of the former name. A file that is not plain JSON counts as doing so when it mentions that
-// name at all, since its setting cannot be read reliably.
-func vscodeUsesKayaLauncher(path string) (bool, error) {
-	content, err := readOptional(path)
-	if err != nil || content == nil {
-		return false, err
+// kayaLaunchLinkKeptBy is what the user does before the launcher link goes while the VS Code
+// settings in vscodeSettings still start Claude Code through a launcher of the former name, and
+// "" when they do not. VS Code names such a link when install could not rewrite its settings, a
+// file with comments or trailing commas, so the user points the setting at the new launcher by
+// hand first. A file that is not plain JSON counts as naming it when it mentions that name at all,
+// since its setting cannot be read reliably.
+func kayaLaunchLinkKeptBy(opts Options, link string, vscodeSettings []byte) string {
+	if !vscodeUsesKayaLauncher(vscodeSettings) {
+		return ""
+	}
+	return fmt.Sprintf("point %q in %s at %s first, then remove the launcher link %s",
+		WrapperSetting, VSCodeSettingsPath(opts), LaunchName, link)
+}
+
+// vscodeUsesKayaLauncher says whether the VS Code settings content starts Claude Code through a
+// launcher of the former name.
+func vscodeUsesKayaLauncher(content []byte) bool {
+	if content == nil {
+		return false
 	}
 	settings, err := jsonedit.Parse(content)
 	if err != nil {
-		return strings.Contains(string(content), KayaLaunchName), nil
+		return strings.Contains(string(content), KayaLaunchName)
 	}
 	raw, ok := settings.Get(WrapperSetting)
 	if !ok {
-		return false, nil
+		return false
 	}
 	var wrapper string
 	if json.Unmarshal(raw, &wrapper) != nil {
-		return false, nil
+		return false
 	}
-	return filepath.Base(wrapper) == KayaLaunchName, nil
+	return filepath.Base(wrapper) == KayaLaunchName
+}
+
+// PreviewLeftovers is RemoveLeftovers for a dry run: it removes nothing and judges each leftover
+// on the VS Code settings as plan would leave them, so that it names the same steps the real run
+// would. It returns what the run would remove and, for the rest, what the user does by hand.
+func PreviewLeftovers(opts Options, leftovers []Leftover, plan Plan) (removable, manual []string, err error) {
+	settingsPath := VSCodeSettingsPath(opts)
+	settings, err := readOptional(settingsPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, change := range plan.Changes {
+		if change.Path == settingsPath && change.LinkTarget == "" {
+			settings = change.After
+		}
+	}
+	for _, leftover := range leftovers {
+		if leftover.keptBy != nil {
+			if step := leftover.keptBy(settings); step != "" {
+				manual = append(manual, step)
+				continue
+			}
+		}
+		if leftover.remove == nil {
+			manual = append(manual, "remove "+leftover.Description+" as root: "+leftover.rootStep)
+			continue
+		}
+		removable = append(removable, leftover.Description)
+	}
+	return removable, manual, nil
 }
 
 // KayaShellBlocks names each shell rc file that still holds the claude() block of the former

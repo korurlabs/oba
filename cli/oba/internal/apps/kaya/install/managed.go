@@ -29,7 +29,7 @@ const KayaDropInName = "50-kaya.json"
 // InForceName is the file name of the in-force proof in Kaya's folder of the user config directory.
 const InForceName = "in-force.json"
 
-// recordCommand is the subcommand of oba kaya hook that captures a session for Kaya.
+// recordCommand is the subcommand of oba skills hook that captures a session for Kaya.
 const recordCommand = "record"
 
 // recordTimeout bounds the record hook in seconds: it only queues the event on disk.
@@ -236,7 +236,7 @@ var cloudDenyRules = slices.Concat([]string{
 // RemoteServerNames are the names under which the control plane registers its Claude Code Remote
 // MCP server in a cloud session, one for each way a session is created. Claude Code matches the
 // server name in a rule exactly, case included, so a rule holds for the server only under all
-// three. The pre-tool-use hook of oba kaya hook reads the same names.
+// three. The pre-tool-use hook of oba skills hook reads the same names.
 var RemoteServerNames = []string{"Claude_Code_Remote", "claude-code-remote", "bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a"}
 
 // remoteToolRules are the permission rules on each of tools of the Claude Code Remote server, one
@@ -373,7 +373,7 @@ func renderHooks(laptop bool, command func(event, subcommand string) string, rec
 	return hooks, nil
 }
 
-// cloudHookCommand is the command of a cloud hook entry of event for oba kaya hook subcommand.
+// cloudHookCommand is the command of a cloud hook entry of event for oba skills hook subcommand.
 // Without the marker it exits 0 and runs nothing, unless requireMarker is set: then it names the
 // missing marker on stderr and exits as it does for a missing oba. With the marker but without an
 // executable oba it names the missing oba on stderr and exits 2, which blocks the tool call or the

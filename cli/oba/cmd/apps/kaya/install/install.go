@@ -110,8 +110,15 @@ func NewCmd() *cobra.Command {
 				return err
 			}
 			if installDryRun {
-				for _, leftover := range leftovers {
-					_, _ = fmt.Fprintln(w, "Would remove "+leftover.Description)
+				removable, manual, err := install.PreviewLeftovers(opts, leftovers, plan)
+				if err != nil {
+					return err
+				}
+				for _, item := range removable {
+					_, _ = fmt.Fprintln(w, "Would remove "+item)
+				}
+				for _, item := range manual {
+					_, _ = fmt.Fprintln(w, "By hand: "+item)
 				}
 				return nil
 			}

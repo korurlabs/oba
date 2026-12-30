@@ -1277,7 +1277,7 @@ func TestDoctorProbe_leavesTheProofAloneWhenItProvesNothing(t *testing.T) {
 				writeTestFile(t, filepath.Join(e.root, ".claude", "settings.local.json"),
 					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "oba kaya hook record"}]}]}}`)
 			},
-			detail: "settings.local.json registers oba kaya hook record",
+			detail: "settings.local.json registers the record hook itself",
 		},
 		"a project file registers the record hook in another spelling": {
 			change: func(t *testing.T, e *doctorEnv) {
@@ -1285,7 +1285,7 @@ func TestDoctorProbe_leavesTheProofAloneWhenItProvesNothing(t *testing.T) {
 				writeTestFile(t, filepath.Join(e.root, ".claude", "settings.json"),
 					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "'/opt/my tools/oba'  kaya \"hook\"\trecord"}]}]}}`)
 			},
-			detail: "settings.json registers oba kaya hook record",
+			detail: "settings.json registers the record hook itself",
 		},
 		"a checkout Kaya does not list": {
 			change: func(t *testing.T, e *doctorEnv) {

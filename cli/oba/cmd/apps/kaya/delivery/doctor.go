@@ -963,7 +963,7 @@ type probeInit struct {
 }
 
 // probe runs the probe session in the checkout. Its record event alone writes the in-force proof,
-// since only the drop-in registers oba kaya hook record: user settings are left out of the session,
+// since only the drop-in registers oba skills hook record: user settings are left out of the session,
 // and a project file that registers the hook itself stops the probe. A probe that proves nothing
 // either way, outside a recognised checkout or when the session did not start, leaves the proof as
 // it was. The AGENTS.md check runs a second session of its own, which never touches the proof.
@@ -981,7 +981,7 @@ func (d *doctor) probe() {
 		return
 	}
 	if registrar != "" {
-		d.report.add(scopeProbe, name, checkFailed, registrar+" registers oba kaya hook record itself, so a record event would not show that Claude Code applies the drop-in: "+
+		d.report.add(scopeProbe, name, checkFailed, registrar+" registers the record hook itself, so a record event would not show that Claude Code applies the drop-in: "+
 			"remove that hook from it"+untouched)
 		return
 	}
