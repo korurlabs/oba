@@ -13,8 +13,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/boardflag"
-	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/ticket"
+	"github.com/korurlabs/oba-cli/internal/apps/skills/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 	"github.com/korurlabs/oba-cli/internal/dojo/terminal"

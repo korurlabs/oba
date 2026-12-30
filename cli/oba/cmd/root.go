@@ -15,9 +15,9 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/apps/chat"
 	"github.com/korurlabs/oba-cli/cmd/apps/drive"
 	"github.com/korurlabs/oba-cli/cmd/apps/kalkan"
-	"github.com/korurlabs/oba-cli/cmd/apps/kaya"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan"
 	"github.com/korurlabs/oba-cli/cmd/apps/otak"
+	"github.com/korurlabs/oba-cli/cmd/apps/skills"
 	"github.com/korurlabs/oba-cli/cmd/apps/ulak"
 	"github.com/korurlabs/oba-cli/cmd/shrine"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -46,7 +46,7 @@ func init() {
 	rootCmd.AddCommand(otak.NewCmd())
 	rootCmd.AddCommand(kazan.NewCmd())
 	rootCmd.AddCommand(ulak.NewCmd())
-	rootCmd.AddCommand(kaya.NewCmd())
+	rootCmd.AddCommand(skills.NewCmd())
 	rootCmd.AddCommand(kalkan.NewCmd())
 	rootCmd.AddCommand(chat.NewCmd())
 	rootCmd.AddCommand(drive.NewCmd())

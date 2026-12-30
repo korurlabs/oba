@@ -15,7 +15,7 @@ before:
     # oba kaya must trust the production signing key of Kaya's config releases:
     # with the compiled-in key map empty, every developer machine would refuse
     # every release. This test fails the release instead.
-    - go test -tags release -run TestReleaseTrustsAKey ./internal/apps/kaya/delivery/
+    - go test -tags release -run TestReleaseTrustsAKey ./internal/apps/skills/delivery/
 
 builds:
   - id: oba
