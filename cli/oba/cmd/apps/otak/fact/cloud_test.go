@@ -84,11 +84,15 @@ func TestCloudProposeHelpListsTheFields(t *testing.T) {
 // a malformed id and whether or not a token is present.
 func TestCloudListAndApproveAreRefused(t *testing.T) {
 	const approval = "approving a fact works only for a signed-in person, not in a cloud run; ask a person to run 'oba otak fact approve <versionId>'"
+	const listing = "listing facts works only for a signed-in person, not in a cloud run; read one fact with 'oba otak fact get <key>'"
 	for _, tt := range []struct {
 		name, want string
 		args       []string
 	}{
-		{"list", "listing facts works only for a signed-in person, not in a cloud run; read one fact with 'oba otak fact get <key>'", []string{"list"}},
+		{"list", listing, []string{"list"}},
+		{"list with a filter", listing, []string{"list", "--status", "proposed"}},
+		{"list with an unknown status", listing, []string{"list", "--status", "rejected"}},
+		{"list with days out of range", listing, []string{"list", "--ends-within-days", "366"}},
 		{"approve", approval, []string{"approve", idVersion}},
 		{"approve a malformed id", approval, []string{"approve", "SAMPLE-KEY-A"}},
 	} {
