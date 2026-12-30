@@ -25,7 +25,7 @@ import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 public final class DutyFixture {
 
@@ -85,6 +85,11 @@ public final class DutyFixture {
     // also work on a schema that does not have the column yet.
     public static void updateLastRunDay(JdbcTemplate jdbc, UUID dutyId, LocalDate lastRunDay) {
         jdbc.update("UPDATE kaya.duties SET last_run_day = ? WHERE id = ?", lastRunDay, dutyId);
+    }
+
+    // Sets the first due day and the start time of a stored duty, because no insert sets a first due day.
+    public static void updateDailyStart(JdbcTemplate jdbc, UUID dutyId, LocalDate dueFrom, LocalTime startTime) {
+        jdbc.update("UPDATE kaya.duties SET due_from = ?, start_time = ? WHERE id = ?", dueFrom, startTime, dutyId);
     }
 
     // Stores an unfired run of the duty in the given state, without a ticket, a session or a deadline.
