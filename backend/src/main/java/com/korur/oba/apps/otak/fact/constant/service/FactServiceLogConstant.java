@@ -7,8 +7,8 @@ package com.korur.oba.apps.otak.fact.constant.service;
  *
  * Bigger picture:
  * These messages never hold the key, text or source of a fact. They identify a stored fact and its versions by id.
- * The read of one fact starts with only a key, so its start message names no fact. The list of facts logs its page and
- * counts, not the id of each fact, and never the name of a person behind one.
+ * The read of one fact starts with only a key, so its start message names no fact. The list of facts logs its page,
+ * filters and counts, not the id of each fact, and never the name of a person behind one.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -42,7 +42,7 @@ public final class FactServiceLogConstant {
     public static final String READING_VALID_PUBLIC_FACT = "Reading valid public fact";
     public static final String VALID_PUBLIC_FACT_READ = "Valid public fact read: factId={}, versionId={}, versionNumber={}";
 
-    public static final String LISTING_FACTS = "Listing facts: page={}, amount={}";
+    public static final String LISTING_FACTS = "Listing facts: page={}, amount={}, status={}, endsWithinDays={}, ended={}";
     public static final String FACTS_LISTED = "Facts listed: factCount={}, totalFactCount={}";
     public static final String READING_VERSIONS_OF_FACTS = "Reading versions of facts: factCount={}";
     public static final String VERSIONS_OF_FACTS_READ = "Versions of facts read: factCount={}, versionCount={}";

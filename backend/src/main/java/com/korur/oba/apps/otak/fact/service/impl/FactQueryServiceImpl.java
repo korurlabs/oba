@@ -3,6 +3,7 @@ package com.korur.oba.apps.otak.fact.service.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,6 +31,7 @@ import com.korur.oba.apps.otak.fact.mapper.FactMapper;
 import com.korur.oba.apps.otak.fact.repository.FactRepository;
 import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
 import com.korur.oba.apps.otak.fact.service.FactQueryService;
+import com.korur.oba.apps.otak.fact.specification.FactSpecification;
 import com.korur.oba.apps.otak.fact.validator.FactValidator;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -39,8 +43,8 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Reads the version of a fact that is valid today, and for public content only when that version is public. Lists all
- * facts with all their versions for an administrator.
+ * Reads the version of a fact that is valid today, and for public content only when that version is public. Lists the
+ * facts that match the filters, with all their versions, for a member.
  *
  * Bigger picture:
  * Every check runs before anything is mapped, so a refused read returns nothing of a fact. The reads take no lock and
@@ -50,7 +54,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 @Service
 @RequiredArgsConstructor
@@ -65,6 +69,7 @@ public class FactQueryServiceImpl implements FactQueryService {
     private final FactValidator factValidator;
     private final AgentValidator agentValidator;
     private final SortResolver sortResolver;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     @Override
@@ -104,16 +109,20 @@ public class FactQueryServiceImpl implements FactQueryService {
     @Override
     public Page<FactListResponse> list(UUID organizationId, User user, FactQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FactServiceLogConstant.LISTING_FACTS,
-                request.getPage(), request.getAmount());
+                request.getPage(), request.getAmount(), request.getStatus(), request.getEndsWithinDays(),
+                request.getEnded());
         // The list also holds texts that may not be stated as true, so an agent is refused, also when it is an ADMIN.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_FACT_LIST);
 
-        // Read the page the administrator asked for, in the fixed order of the list.
-        Page<Fact> factPage = factRepository.findByOrganizationId(organizationId, sortResolver.toPageable(request));
+        // Keep only the facts of the organization that match the filters, counted from today in UTC.
+        Specification<Fact> matchingFacts = FactSpecification.filterBy(organizationId, request, LocalDate.now(clock));
+        // Read the page the member asked for, in the fixed order of the list.
+        Page<Fact> factPage = factRepository.findAll(matchingFacts, sortResolver.toPageable(request));
         // Read the history of every fact on the page together, so a longer page takes no extra queries.
         Map<UUID, List<FactVersion>> versionsOfEachFact = findVersionsOfEachFact(organizationId, factPage.getContent());
-        // Show each fact with its own history, in the order of the page.
-        List<FactListResponse> factList = buildFactList(factPage.getContent(), versionsOfEachFact);
+        // Show each fact with its own history and the people behind it, in the order of the page.
+        List<FactListResponse> factList = factMapper.toListResponses(organizationId, factPage.getContent(),
+                versionsOfEachFact);
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FactServiceLogConstant.FACTS_LISTED,
                 factList.size(), factPage.getTotalElements());
@@ -150,23 +159,5 @@ public class FactQueryServiceImpl implements FactQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FactServiceLogConstant.VERSIONS_OF_FACTS_READ,
                 facts.size(), versions.size());
         return versionsOfEachFact;
-    }
-
-    /**
-     * Builds what the administrator sees: each fact with its own history, in the order the facts are given.
-     * @docType STANDARD
-     * @author oba-agent-1
-     * @since 2026-12-27
-     * @updated 2026-12-27
-     */
-    private List<FactListResponse> buildFactList(List<Fact> facts, Map<UUID, List<FactVersion>> versionsOfEachFact) {
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FactServiceLogConstant.BUILDING_FACT_LIST, facts.size());
-        List<FactListResponse> factList = new ArrayList<>();
-        // Go through the facts in page order, because the histories are not kept in any order of facts.
-        for (Fact fact : facts) {
-            factList.add(factMapper.toListResponse(fact, versionsOfEachFact.get(fact.getId())));
-        }
-        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, FactServiceLogConstant.FACT_LIST_BUILT, factList.size());
-        return factList;
     }
 }

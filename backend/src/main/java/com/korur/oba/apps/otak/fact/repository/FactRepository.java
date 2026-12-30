@@ -1,8 +1,6 @@
 package com.korur.oba.apps.otak.fact.repository;
 
 // 1. Framework-level
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -23,8 +21,8 @@ import com.korur.oba.apps.otak.fact.entity.Fact;
 
 /**
  * Purpose:
- * Stores each {@link Fact}, finds it with or without a lock, and pages through the facts of an organization. Every
- * method declared here is scoped to the organization id it takes.
+ * Stores each {@link Fact} and finds it with or without a lock. Every method declared here is scoped to the
+ * organization id it takes; a search with a specification is scoped only by that specification.
  *
  * Bigger picture:
  * The row of a fact is also the lock on its versions: a write that adds one or changes its status locks the fact first,
@@ -34,7 +32,7 @@ import com.korur.oba.apps.otak.fact.entity.Fact;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 @Repository
 public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificationExecutor<Fact> {
@@ -75,20 +73,6 @@ public interface FactRepository extends JpaRepository<Fact, UUID>, JpaSpecificat
      * @return the fact, or empty when the organization has no fact with the key
      */
     Optional<Fact> findByOrganizationIdAndKey(UUID organizationId, String key);
-
-    /**
-     * Finds one page of the facts of an organization, without a lock. A fact is included whatever the status of its
-     * versions, which {@link FactVersionRepository#findByOrganizationIdAndFactIdIn} then reads for the whole page.
-     *
-     * @docType STANDARD
-     * @author oba-agent-1
-     * @since 2026-12-27
-     * @updated 2026-12-27
-     * @param organizationId the organization that owns the facts
-     * @param pageable       the page, its size and the order of the facts
-     * @return the facts of the page, with the total number of facts of the organization
-     */
-    Page<Fact> findByOrganizationId(UUID organizationId, Pageable pageable);
 
     /**
      * Locks the fact of a key, so version numbers are taken in turn. Must be its first load in a running transaction.
