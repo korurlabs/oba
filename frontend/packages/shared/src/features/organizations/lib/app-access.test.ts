@@ -30,11 +30,11 @@ const me = (organizations?: UserOrganization[]): UserMe => ({
 
 describe("hasApp", () => {
   test("is true for a listed app", () => {
-    expect(hasApp(organization("Korur", ["KAZAN", "KAYA"]), "KAYA")).toBe(true);
+    expect(hasApp(organization("Korur", ["KAZAN", "SKILLS"]), "SKILLS")).toBe(true);
   });
 
   test("is false for an unlisted app", () => {
-    expect(hasApp(organization("Korur", ["KAZAN"]), "KAYA")).toBe(false);
+    expect(hasApp(organization("Korur", ["KAZAN"]), "SKILLS")).toBe(false);
   });
 
   test("is false for an empty list and for a missing apps field", () => {
@@ -45,13 +45,13 @@ describe("hasApp", () => {
 
 describe("organizationsWithApp", () => {
   test("keeps only the organizations that list the app", () => {
-    const both = organization("Both", ["KAZAN", "KAYA"]);
-    const kayaOnly = organization("Kaya", ["KAYA"]);
+    const both = organization("Both", ["KAZAN", "SKILLS"]);
+    const skillsOnly = organization("Skills", ["SKILLS"]);
 
-    expect(organizationsWithApp(me([both, kayaOnly, organization("None")]), "KAZAN")).toEqual([
+    expect(organizationsWithApp(me([both, skillsOnly, organization("None")]), "KAZAN")).toEqual([
       both,
     ]);
-    expect(organizationsWithApp(me([both, kayaOnly]), "KAYA")).toEqual([both, kayaOnly]);
+    expect(organizationsWithApp(me([both, skillsOnly]), "SKILLS")).toEqual([both, skillsOnly]);
   });
 
   test("excludes a DISABLED organization even when it lists the app", () => {
@@ -93,11 +93,11 @@ describe("canOpenApp", () => {
     expect(canOpenApp(me([]), "account")).toBe(true);
   });
 
-  test("opens kazan and kaya only where an ACTIVE organization lists the app", () => {
+  test("opens kazan and skills only where an ACTIVE organization lists the app", () => {
     const user = me([organization("Korur", ["KAZAN"])]);
 
     expect(canOpenApp(user, "kazan")).toBe(true);
-    expect(canOpenApp(user, "kaya")).toBe(false);
+    expect(canOpenApp(user, "skills")).toBe(false);
   });
 
   test("opens kalkan and otak only where an ACTIVE organization lists the app", () => {
@@ -120,23 +120,23 @@ describe("canOpenApp", () => {
     expect(canOpenApp(me([organization("Closed", ["DRIVE"], "DISABLED")]), "drive")).toBe(false);
   });
 
-  test("refuses kazan and kaya when no membership has apps", () => {
+  test("refuses kazan and skills when no membership has apps", () => {
     const user = me([organization("Korur"), organization("Other")]);
 
     expect(canOpenApp(user, "kazan")).toBe(false);
-    expect(canOpenApp(user, "kaya")).toBe(false);
+    expect(canOpenApp(user, "skills")).toBe(false);
   });
 
-  test("refuses kazan and kaya when the only grant is in a DISABLED organization", () => {
-    const user = me([organization("Closed", ["KAZAN", "KAYA"], "DISABLED")]);
+  test("refuses kazan and skills when the only grant is in a DISABLED organization", () => {
+    const user = me([organization("Closed", ["KAZAN", "SKILLS"], "DISABLED")]);
 
     expect(canOpenApp(user, "kazan")).toBe(false);
-    expect(canOpenApp(user, "kaya")).toBe(false);
+    expect(canOpenApp(user, "skills")).toBe(false);
   });
 
-  test("refuses kazan and kaya while the user is unknown", () => {
+  test("refuses kazan and skills while the user is unknown", () => {
     expect(canOpenApp(null, "kazan")).toBe(false);
-    expect(canOpenApp(undefined, "kaya")).toBe(false);
+    expect(canOpenApp(undefined, "skills")).toBe(false);
   });
 
   test("opens ulak only for a user who manages an ACTIVE organization", () => {

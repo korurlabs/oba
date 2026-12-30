@@ -25,7 +25,7 @@ interface DataTableProps<TData> {
 }
 
 /**
- * A list of an Ulak page in Kaya's table on a white rounded panel. The
+ * A list of an Ulak page in Skills' table on a white rounded panel. The
  * columns are TanStack column definitions, so a column hook decides what
  * each cell shows. While the first answer loads it shows the list's outline,
  * and a list with no rows shows the page's empty state instead of a table.

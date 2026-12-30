@@ -1,5 +1,5 @@
 /**
- * The sky design: the look of Kaya, shared by the Oba apps that adopt it.
+ * The sky design: the look of Skills, shared by the Oba apps that adopt it.
  *
  * An app opts in by importing this file right after Tailwind in its
  * `app/globals.css` and by framing its pages in `SkyAppShell`

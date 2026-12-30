@@ -164,7 +164,7 @@ describe("update cards", () => {
   });
 
   it("names the author, else the email", () => {
-    expect(updateAuthorName(UPDATE.author, "?")).toBe("Ayşe Kaya");
+    expect(updateAuthorName(UPDATE.author, "?")).toBe("Ayşe Skills");
     expect(
       updateAuthorName({ userId: "u", email: "a@b.c", firstName: null, lastName: null }, "?")
     ).toBe("a@b.c");

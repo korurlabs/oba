@@ -2,11 +2,11 @@
 @import "@oba/ui/sky/styles.css";
 
 /*
- * Account wears the sky design of Kaya. Its signed-in pages sit in
+ * Account wears the sky design of Skills. Its signed-in pages sit in
  * `SkyAppShell`, and the onboarding pages, which stay outside the shell, take
  * the same tokens and base styles from here.
  *
- * Unlike Kaya, Account renders shared Oba components (the app switcher, the
+ * Unlike Skills, Account renders shared Oba components (the app switcher, the
  * account menu, the form fields, the table). Tailwind scans only this app, so
  * their folders are named here.
  */

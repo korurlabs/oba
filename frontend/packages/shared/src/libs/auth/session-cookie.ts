@@ -35,7 +35,7 @@ const HOST_ONLY_PREFIX = "__Host-";
  * Prefix of every Auth.js cookie on a plain-http (local) origin. Browsers do not
  * isolate cookies by port, so every Auth.js server on `localhost` shares one
  * jar, and most use the default `authjs.*` names. The platform name keeps
- * Kaya (which runs its own Auth.js setup) and any other local Auth.js app
+ * Skills (which runs its own Auth.js setup) and any other local Auth.js app
  * from reading, rewriting or deleting the Oba session.
  *
  * The session cookie carries the platform name alone, not an app's, because

@@ -152,8 +152,8 @@ describe("creatorName and createdByLine", () => {
       createdBy: { userId: "u-1", email: "ayse@example.com", firstName: "Ayşe", lastName: "Kaya" },
       createdBySystemActor: null,
     };
-    expect(creatorName(ticket)).toBe("Ayşe Kaya");
-    expect(createdByLine(ticket, dates, t)).toBe("Created by Ayşe Kaya · Today 09:40");
+    expect(creatorName(ticket)).toBe("Ayşe Skills");
+    expect(createdByLine(ticket, dates, t)).toBe("Created by Ayşe Skills · Today 09:40");
   });
 
   it("falls back to the email, then to the integration that created it", () => {

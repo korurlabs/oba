@@ -30,7 +30,7 @@ const open = (id: string): UserOrganization => ({
 });
 
 /** A membership that does not grant Kazan. */
-const closed = (id: string): UserOrganization => ({ ...open(id), apps: ["KAYA"] });
+const closed = (id: string): UserOrganization => ({ ...open(id), apps: ["SKILLS"] });
 
 const member = (
   organizations: UserOrganization[],

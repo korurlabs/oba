@@ -15,7 +15,7 @@ import { KORUR_APPS } from "@/lib/browser";
 /** The description of each Korur app, by its id in `KORUR_APPS`. */
 const APP_DESCRIPTION: Record<string, TranslationKey> = {
   kagi: "homeLinksAppKagi",
-  kaya: "homeLinksAppKaya",
+  skills: "homeLinksAppSkills",
   kazan: "homeLinksAppKazan",
   kalkan: "homeLinksAppKalkan",
   betiks: "homeLinksAppBetiks",

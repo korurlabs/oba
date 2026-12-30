@@ -271,7 +271,7 @@ describe("members", () => {
   ): BoardMemberCandidate => ({ userId, email, firstName, lastName, role: "MEMBER", kazanAccess });
   const users: BoardMemberCandidate[] = [
     candidate("u1", "dev@example.com", "Dev", "User"),
-    candidate("u2", "ayse@example.com", "Ayşe", "Kaya", false),
+    candidate("u2", "ayse@example.com", "Ayşe", "Skills", false),
     candidate("u3", "nobody@example.com"),
   ];
   const member = (userId: string, role: string): BoardMember => ({

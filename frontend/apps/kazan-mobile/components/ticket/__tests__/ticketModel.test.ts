@@ -32,7 +32,7 @@ const HOST = "kazan.korur.com";
 const AYSE: MentionPerson = { userId: "11111111-1111-1111-1111-111111111111", name: "Ayşe" };
 const AYSE_KAYA: MentionPerson = {
   userId: "22222222-2222-2222-2222-222222222222",
-  name: "Ayşe Kaya",
+  name: "Ayşe Skills",
 };
 
 function comment(overrides: Partial<Comment>): Comment {
@@ -253,7 +253,7 @@ describe("mentions", () => {
     expect(activeMentionQuery("@", 1)).toEqual({ start: 0, query: "" });
     expect(activeMentionQuery("Hi @Ayşe K", 10)).toEqual({ start: 3, query: "Ayşe K" });
     expect(activeMentionQuery("mail@korur", 10)).toBeNull();
-    expect(activeMentionQuery("Hi @Ayşe Kaya done", 18)).toBeNull();
+    expect(activeMentionQuery("Hi @Ayşe Skills done", 18)).toBeNull();
   });
 
   it("opens the mention list only once the starting text is changed", () => {
@@ -287,7 +287,7 @@ describe("mentions", () => {
   it("decodes tokens for editing and round-trips", () => {
     const stored: string = `Ask <@${AYSE_KAYA.userId}>`;
     const decoded = decodeMentions(stored, names);
-    expect(decoded.text).toBe("Ask @Ayşe Kaya");
+    expect(decoded.text).toBe("Ask @Ayşe Skills");
     expect(decoded.picked).toEqual([AYSE_KAYA]);
     expect(encodeMentions(decoded.text, decoded.picked)).toBe(stored);
   });

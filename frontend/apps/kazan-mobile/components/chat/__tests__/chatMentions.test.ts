@@ -47,11 +47,11 @@ describe("activeChatMentionQuery", () => {
 describe("insertChatMention", () => {
   it("replaces the @ word and leaves one space after the name", () => {
     const at = { start: 3, query: "ay" };
-    expect(insertChatMention("hi @ay", 6, at, "Ayşe Kaya")).toEqual({
-      text: "hi @Ayşe Kaya ",
+    expect(insertChatMention("hi @ay", 6, at, "Ayşe Skills")).toEqual({
+      text: "hi @Ayşe Skills ",
       caret: 14,
     });
-    expect(insertChatMention("hi @ay there", 6, at, "Ayşe Kaya").text).toBe("hi @Ayşe Kaya there");
+    expect(insertChatMention("hi @ay there", 6, at, "Ayşe Skills").text).toBe("hi @Ayşe Skills there");
   });
 });
 
@@ -102,12 +102,12 @@ describe("chatMentionSuggestions", () => {
 });
 
 describe("serializeChatComposerText", () => {
-  const ayse = chatMentionPick({ kind: "member", key: ALICE, member: member(), name: "Ayşe Kaya" });
+  const ayse = chatMentionPick({ kind: "member", key: ALICE, member: member(), name: "Ayşe Skills" });
   const here = chatMentionPick({ kind: "here", key: "here" });
 
   it("turns picked names into tokens, the longest first", () => {
     const ay = { display: "@Ayşe", token: `<@${ME}>` };
-    expect(serializeChatComposerText("Thanks @Ayşe Kaya, cc @here", [ay, ayse, here])).toBe(
+    expect(serializeChatComposerText("Thanks @Ayşe Skills, cc @here", [ay, ayse, here])).toBe(
       `Thanks <@${ALICE}>, cc <@here>`
     );
   });
@@ -149,7 +149,7 @@ describe("chatComposerDraft", () => {
 describe("chatOutboxText", () => {
   it("names members and groups, and an unknown user as the unknown member", () => {
     expect(chatOutboxText(`<@${ALICE}> <@here> <@${ME}>`, [member()], "Unknown")).toBe(
-      "@Ayşe Kaya @here @Unknown"
+      "@Ayşe Skills @here @Unknown"
     );
   });
 });

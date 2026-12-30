@@ -30,7 +30,7 @@ describe("avatarTint", () => {
   });
 
   it("always returns one of the tint pairs", () => {
-    for (const name of ["", "a", "Ayşe Kaya", "Korur", "x".repeat(200)]) {
+    for (const name of ["", "a", "Ayşe Skills", "Korur", "x".repeat(200)]) {
       expect(AVATAR_TINTS).toContain(avatarTint(name));
     }
   });

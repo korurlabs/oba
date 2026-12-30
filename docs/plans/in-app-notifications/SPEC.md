@@ -2,7 +2,7 @@
 
 ## 1. Summary
 
-Feature `in-app-notifications` (with `cross-app-mentions`). Roles: every organization member (GUEST and up) in every web app (Kazan, Kaya, Kalkan, Otak, Ulak, Account). Today oba has email (`connect/notification`), mobile push (`connect/push`) and a realtime transport (`connect/realtime`), but no in-app inbox, and objects of different apps cannot point at each other: link tables are fixed pairs per app (`compliance_risk_controls`, `playbook_runbooks`, ...), the only cross-app link is `kazan.compliance_assets.supplier_id` to `otak.relations`, and mentions exist only in Kazan chat. This spec adds, in three phases:
+Feature `in-app-notifications` (with `cross-app-mentions`). Roles: every organization member (GUEST and up) in every web app (Kazan, Skills, Kalkan, Otak, Ulak, Account). Today oba has email (`connect/notification`), mobile push (`connect/push`) and a realtime transport (`connect/realtime`), but no in-app inbox, and objects of different apps cannot point at each other: link tables are fixed pairs per app (`compliance_risk_controls`, `playbook_runbooks`, ...), the only cross-app link is `kazan.compliance_assets.supplier_id` to `otak.relations`, and mentions exist only in Kazan chat. This spec adds, in three phases:
 
 | Phase | What | Needs |
 |---|---|---|
@@ -98,7 +98,7 @@ Paths are under `backend/src/main/java/com/korur/oba/` or `frontend/` unless abs
 | `AgentValidator.isAgent`, `UserQueryService.getUserEntitiesByIds`, `OrganizationMemberQueryService.listOrganizationMembers` | existing | `shrine/agent/validator/AgentValidator.java:66`, `shrine/identity/service/UserQueryService.java:48`, `shrine/organization/service/OrganizationMemberQueryService.java:42` |
 | Model: hand-written `@Component` mapper with one batch user lookup | existing | `shrine/document/mapper/folder/DocumentFolderMapper.java:46`, `:164` |
 | Model: validator in a connect module's `validator` package | existing | `connect/azure/validator/AzureConnectionValidator.java:44` |
-| Model: query request with its own page size (`amount` overridden) | existing | `apps/kaya/lesson/dto/request/LessonQueryRequest.java:36`, `:68` |
+| Model: query request with its own page size (`amount` overridden) | existing | `apps/skills/lesson/dto/request/LessonQueryRequest.java:36`, `:68` |
 | Bean validation answers 422 `GEN_VAL_001`, missing `X-Organization-ID` 400 | existing | `dojo/exception/handler/mvc_layer/GlobalExceptionHandler.java:378`, `:410`, `:440`; tests `AgentRunListIT.java:198`, `VulnerabilityAccessIT.java:316` |
 | `BaseEntity`, `QueryRequest`, `SortResolver`, `ResponseUtil.ok/created` | existing | `dojo/entity/BaseEntity.java:34`, `dojo/dto/QueryRequest.java:29`, `dojo/dto/SortResolver.java:29`, `dojo/util/ResponseUtil.java:24`, `:28`, `:45` |
 | Connect module model: entity, controller, error enum (code format `PSH_NOT_001`), executor | existing | `connect/push/entity/PushPreference.java:36`, `connect/push/controller/PushController.java:57`, `connect/push/exception/ExceptionDomainPushError.java:19`, `connect/push/config/PushConfig.java:90` |
@@ -133,7 +133,7 @@ Paths are under `backend/src/main/java/com/korur/oba/` or `frontend/` unless abs
 | Frontend models: shared feature, client, exports | existing | `packages/shared/src/features/attachments/` (`constants/api-routes.ts:8`, `hooks/use-attachments.ts:9`), `packages/shared/src/api/client.ts:10`, `packages/shared/package.json:92` |
 | `appUrl(id)`; `Command`, `Popover` | existing | `packages/shared/src/constants/apps.ts:27`; `packages/ui/src/components/command.tsx`, `popover.tsx` |
 | Kazan realtime hooks | existing | `apps/kazan/features/chat/hooks/use-chat-realtime.ts:149`, `apps/kazan/features/realtime/hooks/use-realtime-subscription.ts` |
-| Shell header actions (six shells) | existing | `apps/kazan/components/layout/kazan-app-shell.tsx:103`, `:120`; same `actions` in `apps/{account,kalkan,kaya,otak,ulak}/components/layout/*shell.tsx` |
+| Shell header actions (six shells) | existing | `apps/kazan/components/layout/kazan-app-shell.tsx:103`, `:120`; same `actions` in `apps/{account,kalkan,skills,otak,ulak}/components/layout/*shell.tsx` |
 | Account notifications placeholder, menu entry | existing | `apps/account/app/[locale]/(dashboard)/notifications/page.tsx:20`, `apps/account/components/layout/account-shell.tsx:45` |
 | Chat deep link | existing | `apps/kazan/features/chat/lib/chat-route.ts:32` |
 | Shared Markdown editor (`tiptap-markdown`, extensions list), chat mention node with token serializer | existing | `packages/shared/src/components/markdown-editor.tsx:56`, `:961`; `apps/kazan/features/chat/components/chat-composer.tsx:171`, `:431` |

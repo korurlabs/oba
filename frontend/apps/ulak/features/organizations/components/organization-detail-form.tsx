@@ -76,7 +76,7 @@ export function OrganizationDetailForm({
         </CardContent>
       </Card>
 
-      {/* Organization facts: status and record dates, as Kaya's detail cards list them */}
+      {/* Organization facts: status and record dates, as Skills' detail cards list them */}
       <Card className="self-start">
         <CardHeader>
           <CardTitle>{t("record")}</CardTitle>

@@ -109,8 +109,8 @@
       "name": "Operate",
       "description": "Biletler, sprintler ve güvenlik işleri"
     },
-    "kaya": {
-      "name": "Agents",
+    "skills": {
+      "name": "Skills",
       "description": "Yapay zeka ajanları ve kuralları"
     },
     "kalkan": {

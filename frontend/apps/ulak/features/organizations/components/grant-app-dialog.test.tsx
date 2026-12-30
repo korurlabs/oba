@@ -101,9 +101,9 @@ describe("GrantAppDialog", () => {
   test("a group target sends groupId and no userId", () => {
     render();
 
-    submitHandler({ app: "KAYA", targetType: "GROUP", targetId: "g-1" });
+    submitHandler({ app: "SKILLS", targetType: "GROUP", targetId: "g-1" });
 
-    expect(sent).toEqual([{ app: "KAYA", groupId: "g-1" }]);
+    expect(sent).toEqual([{ app: "SKILLS", groupId: "g-1" }]);
     expect(Object.keys(sent[0] as object)).not.toContain("userId");
   });
 });

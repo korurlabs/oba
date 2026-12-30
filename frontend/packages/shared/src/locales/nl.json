@@ -109,8 +109,8 @@
       "name": "Operate",
       "description": "Tickets, sprints en beveiligingswerk"
     },
-    "kaya": {
-      "name": "Agents",
+    "skills": {
+      "name": "Skills",
       "description": "AI-agents en hun regels"
     },
     "kalkan": {

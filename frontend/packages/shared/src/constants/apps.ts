@@ -14,7 +14,7 @@ import { getRuntimeConfig, type RuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
 export type ObaAppId =
-  "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
+  "kazan" | "skills" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
 
 /**
  * An app of the app menu; also its key under `apps` in the shared locales.
@@ -93,7 +93,7 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
  */
 export const OBA_APP_IDS = [
   "kazan",
-  "kaya",
+  "skills",
   "kalkan",
   "otak",
   "drive",
@@ -110,7 +110,7 @@ export const OBA_APP_IDS = [
 export const MENU_APP_IDS = [
   "ulak",
   "kazan",
-  "kaya",
+  "skills",
   "kalkan",
   "otak",
   "chat",
@@ -124,7 +124,7 @@ export const MENU_APP_IDS = [
  */
 export const APP_MARKS: Record<ObaAppId | MenuAppId, AppMark> = {
   kazan: KazanMark,
-  kaya: KayaMark,
+  skills: KayaMark,
   kalkan: KalkanMark,
   otak: OtakMark,
   drive: DriveMark,
@@ -150,7 +150,7 @@ export function menuApps(config: RuntimeConfig): MenuApp[] {
  */
 export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kazan: "KAZAN",
-  kaya: "KAYA",
+  skills: "SKILLS",
   kalkan: "KALKAN",
   otak: "OTAK",
   drive: "DRIVE",

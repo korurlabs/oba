@@ -147,7 +147,7 @@ describe("AccessTab grants", () => {
     const html = render();
 
     expect(html).toContain("kazan.name");
-    expect(html).toContain("kaya.name");
+    expect(html).toContain("skills.name");
     expect(html).toContain("kalkan.name");
     expect(html).toContain("otak.name");
     expect(html).toContain("drive.name");
@@ -166,7 +166,7 @@ describe("AccessTab grants", () => {
       grant({}),
       grant({
         id: "grant-2",
-        app: "KAYA",
+        app: "SKILLS",
         targetType: "GROUP",
         userId: null,
         userFullName: null,
@@ -251,7 +251,7 @@ describe("AccessTab grants", () => {
       grant({}),
       grant({
         id: "grant-2",
-        app: "KAYA",
+        app: "SKILLS",
         targetType: "GROUP",
         userId: null,
         userFullName: null,
@@ -264,7 +264,7 @@ describe("AccessTab grants", () => {
     const html = render("?search=develop");
 
     expect(html).toContain("Developers");
-    expect(html).toContain("kaya.name");
+    expect(html).toContain("skills.name");
     expect(html).not.toContain("Ada Lovelace");
     expect(html).not.toContain("kazan.name");
     expect(html).not.toContain("access.noGrants");

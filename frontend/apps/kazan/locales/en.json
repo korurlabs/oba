@@ -201,7 +201,7 @@
     "typeField": "Type",
     "priorityField": "Priority",
     "assigneeField": "Assignee",
-    "agentRunsInKaya": "Runs in the Agents app",
+    "agentRunsInSkills": "Runs in the Skills app",
     "statusField": "Status",
     "placementField": "Placement",
     "backlogStatusHint": "Tickets in the backlog are always To Do.",
@@ -512,7 +512,7 @@
         "confirm": "Start",
         "noAgents": "No agent on this board can start a drill. Add an agent with a routine to the board first.",
         "unsaved": "The agent works from the saved ticket. Save your changes first if it needs them.",
-        "requested": "Drill handed to the agent. Follow its plan in the Agents app.",
+        "requested": "Drill handed to the agent. Follow its plan in the Skills app.",
         "loading": "Loading the agents of the board",
         "loadFailed": "The agents of the board could not be loaded.",
         "retry": "Try again",
@@ -520,7 +520,7 @@
           "agentNotStartable": "This agent cannot be started now. Choose another agent.",
           "alreadyRunning": "An agent is already working on this drill.",
           "notToDo": "Only a drill in To Do can be started.",
-          "planApproved": "This drill already has an approved plan. Follow it in the Agents app."
+          "planApproved": "This drill already has an approved plan. Follow it in the Skills app."
         }
       },
       "type": "Drill type",

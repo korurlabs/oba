@@ -99,7 +99,7 @@ describe("boardTicketSchema", () => {
   it("reads the creator of a board ticket", () => {
     const { backlog: _backlog, ...row } = ALL_TICKET_ROW;
     const parsed = boardTicketSchema.parse({ ...row, parentTicket: null });
-    expect(parsed.createdBy?.lastName).toBe("Kaya");
+    expect(parsed.createdBy?.lastName).toBe("Skills");
     expect(parsed.labels?.map((label) => label.name)).toEqual(["payments", "customer-facing"]);
   });
 });

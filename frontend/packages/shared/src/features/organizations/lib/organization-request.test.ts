@@ -5,9 +5,9 @@ const ID = "7d1f4a0e-6a3b-4c0e-9a55-2f0c1b8d9e10";
 
 describe("toAppGrantRequest", () => {
   test("sends only userId for a USER target", () => {
-    const request = toAppGrantRequest({ app: "KAYA", targetType: "USER", targetId: ID });
+    const request = toAppGrantRequest({ app: "SKILLS", targetType: "USER", targetId: ID });
 
-    expect(request).toEqual({ app: "KAYA", userId: ID });
+    expect(request).toEqual({ app: "SKILLS", userId: ID });
     expect("groupId" in request).toBe(false);
   });
 

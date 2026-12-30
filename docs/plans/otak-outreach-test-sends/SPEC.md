@@ -40,7 +40,7 @@ Access for every story: GUEST 403 everywhere; MEMBER 403 on send and convert, 20
 | `V1_2_214__Otak_Drop_Outreach_Purpose.sql`, `V1_2_215__Otak_Create_Outreach_Test_Sends.sql` | new | modelled on `V1_2_113__Otak_Drop_Mail_Sender_Display_Name.sql`, `V1_2_139__Otak_Create_Campaigns.sql:101` |
 | `OutreachServiceImpl.send` step 3, `mailAttachments`, `senderId` | existing, moved | `service/impl/OutreachServiceImpl.java:479`, `:742`, `:784` |
 | `OutreachMailComposer` (helper), `ComposedOutreachMailInternal` | new | `outreach/helper/MailHtmlRenderer.java:63`, `dto/internal/RenderedMailBodyInternal.java:26` |
-| `OutreachTestSend` entity, `OutreachTestSendRepository` | new | `campaign/entity/CampaignContent.java:52`, jsonb list as `apps/kaya/session/entity/Session.java:129` |
+| `OutreachTestSend` entity, `OutreachTestSendRepository` | new | `campaign/entity/CampaignContent.java:52`, jsonb list as `apps/skills/session/entity/Session.java:129` |
 | `OutreachTestSendController`, `...Service(Impl)`, `...QueryService(Impl)` | new | `campaign/controller/CampaignContentController.java:66`, `campaign/service/CampaignContentService.java` |
 | `OutreachTestSendMapper` (hand-written `@Component`) | new | `shrine/document/mapper/folder/DocumentFolderMapper.java:46` |
 | `OutreachTestSendRequest`, `OutreachTestSendResponse`, `OutreachTestSendConversionRequest` | new | `dto/request/OutreachSendRequest.java`, `mailsender/dto/request/MailSenderCreateRequest.java:52` (`@Email`) |

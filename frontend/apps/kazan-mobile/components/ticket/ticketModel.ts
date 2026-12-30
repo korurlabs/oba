@@ -317,7 +317,7 @@ export function insertMention(
 
 /**
  * The text to store: each picked person's `@Name` becomes their token. Longer
- * names go first, so "@Ayşe Kaya" is not taken for "@Ayşe". A picked name the
+ * names go first, so "@Ayşe Skills" is not taken for "@Ayşe". A picked name the
  * user has since deleted is simply not found.
  */
 export function encodeMentions(text: string, picked: readonly MentionPerson[]): string {

@@ -10,7 +10,7 @@ import { AppLogo } from "./app-logo";
 const NAMES: [ObaAppId, string][] = [
   ["ulak", "Admin"],
   ["kazan", "Operate"],
-  ["kaya", "Agents"],
+  ["skills", "Skills"],
   ["kalkan", "Pages"],
   ["otak", "Relations"],
   ["drive", "Drive"],

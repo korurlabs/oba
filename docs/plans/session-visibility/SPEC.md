@@ -1,8 +1,8 @@
-# Spec: Kaya sessions visible by organization role
+# Spec: Skills sessions visible by organization role
 
 ## 1. Summary
 
-Feature `session-visibility`. Today every MEMBER of an organization reads every Kaya session of it, on the sessions pages and through other Kaya pages that show a session's id, title, handoffs or counts. After this change an OWNER or ADMIN still reads every session, and anyone below ADMIN reads only the sessions they recorded plus those of the agents they own now (the "ADMIN or self" rule of `UserAccessHelper`, an agent's owner standing in for the agent). One rule, `SessionQueryService.getReader`, decides it everywhere. Success: no Kaya page, endpoint or stream shows a MEMBER any part of another member's session, and an ADMIN sees no change.
+Feature `session-visibility`. Today every MEMBER of an organization reads every Skills session of it, on the sessions pages and through other Skills pages that show a session's id, title, handoffs or counts. After this change an OWNER or ADMIN still reads every session, and anyone below ADMIN reads only the sessions they recorded plus those of the agents they own now (the "ADMIN or self" rule of `UserAccessHelper`, an agent's owner standing in for the agent). One rule, `SessionQueryService.getReader`, decides it everywhere. Success: no Skills page, endpoint or stream shows a MEMBER any part of another member's session, and an ADMIN sees no change.
 
 In scope: `SessionController`, `SessionStreamController`, the sessions wall and page, and the session parts of plans, lessons, machines and ticket agent work (section 4.7). Out of scope: retention, ingest, and the plans, lessons and agent plans themselves, which stay team-visible (A6).
 
@@ -10,22 +10,22 @@ In scope: `SessionController`, `SessionStreamController`, the sessions wall and 
 
 ```text
 As a MEMBER, I want the wall to show only my own sessions and those of my agents.
-- [ ] GET /kaya/sessions returns only sessions whose userId is mine or an agent I own; totals count only those.
+- [ ] GET /skills/sessions returns only sessions whose userId is mine or an agent I own; totals count only those.
 - [ ] A userId filter for another member returns an empty page.
-- [ ] GET /kaya/sessions/filters lists only users, machines, models and subscriptions of readable sessions.
+- [ ] GET /skills/sessions/filters lists only users, machines, models and subscriptions of readable sessions.
 - [ ] The wall says "your sessions"; the user filter is hidden unless I own an agent with sessions.
 As a MEMBER, I must not open another member's session by its id.
-- [ ] GET /{sessionId}, /events, /handoffs, POST /links, DELETE /links/{id}, DELETE /{sessionId} answer 404 KAY_NF_001 and change nothing.
+- [ ] GET /{sessionId}, /events, /handoffs, POST /links, DELETE /links/{id}, DELETE /{sessionId} answer 404 SKL_NF_001 and change nothing.
 - [ ] The session page's not-found text does not claim the session is absent from the organization.
 As a MEMBER with the stream open, I get session-updated only for readable sessions; heartbeats continue.
-As a MEMBER, other Kaya pages never show me another member's session.
+As a MEMBER, other Skills pages never show me another member's session.
 - [ ] Every place in section 4.7 behaves as its "after" column says; the plan, lesson, machine and run themselves stay listed.
 As an OWNER or ADMIN, everything behaves as today, on every page in section 4.7 too.
 ```
 
 ## 3. Code references
 
-Backend paths below `backend/src/main/java/com/korur/oba/apps/kaya/`; frontend below `frontend/apps/kaya/`.
+Backend paths below `backend/src/main/java/com/korur/oba/apps/skills/`; frontend below `frontend/apps/skills/`.
 
 | Item | Kind | Where |
 |---|---|---|
@@ -56,7 +56,7 @@ Backend paths below `backend/src/main/java/com/korur/oba/apps/kaya/`; frontend b
 
 ### 4.1 Domain
 
-Kaya `session` owns the rule. Plans, lessons, machines and agent work call `SessionQueryService.getReader` and the reader-aware session methods; none reads a session repository or repeats the rule (`backend-service-cqrs`). Identity is read through `OrganizationAccessQueryService` and `UserAccessHelper`.
+Skills `session` owns the rule. Plans, lessons, machines and agent work call `SessionQueryService.getReader` and the reader-aware session methods; none reads a session repository or repeats the rule (`backend-service-cqrs`). Identity is read through `OrganizationAccessQueryService` and `UserAccessHelper`.
 
 ### 4.2 Data model
 
@@ -75,10 +75,10 @@ Not applicable.
 
 ### 4.4 API contract
 
-No path or request change. Response changes: `MachineResponse.sessionCount` becomes nullable `Long`. Fields already nullable (`latestSession`, version `sessionId`, `deliveredSessionId`, lesson `session`, `claudeSessionId`, run `kayaSessionId`, `sessionUrl`) are null where 4.7 says so; their `@Schema` descriptions add "null when the session is not yours to read".
+No path or request change. Response changes: `MachineResponse.sessionCount` becomes nullable `Long`. Fields already nullable (`latestSession`, version `sessionId`, `deliveredSessionId`, lesson `session`, `claudeSessionId`, run `skillsSessionId`, `sessionUrl`) are null where 4.7 says so; their `@Schema` descriptions add "null when the session is not yours to read".
 
-- Session list and filters: limited to readable sessions. Detail, events, handoffs, links, delete: 404 `KAY_NF_001` with `{sessionId}` for an unreadable session, before the ADMIN-or-self delete check, whose 403 remains for an agent owner deleting the agent's session.
-- `GET /kaya/stream`: `session-updated` only for readable sessions.
+- Session list and filters: limited to readable sessions. Detail, events, handoffs, links, delete: 404 `SKL_NF_001` with `{sessionId}` for an unreadable session, before the ADMIN-or-self delete check, whose 403 remains for an agent owner deleting the agent's session.
+- `GET /skills/stream`: `session-updated` only for readable sessions.
 - Read handlers of `SessionController` and `MachineController.getMachines`, `getMachine` gain `@Parameter(hidden = true) @GetUser User user` (as at `SessionController.java:222`). `@RequiredUserAccess(MEMBER)` stays on all.
 
 ### 4.5 Service layer
@@ -113,16 +113,16 @@ What a MEMBER sees today of another member's session outside the sessions pages,
 
 | # | Where (endpoint, code) | Today | After (recommended) |
 |---|---|---|---|
-| 1 | `GET /kaya/plans?sessionId=`, `PlanQueryServiceImpl.java:127` (session page plans panel) | plans of any session by id | `getReadableEntityBySessionId`: 404 `KAY_NF_001`, as an unknown id |
+| 1 | `GET /skills/plans?sessionId=`, `PlanQueryServiceImpl.java:127` (session page plans panel) | plans of any session by id | `getReadableEntityBySessionId`: 404 `SKL_NF_001`, as an unknown id |
 | 2 | Plan detail `latestSession`, `:176`; `plan-detail.tsx:386` | id, title, branch, running state, link | null unless readable; "Not available" |
 | 3 | Plan detail version `sessionId`, `:192`; `plan-detail-data.ts:46` | session id per version | null unless that session is readable; "session not available" |
 | 4 | Plan feedback `deliveredSessionId`, `:529` (plan detail) | id of the session it reached, link | null unless the plan's user is readable (delivery only reaches the plan user's sessions, `PlanQueryService.java:209`); "Delivered to a session at {time}" |
 | 5 | Plan detail `handoffs`, `planningHandoffPath`, `:551`; outline and planning panel | full markdown of every feature handoff, any session | only snapshots from readable sessions; units without one read "No handoff yet"; the planning panel shows only if readable; note line from 4.6 |
-| 6 | Lesson list and detail `session`, `claudeSessionId`, `LessonQueryServiceImpl.java:132,192`; `lesson-parts.tsx:16` | id, title, link | null unless the known session is readable, or, for a session Kaya does not know, the lesson's user is readable |
+| 6 | Lesson list and detail `session`, `claudeSessionId`, `LessonQueryServiceImpl.java:132,192`; `lesson-parts.tsx:16` | id, title, link | null unless the known session is readable, or, for a session Skills does not know, the lesson's user is readable |
 | 7 | Lesson evidence, `:209` | each item's `claudeSessionId`; `HUMAN_CORRECTION` excerpt quotes the session | `claudeSessionId` null unless `evidence.userId` is readable; `HUMAN_CORRECTION` items of an unreadable user left out (A8) |
-| 8 | `GET /kaya/lessons?sessionId=`, `LessonSpecification.java:67` (session page lessons panel) | lessons of any session by id | for a non-admin, an unknown or unreadable session gives an empty page |
+| 8 | `GET /skills/lessons?sessionId=`, `LessonSpecification.java:67` (session page lessons panel) | lessons of any session by id | for a non-admin, an unknown or unreadable session gives an empty page |
 | 9 | Machines list and detail `sessionCount`, `MachineQueryServiceImpl.java:94,117`; `machines-table.tsx:129` | count of a colleague's machine sessions | null unless the machine's user is readable; "-" (A7) |
-| 10 | Ticket agent work runs, `AgentWorkQueryServiceImpl.java:114` | `kayaSessionId`, `waiting`, `sessionUrl` of every run on the ticket, also of an agent the caller does not own | runs of an unreadable agent mapped with `toNextResponse(run, name, null)` (`AgentRunMapper.java:91`): no session, no URL |
+| 10 | Ticket agent work runs, `AgentWorkQueryServiceImpl.java:114` | `skillsSessionId`, `waiting`, `sessionUrl` of every run on the ticket, also of an agent the caller does not own | runs of an unreadable agent mapped with `toNextResponse(run, name, null)` (`AgentRunMapper.java:91`): no session, no URL |
 | 11 | Agent runs list, `AgentWorkQueryServiceImpl.java:142` | already ADMIN or owned agents only | no change |
 | 12 | Links to `/sessions/{id}` from these pages | open the session | links are gone; a typed URL gets the not-found state |
 | 13 | Reviewer agent's plan read, `getFeedback` via `agentwork/helper/AgentPlanReader.java:66` | `deliveredSessionId` of the reviewed agent's feedback | no change (A9) |
@@ -166,10 +166,10 @@ PRs in merge order, counted lines: PR 1 about 420, PR 2 160, PR 3 210, PR 4 170,
 
 Integration (`AbstractTenantIT`: `signIn` is a MEMBER; `tenant.admin()`, `tenant.owner()`):
 - Existing team-wide session list and filter tests switch to `tenant.admin()`. MEMBER: own sessions only, another's `userId` gives an empty page, totals match; owned agent's sessions included until the agent is handed over; filters scoped; ADMIN and OWNER see all.
-- MEMBER on another's session: detail, events, handoffs, links, delete give 404 `KAY_NF_001`, nothing changes. Stream: no event for another's batch, one for own; ADMIN gets both.
+- MEMBER on another's session: detail, events, handoffs, links, delete give 404 `SKL_NF_001`, nothing changes. Stream: no event for another's batch, one for own; ADMIN gets both.
 - Plans: MEMBER reading a colleague's plan gets null `latestSession`, version and delivered session ids, and only own feature handoffs; `?sessionId=` of a colleague's session gives 404; ADMIN gets all.
 - Lessons: colleague's lesson has null `session` and `claudeSessionId`; evidence session ids null, `HUMAN_CORRECTION` items of the colleague absent; `?sessionId=` gives an empty page.
-- Machines: colleague's machine has `sessionCount` null, own has the number. Ticket agent work: a run of an agent the MEMBER does not own has no `kayaSessionId` or `sessionUrl`.
+- Machines: colleague's machine has `sessionCount` null, own has the number. Ticket agent work: a run of an agent the MEMBER does not own has no `skillsSessionId` or `sessionUrl`.
 
 Unit: `getReader` per role, with and without agents; `getReadableEntityBySessionId` readable, unreadable, unknown; `canRead`. Frontend: user category and `*Own` texts; plan page "Not available" and the note for a MEMBER only; machine "-". Manual: as MEMBER open the wall, a colleague's session URL, a colleague's plan and lesson, the machines page and a shared ticket's agent work; repeat as ADMIN.
 
@@ -191,7 +191,7 @@ Assumptions to confirm:
 
 Risks:
 - R1. Until PRs 1 to 5 are all released, some page still shows other members' session data; release them together.
-- R2. A stream keeps the reader from subscribe for up to an hour (`kaya.session.stream.timeout`); REST reads are always current.
+- R2. A stream keeps the reader from subscribe for up to an hour (`skills.session.stream.timeout`); REST reads are always current.
 - R3. A system caller of an unscoped session method could later feed a member's response; the Javadoc of each says so, and review checks it.
 
 ## Revisions

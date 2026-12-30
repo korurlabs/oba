@@ -72,7 +72,7 @@ const everyone: OrganizationGroup = {
   description: null,
   type: "EVERYONE",
   memberCount: 7,
-  apps: ["KAZAN", "KAYA"],
+  apps: ["KAZAN", "SKILLS"],
 } as OrganizationGroup;
 
 const custom: OrganizationGroup = {

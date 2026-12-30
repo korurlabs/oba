@@ -22,7 +22,7 @@ const VAULT_DEFAULT_URL = "https://kagi.pw";
 /** Where an app runs when its URL is not configured: its local dev server, or its Korur host. */
 const APP_DEFAULTS: Record<ObaAppId, { devPort: number; host: string }> = {
   kazan: { devPort: 3002, host: "kazan.korur.com" },
-  kaya: { devPort: 3014, host: "kaya.korur.com" },
+  skills: { devPort: 3014, host: "skills.korur.com" },
   kalkan: { devPort: 3019, host: "kalkan.korur.com" },
   otak: { devPort: 3018, host: "otak.korur.com" },
   drive: { devPort: 3020, host: "drive.korur.com" },
@@ -60,7 +60,7 @@ export function readRuntimeConfig(): RuntimeConfig {
     baseUrl: configuredValue(process.env.BASE_URL),
     appUrls: {
       kazan: appUrl(process.env.KAZAN_URL, "kazan"),
-      kaya: appUrl(process.env.KAYA_URL, "kaya"),
+      skills: appUrl(process.env.SKILLS_URL, "skills"),
       kalkan: appUrl(process.env.KALKAN_URL, "kalkan"),
       otak: appUrl(process.env.OTAK_URL, "otak"),
       drive: appUrl(process.env.DRIVE_URL, "drive"),

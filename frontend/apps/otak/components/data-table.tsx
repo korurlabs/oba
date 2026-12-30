@@ -79,7 +79,7 @@ interface DataTableProps<T> {
 }
 
 /**
- * A list as Kaya shows one: the sky table on a white rounded panel. The
+ * A list as Skills shows one: the sky table on a white rounded panel. The
  * caller renders the loading, error and empty states in its place.
  */
 export function DataTable<T>({

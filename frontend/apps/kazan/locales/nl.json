@@ -201,7 +201,7 @@
     "typeField": "Type",
     "priorityField": "Prioriteit",
     "assigneeField": "Toegewezen aan",
-    "agentRunsInKaya": "Runs in de Agents-app",
+    "agentRunsInSkills": "Runs in de Skills-app",
     "statusField": "Status",
     "placementField": "Plaatsing",
     "backlogStatusHint": "Tickets in de backlog staan altijd op Te Doen.",
@@ -512,7 +512,7 @@
         "confirm": "Starten",
         "noAgents": "Geen agent op dit bord kan een oefening starten. Voeg eerst een agent met een routine toe aan het bord.",
         "unsaved": "De agent werkt met het opgeslagen ticket. Sla je wijzigingen eerst op als hij ze nodig heeft.",
-        "requested": "De oefening is aan de agent gegeven. Volg het plan in de Agents-app.",
+        "requested": "De oefening is aan de agent gegeven. Volg het plan in de Skills-app.",
         "loading": "De agents van het bord worden geladen",
         "loadFailed": "De agents van het bord konden niet worden geladen.",
         "retry": "Opnieuw proberen",
@@ -520,7 +520,7 @@
           "agentNotStartable": "Deze agent kan nu niet starten. Kies een andere agent.",
           "alreadyRunning": "Er werkt al een agent aan deze oefening.",
           "notToDo": "Alleen een oefening in Te doen kan worden gestart.",
-          "planApproved": "Deze oefening heeft al een goedgekeurd plan. Volg het in de Agents-app."
+          "planApproved": "Deze oefening heeft al een goedgekeurd plan. Volg het in de Skills-app."
         }
       },
       "type": "Soort oefening",

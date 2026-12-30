@@ -62,7 +62,7 @@ interface DataTableProps<T> {
 }
 
 /**
- * A list as Otak and Kaya show one: the sky table on a white rounded panel.
+ * A list as Otak and Skills show one: the sky table on a white rounded panel.
  * The caller renders the loading, error and empty states in its place.
  */
 export function DataTable<T>({

@@ -52,7 +52,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 }));
 mock.module("@oba/shared/providers", () => ({
   ...actualProviders,
-  useRuntimeConfig: () => ({ appUrls: { kaya: "https://kaya.test" } }),
+  useRuntimeConfig: () => ({ appUrls: { skills: "https://skills.test" } }),
 }));
 mock.module("@oba/shared/features/form/components", () => ({
   ...actualSharedForm,

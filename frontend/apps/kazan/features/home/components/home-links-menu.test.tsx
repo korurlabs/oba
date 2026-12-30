@@ -62,7 +62,7 @@ const CONFIG = {
   baseUrl: "https://kazan.example.test",
   appUrls: {
     kazan: "https://kazan.example.test",
-    kaya: "https://kaya.example.test",
+    skills: "https://skills.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
     drive: "https://drive.example.test",
@@ -97,7 +97,7 @@ const organization = (role: string, apps: string[]) => ({
 
 beforeEach(() => {
   organizations = [
-    organization("OWNER", ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"]),
+    organization("OWNER", ["KAZAN", "SKILLS", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"]),
   ];
 });
 
@@ -105,7 +105,7 @@ describe("HomeLinksMenu", () => {
   test("lists the other apps of the app menu, with this deployment's addresses", () => {
     expect(links().slice(2)).toEqual([
       ["https://ulak.example.test", "Admin"],
-      ["https://kaya.example.test", "Agents"],
+      ["https://skills.example.test", "Skills"],
       ["https://kalkan.example.test", "Pages"],
       ["https://otak.example.test", "Relations"],
       ["https://chat.example.test", "Chat"],

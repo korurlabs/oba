@@ -304,7 +304,7 @@ describe("reviewer options", () => {
       member({}),
       member({
         userId: "u-4",
-        firstName: "Kaya",
+        firstName: "Skills",
         lastName: "Bot",
         email: "kaya@example.com",
         kind: "AGENT",
