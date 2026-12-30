@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 // 4. Internal
@@ -21,6 +22,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.service.AgentDutyRunServiceLog
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentDutyRunNoticeRequester;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentDutyRunService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
@@ -35,12 +37,13 @@ import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
 /**
  * Purpose:
- * Queues the daily run of a duty under the lock of the duty.
+ * Queues the daily run of a duty and checks its ended day, both under the lock of the duty.
  *
  * Bigger picture:
  * The duty is locked before its run is stored, as everywhere, so two writes never wait for each other. The fire lock
- * of the agent is never taken here, because a fire takes that lock before the duty. No exception is caught: a failure
- * rolls back the settled day together with the run, so the day can be tried again.
+ * of the agent is never taken here, because a fire takes that lock before the duty. The check of an ended day locks
+ * only the duty and writes no run. No exception is caught: a failure rolls back the settled day together with the run
+ * or the notice, so the day can be tried again.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -55,6 +58,7 @@ public class AgentDutyRunServiceImpl implements AgentDutyRunService {
 
     private final AgentRunRepository agentRunRepository;
     private final AgentRunValidator agentRunValidator;
+    private final AgentDutyRunNoticeRequester agentDutyRunNoticeRequester;
     private final DutyQueryService dutyQueryService;
     private final DutyService dutyService;
     private final OrganizationQueryService organizationQueryService;
@@ -83,6 +87,28 @@ public class AgentDutyRunServiceImpl implements AgentDutyRunService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.DAILY_RUN_ANSWERED,
                 organizationId, dutyId, runQueued);
         return runQueued;
+    }
+
+    @Override
+    @Transactional
+    public boolean checkEndedDay(UUID organizationId, UUID dutyId) {
+        // Record which duty is checked; no request names its organization.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.ENDED_DAY_CHECKING,
+                organizationId, dutyId);
+        // Hold the duty and read it as it is now, so a stop or another server's check that came first counts.
+        Duty duty = findDutyUnderItsLock(organizationId, dutyId);
+        // Read the time only now: a call that waited for the lock over midnight must check the day that ended by then.
+        LocalDateTime nowInUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        // Find out up to which day the duty counts as checked after this call.
+        LocalDate dayToSettle = selectDayToSettle(duty, nowInUtc);
+        // Use up the day, so no other call tells the same day.
+        boolean daySettled = isDaySettledByThisCall(duty, dayToSettle);
+        // Tell the named person only about a day that was watched and passed without a run.
+        boolean noticeRequested = requestNoticeOfMissedDay(daySettled, duty, dayToSettle);
+        // Record whether a notice was asked for, to explain a day nobody was told about.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.ENDED_DAY_CHECKED,
+                organizationId, dutyId, dayToSettle, noticeRequested);
+        return noticeRequested;
     }
 
     // The duty as stored now, locked until the transaction ends; null when the organization has no such duty.
@@ -169,5 +195,77 @@ public class AgentDutyRunServiceImpl implements AgentDutyRunService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.DAILY_RUN_QUEUED,
                 run.getId(), duty.getOrganizationId(), duty.getId(), duty.getAgentUserId(), today);
         return true;
+    }
+
+    // The day to settle as checked; null when the duty is gone or has no ended day to check.
+    private LocalDate selectDayToSettle(Duty duty, LocalDateTime nowInUtc) {
+        // A duty that is gone has no day to check.
+        if (duty == null) {
+            return null;
+        }
+        LocalDate today = nowInUtc.toLocalDate();
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.DAY_TO_SETTLE_SELECTING,
+                duty.getId(), today);
+        // The duty must be at work and its ended day not checked yet; the validator logs a duty that is not.
+        if (!agentRunValidator.isEndedDayUnchecked(duty, today)) {
+            return null;
+        }
+        LocalDate dayToSettle = today.minusDays(1);
+        // On a first check after the start time, today's start may have passed while nobody watched, so today is
+        // settled too. The job runs a moment after the minute, so the minute of the start time itself is not after it.
+        if (duty.getLastCheckedDay() == null
+                && nowInUtc.toLocalTime().truncatedTo(ChronoUnit.MINUTES).isAfter(duty.getStartTime())) {
+            dayToSettle = today;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.DAY_TO_SETTLE_SELECTED,
+                duty.getId(), dayToSettle);
+        return dayToSettle;
+    }
+
+    // Settles the day as checked; false when there is no day to settle or another call settled it before.
+    private boolean isDaySettledByThisCall(Duty duty, LocalDate dayToSettle) {
+        // Without a day to settle the duty stays as it is.
+        if (dayToSettle == null) {
+            return false;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.CHECKED_DAY_SETTLING,
+                duty.getId(), dayToSettle);
+        boolean daySettled = dutyService.settleCheckedDay(duty.getOrganizationId(), duty.getId(), dayToSettle);
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.CHECKED_DAY_SETTLED,
+                duty.getId(), dayToSettle, daySettled);
+        return daySettled;
+    }
+
+    // Asks for the notice when the settled day had no run; false when there is nothing to tell.
+    private boolean requestNoticeOfMissedDay(boolean daySettled, Duty duty, LocalDate settledDay) {
+        // Only the call that settled the day may tell it.
+        if (!daySettled) {
+            return false;
+        }
+        // The duty was read before the day was settled, so it still shows whether it was ever checked before. Nobody
+        // watched the duty before its first check, so that check tells nothing.
+        if (duty.getLastCheckedDay() == null) {
+            loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.FIRST_CHECK_NOT_TOLD,
+                    duty.getId(), settledDay);
+            return false;
+        }
+        UUID organizationId = duty.getOrganizationId();
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.MISSED_DAY_CHECKING,
+                duty.getId(), settledDay);
+        // The organization is active, the duty was due on the day and no run belongs to it. The day runs from its
+        // midnight in UTC up to the next one, which already belongs to the next day.
+        boolean dayMissed = agentRunValidator.isOrganizationOfDutyActive(
+                        organizationQueryService.findOrganizationStatus(organizationId).orElse(null), duty)
+                && agentRunValidator.isDayWithoutRun(duty, settledDay,
+                        agentRunRepository.countRunsOfDutyBetween(organizationId, duty.getId(),
+                                settledDay.atStartOfDay(ZoneOffset.UTC).toInstant(),
+                                settledDay.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant()));
+        // The notice is sent only after the commit, so a day that is rolled back tells nobody.
+        if (dayMissed) {
+            agentDutyRunNoticeRequester.requestNoticeOfDayWithoutRun(duty, settledDay);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentDutyRunServiceLogConstant.MISSED_DAY_CHECKED,
+                duty.getId(), settledDay, dayMissed);
+        return dayMissed;
     }
 }
