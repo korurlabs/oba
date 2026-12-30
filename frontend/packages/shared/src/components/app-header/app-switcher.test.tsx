@@ -71,6 +71,7 @@ const CONFIG = {
     account: "https://account.example.test",
   },
   vaultUrl: "https://vault.example.test",
+  mailEnabled: true,
 };
 const OBA_APPS = menuApps(CONFIG);
 
@@ -103,11 +104,21 @@ describe("AppSwitcher", () => {
     expect(html).not.toContain(".description");
   });
 
-  test("lists the eight apps in menu order", () => {
+  test("lists the nine apps in menu order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
     const names = [...html.matchAll(/([a-z]+)\.name/g)].map((match) => match[1]);
 
-    expect(names).toEqual(["ulak", "kazan", "kaya", "kalkan", "otak", "chat", "drive", "vault"]);
+    expect(names).toEqual([
+      "ulak",
+      "kazan",
+      "kaya",
+      "kalkan",
+      "otak",
+      "chat",
+      "mail",
+      "drive",
+      "vault",
+    ]);
   });
 
   test("opens the Chat app and the configured Vault", () => {
@@ -132,7 +143,7 @@ describe("AppSwitcher", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const links = [...html.matchAll(/<a href="[^"]*" class="([^"]*)"/g)].map((m) => m[1] ?? "");
 
-    expect(links).toHaveLength(7);
+    expect(links).toHaveLength(8);
     for (const link of links) {
       expect(link).toContain("focus-visible:outline-2");
       // The sky theme sets the outline style of every focused element to none.
@@ -352,14 +363,29 @@ describe("AppSwitcher app access", () => {
     expect(chat([member(["CHAT"], "DISABLED")])).toBe(false);
   });
 
-  test("lists vault for everyone and mail for nobody, not even with its grant", () => {
+  test("lists mail only when an active organization grants it", () => {
+    const mail = (organizations: Membership[]): boolean => {
+      meResult = withOrganizations(organizations);
+      return renderSwitcher(<AppSwitcher currentAppId="account" />).includes("mail.name");
+    };
+
+    expect(mail([member(["MAIL"])])).toBe(true);
+    expect(mail([member(["KAZAN"])])).toBe(false);
+    expect(mail([member(["MAIL"], "DISABLED")])).toBe(false);
+  });
+
+  test("leaves mail out where the deployment does not serve it, even with a grant", () => {
     meResult = withOrganizations([member(["MAIL"])]);
-    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
+    const html = renderToStaticMarkup(
+      <RuntimeConfigProvider config={{ ...CONFIG, mailEnabled: false }}>
+        <AppSwitcher currentAppId="account" />
+      </RuntimeConfigProvider>
+    );
+    expect(html).not.toContain("mail.name");
+    expect(html).toContain("vault.name");
+  });
 
-    // While the user is unknown the menu leaves most apps listed.
-    meResult = {};
-    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
-
+  test("lists vault for everyone, even without an organization", () => {
     meResult = withOrganizations([]);
     const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
     expect(html).not.toContain("mail.name");

@@ -88,8 +88,7 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 
 /**
  * The Oba web apps an organization works in, in catalogue order. Account is
- * not one of them, because it holds the user's own pages. Mail is not, although
- * the API knows its grant: no deployment serves it yet.
+ * not one of them, because it holds the user's own pages.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -98,14 +97,16 @@ export const OBA_APP_IDS = [
   "otak",
   "drive",
   "chat",
+  "mail",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 
 /**
  * The apps of the app menu, in the order it shows them. Account is left out:
- * the profile menu leads to the user's own pages. Mail is left out while no
- * deployment serves it: owners hold every grant, so the grant alone would show
- * them an entry that leads nowhere.
+ * the profile menu leads to the user's own pages. Mail is listed only where
+ * the deployment serves it (see `isAppDeployed`): every other app ships in
+ * every deployment, but the chart keeps Mail off by default, and an entry
+ * there would lead to Korur's Mail instead of the deployment's own.
  */
 export const MENU_APP_IDS = [
   "ulak",
@@ -114,6 +115,7 @@ export const MENU_APP_IDS = [
   "kalkan",
   "otak",
   "chat",
+  "mail",
   "drive",
   "vault",
 ] as const satisfies readonly MenuAppId[];
@@ -139,9 +141,21 @@ function menuAppUrl(id: MenuAppId, { appUrls, vaultUrl }: RuntimeConfig): string
   return id === "vault" ? vaultUrl : appUrls[id];
 }
 
-/** The apps of the app menu with their addresses in this deployment, in menu order. */
+/**
+ * Whether this deployment serves the app. Only Mail can be missing: the
+ * deployment says so through `mailEnabled` in its run-time configuration.
+ */
+export function isAppDeployed(id: ObaAppId | MenuAppId, config: RuntimeConfig): boolean {
+  return id !== "mail" || config.mailEnabled === true;
+}
+
+/** The apps of the app menu that this deployment serves, with their addresses, in menu order. */
 export function menuApps(config: RuntimeConfig): MenuApp[] {
-  return MENU_APP_IDS.map((id) => ({ id, url: menuAppUrl(id, config), mark: APP_MARKS[id] }));
+  return MENU_APP_IDS.filter((id) => isAppDeployed(id, config)).map((id) => ({
+    id,
+    url: menuAppUrl(id, config),
+    mark: APP_MARKS[id],
+  }));
 }
 
 /**
