@@ -18,7 +18,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Defines the reads on an organization's facts: the version of a key that is valid today, for members and agents or
- * for public content, and the list of all facts with all their versions, for administrators.
+ * for public content, and the filtered list of facts with all their versions, for members.
  *
  * Bigger picture:
  * The controller calls it for each read. The caller's role and app access are checked before it runs, so it does not
@@ -28,7 +28,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 public interface FactQueryService {
 
@@ -52,12 +52,13 @@ public interface FactQueryService {
     FactVersionPublicResponse getValidPublic(UUID organizationId, String key);
 
     /**
-     * Lists one page of the organization's facts by key, each with all its versions in every status, highest version
-     * number first. The page and its total count facts, not versions. An agent is refused, whatever its role.
+     * Lists one page of the organization's facts that match the filters, by key, each with all its versions in every
+     * status, highest version number first. The page and its total count facts, not versions. An agent is refused,
+     * whatever its role.
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-27
-     * @updated 2026-12-27
+     * @updated 2026-12-30
      */
     Page<FactListResponse> list(UUID organizationId, User user, FactQueryRequest request);
 }
