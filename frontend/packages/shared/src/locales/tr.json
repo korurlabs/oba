@@ -106,40 +106,31 @@
     "yourApps": "Uygulamalarınız",
     "current": "Şu anki",
     "kazan": {
-      "name": "Operate",
-      "description": "Biletler, sprintler ve güvenlik işleri"
+      "name": "Operate"
     },
     "skills": {
-      "name": "Skills",
-      "description": "Yapay zeka ajanları ve kuralları"
+      "name": "Skills"
     },
     "kalkan": {
-      "name": "Pages",
-      "description": "Politikalar ve dokümantasyon"
+      "name": "Pages"
     },
     "otak": {
-      "name": "Relations",
-      "description": "Müşteriler, tedarikçiler ve sözleşmeler"
+      "name": "Relations"
     },
     "drive": {
-      "name": "Drive",
-      "description": "Dosyalar ve belge şablonları"
+      "name": "Drive"
     },
     "chat": {
-      "name": "Chat",
-      "description": "Mesajlar ve aramalar"
+      "name": "Chat"
     },
     "vault": {
-      "name": "Vault",
-      "description": "Parolalar ve uygulama gizli anahtarları"
+      "name": "Vault"
     },
     "mail": {
-      "name": "Mail",
-      "description": "E-posta ve takvim"
+      "name": "Mail"
     },
     "ulak": {
-      "name": "Admin",
-      "description": "Kişiler, cihazlar ve erişim"
+      "name": "Admin"
     },
     "account": {
       "name": "Account"
