@@ -5,6 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import sharedMessages from "@oba/shared/locales/en";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import { KayaApiError } from "@/lib/api/errors";
+import { hasRole, type OrganizationRole } from "@/lib/identity/schemas";
 import appMessages from "@/locales/en.json";
 
 import type { DutyListResponse, DutyQueryRequest } from "../schemas";
@@ -13,10 +14,16 @@ import type { DutyListResponse, DutyQueryRequest } from "../schemas";
 let answer: { data?: ReturnType<typeof listed>; error: Error | null };
 let asked: DutyQueryRequest[];
 const refetch = mock(async () => undefined);
+let role: OrganizationRole;
 
-// A copy, not the namespace: mock.module rewrites a loaded module in place, so the
-// afterAll restore would otherwise put the mock back for the files that run later.
+// Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
+// afterAll restore would otherwise put the mocks back for the files that run later.
+const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 const actualHooks = { ...(await import("../hooks/use-duties")) };
+mock.module("@/lib/identity/identity-context", () => ({
+  ...actualIdentity,
+  useIdentity: () => ({ can: (required: OrganizationRole) => hasRole(role, required) }),
+}));
 mock.module("../hooks/use-duties", () => ({
   ...actualHooks,
   useDuties: (params: DutyQueryRequest) => {
@@ -24,7 +31,10 @@ mock.module("../hooks/use-duties", () => ({
     return { data: undefined, ...answer, refetch };
   },
 }));
-afterAll(() => void mock.module("../hooks/use-duties", () => actualHooks));
+afterAll(() => {
+  mock.module("@/lib/identity/identity-context", () => actualIdentity);
+  mock.module("../hooks/use-duties", () => actualHooks);
+});
 
 const { DutiesPage } = await import("./duties-page");
 
@@ -65,6 +75,7 @@ beforeEach(() => {
   setSystemTime(new Date("2026-12-01T12:00:00Z"));
   answer = { error: null };
   asked = [];
+  role = "ADMIN";
 });
 afterEach(async () => {
   await cleanup();
@@ -141,4 +152,37 @@ test("keeps the page in the URL and asks for 25 duties of it", async () => {
 test.each(["?page=0", "?page=-4", "?page=x", ""])("reads %p as the first page", async (search) => {
   await open(search);
   expect(asked[0]).toEqual({ page: 1, amount: 25 });
+});
+
+/** Where the links to the form of a new duty lead. */
+const newDutyLinks = async (search = "") =>
+  (await open(search)).byAttribute("href", "/duties/new").map(({ text }) => text);
+
+const NEW_DUTY = appMessages.pages.titles.newDuty;
+
+test.each(["ADMIN", "OWNER"] as const)("offers %s a new duty above the list", async (who) => {
+  role = who;
+  answer.data = listed([duty]);
+  expect(await newDutyLinks()).toEqual([NEW_DUTY]);
+});
+
+test.each(["ADMIN", "OWNER"] as const)("offers %s a new duty on an empty list too", async (who) => {
+  role = who;
+  answer.data = listed([]);
+  expect(await newDutyLinks()).toEqual([NEW_DUTY, NEW_DUTY]);
+});
+
+test("offers no second link on an empty later page", async () => {
+  answer.data = listed([], 9);
+  expect(await newDutyLinks("?page=9")).toEqual([NEW_DUTY]);
+});
+
+test.each([
+  ["with duties", [duty], 1, ""],
+  ["without duties", [], 1, ""],
+  ["on an empty later page", [], 9, "?page=9"],
+])("offers a member no new duty %s", async (_case, duties, shown, search) => {
+  role = "MEMBER";
+  answer.data = listed(duties, shown);
+  expect(await newDutyLinks(search)).toEqual([]);
 });
