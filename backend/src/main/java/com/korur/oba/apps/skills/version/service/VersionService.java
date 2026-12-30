@@ -52,7 +52,7 @@ public interface VersionService {
      * @return the draft
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user
      *         is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     VersionResponse createDraft(User user, UUID organizationId, DraftCreateRequest request);
@@ -68,16 +68,16 @@ public interface VersionService {
      * @param request        the file; its executable flag is taken only for a hook or a file of a
      *                       skill directory other than SKILL.md
      * @return the {@link DraftFileSaveResponse}: the entity the file is stored as, its hash and size
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027
-     *         INVALID_FILE or KAY_CFG_028 NOT_DELIVERABLE with the path and the reason (INVALID_FILE
-     *         also for an executable file of another kind), KAY_CFG_001
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027
+     *         INVALID_FILE or SKL_CFG_028 NOT_DELIVERABLE with the path and the reason (INVALID_FILE
+     *         also for an executable file of another kind), SKL_CFG_001
      *         for an override marker the file did not carry, GEN_VAL_001 for content that is not
      *         base64
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_002 when the
      *         user is not the proposer
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_014 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_014 when the
      *         version is not a draft
      */
     DraftFileSaveResponse saveFile(User user, UUID organizationId, UUID draftId, DraftFileSaveRequest request);
@@ -89,11 +89,11 @@ public interface VersionService {
      * @param organizationId the organization of the request
      * @param draftId        the draft
      * @param path           the path of the file
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         version or the file at the path does not exist
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_002 when the
      *         user is not the proposer
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_014 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_014 when the
      *         version is not a draft
      */
     void deleteFile(User user, UUID organizationId, UUID draftId, String path);
@@ -105,8 +105,8 @@ public interface VersionService {
      * @param user           the proposer
      * @param organizationId the organization of the request
      * @param draftId        the draft
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_014 when the
-     *         version is not a draft, KAY_CFG_020 when it was reviewed
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_014 when the
+     *         version is not a draft, SKL_CFG_020 when it was reviewed
      */
     void deleteDraft(User user, UUID organizationId, UUID draftId);
 
@@ -120,8 +120,8 @@ public interface VersionService {
      * @param draftId        the draft
      * @param request        the resolutions; null for none
      * @return the rebased draft, or the draft unchanged when it already rests on the current version
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_002 with the
-     *         unresolved conflicts, KAY_CFG_014 when the version is not a draft
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_002 with the
+     *         unresolved conflicts, SKL_CFG_014 when the version is not a draft
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 when a
      *         path is both kept and taken
      */
@@ -137,10 +137,10 @@ public interface VersionService {
      * @return the rollback draft, with source ROLLBACK
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user
      *         is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_018 when the
-     *         version was never released, KAY_CFG_016 when it is the current version
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_018 when the
+     *         version was never released, SKL_CFG_016 when it is the current version
      */
     VersionResponse restore(User user, UUID organizationId, UUID versionId);
 
@@ -156,9 +156,9 @@ public interface VersionService {
      * @return the version, now IN_REVIEW
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user
      *         is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_002 when a
-     *         rebase is needed, KAY_CFG_014 when it is not a draft, KAY_CFG_015 when another version
-     *         is in review, KAY_CFG_016 when it changes nothing
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_002 when a
+     *         rebase is needed, SKL_CFG_014 when it is not a draft, SKL_CFG_015 when another version
+     *         is in review, SKL_CFG_016 when it changes nothing
      */
     Version submit(User user, UUID organizationId, UUID draftId, String reason);
 
@@ -175,11 +175,11 @@ public interface VersionService {
      * @param files          the changed files and removals
      * @param reason         the reason for the change
      * @return the proposal, IN_REVIEW with source CLI
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_002 with the
-     *         stale paths, KAY_CFG_015 when another version is in review, KAY_CFG_016 when it changes
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_002 with the
+     *         stale paths, SKL_CFG_015 when another version is in review, SKL_CFG_016 when it changes
      *         nothing
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027,
-     *         KAY_CFG_028 or KAY_CFG_001 for a refused file
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027,
+     *         SKL_CFG_028 or SKL_CFG_001 for a refused file
      */
     VersionResponse propose(UUID proposerId, UUID organizationId, UUID packId,
                             Map<String, DeliveredFile> delivered, List<ProposalFileRequest> files, String reason);
@@ -199,8 +199,8 @@ public interface VersionService {
      * @param reason         the reason the version records
      * @return the new version, or empty when the files equal the current version's in content,
      *         mode, link target and override marker
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_027,
-     *         KAY_CFG_028 or KAY_CFG_001 for a refused file
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_027,
+     *         SKL_CFG_028 or SKL_CFG_001 for a refused file
      */
     Optional<Version> seed(UUID proposerId, UUID organizationId, UUID packId, List<SourceFile> files,
                            String reason);
@@ -215,14 +215,14 @@ public interface VersionService {
      * @param draftId        the draft
      * @param request        the item and the ancestor version it is now based on
      * @return the override as recorded
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such draft or the draft holds no item at the path
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_002 when the
      *         caller did not propose the draft
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_014 when the
-     *         version is not a draft; KAY_CFG_032 when the version is not the current version of the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_014 when the
+     *         version is not a draft; SKL_CFG_032 when the version is not the current version of the
      *         nearest ancestor delivering the item, or no ancestor delivers it
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_031 when
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_031 when
      *         an ancestor locks the item
      */
     ItemOverrideResponse setOverrideBase(User user, UUID organizationId, UUID draftId, ItemOverrideRequest request);
@@ -235,11 +235,11 @@ public interface VersionService {
      * @param organizationId the organization of the draft
      * @param draftId        the draft
      * @param path           the item, or a path inside a skill
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such draft or the draft records no override of the item
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_002 when the
      *         caller did not propose the draft
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_014 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_014 when the
      *         version is not a draft
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 when
      *         an ancestor still delivers the item
@@ -254,7 +254,7 @@ public interface VersionService {
      * @param organizationId the organization of the version
      * @param versionId      the version
      * @return the version as committed, locked
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      */
     Version lockForDecision(UUID organizationId, UUID versionId);
@@ -267,10 +267,10 @@ public interface VersionService {
      * @param organizationId the organization of the version
      * @param versionId      the version
      * @return the approved version
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_017 when it
-     *         is not in review, KAY_CFG_002 when its base is no longer current
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_017 when it
+     *         is not in review, SKL_CFG_002 when its base is no longer current
      */
     Version approve(UUID organizationId, UUID versionId);
 
@@ -281,9 +281,9 @@ public interface VersionService {
      * @param organizationId the organization of the version
      * @param versionId      the version
      * @return the version, DRAFT again
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_017 when it
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_017 when it
      *         is not in review
      */
     Version reject(UUID organizationId, UUID versionId);

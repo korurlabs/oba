@@ -37,34 +37,34 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
     }
 
     private String conflictUserOf(String session) {
-        Object value = jdbcTemplate.queryForMap("SELECT identity_conflict_user_id FROM kaya.sessions WHERE session_id = ?", session)
+        Object value = jdbcTemplate.queryForMap("SELECT identity_conflict_user_id FROM skills.sessions WHERE session_id = ?", session)
                 .get("identity_conflict_user_id");
         return value == null ? null : value.toString();
     }
 
     private String userOf(String session) {
-        return jdbcTemplate.queryForObject("SELECT user_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session);
+        return jdbcTemplate.queryForObject("SELECT user_id::text FROM skills.sessions WHERE session_id = ?", String.class, session);
     }
 
     private String gitAuthorEmailOf(String session) {
-        return jdbcTemplate.queryForObject("SELECT git_author_email FROM kaya.sessions WHERE session_id = ?", String.class,
+        return jdbcTemplate.queryForObject("SELECT git_author_email FROM skills.sessions WHERE session_id = ?", String.class,
                 session);
     }
 
-    /** A new ROUTINE agent of the tenant with the Kaya grant; returns its user id. */
+    /** A new ROUTINE agent of the tenant with the Skills grant; returns its user id. */
     private String agent(Tenant tenant) {
-        return createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN", "KAYA");
+        return createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN", "SKILLS");
     }
 
     private long auditEntries(String userId, String action) {
         return count("""
-                SELECT count(*) FROM kaya.user_audit_entries
+                SELECT count(*) FROM skills.user_audit_entries
                 WHERE user_id = ?::uuid AND action::text = ? AND actor_kind::text = 'RECORDER'
                 """, userId, action);
     }
 
     private long gitEmailRows(Tenant tenant, String email) {
-        return count("SELECT count(*) FROM kaya.user_git_emails WHERE organization_id = ?::uuid AND email = ?",
+        return count("SELECT count(*) FROM skills.user_git_emails WHERE organization_id = ?::uuid AND email = ?",
                 tenant.id(), email);
     }
 
@@ -86,10 +86,10 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             assertEquals(1L, sessionCount(session));
             assertEquals(1L, eventCount(session));
             assertEquals(ada.userId(), jdbcTemplate.queryForObject(
-                    "SELECT user_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session));
+                    "SELECT user_id::text FROM skills.sessions WHERE session_id = ?", String.class, session));
             assertNull(conflictUserOf(session));
             assertEquals(email, jdbcTemplate.queryForObject(
-                    "SELECT git_author_email FROM kaya.sessions WHERE session_id = ?", String.class, session));
+                    "SELECT git_author_email FROM skills.sessions WHERE session_id = ?", String.class, session));
             assertEquals(0L, gitEmailRows(tenant, email), "ingest registers no git email");
         }
 
@@ -106,7 +106,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
 
             assertNull(conflictUserOf(session));
             assertEquals(1L, gitEmailRows(tenant, email));
-            assertEquals(0L, count("SELECT count(*) FROM kaya.user_git_emails WHERE organization_id = ?::uuid AND source::text = 'RECORDER'",
+            assertEquals(0L, count("SELECT count(*) FROM skills.user_git_emails WHERE organization_id = ?::uuid AND source::text = 'RECORDER'",
                     tenant.id()));
             assertEquals(0L, auditEntries(ada.userId(), "EMAIL_ADDED"));
         }
@@ -137,7 +137,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             assertEquals(bo.userId(), conflictUserOf(session));
             assertEquals(1L, eventCount(session));
             assertEquals(machine.owner().userId(), jdbcTemplate.queryForObject(
-                    "SELECT user_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session));
+                    "SELECT user_id::text FROM skills.sessions WHERE session_id = ?", String.class, session));
         }
 
         @Test
@@ -202,7 +202,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
 
             assertNull(conflictUserOf(session));
             assertEquals(ada.userId(), jdbcTemplate.queryForObject(
-                    "SELECT user_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session));
+                    "SELECT user_id::text FROM skills.sessions WHERE session_id = ?", String.class, session));
         }
 
         @Test
@@ -245,7 +245,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), third).andExpect(status().isOk());
 
             assertEquals("first@" + tenant.domain(),
-                    jdbcTemplate.queryForObject("SELECT git_author_email FROM kaya.sessions WHERE session_id = ?", String.class, session));
+                    jdbcTemplate.queryForObject("SELECT git_author_email FROM skills.sessions WHERE session_id = ?", String.class, session));
         }
     }
 
@@ -263,7 +263,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             Map<String, Object> row = jdbcTemplate.queryForMap("""
                     SELECT l.user_id::text AS user_id, a.provider::text AS provider, a.account_organization_uuid,
                            a.account_organization_name, a.billing_type, a.seat_tier, l.source::text AS source
-                    FROM kaya.accounts a JOIN kaya.account_users l ON l.account_id = a.id
+                    FROM skills.accounts a JOIN skills.account_users l ON l.account_id = a.id
                     WHERE a.organization_id = ?::uuid AND a.account_email = ?
                     """, tenant.id(), email);
             assertEquals(machine.owner().userId(), row.get("user_id"));
@@ -274,7 +274,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             assertEquals("RECORDER", row.get("source"));
             assertEquals(1L, auditEntries(machine.owner().userId(), "ACCOUNT_ADDED"));
             assertEquals(machine.machineId(), jdbcTemplate.queryForObject("""
-                    SELECT details ->> 'machineId' FROM kaya.user_audit_entries
+                    SELECT details ->> 'machineId' FROM skills.user_audit_entries
                     WHERE user_id = ?::uuid AND action::text = 'ACCOUNT_ADDED'
                     """, String.class, machine.owner().userId()));
         }
@@ -287,7 +287,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), withIdentity(machine, sessionId(), null, account("Ada.Claude@" + tenant.domain())))
                     .andExpect(status().isOk());
 
-            assertEquals(1L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ?::uuid AND account_email = ?",
+            assertEquals(1L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ?::uuid AND account_email = ?",
                     tenant.id(), "ada.claude@" + tenant.domain()));
         }
 
@@ -300,7 +300,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), withIdentity(machine, sessionId(), null, account(email))).andExpect(status().isOk());
             send(machine.token(), withIdentity(machine, sessionId(), null, account(email))).andExpect(status().isOk());
 
-            assertEquals(1L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ?::uuid AND account_email = ?",
+            assertEquals(1L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ?::uuid AND account_email = ?",
                     tenant.id(), email));
             assertEquals(1L, auditEntries(machine.owner().userId(), "ACCOUNT_ADDED"));
         }
@@ -317,7 +317,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), withIdentity(machine, sessionId(), null, upgraded)).andExpect(status().isOk());
 
             assertEquals("max_20x", jdbcTemplate.queryForObject(
-                    "SELECT seat_tier FROM kaya.accounts WHERE organization_id = ?::uuid AND account_email = ?",
+                    "SELECT seat_tier FROM skills.accounts WHERE organization_id = ?::uuid AND account_email = ?",
                     String.class, tenant.id(), email));
             assertEquals(1L, auditEntries(machine.owner().userId(), "ACCOUNT_ADDED"));
         }
@@ -334,16 +334,16 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), withIdentity(machine, session, null, account(email))).andExpect(status().isOk());
 
             assertNull(conflictUserOf(session));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ?::uuid AND account_email = ?",
+            assertEquals(1L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ?::uuid AND account_email = ?",
                     tenant.id(), email));
-            assertEquals(2L, count("SELECT count(*) FROM kaya.account_users WHERE account_id = ?::uuid", accountId));
+            assertEquals(2L, count("SELECT count(*) FROM skills.account_users WHERE account_id = ?::uuid", accountId));
             assertEquals(1L, count("""
-                    SELECT count(*) FROM kaya.account_users
+                    SELECT count(*) FROM skills.account_users
                     WHERE account_id = ?::uuid AND user_id = ?::uuid AND source = 'RECORDER'
                     """, accountId, machine.owner().userId()));
             assertEquals(1L, auditEntries(machine.owner().userId(), "ACCOUNT_ADDED"));
             assertEquals(0L, auditEntries(bo.userId(), "ACCOUNT_ADDED"));
-            assertEquals(accountId, jdbcTemplate.queryForObject("SELECT account_id::text FROM kaya.machines WHERE id = ?::uuid",
+            assertEquals(accountId, jdbcTemplate.queryForObject("SELECT account_id::text FROM skills.machines WHERE id = ?::uuid",
                     String.class, machine.machineId()));
         }
 
@@ -357,10 +357,10 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(adaMachine.token(), withIdentity(adaMachine, sessionId(), null, account(email))).andExpect(status().isOk());
             send(boMachine.token(), withIdentity(boMachine, sessionId(), null, account(email))).andExpect(status().isOk());
 
-            assertEquals(1L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ?::uuid AND account_email = ?",
+            assertEquals(1L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ?::uuid AND account_email = ?",
                     tenant.id(), email));
             assertEquals(2L, count("""
-                    SELECT count(*) FROM kaya.account_users l JOIN kaya.accounts a ON a.id = l.account_id
+                    SELECT count(*) FROM skills.account_users l JOIN skills.accounts a ON a.id = l.account_id
                     WHERE a.organization_id = ?::uuid AND a.account_email = ?
                     """, tenant.id(), email));
             assertEquals(1L, auditEntries(adaMachine.owner().userId(), "ACCOUNT_ADDED"));
@@ -378,7 +378,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
 
             send(machine.token(), withIdentity(machine, sessionId(), null, other)).andExpect(status().isOk());
 
-            assertEquals(2L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ?::uuid AND account_email = ?",
+            assertEquals(2L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ?::uuid AND account_email = ?",
                     tenant.id(), email));
         }
 
@@ -405,7 +405,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             String session = sessionId();
             String remote = remote();
             send(machine.token(), batch(machine, session, remote, events(1, 1))).andExpect(status().isOk());
-            assertNull(jdbcTemplate.queryForMap("SELECT account_email FROM kaya.sessions WHERE session_id = ?", session).get("account_email"));
+            assertNull(jdbcTemplate.queryForMap("SELECT account_email FROM skills.sessions WHERE session_id = ?", session).get("account_email"));
 
             Map<String, Object> second = batch(machine, session, remote, events(2, 2));
             section(second, "machine").put("account", account("first.claude@" + tenant.domain()));
@@ -417,7 +417,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), third).andExpect(status().isOk());
 
             Map<String, Object> sessionRow = jdbcTemplate.queryForMap(
-                    "SELECT account_email, seat_tier, billing_type FROM kaya.sessions WHERE session_id = ?", session);
+                    "SELECT account_email, seat_tier, billing_type FROM skills.sessions WHERE session_id = ?", session);
             assertEquals("first.claude@" + tenant.domain(), sessionRow.get("account_email"));
             assertEquals("team_premium", sessionRow.get("seat_tier"));
         }
@@ -430,7 +430,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), withIdentity(machine, sessionId(), null, Map.of("organizationName", "Korur", "seatTier", "pro")))
                     .andExpect(status().isOk());
 
-            assertEquals(0L, count("SELECT count(*) FROM kaya.accounts WHERE organization_id = ?::uuid", tenant.id()));
+            assertEquals(0L, count("SELECT count(*) FROM skills.accounts WHERE organization_id = ?::uuid", tenant.id()));
         }
     }
 
@@ -448,7 +448,7 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             send(machine.token(), batch).andExpect(status().isOk());
 
             Map<String, Object> row = jdbcTemplate.queryForMap(
-                    "SELECT claude_code_version, account_id, last_seen_at FROM kaya.machines WHERE id = ?::uuid", machine.machineId());
+                    "SELECT claude_code_version, account_id, last_seen_at FROM skills.machines WHERE id = ?::uuid", machine.machineId());
             assertEquals("2.3.1", row.get("claude_code_version"));
             assertNotNull(row.get("account_id"));
             assertNotNull(row.get("last_seen_at"));
@@ -482,13 +482,13 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             section(second, "machine").put("claudeCodeVersion", "2.4.0");
             send(machine.token(), second).andExpect(status().isOk());
 
-            assertEquals("2.4.0", jdbcTemplate.queryForObject("SELECT claude_code_version FROM kaya.machines WHERE id = ?::uuid",
+            assertEquals("2.4.0", jdbcTemplate.queryForObject("SELECT claude_code_version FROM skills.machines WHERE id = ?::uuid",
                     String.class, machine.machineId()));
             assertTrue(lastSeenAt(machine).after(seen));
         }
 
         private Timestamp lastSeenAt(Machine machine) {
-            return jdbcTemplate.queryForObject("SELECT last_seen_at FROM kaya.machines WHERE id = ?::uuid", Timestamp.class,
+            return jdbcTemplate.queryForObject("SELECT last_seen_at FROM skills.machines WHERE id = ?::uuid", Timestamp.class,
                     machine.machineId());
         }
     }

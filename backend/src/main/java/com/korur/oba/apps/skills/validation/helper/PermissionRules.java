@@ -20,7 +20,7 @@ import com.korur.oba.apps.skills.validation.constant.ValidationConstant;
 
 /**
  * Checks the provider-neutral patterns of a PERMISSION guardrail against the value rule of its
- * {@link PermissionGuardType}. Kaya spells each pattern per provider when it renders a release, so a
+ * {@link PermissionGuardType}. Skills spells each pattern per provider when it renders a release, so a
  * pattern already written in a provider's spelling (Bash(git push), an mcp__ tool) would be spelled twice,
  * and a value its guard type cannot hold would guard nothing while the pack owner believes it does.
  * The rules are the ones the oba CLI applies before it writes a guardrail file, so a file the CLI

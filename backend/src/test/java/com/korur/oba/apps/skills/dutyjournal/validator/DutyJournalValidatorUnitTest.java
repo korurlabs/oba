@@ -109,7 +109,7 @@ class DutyJournalValidatorUnitTest {
             // Act and Assert: the code names the observation, and the answer echoes nothing.
             assertThatThrownBy(() -> dutyJournalValidator.ensureTextsStorable(runId, texts))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_005");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_005");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }
@@ -125,7 +125,7 @@ class DutyJournalValidatorUnitTest {
             // Act and Assert: the code names the action, and the answer echoes nothing.
             assertThatThrownBy(() -> dutyJournalValidator.ensureTextsStorable(runId, texts))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_006");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_006");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }
@@ -141,7 +141,7 @@ class DutyJournalValidatorUnitTest {
             // Act and Assert: the code names the reason, and the answer echoes nothing.
             assertThatThrownBy(() -> dutyJournalValidator.ensureTextsStorable(runId, texts))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_007");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_007");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }
@@ -155,7 +155,7 @@ class DutyJournalValidatorUnitTest {
             // Act and Assert: the code names the action, which comes before the reason.
             assertThatThrownBy(() -> dutyJournalValidator.ensureTextsStorable(runId, texts))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
-                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_006"));
+                            assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_006"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -209,7 +209,7 @@ class DutyJournalValidatorUnitTest {
             // Act and Assert: the entry conflicts with the full journal of the run, and the answer echoes nothing.
             assertThatThrownBy(() -> dutyJournalValidator.ensureRunHasRoomForEntry(runId, entriesOfTheRun))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_008");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_008");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }

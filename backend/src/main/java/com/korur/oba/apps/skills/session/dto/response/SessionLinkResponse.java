@@ -23,7 +23,7 @@ public record SessionLinkResponse(
         @Schema(description = "What the link points at", example = "PULL_REQUEST")
         SessionLinkKind kind,
 
-        @Schema(description = "The ticket key or the pull request URL", example = "KAYA-42")
+        @Schema(description = "The ticket key or the pull request URL", example = "SKILLS-42")
         String reference,
 
         @Schema(description = "Where the link opens; null for a ticket key when the repository has no ticket URL template",

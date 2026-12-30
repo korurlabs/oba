@@ -139,13 +139,13 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
 
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
         verify(anthropicRoutineClient, timeout(10_000)).fire(eq(ROUTINE_ID), eq(SECRET), text.capture());
-        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kaya.agent_runs r "
+        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM skills.agent_runs r "
                 + "JOIN kazan.tickets t ON t.id = r.ticket_id WHERE t.key = ? AND r.agent_user_id = ?::uuid",
                 String.class, key, agentId);
         Map<String, Object> input = JsonPath.read(text.getValue(), "$");
         assertEquals(Map.of("v", 1, "runId", runId, "kind", "PLAN", "ticket", key), input,
                 "The routine input is JSON naming the run and the ticket: " + text.getValue());
-        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs r JOIN shrine.users u ON u.id = r.agent_user_id "
+        assertEquals(1L, count("SELECT count(*) FROM skills.agent_runs r JOIN shrine.users u ON u.id = r.agent_user_id "
                         + "WHERE r.id = ?::uuid AND r.agent_owner_user_id = u.agent_owner_user_id", runId),
                 "The run records its agent's owner at the run, whom pull request approval refuses");
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("FIRED", lastFireStatus()));
@@ -204,7 +204,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         createTicketKey("assigneeIds", agentId);
 
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
-        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", agentId));
+        assertEquals(0L, count("SELECT count(*) FROM skills.agent_runs WHERE agent_user_id = ?::uuid", agentId));
     }
 
     @Test
@@ -293,7 +293,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         // Assert: no ticket, assignee or run is stored, and nothing fires.
         assertEquals(before, count("SELECT count(*) FROM kazan.tickets WHERE board_id = ?::uuid", boardId));
         assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_assignees WHERE user_id = ?::uuid", callerId));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", callerId));
+        assertEquals(0L, count("SELECT count(*) FROM skills.agent_runs WHERE agent_user_id = ?::uuid", callerId));
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
     }
 
@@ -315,7 +315,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
 
         // Assert: no assignee or run is stored for the agent, and nothing fires.
         assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_assignees WHERE user_id = ?::uuid", callerId));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", callerId));
+        assertEquals(0L, count("SELECT count(*) FROM skills.agent_runs WHERE agent_user_id = ?::uuid", callerId));
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
     }
 

@@ -135,7 +135,7 @@ class HookServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> hookQueryService.getHook(organizationId, hookId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

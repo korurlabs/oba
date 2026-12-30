@@ -41,7 +41,7 @@ class DraftIT extends AbstractVersionIT {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String AGENTS = "# Agents\n";
     private static final String LOCAL_RULE = "---\npaths: \"src/**\"\n---\nLocal rule\n";
-    private static final String VERSION_COUNT = "SELECT count(*) FROM kaya.versions WHERE pack_id = ?";
+    private static final String VERSION_COUNT = "SELECT count(*) FROM skills.versions WHERE pack_id = ?";
 
     private Repository repository;
     private UUID packId;
@@ -68,7 +68,7 @@ class DraftIT extends AbstractVersionIT {
     }
 
     private ResultActions save(RequestPostProcessor jwt, UUID draft, String path, String content) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), jwt,
+        return mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), jwt,
                 body("path", path, "content", content)));
     }
 
@@ -77,21 +77,21 @@ class DraftIT extends AbstractVersionIT {
     }
 
     private ResultActions saveExecutable(UUID draft, String path, String content) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        return mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                 body("path", path, "executable", true, "content", content)));
     }
 
     private ResultActions submit(UUID draft) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/submit"), owner,
+        return mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/submit"), owner,
                 body("reason", "Tighten the agent instructions")));
     }
 
     private ResultActions rebase(UUID draft, String requestBody) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/drafts/" + draft + "/rebase"), owner, requestBody));
+        return mockMvc.perform(in(tenant, post("/skills/drafts/" + draft + "/rebase"), owner, requestBody));
     }
 
     private MvcResult diff(UUID version) throws Exception {
-        return mockMvc.perform(in(tenant, get("/kaya/versions/" + version + "/diff"), member, null))
+        return mockMvc.perform(in(tenant, get("/skills/versions/" + version + "/diff"), member, null))
                 .andExpect(status().isOk())
                 .andReturn();
     }
@@ -121,7 +121,7 @@ class DraftIT extends AbstractVersionIT {
 
     @Test
     void createDraft_ownerWithCurrentVersion_copiesTheFilesAndAnswers201() throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, post("/kaya/drafts"), member, draftBody(packId)))
+        MvcResult result = mockMvc.perform(in(tenant, post("/skills/drafts"), member, draftBody(packId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"))
                 .andExpect(jsonPath("$.data.number").value(2))
@@ -141,16 +141,16 @@ class DraftIT extends AbstractVersionIT {
         Tenant other = newTenant();
         UUID foreign = insertPack(other.organization(), "foreign");
 
-        mockMvc.perform(in(tenant, post("/kaya/drafts"), owner, draftBody(foreign)))
+        mockMvc.perform(in(tenant, post("/skills/drafts"), owner, draftBody(foreign)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
     void createDraft_ownerWithoutVersion_startsWithoutBase() throws Exception {
         UUID pack = insertPack(tenant.organization(), "empty");
 
-        mockMvc.perform(in(tenant, post("/kaya/drafts"), owner, draftBody(pack)))
+        mockMvc.perform(in(tenant, post("/skills/drafts"), owner, draftBody(pack)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.number").value(1))
                 .andExpect(jsonPath("$.data.baseVersionId").doesNotExist());
@@ -160,12 +160,12 @@ class DraftIT extends AbstractVersionIT {
     void createDraft_numbersFollowTheHighestAndAreNotReused() throws Exception {
         UUID first = startDraft(packId, owner);
         UUID second = startDraft(packId, owner);
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + first), owner, null)).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + first), owner, null)).andExpect(status().isOk());
 
         UUID third = startDraft(packId, owner);
 
-        assertEquals(3, jdbcTemplate.queryForObject("SELECT number FROM kaya.versions WHERE id = ?", Integer.class, second));
-        assertEquals(4, jdbcTemplate.queryForObject("SELECT number FROM kaya.versions WHERE id = ?", Integer.class, third));
+        assertEquals(3, jdbcTemplate.queryForObject("SELECT number FROM skills.versions WHERE id = ?", Integer.class, second));
+        assertEquals(4, jdbcTemplate.queryForObject("SELECT number FROM skills.versions WHERE id = ?", Integer.class, third));
     }
 
     // --- Save, delete and diff ---
@@ -181,10 +181,10 @@ class DraftIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.executable").value(false))
                 .andExpect(jsonPath("$.data.sizeBytes").value(10));
         String encoded = Base64.getEncoder().encodeToString("T\n".getBytes(StandardCharsets.UTF_8));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         body("path", ".agents/templates/T.md", "encoding", "BASE64", "content", encoded)))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft + "/files").param("path", ".agents/rules/local.md"),
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft + "/files").param("path", ".agents/rules/local.md"),
                         owner, null))
                 .andExpect(status().isOk());
 
@@ -203,7 +203,7 @@ class DraftIT extends AbstractVersionIT {
         save(member, draft, "AGENTS.md", "# Member\n")
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("GEN_SEC_002"));
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft), member, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft), member, null))
                 .andExpect(status().isForbidden());
         assertEquals(0, list(diff(draft), "$.data[*].path").size());
     }
@@ -216,27 +216,27 @@ class DraftIT extends AbstractVersionIT {
 
         save(foreignDraft, "AGENTS.md", "# X\n")
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
     void saveFile_badRequests_answer422() throws Exception {
         UUID draft = startDraft(packId, owner);
 
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         body("path", "AGENTS.md", "encoding", "BASE64", "content", "not base64!")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, body("path", "AGENTS.md")))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner, body("path", "AGENTS.md")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
         save(draft, "src/Main.java", "class Main {}\n")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_028"))
                 .andExpect(jsonPath("$.error.errorValues.path").value("src/Main.java"));
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft + "/files").param("path", "missing.md"), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft + "/files").param("path", "missing.md"), owner, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
@@ -245,10 +245,10 @@ class DraftIT extends AbstractVersionIT {
 
         save(draft, ".claude/skills/missing", "../../.agents/skills/missing")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_028"));
         save(draft, ".agents/rules", "text")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_028"));
         assertEquals(0, list(diff(draft), "$.data[*].path").size());
     }
 
@@ -264,7 +264,7 @@ class DraftIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.content").doesNotExist())
                 .andReturn();
 
-        MvcResult rules = mockMvc.perform(in(tenant, get("/kaya/rules?versionId=" + draft), owner, null))
+        MvcResult rules = mockMvc.perform(in(tenant, get("/skills/rules?versionId=" + draft), owner, null))
                 .andExpect(status().isOk()).andReturn();
         assertTrue(list(rules, "$.data[*].id").contains(read(result, "$.data.entityId")));
         RenderedFile stored = filesOf(draft).stream().filter(file -> file.path().equals(".agents/rules/saved.md")).findFirst()
@@ -293,10 +293,10 @@ class DraftIT extends AbstractVersionIT {
 
         saveExecutable(draft, ".agents/rules/run.md", "# Run\n")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_027"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_027"));
         saveExecutable(draft, ".agents/skills/tool/SKILL.md", "---\nname: tool\ndescription: A tool\n---\n")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_027"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_027"));
         assertEquals(0, list(diff(draft), "$.data[*].path").size());
     }
 
@@ -306,7 +306,7 @@ class DraftIT extends AbstractVersionIT {
 
         save(draft, ".agents/templates/big.md", "a".repeat(5_242_881))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_027"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_027"))
                 .andExpect(jsonPath("$.error.errorValues.violations[0].rule").value("FILE_TOO_LARGE"));
     }
 
@@ -339,13 +339,13 @@ class DraftIT extends AbstractVersionIT {
     void deleteDraft_byTheProposer_removesItWithItsFiles() throws Exception {
         UUID draft = startDraft(packId, owner);
 
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft), owner, null)).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft), owner, null)).andExpect(status().isOk());
 
-        assertEquals(0, count("SELECT count(*) FROM kaya.versions WHERE id = ?", draft));
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft), owner, null)).andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + v1), owner, null))
+        assertEquals(0, count("SELECT count(*) FROM skills.versions WHERE id = ?", draft));
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft), owner, null)).andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + v1), owner, null))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_014"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_014"));
         assertEquals(1, count(VERSION_COUNT, packId));
     }
 
@@ -368,7 +368,7 @@ class DraftIT extends AbstractVersionIT {
 
         submit(draft)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_002"))
                 .andExpect(jsonPath("$.error.errorValues.currentVersionId").value(v3.toString()));
         rebase(draft, null)
                 .andExpect(status().isOk())
@@ -388,7 +388,7 @@ class DraftIT extends AbstractVersionIT {
 
         rebase(draft, "{}")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_002"))
                 .andExpect(jsonPath("$.error.errorValues.currentVersionId").value(v3.toString()))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].path").value("AGENTS.md"))
                 .andExpect(jsonPath("$.error.errorValues.conflicts[0].draftChange").value("MODIFIED"))
@@ -414,6 +414,6 @@ class DraftIT extends AbstractVersionIT {
         assertEquals(0, list(diff(draft), "$.data[*].path").size());
         submit(draft)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_016"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_016"));
     }
 }

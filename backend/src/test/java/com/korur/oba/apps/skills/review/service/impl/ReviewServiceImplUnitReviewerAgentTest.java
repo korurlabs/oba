@@ -24,7 +24,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.skills.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.release.entity.Release;
 import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
@@ -101,7 +101,7 @@ class ReviewServiceImplUnitReviewerAgentTest {
                 mock(GithubReviewerClient.class), mock(OrganizationMemberQueryService.class), properties,
                 loggingService);
         ReviewAccessHelper reviewAccessHelper = new ReviewAccessHelper();
-        ReviewMapper reviewMapper = new ReviewMapper(mock(KayaUserQueryService.class), mock(ReleaseQueryService.class),
+        ReviewMapper reviewMapper = new ReviewMapper(mock(SkillsUserQueryService.class), mock(ReleaseQueryService.class),
                 reviewAccessHelper);
         service = new ReviewServiceImpl(mock(OrganizationAccessQueryService.class), versionService, versionQueryService,
                 releaseService, mock(ReleaseQueryService.class), mock(ValidationQueryService.class), reviewRepository,
@@ -204,7 +204,7 @@ class ReviewServiceImplUnitReviewerAgentTest {
                     reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
 
             // Assert: the refusal names the reason, and the version is neither approved nor reviewed.
-            assertEquals("KAY_CFG_004", exception.getErrorCode());
+            assertEquals("SKL_CFG_004", exception.getErrorCode());
             assertEquals(ReviewConstant.REASON_EXECUTABLE, exception.getErrorValues().get(ReviewConstant.FIELD_REASON));
             verify(versionService, never()).approve(any(), any());
             verifyNoInteractions(releaseService, reviewRepository);
@@ -221,7 +221,7 @@ class ReviewServiceImplUnitReviewerAgentTest {
                     reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
 
             // Assert: the conflict says the version is not in review, and no review row is written.
-            assertEquals("KAY_CFG_017", exception.getErrorCode());
+            assertEquals("SKL_CFG_017", exception.getErrorCode());
             verify(versionService, never()).approve(any(), any());
             verifyNoInteractions(reviewRepository);
         }
@@ -238,7 +238,7 @@ class ReviewServiceImplUnitReviewerAgentTest {
                     reviewer, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
 
             // Assert: the conflict names the version, which stays in review, and nothing is approved, released or reviewed.
-            assertEquals("KAY_CFG_017", exception.getErrorCode());
+            assertEquals("SKL_CFG_017", exception.getErrorCode());
             assertEquals(versionId.toString(), exception.getErrorValues().get(ReviewConstant.FIELD_VERSION_ID));
             assertEquals("IN_REVIEW", exception.getErrorValues().get(ReviewConstant.FIELD_STATUS));
             verify(versionService, never()).approve(any(), any());
@@ -277,7 +277,7 @@ class ReviewServiceImplUnitReviewerAgentTest {
                     otherAgent, new AgentChangeReviewDecisionRequest(versionId, SUBMITTED_AT, ReviewDecision.APPROVE, null)));
 
             // Assert: it is refused as not the reviewer agent, and the version is never read.
-            assertEquals("KAY_AGW_045", exception.getErrorCode());
+            assertEquals("SKL_AGW_045", exception.getErrorCode());
             verifyNoInteractions(versionQueryService, versionService, reviewRepository);
         }
     }

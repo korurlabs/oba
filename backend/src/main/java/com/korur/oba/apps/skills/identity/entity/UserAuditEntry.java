@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.identity.enums.UserAuditActorKind;
  */
 @Entity
 @Immutable
-@Table(name = "user_audit_entries", schema = "kaya")
+@Table(name = "user_audit_entries", schema = "skills")
 @AttributeOverride(name = "updatedAt",
         column = @Column(name = "updated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE",
                 nullable = false, updatable = false))

@@ -16,7 +16,7 @@ public record MachineCreatedResponse(
         @Schema(description = "The machine")
         MachineResponse machine,
 
-        @Schema(description = "The recorder token in plaintext; Kaya keeps only its hash", example = "kyt_Q2xhdWRlQ29kZVJlY29yZGVyVG9rZW5FeGFtcGxlMDA")
+        @Schema(description = "The recorder token in plaintext; Skills keeps only its hash", example = "kyt_Q2xhdWRlQ29kZVJlY29yZGVyVG9rZW5FeGFtcGxlMDA")
         String token
 ) {
 }

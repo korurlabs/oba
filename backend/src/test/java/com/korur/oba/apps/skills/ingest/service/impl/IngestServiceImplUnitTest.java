@@ -29,7 +29,7 @@ import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.skills.account.service.AccountService;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.UserGitEmailQueryService;
 import com.korur.oba.apps.skills.ingest.constant.helper.IngestTextSanitizerLogConstant;
 import com.korur.oba.apps.skills.ingest.constant.service.IngestServiceLogConstant;
@@ -42,7 +42,7 @@ import com.korur.oba.apps.skills.ingest.dto.response.IngestBatchResponse;
 import com.korur.oba.apps.skills.ingest.helper.IngestRateLimiter;
 import com.korur.oba.apps.skills.ingest.helper.IngestTextSanitizer;
 import com.korur.oba.apps.skills.ingest.mapper.IngestMapper;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.machine.entity.Machine;
 import com.korur.oba.apps.skills.machine.service.MachineService;
@@ -88,7 +88,7 @@ class IngestServiceImplUnitTest {
     @Mock
     private UserGitEmailQueryService userGitEmailQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private SessionIngestService sessionIngestService;
     @Mock
@@ -108,7 +108,7 @@ class IngestServiceImplUnitTest {
         // The real sanitizer: a batch without U+0000 passes it unchanged, as the stubs below expect.
         IngestTextSanitizer ingestTextSanitizer = new IngestTextSanitizer(loggingService);
         service = new IngestServiceImpl(ingestRateLimiter, ingestTextSanitizer, repositoryService, machineService, accountService,
-                userGitEmailQueryService, kayaUserQueryService, sessionIngestService, planIngestService, ingestMapper,
+                userGitEmailQueryService, skillsUserQueryService, sessionIngestService, planIngestService, ingestMapper,
                 Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
         principal = new MachinePrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 MACHINE_NAME);
@@ -126,7 +126,7 @@ class IngestServiceImplUnitTest {
 
     /** Stubs the user of the machine token as a person or an agent. */
     private void stubTokenUser(UserKind kind) {
-        when(kayaUserQueryService.getEntityById(principal.userId()))
+        when(skillsUserQueryService.getEntityById(principal.userId()))
                 .thenReturn(User.builder().id(principal.userId()).kind(kind).build());
     }
 
@@ -168,7 +168,7 @@ class IngestServiceImplUnitTest {
             verify(loggingService).debug(any(), eq(LogLayer.SERVICE), eq(IngestServiceLogConstant.GIT_EMAIL_UNKNOWN),
                     eq(SESSION_ID), eq(principal.machineId()), eq(principal.organizationId()));
             verify(loggingService, never()).warn(any(), any(), any(String.class), any(Object[].class));
-            verifyNoInteractions(kayaUserQueryService);
+            verifyNoInteractions(skillsUserQueryService);
         }
 
         @Test
@@ -195,7 +195,7 @@ class IngestServiceImplUnitTest {
             IngestBatchResponse response = service.ingestBatch(principal, request);
 
             assertSame(expected, response);
-            verifyNoInteractions(kayaUserQueryService);
+            verifyNoInteractions(skillsUserQueryService);
         }
 
         @Test
@@ -206,7 +206,7 @@ class IngestServiceImplUnitTest {
             IngestBatchResponse response = service.ingestBatch(principal, request);
 
             assertSame(expected, response);
-            verifyNoInteractions(userGitEmailQueryService, kayaUserQueryService);
+            verifyNoInteractions(userGitEmailQueryService, skillsUserQueryService);
         }
 
         @Test
@@ -311,12 +311,12 @@ class IngestServiceImplUnitTest {
             when(sessionIngestService.openSession(principal.organizationId(), repository.getId(), principal.userId(),
                     principal.machineId(), SESSION_ID, NOW)).thenReturn(session);
             when(machineService.lockActiveMachine(principal))
-                    .thenThrow(new UnauthorizedException(ExceptionDomainKayaError.SEC_MACHINE_TOKEN_INVALID));
+                    .thenThrow(new UnauthorizedException(ExceptionDomainSkillsError.SEC_MACHINE_TOKEN_INVALID));
 
             UnauthorizedException exception = assertThrows(UnauthorizedException.class,
                     () -> service.ingestBatch(principal, request));
 
-            assertEquals("KAY_SEC_003", exception.getErrorCode());
+            assertEquals("SKL_SEC_003", exception.getErrorCode());
             verify(machineService, never()).recordSeen(any(), any(), any());
             verify(machineService, never()).recordUsage(any(), any(), any(), any());
             verifyNoInteractions(ingestMapper);

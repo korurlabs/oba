@@ -53,9 +53,9 @@ public final class DeliveryPaths {
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
      *                        version, whose files keep their repository paths
      * @return the delivery path of the file
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_028
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_028
      *         NOT_DELIVERABLE for a path no kind accepts, a provider shortcut, a generated provider file or a symlink where a file belongs,
-     *         and KAY_CFG_027 INVALID_FILE for a skill link with another target
+     *         and SKL_CFG_027 INVALID_FILE for a skill link with another target
      */
     public static DeliveryPathInternal requireDeliverable(SourceFile file, String mountRootPath) {
         DeliveryPathInternal delivery = classify(file.path(), mountRootPath, file.isSymlink())
@@ -239,7 +239,7 @@ public final class DeliveryPaths {
         return RenderConstant.PROVIDER_SHORTCUT_TARGETS.get(name);
     }
 
-    /** The path Kaya writes a generated provider file at, such as .codex/hooks.json. */
+    /** The path Skills writes a generated provider file at, such as .codex/hooks.json. */
     public static String providerGeneratedFilePath(ProviderGeneratedFileName name) {
         return RenderConstant.PROVIDER_GENERATED_FILE_PATHS.get(name);
     }

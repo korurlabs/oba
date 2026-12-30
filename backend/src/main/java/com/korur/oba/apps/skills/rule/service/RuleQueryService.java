@@ -41,7 +41,7 @@ public interface RuleQueryService {
      * @param organizationId the organization of the request
      * @param ruleId         the rule
      * @return the rule with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such rule, or its blob is missing
      */
     RuleDetailResponse getRule(UUID organizationId, UUID ruleId);
@@ -55,7 +55,7 @@ public interface RuleQueryService {
      * @param organizationId the organization of the request
      * @param ruleId         the rule
      * @return the rule
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such rule
      */
     Rule getEntityById(UUID organizationId, UUID ruleId);

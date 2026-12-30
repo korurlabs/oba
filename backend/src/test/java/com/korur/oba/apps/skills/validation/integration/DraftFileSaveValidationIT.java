@@ -47,7 +47,7 @@ class DraftFileSaveValidationIT extends AbstractVersionIT {
     }
 
     private ResultActions save(String path, String content) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kaya/drafts/" + draftId + "/files"), owner, body(path, content)));
+        return mockMvc.perform(in(tenant, put("/skills/drafts/" + draftId + "/files"), owner, body(path, content)));
     }
 
     /** Path and hash of every stored file, to prove a refused save changed nothing. */
@@ -56,7 +56,7 @@ class DraftFileSaveValidationIT extends AbstractVersionIT {
     }
 
     private long indexedRules() {
-        return count("SELECT count(*) FROM kaya.rules WHERE version_id = ?", draftId);
+        return count("SELECT count(*) FROM skills.rules WHERE version_id = ?", draftId);
     }
 
     @Test
@@ -71,7 +71,7 @@ class DraftFileSaveValidationIT extends AbstractVersionIT {
         assertEquals("---\ndescription: Extra\npaths: \"docs/**\"\n---\nExtra rule\n", contentOf(draftId, ".agents/rules/extra.md"));
         assertEquals(2, indexedRules());
         assertEquals("Extra", jdbcTemplate.queryForObject(
-                "SELECT description FROM kaya.rules WHERE version_id = ? AND relative_path = 'extra.md'", String.class, draftId));
+                "SELECT description FROM skills.rules WHERE version_id = ? AND relative_path = 'extra.md'", String.class, draftId));
     }
 
     @Test
@@ -80,14 +80,14 @@ class DraftFileSaveValidationIT extends AbstractVersionIT {
 
         save(CORE_RULE, "---\npaths: [unclosed\n---\nBroken\n")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_027"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_027"))
                 .andExpect(jsonPath("$.error.errorValues.path").value(CORE_RULE));
 
         assertEquals(before, snapshot());
         assertEquals(CORE_CONTENT, contentOf(draftId, CORE_RULE));
         assertEquals(1, indexedRules());
         assertEquals("Core", jdbcTemplate.queryForObject(
-                "SELECT description FROM kaya.rules WHERE version_id = ? AND relative_path = 'core.md'", String.class, draftId));
+                "SELECT description FROM skills.rules WHERE version_id = ? AND relative_path = 'core.md'", String.class, draftId));
     }
 
     @Test
@@ -96,10 +96,10 @@ class DraftFileSaveValidationIT extends AbstractVersionIT {
 
         save(".claude/agents/reviewer.md", "---\nname: reviewer\nmaxTurns: 0\n---\nBody\n")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_027"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_027"));
 
         assertEquals(before, snapshot());
-        assertEquals(0, count("SELECT count(*) FROM kaya.subagents WHERE version_id = ?", draftId));
+        assertEquals(0, count("SELECT count(*) FROM skills.subagents WHERE version_id = ?", draftId));
         assertNull(contentOf(draftId, ".claude/agents/reviewer.md"));
     }
 
@@ -109,10 +109,10 @@ class DraftFileSaveValidationIT extends AbstractVersionIT {
 
         save(".claude/settings.json", "{not json")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_027"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_027"));
 
         assertEquals(before, snapshot());
-        assertEquals(0, count("SELECT count(*) FROM kaya.settings WHERE version_id = ?", draftId));
+        assertEquals(0, count("SELECT count(*) FROM skills.settings WHERE version_id = ?", draftId));
     }
 
     @Test
@@ -121,7 +121,7 @@ class DraftFileSaveValidationIT extends AbstractVersionIT {
 
         save("src/main.md", "Not config\n")
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_028"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_028"))
                 .andExpect(jsonPath("$.error.errorValues.path").value("src/main.md"));
 
         assertEquals(before, snapshot());

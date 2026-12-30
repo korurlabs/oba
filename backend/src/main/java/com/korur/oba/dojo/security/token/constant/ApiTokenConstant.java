@@ -19,7 +19,7 @@ public final class ApiTokenConstant {
     }
 
     // --- Token prefixes, one per kind; a prefix routes a bearer token to the token chain ---
-    public static final String PREFIX_KAYA_MACHINE = "kyt_";
+    public static final String PREFIX_SKILLS_MACHINE = "kyt_";
     public static final String PREFIX_AGENT = "oat_";
 
     // --- Token shape: the prefix and 32 random bytes in unpadded base64url (43 characters) ---
@@ -30,7 +30,7 @@ public final class ApiTokenConstant {
     public static final String TOKEN_HASH_ALGORITHM = "SHA-256";
 
     // --- Lifetime ---
-    public static final long KAYA_MACHINE_VALIDITY_DAYS = 365;
+    public static final long SKILLS_MACHINE_VALIDITY_DAYS = 365;
     public static final long AGENT_VALIDITY_DAYS = 365;
 
     // A sender that posts every few seconds would otherwise rewrite the token row on every request

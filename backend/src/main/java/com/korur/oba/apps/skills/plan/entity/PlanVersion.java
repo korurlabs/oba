@@ -36,7 +36,7 @@ import com.korur.oba.apps.skills.plan.enums.PlanVersionSource;
 @Entity
 @Table(
         name = "plan_versions",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "plan_versions_plan_id_number_uk", columnNames = {"plan_id", "number"}))
 @Getter

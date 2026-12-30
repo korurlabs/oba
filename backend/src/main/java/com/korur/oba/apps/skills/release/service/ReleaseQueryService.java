@@ -86,7 +86,7 @@ public interface ReleaseQueryService {
      * @param repositoryId   the repository
      * @param number         the release number
      * @return the release
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         repository has no release with that number
      */
     ReleaseDetailResponse getRelease(UUID organizationId, UUID repositoryId, int number);
@@ -107,7 +107,7 @@ public interface ReleaseQueryService {
      * @param repositoryId   the repository
      * @param number         the release number
      * @return the release
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         repository has no release with that number
      */
     Release getEntityByNumber(UUID organizationId, UUID repositoryId, int number);
@@ -129,7 +129,7 @@ public interface ReleaseQueryService {
      * @param organizationId the organization of the request
      * @param releaseId      the release
      * @return the release
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when no
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when no
      *         release of the organization has that id
      */
     Release getEntityById(UUID organizationId, UUID releaseId);
@@ -164,7 +164,7 @@ public interface ReleaseQueryService {
      * @param versionIdsByOwner version ids by pack id, composed instead of the current
      *                          ones; empty for what the repository delivers now
      * @return the composition with its contents
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository or version
      */
     CompositionInternal previewComposition(UUID organizationId, UUID repositoryId, Map<UUID, UUID> versionIdsByOwner);
@@ -179,7 +179,7 @@ public interface ReleaseQueryService {
      * @param organizationId the organization of the version
      * @param version        the version
      * @return the repository ids
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     List<UUID> getComposingRepositoryIds(UUID organizationId, Version version);
@@ -191,7 +191,7 @@ public interface ReleaseQueryService {
      * @param organizationId the organization of the pack
      * @param packId         the pack
      * @return the repository ids, in the order their release locks are taken
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     List<UUID> getComposingRepositoryIds(UUID organizationId, UUID packId);
@@ -229,7 +229,7 @@ public interface ReleaseQueryService {
      * @return the violations, without a repository, the pack first and then its descendants in
      *         {@link com.korur.oba.apps.skills.pack.service.PackQueryService#getDescendantIds} order;
      *         empty when every override still has its item and no item is locked
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     List<Violation> getChainViolations(UUID organizationId, UUID packId);
@@ -264,7 +264,7 @@ public interface ReleaseQueryService {
      * @param packId         the pack that stores the paths
      * @param paths          the stored paths to check
      * @return one OVERRIDE_LOCKED violation per locked item and locking ancestor, without a repository
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     List<Violation> getLockViolations(UUID organizationId, UUID packId, Collection<String> paths);
@@ -280,7 +280,7 @@ public interface ReleaseQueryService {
      * @param mode           the file mode
      * @param content        the file bytes; null for a symlink
      * @return one MOUNT_RULE_SCOPE violation per folder the rule is not scoped to, without a repository
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     List<Violation> getRuleScopeViolations(UUID organizationId, UUID packId, String path, FileMode mode, byte[] content);
@@ -295,7 +295,7 @@ public interface ReleaseQueryService {
      * @return one OVERRIDE_LOCKED violation per overriding descendant and item, descendants in
      *         {@link com.korur.oba.apps.skills.pack.service.PackQueryService#getDescendantIds} order and items by
      *         path, naming the pack first
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     List<Violation> getLockedOverrides(UUID organizationId, UUID packId);
@@ -312,7 +312,7 @@ public interface ReleaseQueryService {
      * @param versionId      a version or draft of the pack; null for its current version
      * @param inherited      true to add the inherited items
      * @return the items sorted by path
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack, or the version is not one of the pack's
      */
     List<EffectiveItemResponse> getEffective(UUID organizationId, UUID packId, UUID versionId, boolean inherited);

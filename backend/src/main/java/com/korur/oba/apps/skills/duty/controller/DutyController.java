@@ -54,7 +54,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Purpose:
- * Exposes the duties of an organization over REST. An admin or owner with Kaya access lists the duties, reads one,
+ * Exposes the duties of an organization over REST. An admin or owner with Skills access lists the duties, reads one,
  * reads the journal of one, creates one, changes one, starts one or stops one.
  *
  * Bigger picture:
@@ -68,8 +68,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/duties")
-@Tag(name = "Kaya | Duty Management", description = "Duties of an organization")
+@RequestMapping("/skills/duties")
+@Tag(name = "Skills | Duty Management", description = "Duties of an organization")
 public class DutyController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DutyController.class);
@@ -92,7 +92,7 @@ public class DutyController {
             @ApiResponse(responseCode = "401", description = "No valid token"),
             @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
                     + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
-                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+                    + "(ORG_SEC_005), no Skills access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
             @ApiResponse(responseCode = "422", description = "page is below 1, amount is outside 1 to 50, "
                     + "sortDirection is not asc or desc, or a parameter cannot be read as its type (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -120,9 +120,9 @@ public class DutyController {
             @ApiResponse(responseCode = "401", description = "No valid token"),
             @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
                     + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
-                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+                    + "(ORG_SEC_005), no Skills access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
-                    + "(KAY_DTY_001)"),
+                    + "(SKL_DTY_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<DutyDetailResponse>> getDuty(
@@ -151,9 +151,9 @@ public class DutyController {
             @ApiResponse(responseCode = "401", description = "No valid token"),
             @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
                     + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
-                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+                    + "(ORG_SEC_005), no Skills access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
-                    + "(KAY_DTY_001)"),
+                    + "(SKL_DTY_001)"),
             @ApiResponse(responseCode = "422", description = "page is outside 1 to 10000, amount is outside 1 to 50, "
                     + "sortDirection is not asc or desc, or a parameter cannot be read as its type (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -184,13 +184,13 @@ public class DutyController {
             @ApiResponse(responseCode = "401", description = "No valid token"),
             @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
                     + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
-                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+                    + "(ORG_SEC_005), no Skills access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Repository not found or of another organization "
-                    + "(KAY_NF_001)"),
+                    + "(SKL_NF_001)"),
             @ApiResponse(responseCode = "422", description = "A field breaks its rule, named in errorValues "
-                    + "(GEN_VAL_001), the agent is not an active agent of the organization (KAY_DTY_003), the named "
-                    + "person is not an active person of it (KAY_DTY_004), the agent or the named person has no Kaya "
-                    + "access (APP_VAL_002), or the repository is archived (KAY_VAL_002)"),
+                    + "(GEN_VAL_001), the agent is not an active agent of the organization (SKL_DTY_003), the named "
+                    + "person is not an active person of it (SKL_DTY_004), the agent or the named person has no Skills "
+                    + "access (APP_VAL_002), or the repository is archived (SKL_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<DutyDetailResponse>> createDuty(
@@ -218,16 +218,16 @@ public class DutyController {
             @ApiResponse(responseCode = "401", description = "No valid token"),
             @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
                     + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
-                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+                    + "(ORG_SEC_005), no Skills access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
-                    + "(KAY_DTY_001), or new repository not found or of another organization (KAY_NF_001)"),
+                    + "(SKL_DTY_001), or new repository not found or of another organization (SKL_NF_001)"),
             @ApiResponse(responseCode = "409", description = "The change is based on an outdated version of the duty "
-                    + "(KAY_DTY_002), or another change was saved at the same moment (GEN_STA_001)"),
+                    + "(SKL_DTY_002), or another change was saved at the same moment (GEN_STA_001)"),
             @ApiResponse(responseCode = "422", description = "A field breaks its rule or a required number, the "
                     + "version included, is missing, named in errorValues (GEN_VAL_001), the new agent is not an "
-                    + "active agent of the organization (KAY_DTY_003), the new named person is not an active person "
-                    + "of it (KAY_DTY_004), the new agent or the new named person has no Kaya access (APP_VAL_002), "
-                    + "or the new repository is archived (KAY_VAL_002)"),
+                    + "active agent of the organization (SKL_DTY_003), the new named person is not an active person "
+                    + "of it (SKL_DTY_004), the new agent or the new named person has no Skills access (APP_VAL_002), "
+                    + "or the new repository is archived (SKL_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<DutyDetailResponse>> updateDuty(
@@ -255,17 +255,17 @@ public class DutyController {
             @ApiResponse(responseCode = "401", description = "No valid token"),
             @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
                     + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
-                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+                    + "(ORG_SEC_005), no Skills access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
-                    + "(KAY_DTY_001), or, for a duty that is not ACTIVE yet, the organization no longer has its "
-                    + "repository (KAY_NF_001)"),
+                    + "(SKL_DTY_001), or, for a duty that is not ACTIVE yet, the organization no longer has its "
+                    + "repository (SKL_NF_001)"),
             @ApiResponse(responseCode = "409", description = "The start is based on an outdated version of the duty, "
-                    + "also when it is already ACTIVE (KAY_DTY_002)"),
+                    + "also when it is already ACTIVE (SKL_DTY_002)"),
             @ApiResponse(responseCode = "422", description = "The version is missing or null, named in errorValues "
                     + "(GEN_VAL_001), or, for a duty that is not ACTIVE yet, its agent is not an active agent of the "
-                    + "organization (KAY_DTY_003), its named person is not an active person of it (KAY_DTY_004), its "
-                    + "agent or its named person has no Kaya access (APP_VAL_002), or its repository is archived "
-                    + "(KAY_VAL_002)"),
+                    + "organization (SKL_DTY_003), its named person is not an active person of it (SKL_DTY_004), its "
+                    + "agent or its named person has no Skills access (APP_VAL_002), or its repository is archived "
+                    + "(SKL_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<DutyDetailResponse>> startDuty(
@@ -294,9 +294,9 @@ public class DutyController {
             @ApiResponse(responseCode = "401", description = "No valid token"),
             @ApiResponse(responseCode = "403", description = "Account not provisioned or not active (GEN_SEC_002), "
                     + "not a member (ORG_SEC_001), role below ADMIN (ORG_SEC_003), organization disabled "
-                    + "(ORG_SEC_005), no Kaya access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
+                    + "(ORG_SEC_005), no Skills access (APP_SEC_001), or the caller is an agent (AGT_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Duty not found or of another organization "
-                    + "(KAY_DTY_001)"),
+                    + "(SKL_DTY_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<DutyDetailResponse>> stopDuty(

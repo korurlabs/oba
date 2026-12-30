@@ -12,7 +12,7 @@ import com.korur.oba.apps.skills.plan.constant.PlanConstant;
 
 /**
  * Purpose:
- * Builds the link to a plan's page in the Kaya web app, where people review the plan.
+ * Builds the link to a plan's page in the Skills web app, where people review the plan.
  *
  * Bigger picture:
  * A session's CLI shows this link with the verdict on its plan and with the feedback it hands to the session, and

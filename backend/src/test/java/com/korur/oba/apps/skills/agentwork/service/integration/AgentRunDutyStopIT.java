@@ -91,7 +91,7 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
         // Arrange: the duty has an open run.
         String runId = insertDutyRun(dutyId, agentId, state);
         if (fired) {
-            jdbcTemplate.update("UPDATE kaya.agent_runs SET fired_at = now(), fire_count = 1 WHERE id = ?::uuid",
+            jdbcTemplate.update("UPDATE skills.agent_runs SET fired_at = now(), fire_count = 1 WHERE id = ?::uuid",
                     runId);
         }
 
@@ -105,7 +105,7 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A finish that arrives while the duty is being stopped waits, then answers KAY_AGW_019")
+    @DisplayName("A finish that arrives while the duty is being stopped waits, then answers SKL_AGW_019")
     void stopBeforeFinish_finishIsRefusedAndTheRunStaysCancelled() throws Exception {
         // Arrange: the duty run is running.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
@@ -125,7 +125,7 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
                     () -> agentRunService.finish(agent, UUID.fromString(runId), null));
             awaitSessionBlockedBy(holderPid.get());
             stop.end();
-            assertRefused("KAY_AGW_019", finish);
+            assertRefused("SKL_AGW_019", finish);
         } finally {
             executor.shutdownNow();
         }
@@ -173,7 +173,7 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
             "finish | {}",
             "fail   | {\"reason\":\"VERIFICATION_FAILED\"}"
     })
-    @DisplayName("After a stop, the session of the running run can neither finish nor fail it: 409 KAY_AGW_019")
+    @DisplayName("After a stop, the session of the running run can neither finish nor fail it: 409 SKL_AGW_019")
     void endOfTheRunAfterTheStop_isRefused(String call, String body) throws Exception {
         // Arrange: the duty was stopped while its run was running.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
@@ -185,13 +185,13 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
         ResultActions answer = mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/" + call), body));
 
         // Assert: the session is refused, and the run keeps the end the stop gave it.
-        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_AGW_019"));
+        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_AGW_019"));
         assertEquals(endOfTheStop, run(runId));
         assertCancelledByTheStop(runId);
     }
 
     @Test
-    @DisplayName("After a stop, a session cannot start the run that was queued: 409 KAY_AGW_017")
+    @DisplayName("After a stop, a session cannot start the run that was queued: 409 SKL_AGW_017")
     void startOfTheRunAfterTheStop_isRefused() throws Exception {
         // Arrange: the duty was stopped while its run waited.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
@@ -204,7 +204,7 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
                 "{\"sessionId\":\"session-duty\"}"));
 
         // Assert: the session is refused, and the run keeps the end the stop gave it.
-        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_AGW_017"));
+        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_AGW_017"));
         assertEquals(endOfTheStop, run(runId));
         assertCancelledByTheStop(runId);
     }
@@ -240,7 +240,7 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A start that arrives while the duty is being stopped waits, then answers KAY_AGW_017")
+    @DisplayName("A start that arrives while the duty is being stopped waits, then answers SKL_AGW_017")
     void stopBeforeStart_startIsRefusedAndTheRunStaysCancelled() throws Exception {
         // Arrange: a duty run waits.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
@@ -260,7 +260,7 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
                     () -> agentRunService.start(agent, UUID.fromString(runId), "session-duty", null, null));
             awaitSessionBlockedBy(holderPid.get());
             stop.end();
-            assertRefused("KAY_AGW_017", start);
+            assertRefused("SKL_AGW_017", start);
         } finally {
             executor.shutdownNow();
         }
@@ -367,11 +367,11 @@ class AgentRunDutyStopIT extends AbstractAgentRunIT {
     }
 
     private String storedDutyStatus() {
-        return jdbcTemplate.queryForObject("SELECT status::text FROM kaya.duties WHERE id = ?", String.class, dutyId);
+        return jdbcTemplate.queryForObject("SELECT status::text FROM skills.duties WHERE id = ?", String.class, dutyId);
     }
 
     // Every column of the stored duty as one text, so any changed value shows.
     private String storedDutyRow() {
-        return jdbcTemplate.queryForObject("SELECT d::text FROM kaya.duties d WHERE d.id = ?", String.class, dutyId);
+        return jdbcTemplate.queryForObject("SELECT d::text FROM skills.duties d WHERE d.id = ?", String.class, dutyId);
     }
 }

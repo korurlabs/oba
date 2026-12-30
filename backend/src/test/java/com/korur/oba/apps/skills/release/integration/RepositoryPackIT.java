@@ -56,7 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class RepositoryPackIT extends AbstractVersionIT {
 
-    // Only keys Kaya does not generate: permissions.allow, ask and deny and hooks come from the guardrails.
+    // Only keys Skills does not generate: permissions.allow, ask and deny and hooks come from the guardrails.
     private static final String SETTINGS_SOURCE = """
             {"model":"opus","permissions":{"defaultMode":"acceptEdits"}}
             """;
@@ -139,7 +139,7 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.packs[0].id").value(pack.toString()))
                 .andExpect(jsonPath("$.data.release.number").value(1));
 
-        String base = "/kaya/repositories/" + repository.getId();
+        String base = "/skills/repositories/" + repository.getId();
         mockMvc.perform(in(tenant, get(base + "/packs"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.packs.length()").value(2))
@@ -148,7 +148,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         // proposer behind it.
         Map<String, Object> cause = jdbcTemplate.queryForMap("""
                 SELECT v.pack_id, v.number, p.name
-                FROM kaya.releases r JOIN kaya.versions v ON v.id = r.cause_version_id JOIN kaya.packs p ON p.id = v.pack_id
+                FROM skills.releases r JOIN skills.versions v ON v.id = r.cause_version_id JOIN skills.packs p ON p.id = v.pack_id
                 WHERE r.repository_id = ?
                 """, repository.getId());
         mockMvc.perform(in(tenant, get(base + "/releases"), member, null))
@@ -176,7 +176,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         String signature = read(detail, "$.data.signature");
         String keyId = read(detail, "$.data.keyId");
 
-        mockMvc.perform(in(tenant, get("/kaya/signing-keys"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/signing-keys"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].keyId").value(keyId));
         Release release = releaseQueryService.getEntityByNumber(tenant.organization().getId(), repository.getId(), 1);
@@ -187,15 +187,15 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .digest(canonical.getBytes(StandardCharsets.UTF_8))), release.getManifestSha256());
 
         UUID packVersion = currentVersionOf(pack);
-        mockMvc.perform(in(tenant, get("/kaya/skills").param("versionId", packVersion.toString()), member, null))
+        mockMvc.perform(in(tenant, get("/skills/skills").param("versionId", packVersion.toString()), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].name").value("kazan"))
                 .andExpect(jsonPath("$.data[0].description").value("Use for Kazan tickets"));
         // The settings reads are gone: the guardrails pages show what the settings carried.
-        mockMvc.perform(in(tenant, get("/kaya/settings").param("versionId", packVersion.toString()), member, null))
+        mockMvc.perform(in(tenant, get("/skills/settings").param("versionId", packVersion.toString()), member, null))
                 .andExpect(status().isNotFound());
-        mockMvc.perform(in(tenant, get("/kaya/settings/" + UUID.randomUUID()), member, null))
+        mockMvc.perform(in(tenant, get("/skills/settings/" + UUID.randomUUID()), member, null))
                 .andExpect(status().isNotFound());
         CompositionInternal composition = releaseQueryService.previewComposition(tenant.organization().getId(),
                 repository.getId(), Map.of());
@@ -219,13 +219,13 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.packs.length()").value(1))
                 .andExpect(jsonPath("$.data.release.number").value(2));
-        mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/2"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases/2"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.fileCount").value(2));
 
-        assertEquals(2, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(2, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
         assertEquals(currentVersionOf(root), jdbcTemplate.queryForObject(
-                "SELECT cause_version_id FROM kaya.releases WHERE repository_id = ? AND number = 2", UUID.class,
+                "SELECT cause_version_id FROM skills.releases WHERE repository_id = ? AND number = 2", UUID.class,
                 repository.getId()));
     }
 
@@ -239,9 +239,9 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.packs[0].id").value(pack.toString()))
                 .andExpect(jsonPath("$.data.release").doesNotExist());
 
-        mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/1"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases/1"), member, null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Test
@@ -251,9 +251,9 @@ class RepositoryPackIT extends AbstractVersionIT {
 
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(pack, pack)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_001"))
                 .andExpect(jsonPath("$.error.errorValues.violations[0].rule").value("PACK_DUPLICATE"));
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
@@ -264,11 +264,11 @@ class RepositoryPackIT extends AbstractVersionIT {
 
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(pack, other)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_003"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_003"))
                 .andExpect(jsonPath("$.error.errorValues.violations[0].rule").value("PATH_IN_TWO_SETS"))
                 .andExpect(jsonPath("$.error.errorValues.violations[0].path").value("AGENTS.md"))
                 .andExpect(jsonPath("$.error.errorValues.violations[0].ownerIds.length()").value(2));
-        assertEquals(0, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
@@ -280,7 +280,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(big)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.release.number").value(1));
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
@@ -295,8 +295,8 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(UUID.randomUUID())))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-        mockMvc.perform(in(tenant, get("/kaya/repositories/" + foreign.getId() + "/releases"), member, null))
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+        mockMvc.perform(in(tenant, get("/skills/repositories/" + foreign.getId() + "/releases"), member, null))
                 .andExpect(status().isNotFound());
     }
 
@@ -319,14 +319,14 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(status().isBadRequest());
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, "{\"packs\":"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(in(tenant, put("/kaya/repositories/not-a-uuid/packs"), owner, packsBody(pack)))
+        mockMvc.perform(in(tenant, put("/skills/repositories/not-a-uuid/packs"), owner, packsBody(pack)))
                 .andExpect(status().isBadRequest());
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
     void releaseReads_badParameters_areRefused() throws Exception {
-        String base = "/kaya/repositories/" + saveRepository(tenant.organization()).getId();
+        String base = "/skills/repositories/" + saveRepository(tenant.organization()).getId();
         mockMvc.perform(in(tenant, get(base + "/releases/abc"), member, null)).andExpect(status().isBadRequest());
         mockMvc.perform(in(tenant, get(base + "/releases?amount=0"), member, null)).andExpect(status().is4xxClientError());
         mockMvc.perform(in(tenant, get(base + "/releases?amount=51"), member, null)).andExpect(status().is4xxClientError());
@@ -349,8 +349,8 @@ class RepositoryPackIT extends AbstractVersionIT {
         MvcResult result = mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(packs)))
                 .andExpect(status().isUnprocessableEntity())
                 .andReturn();
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
-        assertEquals(0, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
         return result;
     }
 
@@ -384,7 +384,7 @@ class RepositoryPackIT extends AbstractVersionIT {
 
         MvcResult result = refusedPut(repository, pack);
 
-        assertEquals("KAY_CFG_001", read(result, "$.error.code"));
+        assertEquals("SKL_CFG_001", read(result, "$.error.code"));
         assertEquals(List.of("HOOK_SCRIPT_MISSING@.agents/rules/guardrails/attribution.md"), violations(result));
     }
 
@@ -451,11 +451,11 @@ class RepositoryPackIT extends AbstractVersionIT {
 
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(good, bad)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_003"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_003"));
 
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
         assertEquals(List.of(good), jdbcTemplate.queryForList(
-                "SELECT pack_id FROM kaya.repository_packs WHERE repository_id = ?", UUID.class, repository.getId()));
+                "SELECT pack_id FROM skills.repository_packs WHERE repository_id = ?", UUID.class, repository.getId()));
     }
 
     // --- releaseVersion, the call approval and seed make ---
@@ -477,7 +477,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         assertEquals(2, releases.size());
         releases.forEach(release -> assertEquals(2, release.getNumber()));
         releases.forEach(release -> assertEquals(1, release.getManifest().size()));
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ? AND number = 2 "
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ? AND number = 2 "
                 + "AND cause_version_id = ?", first.getId(), approved));
     }
 
@@ -494,7 +494,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         assertThrows(ConflictException.class,
                 () -> transaction.executeWithoutResult(status -> releaseService.releaseVersion(tenant.organization().getId(),
                         versionRepository.findById(approved).orElseThrow())));
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
     }
 
     // --- the pack tree: chains and mounted packs ---
@@ -512,7 +512,7 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.packs[1].rootPath").value("projects/kagi"))
                 .andExpect(jsonPath("$.data.release.number").value(1));
 
-        String base = "/kaya/repositories/" + repository.getId();
+        String base = "/skills/repositories/" + repository.getId();
         MvcResult detail = mockMvc.perform(in(tenant, get(base + "/releases/1"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.packVersions.length()").value(2))
@@ -528,7 +528,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         assertEquals(List.of(kagi.toString()), list(detail, "$.data.files[?(@.path == 'projects/kagi/AGENTS.md')].ownerId"));
         assertEquals(List.of(pack.toString()), list(detail, "$.data.files[?(@.path == 'AGENTS.md')].ownerId"));
 
-        mockMvc.perform(in(tenant, get("/kaya/packs"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/packs"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.name == 'kagi')].mountPaths[*]", hasItem("projects/kagi")))
                 .andExpect(jsonPath("$.data[?(@.name == 'org')].mountPaths.length()", hasItem(0)));
@@ -554,11 +554,11 @@ class RepositoryPackIT extends AbstractVersionIT {
                     + "{\"packId\":\"" + kazan + "\",\"rootPath\":\"" + second + "\"}]}";
             mockMvc.perform(in(tenant, put(packsPath(repository)), owner, body))
                     .andExpect(status().isUnprocessableEntity())
-                    .andExpect(jsonPath("$.error.code").value("KAY_CFG_026"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_CFG_026"));
         }
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, mountBody(pack, kagi, "docs/kagi")))
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_026"));
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_026"));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
@@ -594,7 +594,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         assertEquals(1, releases.size());
         assertEquals(repository.getId(), releases.get(0).getRepositoryId());
         assertEquals(2, releases.get(0).getNumber());
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ? AND number = 2 "
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ? AND number = 2 "
                 + "AND cause_version_id = ?", repository.getId(), approved));
     }
 
@@ -615,11 +615,11 @@ class RepositoryPackIT extends AbstractVersionIT {
 
         mockMvc.perform(in(tenant, put(packsPath(repository)), owner, mountBody(pack, kagi, "projects/kagi")))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_034"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_034"))
                 .andExpect(jsonPath("$.error.errorValues.rule").value(".agents/rules/kagi/wide.md"))
                 .andExpect(jsonPath("$.error.errorValues.folder").value("projects/kagi"))
                 .andExpect(jsonPath("$.error.errorValues.pack").value(kagi.toString()));
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
@@ -631,12 +631,12 @@ class RepositoryPackIT extends AbstractVersionIT {
                 .andExpect(status().isOk());
         UUID draft = startDraft(kagi, owner);
 
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, fileBody(".agents/rules/kagi/wide.md", WIDE_KAGI_RULE)))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner, fileBody(".agents/rules/kagi/wide.md", WIDE_KAGI_RULE)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_034"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_034"))
                 .andExpect(jsonPath("$.error.errorValues.rule").value(".agents/rules/kagi/wide.md"))
                 .andExpect(jsonPath("$.error.errorValues.folder").value("projects/kagi"));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         fileBody(".agents/rules/kagi/src.md", "---\npaths: [\"./projects/kagi/src/**\"]\n---\nSrc\n")))
                 .andExpect(status().isOk());
         assertNull(contentOf(draft, ".agents/rules/kagi/wide.md"));
@@ -653,7 +653,7 @@ class RepositoryPackIT extends AbstractVersionIT {
 
         // A guardrail lies in the rule namespace of a pack named guardrails, but its frontmatter
         // forbids paths, so the mount rule scope never applies to it.
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, fileBody(".agents/rules/guardrails/no-secrets.md",
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner, fileBody(".agents/rules/guardrails/no-secrets.md",
                         "---\ntype: PERMISSION\ncategory: SECURITY\ndescription: Keep secrets out of sessions\nguardType: FILE\ndecision: DENY\npatterns:\n  - ./.env\n---\n"
                                 + "Never read secret files.\n")))
                 .andExpect(status().isOk());
@@ -670,9 +670,9 @@ class RepositoryPackIT extends AbstractVersionIT {
         // Stored past the save check, as a draft written before the pack was mounted would hold it.
         insertFile(tenant.organization(), draft, ".agents/rules/kagi/always.md", "# Always\n");
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/submit"), owner, "{\"reason\":\"Add the kagi rule\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/submit"), owner, "{\"reason\":\"Add the kagi rule\"}"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_034"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_034"))
                 .andExpect(jsonPath("$.error.errorValues.rule").value(".agents/rules/kagi/always.md"))
                 .andExpect(jsonPath("$.error.errorValues.folder").value("projects/kagi"));
     }
@@ -680,16 +680,16 @@ class RepositoryPackIT extends AbstractVersionIT {
     @Test
     void saveFile_itemOfARequiredAncestor_answers422KayCfg031() throws Exception {
         UUID pack = orgPack();
-        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+        jdbcTemplate.update("UPDATE skills.packs SET required = true WHERE id = ?", pack);
         UUID kagi = childPackWith("kagi", pack, ".agents/roles/reviewer.md", "# Reviewer\n");
         UUID draft = startDraft(kagi, owner);
 
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, fileBody("AGENTS.md", "# Kagi\n")))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner, fileBody("AGENTS.md", "# Kagi\n")))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_031"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_031"))
                 .andExpect(jsonPath("$.error.errorValues.path").value("AGENTS.md"))
                 .andExpect(jsonPath("$.error.errorValues.pack").value(pack.toString()));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, fileBody(".agents/roles/tester.md", "# Tester\n")))
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner, fileBody(".agents/roles/tester.md", "# Tester\n")))
                 .andExpect(status().isOk());
     }
 
@@ -697,15 +697,15 @@ class RepositoryPackIT extends AbstractVersionIT {
     void setRequired_descendantOverridesAnItem_answers422KayCfg031AndLeavesTheFlag() throws Exception {
         UUID pack = orgPack();
         UUID kagi = childPackWith("kagi", pack, "AGENTS.md", "# Kagi\n");
-        jdbcTemplate.update("INSERT INTO kaya.item_overrides (organization_id, version_id, path, base_pack_id, "
+        jdbcTemplate.update("INSERT INTO skills.item_overrides (organization_id, version_id, path, base_pack_id, "
                 + "base_version_id) VALUES (?, ?, 'AGENTS.md', ?, ?)", tenant.organization().getId(), currentVersionOf(kagi),
                 pack, currentVersionOf(pack));
 
-        mockMvc.perform(in(tenant, put("/kaya/packs/" + pack + "/required"), owner, "{\"required\":true}"))
+        mockMvc.perform(in(tenant, put("/skills/packs/" + pack + "/required"), owner, "{\"required\":true}"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_031"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_031"))
                 .andExpect(jsonPath("$.error.errorValues.path").value("AGENTS.md"))
                 .andExpect(jsonPath("$.error.errorValues.violations[0].ownerIds[1]").value(kagi.toString()));
-        assertEquals(0, count("SELECT count(*) FROM kaya.packs WHERE id = ? AND required", pack));
+        assertEquals(0, count("SELECT count(*) FROM skills.packs WHERE id = ? AND required", pack));
     }
 }

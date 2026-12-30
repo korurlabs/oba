@@ -80,7 +80,7 @@ class GithubReviewerClientUnitTest {
     private static final String BRANCH_RULES_URL =
             "https://api.github.com/repos/korurlabs/sandbox/rules/branches/main?per_page=100";
     private static final String DESCRIPTION =
-            "Adds the null check.\n\n<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
+            "Adds the null check.\n\n<!-- skills-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->";
 
     @Mock
     private LoggingService loggingService;
@@ -387,7 +387,7 @@ class GithubReviewerClientUnitTest {
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
                             .body("{\"number\":42,\"title\":\"Null check\",\"body\":\"Adds the null check.\\n\\n"
-                                    + "<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}"));
+                                    + "<!-- skills-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}"));
 
             // Act: the description is read.
             String description = client.findPullRequestDescription(FULL_NAME, NUMBER);
@@ -493,7 +493,7 @@ class GithubReviewerClientUnitTest {
                     .andExpect(method(HttpMethod.PATCH))
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andExpect(content().json("{\"body\":\"Adds the null check.\\n\\n"
-                            + "<!-- kaya-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}", JsonCompareMode.STRICT))
+                            + "<!-- skills-agent:f1e0e251-6728-4505-b5da-7805a0841b59 -->\"}", JsonCompareMode.STRICT))
                     .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
                             .body("{\"number\":42}"));
 

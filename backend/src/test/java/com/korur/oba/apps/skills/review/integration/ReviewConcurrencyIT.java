@@ -65,26 +65,26 @@ class ReviewConcurrencyIT extends AbstractVersionIT {
 
     /** A draft of the owner on the pack's current version, with one rule changed, submitted for review. */
     private UUID inReview(UUID pack, String path, String content) throws Exception {
-        MvcResult created = mockMvc.perform(in(tenant, post("/kaya/drafts"), owner, draftBody(pack)))
+        MvcResult created = mockMvc.perform(in(tenant, post("/skills/drafts"), owner, draftBody(pack)))
                 .andExpect(status().isCreated())
                 .andReturn();
         UUID draft = UUID.fromString(read(created, "$.data.id"));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         JSON.writeValueAsString(Map.of("path", path, "content", content))))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/submit"), owner,
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/submit"), owner,
                         "{\"reason\":\"Sharpen the rule of this pack\"}"))
                 .andExpect(status().isOk());
         return draft;
     }
 
     private int approve(UUID version) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/changes/" + version + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
+        return mockMvc.perform(in(tenant, post("/skills/changes/" + version + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
                 .andReturn().getResponse().getStatus();
     }
 
     private int reject(UUID version) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/changes/" + version + "/reviews"), admin,
+        return mockMvc.perform(in(tenant, post("/skills/changes/" + version + "/reviews"), admin,
                         "{\"decision\":\"REJECT\",\"comment\":\"Keep the old wording\"}"))
                 .andReturn().getResponse().getStatus();
     }
@@ -117,9 +117,9 @@ class ReviewConcurrencyIT extends AbstractVersionIT {
         }
 
         assertEquals(List.of(1, 2, 3), jdbcTemplate.queryForList(
-                "SELECT number FROM kaya.releases WHERE repository_id = ? ORDER BY number", Integer.class, repository.getId()));
+                "SELECT number FROM skills.releases WHERE repository_id = ? ORDER BY number", Integer.class, repository.getId()));
         List<UUID> delivered = jdbcTemplate.queryForList("""
-                SELECT CAST(entry ->> 'versionId' AS uuid) FROM kaya.releases r,
+                SELECT CAST(entry ->> 'versionId' AS uuid) FROM skills.releases r,
                        jsonb_array_elements(r.manifest) AS entry
                 WHERE r.repository_id = ? AND r.number = 3 ORDER BY entry ->> 'path'
                 """, UUID.class, repository.getId());
@@ -132,7 +132,7 @@ class ReviewConcurrencyIT extends AbstractVersionIT {
     void review_approvalAndRejectionOfOneVersionAtOnce_onlyOneDecidesAndTheOtherIsRefused() throws Exception {
         UUID before = currentVersionOf(first);
         UUID change = inReview(first, ".agents/rules/first.md", RULE + "First, sharper\n");
-        long releasesBefore = count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId());
+        long releasesBefore = count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId());
 
         ExecutorService pool = Executors.newFixedThreadPool(3);
         int approval;
@@ -141,7 +141,7 @@ class ReviewConcurrencyIT extends AbstractVersionIT {
             CountDownLatch held = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
             Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
-                jdbcTemplate.queryForObject("SELECT id FROM kaya.versions WHERE id = ? FOR UPDATE", UUID.class, change);
+                jdbcTemplate.queryForObject("SELECT id FROM skills.versions WHERE id = ? FOR UPDATE", UUID.class, change);
                 held.countDown();
                 awaitOrFail(release);
             }));
@@ -161,8 +161,8 @@ class ReviewConcurrencyIT extends AbstractVersionIT {
         assertNotEquals(approval, rejection, "exactly one of the two reviews decides the version; " + outcome);
         assertEquals(List.of(200, 409), List.of(approval, rejection).stream().sorted().toList(),
                 "the review that waited is refused against the committed decision; " + outcome);
-        String status = jdbcTemplate.queryForObject("SELECT status FROM kaya.versions WHERE id = ?", String.class, change);
-        long releasesAfter = count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId());
+        String status = jdbcTemplate.queryForObject("SELECT status FROM skills.versions WHERE id = ?", String.class, change);
+        long releasesAfter = count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId());
         if (approval == 200) {
             assertEquals("APPROVED", status);
             assertEquals(change, currentVersionOf(first), "the approved version is the pack's current version");

@@ -31,7 +31,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Purpose:
- * Holds one standing duty, a row of kaya.duties: work an agent repeats on a schedule without a ticket.
+ * Holds one standing duty, a row of skills.duties: work an agent repeats on a schedule without a ticket.
  *
  * Bigger picture:
  * The organization, the people, the agent and the repository are plain ids, so a duty loads no row of another domain.
@@ -43,7 +43,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @updated 2026-12-30
  */
 @Entity
-@Table(name = "duties", schema = "kaya")
+@Table(name = "duties", schema = "skills")
 @SuperBuilder
 @Getter
 @Setter

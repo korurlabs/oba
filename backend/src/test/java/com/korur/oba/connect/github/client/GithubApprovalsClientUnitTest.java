@@ -368,7 +368,7 @@ class GithubApprovalsClientUnitTest {
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
                     .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
-                            .body("{\"id\":4343,\"name\":\"Kaya merge conflict\",\"head_sha\":\"" + HEAD_SHA
+                            .body("{\"id\":4343,\"name\":\"Skills merge conflict\",\"head_sha\":\"" + HEAD_SHA
                                     + "\",\"status\":\"completed\",\"conclusion\":\"failure\"}"));
 
             // Act
@@ -418,7 +418,7 @@ class GithubApprovalsClientUnitTest {
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
                     .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
-                            .body("{\"id\":4747,\"name\":\"Kaya branch behind\"}"));
+                            .body("{\"id\":4747,\"name\":\"Skills branch behind\"}"));
 
             // Act: the check is posted.
             long checkRunId = client.createBehindCheckRun(FULL_NAME, HEAD_SHA, externalId);
@@ -453,7 +453,7 @@ class GithubApprovalsClientUnitTest {
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
                     .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
-                            .body("{\"id\":4545,\"name\":\"Kaya agent configuration\",\"head_sha\":\"" + HEAD_SHA
+                            .body("{\"id\":4545,\"name\":\"Skills agent configuration\",\"head_sha\":\"" + HEAD_SHA
                                     + "\",\"status\":\"completed\",\"conclusion\":\"failure\"}"));
 
             // Act
@@ -541,7 +541,7 @@ class GithubApprovalsClientUnitTest {
         void validInput_postsAFailedCheckOnTheHeadAndReturnsItsId() {
             // Arrange: GitHub takes the check run only with exactly this body.
             expectToken();
-            String expectedBody = "{\"name\":\"Kaya code quality\",\"head_sha\":\"" + HEAD_SHA + "\","
+            String expectedBody = "{\"name\":\"Skills code quality\",\"head_sha\":\"" + HEAD_SHA + "\","
                     + "\"status\":\"completed\",\"conclusion\":\"failure\",\"external_id\":\"" + externalId + "\","
                     + "\"output\":{\"title\":\"" + GithubConstant.CODE_QUALITY_CHECK_RUN_TITLE + "\","
                     + "\"summary\":\"" + GithubConstant.CODE_QUALITY_CHECK_RUN_SUMMARY + "\"}}";
@@ -550,7 +550,7 @@ class GithubApprovalsClientUnitTest {
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
                     .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
-                            .body("{\"id\":4848,\"name\":\"Kaya code quality\"}"));
+                            .body("{\"id\":4848,\"name\":\"Skills code quality\"}"));
 
             // Act: the check is posted.
             long checkRunId = client.createCodeQualityCheckRun(FULL_NAME, HEAD_SHA, externalId);
@@ -585,7 +585,7 @@ class GithubApprovalsClientUnitTest {
         void branchNameWithSlash_isEncodedAndFilesAndStatusAreReturned() {
             // Arrange
             expectContentsToken();
-            server.expect(requestTo(API + "/repos/korurlabs/sandbox/compare/main...feature%2Fkaya-1?per_page=1"))
+            server.expect(requestTo(API + "/repos/korurlabs/sandbox/compare/main...feature%2Fskills-1?per_page=1"))
                     .andExpect(method(HttpMethod.GET))
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
                     .andRespond(withSuccess("{\"status\":\"ahead\",\"files\":["
@@ -594,7 +594,7 @@ class GithubApprovalsClientUnitTest {
                             MediaType.APPLICATION_JSON));
 
             // Act
-            Optional<GithubComparisonPayload> comparison = client.compareCommits(FULL_NAME, "main", "feature/kaya-1");
+            Optional<GithubComparisonPayload> comparison = client.compareCommits(FULL_NAME, "main", "feature/skills-1");
 
             // Assert
             assertThat(comparison).isPresent();

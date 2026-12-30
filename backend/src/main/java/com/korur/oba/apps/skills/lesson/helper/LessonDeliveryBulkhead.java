@@ -22,7 +22,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.constant.service.LessonServiceLogConstant;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
@@ -75,7 +75,7 @@ public class LessonDeliveryBulkhead {
      * @param read      the read, which opens its own transaction
      * @param <T>       the answer of the read
      * @return the answer of the read
-     * @throws TooManyRequestsException KAY_SEC_004 when the user of the token already runs
+     * @throws TooManyRequestsException SKL_SEC_004 when the user of the token already runs
      *         {@link LessonConstant#DELIVERY_USER_CONCURRENT_READS_MAX} reads on this instance, or its
      *         organization {@link LessonConstant#DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX}
      * @throws ServiceUnavailableException GEN_UPS_005 when the instance already runs
@@ -94,7 +94,7 @@ public class LessonDeliveryBulkhead {
      * @param read           the read, which opens its own transaction
      * @param <T>            the answer of the read
      * @return the answer of the read
-     * @throws TooManyRequestsException KAY_SEC_004 when the member already runs
+     * @throws TooManyRequestsException SKL_SEC_004 when the member already runs
      *         {@link LessonConstant#DELIVERY_USER_CONCURRENT_READS_MAX} reads on this instance, or the
      *         organization {@link LessonConstant#DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX}
      * @throws ServiceUnavailableException GEN_UPS_005 when the instance already runs
@@ -147,7 +147,7 @@ public class LessonDeliveryBulkhead {
     }
 
     private static TooManyRequestsException busy() {
-        return new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
+        return new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED,
                 LessonConstant.DELIVERY_BUSY_RETRY_AFTER);
     }
 

@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  * keep a person who left.
  */
 @ExtendWith(MockitoExtension.class)
-class KayaUserQueryServiceImplUnitTest {
+class SkillsUserQueryServiceImplUnitTest {
 
     @Mock
     private UserQueryService userQueryService;
@@ -48,11 +48,11 @@ class KayaUserQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    private KayaUserQueryServiceImpl service;
+    private SkillsUserQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new KayaUserQueryServiceImpl(userQueryService, organizationMemberQueryService, loggingService);
+        service = new SkillsUserQueryServiceImpl(userQueryService, organizationMemberQueryService, loggingService);
     }
 
     @Test

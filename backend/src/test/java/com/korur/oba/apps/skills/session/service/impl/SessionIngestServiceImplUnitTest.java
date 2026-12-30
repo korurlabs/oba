@@ -24,7 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.session.entity.Session;
 import com.korur.oba.apps.skills.session.repository.SessionRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -44,7 +44,7 @@ class SessionIngestServiceImplUnitTest {
     @Mock
     private SessionRepository sessionRepository;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private LoggingService loggingService;
 
@@ -66,7 +66,7 @@ class SessionIngestServiceImplUnitTest {
                 STARTED_AT);
 
         assertSame(existing, opened);
-        verifyNoInteractions(kayaUserQueryService);
+        verifyNoInteractions(skillsUserQueryService);
         verify(sessionRepository, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
     }
 
@@ -82,9 +82,9 @@ class SessionIngestServiceImplUnitTest {
                 STARTED_AT);
 
         assertSame(created, opened);
-        InOrder order = inOrder(kayaUserQueryService, sessionRepository);
+        InOrder order = inOrder(skillsUserQueryService, sessionRepository);
         order.verify(sessionRepository).findByOrganizationIdAndSessionIdForUpdate(organizationId, SESSION_ID);
-        order.verify(kayaUserQueryService).lockUserForKeyShare(userId);
+        order.verify(skillsUserQueryService).lockUserForKeyShare(userId);
         order.verify(sessionRepository).insertIfAbsent(organizationId, repositoryId, userId, machineId, SESSION_ID,
                 STARTED_AT);
         order.verify(sessionRepository).findByOrganizationIdAndSessionIdForUpdate(organizationId, SESSION_ID);
@@ -98,8 +98,8 @@ class SessionIngestServiceImplUnitTest {
         ConflictException exception = assertThrows(ConflictException.class, () -> sessionIngestService.openSession(
                 organizationId, repositoryId, userId, machineId, SESSION_ID, STARTED_AT));
 
-        assertEquals("KAY_VAL_001", exception.getErrorCode());
-        verifyNoInteractions(kayaUserQueryService);
+        assertEquals("SKL_VAL_001", exception.getErrorCode());
+        verifyNoInteractions(skillsUserQueryService);
     }
 
     private Session session(UUID owner) {

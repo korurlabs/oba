@@ -21,7 +21,7 @@ import java.util.stream.Stream;
 // 4. Internal
 
 /**
- * The recorded runs of the frontend (projects/oba/frontend/apps/kaya/fixtures/runs). The backend derives
+ * The recorded runs of the frontend (projects/oba/frontend/apps/skills/fixtures/runs). The backend derives
  * the stored subagents and skill uses from the same events the session page reads, so its tests
  * replay these runs.
  */
@@ -35,7 +35,7 @@ public final class RunFixtures {
     public record HandoffFile(String path, String content) {
     }
 
-    private static final Path RUNS = Path.of("..", "frontend", "apps", "kaya", "fixtures", "runs");
+    private static final Path RUNS = Path.of("..", "frontend", "apps", "skills", "fixtures", "runs");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private RunFixtures() {

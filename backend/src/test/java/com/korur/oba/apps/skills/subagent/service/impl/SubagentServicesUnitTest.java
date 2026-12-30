@@ -141,7 +141,7 @@ class SubagentServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> subagentQueryService.getSubagent(organizationId, subagentId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

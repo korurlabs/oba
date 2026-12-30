@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /**
  * The caller of a request authenticated with an API token. Each kind returns its own principal, which
- * may carry more, such as the machine of a Kaya token; the request access check reads only these three.
+ * may carry more, such as the machine of a Skills token; the request access check reads only these three.
  */
 public interface ApiTokenPrincipal {
 

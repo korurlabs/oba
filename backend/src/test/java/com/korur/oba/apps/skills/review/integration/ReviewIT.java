@@ -44,7 +44,7 @@ class ReviewIT extends AbstractVersionIT {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String AGENTS = "# Agents\n";
     private static final String REASON = "Tighten the agent instructions";
-    private static final String RELEASES_OF_REPOSITORY = "SELECT count(*) FROM kaya.releases WHERE repository_id = ?";
+    private static final String RELEASES_OF_REPOSITORY = "SELECT count(*) FROM skills.releases WHERE repository_id = ?";
 
     private Repository repository;
     private UUID setId;
@@ -79,23 +79,23 @@ class ReviewIT extends AbstractVersionIT {
     }
 
     private void save(UUID draft, String path, String content) throws Exception {
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         body("path", path, "content", content)))
                 .andExpect(status().isOk());
     }
 
     private void submit(UUID draft) throws Exception {
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/submit"), owner, body("reason", REASON)))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/submit"), owner, body("reason", REASON)))
                 .andExpect(status().isOk());
     }
 
     private ResultActions review(RequestPostProcessor jwt, UUID version, String decision, String comment) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/changes/" + version + "/reviews"), jwt,
+        return mockMvc.perform(in(tenant, post("/skills/changes/" + version + "/reviews"), jwt,
                 body("decision", decision, "comment", comment)));
     }
 
     private ResultActions restore(RequestPostProcessor jwt, UUID version) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/versions/" + version + "/restore"), jwt, null));
+        return mockMvc.perform(in(tenant, post("/skills/versions/" + version + "/restore"), jwt, null));
     }
 
     private UUID currentVersion() {
@@ -111,11 +111,11 @@ class ReviewIT extends AbstractVersionIT {
     }
 
     private String packName() {
-        return jdbcTemplate.queryForObject("SELECT name FROM kaya.packs WHERE id = ?", String.class, setId);
+        return jdbcTemplate.queryForObject("SELECT name FROM skills.packs WHERE id = ?", String.class, setId);
     }
 
     private String statusOf(UUID version) {
-        return jdbcTemplate.queryForObject("SELECT status::text FROM kaya.versions WHERE id = ?", String.class, version);
+        return jdbcTemplate.queryForObject("SELECT status::text FROM skills.versions WHERE id = ?", String.class, version);
     }
 
     /**
@@ -138,7 +138,7 @@ class ReviewIT extends AbstractVersionIT {
     private long countStatementsOfListing(int amount) throws Exception {
         // Only the listing's own statements count, not those of a scheduled job that runs beside it.
         return RequestStatements.ranBy(() ->
-            mockMvc.perform(in(tenant, get("/kaya/changes")
+            mockMvc.perform(in(tenant, get("/skills/changes")
                                     .param("status", "IN_REVIEW")
                                     .param("amount", String.valueOf(amount))
                                     .param("page", "1"),
@@ -168,7 +168,7 @@ class ReviewIT extends AbstractVersionIT {
     private long countStatementsOfHistory(UUID versionId, int amount) throws Exception {
         // Only the history's own statements count, not those of a scheduled job that runs beside it.
         return RequestStatements.ranBy(() ->
-            mockMvc.perform(in(tenant, get("/kaya/changes/history")
+            mockMvc.perform(in(tenant, get("/skills/changes/history")
                                     .param("versionId", versionId.toString())
                                     .param("path", "AGENTS.md")
                                     .param("amount", String.valueOf(amount))
@@ -204,7 +204,7 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.releases[0].causeVersionProposedBy").value(proposer.toString()))
                 .andExpect(jsonPath("$.data.releases[0].causeVersionProposedByName").value(ownerName()));
 
-        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), member, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/" + draft), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version.approvedByName").value(adminName()))
                 .andExpect(jsonPath("$.data.reviews[0].reviewerName").value(adminName()));
@@ -220,7 +220,7 @@ class ReviewIT extends AbstractVersionIT {
 
         review(owner, draft, "APPROVE", null)
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_004"))
                 .andExpect(jsonPath("$.error.errorValues.reason").value("PROPOSER"));
 
         assertEquals("IN_REVIEW", statusOf(draft));
@@ -234,7 +234,7 @@ class ReviewIT extends AbstractVersionIT {
 
         review(admin, draft, "APPROVE", null)
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_004"))
                 .andExpect(jsonPath("$.error.errorValues.reason").value("ROLE"))
                 .andExpect(jsonPath("$.error.errorValues.requiredRole").value("OWNER"));
         review(admin, draft, "COMMENT", "Why does this hook exit at once?").andExpect(status().isOk());
@@ -262,10 +262,10 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.releases.length()").value(0));
 
         assertEquals(v1, currentVersion());
-        assertEquals(1, count("SELECT count(*) FROM kaya.reviews WHERE version_id = ?", draft));
+        assertEquals(1, count("SELECT count(*) FROM skills.reviews WHERE version_id = ?", draft));
         submit(draft);
         assertEquals("IN_REVIEW", statusOf(draft));
-        assertNull(jdbcTemplate.queryForObject("SELECT decided_at FROM kaya.versions WHERE id = ?", Object.class, draft));
+        assertNull(jdbcTemplate.queryForObject("SELECT decided_at FROM skills.versions WHERE id = ?", Object.class, draft));
     }
 
     @Test
@@ -274,14 +274,14 @@ class ReviewIT extends AbstractVersionIT {
         review(admin, draft, "COMMENT", "Which wording do we keep?").andExpect(status().isOk());
         review(admin, draft, "REJECT", "Keep the old wording").andExpect(status().isOk());
 
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + draft), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + draft), owner, null))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_020"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_020"))
                 .andExpect(jsonPath("$.error.errorValues.versionId").value(draft.toString()));
 
         assertEquals("DRAFT", statusOf(draft));
         assertEquals(List.of("Which wording do we keep?", "Keep the old wording"), jdbcTemplate.queryForList(
-                "SELECT comment FROM kaya.reviews WHERE version_id = ? ORDER BY created_at, id", String.class, draft));
+                "SELECT comment FROM skills.reviews WHERE version_id = ? ORDER BY created_at, id", String.class, draft));
     }
 
     @Test
@@ -292,14 +292,14 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.errorValues.comment").exists());
         review(admin, draft, "COMMENT", null).andExpect(status().isUnprocessableEntity());
-        assertEquals(0, count("SELECT count(*) FROM kaya.reviews WHERE version_id = ?", draft));
+        assertEquals(0, count("SELECT count(*) FROM skills.reviews WHERE version_id = ?", draft));
     }
 
     @Test
     void review_versionNotInReview_returns409() throws Exception {
         review(admin, v1, "APPROVE", null)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_017"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_017"));
     }
 
     @Test
@@ -360,12 +360,12 @@ class ReviewIT extends AbstractVersionIT {
     void restore_currentOrUnreleasedVersion_returns409() throws Exception {
         restore(member, v1)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_016"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_016"));
 
         UUID draft = inReview(v1, "AGENTS.md", "# Agents v2\n");
         restore(member, draft)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_018"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_018"));
     }
 
     // --- Changes list and detail ---
@@ -375,7 +375,7 @@ class ReviewIT extends AbstractVersionIT {
         UUID draft = inReview(v1, "AGENTS.md", "# Agents v2\n");
         review(admin, draft, "COMMENT", "Reads well").andExpect(status().isOk());
 
-        MvcResult inReview = mockMvc.perform(in(tenant, get("/kaya/changes?status=IN_REVIEW&packId=" + setId), member, null))
+        MvcResult inReview = mockMvc.perform(in(tenant, get("/skills/changes?status=IN_REVIEW&packId=" + setId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].version.id").value(draft.toString()))
@@ -390,7 +390,7 @@ class ReviewIT extends AbstractVersionIT {
                 .andReturn();
         assertEquals(List.of(draft.toString()), list(inReview, "$.data[*].version.id"));
 
-        mockMvc.perform(in(tenant, get("/kaya/changes?packId=" + setId), member, null))
+        mockMvc.perform(in(tenant, get("/skills/changes?packId=" + setId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].version.id").value(draft.toString()));
@@ -442,16 +442,16 @@ class ReviewIT extends AbstractVersionIT {
     void getChange_inReview_tellsWhoMayApprove() throws Exception {
         UUID draft = inReview(v1, "AGENTS.md", "# Agents v2\n");
 
-        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), admin, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/" + draft), admin, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.violations.length()").value(0))
                 .andExpect(jsonPath("$.data.canApprove").value(true))
                 .andExpect(jsonPath("$.data.canReview").value(true));
-        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), owner, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/" + draft), owner, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.canApprove").value(false))
                 .andExpect(jsonPath("$.data.canReview").value(false));
-        mockMvc.perform(in(tenant, get("/kaya/changes/" + v1), member, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/" + v1), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.violations").doesNotExist())
                 .andExpect(jsonPath("$.data.canApprove").value(false));
@@ -466,10 +466,10 @@ class ReviewIT extends AbstractVersionIT {
         UUID draft = inReview(v1, "AGENTS.md", "# Agents v2\n");
 
         // Act and assert: the opened change and its row in the list both count the two repositories.
-        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), member, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/" + draft), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.repositoryCount").value(2));
-        mockMvc.perform(in(tenant, get("/kaya/changes?status=IN_REVIEW&packId=" + setId), member, null))
+        mockMvc.perform(in(tenant, get("/skills/changes?status=IN_REVIEW&packId=" + setId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].version.id").value(draft.toString()))
                 .andExpect(jsonPath("$.data[0].repositoryCount").value(2));
@@ -482,12 +482,12 @@ class ReviewIT extends AbstractVersionIT {
         UUID draft = startDraft(setId, owner);
         save(draft, "AGENTS.md", "# Agents v2\n");
 
-        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), owner, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/" + draft), owner, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.violations.length()").value(0))
                 .andExpect(jsonPath("$.data.canApprove").value(false))
                 .andExpect(jsonPath("$.data.canReview").value(false));
-        mockMvc.perform(in(tenant, get("/kaya/changes/" + draft), admin, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/" + draft), admin, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.violations").doesNotExist());
     }
@@ -501,11 +501,11 @@ class ReviewIT extends AbstractVersionIT {
         UUID ownerDraft = startDraft(setId, owner);
         save(ownerDraft, "AGENTS.md", "# Agents v3\n");
         UUID memberDraft = startDraft(setId, member);
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + memberDraft + "/files"), member,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + memberDraft + "/files"), member,
                         body("path", ".agents/templates/t.md", "content", "T\n")))
                 .andExpect(status().isOk());
 
-        MvcResult asOwner = mockMvc.perform(in(tenant, get("/kaya/changes/history")
+        MvcResult asOwner = mockMvc.perform(in(tenant, get("/skills/changes/history")
                         .param("versionId", v1.toString()).param("path", "AGENTS.md"), owner, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].change").value("MODIFIED"))
@@ -515,7 +515,7 @@ class ReviewIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data[2].change").value("ADDED"))
                 .andExpect(jsonPath("$.data[2].current").value(false))
                 .andReturn();
-        MvcResult asMember = mockMvc.perform(in(tenant, get("/kaya/changes/history")
+        MvcResult asMember = mockMvc.perform(in(tenant, get("/skills/changes/history")
                         .param("versionId", approved.toString()).param("path", "AGENTS.md"), member, null))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -579,16 +579,16 @@ class ReviewIT extends AbstractVersionIT {
         UUID added = inReview(v1, ".agents/templates/t.md", "T\n");
         review(admin, added, "APPROVE", null).andExpect(status().isOk());
         UUID deleting = startDraft(setId, owner);
-        mockMvc.perform(in(tenant, delete("/kaya/drafts/" + deleting + "/files").param("path", ".agents/templates/t.md"), owner, null))
+        mockMvc.perform(in(tenant, delete("/skills/drafts/" + deleting + "/files").param("path", ".agents/templates/t.md"), owner, null))
                 .andExpect(status().isOk());
         submit(deleting);
         review(admin, deleting, "APPROVE", null).andExpect(status().isOk());
 
         // Act
-        MvcResult agents = mockMvc.perform(in(tenant, get("/kaya/changes/history")
+        MvcResult agents = mockMvc.perform(in(tenant, get("/skills/changes/history")
                         .param("versionId", deleting.toString()).param("path", "AGENTS.md"), member, null))
                 .andExpect(status().isOk()).andReturn();
-        MvcResult template = mockMvc.perform(in(tenant, get("/kaya/changes/history")
+        MvcResult template = mockMvc.perform(in(tenant, get("/skills/changes/history")
                         .param("versionId", deleting.toString()).param("path", ".agents/templates/t.md"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].change").value("DELETED"))
@@ -604,13 +604,13 @@ class ReviewIT extends AbstractVersionIT {
 
     @Test
     void history_missingPath_answers422_andAnotherOrganization_answers404() throws Exception {
-        mockMvc.perform(in(tenant, get("/kaya/changes/history").param("versionId", v1.toString()), member, null))
+        mockMvc.perform(in(tenant, get("/skills/changes/history").param("versionId", v1.toString()), member, null))
                 .andExpect(status().isUnprocessableEntity());
 
         Tenant other = newTenant();
-        mockMvc.perform(in(other, get("/kaya/changes/history").param("versionId", v1.toString()).param("path", "AGENTS.md"),
+        mockMvc.perform(in(other, get("/skills/changes/history").param("versionId", v1.toString()).param("path", "AGENTS.md"),
                         jwtOf(other.owner().getUser()), null))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 }

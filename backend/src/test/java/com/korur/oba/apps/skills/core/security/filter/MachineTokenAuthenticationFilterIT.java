@@ -61,7 +61,7 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         void validToken_withSurroundingWhitespace_isAccepted() throws Exception {
             Machine machine = newMachine();
 
-            mockMvc.perform(post("/kaya/ingest/batches")
+            mockMvc.perform(post("/skills/ingest/batches")
                             .header("Authorization", "Bearer   " + machine.token() + "  ")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(json(validBatch(machine))))
@@ -75,14 +75,14 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         private void assertRefused(ResultActions result) throws Exception {
             result.andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.success").value(false))
-                    .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
         }
 
         @Test
         void missingAuthorizationHeader_returns401() throws Exception {
             Machine machine = newMachine();
 
-            assertRefused(mockMvc.perform(post("/kaya/ingest/batches")
+            assertRefused(mockMvc.perform(post("/skills/ingest/batches")
                     .contentType(MediaType.APPLICATION_JSON).content(json(validBatch(machine)))));
         }
 
@@ -90,7 +90,7 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         void nonBearerScheme_returns401() throws Exception {
             Machine machine = newMachine();
 
-            assertRefused(mockMvc.perform(post("/kaya/ingest/batches")
+            assertRefused(mockMvc.perform(post("/skills/ingest/batches")
                     .header("Authorization", "Basic " + machine.token())
                     .contentType(MediaType.APPLICATION_JSON).content(json(validBatch(machine)))));
         }
@@ -106,7 +106,7 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         void keycloakJwtWithoutMachineToken_returns401() throws Exception {
             Machine machine = newMachine();
 
-            assertRefused(mockMvc.perform(post("/kaya/ingest/batches").with(machine.owner().jwt())
+            assertRefused(mockMvc.perform(post("/skills/ingest/batches").with(machine.owner().jwt())
                     .contentType(MediaType.APPLICATION_JSON).content(json(validBatch(machine)))));
         }
 
@@ -132,7 +132,7 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         @Test
         void tokenOfRetiredMachine_returns401() throws Exception {
             Machine machine = newMachine();
-            jdbcTemplate.update("UPDATE kaya.machines SET status = 'RETIRED' WHERE id = ?::uuid", machine.machineId());
+            jdbcTemplate.update("UPDATE skills.machines SET status = 'RETIRED' WHERE id = ?::uuid", machine.machineId());
 
             assertRefused(send(machine.token(), validBatch(machine)));
         }
@@ -187,12 +187,12 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         void bodyOverFourMebibytes_returns413WithTheLimitAndStillMarksTheTokenUsed() throws Exception {
             Machine machine = newMachine();
 
-            mockMvc.perform(post("/kaya/ingest/batches")
+            mockMvc.perform(post("/skills/ingest/batches")
                             .header("Authorization", "Bearer " + machine.token())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(new byte[LIMIT_BYTES + 1]))
                     .andExpect(status().isPayloadTooLarge())
-                    .andExpect(jsonPath("$.error.code").value("KAY_VAL_012"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_VAL_012"))
                     .andExpect(jsonPath("$.error.errorValues.limitBytes").value(LIMIT_BYTES));
 
             assertNotNull(lastUsedAt(machine));
@@ -202,7 +202,7 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
         void bodyOfExactlyFourMebibytes_isNotRefusedForItsSize() throws Exception {
             Machine machine = newMachine();
 
-            mockMvc.perform(post("/kaya/ingest/batches")
+            mockMvc.perform(post("/skills/ingest/batches")
                             .header("Authorization", "Bearer " + machine.token())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(new byte[LIMIT_BYTES]))
@@ -211,11 +211,11 @@ class MachineTokenAuthenticationFilterIT extends AbstractIngestIT {
 
         @Test
         void oversizedBodyWithoutToken_returns401NotTheBodyError() throws Exception {
-            mockMvc.perform(post("/kaya/ingest/batches")
+            mockMvc.perform(post("/skills/ingest/batches")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(new byte[LIMIT_BYTES + 1]))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.error.code").value("KAY_SEC_003"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_SEC_003"));
         }
     }
 }

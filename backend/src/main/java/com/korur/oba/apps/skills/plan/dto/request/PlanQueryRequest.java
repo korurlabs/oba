@@ -61,7 +61,7 @@ public class PlanQueryRequest extends QueryRequest {
     @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN, message = PlanConstant.SESSION_ID_FILTER_MESSAGE)
     private String sessionId;
 
-    @Schema(description = "Matches the title or the path, case ignored", nullable = true, example = "kaya plans")
+    @Schema(description = "Matches the title or the path, case ignored", nullable = true, example = "skills plans")
     @Size(max = PlanConstant.SEARCH_MAX_LENGTH, message = PlanConstant.SEARCH_SIZE_MESSAGE)
     private String search;
 

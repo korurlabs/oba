@@ -48,7 +48,7 @@ public interface MachineQueryService {
      * @param machineId        the machine
      * @return the machine with its live token; {@code sessionCount} is null when the reader may not read the
      *         machine user's sessions
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such machine; a machine of another organization answers the same
      */
     MachineResponse getMachine(SessionReaderInternal reader, UUID organizationId, UUID machineId);

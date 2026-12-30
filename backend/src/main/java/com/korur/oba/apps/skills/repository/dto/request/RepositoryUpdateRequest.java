@@ -32,7 +32,7 @@ public record RepositoryUpdateRequest(
                 message = RepositoryConstant.TICKET_URL_TEMPLATE_FORMAT_MESSAGE)
         String ticketUrlTemplate,
 
-        @Schema(description = "New status; ingest for an ARCHIVED repository answers 422 KAY_VAL_002",
+        @Schema(description = "New status; ingest for an ARCHIVED repository answers 422 SKL_VAL_002",
                 nullable = true, example = "ARCHIVED")
         RepositoryStatus status
 ) {

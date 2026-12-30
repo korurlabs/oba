@@ -27,26 +27,26 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
     private SessionRetentionScheduler scheduler;
 
     private void setRetention(Tenant tenant, int days) {
-        jdbcTemplate.update("INSERT INTO kaya.organization_settings (organization_id, retention_days) VALUES (?::uuid, ?) "
+        jdbcTemplate.update("INSERT INTO skills.organization_settings (organization_id, retention_days) VALUES (?::uuid, ?) "
                 + "ON CONFLICT (organization_id) DO UPDATE SET retention_days = EXCLUDED.retention_days", tenant.id(), days);
     }
 
     private void setAge(String session, int days) {
-        jdbcTemplate.update("UPDATE kaya.sessions SET last_event_at = now() - make_interval(days => ?) WHERE session_id = ?",
+        jdbcTemplate.update("UPDATE skills.sessions SET last_event_at = now() - make_interval(days => ?) WHERE session_id = ?",
                 days, session);
     }
 
     /** A machine an ADMIN registered for a new ROUTINE agent of the tenant, which records the agent's runs. */
     private Machine agentMachine(Tenant tenant) throws Exception {
         String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                "KAYA");
+                "SKILLS");
         return registerMachineForUser(tenant, agentId, "cloud");
     }
 
     private long childRows(String sessionRowId) {
         long rows = 0;
         for (String table : new String[] {"session_events", "session_links", "session_handoff_snapshots"}) {
-            rows += count("SELECT count(*) FROM kaya." + table + " WHERE session_id = ?::uuid", sessionRowId);
+            rows += count("SELECT count(*) FROM skills." + table + " WHERE session_id = ?::uuid", sessionRowId);
         }
         return rows;
     }
@@ -90,7 +90,7 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
 
         assertEquals(0L, sessionCount(strictSession));
         assertEquals(1L, sessionCount(lenientSession));
-        mockMvc.perform(in(lenient, get("/kaya/sessions/" + lenientSession), bob.jwt(), null)).andExpect(status().isOk());
+        mockMvc.perform(in(lenient, get("/skills/sessions/" + lenientSession), bob.jwt(), null)).andExpect(status().isOk());
     }
 
     @Test
@@ -100,7 +100,7 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
         Machine laptop = registerMachine(tenant, ada, "laptop");
         setRetention(tenant, 30);
         String session = ingestSession(laptop, remote(), 2);
-        jdbcTemplate.update("UPDATE kaya.sessions SET started_at = now() - interval '90 days', last_event_at = now() - interval '1 day' "
+        jdbcTemplate.update("UPDATE skills.sessions SET started_at = now() - interval '90 days', last_event_at = now() - interval '1 day' "
                 + "WHERE session_id = ?", session);
 
         scheduler.deleteExpiredSessions();
@@ -115,10 +115,10 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
         Machine laptop = registerMachine(tenant, ada, "laptop");
         setRetention(tenant, 30);
         String session = ingestSession(laptop, remote(), 4, batch -> {
-            section(batch, "summary").put("ticket", "KAYA-7");
+            section(batch, "summary").put("ticket", "SKILLS-7");
             withHandoffs(batch, handoff("f/planning.md", "# P\n\n**Status:** DONE\n", "2026-10-20T09:10:00Z"));
         });
-        String sessionRowId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.sessions WHERE session_id = ?", String.class, session);
+        String sessionRowId = jdbcTemplate.queryForObject("SELECT id::text FROM skills.sessions WHERE session_id = ?", String.class, session);
         assertEquals(true, childRows(sessionRowId) >= 6);
         setAge(session, 45);
 
@@ -135,14 +135,14 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
         setRetention(tenant, 30);
         String session = ingestSession(laptop, remote(), 2);
         setAge(session, 45);
-        long audits = count("SELECT count(*) FROM kaya.user_audit_entries WHERE user_id = ?::uuid", ada.userId());
+        long audits = count("SELECT count(*) FROM skills.user_audit_entries WHERE user_id = ?::uuid", ada.userId());
 
         scheduler.deleteExpiredSessions();
 
         assertEquals(0L, sessionCount(session));
-        assertEquals(audits, count("SELECT count(*) FROM kaya.user_audit_entries WHERE user_id = ?::uuid", ada.userId()));
+        assertEquals(audits, count("SELECT count(*) FROM skills.user_audit_entries WHERE user_id = ?::uuid", ada.userId()));
         assertEquals(1L, count("SELECT count(*) FROM shrine.users WHERE id = ?::uuid", ada.userId()));
-        assertEquals(1L, count("SELECT count(*) FROM kaya.machines WHERE id = ?::uuid", laptop.machineId()));
+        assertEquals(1L, count("SELECT count(*) FROM skills.machines WHERE id = ?::uuid", laptop.machineId()));
     }
 
     @Test
@@ -205,7 +205,7 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
         setRetention(tenant, 30);
         String session = ingestSession(cloud, remote(), 2);
         setAge(session, 200);
-        jdbcTemplate.update("UPDATE shrine.users SET deleted = true WHERE id = (SELECT user_id FROM kaya.sessions "
+        jdbcTemplate.update("UPDATE shrine.users SET deleted = true WHERE id = (SELECT user_id FROM skills.sessions "
                 + "WHERE session_id = ?)", session);
 
         scheduler.deleteExpiredSessions();

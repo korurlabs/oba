@@ -14,7 +14,7 @@ import com.korur.oba.shrine.agent.enums.AgentWorkPhase;
 /**
  * One ticket of an agent that waits for people, as the agent's morning reminder names it: a plan that waits for a
  * decision, a build that waits for another ticket, or a run that ended and waits to be retried or taken over.
- * Agent work in Kaya decides what waits and who must act; Kazan writes it as one block of the reminder under the
+ * Agent work in Skills decides what waits and who must act; Kazan writes it as one block of the reminder under the
  * agent's daily update card, so neither app reads the other's tables.
  *
  * @param ticketId         the ticket that waits

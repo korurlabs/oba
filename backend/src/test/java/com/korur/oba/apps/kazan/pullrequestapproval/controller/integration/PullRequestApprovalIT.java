@@ -217,7 +217,7 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                 APPROVAL_REPOSITORY, "d".repeat(64), plannerOwner);
         UUID buildRun = insertRun(ticketId, builder, ownerAtTheRun, plan, "BUILD");
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_pull_requests (repository_full_name, number, url, head_branch, organization_id,
+                INSERT INTO skills.agent_pull_requests (repository_full_name, number, url, head_branch, organization_id,
                                                       ticket_id, plan_id, agent_run_id)
                 VALUES (?, ?, ?, 'claude/agent', ?, ?, ?, ?)
                 """, APPROVAL_REPOSITORY, number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
@@ -228,9 +228,9 @@ class PullRequestApprovalIT extends AbstractAgentIT {
     /** Stores a finished run of the agent on the ticket that records the given person as its agent's owner. */
     private UUID insertRun(UUID ticketId, UUID agentUserId, UUID ownerAtTheRun, UUID planId, String kind) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                              plan_id)
-                VALUES (?::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum, ?, ?, ?, ?, ?)
+                VALUES (?::skills_agent_run_kind_enum, 'SUCCEEDED'::skills_agent_run_state_enum, ?, ?, ?, ?, ?)
                 RETURNING id
                 """, UUID.class, kind, tenant.organization().getId(), ticketId, agentUserId, ownerAtTheRun, planId);
     }
@@ -242,12 +242,12 @@ class PullRequestApprovalIT extends AbstractAgentIT {
      */
     private void pushedToByFixRun(UUID ticketId, UUID ownerAtTheRun) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                              plan_id)
-                SELECT 'FIX'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum, r.organization_id,
+                SELECT 'FIX'::skills_agent_run_kind_enum, 'SUCCEEDED'::skills_agent_run_state_enum, r.organization_id,
                        r.ticket_id, r.agent_user_id, ?, r.plan_id
-                FROM kaya.agent_runs r
-                JOIN kaya.agent_pull_requests p ON p.agent_run_id = r.id
+                FROM skills.agent_runs r
+                JOIN skills.agent_pull_requests p ON p.agent_run_id = r.id
                 WHERE r.ticket_id = ?
                 """, ownerAtTheRun, ticketId);
     }
@@ -543,7 +543,7 @@ class PullRequestApprovalIT extends AbstractAgentIT {
     void approve_byOwnerOfAnAgentDeletedSinceItsRunOpenedThePullRequest_answers403AgentOwner() throws Exception {
         UUID ticketId = openedByAgentRun(approver.getId());
         jdbcTemplate.update("UPDATE shrine.users SET deleted = TRUE WHERE id IN "
-                + "(SELECT agent_user_id FROM kaya.agent_runs WHERE ticket_id = ?)", ticketId);
+                + "(SELECT agent_user_id FROM skills.agent_runs WHERE ticket_id = ?)", ticketId);
 
         expectRefusedAsAgentOwner(approver, ticketId);
 

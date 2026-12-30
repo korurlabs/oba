@@ -84,7 +84,7 @@ class AgentDutyDayWithoutRunListenerUnitTest {
 
     @BeforeEach
     void setUp() {
-        listener = aListenerForTheOrigin("https://kaya.example.test");
+        listener = aListenerForTheOrigin("https://skills.example.test");
     }
 
     // A failing test must not leave its context on the thread for the next one.
@@ -99,7 +99,7 @@ class AgentDutyDayWithoutRunListenerUnitTest {
 
         // The text is written out, because everyone who reads Updates sees exactly these words.
         @ParameterizedTest
-        @ValueSource(strings = {"https://kaya.example.test", "https://kaya.example.test/"})
+        @ValueSource(strings = {"https://skills.example.test", "https://skills.example.test/"})
         @DisplayName("The named person gets one notice with the duty's link and the day, however the origin ends")
         void activeDuty_tellsTheNamedPerson(String webUrl) {
             // Arrange: an active duty, and the configured origin of the web app.
@@ -110,7 +110,7 @@ class AgentDutyDayWithoutRunListenerUnitTest {
 
             // Assert: one notice is asked for, under the request's notice id and in the agent's name.
             verify(applicationEventPublisher).publishEvent(new AgentDutyNoticeRequestedEvent(organizationId, noticeId,
-                    agentId, "[This duty](https://kaya.example.test/duties/" + dutyId + ") had no run on 2026-11-30 "
+                    agentId, "[This duty](https://skills.example.test/duties/" + dutyId + ") had no run on 2026-11-30 "
                     + "(UTC). An ADMIN or an OWNER can open it in the Agents app.", "Named person", namedPersonId));
             verifyNoMoreInteractions(applicationEventPublisher);
         }

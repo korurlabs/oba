@@ -69,18 +69,18 @@ class SigningKeyRotationIT extends AbstractVersionIT {
     }
 
     private MvcResult detail() throws Exception {
-        return mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/1"), member, null))
+        return mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases/1"), member, null))
                 .andExpect(status().isOk()).andReturn();
     }
 
     private String published(String keyId) throws Exception {
-        MvcResult keys = mockMvc.perform(in(tenant, get("/kaya/signing-keys"), member, null)).andReturn();
+        MvcResult keys = mockMvc.perform(in(tenant, get("/skills/signing-keys"), member, null)).andReturn();
         return list(keys, "$.data[?(@.keyId == '" + keyId + "')].publicKey").get(0);
     }
 
     @Test
     void signingKeys_listsTheCurrentKeyFirstAndThePreviousKeyWithItsEnd() throws Exception {
-        mockMvc.perform(in(tenant, get("/kaya/signing-keys"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/signing-keys"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].keyId").value(CURRENT_ID))
@@ -107,7 +107,7 @@ class SigningKeyRotationIT extends AbstractVersionIT {
         Release stored = releaseQueryService.getEntityByNumber(tenant.organization().getId(), repository.getId(), 1);
         String canonical = releaseQueryService.toCanonicalJson(tenant.organization().getId(), stored);
         String oldSignature = sign(PREVIOUS, canonical);
-        jdbcTemplate.update("UPDATE kaya.releases SET signature = ?, key_id = ? WHERE id = ?",
+        jdbcTemplate.update("UPDATE skills.releases SET signature = ?, key_id = ? WHERE id = ?",
                 oldSignature, PREVIOUS_ID, stored.getId());
 
         MvcResult detail = detail();
@@ -133,10 +133,10 @@ class SigningKeyRotationIT extends AbstractVersionIT {
     @Test
     void releaseMadeAfterRotation_getsTheNextNumberUnderTheCurrentKey() throws Exception {
         UUID second = packWith("second", ".agents/rules/second.md", "---\npaths: \"src/**\"\n---\nSecond\n");
-        UUID first = jdbcTemplate.queryForObject("SELECT pack_id FROM kaya.repository_packs WHERE repository_id = ?", UUID.class,
+        UUID first = jdbcTemplate.queryForObject("SELECT pack_id FROM skills.repository_packs WHERE repository_id = ?", UUID.class,
                 repository.getId());
         Release before = releaseQueryService.getEntityByNumber(tenant.organization().getId(), repository.getId(), 1);
-        jdbcTemplate.update("UPDATE kaya.releases SET signature = ?, key_id = ? WHERE id = ?",
+        jdbcTemplate.update("UPDATE skills.releases SET signature = ?, key_id = ? WHERE id = ?",
                 sign(PREVIOUS, releaseQueryService.toCanonicalJson(tenant.organization().getId(), before)),
                 PREVIOUS_ID, before.getId());
 
@@ -145,7 +145,7 @@ class SigningKeyRotationIT extends AbstractVersionIT {
                 .andExpect(jsonPath("$.data.release.number").value(2))
                 .andExpect(jsonPath("$.data.release.keyId").value(CURRENT_ID));
 
-        mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/repositories/" + repository.getId() + "/releases"), member, null))
                 .andExpect(jsonPath("$.data[0].keyId").value(CURRENT_ID))
                 .andExpect(jsonPath("$.data[1].keyId").value(PREVIOUS_ID));
     }

@@ -35,7 +35,7 @@ import com.korur.oba.apps.skills.version.enums.VersionStatus;
  * loads pack or identity entities.
  */
 @Entity
-@Table(name = "versions", schema = "kaya")
+@Table(name = "versions", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

@@ -59,7 +59,7 @@ class TicketDrillMigrationIT extends ObaIntegrationTest {
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'kazan' AND table_name = 'drills'",
                 Integer.class);
         Integer runKinds = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'kaya_agent_run_kind_enum' AND e.enumlabel = 'DRILL'",
+                "SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'skills_agent_run_kind_enum' AND e.enumlabel = 'DRILL'",
                 Integer.class);
         Integer keyKinds = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'shrine_key_sequence_kind_enum' AND e.enumlabel = 'DRILL'",

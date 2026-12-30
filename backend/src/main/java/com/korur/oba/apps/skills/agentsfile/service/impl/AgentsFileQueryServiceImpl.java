@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -89,7 +89,7 @@ public class AgentsFileQueryServiceImpl implements AgentsFileQueryService {
         return agentsFileRepository.findByIdAndOrganizationId(agentsFileId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentsFileServiceLogConstant.AGENTS_FILE_NOT_FOUND,
                     agentsFileId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(AgentsFileConstant.FIELD_AGENTS_FILE_ID, agentsFileId.toString()));
         });
     }

@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.skills.identity.enums.UserAuditAction;
 import com.korur.oba.apps.skills.identity.enums.UserAuditActorKind;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.skills.machine.constant.MachineConstant;
 import com.korur.oba.apps.skills.machine.constant.service.MachineServiceLogConstant;
@@ -82,7 +82,7 @@ public class MachineServiceImpl implements MachineService {
     private final MachineUsageQueryService machineUsageQueryService;
     private final SessionQueryService sessionQueryService;
     private final MachineUsageSnapshotRepository machineUsageSnapshotRepository;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final UserAuditRecorder userAuditRecorder;
     private final UserAccessHelper userAccessHelper;
     private final ApiTokenService apiTokenService;
@@ -96,11 +96,11 @@ public class MachineServiceImpl implements MachineService {
     @Override
     @Transactional
     public MachineCreatedResponse createMachine(User actor, UUID organizationId, MachineCreateRequest request) {
-        // An agent never mints a credential, and a Kaya machine token is one, so an agent may not
+        // An agent never mints a credential, and a Skills machine token is one, so an agent may not
         // register a machine. An admin may register one for an agent and rotate its token: the agent's
         // hosted runs record their sessions with it, and the admin puts it on the agent's host. Disabling
         // or deleting the agent retires these machines, so the token never outlives the agent.
-        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_KAYA_MACHINE_CREATE);
+        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_SKILLS_MACHINE_CREATE);
         // The user row lock serialises this with a revoke all of the same user, so a machine created
         // at that moment is either retired by it or created after it.
         User user = lockUser(actor, organizationId, request.userId());
@@ -117,7 +117,7 @@ public class MachineServiceImpl implements MachineService {
             if (machine.getStatus() == MachineStatus.ACTIVE) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_NAME_DUPLICATE,
                         user.getId(), organizationId, machine.getId());
-                throw new ConflictException(ExceptionDomainKayaError.VAL_MACHINE_NAME_DUPLICATE,
+                throw new ConflictException(ExceptionDomainSkillsError.VAL_MACHINE_NAME_DUPLICATE,
                         Map.of(MachineConstant.FIELD_MACHINE_NAME, request.machineName(),
                                 MachineConstant.FIELD_MACHINE_ID, machine.getId().toString()));
             }
@@ -153,7 +153,7 @@ public class MachineServiceImpl implements MachineService {
     @Transactional
     public MachineTokenCreatedResponse rotateToken(User actor, UUID organizationId, UUID machineId) {
         // An agent never mints a credential.
-        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_KAYA_TOKEN_ROTATE);
+        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_SKILLS_TOKEN_ROTATE);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.ROTATING_TOKEN,
                 actor.getId(), machineId, organizationId);
 
@@ -162,7 +162,7 @@ public class MachineServiceImpl implements MachineService {
         requireRecipient(actor, organizationId, user, machine);
         if (machine.getStatus() == MachineStatus.RETIRED) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_RETIRED_REFUSED, machineId, organizationId);
-            throw new ConflictException(ExceptionDomainKayaError.VAL_MACHINE_RETIRED,
+            throw new ConflictException(ExceptionDomainSkillsError.VAL_MACHINE_RETIRED,
                     Map.of(MachineConstant.FIELD_MACHINE_ID, machineId.toString()));
         }
 
@@ -183,7 +183,7 @@ public class MachineServiceImpl implements MachineService {
     @Transactional
     public void revokeToken(User actor, UUID organizationId, UUID machineId) {
         // A run that cuts off its own machine token stops the record of what it does.
-        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_KAYA_TOKEN_REVOKE);
+        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_SKILLS_TOKEN_REVOKE);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.REVOKING_TOKEN,
                 actor.getId(), machineId, organizationId);
 
@@ -191,7 +191,7 @@ public class MachineServiceImpl implements MachineService {
         User user = machine.getUser();
         userAccessHelper.requireAdminOrSelf(actor, organizationId, user.getId());
 
-        Optional<ApiToken> revoked = apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, machine.getId());
+        Optional<ApiToken> revoked = apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, machine.getId());
         if (revoked.isEmpty()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.NO_TOKEN_TO_REVOKE, machineId, organizationId);
             return;
@@ -205,7 +205,7 @@ public class MachineServiceImpl implements MachineService {
     @Transactional
     public MachineResponse updateMachine(User actor, UUID organizationId, UUID machineId, MachineUpdateRequest request) {
         // Retiring revokes the machine's token, so it is refused to an agent like the revoke itself.
-        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_KAYA_MACHINE_RETIRE);
+        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_SKILLS_MACHINE_RETIRE);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.RETIRING_MACHINE,
                 actor.getId(), machineId, organizationId);
 
@@ -219,7 +219,7 @@ public class MachineServiceImpl implements MachineService {
 
         machine.setStatus(request.status());
         machineRepository.saveAndFlush(machine);
-        Optional<ApiToken> revoked = apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, machine.getId());
+        Optional<ApiToken> revoked = apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, machine.getId());
         UUID revokedTokenId = null;
         if (revoked.isPresent()) {
             revokedTokenId = revoked.get().getId();
@@ -242,13 +242,13 @@ public class MachineServiceImpl implements MachineService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.RETIRING_ALL, userId, organizationId);
         // The user row lock serialises this with a machine registered for the same user, and the machine
         // locks with a rotation or retirement of one of them, so none of them slips past this.
-        kayaUserQueryService.getMemberEntityForUpdate(organizationId, userId);
+        skillsUserQueryService.getMemberEntityForUpdate(organizationId, userId);
         // Ids only: a loaded machine would keep a reference to the user, and deleting an agent deletes
         // that user later in this transaction, which Hibernate refuses to flush.
         List<UUID> machineIds = machineRepository.lockIdsByOrganizationIdAndUserId(organizationId, userId);
         int revoked = 0;
         for (UUID machineId : machineIds) {
-            if (apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, machineId).isPresent()) {
+            if (apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, machineId).isPresent()) {
                 revoked++;
             }
         }
@@ -270,14 +270,14 @@ public class MachineServiceImpl implements MachineService {
         if (machine.isEmpty() || machine.get().getStatus() != MachineStatus.ACTIVE) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_NOT_ACTIVE_REFUSED,
                     principal.machineId(), principal.organizationId(), principal.tokenId());
-            throw new UnauthorizedException(ExceptionDomainKayaError.SEC_MACHINE_TOKEN_INVALID);
+            throw new UnauthorizedException(ExceptionDomainSkillsError.SEC_MACHINE_TOKEN_INVALID);
         }
         // A rotation or revocation locks the machine as well but leaves it ACTIVE, so a token replaced or
         // revoked while the request ran is refused here, under the same lock, like a retired machine.
         if (!isLiveToken(principal)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_TOKEN_NOT_LIVE_REFUSED,
                     principal.tokenId(), principal.machineId(), principal.organizationId());
-            throw new UnauthorizedException(ExceptionDomainKayaError.SEC_MACHINE_TOKEN_INVALID);
+            throw new UnauthorizedException(ExceptionDomainSkillsError.SEC_MACHINE_TOKEN_INVALID);
         }
         // Ingest skips the request's organization check, so it is made here, last, which also refuses a
         // batch that authenticated just before a disable or a deletion committed. A deleted organization
@@ -290,7 +290,7 @@ public class MachineServiceImpl implements MachineService {
         if (organizationStatus.isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_ORGANIZATION_DELETED_REFUSED,
                     principal.organizationId(), principal.machineId(), principal.tokenId());
-            throw new UnauthorizedException(ExceptionDomainKayaError.SEC_MACHINE_TOKEN_INVALID);
+            throw new UnauthorizedException(ExceptionDomainSkillsError.SEC_MACHINE_TOKEN_INVALID);
         }
         if (organizationStatus.get() != OrganizationStatus.ACTIVE) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_ORGANIZATION_DISABLED_REFUSED,
@@ -302,7 +302,7 @@ public class MachineServiceImpl implements MachineService {
     }
 
     private boolean isLiveToken(MachinePrincipal principal) {
-        for (ApiToken token : apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(principal.machineId()))) {
+        for (ApiToken token : apiTokenQueryService.findLive(ApiTokenKind.SKILLS_MACHINE, List.of(principal.machineId()))) {
             if (token.getId().equals(principal.tokenId())) {
                 return true;
             }
@@ -384,12 +384,12 @@ public class MachineServiceImpl implements MachineService {
 
     private BadRequestException usageOutOfRange(Machine machine, String windowName, String field, String value) {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.USAGE_OUT_OF_RANGE, windowName, machine.getId(), field);
-        return new BadRequestException(ExceptionDomainKayaError.VAL_USAGE_OUT_OF_RANGE,
+        return new BadRequestException(ExceptionDomainSkillsError.VAL_USAGE_OUT_OF_RANGE,
                 Map.of(MachineConstant.FIELD_WINDOW, windowName, field, value));
     }
 
     private User lockUser(User actor, UUID organizationId, UUID userId) {
-        return kayaUserQueryService.getMemberEntityForUpdate(organizationId, userId != null ? userId : actor.getId());
+        return skillsUserQueryService.getMemberEntityForUpdate(organizationId, userId != null ? userId : actor.getId());
     }
 
     private Machine lockMachine(UUID organizationId, UUID machineId) {
@@ -397,7 +397,7 @@ public class MachineServiceImpl implements MachineService {
         // same 404 as an unknown id.
         return machineRepository.findByIdAndOrganizationIdForUpdate(machineId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, MachineServiceLogConstant.MACHINE_NOT_FOUND, machineId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                     Map.of(MachineConstant.FIELD_MACHINE_ID, machineId.toString()));
         });
     }
@@ -427,7 +427,7 @@ public class MachineServiceImpl implements MachineService {
      * live one in the same transaction.
      */
     private IssuedApiToken issueToken(Machine machine) {
-        return apiTokenService.issue(ApiTokenKind.KAYA_MACHINE, machine.getId(), machine.getUser(),
+        return apiTokenService.issue(ApiTokenKind.SKILLS_MACHINE, machine.getId(), machine.getUser(),
                 machine.getOrganizationId());
     }
 

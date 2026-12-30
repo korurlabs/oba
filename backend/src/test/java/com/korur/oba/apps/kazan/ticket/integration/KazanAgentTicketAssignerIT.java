@@ -141,7 +141,7 @@ class KazanAgentTicketAssignerIT extends AbstractAgentIT {
             // Assert: one live row names the agent, nothing announced it, and agent work queued nothing.
             assertThat(assigneeRows(ticketId)).containsExactly(agentUserId + ":false");
             assertThat(applicationEvents.stream(TicketAssigneesAddedEvent.class)).isEmpty();
-            assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?", ticketId)).isZero();
+            assertThat(count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?", ticketId)).isZero();
         }
 
         @Test

@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.ingest.constant.IngestConstant;
 import com.korur.oba.apps.skills.ingest.dto.request.IngestPlanRequest;
 import com.korur.oba.apps.skills.pack.entity.Pack;
@@ -67,7 +67,7 @@ public class PlanIngestServiceImpl implements PlanIngestService {
     private final SessionQueryService sessionQueryService;
     private final RepositoryPackQueryService repositoryPackQueryService;
     private final PackQueryService packQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final EntityManager entityManager;
     private final LoggingService loggingService;
 
@@ -108,7 +108,7 @@ public class PlanIngestServiceImpl implements PlanIngestService {
         // Record which ended session's plans are being closed.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PLANS_OF_ENDED_SESSION_CLOSING,
                 session.getId());
-        // Lock the session's plans nobody has decided, so a decision given in Kaya at the same moment lands first
+        // Lock the session's plans nobody has decided, so a decision given in Skills at the same moment lands first
         // and keeps its plan out of this list.
         List<Plan> undecidedPlans = planRepository.findWrittenLastBySessionInStateForUpdate(session.getId(),
                 PlanReviewState.OPEN, PlanKind.AGENT);
@@ -311,7 +311,7 @@ public class PlanIngestServiceImpl implements PlanIngestService {
      */
     private boolean isAgentOnAnotherUsersSpec(Session session, Plan plan) {
         if (session.getUserId().equals(plan.getUserId())
-                || !AgentValidator.isAgent(kayaUserQueryService.getEntityById(session.getUserId()))) {
+                || !AgentValidator.isAgent(skillsUserQueryService.getEntityById(session.getUserId()))) {
             return false;
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PLAN_OF_ANOTHER_USER_SKIPPED,

@@ -197,7 +197,7 @@ class AlertRoutePlaybookIT extends AbstractAgentIT {
         Object incidentId = incidents.get(1).get("id");
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM kazan.ticket_assignees WHERE ticket_id = ?",
                 Long.class, incidentId)).isZero();
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM kaya.agent_runs WHERE ticket_id = ?",
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM skills.agent_runs WHERE ticket_id = ?",
                 Long.class, incidentId)).isZero();
     }
 }

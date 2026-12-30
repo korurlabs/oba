@@ -333,15 +333,15 @@ class OrganizationGroupServiceImplUnitTest {
             User member = userWithId();
             OrganizationGroupMember row = OrganizationGroupMember.builder().group(group).user(member).build();
             AppGrant kazan = AppGrant.builder().group(group).app(App.KAZAN).build();
-            AppGrant kaya = AppGrant.builder().group(group).app(App.KAYA).build();
+            AppGrant skills = AppGrant.builder().group(group).app(App.SKILLS).build();
             Map<App, Set<UUID>> holders = Map.of(
-                    App.KAZAN, Set.of(member.getId()), App.KAYA, Set.of(member.getId()));
+                    App.KAZAN, Set.of(member.getId()), App.SKILLS, Set.of(member.getId()));
             when(organizationGroupQueryService.getGroupEntity(organizationId, groupId)).thenReturn(group);
             when(organizationGroupMemberRepository.findByGroup_Id(groupId)).thenReturn(List.of(row));
-            when(appGrantRepository.findByGroup_Id(groupId)).thenReturn(List.of(kazan, kaya));
-            when(accessHelper.appsOf(List.of(kazan, kaya))).thenReturn(List.of(App.KAZAN, App.KAYA));
+            when(appGrantRepository.findByGroup_Id(groupId)).thenReturn(List.of(kazan, skills));
+            when(accessHelper.appsOf(List.of(kazan, skills))).thenReturn(List.of(App.KAZAN, App.SKILLS));
             when(accessHelper.userIdsOf(List.of(row))).thenReturn(Set.of(member.getId()));
-            when(appAccessQueryService.findAppHolders(organizationId, List.of(App.KAZAN, App.KAYA),
+            when(appAccessQueryService.findAppHolders(organizationId, List.of(App.KAZAN, App.SKILLS),
                     Set.of(member.getId()))).thenReturn(holders);
 
             organizationGroupServiceImpl.deleteGroup(actor(), organizationId, groupId);
@@ -349,11 +349,11 @@ class OrganizationGroupServiceImplUnitTest {
             org.mockito.InOrder order = org.mockito.Mockito.inOrder(appAccessQueryService, appAccessRevocationService,
                     organizationGroupRepository);
             order.verify(appAccessQueryService).findAppHolders(organizationId,
-                    List.of(App.KAZAN, App.KAYA), Set.of(member.getId()));
+                    List.of(App.KAZAN, App.SKILLS), Set.of(member.getId()));
             order.verify(organizationGroupRepository).delete(group);
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
             verify(organizationGroupMemberRepository).deleteAll(List.of(row));
-            verify(appGrantRepository).deleteAll(List.of(kazan, kaya));
+            verify(appGrantRepository).deleteAll(List.of(kazan, skills));
             verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(
                     organizationId, groupId, Set.of(), Set.of(member.getId())));
         }
@@ -500,21 +500,21 @@ class OrganizationGroupServiceImplUnitTest {
             UUID userId = UUID.randomUUID();
             OrganizationGroup group = customGroup(organization(organizationId), groupId);
             OrganizationGroupMember row = OrganizationGroupMember.builder().group(group).user(userWithId()).build();
-            List<AppGrant> grants = List.of(AppGrant.builder().group(group).app(App.KAYA).build());
-            Map<App, Set<UUID>> holders = Map.of(App.KAYA, Set.of(userId));
+            List<AppGrant> grants = List.of(AppGrant.builder().group(group).app(App.SKILLS).build());
+            Map<App, Set<UUID>> holders = Map.of(App.SKILLS, Set.of(userId));
             when(organizationGroupQueryService.getGroupEntity(organizationId, groupId)).thenReturn(group);
             when(organizationGroupValidator.ensureGroupMemberExists(organizationId, groupId, userId))
                     .thenReturn(row);
             when(appGrantRepository.findByGroup_Id(groupId)).thenReturn(grants);
-            when(accessHelper.appsOf(grants)).thenReturn(List.of(App.KAYA));
-            when(appAccessQueryService.findAppHolders(organizationId, List.of(App.KAYA), Set.of(userId)))
+            when(accessHelper.appsOf(grants)).thenReturn(List.of(App.SKILLS));
+            when(appAccessQueryService.findAppHolders(organizationId, List.of(App.SKILLS), Set.of(userId)))
                     .thenReturn(holders);
 
             organizationGroupServiceImpl.removeMember(actor(), organizationId, groupId, userId);
 
             org.mockito.InOrder order = org.mockito.Mockito.inOrder(appAccessQueryService, appAccessRevocationService,
                     organizationGroupMemberRepository);
-            order.verify(appAccessQueryService).findAppHolders(organizationId, List.of(App.KAYA), Set.of(userId));
+            order.verify(appAccessQueryService).findAppHolders(organizationId, List.of(App.SKILLS), Set.of(userId));
             order.verify(organizationGroupMemberRepository).delete(row);
             order.verify(appAccessRevocationService).publishLostAppAccess(organizationId, holders);
             verify(applicationEventPublisher).publishEvent(new OrganizationGroupMembersChangedEvent(

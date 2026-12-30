@@ -39,7 +39,7 @@ public interface ConventionQueryService {
      * @param organizationId the organization of the request
      * @param conventionId   the convention
      * @return the convention with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such convention, or its blob is missing
      */
     ConventionDetailResponse getConvention(UUID organizationId, UUID conventionId);
@@ -53,7 +53,7 @@ public interface ConventionQueryService {
      * @param organizationId the organization of the request
      * @param conventionId   the convention
      * @return the convention
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such convention
      */
     Convention getEntityById(UUID organizationId, UUID conventionId);

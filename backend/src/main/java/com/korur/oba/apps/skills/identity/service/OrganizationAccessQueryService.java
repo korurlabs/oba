@@ -24,7 +24,7 @@ public interface OrganizationAccessQueryService {
      * @param organizationId the organization of the X-Organization-ID header
      * @return the membership, with its organization loaded
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException with GEN_SEC_002 when
-     *         the user is not ACTIVE or not a member, and with KAY_SEC_002 when the membership or
+     *         the user is not ACTIVE or not a member, and with SKL_SEC_002 when the membership or
      *         the organization is not ACTIVE, and with GEN_SEC_003 when the member is a GUEST
      */
     OrganizationMember verifyTenantAccess(User user, UUID organizationId);

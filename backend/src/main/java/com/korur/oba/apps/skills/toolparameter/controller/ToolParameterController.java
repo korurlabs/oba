@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.toolparameter.service.ToolParameterQueryService
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/tool-parameters")
+@RequestMapping("/skills/tool-parameters")
 @Tag(name = "Tool parameters", description = "Tool parameter files of the skills of pack and project versions")
 public class ToolParameterController {
 
@@ -59,7 +59,7 @@ public class ToolParameterController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such tool parameter file"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such tool parameter file"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ToolParameterDetailResponse>> getToolParameter(

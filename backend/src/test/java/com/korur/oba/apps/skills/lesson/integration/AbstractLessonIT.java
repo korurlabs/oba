@@ -48,7 +48,7 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
         String remote = remote();
         String session = ingestSession(adaMachine, remote, 1);
         String repositoryId = jdbcTemplate.queryForObject(
-                "SELECT repository_id::text FROM kaya.sessions WHERE organization_id = ? AND session_id = ?",
+                "SELECT repository_id::text FROM skills.sessions WHERE organization_id = ? AND session_id = ?",
                 String.class, tenant.organization().getId(), session);
         return new Fixture(tenant, ada, adaMachine, bo, boMachine, remote, repositoryId);
     }
@@ -57,7 +57,7 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
     protected String secondRepository(Fixture fixture, String remote) throws Exception {
         String session = ingestSession(fixture.adaMachine(), remote, 1);
         return jdbcTemplate.queryForObject(
-                "SELECT repository_id::text FROM kaya.sessions WHERE organization_id = ? AND session_id = ?",
+                "SELECT repository_id::text FROM skills.sessions WHERE organization_id = ? AND session_id = ?",
                 String.class, fixture.tenant().organization().getId(), session);
     }
 
@@ -73,7 +73,7 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
     /** POST /lessons as the given person; returns the id of the new lesson. */
     protected String createLesson(Fixture fixture, RequestPostProcessor jwt, String title, String repositoryId)
             throws Exception {
-        MvcResult result = mockMvc.perform(in(fixture.tenant(), post("/kaya/lessons"), jwt,
+        MvcResult result = mockMvc.perform(in(fixture.tenant(), post("/skills/lessons"), jwt,
                         lessonBody(title, "Body of " + title, repositoryId)))
                 .andExpect(status().isCreated())
                 .andReturn();
@@ -96,7 +96,7 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
             String reason) throws Exception {
         String body = "{\"decision\":\"" + decision + "\""
                 + (reason == null ? "" : ",\"reason\":\"" + reason + "\"") + "}";
-        return mockMvc.perform(in(fixture.tenant(), post("/kaya/lessons/" + lessonId + "/decision"), jwt, body));
+        return mockMvc.perform(in(fixture.tenant(), post("/skills/lessons/" + lessonId + "/decision"), jwt, body));
     }
 
     /** Inserts an APPROVED lesson row directly, with chosen timestamps, and returns its id. */
@@ -104,7 +104,7 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
             String createdAt, String updatedAt) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kaya.lessons (id, title, body, organization_id, repository_id, user_id, status, created_at,
+                INSERT INTO skills.lessons (id, title, body, organization_id, repository_id, user_id, status, created_at,
                                           updated_at)
                 VALUES (?, ?, ?, ?, ?::uuid, ?, 'APPROVED'::lesson_lesson_status_enum, ?::timestamptz, ?::timestamptz)
                 """, id, title, "Body of " + title, fixture.tenant().organization().getId(), repositoryId,
@@ -117,7 +117,7 @@ abstract class AbstractLessonIT extends AbstractSessionIT {
     }
 
     protected ResultActions addFromCheckout(String token, Map<String, Object> body) throws Exception {
-        return machine(token, post("/kaya/delivery/lessons").contentType(MediaType.APPLICATION_JSON).content(json(body)));
+        return machine(token, post("/skills/delivery/lessons").contentType(MediaType.APPLICATION_JSON).content(json(body)));
     }
 
     /** POST /delivery/lessons with the given token, which leaves the lesson PROPOSED; returns its id. */

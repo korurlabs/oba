@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The apps of each organization in GET and POST /users/me: the grants of that organization decide, a GUEST
- * never gets KAYA, an OWNER holds every app, and a disabled organization lists none.
+ * never gets SKILLS, an OWNER holds every app, and a disabled organization lists none.
  */
 class UserMeAppsIT extends ObaIntegrationTest {
 
@@ -35,10 +35,10 @@ class UserMeAppsIT extends ObaIntegrationTest {
     private Organization everyoneMember;
     private Organization everyoneGuest;
     private Organization noGrantMember;
-    private Organization directKayaMember;
+    private Organization directSkillsMember;
     private Organization noGrantOwner;
     private Organization disabledMember;
-    private Organization guestWithKayaGrant;
+    private Organization guestWithSkillsGrant;
 
     @BeforeEach
     void setUp() {
@@ -48,13 +48,13 @@ class UserMeAppsIT extends ObaIntegrationTest {
         everyoneMember = organizationWith(true, OrganizationStatus.ACTIVE, OrganizationMemberRole.MEMBER);
         everyoneGuest = organizationWith(true, OrganizationStatus.ACTIVE, OrganizationMemberRole.GUEST);
         noGrantMember = organizationWith(false, OrganizationStatus.ACTIVE, OrganizationMemberRole.MEMBER);
-        directKayaMember = organizationWith(false, OrganizationStatus.ACTIVE, OrganizationMemberRole.MEMBER);
-        grantDirectly(directKayaMember, "KAYA");
+        directSkillsMember = organizationWith(false, OrganizationStatus.ACTIVE, OrganizationMemberRole.MEMBER);
+        grantDirectly(directSkillsMember, "SKILLS");
         noGrantOwner = organizationWith(false, OrganizationStatus.ACTIVE, OrganizationMemberRole.OWNER);
         disabledMember = organizationWith(true, OrganizationStatus.DISABLED, OrganizationMemberRole.MEMBER);
-        guestWithKayaGrant = organizationWith(false, OrganizationStatus.ACTIVE, OrganizationMemberRole.GUEST);
-        grantDirectly(guestWithKayaGrant, "KAYA");
-        grantDirectly(guestWithKayaGrant, "KAZAN");
+        guestWithSkillsGrant = organizationWith(false, OrganizationStatus.ACTIVE, OrganizationMemberRole.GUEST);
+        grantDirectly(guestWithSkillsGrant, "SKILLS");
+        grantDirectly(guestWithSkillsGrant, "KAZAN");
     }
 
     private Organization organizationWith(boolean everyoneGranted, OrganizationStatus status, OrganizationMemberRole role) {
@@ -86,14 +86,14 @@ class UserMeAppsIT extends ObaIntegrationTest {
     }
 
     private void assertApps(Map<String, List<String>> apps) {
-        assertEquals(List.of("KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"), apps.get(everyoneMember.getId().toString()));
+        assertEquals(List.of("KAZAN", "SKILLS", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"), apps.get(everyoneMember.getId().toString()));
         assertEquals(List.of("KAZAN", "KALKAN", "CHAT"), apps.get(everyoneGuest.getId().toString()),
-                "a GUEST never gets KAYA, OTAK, DRIVE or MAIL");
+                "a GUEST never gets SKILLS, OTAK, DRIVE or MAIL");
         assertEquals(List.of(), apps.get(noGrantMember.getId().toString()));
-        assertEquals(List.of("KAYA"), apps.get(directKayaMember.getId().toString()));
-        assertEquals(List.of("KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"), apps.get(noGrantOwner.getId().toString()));
-        assertEquals(List.of("KAZAN"), apps.get(guestWithKayaGrant.getId().toString()),
-                "a KAYA grant does not raise a GUEST");
+        assertEquals(List.of("SKILLS"), apps.get(directSkillsMember.getId().toString()));
+        assertEquals(List.of("KAZAN", "SKILLS", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"), apps.get(noGrantOwner.getId().toString()));
+        assertEquals(List.of("KAZAN"), apps.get(guestWithSkillsGrant.getId().toString()),
+                "a SKILLS grant does not raise a GUEST");
         assertTrue(apps.get(disabledMember.getId().toString()).isEmpty(), "a disabled organization lists no app");
     }
 
@@ -110,10 +110,10 @@ class UserMeAppsIT extends ObaIntegrationTest {
     @Test
     void getMe_grantRevoked_nextCallDropsTheApp() throws Exception {
         jdbcTemplate.update("UPDATE shrine.organization_app_grants SET deleted = TRUE "
-                + "WHERE organization_id = ? AND user_id = ?", directKayaMember.getId(), user.getId());
+                + "WHERE organization_id = ? AND user_id = ?", directSkillsMember.getId(), user.getId());
 
         Map<String, List<String>> apps = appsPerOrganization(MockMvcRequestBuilders.get("/users/me"));
 
-        assertEquals(List.of(), apps.get(directKayaMember.getId().toString()));
+        assertEquals(List.of(), apps.get(directSkillsMember.getId().toString()));
     }
 }

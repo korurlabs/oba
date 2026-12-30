@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.apps.skills.guardrail.entity.Guardrail;
 import com.korur.oba.apps.skills.guardrail.enums.GuardrailCategory;
@@ -147,7 +147,7 @@ class RenderServiceImplUnitTest {
         files.forEach((file, reason) -> {
             ValidationException exception = assertThrows(ValidationException.class,
                     () -> store.renderService.parseOne(store.organizationId, store.versionId, file));
-            assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode(), reason);
+            assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode(), reason);
             assertEquals(reason, exception.getErrorValues().get(RenderConstant.FIELD_REASON));
         });
         assertTrue(store.guardrails.isEmpty());
@@ -187,7 +187,7 @@ class RenderServiceImplUnitTest {
                 () -> store.renderService.parse(store.organizationId, store.versionId, tree));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode());
         assertEquals(MCP_FILE, exception.getErrorValues().get(RenderConstant.FIELD_PATH));
         assertTrue(store.rowCounts().stream().allMatch(count -> count == 0));
         assertTrue(store.blobs.isEmpty());
@@ -206,7 +206,7 @@ class RenderServiceImplUnitTest {
         // Assert
         assertEquals(1, refusals.size());
         assertEquals(MCP_FILE, refusals.get(0).path());
-        assertEquals(ExceptionDomainKayaError.RENDER_NOT_DELIVERABLE.getCode(), refusals.get(0).errorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_NOT_DELIVERABLE.getCode(), refusals.get(0).errorCode());
     }
 
     @Test
@@ -308,7 +308,7 @@ class RenderServiceImplUnitTest {
                 () -> store.renderService.parseOne(store.organizationId, store.versionId, pipeline));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode());
         assertTrue(store.blobs.isEmpty());
     }
 
@@ -325,7 +325,7 @@ class RenderServiceImplUnitTest {
                 () -> store.renderService.parseOne(store.organizationId, store.versionId, invalid));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
         assertEquals(counts, store.rowCounts());
         assertSameTree(before.stream().map(RenderedFile::toSource).toList(), render());
     }
@@ -341,7 +341,7 @@ class RenderServiceImplUnitTest {
                 () -> store.renderService.parse(store.organizationId, store.versionId, tree));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
         assertTrue(store.rowCounts().stream().allMatch(count -> count == 0));
         assertTrue(store.blobs.isEmpty());
     }
@@ -356,7 +356,7 @@ class RenderServiceImplUnitTest {
                 () -> store.renderService.parseOne(store.organizationId, store.versionId, invalid));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_INVALID_FILE.getCode(), exception.getErrorCode());
         assertTrue(store.rules.isEmpty());
     }
 
@@ -371,7 +371,7 @@ class RenderServiceImplUnitTest {
         for (SourceFile file : files) {
             ValidationException exception = assertThrows(ValidationException.class,
                     () -> store.renderService.parseOne(store.organizationId, store.versionId, file));
-            assertEquals(ExceptionDomainKayaError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode(), file.path());
+            assertEquals(ExceptionDomainSkillsError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode(), file.path());
         }
         assertTrue(store.blobs.isEmpty());
     }
@@ -387,7 +387,7 @@ class RenderServiceImplUnitTest {
                 () -> store.renderService.parse(store.organizationId, store.versionId, tree));
 
         // Assert
-        assertEquals(ExceptionDomainKayaError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode());
+        assertEquals(ExceptionDomainSkillsError.RENDER_NOT_DELIVERABLE.getCode(), exception.getErrorCode());
         assertTrue(store.rowCounts().stream().allMatch(count -> count == 0));
     }
 

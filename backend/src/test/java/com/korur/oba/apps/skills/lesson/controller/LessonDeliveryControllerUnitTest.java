@@ -58,10 +58,10 @@ import com.korur.oba.dojo.exception.handler.mvc_layer.GlobalExceptionHandler;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.skills.lesson.dto.request.LessonDeliveryQueryRequest;
@@ -110,7 +110,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class LessonDeliveryControllerUnitTest {
 
-    private static final String DELIVERY = "/kaya/delivery/lessons";
+    private static final String DELIVERY = "/skills/delivery/lessons";
     private static final String REMOTE_URL = "remoteUrl";
     private static final String PAGE = "page";
     private static final String ETAG = "etag";
@@ -126,7 +126,7 @@ class LessonDeliveryControllerUnitTest {
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
@@ -148,8 +148,8 @@ class LessonDeliveryControllerUnitTest {
         rateLimiter = new LessonDeliveryRateLimiter(Clock.fixed(Instant.parse("2026-11-25T09:00:00Z"), ZoneOffset.UTC));
         bulkhead = new LessonDeliveryBulkhead(loggingService);
         LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService,
-                userAccessHelper, rateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                sessionQueryService, skillsUserQueryService, repositoryQueryService,
+                userAccessHelper, rateLimiter, new LessonMapper(repositoryQueryService, skillsUserQueryService,
                         new DeliveryProposalProperties("https://app.example.com")),
                 loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
@@ -329,7 +329,7 @@ class LessonDeliveryControllerUnitTest {
         @Test
         void addLesson_chargesBeforeTheLessonIsWritten() {
             when(lessonService.create(principal, request))
-                    .thenReturn(new LessonDeliveryCreatedResponse(UUID.randomUUID(), "https://kaya.example.com/lessons/1"));
+                    .thenReturn(new LessonDeliveryCreatedResponse(UUID.randomUUID(), "https://skills.example.com/lessons/1"));
 
             assertEquals(201, controller.addLesson(principal, request).getStatusCode().value());
 
@@ -340,7 +340,7 @@ class LessonDeliveryControllerUnitTest {
 
         @Test
         void addLesson_overABudget_writesNothing() {
-            TooManyRequestsException refusal = new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
+            TooManyRequestsException refusal = new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED,
                     Duration.ofSeconds(30));
             doThrow(refusal).when(lessonService).admitCreate(principal);
 

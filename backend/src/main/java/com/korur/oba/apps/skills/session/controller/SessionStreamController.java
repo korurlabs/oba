@@ -38,7 +38,7 @@ import com.korur.oba.apps.skills.session.service.SessionLiveService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/stream")
+@RequestMapping("/skills/stream")
 @Tag(name = "Session stream", description = "Live changes to the organization's sessions")
 public class SessionStreamController {
 

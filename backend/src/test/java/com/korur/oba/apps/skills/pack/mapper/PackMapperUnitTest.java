@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.dto.request.PackUpdateRequest;
 import com.korur.oba.apps.skills.pack.dto.response.PackDetailResponse;
 import com.korur.oba.apps.skills.pack.dto.response.PackRepositoryResponse;
@@ -40,7 +40,7 @@ import com.korur.oba.apps.skills.version.entity.Version;
  *
  * Bigger picture:
  * The folders and current versions a test passes in are the values the callers read in other
- * domains; the proposers' names come from a mocked {@link KayaUserQueryService}, so a test chooses
+ * domains; the proposers' names come from a mocked {@link SkillsUserQueryService}, so a test chooses
  * them and checks that a list names its people in one lookup.
  *
  * @docType STANDARD
@@ -55,13 +55,13 @@ class PackMapperUnitTest {
     private static final UUID ORGANIZATION = UUID.randomUUID();
 
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     private PackMapper mapper;
 
     @BeforeEach
     void setUp() {
-        mapper = new PackMapper(kayaUserQueryService);
+        mapper = new PackMapper(skillsUserQueryService);
     }
 
     // A pack with every field set to a distinct value, deleted so deletedAt is filled too.
@@ -195,7 +195,7 @@ class PackMapperUnitTest {
             // A pack mounted in one folder whose current version Ada proposed.
             Pack pack = aPack();
             Version currentVersion = aCurrentVersion(pack.getCurrentVersionId());
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(currentVersion.getProposedBy())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(currentVersion.getProposedBy())))
                     .thenReturn(Map.of(currentVersion.getProposedBy(), "Ada Lovelace"));
 
             // Act: the pack list is described.
@@ -234,7 +234,7 @@ class PackMapperUnitTest {
             assertThat(packResponse.lastChangedAt()).isNull();
             assertThat(packResponse.lastChangedBy()).isNull();
             assertThat(packResponse.lastChangedByName()).isNull();
-            verifyNoInteractions(kayaUserQueryService);
+            verifyNoInteractions(skillsUserQueryService);
         }
 
         @Test
@@ -260,7 +260,7 @@ class PackMapperUnitTest {
             Pack backend = aPack();
             Pack frontend = aPackWithoutVersion("frontend");
             Version currentVersion = aCurrentVersion(backend.getCurrentVersionId());
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(currentVersion.getProposedBy())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(currentVersion.getProposedBy())))
                     .thenReturn(Map.of(currentVersion.getProposedBy(), "Ada Lovelace"));
 
             // Act: the pack list is described.
@@ -273,7 +273,7 @@ class PackMapperUnitTest {
             assertThat(packList).extracting(PackResponse::mountPaths)
                     .containsExactly(List.of("projects/kagi"), List.of());
             assertThat(packList).extracting(PackResponse::lastChangedByName).containsExactly("Ada Lovelace", null);
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION,
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION,
                     Set.of(currentVersion.getProposedBy()));
         }
 
@@ -292,7 +292,7 @@ class PackMapperUnitTest {
                     .decidedAt(Instant.parse("2026-12-19T08:30:00Z"))
                     .build();
             UUID ada = backendVersion.getProposedBy();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(ada)))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(ada)))
                     .thenReturn(Map.of(ada, "Ada Lovelace"));
 
             // Act: the pack list is described.
@@ -302,7 +302,7 @@ class PackMapperUnitTest {
             // Assert: both rows name Ada, and her name was read in one lookup.
             assertThat(packList).extracting(PackResponse::lastChangedByName)
                     .containsExactly("Ada Lovelace", "Ada Lovelace");
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(ada));
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(ada));
         }
     }
 

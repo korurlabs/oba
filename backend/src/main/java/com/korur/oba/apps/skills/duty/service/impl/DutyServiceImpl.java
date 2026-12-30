@@ -79,7 +79,7 @@ public class DutyServiceImpl implements DutyService {
         // Record that a duty is about to be created; it has no id yet, and the log context says who asks and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_CREATING);
         // A duty sets what an agent does every day, so only a person creates one, whatever role an agent has.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
         // Refuse an agent that could not do the runs.
         dutyValidator.ensureAgentUsable(organizationId, request.agentUserId());
         // Refuse a named person who could not act when the duty needs attention.
@@ -108,7 +108,7 @@ public class DutyServiceImpl implements DutyService {
         // Record which duty is about to change; the log context already says who asks and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_UPDATING, dutyId);
         // A duty sets what an agent does every day, so only a person changes one, whatever role an agent has.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
         // Only a duty of the organization may be changed; any other id is refused as not found.
         Duty duty = dutyValidator.ensureDutyExists(organizationId, dutyId);
         // Refuse the change when someone saved the duty after this client read it.
@@ -143,7 +143,7 @@ public class DutyServiceImpl implements DutyService {
         // Record which duty is about to start; the log context already says who asks and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STARTING, dutyId);
         // A started duty lets an agent work every day, so only a person starts one, whatever role an agent has.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
         // Wait for a change, start or stop that is being saved, so the start decides on the newest state.
         Duty duty = dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId);
         // Refuse the start when the duty is no longer the one this person read.
@@ -173,7 +173,7 @@ public class DutyServiceImpl implements DutyService {
         // Record which duty is about to stop; the log context already says who asks and where.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_STOPPING, dutyId);
         // Whether an agent goes on working is up to people, so only a person stops a duty, whatever role an agent has.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
         // Wait for a change or start that is being saved, so the stop applies to the newest state.
         Duty duty = dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId);
         // Keep the status and the version the duty had until now, because the stop may replace both.

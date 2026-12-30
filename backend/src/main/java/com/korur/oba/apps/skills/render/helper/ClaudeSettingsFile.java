@@ -28,7 +28,7 @@ import com.korur.oba.apps.skills.settings.constant.SettingsConstant;
 
 /**
  * Writes the guardrails into the .claude/settings.json a release delivers. A pack's settings source holds
- * the keys Kaya does not generate (env, attribution, statusLine and the like); the permissions.allow, ask
+ * the keys Skills does not generate (env, attribution, statusLine and the like); the permissions.allow, ask
  * and deny lists and the hooks come from the {@link GuardrailSourceInternal}s, spelled per pattern by
  * {@link #entries}, so the Guardrails page ({@link GuardrailMappings}) shows exactly what this writes.
  *

@@ -46,7 +46,7 @@ class RenderAtomicityIT extends AbstractVersionIT {
     }
 
     private long blobCount() {
-        return count("SELECT count(*) FROM kaya.blobs WHERE organization_id = ?", tenant.organization().getId());
+        return count("SELECT count(*) FROM skills.blobs WHERE organization_id = ?", tenant.organization().getId());
     }
 
     private List<String> files() {

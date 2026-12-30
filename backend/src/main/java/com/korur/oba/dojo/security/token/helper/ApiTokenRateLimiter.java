@@ -20,7 +20,7 @@ import com.korur.oba.dojo.security.token.constant.ApiTokenConstant;
 
 /**
  * The request budget of each API token whose kind has one: a fixed one-minute window per token, held in
- * memory, as the Kaya ingest budget of a machine token is. A token over its budget is a runaway or
+ * memory, as the Skills ingest budget of a machine token is. A token over its budget is a runaway or
  * steered sender, and refusing it keeps one credential from loading the API for every other caller.
  *
  * The budget is per backend instance, with no shared store: each instance grants the whole budget, so

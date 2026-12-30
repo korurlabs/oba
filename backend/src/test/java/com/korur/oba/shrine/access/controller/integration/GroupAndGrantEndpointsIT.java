@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The group and grant endpoints end to end: the role gate, the status codes, the refusal of another
  * organization's ids, the Everyone group that never changes, soft delete and re-creation, the app
  * revoke events of grant, group and member role writes, and the realtime layer acting on a Kazan loss
- * and not on a Kaya loss.
+ * and not on a Skills loss.
  */
 @RecordApplicationEvents
 class GroupAndGrantEndpointsIT extends AbstractTenantIT {
@@ -312,7 +312,7 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
                 + "AND app = 'KAZAN'::shrine_app_grant_app_enum AND deleted = FALSE", member.getId().toString()));
 
         call(tenant, admin, MockMvcRequestBuilders.post(grantsPath(tenant)),
-                "{\"app\":\"KAYA\",\"groupId\":\"" + group + "\"}")
+                "{\"app\":\"SKILLS\",\"groupId\":\"" + group + "\"}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.groupId").value(group.toString()))
                 .andExpect(jsonPath("$.data.groupName").value("Engineering"));
@@ -365,7 +365,7 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
 
     @Test
     void revokeGrant_thenGrantAgain_softDeletesTheOldRowAndCreatesANewOne() throws Exception {
-        String body = "{\"app\":\"KAYA\",\"userId\":\"" + member.getId() + "\"}";
+        String body = "{\"app\":\"SKILLS\",\"userId\":\"" + member.getId() + "\"}";
         String created = call(tenant, admin, MockMvcRequestBuilders.post(grantsPath(tenant)), body)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String grantId = JsonPath.read(created, "$.data.id");
@@ -408,27 +408,27 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
     }
 
     @Test
-    void revokeEveryoneKaya_publishesOnlyTheKayaEvent() throws Exception {
-        UUID everyoneKaya = grantIdOf(everyoneGroupId(tenant), "KAYA");
+    void revokeEveryoneSkills_publishesOnlyTheSkillsEvent() throws Exception {
+        UUID everyoneSkills = grantIdOf(everyoneGroupId(tenant), "SKILLS");
 
-        call(tenant, admin, MockMvcRequestBuilders.delete(grantsPath(tenant) + "/" + everyoneKaya), null)
+        call(tenant, admin, MockMvcRequestBuilders.delete(grantsPath(tenant) + "/" + everyoneSkills), null)
                 .andExpect(status().isOk());
 
-        assertEquals(Set.of(App.KAYA), revokedUsersByApp().keySet());
-        assertTrue(revokedUsers(App.KAYA).contains(member.getId()), "the MEMBER lost Kaya");
+        assertEquals(Set.of(App.SKILLS), revokedUsersByApp().keySet());
+        assertTrue(revokedUsers(App.SKILLS).contains(member.getId()), "the MEMBER lost Skills");
         assertEquals(0, applicationEvents.stream(AccessRevokedEvent.class).count());
     }
 
     @Test
-    void revokeKayaThenKazan_onlyTheKazanLossDropsTheMembersRealtimeTicket() throws Exception {
+    void revokeSkillsThenKazan_onlyTheKazanLossDropsTheMembersRealtimeTicket() throws Exception {
         issueRealtimeTicket(tenant, member);
         assertEquals(1, realtimeTicketStore.countLive(member.getId(), Instant.now()));
 
         call(tenant, admin, MockMvcRequestBuilders.delete(grantsPath(tenant) + "/"
-                + grantIdOf(everyoneGroupId(tenant), "KAYA")), null).andExpect(status().isOk());
+                + grantIdOf(everyoneGroupId(tenant), "SKILLS")), null).andExpect(status().isOk());
 
         assertEquals(1, realtimeTicketStore.countLive(member.getId(), Instant.now()),
-                "Kaya sends no realtime signals, so its loss keeps the ticket");
+                "Skills sends no realtime signals, so its loss keeps the ticket");
 
         call(tenant, admin, MockMvcRequestBuilders.delete(grantsPath(tenant) + "/"
                 + grantIdOf(everyoneGroupId(tenant), "KAZAN")), null).andExpect(status().isOk());
@@ -482,7 +482,7 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
         UUID group = createGroupThroughApi(tenant, admin, "Engineering");
         call(tenant, admin, MockMvcRequestBuilders.post(groupsPath(tenant) + "/" + group + "/members"),
                 "{\"userIds\":[\"" + member.getId() + "\"]}").andExpect(status().isOk());
-        addDirectGrant(tenant, member, "KAYA");
+        addDirectGrant(tenant, member, "SKILLS");
 
         call(tenant, admin, MockMvcRequestBuilders.delete("/organizations/" + tenant.id() + "/members/" + member.getId()), null)
                 .andExpect(status().isOk());
@@ -498,7 +498,7 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
         UUID group = createGroupThroughApi(tenant, admin, "Engineering");
         call(tenant, admin, MockMvcRequestBuilders.post(groupsPath(tenant) + "/" + group + "/members"),
                 "{\"userIds\":[\"" + member.getId() + "\"]}").andExpect(status().isOk());
-        addDirectGrant(tenant, member, "KAYA");
+        addDirectGrant(tenant, member, "SKILLS");
 
         call(tenant, member, MockMvcRequestBuilders.delete("/organizations/" + tenant.id() + "/members/me"), null)
                 .andExpect(status().isOk());
@@ -537,15 +537,15 @@ class GroupAndGrantEndpointsIT extends AbstractTenantIT {
     }
 
     @Test
-    void changeRole_memberToGuest_publishesOnlyKayaOtakDriveAndMailAndKeepsTheRealtimeTicket() throws Exception {
+    void changeRole_memberToGuest_publishesOnlySkillsOtakDriveAndMailAndKeepsTheRealtimeTicket() throws Exception {
         issueRealtimeTicket(tenant, member);
         applicationEvents.clear();
 
         changeRole(tenant, admin, member, OrganizationMemberRole.GUEST).andExpect(status().isOk());
 
-        assertEquals(Map.of(App.KAYA, Set.of(member.getId()), App.OTAK, Set.of(member.getId()),
+        assertEquals(Map.of(App.SKILLS, Set.of(member.getId()), App.OTAK, Set.of(member.getId()),
                         App.DRIVE, Set.of(member.getId()), App.MAIL, Set.of(member.getId())),
-                revokedUsersByApp(), "a GUEST loses Kaya, Otak, Drive and Mail and keeps Kazan and Kalkan through the Everyone grants");
+                revokedUsersByApp(), "a GUEST loses Skills, Otak, Drive and Mail and keeps Kazan and Kalkan through the Everyone grants");
         assertEquals(1, realtimeTicketStore.countLive(member.getId(), Instant.now()),
                 "the member keeps Kazan, so the ticket stays");
     }

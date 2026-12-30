@@ -23,7 +23,7 @@ import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.skills.lesson.dto.request.LessonRequest;
@@ -107,7 +107,7 @@ class LessonControllerUnitTest {
     }
 
     private static TooManyRequestsException overTheUserReadBudget() {
-        return new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, Duration.ofSeconds(30));
+        return new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, Duration.ofSeconds(30));
     }
 
     /** The CLI reads of colleagues in the same organization that fill the organization's cap. */
@@ -171,7 +171,7 @@ class LessonControllerUnitTest {
                     () -> whileReading(theMemberAtTheirCap(),
                             () -> controller.getLessons(user, organizationId, new LessonQueryRequest())));
 
-            assertEquals(ExceptionDomainKayaError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.SEC_RATE_LIMITED.getCode(), refusal.getErrorCode());
             assertNull(refusal.getErrorValues());
             verifyChargedButNotRead();
         }
@@ -276,7 +276,7 @@ class LessonControllerUnitTest {
 
         @Test
         void createLesson_memberOverTheBudget_writesNothing() {
-            TooManyRequestsException refusal = new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED,
+            TooManyRequestsException refusal = new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED,
                     Duration.ofSeconds(30));
             doThrow(refusal).when(lessonService).admitCreate(user);
 

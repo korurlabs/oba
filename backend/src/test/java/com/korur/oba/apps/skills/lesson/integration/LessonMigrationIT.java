@@ -25,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * and lessons go with their repository and organization but never with their author. A lesson always
  * names its status, and the lessons written before the review existed became APPROVED, which a scratch
  * database migrated from the version before proves (see {@link ScratchDatabases}).
+ *
+ * The scratch database stays at a version before the schema was renamed to skills, so the SQL run on it
+ * names the former schema kaya and its enum types.
  */
 class LessonMigrationIT extends AbstractLessonIT {
 
@@ -46,7 +49,7 @@ class LessonMigrationIT extends AbstractLessonIT {
     }
 
     private long lessonCount(Fixture fixture) {
-        return count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ?", fixture.tenant().organization().getId());
+        return count("SELECT count(*) FROM skills.lessons WHERE organization_id = ?", fixture.tenant().organization().getId());
     }
 
     @Test
@@ -107,11 +110,11 @@ class LessonMigrationIT extends AbstractLessonIT {
         lessonRepository.saveAndFlush(lesson(fixture, "repo lesson", "body").repositoryId(repositoryId).build());
         lessonRepository.saveAndFlush(lesson(fixture, "wide lesson", "body").build());
 
-        jdbcTemplate.update("DELETE FROM kaya.sessions WHERE repository_id = ?", repositoryId);
-        jdbcTemplate.update("DELETE FROM kaya.repositories WHERE id = ?", repositoryId);
+        jdbcTemplate.update("DELETE FROM skills.sessions WHERE repository_id = ?", repositoryId);
+        jdbcTemplate.update("DELETE FROM skills.repositories WHERE id = ?", repositoryId);
 
         assertEquals(1L, lessonCount(fixture));
-        assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE organization_id = ? AND repository_id IS NULL",
+        assertEquals(1L, count("SELECT count(*) FROM skills.lessons WHERE organization_id = ? AND repository_id IS NULL",
                 fixture.tenant().organization().getId()));
     }
 
@@ -130,7 +133,7 @@ class LessonMigrationIT extends AbstractLessonIT {
         Fixture fixture = newFixture();
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-                "INSERT INTO kaya.lessons (title, body, organization_id, user_id) VALUES ('title', 'body', ?, ?)",
+                "INSERT INTO skills.lessons (title, body, organization_id, user_id) VALUES ('title', 'body', ?, ?)",
                 fixture.tenant().organization().getId(), fixture.ada().user().getId()));
         assertEquals(0L, lessonCount(fixture));
     }

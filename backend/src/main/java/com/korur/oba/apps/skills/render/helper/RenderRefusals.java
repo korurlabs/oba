@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.apps.skills.render.constant.RenderConstant;
 import com.korur.oba.apps.skills.validation.dto.embedded.Violation;
@@ -32,10 +32,10 @@ public final class RenderRefusals {
      *
      * @param path   the delivered path
      * @param reason what is wrong, in words
-     * @return the exception with {@link ExceptionDomainKayaError#RENDER_INVALID_FILE}
+     * @return the exception with {@link ExceptionDomainSkillsError#RENDER_INVALID_FILE}
      */
     public static ValidationException invalidFile(String path, String reason) {
-        return new ValidationException(ExceptionDomainKayaError.RENDER_INVALID_FILE,
+        return new ValidationException(ExceptionDomainSkillsError.RENDER_INVALID_FILE,
                 Map.of(RenderConstant.FIELD_PATH, path, RenderConstant.FIELD_REASON, reason));
     }
 
@@ -44,10 +44,10 @@ public final class RenderRefusals {
      *
      * @param path       the delivered path of the first violation
      * @param violations every violation found
-     * @return the exception with {@link ExceptionDomainKayaError#RENDER_INVALID_FILE} and the violations
+     * @return the exception with {@link ExceptionDomainSkillsError#RENDER_INVALID_FILE} and the violations
      */
     public static ValidationException violations(String path, List<Violation> violations) {
-        return new ValidationException(ExceptionDomainKayaError.RENDER_INVALID_FILE,
+        return new ValidationException(ExceptionDomainSkillsError.RENDER_INVALID_FILE,
                 Map.of(RenderConstant.FIELD_PATH, path, RenderConstant.FIELD_REASON, RenderConstant.VALIDATION_FAILED_REASON,
                         RenderConstant.FIELD_VIOLATIONS, violations));
     }
@@ -57,10 +57,10 @@ public final class RenderRefusals {
      *
      * @param path   the path
      * @param reason why it is not delivered
-     * @return the exception with {@link ExceptionDomainKayaError#RENDER_NOT_DELIVERABLE}
+     * @return the exception with {@link ExceptionDomainSkillsError#RENDER_NOT_DELIVERABLE}
      */
     public static ValidationException notDeliverable(String path, String reason) {
-        return new ValidationException(ExceptionDomainKayaError.RENDER_NOT_DELIVERABLE,
+        return new ValidationException(ExceptionDomainSkillsError.RENDER_NOT_DELIVERABLE,
                 Map.of(RenderConstant.FIELD_PATH, path, RenderConstant.FIELD_REASON, reason));
     }
 }

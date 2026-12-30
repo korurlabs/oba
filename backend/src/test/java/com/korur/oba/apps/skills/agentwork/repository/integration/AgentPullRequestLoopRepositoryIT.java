@@ -74,9 +74,9 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
     @AfterEach
     void cleanUp() {
         for (UUID id : organizationIds) {
-            jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.agent_pull_requests WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.plans WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.agent_runs WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
@@ -112,7 +112,7 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         // Assert
         assertThat(first).isEqualTo(1);
         assertThat(again).isZero();
-        assertThat(count("SELECT count(*) FROM kaya.agent_pull_request_deliveries WHERE github_delivery_id = ?",
+        assertThat(count("SELECT count(*) FROM skills.agent_pull_request_deliveries WHERE github_delivery_id = ?",
                 deliveryId)).isEqualTo(1);
     }
 
@@ -306,7 +306,7 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         // Assert
         assertThat(first).isEqualTo(1);
         assertThat(again).isZero();
-        assertThat(jdbc.queryForMap("SELECT fired_at, fire_status, fire_count FROM kaya.agent_runs WHERE id = ?",
+        assertThat(jdbc.queryForMap("SELECT fired_at, fire_status, fire_count FROM skills.agent_runs WHERE id = ?",
                 run.getId())).containsEntry("fired_at", null).containsEntry("fire_status", null)
                 .containsEntry("fire_count", 0);
     }
@@ -332,7 +332,7 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         // Assert
         assertThat(first).isEqualTo(1);
         assertThat(again).isZero();
-        assertThat(jdbc.queryForObject("SELECT state::text FROM kaya.agent_runs WHERE id = ?", String.class,
+        assertThat(jdbc.queryForObject("SELECT state::text FROM skills.agent_runs WHERE id = ?", String.class,
                 run.getId())).isEqualTo("TIMED_OUT");
     }
 
@@ -475,8 +475,8 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
     }
 
     private void setHead(AgentPullRequest pullRequest, String headSha, AgentPullRequestState state) {
-        jdbc.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, "
-                + "state = ?::kaya_agent_pull_request_state_enum WHERE id = ?", headSha, state.name(),
+        jdbc.update("UPDATE skills.agent_pull_requests SET head_sha = ?, "
+                + "state = ?::skills_agent_pull_request_state_enum WHERE id = ?", headSha, state.name(),
                 pullRequest.getId());
     }
 
@@ -491,7 +491,7 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
     }
 
     private Map<String, Object> verdictOf(Fixture fixture) {
-        return jdbc.queryForMap("SELECT reviewed_head_sha, changes_requested_url FROM kaya.agent_pull_requests "
+        return jdbc.queryForMap("SELECT reviewed_head_sha, changes_requested_url FROM skills.agent_pull_requests "
                 + "WHERE id = ?", fixture.pullRequest().getId());
     }
 

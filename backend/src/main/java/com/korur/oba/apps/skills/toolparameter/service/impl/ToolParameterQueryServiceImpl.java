@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -61,7 +61,7 @@ public class ToolParameterQueryServiceImpl implements ToolParameterQueryService 
         return toolParameterRepository.findByIdAndOrganizationId(toolParameterId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ToolParameterServiceLogConstant.TOOL_PARAMETER_NOT_FOUND,
                     toolParameterId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(ToolParameterConstant.FIELD_TOOL_PARAMETER_ID, toolParameterId.toString()));
         });
     }

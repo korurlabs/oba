@@ -23,7 +23,7 @@ import com.korur.oba.apps.skills.agentwork.enums.AgentMergeRetryStep;
 import com.korur.oba.apps.skills.agentwork.enums.AgentPullRequestSizeCheckState;
 import com.korur.oba.apps.skills.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.skills.agentwork.properties.AgentReviewProperties;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.client.GithubReviewerClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
@@ -87,7 +87,7 @@ public class AgentReviewValidator {
      * no reviewer agent is configured is refused, because the review is posted in the reviewer account's name.
      *
      * @param user the caller
-     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_REVIEW_NOT_REVIEWER_AGENT}
+     * @throws ForbiddenException {@link ExceptionDomainSkillsError#AGW_REVIEW_NOT_REVIEWER_AGENT}
      */
     public void ensureReviewerAgent(User user) {
         if (AgentValidator.isAgent(user) && user.getId().equals(agentReviewProperties.getAgentUserId())) {
@@ -95,7 +95,7 @@ public class AgentReviewValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.NOT_REVIEWER_AGENT,
                 user.getId());
-        throw new ForbiddenException(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT);
+        throw new ForbiddenException(ExceptionDomainSkillsError.AGW_REVIEW_NOT_REVIEWER_AGENT);
     }
 
     /**
@@ -122,7 +122,7 @@ public class AgentReviewValidator {
      *
      * @param repository the repository the request names, as "owner/name"
      * @return the repository as the review list spells it
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_REVIEW_REPOSITORY_NOT_ALLOWED} naming the
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_REVIEW_REPOSITORY_NOT_ALLOWED} naming the
      *                             repository
      */
     public String ensureRepositoryOrFolderListed(String repository) {
@@ -133,7 +133,7 @@ public class AgentReviewValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.REPOSITORY_NOT_ALLOWED,
                 repository);
-        throw new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED,
+        throw new ValidationException(ExceptionDomainSkillsError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED,
                 Map.of(AgentReviewConstant.FIELD_REPOSITORY, repository));
     }
 
@@ -157,13 +157,13 @@ public class AgentReviewValidator {
      * Ensures the agent's organization owns the GitHub integration, so GitHub is read for it only.
      *
      * @param organizationId the agent's organization
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_NOT_CONFIGURED}
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_GITHUB_NOT_CONFIGURED}
      */
     public void ensureGithubEnabled(UUID organizationId) {
         if (!githubClient.isEnabledFor(organizationId)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.GITHUB_NOT_CONFIGURED,
                     organizationId);
-            throw new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_NOT_CONFIGURED);
+            throw new NotFoundException(ExceptionDomainSkillsError.AGW_GITHUB_NOT_CONFIGURED);
         }
     }
 
@@ -173,7 +173,7 @@ public class AgentReviewValidator {
      * @param repository the repository as the review list spells it
      * @param number     the pull request number
      * @return the pull request as GitHub returned it
-     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_PULL_REQUEST_NOT_FOUND} naming the
+     * @throws NotFoundException {@link ExceptionDomainSkillsError#AGW_GITHUB_PULL_REQUEST_NOT_FOUND} naming the
      *                           repository
      */
     public GithubPullRequestPayload ensurePullRequestExists(String repository, int number) {
@@ -181,7 +181,7 @@ public class AgentReviewValidator {
                 .orElseThrow(() -> {
                     loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
                             AgentReviewExceptionLogConstant.PULL_REQUEST_NOT_FOUND, repository, number);
-                    return new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND,
+                    return new NotFoundException(ExceptionDomainSkillsError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND,
                             Map.of(AgentReviewConstant.FIELD_REPOSITORY, repository));
                 });
     }
@@ -192,7 +192,7 @@ public class AgentReviewValidator {
      *
      * @param pullRequest the pull request as read now
      * @param repository  the repository as the review list spells it
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_REVIEW_PULL_REQUEST_NOT_OPEN} naming the state
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_REVIEW_PULL_REQUEST_NOT_OPEN} naming the state
      */
     public void ensurePullRequestOpen(GithubPullRequestPayload pullRequest, String repository) {
         GithubPullRequestState state = pullRequest.state();
@@ -201,7 +201,7 @@ public class AgentReviewValidator {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.PULL_REQUEST_NOT_OPEN,
                 repository, pullRequest.number(), state);
-        throw new ConflictException(ExceptionDomainKayaError.AGW_REVIEW_PULL_REQUEST_NOT_OPEN,
+        throw new ConflictException(ExceptionDomainSkillsError.AGW_REVIEW_PULL_REQUEST_NOT_OPEN,
                 Map.of(AgentReviewConstant.FIELD_STATE, state.name()));
     }
 
@@ -214,7 +214,7 @@ public class AgentReviewValidator {
      * @param pullRequest    the pull request as read now, with its author's login and association
      * @param organizationId the agent's organization
      * @param repository     the repository as the review list spells it
-     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_REVIEW_AUTHOR_NOT_MEMBER} for a pull request
+     * @throws ForbiddenException {@link ExceptionDomainSkillsError#AGW_REVIEW_AUTHOR_NOT_MEMBER} for a pull request
      *                            of any other author
      */
     public void ensureAuthorIsMember(GithubPullRequestPayload pullRequest, UUID organizationId, String repository) {
@@ -225,7 +225,7 @@ public class AgentReviewValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTHOR_NOT_MEMBER,
                 repository, pullRequest.number(), pullRequest.authorLogin(), pullRequest.authorAssociation(),
                 organizationId);
-        throw new ForbiddenException(ExceptionDomainKayaError.AGW_REVIEW_AUTHOR_NOT_MEMBER);
+        throw new ForbiddenException(ExceptionDomainSkillsError.AGW_REVIEW_AUTHOR_NOT_MEMBER);
     }
 
     /**
@@ -235,14 +235,14 @@ public class AgentReviewValidator {
      * @param pullRequest the pull request as read now
      * @param headSha     the head commit the request names
      * @param repository  the repository as the review list spells it
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_REVIEW_HEAD_MOVED} naming both commits
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_REVIEW_HEAD_MOVED} naming both commits
      */
     public void ensureHeadCurrent(GithubPullRequestPayload pullRequest, String headSha, String repository) {
         String currentHeadSha = pullRequest.headSha();
         if (!headSha.equals(currentHeadSha)) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.HEAD_MOVED,
                     repository, pullRequest.number(), headSha, currentHeadSha);
-            throw new ConflictException(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED,
+            throw new ConflictException(ExceptionDomainSkillsError.AGW_REVIEW_HEAD_MOVED,
                     Map.of(AgentReviewConstant.FIELD_HEAD_SHA, headSha,
                             AgentReviewConstant.FIELD_CURRENT_HEAD_SHA, currentHeadSha));
         }
@@ -253,7 +253,7 @@ public class AgentReviewValidator {
      *
      * @param openRunExists whether an approval meets an open run
      * @param pullRequest   the agent run's pull request; read only when there is an open run
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_OPEN} when there is an open run
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_RUN_OPEN} when there is an open run
      */
     public void ensureNoOpenRunForApproval(boolean openRunExists, AgentPullRequest pullRequest) {
         // The reviewer agent approves once the run has ended.
@@ -261,12 +261,12 @@ public class AgentReviewValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     AgentReviewExceptionLogConstant.APPROVAL_DURING_OPEN_RUN, pullRequest.getRepositoryFullName(),
                     pullRequest.getNumber(), pullRequest.getTicketId());
-            throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN);
+            throw new ConflictException(ExceptionDomainSkillsError.AGW_RUN_OPEN);
         }
     }
 
     /**
-     * Ensures the head Kaya recorded did not move past the reviewed one while the approval was judged, because the
+     * Ensures the head Skills recorded did not move past the reviewed one while the approval was judged, because the
      * approval would then clear a request for changes on a newer head. A record that catches up with the reviewed
      * head passes.
      *
@@ -274,7 +274,7 @@ public class AgentReviewValidator {
      * @param freshHeadSha    the recorded head right before the post
      * @param reviewedHeadSha the head commit the request names
      * @param repository      the repository as the review list spells it
-     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_REVIEW_HEAD_MOVED} when the record moved to
+     * @throws ConflictException {@link ExceptionDomainSkillsError#AGW_REVIEW_HEAD_MOVED} when the record moved to
      *                           another commit than the reviewed one
      */
     public void ensureRecordedHeadNotMoved(String firstHeadSha, String freshHeadSha, String reviewedHeadSha,
@@ -283,7 +283,7 @@ public class AgentReviewValidator {
         if (freshHeadSha != null && !freshHeadSha.equals(firstHeadSha) && !freshHeadSha.equals(reviewedHeadSha)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.RECORDED_HEAD_MOVED,
                     repository, reviewedHeadSha, firstHeadSha, freshHeadSha);
-            throw new ConflictException(ExceptionDomainKayaError.AGW_REVIEW_HEAD_MOVED);
+            throw new ConflictException(ExceptionDomainSkillsError.AGW_REVIEW_HEAD_MOVED);
         }
     }
 
@@ -367,10 +367,10 @@ public class AgentReviewValidator {
      * delivery is made up for exactly as the delivery would have asked. An open pull request that is no draft
      * stands in for an action that brings a head to review. Nothing is refused here.
      *
-     * @param agentPullRequest    the row Kaya keeps for the pull request, with the head it recorded
+     * @param agentPullRequest    the row Skills keeps for the pull request, with the head it recorded
      * @param pullRequest         the pull request as read from GitHub now
      * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
-     * @return true when the pull request is open and no draft, GitHub's head is the one Kaya recorded, it merges
+     * @return true when the pull request is open and no draft, GitHub's head is the one Skills recorded, it merges
      *         into the default branch, its head branch lives in the same repository, a reviewer agent is
      *         configured, the repository is in the review list, and its author is an active member by
      *         {@link #isAuthorAnActiveMember}
@@ -382,8 +382,8 @@ public class AgentReviewValidator {
             return false;
         }
 
-        // The ask is about the head Kaya recorded and checked; a head that moved since is asked for by its
-        // own delivery, or by a sweep once Kaya has recorded it and the wait has passed.
+        // The ask is about the head Skills recorded and checked; a head that moved since is asked for by its
+        // own delivery, or by a sweep once Skills has recorded it and the wait has passed.
         if (!pullRequest.headSha().equalsIgnoreCase(agentPullRequest.getHeadSha())) {
             return false;
         }
@@ -401,25 +401,25 @@ public class AgentReviewValidator {
     /**
      * Tells whether the sweep is due to ask the reviewer agent for a review of an agent run's pull request,
      * so a GitHub delivery that was lost or blocked, or a reviewer session that failed, never leaves it waiting
-     * for good. Only facts Kaya holds are read here, so in a repository listed as a whole GitHub is read only for a
+     * for good. Only facts Skills holds are read here, so in a repository listed as a whole GitHub is read only for a
      * pull request that is due; one limited to a folder is read before, to apply that limit. The reviewer agent and
      * the review list are checked here first, and {@link #isOpenPullRequestReviewWanted} checks them again with the
      * rest of the rules.
      *
      * A head without a recorded ask gets the same wait, {@link AgentReviewProperties#getRefireWait}, from the moment
-     * Kaya recorded it. The GitHub delivery asks for a review by itself, and its ask is not recorded when it comes
-     * before Kaya has the row, so an ask at once could start a second review of the same head. The wait lets the
+     * Skills recorded it. The GitHub delivery asks for a review by itself, and its ask is not recorded when it comes
+     * before Skills has the row, so an ask at once could start a second review of the same head. The wait lets the
      * delivery's ask bring its verdict, and a lost delivery is made up for by the first sweep after it.
      *
      * A head that was asked for gets time to be reviewed, {@link AgentReviewProperties#getRefireWait}, before it
      * is asked for again, and after {@link AgentReviewProperties#getMaxFiresPerHead} asks it is left to a person,
      * so a reviewer that keeps failing does not use up the routine's fires.
      *
-     * @param agentPullRequest    the row Kaya keeps for the pull request, with its head, its last ask and the head
+     * @param agentPullRequest    the row Skills keeps for the pull request, with its head, its last ask and the head
      *                            of the reviewer agent's last verdict
      * @param reviewerAgentUserId the reviewer agent configured for this server, null when none is
      * @param now                 the moment the ask would be made
-     * @return true when a reviewer agent is configured, the repository is in the review list, Kaya recorded a head
+     * @return true when a reviewer agent is configured, the repository is in the review list, Skills recorded a head
      *         that has no verdict yet, and that head was either never asked for and recorded at least the wait ago, or
      *         asked for fewer times than allowed and the last time at least the wait ago
      */
@@ -437,7 +437,7 @@ public class AgentReviewValidator {
         Instant latestMomentPastTheWait = now.minus(agentReviewProperties.getRefireWait());
 
         // A head without a recorded ask may still get its verdict from the ask of its GitHub delivery, which is not
-        // recorded when it comes before Kaya has the row.
+        // recorded when it comes before Skills has the row.
         if (!headSha.equalsIgnoreCase(agentPullRequest.getReviewFiredHeadSha())) {
             return !selectHeadRecordedAt(agentPullRequest).isAfter(latestMomentPastTheWait);
         }
@@ -460,7 +460,7 @@ public class AgentReviewValidator {
      * @author oba-agent-1
      * @since 2026-12-28
      * @updated 2026-12-28
-     * @param agentPullRequest the row Kaya keeps for the pull request, with the head it recorded
+     * @param agentPullRequest the row Skills keeps for the pull request, with the head it recorded
      * @param pullRequest      the pull request as read from GitHub now
      * @return true when it is open and no draft, at the recorded head, and its author is an active member
      */
@@ -483,7 +483,7 @@ public class AgentReviewValidator {
      * @author oba-agent-1
      * @since 2026-12-28
      * @updated 2026-12-28
-     * @param agentPullRequest the row Kaya keeps for the pull request
+     * @param agentPullRequest the row Skills keeps for the pull request
      * @param mergeState       what GitHub shows on the pull request now
      * @param now              the moment the step would be taken
      * @return the step to take
@@ -491,7 +491,7 @@ public class AgentReviewValidator {
     public AgentMergeRetryStep selectMergeRetryStep(AgentPullRequest agentPullRequest,
                                                     GithubMergeStatePayload mergeState, Instant now) {
         String headSha = agentPullRequest.getHeadSha();
-        // A head Kaya has not recorded is not judged yet.
+        // A head Skills has not recorded is not judged yet.
         if (headSha == null || !headSha.equalsIgnoreCase(mergeState.headSha())) {
             return AgentMergeRetryStep.NONE;
         }
@@ -560,13 +560,13 @@ public class AgentReviewValidator {
      *
      * Bigger picture:
      * The sweep reports only {@link AgentReviewConstant#CODE_QUALITY_WARNING_WAIT} after the head's push, or else after
-     * Kaya recorded the row, because the open thread may still belong to the previous commit.
+     * Skills recorded the row, because the open thread may still belong to the previous commit.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-28
      * @updated 2026-12-28
-     * @param agentPullRequest the row Kaya keeps for the pull request, with its head and the head last reported
+     * @param agentPullRequest the row Skills keeps for the pull request, with its head and the head last reported
      * @param mergeState       what GitHub shows on the pull request, with the head it was read on
      * @param now              the moment the report would be made
      * @return true when a warning is open on the row's head, which was not reported yet and has had its wait
@@ -588,7 +588,7 @@ public class AgentReviewValidator {
      * {@link AgentReviewProperties#getMaxFiresPerHead} allows, after which a head without a verdict is left to a
      * person.
      *
-     * @param agentPullRequest the row Kaya keeps for the pull request, with its head and its last ask
+     * @param agentPullRequest the row Skills keeps for the pull request, with its head and its last ask
      * @return true when no ask for that head may follow this one
      */
     public boolean isLastReviewAsk(AgentPullRequest agentPullRequest) {
@@ -635,16 +635,16 @@ public class AgentReviewValidator {
      * Tells whether an approved pull request an agent run opened may be handed to GitHub's auto-merge, so the merge
      * queue merges it without a person.
      *
-     * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so the
-     * merge queue would merge past them. An approval must therefore never hand the merge queue a head that Kaya
-     * flagged, or a head Kaya has not read yet: such a pull request waits for a person. Only a merge into the
+     * Skills' agent configuration and push guards only post check runs that the branch rules do not require, so the
+     * merge queue would merge past them. An approval must therefore never hand the merge queue a head that Skills
+     * flagged, or a head Skills has not read yet: such a pull request waits for a person. Only a merge into the
      * default branch ships, so a pull request into any other branch waits for a person too. An agent's pull request
      * also merges without a person only while it is as small as the team keeps a pull request reviewable. The
      * repository's own size check, {@link AgentReviewConstant#AUTO_MERGE_SIZE_CHECK_NAME}, decides that when it ran on
      * the approved head, because it counts what the team counts: tests and generated files do not make a change
      * harder to review the way the code it ships does. A size check that passed there clears the size up to
      * {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK} of GitHub's total, because its excluded
-     * paths match by folder name; one still queued or running, one that did not pass, or one Kaya could not read
+     * paths match by folder name; one still queued or running, one that did not pass, or one Skills could not read
      * leaves the pull request to a person. The check also passes a larger pull request that carries
      * {@link AgentReviewConstant#AUTO_MERGE_SIZE_OVERRIDE_LABEL}, which is a person's call, so such a pass, like a head
      * without any run of that check, as in a repository without it, is held to GitHub's count of added plus deleted
@@ -654,13 +654,13 @@ public class AgentReviewValidator {
      * The reviewer agent's approval stands in for a second person, so it never clears the work of the reviewer
      * agent's own run, the same way a plan an agent wrote is never that agent's to decide, see
      * {@link com.korur.oba.apps.skills.plan.validator.PlanValidator#ensureNotOwnAgentDecision}. A pull request whose
-     * run Kaya cannot find names no agent, so it is not cleared either.
+     * run Skills cannot find names no agent, so it is not cleared either.
      *
      * This is asked before the approval is posted and never stops it, so a withheld auto-merge is no refusal and is
      * logged at info with its reason. In a repository listed with a folder,
      * {@link #areBranchRulesSufficientForAutoMerge} must agree as well.
      *
-     * @param agentPullRequest      the row Kaya keeps for the pull request, with the head it last read and its guard
+     * @param agentPullRequest      the row Skills keeps for the pull request, with the head it last read and its guard
      *                              findings
      * @param pullRequest           the pull request as read from GitHub before the review was posted
      * @param approvedHeadSha       the head commit the approval is for
@@ -668,7 +668,7 @@ public class AgentReviewValidator {
      * @param openingRunAgentUserId the agent whose run opened the pull request, null when that run is not found
      * @param sizeCheck             what the repository's own size check says about the approved head, as read from
      *                              GitHub before this is asked
-     * @return true when Kaya knows the run that opened the pull request and it is not the reviewer agent's, Kaya read
+     * @return true when Skills knows the run that opened the pull request and it is not the reviewer agent's, Skills read
      *         the approved head, none of its guards flagged the pull request, it merges into the default branch, the
      *         repository's size check has not failed or stayed unread on the approved head, and GitHub counted at
      *         most {@link AgentReviewConstant#AUTO_MERGE_MAX_CHANGED_LINES_WITH_SIZE_CHECK} added plus deleted lines
@@ -678,7 +678,7 @@ public class AgentReviewValidator {
     public boolean isClearedForAutoMerge(AgentPullRequest agentPullRequest, GithubPullRequestPayload pullRequest,
                                          String approvedHeadSha, String repository, UUID openingRunAgentUserId,
                                          AgentPullRequestSizeCheckState sizeCheck) {
-        // A pull request whose run Kaya cannot find names no agent, and work of an unknown agent is not cleared.
+        // A pull request whose run Skills cannot find names no agent, and work of an unknown agent is not cleared.
         if (openingRunAgentUserId == null) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     AgentReviewExceptionLogConstant.AUTO_MERGE_RUN_NOT_FOUND, repository, pullRequest.number(),
@@ -692,7 +692,7 @@ public class AgentReviewValidator {
                     openingRunAgentUserId);
             return false;
         }
-        // Kaya checks each head it reads from GitHub's deliveries; a head it has not recorded yet is one its guards
+        // Skills checks each head it reads from GitHub's deliveries; a head it has not recorded yet is one its guards
         // have not checked.
         if (!approvedHeadSha.equalsIgnoreCase(agentPullRequest.getHeadSha())) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
@@ -700,7 +700,7 @@ public class AgentReviewValidator {
                     approvedHeadSha, agentPullRequest.getHeadSha());
             return false;
         }
-        // A pull request that changed agent configuration, got a push Kaya did not allow, or has a head Kaya could
+        // A pull request that changed agent configuration, got a push Skills did not allow, or has a head Skills could
         // not check fails a check run the branch rules do not require, so only a person may merge it.
         if (isFlaggedByAGuard(agentPullRequest)) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR, AgentReviewExceptionLogConstant.AUTO_MERGE_HEAD_FLAGGED,
@@ -767,7 +767,7 @@ public class AgentReviewValidator {
                 repository, number, branch);
         // Read the rules GitHub applies to the branch.
         GithubBranchRuleListPayload branchRules = githubReviewerClient.listBranchRules(repository, number, branch);
-        // A rule nobody can name, or a merge queue, may merge a head in a way Kaya cannot stop.
+        // A rule nobody can name, or a merge queue, may merge a head in a way Skills cannot stop.
         boolean everyTypeKnownAndNoMergeQueue = isEveryTypeKnownAndNoMergeQueue(branchRules.rules());
         // A head that is behind the branch must not merge.
         boolean upToDateBranchRequired = isUpToDateBranchRequired(branchRules.rules());
@@ -964,7 +964,7 @@ public class AgentReviewValidator {
 
     /**
      * Purpose:
-     * Selects the moment Kaya recorded the pull request's current head, which is not the time of the push on GitHub.
+     * Selects the moment Skills recorded the pull request's current head, which is not the time of the push on GitHub.
      *
      * Bigger picture:
      * {@link #isReviewAskDue} counts the wait for a head without a recorded ask from this moment.

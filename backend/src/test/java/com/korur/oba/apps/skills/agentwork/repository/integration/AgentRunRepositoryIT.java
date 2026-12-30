@@ -75,10 +75,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     @AfterEach
     void cleanUp() {
         for (UUID id : organizationIds) {
-            jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_plan_versions WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.agent_pull_requests WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.agent_plan_versions WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.agent_runs WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM skills.plans WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
@@ -189,7 +189,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
 
     // Moves the creation of a stored run, which the save always sets to the present.
     private void moveCreation(AgentRun run, Instant createdAt) {
-        jdbc.update("UPDATE kaya.agent_runs SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), run.getId());
+        jdbc.update("UPDATE skills.agent_runs SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), run.getId());
     }
 
     // Stores a run of the duty that was created at the given moment. Its state is an ended one wherever a test gives a
@@ -197,50 +197,50 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     private void dutyRunCreatedAt(UUID organization, UUID duty, UUID agent, AgentRunState endedState,
                                   Instant createdAt) {
         UUID runId = DutyFixture.insertRun(jdbc, organization, duty, agent, ownerOf(agent), endedState);
-        jdbc.update("UPDATE kaya.agent_runs SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), runId);
+        jdbc.update("UPDATE skills.agent_runs SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), runId);
     }
 
     /**
-     * The ticket's AGENT plan in Kaya's plan domain and one version of it.
+     * The ticket's AGENT plan in Skills' plan domain and one version of it.
      */
-    private record KayaPlanVersion(UUID planId, UUID planVersionId) {
+    private record SkillsPlanVersion(UUID planId, UUID planVersionId) {
     }
 
     /**
      * Inserts the ticket's AGENT plan with one version, the plan and text people review.
      */
-    private KayaPlanVersion kayaPlanVersion(UUID organization, UUID ticket, UUID agent, int number) {
+    private SkillsPlanVersion skillsPlanVersion(UUID organization, UUID ticket, UUID agent, int number) {
         UUID repositoryId = jdbc.queryForObject("""
-                INSERT INTO kaya.repositories (organization_id, name, remote_url) VALUES (?, 'repository', ?)
+                INSERT INTO skills.repositories (organization_id, name, remote_url) VALUES (?, 'repository', ?)
                 RETURNING id
                 """, UUID.class, organization, "https://github.com/" + repository());
         UUID planId = jdbc.queryForObject("""
-                INSERT INTO kaya.plans (organization_id, repository_id, kind, ticket_id, title, latest_version_number,
+                INSERT INTO skills.plans (organization_id, repository_id, kind, ticket_id, title, latest_version_number,
                                         last_changed_at, user_id)
                 VALUES (?, ?, 'AGENT'::plan_plan_kind_enum, ?, 'plan', ?, now(), ?)
                 RETURNING id
                 """, UUID.class, organization, repositoryId, ticket, number, agent);
         UUID planVersionId = jdbc.queryForObject("""
-                INSERT INTO kaya.plan_versions (plan_id, number, source, content, content_sha256, line_count,
+                INSERT INTO skills.plan_versions (plan_id, number, source, content, content_sha256, line_count,
                                                 captured_at)
                 VALUES (?, ?, 'AGENT_RUN'::plan_plan_version_source_enum, 'plan', ?, 1, now())
                 RETURNING id
                 """, UUID.class, planId, number, "a".repeat(64));
-        return new KayaPlanVersion(planId, planVersionId);
+        return new SkillsPlanVersion(planId, planVersionId);
     }
 
     /**
      * Saves version 1 of the ticket's plan with what the plan run adds to it.
      */
     private AgentPlanVersion plan(UUID organization, UUID ticket, UUID agent, UUID run) {
-        KayaPlanVersion kaya = kayaPlanVersion(organization, ticket, agent, 1);
+        SkillsPlanVersion skills = skillsPlanVersion(organization, ticket, agent, 1);
         return agentPlanVersionRepository.save(AgentPlanVersion.builder()
                 .organizationId(organization)
                 .ticketId(ticket)
                 .agentUserId(agent)
                 .runId(run)
-                .planId(kaya.planId())
-                .planVersionId(kaya.planVersionId())
+                .planId(skills.planId())
+                .planVersionId(skills.planVersionId())
                 .versionNumber(1)
                 .repositoryFullName("example/repository")
                 .ticketSha256("b".repeat(64))
@@ -278,7 +278,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
 
     /**
      * A FIX run stored with every column, the review comments and the person who sent them included, reads
-     * back equal to what was saved. Kaya queues no fix run any more, but the kind and these columns stay in
+     * back equal to what was saved. Skills queues no fix run any more, but the kind and these columns stay in
      * the schema for rows an older release wrote, so the entity must still map them.
      */
     @Test
@@ -551,7 +551,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         planRunStartedByDuty(organization, ticket, agent, laterDuty);
         AgentRun oldestRun = planRunStartedByDuty(organization, ticket, agent, firstDuty);
         // The run stored last is the oldest, so the order of storing cannot give the answer.
-        jdbc.update("UPDATE kaya.agent_runs SET created_at = created_at - interval '1 hour' WHERE id = ?",
+        jdbc.update("UPDATE skills.agent_runs SET created_at = created_at - interval '1 hour' WHERE id = ?",
                 oldestRun.getId());
 
         // Act: the starting duty of the ticket is looked up.
@@ -1060,14 +1060,14 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 "Run the tests twice."));
 
         // Act
-        KayaPlanVersion kaya = kayaPlanVersion(organization, ticket, agent, 2);
+        SkillsPlanVersion skills = skillsPlanVersion(organization, ticket, agent, 2);
         AgentPlanVersion plan = agentPlanVersionRepository.save(AgentPlanVersion.builder()
                 .organizationId(organization)
                 .ticketId(ticket)
                 .agentUserId(agent)
                 .runId(planRun.getId())
-                .planId(kaya.planId())
-                .planVersionId(kaya.planVersionId())
+                .planId(skills.planId())
+                .planVersionId(skills.planVersionId())
                 .versionNumber(2)
                 .repositoryFullName("example/repository")
                 .ticketSha256("b".repeat(64))

@@ -22,11 +22,11 @@ import com.korur.oba.shrine.agent.dto.AgentPullRequestRunOwners;
 import com.korur.oba.shrine.agent.service.AgentPullRequestRunReader;
 
 /**
- * Kaya's answer to the four-eyes check of pull request approval: the implementation of
+ * Skills' answer to the four-eyes check of pull request approval: the implementation of
  * {@link AgentPullRequestRunReader}, the one bean Kazan's approval calls to learn who owned the agents of the
  * runs on a pull request.
  *
- * The runs are read from Kaya's own tables each time, through
+ * The runs are read from Skills' own tables each time, through
  * {@link AgentRunQueryService#findRunsOfPullRequest}: the run the pull request record names, so the owner of the
  * agent that opened the pull request counts also when another agent made the plan, and every other run of the
  * ticket, so a later fix that pushed to the pull request counts as well. Of every run it keeps the owner the run
@@ -35,7 +35,7 @@ import com.korur.oba.shrine.agent.service.AgentPullRequestRunReader;
  */
 @Component
 @RequiredArgsConstructor
-public class KayaAgentPullRequestRunReader implements AgentPullRequestRunReader {
+public class SkillsAgentPullRequestRunReader implements AgentPullRequestRunReader {
 
     private final AgentRunQueryService agentRunQueryService;
 

@@ -31,8 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PackTreeApprovalIT extends AbstractVersionIT {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String RELEASES = "SELECT count(*) FROM kaya.releases WHERE repository_id = ?";
-    private static final String VERSIONS = "SELECT count(*) FROM kaya.versions WHERE pack_id = ?";
+    private static final String RELEASES = "SELECT count(*) FROM skills.releases WHERE repository_id = ?";
+    private static final String VERSIONS = "SELECT count(*) FROM skills.versions WHERE pack_id = ?";
     private static final String UNSCOPED_RULE = "---\npaths: [\"**/*.java\"]\n---\nWide\n";
 
     @BeforeEach
@@ -47,19 +47,19 @@ class PackTreeApprovalIT extends AbstractVersionIT {
     }
 
     private UUID inReview(UUID pack, String path, String content) throws Exception {
-        MvcResult created = mockMvc.perform(in(tenant, post("/kaya/drafts"), owner, draftBody(pack)))
+        MvcResult created = mockMvc.perform(in(tenant, post("/skills/drafts"), owner, draftBody(pack)))
                 .andExpect(status().isCreated()).andReturn();
         UUID draft = UUID.fromString(read(created, "$.data.id"));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         JSON.writeValueAsString(Map.of("path", path, "content", content))))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/submit"), owner, "{\"reason\":\"Change the pack\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/submit"), owner, "{\"reason\":\"Change the pack\"}"))
                 .andExpect(status().isOk());
         return draft;
     }
 
     private String statusOf(UUID version) {
-        return jdbcTemplate.queryForObject("SELECT status::text FROM kaya.versions WHERE id = ?", String.class, version);
+        return jdbcTemplate.queryForObject("SELECT status::text FROM skills.versions WHERE id = ?", String.class, version);
     }
 
     @Test
@@ -78,7 +78,7 @@ class PackTreeApprovalIT extends AbstractVersionIT {
         UUID fabrikamVersion = currentVersionOf(fabrikam);
         UUID draft = inReview(org, "AGENTS.md", "# Org v2\n");
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.releases.length()").value(2));
 
@@ -103,9 +103,9 @@ class PackTreeApprovalIT extends AbstractVersionIT {
                 .andExpect(status().isOk());
         long releasesBefore = count(RELEASES, repository.getId());
 
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/reviews"), admin, "{\"decision\":\"APPROVE\"}"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_034"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_034"))
                 .andExpect(jsonPath("$.error.errorValues.rule").value(".agents/rules/kagi/wide.md"))
                 .andExpect(jsonPath("$.error.errorValues.folder").value("projects/kagi"));
 

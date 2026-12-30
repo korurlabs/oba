@@ -21,11 +21,11 @@ import com.korur.oba.shrine.agent.dto.AgentPullRequestRunOwners;
  * another person between two of its runs, so the rule refuses both the person who owned the agent at each run and
  * the person who owns it now.
  *
- * The runs and the owner each run recorded live in agent work (Kaya), and the two apps never import each other's
- * packages. This interface sits in shrine, which both may use, so Kaya implements it as a Spring bean,
- * {@link com.korur.oba.apps.skills.agentwork.helper.KayaAgentPullRequestRunReader}, and Kazan's approval calls it
+ * The runs and the owner each run recorded live in agent work (Skills), and the two apps never import each other's
+ * packages. This interface sits in shrine, which both may use, so Skills implements it as a Spring bean,
+ * {@link com.korur.oba.apps.skills.agentwork.helper.SkillsAgentPullRequestRunReader}, and Kazan's approval calls it
  * through {@link com.korur.oba.apps.kazan.pullrequestapproval.service.impl.PullRequestRunLinkQueryServiceImpl}
- * without knowing Kaya. Both apps share one database, so the answer holds every run stored so far and Kazan keeps
+ * without knowing Skills. Both apps share one database, so the answer holds every run stored so far and Kazan keeps
  * no copy of the runs that could fall behind.
  */
 public interface AgentPullRequestRunReader {

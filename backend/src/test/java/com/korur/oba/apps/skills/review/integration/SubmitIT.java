@@ -33,7 +33,7 @@ class SubmitIT extends AbstractVersionIT {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String AGENTS = "# Agents\n";
     private static final String REASON = "Tighten the agent instructions";
-    private static final String STATUS_OF = "SELECT status::text FROM kaya.versions WHERE id = ?";
+    private static final String STATUS_OF = "SELECT status::text FROM skills.versions WHERE id = ?";
 
     private Repository repository;
     private UUID packId;
@@ -60,12 +60,12 @@ class SubmitIT extends AbstractVersionIT {
     }
 
     private ResultActions save(UUID draft, String path, String content) throws Exception {
-        return mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        return mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                 body("path", path, "content", content)));
     }
 
     private ResultActions submit(UUID draft, String reason) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/changes/" + draft + "/submit"), owner, body("reason", reason)));
+        return mockMvc.perform(in(tenant, post("/skills/changes/" + draft + "/submit"), owner, body("reason", reason)));
     }
 
     // --- Submit ---
@@ -89,12 +89,12 @@ class SubmitIT extends AbstractVersionIT {
 
         submit(second, REASON)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_015"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_015"))
                 .andExpect(jsonPath("$.error.errorValues.inReviewVersionId").value(first.toString()));
         save(first, "AGENTS.md", "# Again\n")
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_014"));
-        assertEquals(1, count("SELECT count(*) FROM kaya.versions WHERE pack_id = ? AND status = 'IN_REVIEW'", packId));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_014"));
+        assertEquals(1, count("SELECT count(*) FROM skills.versions WHERE pack_id = ? AND status = 'IN_REVIEW'", packId));
     }
 
     @Test
@@ -104,13 +104,13 @@ class SubmitIT extends AbstractVersionIT {
 
         submit(draft, REASON)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_016"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_016"));
     }
 
     @Test
     void submit_executableHook_flagsTheExecutableChange() throws Exception {
         UUID draft = startDraft(packId, owner);
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draft + "/files"), owner,
                         body("path", ".agents/hooks/check.sh", "executable", true, "content", "#!/bin/sh\nexit 0\n")))
                 .andExpect(status().isOk());
 
@@ -129,7 +129,7 @@ class SubmitIT extends AbstractVersionIT {
 
         submit(draft, REASON)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_002"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_002"))
                 .andExpect(jsonPath("$.error.errorValues.currentVersionId").value(v3.toString()));
         assertEquals("DRAFT", jdbcTemplate.queryForObject(STATUS_OF, String.class, draft));
     }
@@ -158,7 +158,7 @@ class SubmitIT extends AbstractVersionIT {
 
         submit(draft, REASON)
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_001"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_001"))
                 .andExpect(jsonPath("$.error.errorValues.violations[?(@.rule == 'HOOK_SCRIPT_MISSING')]").exists());
         assertEquals("DRAFT", jdbcTemplate.queryForObject(STATUS_OF, String.class, draft));
     }

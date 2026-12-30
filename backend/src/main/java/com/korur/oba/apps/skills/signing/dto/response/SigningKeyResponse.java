@@ -13,9 +13,9 @@ import java.time.Instant;
 /**
  * A public key release signatures verify against, as GET /signing-keys returns it.
  */
-@Schema(description = "A public key Kaya signs releases with, or trusted during a key rotation")
+@Schema(description = "A public key Skills signs releases with, or trusted during a key rotation")
 public record SigningKeyResponse(
-        @Schema(description = "Key id stored with each release it signed", example = "kaya-2026-10")
+        @Schema(description = "Key id stored with each release it signed", example = "skills-2026-10")
         String keyId,
 
         @Schema(description = "Raw 32-byte Ed25519 public key, base64", example = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=")

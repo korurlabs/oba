@@ -17,7 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -80,9 +80,9 @@ class RepositoryServiceImplUnitTest {
             when(repositoryRepository.saveAndFlush(repository)).thenReturn(repository);
 
             RepositoryResponse result = service.updateRepository(actor, organizationId, repository.getId(),
-                    new RepositoryUpdateRequest(" Kaya ", "https://k.io/{key}", RepositoryStatus.ARCHIVED));
+                    new RepositoryUpdateRequest(" Skills ", "https://k.io/{key}", RepositoryStatus.ARCHIVED));
 
-            assertEquals("Kaya", result.name());
+            assertEquals("Skills", result.name());
             assertEquals("https://k.io/{key}", result.ticketUrlTemplate());
             assertEquals(RepositoryStatus.ARCHIVED, result.status());
             verify(repositoryRepository).saveAndFlush(repository);
@@ -148,7 +148,7 @@ class RepositoryServiceImplUnitTest {
             when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
             when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
             // An archived repository takes no ingest.
-            ValidationException archived = new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED);
+            ValidationException archived = new ValidationException(ExceptionDomainSkillsError.VAL_REPOSITORY_ARCHIVED);
             doThrow(archived).when(repositoryValidator).ensureRepositoryNotArchived(organizationId, repository);
 
             // Act: ingest reports the remote.
@@ -160,7 +160,7 @@ class RepositoryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A remote Kaya cannot read is refused before anything is added")
+        @DisplayName("A remote Skills cannot read is refused before anything is added")
         void unreadableRemote_isRefusedBeforeAnythingIsAdded() {
             // Arrange: the remote has no normal form, so it is refused.
             BadRequestException unreadable = new BadRequestException(ExceptionApiError.BAD_REQUEST);
@@ -225,7 +225,7 @@ class RepositoryServiceImplUnitTest {
             when(repositoryRepository.insertIfAbsent(any(), anyString(), anyString())).thenReturn(0);
             when(repositoryRepository.findByOrganizationIdAndRemoteUrl(organizationId, REMOTE)).thenReturn(Optional.of(repository));
             // A remote added by nobody is one the organization already had.
-            ConflictException alreadyConnected = new ConflictException(ExceptionDomainKayaError.VAL_REPOSITORY_EXISTS);
+            ConflictException alreadyConnected = new ConflictException(ExceptionDomainSkillsError.VAL_REPOSITORY_EXISTS);
             doThrow(alreadyConnected).when(repositoryValidator).ensureRemoteNotAlreadyConnected(actor, organizationId, 0, repository);
 
             // Act: the owner connects the same remote again.
@@ -237,7 +237,7 @@ class RepositoryServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A remote Kaya cannot read is refused before anything is added")
+        @DisplayName("A remote Skills cannot read is refused before anything is added")
         void unreadableRemote_isRefusedBeforeAnythingIsAdded() {
             // Arrange: the remote has no normal form, so it is refused.
             BadRequestException unreadable = new BadRequestException(ExceptionApiError.BAD_REQUEST);

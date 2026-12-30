@@ -43,7 +43,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.skills.lesson.dto.projection.LessonDeliveryProjection;
@@ -104,7 +104,7 @@ class LessonQueryServiceImplUnitTest {
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
@@ -121,8 +121,8 @@ class LessonQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, lessonEvidenceRepository, sessionQueryService,
-                kayaUserQueryService, repositoryQueryService, userAccessHelper,
-                lessonDeliveryRateLimiter, new LessonMapper(repositoryQueryService, kayaUserQueryService,
+                skillsUserQueryService, repositoryQueryService, userAccessHelper,
+                lessonDeliveryRateLimiter, new LessonMapper(repositoryQueryService, skillsUserQueryService,
                         new DeliveryProposalProperties("https://app.example.com")), loggingService,
                 new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
@@ -243,7 +243,7 @@ class LessonQueryServiceImplUnitTest {
             assertEquals(23, second.lessons().getNumberOfElements());
             ConflictException exception = assertThrows(ConflictException.class,
                     () -> service.listForCheckout(principal, request(2, null, weak)));
-            assertEquals("KAY_VAL_017", exception.getErrorCode());
+            assertEquals("SKL_VAL_017", exception.getErrorCode());
         }
 
         @Test
@@ -286,7 +286,7 @@ class LessonQueryServiceImplUnitTest {
             ConflictException exception = assertThrows(ConflictException.class,
                     () -> service.listForCheckout(principal, request(2, null, etag)));
 
-            assertEquals("KAY_VAL_017", exception.getErrorCode());
+            assertEquals("SKL_VAL_017", exception.getErrorCode());
         }
 
         @Test
@@ -299,7 +299,7 @@ class LessonQueryServiceImplUnitTest {
             ConflictException exception = assertThrows(ConflictException.class,
                     () -> service.listForCheckout(principal, request(2, null, etag)));
 
-            assertEquals("KAY_VAL_017", exception.getErrorCode());
+            assertEquals("SKL_VAL_017", exception.getErrorCode());
         }
 
         @Test
@@ -466,7 +466,7 @@ class LessonQueryServiceImplUnitTest {
                     () -> service.admitListForCheckout(principal, request(1, null, null)));
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
@@ -481,7 +481,7 @@ class LessonQueryServiceImplUnitTest {
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
                     () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
             verify(lessonDeliveryRateLimiter, never()).tryChargeOrganizationRead(any());
@@ -495,7 +495,7 @@ class LessonQueryServiceImplUnitTest {
                     () -> service.admitListForCheckout(principal, request(1, null, null)));
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
@@ -512,7 +512,7 @@ class LessonQueryServiceImplUnitTest {
                     () -> service.admitListForCheckout(principal, request(1, null, null)));
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
@@ -525,7 +525,7 @@ class LessonQueryServiceImplUnitTest {
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
                     () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }
@@ -537,7 +537,7 @@ class LessonQueryServiceImplUnitTest {
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
                     () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }
@@ -575,7 +575,7 @@ class LessonQueryServiceImplUnitTest {
                     () -> service.admitRead(user, organizationId));
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, exception.getStatusCode());
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             // A read the person may not make costs their colleagues nothing.
@@ -591,7 +591,7 @@ class LessonQueryServiceImplUnitTest {
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
                     () -> service.admitRead(user, organizationId));
 
-            assertEquals("KAY_SEC_004", exception.getErrorCode());
+            assertEquals("SKL_SEC_004", exception.getErrorCode());
             assertNull(exception.getErrorValues());
             assertEquals(WAIT, exception.getRetryAfter());
             verifyNoInteractions(lessonRepository, repositoryQueryService);
@@ -846,7 +846,7 @@ class LessonQueryServiceImplUnitTest {
             }
 
             @Test
-            @DisplayName("A session Kaya does not know follows the lesson's author")
+            @DisplayName("A session Skills does not know follows the lesson's author")
             void unknownSession_followsTheLessonsAuthor() {
                 // Arrange
                 givenReader(memberReader);
@@ -932,9 +932,9 @@ class LessonQueryServiceImplUnitTest {
                 // Arrange
                 givenReader(memberReader);
                 Lesson lesson = lessonOf(ownedAgentId, "claude-16");
-                when(kayaUserQueryService.getDisplayNamesIncludingDeleted(eq(organizationId), any()))
+                when(skillsUserQueryService.getDisplayNamesIncludingDeleted(eq(organizationId), any()))
                         .thenReturn(Map.of(ownedAgentId, "Scout"));
-                when(kayaUserQueryService.getKinds(organizationId, Set.of(ownedAgentId)))
+                when(skillsUserQueryService.getKinds(organizationId, Set.of(ownedAgentId)))
                         .thenReturn(Map.of(ownedAgentId, UserKind.AGENT));
 
                 // Act

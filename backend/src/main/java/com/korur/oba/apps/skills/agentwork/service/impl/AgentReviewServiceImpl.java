@@ -57,7 +57,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Posts the reviewer agent's reviews through {@link GithubReviewerClient} after
  * {@link AgentReviewValidator} passed every check, and turns on GitHub's auto-merge after an approval of a pull
- * request an agent run opened and Kaya cleared. The head is judged before the approval is posted, and when it is
+ * request an agent run opened and Skills cleared. The head is judged before the approval is posted, and when it is
  * not cleared, an auto-merge left on by an earlier approval is turned off first, so the new approval does not merge
  * a head that must wait for a person. An approval waits for the end of the ticket's open run, and it never merges a
  * head against a request for changes or a run that crossed it: the row is read again before the approval, before
@@ -163,7 +163,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         AgentPullRequestClearance clearanceBeforeMerge = judgeClearanceAgain(clearance, verdictStored, organizationId,
                 repository, request);
         turnOffOlderAutoMerge(clearanceBeforeMerge, false, true, repository, pullRequest, request);
-        // An approved pull request of an agent run that Kaya has cleared is handed to GitHub's auto-merge, so it
+        // An approved pull request of an agent run that Skills has cleared is handed to GitHub's auto-merge, so it
         // merges without a person.
         AgentReviewAutoMerge autoMergeAsked = autoMergeAfterApproval(clearance, clearanceBeforeMerge,
                 olderAutoMergeOff, repository, pullRequest, request);
@@ -187,7 +187,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.REVIEW_ASK_RECORDING,
                 organizationId, repositoryFullName, number, headSha);
 
-        // A person's pull request has no row, and an agent run's has none until Kaya links it; both record nothing.
+        // A person's pull request has no row, and an agent run's has none until Skills links it; both record nothing.
         int recorded = agentPullRequestRepository.recordReviewAsk(organizationId, repositoryFullName, number, headSha,
                 clock.instant());
 
@@ -221,15 +221,15 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         // The reviewer agent whose routine is asked; unset, nobody reviews.
         UUID reviewerAgentUserId = agentReviewProperties.getAgentUserId();
 
-        // The moment of the ask, which the wait since the last ask, or since Kaya recorded the head, is measured to.
+        // The moment of the ask, which the wait since the last ask, or since Skills recorded the head, is measured to.
         Instant now = clock.instant();
         // Only a repository listed with a folder has its pull request read before it is known to be due.
         GithubPullRequestPayload pullRequestToLimit = findPullRequestToLimit(agentPullRequest);
         // The folder limit holds for every head, also a reviewed or refused one, so it comes before the due check.
         boolean insideFolder = applyFolderLimitWhenLimited(agentPullRequest, pullRequestToLimit);
 
-        // A head without a verdict is due once the wait since its last ask, or else since Kaya recorded it, has
-        // passed, up to the allowed asks, and while its ticket has no open run. Only Kaya's record is read, so a whole
+        // A head without a verdict is due once the wait since its last ask, or else since Skills recorded it, has
+        // passed, up to the allowed asks, and while its ticket has no open run. Only Skills' record is read, so a whole
         // repository costs no GitHub read here.
         boolean askDue = isReviewAskDueWithoutOpenRun(agentPullRequest, reviewerAgentUserId, now);
         // A due head is asked for by the rules of a GitHub delivery, applied to the pull request as GitHub shows it.
@@ -252,7 +252,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
         // The sweep's loop shares one persistence context, so only a read in its own transaction sees the head check.
         AgentPullRequest agentPullRequest = transactionTemplate.execute((TransactionStatus status) ->
                 agentPullRequestRepository.findById(pullRequestId).orElse(null));
-        // Read the review threads only of a pull request that Kaya follows and that GitHub shows ready at its head.
+        // Read the review threads only of a pull request that Skills follows and that GitHub shows ready at its head.
         GithubPullRequestPayload pullRequest = findPullRequestWhenFollowed(agentPullRequest);
         // Its review threads and merge state tell what keeps it from merging.
         GithubMergeStatePayload mergeState = findMergeStateWhenFollowed(agentPullRequest, pullRequest);
@@ -323,9 +323,9 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                 repositoryFullName, number, removed);
     }
 
-    /** Reads what GitHub shows on a followed pull request; null when Kaya does not follow it. */
+    /** Reads what GitHub shows on a followed pull request; null when Skills does not follow it. */
     private GithubPullRequestPayload findPullRequestWhenFollowed(AgentPullRequest agentPullRequest) {
-        // Kaya's own facts come first, so these cost no read; a missing token is no error on every sweep.
+        // Skills' own facts come first, so these cost no read; a missing token is no error on every sweep.
         if (agentPullRequest == null || agentPullRequest.getState() != AgentPullRequestState.OPEN
                 || !agentReviewValidator.isRepositoryListed(agentPullRequest.getRepositoryFullName())
                 || !githubReviewerClient.isTokenSet()) {
@@ -582,7 +582,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     }
 
     /**
-     * Tells whether a review ask is due for the row's head and no open run of its ticket holds it, because Kaya would
+     * Tells whether a review ask is due for the row's head and no open run of its ticket holds it, because Skills would
      * refuse an approval during that run.
      */
     private boolean isReviewAskDueWithoutOpenRun(AgentPullRequest agentPullRequest, UUID reviewerAgentUserId,
@@ -863,7 +863,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * Finds the agent run's pull request that the review is about.
      *
      * Bigger picture:
-     * A failed lookup is thrown on, so nothing is posted: Kaya then does not know whether the pull request is an
+     * A failed lookup is thrown on, so nothing is posted: Skills then does not know whether the pull request is an
      * agent's, an approval could merge a head nobody judged, and a request for changes would leave an older
      * auto-merge on.
      *
@@ -894,17 +894,17 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * opened, which {@link AgentPullRequestRepository} holds, is merged this way: the reviewer agent's approval may
      * then be the last step before the merge, while a person's own pull request stays theirs to merge.
      *
-     * Kaya's agent configuration and push guards only post check runs that the branch rules do not require, so
+     * Skills' agent configuration and push guards only post check runs that the branch rules do not require, so
      * GitHub would merge past them, through the merge queue where the branch has one. An approval therefore hands
-     * GitHub only a head that Kaya has read and none of its guards flagged, only a pull request into the default
+     * GitHub only a head that Skills has read and none of its guards flagged, only a pull request into the default
      * branch, the only merge that ships, and only a pull request small enough to merge without a person, judged by
      * the repository's own size check where it has one, see {@link AgentReviewValidator#findSizeCheckState}. The
      * reviewer agent's approval stands in for a second person, so it never hands over the work of the reviewer
-     * agent's own run, nor of a run Kaya cannot find; {@link AgentReviewValidator#isClearedForAutoMerge} decides all
+     * agent's own run, nor of a run Skills cannot find; {@link AgentReviewValidator#isClearedForAutoMerge} decides all
      * of that. In a repository listed with a folder,
      * {@link AgentReviewValidator#areBranchRulesSufficientForAutoMerge} must agree as well. Any other pull request
      * waits for a person.
-     * A head Kaya has not checked yet is read on GitHub first through {@link AgentPullRequestService#reconcile},
+     * A head Skills has not checked yet is read on GitHub first through {@link AgentPullRequestService#reconcile},
      * the pass the sweep runs, so an approval that comes before the sweep is not withheld for good. The row is then
      * read again in a short transaction, so the decision sees what that pass stored and not the copy read before it.
      *
@@ -952,7 +952,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
             UUID openingRunAgentUserId = null;
             if (agentPullRequest.get().getAgentRunId() != null) {
                 AgentRun openingRun = agentRunRepository.findById(agentPullRequest.get().getAgentRunId()).orElse(null);
-                // A run Kaya cannot find names no agent either.
+                // A run Skills cannot find names no agent either.
                 if (openingRun != null) {
                     openingRunAgentUserId = openingRun.getAgentUserId();
                 }
@@ -963,7 +963,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                     request.number(), request.headSha());
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.SIZE_CHECK_READ,
                     repository, request.number(), request.headSha(), sizeCheck);
-            // A pull request of the reviewer agent's own run or of a run Kaya cannot find, a head Kaya flagged or has
+            // A pull request of the reviewer agent's own run or of a run Skills cannot find, a head Skills flagged or has
             // not read yet, a pull request into another branch, or a pull request too large to merge without a person,
             // waits for a person. In a folder the branch rules must also stop a head that falls behind or that nobody
             // reviewed; they are read last, because only a cleared head proves that GitHub named the default branch.
@@ -996,7 +996,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
      * Makes one attempt to turn off an auto-merge that an earlier approval left on.
      *
      * Bigger picture:
-     * Auto-merge stays on when a newer commit is pushed, so the approval could merge a head Kaya did not clear, and
+     * Auto-merge stays on when a newer commit is pushed, so the approval could merge a head Skills did not clear, and
      * it does not end by itself when changes are requested. A failure never stops the review: it is answered as not
      * confirmed, and only the last attempt logs it at error.
      *
@@ -1060,7 +1060,7 @@ public class AgentReviewServiceImpl implements AgentReviewService {
     /**
      * Turns on GitHub's auto-merge for a cleared pull request after GitHub accepted the approval, so GitHub merges it
      * once the branch rules pass, through the merge queue where the branch has one, and answers whether it was turned
-     * on. A head Kaya could not judge, an older auto-merge not confirmed off before the approval, and a cleared head
+     * on. A head Skills could not judge, an older auto-merge not confirmed off before the approval, and a cleared head
      * that lost its clearance since, answer
      * {@link AgentReviewAutoMerge#FAILED}, so a person checks the pull request.
      *
@@ -1073,13 +1073,13 @@ public class AgentReviewServiceImpl implements AgentReviewService {
                                                         boolean olderAutoMergeOff, String repository,
                                                         GithubPullRequestPayload pullRequest,
                                                         AgentReviewPostRequest request) {
-        // The approval may have merged or queued a head Kaya did not clear, so a person must look.
+        // The approval may have merged or queued a head Skills did not clear, so a person must look.
         if (!olderAutoMergeOff) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentReviewServiceLogConstant.AUTO_MERGE_MAY_BE_ON,
                     repository, request.number(), request.headSha());
             return AgentReviewAutoMerge.FAILED;
         }
-        // Kaya could not decide, or the head lost its clearance after the approval, which the reviewer agent must not
+        // Skills could not decide, or the head lost its clearance after the approval, which the reviewer agent must not
         // read as a decision against the merge.
         if (clearance == AgentPullRequestClearance.NOT_JUDGED
                 || clearanceBeforeMerge == AgentPullRequestClearance.NOT_CLEARED) {

@@ -85,7 +85,7 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
 
     /** A pack of the organization without versions. */
     protected UUID insertPack(Organization organization, String name) {
-        return jdbcTemplate.queryForObject("INSERT INTO kaya.packs (organization_id, name) VALUES (?, ?) RETURNING id",
+        return jdbcTemplate.queryForObject("INSERT INTO skills.packs (organization_id, name) VALUES (?, ?) RETURNING id",
                 UUID.class, organization.getId(), name);
     }
 
@@ -93,8 +93,8 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
     protected UUID insertRepositoryPack(Organization organization, UUID repositoryId, String name) {
         UUID pack = insertPack(organization, name);
         jdbcTemplate.update("""
-                INSERT INTO kaya.repository_packs (repository_id, pack_id, position)
-                SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM kaya.repository_packs WHERE repository_id = ?
+                INSERT INTO skills.repository_packs (repository_id, pack_id, position)
+                SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM skills.repository_packs WHERE repository_id = ?
                 """, repositoryId, pack, repositoryId);
         return pack;
     }
@@ -102,7 +102,7 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
     /** A child pack of the given parent without versions. */
     protected UUID insertChildPack(Organization organization, String name, UUID parentPackId) {
         return jdbcTemplate.queryForObject(
-                "INSERT INTO kaya.packs (organization_id, name, parent_pack_id) VALUES (?, ?, ?) RETURNING id",
+                "INSERT INTO skills.packs (organization_id, name, parent_pack_id) VALUES (?, ?, ?) RETURNING id",
                 UUID.class, organization.getId(), name, parentPackId);
     }
 
@@ -111,15 +111,15 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
      * version of the pack becomes SUPERSEDED.
      */
     protected UUID approvedVersion(UUID packId, int number) {
-        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM kaya.packs WHERE id = ?",
+        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM skills.packs WHERE id = ?",
                 UUID.class, packId);
-        jdbcTemplate.update("UPDATE kaya.versions SET status = 'SUPERSEDED'::version_version_status_enum WHERE "
+        jdbcTemplate.update("UPDATE skills.versions SET status = 'SUPERSEDED'::version_version_status_enum WHERE "
                 + "pack_id = ? AND status = 'APPROVED'::version_version_status_enum", packId);
-        UUID versionId = jdbcTemplate.queryForObject("INSERT INTO kaya.versions (organization_id, pack_id"
+        UUID versionId = jdbcTemplate.queryForObject("INSERT INTO skills.versions (organization_id, pack_id"
                 + ", number, status, proposed_by, source, reason) VALUES (?, ?, ?, 'APPROVED'::version_version_status_enum, ?, "
                 + "'SEED'::version_version_source_enum, ?) RETURNING id",
                 UUID.class, organizationId, packId, number, proposer, "Seed of version " + number);
-        jdbcTemplate.update("UPDATE kaya.packs SET current_version_id = ? WHERE id = ?", versionId, packId);
+        jdbcTemplate.update("UPDATE skills.packs SET current_version_id = ? WHERE id = ?", versionId, packId);
         return versionId;
     }
 
@@ -163,16 +163,16 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
                 files.add(file.toSource());
             }
         }
-        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM kaya.versions WHERE id = ?",
+        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM skills.versions WHERE id = ?",
                 UUID.class, toVersionId);
         renderService.parseImported(organizationId, toVersionId, files);
     }
 
     /** Inserts a DRAFT version of a pack directly, without the draft endpoint. */
     protected UUID insertDraft(UUID packId, int number, UUID proposedBy) {
-        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM kaya.packs WHERE id = ?",
+        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM skills.packs WHERE id = ?",
                 UUID.class, packId);
-        return jdbcTemplate.queryForObject("INSERT INTO kaya.versions (organization_id, pack_id"
+        return jdbcTemplate.queryForObject("INSERT INTO skills.versions (organization_id, pack_id"
                 + ", number, status, proposed_by, source) VALUES (?, ?, ?, 'DRAFT'::version_version_status_enum, ?, "
                 + "'MANUAL'::version_version_source_enum) RETURNING id", UUID.class, organizationId, packId, number, proposedBy);
     }
@@ -208,19 +208,19 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
     protected void composePacks(Repository repository, UUID... packIds) {
         for (UUID packId : packIds) {
             jdbcTemplate.update("""
-                    INSERT INTO kaya.repository_packs (repository_id, pack_id, position)
-                    SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM kaya.repository_packs WHERE repository_id = ?
+                    INSERT INTO skills.repository_packs (repository_id, pack_id, position)
+                    SELECT ?, ?, COALESCE(MAX(position) + 1, 0) FROM skills.repository_packs WHERE repository_id = ?
                     """, repository.getId(), packId, repository.getId());
         }
     }
 
     protected UUID currentVersionOf(UUID packId) {
-        return jdbcTemplate.queryForObject("SELECT current_version_id FROM kaya.packs WHERE id = ?", UUID.class, packId);
+        return jdbcTemplate.queryForObject("SELECT current_version_id FROM skills.packs WHERE id = ?", UUID.class, packId);
     }
 
     /** The rendered files of a version, path-sorted, as a release or the editor sees them. */
     protected List<RenderedFile> filesOf(UUID versionId) {
-        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM kaya.versions WHERE id = ?",
+        UUID organizationId = jdbcTemplate.queryForObject("SELECT organization_id FROM skills.versions WHERE id = ?",
                 UUID.class, versionId);
         return renderQueryService.render(organizationId, versionId);
     }
@@ -241,7 +241,7 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
 
     /** Starts a draft of the owner's current version and returns its id. */
     protected UUID startDraft(UUID ownerId, RequestPostProcessor jwt) throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, post("/kaya/drafts"), jwt, draftBody(ownerId)))
+        MvcResult result = mockMvc.perform(in(tenant, post("/skills/drafts"), jwt, draftBody(ownerId)))
                 .andExpect(status().isCreated())
                 .andReturn();
         return UUID.fromString(read(result, "$.data.id"));
@@ -263,14 +263,14 @@ public abstract class AbstractVersionIT extends AbstractTenantIT {
     }
 
     protected static String packsPath(Repository repository) {
-        return "/kaya/repositories/" + repository.getId() + "/packs";
+        return "/skills/repositories/" + repository.getId() + "/packs";
     }
 
     protected static List<String> list(MvcResult result, String path) throws Exception {
         return JsonPath.read(result.getResponse().getContentAsString(), path);
     }
 
-    /** Verifies an Ed25519 signature with a raw 32-byte public key, the way the CLI does, without any Kaya class. */
+    /** Verifies an Ed25519 signature with a raw 32-byte public key, the way the CLI does, without any Skills class. */
     protected static boolean verifyWithRawKey(String rawPublicKeyBase64, String canonical, String signatureBase64)
             throws Exception {
         byte[] raw = Base64.getDecoder().decode(rawPublicKeyBase64);

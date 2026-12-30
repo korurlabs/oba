@@ -30,7 +30,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
@@ -44,7 +44,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.lesson.constant.LessonConstant;
 import com.korur.oba.apps.skills.lesson.constant.service.LessonServiceLogConstant;
 import com.korur.oba.apps.skills.lesson.dto.derived.LessonDelivery;
@@ -99,7 +99,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     private final LessonRepository lessonRepository;
     private final LessonEvidenceRepository lessonEvidenceRepository;
     private final SessionQueryService sessionQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final RepositoryQueryService repositoryQueryService;
     private final UserAccessHelper userAccessHelper;
     private final LessonDeliveryRateLimiter lessonDeliveryRateLimiter;
@@ -158,13 +158,13 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         if (userWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READ_USER_RATE_LIMITED,
                     user.getId(), organizationId, LessonConstant.DELIVERY_USER_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, userWait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, userWait.get());
         }
         Optional<Duration> organizationWait = lessonDeliveryRateLimiter.tryChargeOrganizationRead(organizationId);
         if (organizationWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READ_ORGANIZATION_RATE_LIMITED,
                     user.getId(), organizationId, LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, organizationWait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, organizationWait.get());
         }
     }
 
@@ -201,7 +201,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         // Whose sessions the caller may read, decided once for the lesson and its evidence.
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
 
-        // The session that recorded the lesson, when Kaya knows it, and the caller's role.
+        // The session that recorded the lesson, when Skills knows it, and the caller's role.
         Map<String, Session> sessions = sessionQueryService.findEntitiesBySessionIds(organizationId,
                 selectClaudeSessionIds(List.of(lesson)));
         boolean admin = reader.readsEverySession();
@@ -229,7 +229,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         // 404 as an unknown id.
         return lessonRepository.findByIdAndOrganizationId(lessonId, organizationId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LESSON_NOT_FOUND, lessonId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_LESSON_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_LESSON_FOUND,
                     Map.of(LessonConstant.FIELD_LESSON_ID, lessonId.toString()));
         });
     }
@@ -271,7 +271,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         if (request.getEtag() != null && !LessonEtagHelper.matches(request.getEtag(), pagedEtag)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_LESSONS_CHANGED,
                     repositoryId, organizationId, page, principal.machineId());
-            throw new ConflictException(ExceptionDomainKayaError.VAL_LESSONS_CHANGED);
+            throw new ConflictException(ExceptionDomainSkillsError.VAL_LESSONS_CHANGED);
         }
         // A page at or past the end is empty without a query, which also keeps a page number far past
         // the end from reaching the database as an offset beyond the int range.
@@ -317,7 +317,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                         LessonStatus.APPROVED.name())))) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_LESSONS_CHANGED,
                     repositoryId, organizationId, pageable.getPageNumber() + 1, principal.machineId());
-            throw new ConflictException(ExceptionDomainKayaError.VAL_LESSONS_CHANGED);
+            throw new ConflictException(ExceptionDomainSkillsError.VAL_LESSONS_CHANGED);
         }
         Page<Lesson> found = lessonRepository.findAll(
                 LessonSpecification.applicableTo(organizationId, repositoryId)
@@ -341,7 +341,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         User user = getActingUser(principal);
         SessionReaderInternal reader = sessionQueryService.getReader(user, organizationId);
 
-        // The session that recorded the lesson, when Kaya knows it, and the user's role.
+        // The session that recorded the lesson, when Skills knows it, and the user's role.
         Map<String, Session> sessions = sessionQueryService.findEntitiesBySessionIds(organizationId,
                 selectClaudeSessionIds(List.of(lesson)));
         boolean admin = reader.readsEverySession();
@@ -367,13 +367,13 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         // The same 404 as an unknown id, so a checkout learns nothing of lessons still in review.
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LESSON_NOT_DELIVERED,
                 lessonId, principal.organizationId(), lesson.getStatus(), principal.machineId());
-        throw new NotFoundException(ExceptionDomainKayaError.NOT_LESSON_FOUND,
+        throw new NotFoundException(ExceptionDomainSkillsError.NOT_LESSON_FOUND,
                 Map.of(LessonConstant.FIELD_LESSON_ID, lessonId.toString()));
     }
 
     @Override
     public User getActingUser(MachinePrincipal principal) {
-        return kayaUserQueryService.getEntityById(principal.userId());
+        return skillsUserQueryService.getEntityById(principal.userId());
     }
 
     @Override
@@ -392,7 +392,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         if (repository.get().status() == RepositoryStatus.ARCHIVED) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.REPOSITORY_ARCHIVED,
                     repository.get().id(), organizationId);
-            throw new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED,
+            throw new ValidationException(ExceptionDomainSkillsError.VAL_REPOSITORY_ARCHIVED,
                     Map.of(LessonConstant.FIELD_REPOSITORY_ID, repository.get().id().toString()));
         }
         return repository;
@@ -460,24 +460,24 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         if (tokenWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_RATE_LIMITED,
                     principal.machineId(), principal.tokenId(), LessonConstant.DELIVERY_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, tokenWait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, tokenWait.get());
         }
         Optional<Duration> userWait = lessonDeliveryRateLimiter.tryChargeUserRead(principal.userId());
         if (userWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_USER_RATE_LIMITED,
                     principal.machineId(), principal.userId(), LessonConstant.DELIVERY_USER_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, userWait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, userWait.get());
         }
         Optional<Duration> organizationWait = lessonDeliveryRateLimiter.tryChargeOrganizationRead(principal.organizationId());
         if (organizationWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_ORGANIZATION_RATE_LIMITED,
                     principal.machineId(), principal.organizationId(), LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, organizationWait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, organizationWait.get());
         }
     }
 
     /**
-     * The lessons of a page of the list. Below ADMIN, a filter by a session that Kaya does not know or
+     * The lessons of a page of the list. Below ADMIN, a filter by a session that Skills does not know or
      * that the caller may not read lists no lessons, so the filter tells nothing of another member's
      * sessions; an OWNER or ADMIN filters by any session id.
      */
@@ -522,8 +522,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
 
     /**
      * What the caller sees of each lesson and may do with it. Whether the session shows is decided once for
-     * both session fields, so the id and the session never disagree. A session Kaya knows is judged by the user
-     * it is recorded under; one Kaya does not know by the lesson's author, who recorded the lesson in it. Edit
+     * both session fields, so the id and the session never disagree. A session Skills knows is judged by the user
+     * it is recorded under; one Skills does not know by the lesson's author, who recorded the lesson in it. Edit
      * and decide follow the rules of {@link com.korur.oba.apps.skills.lesson.service.LessonService}, so the pages
      * offer them exactly when the API accepts them.
      */
@@ -531,7 +531,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
             Map<String, Session> sessions, SessionReaderInternal reader, boolean admin, Set<UUID> ownedAgentIds) {
         Map<UUID, LessonReaderViewInternal> readerViews = new HashMap<>();
         for (Lesson lesson : lessons) {
-            // The session that recorded the lesson; none when it was written outside a session or Kaya does not
+            // The session that recorded the lesson; none when it was written outside a session or Skills does not
             // know it.
             Session session = null;
             if (lesson.getClaudeSessionId() != null) {

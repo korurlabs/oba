@@ -53,7 +53,7 @@ import com.korur.oba.apps.skills.repository.service.RepositoryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/repositories")
+@RequestMapping("/skills/repositories")
 @Tag(name = "Repositories", description = "Repositories of the organization and their settings")
 public class RepositoryController {
 
@@ -97,7 +97,7 @@ public class RepositoryController {
      *
      * Bigger picture:
      * Serves the repository page to every member who may read the list. An ARCHIVED repository is answered too, as
-     * the list shows it, and a repository of another organization answers KAY_NF_001 like an unknown id, so its
+     * the list shows it, and a repository of another organization answers SKL_NF_001 like an unknown id, so its
      * existence is not revealed.
      *
      * @docType STANDARD
@@ -114,7 +114,7 @@ public class RepositoryController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no repository of that id"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no repository of that id"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RepositoryResponse>> getRepository(
@@ -141,7 +141,7 @@ public class RepositoryController {
             description = "Adds the repository ACTIVE with the chosen packs as its own pack list and, in the same "
                     + "transaction, builds its first release from the organization's required packs plus the chosen "
                     + "ones; packs left out or empty compose the required packs only. A refusal connects nothing. "
-                    + "The next oba kaya sync in a checkout delivers the release. A name left out or null takes the "
+                    + "The next oba skills sync in a checkout delivers the release. A name left out or null takes the "
                     + "last part of the remote")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Repository connected with its first release"),
@@ -149,15 +149,15 @@ public class RepositoryController {
                     + "GEN_API_001 with remoteUrl: the remote is not an accepted git remote"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is not OWNER"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001 with packId: a chosen pack is not one of the "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001 with packId: a chosen pack is not one of the "
                     + "organization's packs, or is deleted"),
-            @ApiResponse(responseCode = "409", description = "KAY_VAL_019 with repositoryId and status: the organization "
-                    + "already has a repository with this remote, ACTIVE or ARCHIVED; KAY_CFG_038: no composed pack "
+            @ApiResponse(responseCode = "409", description = "SKL_VAL_019 with repositoryId and status: the organization "
+                    + "already has a repository with this remote, ACTIVE or ARCHIVED; SKL_CFG_038: no composed pack "
                     + "(required or chosen) nor an ancestor of one has an approved version, so the repository would get "
-                    + "no release; KAY_CFG_003 with violations: the composition gives a path from two packs not on one chain"),
+                    + "no release; SKL_CFG_003 with violations: the composition gives a path from two packs not on one chain"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid, such as more than 50 "
-                    + "packs; KAY_CFG_001 with violations: a chosen pack is listed twice (PACK_DUPLICATE) or the "
-                    + "composition breaks a rule; KAY_CFG_026 with rootPath: a chosen folder is malformed, reserved, "
+                    + "packs; SKL_CFG_001 with violations: a chosen pack is listed twice (PACK_DUPLICATE) or the "
+                    + "composition breaks a rule; SKL_CFG_026 with rootPath: a chosen folder is malformed, reserved, "
                     + "taken or overlaps another"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -183,13 +183,13 @@ public class RepositoryController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Change the name, ticket URL template or status of a repository",
             description = "A field left out or null keeps its value; an empty ticketUrlTemplate removes it. "
-                    + "Ingest for an ARCHIVED repository answers 422 KAY_VAL_002")
+                    + "Ingest for an ARCHIVED repository answers 422 SKL_VAL_002")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Repository updated"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: the caller is not ADMIN"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such repository in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such repository in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

@@ -51,9 +51,9 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         return ticketRunsPath(ticketId);
     }
 
-    /** The route on which people give feedback on any Kaya plan, an agent's plan included. */
+    /** The route on which people give feedback on any Skills plan, an agent's plan included. */
     private static String feedbackPath(String planId) {
-        return "/kaya/plans/" + planId + "/feedback";
+        return "/skills/plans/" + planId + "/feedback";
     }
 
     private static String decision(int versionNumber, String decision, String comment) {
@@ -76,11 +76,11 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
     /**
      * A version of the ticket's AGENT plan in the approval repository, written by the ticket's plan run and
-     * not yet decided. Version 1 creates the Kaya plan, a later one is added to it.
+     * not yet decided. Version 1 creates the Skills plan, a later one is added to it.
      */
     private AgentPlanFixture.Stored proposedPlan(String ticketId, int versionNumber, String... fileScope) {
         UUID run = UUID.fromString(jdbcTemplate.queryForObject("""
-                SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid
+                SELECT id::text FROM skills.agent_runs WHERE ticket_id = ?::uuid
                 ORDER BY created_at ASC LIMIT 1
                 """, String.class, ticketId));
         UUID organization = UUID.fromString(tenant.id());
@@ -90,29 +90,29 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
             return AgentPlanFixture.insert(jdbcTemplate, organization, ticket, agent, run, APPROVAL_REPOSITORY,
                     "b".repeat(64), AgentPlanFixture.Decision.NONE, null, fileScope);
         }
-        UUID planId = jdbcTemplate.queryForObject("SELECT id FROM kaya.plans WHERE ticket_id = ?", UUID.class,
+        UUID planId = jdbcTemplate.queryForObject("SELECT id FROM skills.plans WHERE ticket_id = ?", UUID.class,
                 ticket);
         return AgentPlanFixture.addVersion(jdbcTemplate, organization, ticket, agent, run, planId, versionNumber,
                 APPROVAL_REPOSITORY, "b".repeat(64), fileScope);
     }
 
-    /** The review state of the Kaya plan and the person and words of its newest decision. */
+    /** The review state of the Skills plan and the person and words of its newest decision. */
     private Map<String, Object> plan(String planId) {
         return jdbcTemplate.queryForMap("""
                 SELECT p.review_state::text AS state,
-                       (SELECT f.reviewer_id::text FROM kaya.plan_feedback f WHERE f.plan_id = p.id
+                       (SELECT f.reviewer_id::text FROM skills.plan_feedback f WHERE f.plan_id = p.id
                         AND f.decision <> 'COMMENT'::plan_plan_feedback_decision_enum
                         ORDER BY f.created_at DESC LIMIT 1) AS decided_by,
-                       (SELECT f.comment FROM kaya.plan_feedback f WHERE f.plan_id = p.id
+                       (SELECT f.comment FROM skills.plan_feedback f WHERE f.plan_id = p.id
                         AND f.decision <> 'COMMENT'::plan_plan_feedback_decision_enum
                         ORDER BY f.created_at DESC LIMIT 1) AS decision_comment
-                FROM kaya.plans p WHERE p.id = ?::uuid
+                FROM skills.plans p WHERE p.id = ?::uuid
                 """, planId);
     }
 
     private long runsOfKind(String ticketId, String kind) {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = ?::kaya_agent_run_kind_enum", ticketId, kind);
+        return count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = ?::skills_agent_run_kind_enum", ticketId, kind);
     }
 
     private void awaitRunsOfKind(String ticketId, String kind, long expected) {
@@ -146,7 +146,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals("APPROVED", plan(planId).get("state"));
         assertEquals(ownerUserId(tenant), plan(planId).get("decided_by"));
         awaitRunsOfKind(ticketId, "BUILD", 1L);
-        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid "
                 + "AND kind = 'BUILD' AND plan_id = ?::uuid AND waiting_for_ticket_id IS NULL", ticketId,
                 stored.agentPlanVersionId().toString()));
     }
@@ -171,7 +171,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * Sending the plan back without a comment answers 422 KAY_PLN_002, since only an approval may come without one, and
+     * Sending the plan back without a comment answers 422 SKL_PLN_002, since only an approval may come without one, and
      * the plan stays open and undecided.
      */
     @Test
@@ -182,13 +182,13 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant),
                         decision(1, "REQUEST_CHANGES", null)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_PLN_002"));
+                .andExpect(jsonPath("$.error.code").value("SKL_PLN_002"));
 
         assertStillProposed(planId);
     }
 
     /**
-     * Approving version 1 after version 2 was proposed answers 409 KAY_PLN_001, since only the newest version of a plan
+     * Approving version 1 after version 2 was proposed answers 409 SKL_PLN_001, since only the newest version of a plan
      * is decided, and the plan stays open and undecided.
      */
     @Test
@@ -199,13 +199,13 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
         mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant), decision(1, "APPROVE", null)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_PLN_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_PLN_001"));
 
         assertStillProposed(planId);
     }
 
     /**
-     * Sending back a plan the owner already approved answers 409 KAY_PLN_005: the plan stays APPROVED and the ticket
+     * Sending back a plan the owner already approved answers 409 SKL_PLN_005: the plan stays APPROVED and the ticket
      * keeps its single BUILD run.
      */
     @Test
@@ -219,7 +219,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant),
                         decision(1, "REQUEST_CHANGES", "Too late.")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_PLN_005"));
+                .andExpect(jsonPath("$.error.code").value("SKL_PLN_005"));
 
         assertEquals("APPROVED", plan(planId).get("state"));
         assertEquals(1L, runsOfKind(ticketId, "BUILD"));
@@ -272,7 +272,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         // agent's slot before that plan run was fired.
         String ticketId = ticketWithEndedPlanRun();
         BuildRun other = queuedBuildRun(agentId);
-        jdbcTemplate.update("UPDATE kaya.agent_plan_versions SET file_scope = ?::text[] WHERE id = ?::uuid",
+        jdbcTemplate.update("UPDATE skills.agent_plan_versions SET file_scope = ?::text[] WHERE id = ?::uuid",
                 "{" + SHARED_DIRECTORY + "}", other.planId());
         String planId = proposedPlan(ticketId, 1, "backend/src/main/App.java", "README.md").planId().toString();
 
@@ -281,13 +281,13 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isCreated());
 
         awaitRunsOfKind(ticketId, "BUILD", 1L);
-        String waitingRunId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs "
+        String waitingRunId = jdbcTemplate.queryForObject("SELECT id::text FROM skills.agent_runs "
                 + "WHERE ticket_id = ?::uuid AND kind = 'BUILD' AND waiting_for_ticket_id = ?::uuid",
                 String.class, ticketId, other.ticketId());
         assertEquals(1L, agentCommentsContaining(ticketId, agentId, "shared files backend/src/main/App.java"));
 
         agentRunSweepService.fireQueuedRuns();
-        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs WHERE id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.agent_runs WHERE id = ?::uuid "
                 + "AND waiting_for_ticket_id IS NOT NULL", waitingRunId), "the other ticket still builds");
 
         mockMvc.perform(in(tenant, post(ticketPath(other.ticketId()) + "/" + other.runId() + "/cancel"),
@@ -295,7 +295,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(status().isOk());
         agentRunSweepService.fireQueuedRuns();
 
-        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs WHERE id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.agent_runs WHERE id = ?::uuid "
                 + "AND waiting_for_ticket_id IS NULL", waitingRunId));
     }
 
@@ -320,7 +320,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * Starting a plan run on a ticket whose first plan run is still open answers 409 KAY_AGW_016, and the ticket keeps
+     * Starting a plan run on a ticket whose first plan run is still open answers 409 SKL_AGW_016, and the ticket keeps
      * its one PLAN run.
      */
     @Test
@@ -330,14 +330,14 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_016"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_016"));
 
         assertEquals(1L, runsOfKind(ticketId, "PLAN"));
     }
 
     // A ticket in work is not planned over; a person sends it back to TODO first.
     /**
-     * Starting a plan run on a ticket moved to IN_PROGRESS answers 409 KAY_AGW_031: no PLAN run is added and the ticket
+     * Starting a plan run on a ticket moved to IN_PROGRESS answers 409 SKL_AGW_031: no PLAN run is added and the ticket
      * stays IN_PROGRESS.
      */
     @Test
@@ -348,7 +348,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_031"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_031"));
 
         assertEquals(1L, runsOfKind(ticketId, "PLAN"));
         assertEquals("IN_PROGRESS", ticketStatus(ticketId));
@@ -356,7 +356,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
     /**
      * Starting a plan run for the tenant's member, a person and no agent assigned to the ticket, answers 422
-     * KAY_AGW_011.
+     * SKL_AGW_011.
      */
     @Test
     void startPlanRun_userIsNotAnAssignedAgent_answers422() throws Exception {
@@ -365,7 +365,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + personId() + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_011"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_011"));
     }
 
     /**
@@ -378,10 +378,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         String ticketId = ticketWithEndedPlanRun();
         for (int i = 0; i < 2; i++) {
             jdbcTemplate.update("""
-                    INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                    INSERT INTO skills.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                          kind, state, finished_at)
-                    VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'PLAN'::kaya_agent_run_kind_enum,
-                            'CANCELLED'::kaya_agent_run_state_enum, now())
+                    VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'PLAN'::skills_agent_run_kind_enum,
+                            'CANCELLED'::skills_agent_run_state_enum, now())
                     """, tenant.id(), ticketId, agentId, ownerUserId(tenant));
         }
 
@@ -414,13 +414,13 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
      */
     private PullRequestOfBuild openPullRequest() throws Exception {
         BuildRun build = queuedBuildRun(agentId);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         // A pull request number is unique per repository across every test class, so each test draws its own.
         int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
         String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch, head_sha)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?)
                 """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY, number, url,
@@ -496,7 +496,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
     }
 
-    // Deciding a plan is an organization right in Kaya, so owning the agent lets a member read but not decide.
+    // Deciding a plan is an organization right in Skills, so owning the agent lets a member read but not decide.
     /**
      * Once the agent is given to the tenant's member as its owner, that member reads the ticket's agent work with its
      * one plan, and the answer says the member may not decide the plan.
@@ -530,7 +530,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A ticket whose build run opened a pull request shows that pull request from Kaya's own record: its
+     * A ticket whose build run opened a pull request shows that pull request from Skills' own record: its
      * number, its state on GitHub and the CI verdict on its head, which waits as PENDING until a workflow
      * run finishes. Nothing is read on GitHub for it.
      */
@@ -546,7 +546,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.pullRequest.conflictHeadSha").doesNotExist());
     }
 
-    // Kaya's web API serves people, so the agent's session does not read the panel, not even on the board.
+    // Skills' web API serves people, so the agent's session does not read the panel, not even on the board.
     /**
      * The agent, added to the board as a MEMBER, is refused the agent work with both its agent token and its machine
      * token.

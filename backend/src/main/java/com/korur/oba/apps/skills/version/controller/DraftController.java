@@ -55,7 +55,7 @@ import com.korur.oba.apps.skills.version.service.VersionService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/drafts")
+@RequestMapping("/skills/drafts")
 @Tag(name = "Drafts", description = "Drafts of pack versions, their files and rebase")
 public class DraftController {
 
@@ -76,7 +76,7 @@ public class DraftController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such pack in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such pack in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: packId missing"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -107,13 +107,13 @@ public class DraftController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: not the proposer of the draft, "
                     + "or not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_014: the version is not a draft"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_014: the version is not a draft"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: invalid request or content that is not base64; "
-                    + "KAY_CFG_027 INVALID_FILE: the file does not parse, or is executable but not a hook or a skill "
-                    + "script, with the path and the reason; KAY_CFG_028: no file kind takes the path; KAY_CFG_001: the "
-                    + "file breaks a file rule or carries a new override marker; KAY_CFG_031: an ancestor that is "
-                    + "required, or whose item is a guardrail, already gives the item, with path and pack; KAY_CFG_034: "
+                    + "SKL_CFG_027 INVALID_FILE: the file does not parse, or is executable but not a hook or a skill "
+                    + "script, with the path and the reason; SKL_CFG_028: no file kind takes the path; SKL_CFG_001: the "
+                    + "file breaks a file rule or carries a new override marker; SKL_CFG_031: an ancestor that is "
+                    + "required, or whose item is a guardrail, already gives the item, with path and pack; SKL_CFG_034: "
                     + "a rule of a pack mounted in a folder lacks paths under that folder, with rule, folder and pack. "
                     + "The draft is unchanged"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -142,8 +142,8 @@ public class DraftController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or path missing"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: not the proposer of the draft"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version, or no file at this path"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_014: the version is not a draft"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version, or no file at this path"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_014: the version is not a draft"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: path blank or longer than 500 characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -172,9 +172,9 @@ public class DraftController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: not the proposer of the draft"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_014: the version is not a draft; "
-                    + "KAY_CFG_020: a reviewer decided on it"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_014: the version is not a draft; "
+                    + "SKL_CFG_020: a reviewer decided on it"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteDraft(
@@ -202,9 +202,9 @@ public class DraftController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: not the proposer of the draft"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_002: unresolved conflicts, "
-                    + "errorValues.conflicts lists them; KAY_CFG_014: the version is not a draft"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_002: unresolved conflicts, "
+                    + "errorValues.conflicts lists them; SKL_CFG_014: the version is not a draft"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a path in both keepDraft and takeCurrent"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

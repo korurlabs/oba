@@ -18,12 +18,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AccountControllerIT extends AbstractIngestIT {
 
     private void useAccount(Machine machine, String accountId) {
-        jdbcTemplate.update("UPDATE kaya.machines SET account_id = ?::uuid WHERE id = ?::uuid", accountId, machine.machineId());
+        jdbcTemplate.update("UPDATE skills.machines SET account_id = ?::uuid WHERE id = ?::uuid", accountId, machine.machineId());
     }
 
     private void snapshot(Tenant tenant, Machine machine, String accountId, double fiveHour, Instant capturedAt) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.machine_usage_snapshots
+                INSERT INTO skills.machine_usage_snapshots
                     (organization_id, machine_id, account_id, session_id, five_hour_used_percentage, five_hour_resets_at,
                      captured_at, received_at)
                 VALUES (?, ?::uuid, ?::uuid, 'sess', ?, now() + interval '2 hours', ?::timestamptz, ?::timestamptz)
@@ -44,7 +44,7 @@ class AccountControllerIT extends AbstractIngestIT {
             String personal = insertAccount(tenant, ada.userId(), "CLAUDE", "amy@claude.example", null, null);
             linkAccount(tenant, team, bo.userId());
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.data.length()").value(3))
@@ -70,7 +70,7 @@ class AccountControllerIT extends AbstractIngestIT {
         void organizationWithoutAccounts_returnsEmptyList() throws Exception {
             Tenant tenant = newTenant();
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
@@ -85,7 +85,7 @@ class AccountControllerIT extends AbstractIngestIT {
             String adas = insertAccount(tenant, ada.userId(), "CLAUDE", "ada@claude.example", null, null);
             insertAccount(tenant, bo.userId(), "CLAUDE", "bo@claude.example", null, null);
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts").param("userId", ada.userId()),
+            mockMvc.perform(in(tenant, get("/skills/accounts").param("userId", ada.userId()),
                             jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(2))
@@ -98,7 +98,7 @@ class AccountControllerIT extends AbstractIngestIT {
         void malformedUserId_returnsValidationError() throws Exception {
             Tenant tenant = newTenant();
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts").param("userId", "not-a-uuid"),
+            mockMvc.perform(in(tenant, get("/skills/accounts").param("userId", "not-a-uuid"),
                             jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
@@ -116,11 +116,11 @@ class AccountControllerIT extends AbstractIngestIT {
             useAccount(laptop, account);
             useAccount(desktop, account);
             useAccount(old, account);
-            jdbcTemplate.update("UPDATE kaya.machines SET status = 'RETIRED' WHERE id = ?::uuid", old.machineId());
+            jdbcTemplate.update("UPDATE skills.machines SET status = 'RETIRED' WHERE id = ?::uuid", old.machineId());
             snapshot(tenant, laptop, account, 10.5, Instant.now().minusSeconds(600));
             snapshot(tenant, desktop, account, 42.25, Instant.now().minusSeconds(60));
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data[?(@.id=='" + account + "')].machines").value(3))
                     .andExpect(jsonPath("$.data[?(@.id=='" + account + "')].activeMachines").value(2))
@@ -139,7 +139,7 @@ class AccountControllerIT extends AbstractIngestIT {
             Person eve = signIn(foreign, "eve");
             insertAccount(foreign, eve.userId(), "CLAUDE", "eve@claude.example", null, null);
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
 
@@ -147,7 +147,7 @@ class AccountControllerIT extends AbstractIngestIT {
         void withoutOrganizationHeader_returnsBadRequest() throws Exception {
             Tenant tenant = newTenant();
 
-            mockMvc.perform(get("/kaya/accounts").with(jwtOf(tenant.member().getUser())))
+            mockMvc.perform(get("/skills/accounts").with(jwtOf(tenant.member().getUser())))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("GEN_API_007"));
         }
@@ -157,7 +157,7 @@ class AccountControllerIT extends AbstractIngestIT {
             Tenant tenant = newTenant();
             Tenant foreign = newTenant();
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts"), jwtOf(foreign.owner().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts"), jwtOf(foreign.owner().getUser()), null))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("ORG_SEC_001"));
         }
@@ -166,7 +166,7 @@ class AccountControllerIT extends AbstractIngestIT {
         void withoutJwt_returnsUnauthorized() throws Exception {
             Tenant tenant = newTenant();
 
-            mockMvc.perform(get("/kaya/accounts").header("X-Organization-ID", tenant.id()))
+            mockMvc.perform(get("/skills/accounts").header("X-Organization-ID", tenant.id()))
                     .andExpect(status().isUnauthorized());
         }
     }
@@ -184,7 +184,7 @@ class AccountControllerIT extends AbstractIngestIT {
             Machine laptop = registerMachine(tenant, ada, "laptop");
             useAccount(laptop, account);
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts/" + account), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts/" + account), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.id").value(account))
                     .andExpect(jsonPath("$.data.provider").value("CLAUDE"))
@@ -202,9 +202,9 @@ class AccountControllerIT extends AbstractIngestIT {
         void unknownId_returnsNotFound() throws Exception {
             Tenant tenant = newTenant();
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts/" + UUID.randomUUID()), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts/" + UUID.randomUUID()), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
 
         @Test
@@ -214,16 +214,16 @@ class AccountControllerIT extends AbstractIngestIT {
             Person eve = signIn(foreign, "eve");
             String foreignAccount = insertAccount(foreign, eve.userId(), "CLAUDE", "eve@claude.example", null, null);
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts/" + foreignAccount), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts/" + foreignAccount), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
 
         @Test
         void withoutOrganizationHeader_returnsBadRequest() throws Exception {
             Tenant tenant = newTenant();
 
-            mockMvc.perform(get("/kaya/accounts/" + UUID.randomUUID()).with(jwtOf(tenant.member().getUser())))
+            mockMvc.perform(get("/skills/accounts/" + UUID.randomUUID()).with(jwtOf(tenant.member().getUser())))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error.code").value("GEN_API_007"));
         }
@@ -233,7 +233,7 @@ class AccountControllerIT extends AbstractIngestIT {
             Tenant tenant = newTenant();
             Tenant foreign = newTenant();
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts/" + UUID.randomUUID()), jwtOf(foreign.owner().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts/" + UUID.randomUUID()), jwtOf(foreign.owner().getUser()), null))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("ORG_SEC_001"));
         }

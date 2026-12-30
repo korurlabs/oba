@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -27,7 +27,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.skills.account.entity.Account;
 import com.korur.oba.apps.skills.account.enums.AccountProvider;
 import com.korur.oba.apps.skills.account.service.AccountService;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.UserGitEmailQueryService;
 import com.korur.oba.apps.skills.ingest.constant.IngestConstant;
 import com.korur.oba.apps.skills.ingest.constant.service.IngestServiceLogConstant;
@@ -60,7 +60,7 @@ public class IngestServiceImpl implements IngestService {
     private final MachineService machineService;
     private final AccountService accountService;
     private final UserGitEmailQueryService userGitEmailQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final SessionIngestService sessionIngestService;
     private final PlanIngestService planIngestService;
     private final IngestMapper ingestMapper;
@@ -80,7 +80,7 @@ public class IngestServiceImpl implements IngestService {
         logDifferentMachineName(principal, received);
         if (receivedEvents.isEmpty() && received.usage() == null) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.BATCH_EMPTY, sessionId, principal.machineId());
-            throw new BadRequestException(ExceptionDomainKayaError.VAL_BATCH_EMPTY,
+            throw new BadRequestException(ExceptionDomainSkillsError.VAL_BATCH_EMPTY,
                     Map.of(IngestConstant.FIELD_SESSION_ID, sessionId));
         }
         validateEvents(principal, sessionId, receivedEvents);
@@ -135,7 +135,7 @@ public class IngestServiceImpl implements IngestService {
     }
 
     /**
-     * Checks the keys Kaya stores in columns; every other key of an event is stored as sent.
+     * Checks the keys Skills stores in columns; every other key of an event is stored as sent.
      */
     private void validateEvents(MachinePrincipal principal, String sessionId, List<Map<String, Object>> events) {
         for (int index = 0; index < events.size(); index++) {
@@ -172,7 +172,7 @@ public class IngestServiceImpl implements IngestService {
         if (waitForTheNextWindow.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.RATE_LIMITED,
                     sessionId, principal.tokenId(), IngestConstant.BATCHES_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, waitForTheNextWindow.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, waitForTheNextWindow.get());
         }
     }
 
@@ -181,7 +181,7 @@ public class IngestServiceImpl implements IngestService {
             Instant.parse(at);
             return true;
         } catch (DateTimeParseException e) {
-            // rule-10-no-op -- reason: an unparsable time is answered as KAY_VAL_013 by the caller
+            // rule-10-no-op -- reason: an unparsable time is answered as SKL_VAL_013 by the caller
             return false;
         }
     }
@@ -189,7 +189,7 @@ public class IngestServiceImpl implements IngestService {
     private BadRequestException invalidEvent(MachinePrincipal principal, String sessionId, int index, String field) {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.EVENT_INVALID,
                 sessionId, principal.machineId(), index, field);
-        return new BadRequestException(ExceptionDomainKayaError.VAL_EVENT_INVALID,
+        return new BadRequestException(ExceptionDomainSkillsError.VAL_EVENT_INVALID,
                 Map.of(IngestConstant.FIELD_INDEX, index, IngestConstant.FIELD_FIELD, field));
     }
 
@@ -251,7 +251,7 @@ public class IngestServiceImpl implements IngestService {
      */
     private UUID identityConflict(MachinePrincipal principal, String sessionId, UUID gitEmailHolder) {
         if (gitEmailHolder == null || gitEmailHolder.equals(principal.userId())
-                || AgentValidator.isAgent(kayaUserQueryService.getEntityById(principal.userId()))) {
+                || AgentValidator.isAgent(skillsUserQueryService.getEntityById(principal.userId()))) {
             return null;
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.IDENTITY_CONFLICT,
@@ -262,17 +262,17 @@ public class IngestServiceImpl implements IngestService {
     private long applyToSession(MachinePrincipal principal, IngestBatchRequest request, Repository repository,
             UUID conflictUserId, List<Map<String, Object>> events) {
         Session session;
-        // A batch without events has nothing to start a session with, so it only adds to a session Kaya already has.
+        // A batch without events has nothing to start a session with, so it only adds to a session Skills already has.
         if (events.isEmpty()) {
             Optional<Session> existing = sessionIngestService.findSessionForUpdate(principal.organizationId(),
                     principal.userId(), request.sessionId());
-            // A session Kaya has not recorded yet gets no row from a usage-only batch, and no event is acknowledged.
+            // A session Skills has not recorded yet gets no row from a usage-only batch, and no event is acknowledged.
             if (existing.isEmpty()) {
                 return 0L;
             }
             session = existing.get();
         } else {
-            // A batch with events opens its session, or continues it when Kaya already has it.
+            // A batch with events opens its session, or continues it when Skills already has it.
             session = sessionIngestService.openSession(principal.organizationId(), repository.getId(), principal.userId(),
                     principal.machineId(), request.sessionId(), startOf(request, events));
         }

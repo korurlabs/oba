@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.release.dto.response.ReleaseResponse;
 import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
 import com.korur.oba.apps.skills.review.dto.request.AgentChangeReviewDecisionRequest;
@@ -45,7 +45,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * Bigger picture:
  * A change is a version with the role its approval needs, its reviews and the repositories its
- * pack reaches. The reviewers' names are read here through {@link KayaUserQueryService}, the
+ * pack reaches. The reviewers' names are read here through {@link SkillsUserQueryService}, the
  * repository counts through {@link ReleaseQueryService}, each once per list, and the role comes from
  * {@link ReviewAccessHelper}. The reviews themselves are passed in: they come from the review
  * repository, which a mapper does not read, and
@@ -64,7 +64,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RequiredArgsConstructor
 public class ReviewMapper {
 
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final ReleaseQueryService releaseQueryService;
     private final ReviewAccessHelper reviewAccessHelper;
 
@@ -114,7 +114,7 @@ public class ReviewMapper {
      */
     public ReviewResponse toResponse(UUID organizationId, Review review) {
         // The display name of the reviewer, kept after the reviewer left
-        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+        Map<UUID, String> reviewerNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                 List.of(review.getReviewerId()));
 
         // The response, built as in the list
@@ -144,7 +144,7 @@ public class ReviewMapper {
         Set<UUID> reviewers = selectReviewers(reviews);
 
         // Their display names in one lookup; a reviewer who left keeps theirs
-        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+        Map<UUID, String> reviewerNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                 reviewers);
 
         // One response per review, in the given order

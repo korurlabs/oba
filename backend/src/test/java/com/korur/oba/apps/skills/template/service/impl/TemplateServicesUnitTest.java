@@ -135,7 +135,7 @@ class TemplateServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> templateQueryService.getTemplate(organizationId, templateId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

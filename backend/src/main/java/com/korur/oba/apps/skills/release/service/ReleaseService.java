@@ -42,9 +42,9 @@ public interface ReleaseService {
      * @param organizationId the organization of the version
      * @param approved       the approved version
      * @return the new releases, one per composing repository that delivers anything
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_003 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_003 when a
      *         composition gives a path from two owners
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_001 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_CFG_001 when a
      *         composition breaks another rule
      */
     List<Release> releaseVersion(UUID organizationId, Version approved);
@@ -58,7 +58,7 @@ public interface ReleaseService {
      * @param repositoryId    the repository
      * @param causeVersionId  the approved version that led to the release
      * @return the release, or empty when nothing the repository composes has an approved version
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository
      */
     Optional<Release> releaseRepository(UUID organizationId, UUID repositoryId, UUID causeVersionId);

@@ -104,7 +104,7 @@ public interface VersionQueryService {
      * @param organizationId the organization of the request
      * @param versionId      the version
      * @return the version and its files by path, without content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      */
     VersionDetailResponse getVersion(UUID organizationId, UUID versionId);
@@ -117,7 +117,7 @@ public interface VersionQueryService {
      * @param versionId      the version
      * @param path           the path of the file
      * @return the file
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version or the version has no file at the path
      */
     VersionFileContentResponse getFileContent(UUID organizationId, UUID versionId, String path);
@@ -133,7 +133,7 @@ public interface VersionQueryService {
      * @param path             the one path to compare, for the compare view of one document; null
      *                         for every path
      * @return one entry per added, modified or deleted path; for a path, at most its own entry
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      */
     List<FileDiffResponse> getDiff(UUID organizationId, UUID versionId, UUID againstVersionId, String path);
@@ -152,7 +152,7 @@ public interface VersionQueryService {
      * @param path           the path of the file relative to the repository root
      * @param page           the paging and the order over the owner's versions
      * @return one page of entries, each a {@link FileHistoryEntry}
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      */
     Page<FileHistoryEntry> getFileHistory(User user, UUID organizationId, UUID versionId, String path, QueryRequest page);
@@ -166,7 +166,7 @@ public interface VersionQueryService {
      * @param organizationId the organization of the request
      * @param versionId      the version
      * @return the version
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      */
     Version getEntityById(UUID organizationId, UUID versionId);

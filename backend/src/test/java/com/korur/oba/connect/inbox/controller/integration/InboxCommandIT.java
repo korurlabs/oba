@@ -272,7 +272,7 @@ class InboxCommandIT extends AbstractTenantIT {
             Tenant tenant = newTenant();
             User member = tenant.member().getUser();
             UUID ofKazan = anUnreadNotification(tenant.organization(), member, App.KAZAN);
-            UUID ofKaya = anUnreadNotification(tenant.organization(), member, App.KAYA);
+            UUID ofSkills = anUnreadNotification(tenant.organization(), member, App.SKILLS);
 
             // Act: the member reads everything.
             ResultActions answer = mockMvc.perform(in(tenant, put(READ_ALL_PATH), jwtOf(member), null));
@@ -282,7 +282,7 @@ class InboxCommandIT extends AbstractTenantIT {
             answer.andExpect(status().isOk()).andExpect(jsonPath(UNREAD_COUNT).value(0));
             // Both notifications have a read time.
             assertThat(findReadTime(ofKazan)).isNotNull();
-            assertThat(findReadTime(ofKaya)).isNotNull();
+            assertThat(findReadTime(ofSkills)).isNotNull();
             // The bulk change bypasses auditing, so it has to record the time of the change itself.
             assertThat(findUpdateTime(ofKazan)).isEqualTo(findReadTime(ofKazan));
             // Two notifications are one change of the inbox, so it is announced once, for this member.

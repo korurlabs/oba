@@ -39,10 +39,10 @@ import com.korur.oba.apps.skills.agentwork.repository.AgentPlanVersionRepository
 import com.korur.oba.apps.skills.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.plan.dto.request.AgentPlanReviewDecisionRequest;
 import com.korur.oba.apps.skills.plan.dto.response.AgentPlanReviewDecisionResponse;
@@ -126,14 +126,14 @@ class PlanServiceImplUnitReviewerAgentTest {
         AgentReviewFolderValidator agentReviewFolderValidator = new AgentReviewFolderValidator(properties,
                 mock(GithubApprovalsClient.class), agentPlanVersionRepository, agentTicketReader, loggingService);
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                planQueryService, mock(SessionQueryService.class), mock(KayaUserQueryService.class),
+                planQueryService, mock(SessionQueryService.class), mock(SkillsUserQueryService.class),
                 mock(UserAccessHelper.class), mock(AgentValidator.class),
                 new PlanValidator(planVersionRepository, loggingService), agentReviewValidator,
                 agentReviewFolderValidator,
                 new PlanMapper(mock(RepositoryQueryService.class), mock(PackQueryService.class),
-                        mock(KayaUserQueryService.class), agentTicketReader,
+                        mock(SkillsUserQueryService.class), agentTicketReader,
                         mock(AgentChatInputQueryService.class), mock(SessionQueryService.class),
-                        new DeliveryProposalProperties("https://kaya.example.com")),
+                        new DeliveryProposalProperties("https://skills.example.com")),
                 loggingService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -265,7 +265,7 @@ class PlanServiceImplUnitReviewerAgentTest {
 
         @ParameterizedTest
         @MethodSource("outsideScopes")
-        @DisplayName("For a repository listed with a folder an approval is refused with KAY_AGW_051 when the file "
+        @DisplayName("For a repository listed with a folder an approval is refused with SKL_AGW_051 when the file "
                 + "scope is not known to stay inside it, so the plan stays open for an admin")
         void fileScopeNotInsideTheFolder_isRefused(String[] fileScope) {
             // Arrange: an open plan whose version has this file scope.
@@ -281,14 +281,14 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the refusal names the folder, the plan stays open, and nothing is stored or queued.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
             assertEquals(PlanReviewState.OPEN, plan.getReviewState());
             verify(planRepository, never()).save(any());
             verifyNoInteractions(planFeedbackRepository, applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("A request for changes on a plan outside the folder is refused with KAY_AGW_051 as well")
+        @DisplayName("A request for changes on a plan outside the folder is refused with SKL_AGW_051 as well")
         void requestChangesOutsideTheFolder_isRefused() {
             // Arrange: an open plan with one path outside apps/web, and a request for changes with a comment.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
@@ -303,15 +303,15 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the refusal names the folder, the plan stays open, and nothing is stored or queued.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), refusal.getErrorCode());
             assertEquals(PlanReviewState.OPEN, plan.getReviewState());
             verify(planRepository, never()).save(any());
             verifyNoInteractions(planFeedbackRepository, applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("When a new version leaves the folder, a verdict on it is refused with KAY_AGW_051 and one on "
-                + "the replaced version, which was inside, with KAY_PLN_001")
+        @DisplayName("When a new version leaves the folder, a verdict on it is refused with SKL_AGW_051 and one on "
+                + "the replaced version, which was inside, with SKL_PLN_001")
         void newVersionLeavesTheFolder_refusesBothVersions() {
             // Arrange: version 1 stays inside apps/web, and version 2, the latest, does not.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 2);
@@ -331,8 +331,8 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, firstRequest));
 
             // Assert: version 2 is outside the folder, and version 1 is no longer the latest.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), secondRefusal.getErrorCode());
-            assertEquals(ExceptionDomainKayaError.PLN_VERSION_NOT_LATEST.getCode(), firstRefusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_OUTSIDE_FOLDER.getCode(), secondRefusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.PLN_VERSION_NOT_LATEST.getCode(), firstRefusal.getErrorCode());
             // Assert: the plan stays open, and nothing is stored or queued.
             assertEquals(PlanReviewState.OPEN, plan.getReviewState());
             verify(planRepository, never()).save(any());
@@ -365,7 +365,7 @@ class PlanServiceImplUnitReviewerAgentTest {
         }
 
         @Test
-        @DisplayName("An agent other than the configured reviewer is refused with KAY_AGW_045 before the plan is read")
+        @DisplayName("An agent other than the configured reviewer is refused with SKL_AGW_045 before the plan is read")
         void anotherAgent_isRefusedBeforeThePlanIsRead() {
             // Arrange: an agent that is not the configured reviewer.
             User other = agent(UUID.randomUUID());
@@ -377,12 +377,12 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(other, request));
 
             // Assert: the refusal names the reviewer rule, and no plan was read or changed.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode(), refusal.getErrorCode());
             verifyNoInteractions(planRepository, planFeedbackRepository, applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("A person's token is refused with KAY_AGW_045, even with the reviewer agent's user id")
+        @DisplayName("A person's token is refused with SKL_AGW_045, even with the reviewer agent's user id")
         void personToken_isRefusedBeforeThePlanIsRead() {
             // Arrange: a person whose id is the configured reviewer's, so only the kind tells them apart.
             User person = User.builder().id(reviewer.getId()).kind(UserKind.HUMAN).build();
@@ -394,12 +394,12 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(person, request));
 
             // Assert: the refusal names the reviewer rule, and no plan was read or changed.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_NOT_REVIEWER_AGENT.getCode(), refusal.getErrorCode());
             verifyNoInteractions(planRepository, planFeedbackRepository, applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("A person's session plan answers KAY_NF_001, so the reviewer agent learns nothing of it")
+        @DisplayName("A person's session plan answers SKL_NF_001, so the reviewer agent learns nothing of it")
         void sessionPlan_answersNotFound() {
             // Arrange: a person's open session plan.
             Plan plan = plan(PlanKind.SESSION, PlanReviewState.OPEN, 1);
@@ -413,13 +413,13 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the plan answers as not found, and nothing is stored or queued.
-            assertEquals(ExceptionDomainKayaError.NOT_PLAN_FOUND.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.NOT_PLAN_FOUND.getCode(), refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("A verdict on a plan for a repository not on the review list is refused with KAY_AGW_046 before "
+        @DisplayName("A verdict on a plan for a repository not on the review list is refused with SKL_AGW_046 before "
                 + "its version is read, so the plan stays open for an admin")
         void repositoryNotListed_isRefusedBeforeTheVersionIsRead() {
             // Arrange: an open agent plan in korurlabs/other, which the reviewer agent does not review.
@@ -433,13 +433,13 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the refusal names the review list, no version was read, and the plan stays open.
-            assertEquals(ExceptionDomainKayaError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.AGW_REVIEW_REPOSITORY_NOT_ALLOWED.getCode(), refusal.getErrorCode());
             assertEquals(PlanReviewState.OPEN, plan.getReviewState());
             verifyNoInteractions(planVersionRepository, planFeedbackRepository, applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("A verdict on a version that is no longer the latest is refused with KAY_PLN_001")
+        @DisplayName("A verdict on a version that is no longer the latest is refused with SKL_PLN_001")
         void olderVersion_isRefusedAsNotLatest() {
             // Arrange: a plan at version 3, and a verdict on version 2.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 3);
@@ -452,13 +452,13 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the refusal names the stale version, and nothing is stored or queued.
-            assertEquals(ExceptionDomainKayaError.PLN_VERSION_NOT_LATEST.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.PLN_VERSION_NOT_LATEST.getCode(), refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("A verdict on a plan that is already decided is refused with KAY_PLN_005")
+        @DisplayName("A verdict on a plan that is already decided is refused with SKL_PLN_005")
         void decidedPlan_isRefusedAsDecided() {
             // Arrange: a plan an admin already approved at its latest version.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.APPROVED, 1);
@@ -471,14 +471,14 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the first decision stands, and nothing is stored or queued.
-            assertEquals(ExceptionDomainKayaError.PLN_AGENT_PLAN_DECIDED.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.PLN_AGENT_PLAN_DECIDED.getCode(), refusal.getErrorCode());
             assertEquals(PlanReviewState.APPROVED, plan.getReviewState());
             verify(planFeedbackRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
-        @DisplayName("A request for changes with a blank comment is refused with KAY_PLN_002")
+        @DisplayName("A request for changes with a blank comment is refused with SKL_PLN_002")
         void requestChangesWithABlankComment_isRefused() {
             // Arrange: an open plan, and a request for changes whose comment is only spaces.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
@@ -491,7 +491,7 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the refusal asks for a comment, and the plan stays open.
-            assertEquals(ExceptionDomainKayaError.PLN_FEEDBACK_INVALID.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.PLN_FEEDBACK_INVALID.getCode(), refusal.getErrorCode());
             assertEquals(PlanReviewState.OPEN, plan.getReviewState());
             verifyNoInteractions(applicationEventPublisher);
         }
@@ -517,7 +517,7 @@ class PlanServiceImplUnitReviewerAgentTest {
         }
 
         @Test
-        @DisplayName("A version id of another plan answers KAY_NF_001")
+        @DisplayName("A version id of another plan answers SKL_NF_001")
         void versionOfAnotherPlan_answersNotFound() {
             // Arrange: an open plan that has no version with the named id.
             Plan plan = plan(PlanKind.AGENT, PlanReviewState.OPEN, 1);
@@ -532,7 +532,7 @@ class PlanServiceImplUnitReviewerAgentTest {
                     () -> planService.decideAsReviewerAgent(reviewer, request));
 
             // Assert: the version answers as not found, and nothing is stored or queued.
-            assertEquals(ExceptionDomainKayaError.NOT_PLAN_FOUND.getCode(), refusal.getErrorCode());
+            assertEquals(ExceptionDomainSkillsError.NOT_PLAN_FOUND.getCode(), refusal.getErrorCode());
             verify(planFeedbackRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher);
         }

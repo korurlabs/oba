@@ -14,7 +14,7 @@ import java.time.Instant;
 @Builder
 @Schema(description = "A subagent a session started")
 public record SessionSubagentResponse(
-        @Schema(description = "Claude's id of the subagent, not a Kaya agent", example = "a1b2c3")
+        @Schema(description = "Claude's id of the subagent, not a Skills agent", example = "a1b2c3")
         String agentId,
 
         @Schema(description = "Subagent type", example = "coding-engineer")

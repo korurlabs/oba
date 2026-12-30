@@ -25,7 +25,7 @@ import com.korur.oba.apps.skills.session.entity.Session;
  * @updated 2026-12-20
  * @param claudeSessionId the Claude Code session id of the lesson; null when it has none or the reader may not
  *                        read the session
- * @param session         the session that recorded the lesson; null when Kaya does not know it or the reader
+ * @param session         the session that recorded the lesson; null when Skills does not know it or the reader
  *                        may not read it
  * @param canEdit         whether the reader may edit the lesson
  * @param canDecide       whether the reader may approve or reject the lesson

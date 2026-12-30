@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -91,7 +91,7 @@ public class SessionServiceImpl implements SessionService {
         SessionLink link = sessionLinkRepository.findByIdAndSession_Id(linkId, session.getId()).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.LINK_NOT_FOUND,
                     linkId, session.getId(), organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                     Map.of(SessionConstant.FIELD_LINK_ID, linkId));
         });
         sessionLinkRepository.delete(link);
@@ -130,7 +130,7 @@ public class SessionServiceImpl implements SessionService {
     @Transactional
     public void deleteSession(User user, UUID organizationId, String sessionId) {
         // The transcript is the record of what a run did, so an agent never erases one, not even its own.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_SESSION_DELETE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_SESSION_DELETE);
         // A session the caller may not read answers 404 before the delete rule, so its id stays secret.
         Session session = sessionQueryService.getReadableEntityBySessionId(user, organizationId, sessionId);
         // An agent's owner reads the agent's sessions but may not delete them: ADMIN or the session's user only.
@@ -182,7 +182,7 @@ public class SessionServiceImpl implements SessionService {
     private ValidationException invalidReference(Session session, SessionLinkKind kind, String reference, String rule) {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.LINK_REFERENCE_INVALID,
                 kind, reference, session.getId(), rule);
-        return new ValidationException(ExceptionDomainKayaError.VAL_LINK_REFERENCE_INVALID,
+        return new ValidationException(ExceptionDomainSkillsError.VAL_LINK_REFERENCE_INVALID,
                 Map.of(SessionConstant.FIELD_KIND, kind.name(), SessionConstant.FIELD_RULE, rule));
     }
 

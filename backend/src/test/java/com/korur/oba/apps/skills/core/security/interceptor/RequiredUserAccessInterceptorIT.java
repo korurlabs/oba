@@ -17,14 +17,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The access check of the Kaya JWT endpoints against the platform membership in the database:
+ * The access check of the Skills JWT endpoints against the platform membership in the database:
  * a GUEST is below the MEMBER level, an inactive user, a disabled membership, a caller without a
  * membership and an unknown organization are refused, and a request without a token never reaches
- * the check. GET /kaya/accounts is annotated with the MEMBER level.
+ * the check. GET /skills/accounts is annotated with the MEMBER level.
  */
 class RequiredUserAccessInterceptorIT extends AbstractTenantIT {
 
-    private static final String ACCOUNTS = "/kaya/accounts";
+    private static final String ACCOUNTS = "/skills/accounts";
 
     @Test
     void preHandle_activeMember_passes() throws Exception {

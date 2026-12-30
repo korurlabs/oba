@@ -75,7 +75,7 @@ public interface ReviewQueryService {
      * @param organizationId the organization of the request
      * @param versionId      the version
      * @return the change
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 for an
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 for an
      *         unknown version or one of another organization
      */
     ChangeDetailResponse getChange(User user, UUID organizationId, UUID versionId);
@@ -92,7 +92,7 @@ public interface ReviewQueryService {
      * @param page           the paging over the owner's versions
      * @return one page of versions that changed the file, newest number first, each with its
      *         reviews oldest first
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 for an
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 for an
      *         unknown version or one of another organization
      */
     Page<FileHistoryResponse> getFileHistory(User user, UUID organizationId, UUID versionId, String path, QueryRequest page);
@@ -115,12 +115,12 @@ public interface ReviewQueryService {
      * @param reviewer  the caller, which must be the reviewer agent
      * @param versionId the version
      * @return the change for the reviewer agent
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
-     *         reviewer agent; KAY_CFG_004 with reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE when the agent may
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_045 when the caller is not the
+     *         reviewer agent; SKL_CFG_004 with reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE when the agent may
      *         not decide the change
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 for an unknown version or
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 for an unknown version or
      *         one of another organization
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_017 when the version is not
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_017 when the version is not
      *         in review
      */
     AgentChangeReviewResponse getAgentChangeReview(User reviewer, UUID versionId);
@@ -134,7 +134,7 @@ public interface ReviewQueryService {
      * The one place that reads the proposer's kind and role for
      * {@link com.korur.oba.apps.skills.review.helper.ReviewAccessHelper#agentRefusal}, so the review fire, the agent's
      * read and the agent's decision apply the same rule. The kind is read through
-     * {@link com.korur.oba.apps.skills.identity.service.KayaUserQueryService#getKinds} and the role through
+     * {@link com.korur.oba.apps.skills.identity.service.SkillsUserQueryService#getKinds} and the role through
      * {@link com.korur.oba.shrine.organization.service.OrganizationMemberQueryService#findMember}; a disabled or
      * removed member has no role here.
      *

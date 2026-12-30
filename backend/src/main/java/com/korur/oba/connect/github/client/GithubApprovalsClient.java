@@ -47,8 +47,8 @@ import static com.korur.oba.connect.github.constant.client.GithubApprovalsClient
  * as another App, so the reading App's key cannot post the required check. A check run token holds
  * Checks write and Metadata read only ({@link GithubTokenScope#CHECKS}).
  *
- * The five other checks it posts fail on the head of an agent's pull request: "Kaya merge conflict",
- * "Kaya branch behind", "Kaya agent configuration", "Kaya push check" and "Kaya code quality". Their names
+ * The five other checks it posts fail on the head of an agent's pull request: "Skills merge conflict",
+ * "Skills branch behind", "Skills agent configuration", "Skills push check" and "Skills code quality". Their names
  * differ, and every lookup of an approval compares the name, so none can pass for an approval.
  *
  * It also compares two commits of a repository, which needs Contents read
@@ -125,7 +125,7 @@ public class GithubApprovalsClient {
     }
 
     /**
-     * Posts the "Kaya merge conflict" check run with conclusion failure on one commit, the head on which
+     * Posts the "Skills merge conflict" check run with conclusion failure on one commit, the head on which
      * GitHub reports that the pull request conflicts with its base branch. The check belongs to that
      * commit only, so the push that resolves the conflicts leaves the new head without it.
      *
@@ -147,7 +147,7 @@ public class GithubApprovalsClient {
     }
 
     /**
-     * Posts the "Kaya branch behind" check run with conclusion failure on one commit, a head that lacks
+     * Posts the "Skills branch behind" check run with conclusion failure on one commit, a head that lacks
      * commits of the default branch. The check belongs to that commit only, so the push that updates the
      * branch leaves the new head without it. The failures are those of {@link #createConflictCheckRun}.
      *
@@ -165,7 +165,7 @@ public class GithubApprovalsClient {
     }
 
     /**
-     * Posts the "Kaya agent configuration" check run with conclusion failure on one commit: a head of a pull
+     * Posts the "Skills agent configuration" check run with conclusion failure on one commit: a head of a pull
      * request that changed agent configuration on this head or an earlier one. A check belongs to one commit
      * only, so the caller posts it on every later head as well.
      *
@@ -188,8 +188,8 @@ public class GithubApprovalsClient {
     }
 
     /**
-     * Posts the "Kaya push check" check run with conclusion failure on one commit: a head of an agent's pull
-     * request that this push or an earlier one brought without Kaya allowing the push first. A check belongs
+     * Posts the "Skills push check" check run with conclusion failure on one commit: a head of an agent's pull
+     * request that this push or an earlier one brought without Skills allowing the push first. A check belongs
      * to one commit only, so the caller posts it on every later head as well.
      *
      * The failures are those of {@link #createApprovalCheckRun}: an answer in the 4xx range means no
@@ -211,7 +211,7 @@ public class GithubApprovalsClient {
 
     /**
      * Purpose:
-     * Posts the "Kaya code quality" check run with conclusion failure on one head with an open code quality warning.
+     * Posts the "Skills code quality" check run with conclusion failure on one head with an open code quality warning.
      *
      * Bigger picture:
      * It shows the warning to the agent's session, which watches the checks. A later push leaves the new head without

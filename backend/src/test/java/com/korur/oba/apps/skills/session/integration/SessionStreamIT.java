@@ -57,7 +57,7 @@ class SessionStreamIT extends AbstractSessionIT {
     private ThreadPoolTaskScheduler heartbeatScheduler;
 
     private SseTestClient open(Tenant tenant, Person person) {
-        return SseTestClient.open(port, "/kaya/stream", Map.of(
+        return SseTestClient.open(port, "/skills/stream", Map.of(
                 "Authorization", "Bearer " + TestJwtDecoderConfiguration.tokenOf(person.keycloakId(), person.email()),
                 "X-Organization-ID", tenant.id()));
     }
@@ -215,7 +215,7 @@ class SessionStreamIT extends AbstractSessionIT {
 
     private SseTestClient openAsAdmin(Tenant tenant) {
         User admin = tenant.admin().getUser();
-        return SseTestClient.open(port, "/kaya/stream", Map.of(
+        return SseTestClient.open(port, "/skills/stream", Map.of(
                 "Authorization", "Bearer " + TestJwtDecoderConfiguration.tokenOf(admin.getKeycloakId(), admin.getEmail()),
                 "X-Organization-ID", tenant.id()));
     }
@@ -324,15 +324,15 @@ class SessionStreamIT extends AbstractSessionIT {
         try (SseTestClient stream = open(tenant, ada)) {
             awaitOpen(stream);
 
-            String linkId = read(mockMvc.perform(in(tenant, post("/kaya/sessions/" + session + "/links"), ada.jwt(),
+            String linkId = read(mockMvc.perform(in(tenant, post("/skills/sessions/" + session + "/links"), ada.jwt(),
                             "{\"kind\":\"KAZAN_TICKET\",\"reference\":\"SEN-1\"}"))
                     .andExpect(status().isCreated()).andReturn(), "$.data.id");
             await().atMost(WAIT).until(() -> stream.framesNamed("session-updated").size() >= 1);
 
-            mockMvc.perform(in(tenant, delete("/kaya/sessions/" + session + "/links/" + linkId), ada.jwt(), null)).andExpect(status().isOk());
+            mockMvc.perform(in(tenant, delete("/skills/sessions/" + session + "/links/" + linkId), ada.jwt(), null)).andExpect(status().isOk());
             await().atMost(WAIT).until(() -> stream.framesNamed("session-updated").size() >= 2);
 
-            mockMvc.perform(in(tenant, delete("/kaya/sessions/" + session), ada.jwt(), null)).andExpect(status().isOk());
+            mockMvc.perform(in(tenant, delete("/skills/sessions/" + session), ada.jwt(), null)).andExpect(status().isOk());
             await().atMost(WAIT).until(() -> stream.framesNamed("session-updated").size() >= 3);
 
             List<Frame> updates = stream.framesNamed("session-updated");
@@ -353,7 +353,7 @@ class SessionStreamIT extends AbstractSessionIT {
         try (SseTestClient stream = open(tenant, ada)) {
             awaitOpen(stream);
 
-            mockMvc.perform(in(tenant, post("/kaya/sessions/" + session + "/links"), ada.jwt(),
+            mockMvc.perform(in(tenant, post("/skills/sessions/" + session + "/links"), ada.jwt(),
                     "{\"kind\":\"KAZAN_TICKET\",\"reference\":\"nope\"}")).andExpect(status().isUnprocessableEntity());
 
             awaitNoSessionUpdated(stream);
@@ -385,7 +385,7 @@ class SessionStreamIT extends AbstractSessionIT {
     void withoutJwt_answers401() throws Exception {
         Tenant tenant = newTenant();
 
-        try (SseTestClient stream = SseTestClient.open(port, "/kaya/stream", Map.of("X-Organization-ID", tenant.id()))) {
+        try (SseTestClient stream = SseTestClient.open(port, "/skills/stream", Map.of("X-Organization-ID", tenant.id()))) {
             await().atMost(WAIT).until(() -> stream.status() != 0);
 
             assertEquals(401, stream.status());
@@ -410,7 +410,7 @@ class SessionStreamIT extends AbstractSessionIT {
         Tenant tenant = newTenant();
         Person ada = signIn(tenant, "ada");
 
-        try (SseTestClient stream = SseTestClient.open(port, "/kaya/stream",
+        try (SseTestClient stream = SseTestClient.open(port, "/skills/stream",
                 Map.of("Authorization", "Bearer " + TestJwtDecoderConfiguration.tokenOf(ada.keycloakId(), ada.email())))) {
             await().atMost(WAIT).until(() -> stream.status() != 0);
 

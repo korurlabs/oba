@@ -49,7 +49,7 @@ public final class AgentWorkflowFixture {
     public static UUID publish(JdbcTemplate jdbc, UUID organization, UUID proposer, Collection<String> names) {
         String repositoryName = ObaIntegrationTest.APPROVAL_REPOSITORY;
         UUID repositoryId = jdbc.queryForObject("""
-                INSERT INTO kaya.repositories (organization_id, name, remote_url) VALUES (?, ?, ?)
+                INSERT INTO skills.repositories (organization_id, name, remote_url) VALUES (?, ?, ?)
                 ON CONFLICT (organization_id, remote_url)
                 DO UPDATE SET status = 'ACTIVE'::repository_repository_status_enum
                 RETURNING id
@@ -66,13 +66,13 @@ public final class AgentWorkflowFixture {
         // A release names the approved pack version that caused it. This pack is required nowhere and has no
         // current version, so no composition of the tests picks it up.
         UUID packId = jdbc.queryForObject("""
-                INSERT INTO kaya.packs (organization_id, name) VALUES (?, ?)
+                INSERT INTO skills.packs (organization_id, name) VALUES (?, ?)
                 ON CONFLICT (organization_id, name) WHERE deleted_at IS NULL DO UPDATE SET name = EXCLUDED.name
                 RETURNING id
                 """, UUID.class, organization, PACK_NAME);
         UUID versionId = jdbc.queryForObject("""
-                INSERT INTO kaya.versions (organization_id, pack_id, number, status, proposed_by, source)
-                VALUES (?, ?, (SELECT coalesce(max(number), 0) + 1 FROM kaya.versions WHERE pack_id = ?),
+                INSERT INTO skills.versions (organization_id, pack_id, number, status, proposed_by, source)
+                VALUES (?, ?, (SELECT coalesce(max(number), 0) + 1 FROM skills.versions WHERE pack_id = ?),
                         'APPROVED'::version_version_status_enum, ?, 'SEED'::version_version_source_enum)
                 RETURNING id
                 """, UUID.class, organization, packId, packId, proposer);
@@ -85,9 +85,9 @@ public final class AgentWorkflowFixture {
         }
         String manifest = "[" + String.join(",", entries) + "]";
         jdbc.update("""
-                INSERT INTO kaya.releases (repository_id, number, cause_version_id, manifest, manifest_sha256,
+                INSERT INTO skills.releases (repository_id, number, cause_version_id, manifest, manifest_sha256,
                                            signature, key_id)
-                VALUES (?, (SELECT coalesce(max(number), 0) + 1 FROM kaya.releases WHERE repository_id = ?), ?,
+                VALUES (?, (SELECT coalesce(max(number), 0) + 1 FROM skills.releases WHERE repository_id = ?), ?,
                         ?::jsonb, ?, ?, ?)
                 """, repositoryId, repositoryId, versionId, manifest,
                 FileHashUtil.sha256Hex(manifest.getBytes(StandardCharsets.UTF_8)), SIGNATURE, KEY_ID);
@@ -98,8 +98,8 @@ public final class AgentWorkflowFixture {
      * approved a workflow.
      */
     public static void unpublishAll(JdbcTemplate jdbc, UUID organization) {
-        jdbc.update("DELETE FROM kaya.releases WHERE repository_id IN "
-                + "(SELECT id FROM kaya.repositories WHERE organization_id = ?)", organization);
+        jdbc.update("DELETE FROM skills.releases WHERE repository_id IN "
+                + "(SELECT id FROM skills.repositories WHERE organization_id = ?)", organization);
     }
 
     /**

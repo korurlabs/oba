@@ -35,7 +35,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * the latest use by any user.
  */
 @Entity
-@Table(name = "account_users", schema = "kaya")
+@Table(name = "account_users", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

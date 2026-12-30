@@ -115,7 +115,7 @@ class LinkExtractorUnitTest {
     void extract_urlsUndeliveredPathsFencesAndSelfLinks_areLeftOut() {
         String markdown = String.join("\n",
                 "[site](https://sensey.io/docs/a.md) [mail](mailto:dev@example.com) [anchor](#tests) [self](./11-backend-rules.md)",
-                "[kazan docs](/docs/private/projects/kazan/) `projects/kaya/backend` `.agents/skills/<name>/SKILL.md`",
+                "[kazan docs](/docs/private/projects/kazan/) `projects/skills/backend` `.agents/skills/<name>/SKILL.md`",
                 "[up](../../../../etc/passwd.md)",
                 "```markdown",
                 "[inside a fence](/docs/private/conventions/a.md)",

@@ -39,7 +39,7 @@ import com.korur.oba.shrine.identity.entity.User;
 @Entity
 @Table(
         name = "machines",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "machines_organization_id_user_id_machine_name_uk",
                 columnNames = {"organization_id", "user_id", "machine_name"}))

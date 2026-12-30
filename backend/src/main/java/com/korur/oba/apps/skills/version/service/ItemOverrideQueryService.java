@@ -48,7 +48,7 @@ public interface ItemOverrideQueryService {
      * @param organizationId the organization of the pack
      * @param packId         the pack, whose own versions are not read
      * @return the source of each inherited item, by item
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such pack
      */
     Map<String, ItemSource> getInheritedSources(UUID organizationId, UUID packId);
@@ -74,7 +74,7 @@ public interface ItemOverrideQueryService {
      * @param versionId      the version
      * @param item           the item
      * @return the item's version number; 0 when no approved version up to it gave the item
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such version
      */
     int getItemNumber(UUID organizationId, UUID versionId, String item);

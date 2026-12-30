@@ -38,7 +38,7 @@ public interface RoleQueryService {
      * @param organizationId the organization of the request
      * @param roleId         the role
      * @return the role with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such role, or its blob is missing
      */
     RoleDetailResponse getRole(UUID organizationId, UUID roleId);
@@ -52,7 +52,7 @@ public interface RoleQueryService {
      * @param organizationId the organization of the request
      * @param roleId         the role
      * @return the role
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such role
      */
     Role getEntityById(UUID organizationId, UUID roleId);

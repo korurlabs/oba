@@ -17,7 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.ingest.dto.request.IngestPlanRequest;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.plan.entity.Plan;
@@ -63,7 +63,7 @@ class PlanIngestServiceImplUnitAgentTest {
     @Mock
     private PackQueryService packQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private EntityManager entityManager;
 
@@ -75,7 +75,7 @@ class PlanIngestServiceImplUnitAgentTest {
     @BeforeEach
     void setUp() {
         planIngestService = new PlanIngestServiceImpl(planRepository, planVersionRepository, sessionQueryService,
-                repositoryPackQueryService, packQueryService, kayaUserQueryService, entityManager,
+                repositoryPackQueryService, packQueryService, skillsUserQueryService, entityManager,
                 new LoggingService());
     }
 
@@ -87,7 +87,7 @@ class PlanIngestServiceImplUnitAgentTest {
         plan.setReviewState(PlanReviewState.CHANGES_REQUESTED);
         when(planRepository.findByRepositoryIdAndKindAndPath(repositoryId, PlanKind.SPEC, SPEC_PATH))
                 .thenReturn(Optional.of(plan));
-        when(kayaUserQueryService.getEntityById(agent.getId())).thenReturn(agent);
+        when(skillsUserQueryService.getEntityById(agent.getId())).thenReturn(agent);
 
         planIngestService.storePlans(sessionOf(agent), List.of(spec("# X\n\nchanged by the agent\n")));
 
@@ -105,7 +105,7 @@ class PlanIngestServiceImplUnitAgentTest {
         plan.setReviewState(PlanReviewState.CHANGES_REQUESTED);
         when(planRepository.findByRepositoryIdAndKindAndPath(repositoryId, PlanKind.SPEC, SPEC_PATH))
                 .thenReturn(Optional.of(plan));
-        when(kayaUserQueryService.getEntityById(person.getId())).thenReturn(person);
+        when(skillsUserQueryService.getEntityById(person.getId())).thenReturn(person);
         when(planVersionRepository.findFirstByPlanIdOrderByNumberDesc(plan.getId())).thenReturn(Optional.empty());
 
         planIngestService.storePlans(sessionOf(person), List.of(spec("# X\n\nchanged by a colleague\n")));
@@ -126,7 +126,7 @@ class PlanIngestServiceImplUnitAgentTest {
         planIngestService.storePlans(sessionOf(agent), List.of(spec("# X\n\nthe agent's own spec\n")));
 
         verify(planVersionRepository).save(any(PlanVersion.class));
-        verifyNoInteractions(kayaUserQueryService);
+        verifyNoInteractions(skillsUserQueryService);
     }
 
     @Test
@@ -137,7 +137,7 @@ class PlanIngestServiceImplUnitAgentTest {
         plan.setFeature("person-feature");
         when(planRepository.findByRepositoryIdAndKindAndPath(repositoryId, PlanKind.SPEC, SPEC_PATH))
                 .thenReturn(Optional.of(plan));
-        when(kayaUserQueryService.getEntityById(agent.getId())).thenReturn(agent);
+        when(skillsUserQueryService.getEntityById(agent.getId())).thenReturn(agent);
 
         planIngestService.linkFeature(sessionOf(agent), "agent-feature/planning.md", "Spec: " + SPEC_PATH);
 
@@ -153,7 +153,7 @@ class PlanIngestServiceImplUnitAgentTest {
         plan.setFeature("old-feature");
         when(planRepository.findByRepositoryIdAndKindAndPath(repositoryId, PlanKind.SPEC, SPEC_PATH))
                 .thenReturn(Optional.of(plan));
-        when(kayaUserQueryService.getEntityById(person.getId())).thenReturn(person);
+        when(skillsUserQueryService.getEntityById(person.getId())).thenReturn(person);
 
         planIngestService.linkFeature(sessionOf(person), "new-feature/planning.md", "Spec: " + SPEC_PATH);
 

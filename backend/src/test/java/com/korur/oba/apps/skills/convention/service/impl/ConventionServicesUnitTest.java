@@ -128,7 +128,7 @@ class ConventionServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> conventionQueryService.getConvention(organizationId, conventionId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

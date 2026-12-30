@@ -63,7 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Base of the agent run integration tests: per test an organization with a board and a sprint, a
- * release of every loop workflow, agents that may be fired (a routine, the Kazan and Kaya
+ * release of every loop workflow, agents that may be fired (a routine, the Kazan and Skills
  * grants, and the tenant's OWNER as their ACTIVE human owner), tickets created and changed through the
  * real endpoints as the OWNER, and the run rows read back from the database.
  *
@@ -72,7 +72,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * under {@link #ticketRunsPath(String)}.
  *
  * The vendor client is a spy that answers every fire as started with {@link #SESSION_URL} and no session id,
- * as a fire before Kaya stored one, so a test may start the run from any session and no test calls Anthropic;
+ * as a fire before Skills stored one, so a test may start the run from any session and no test calls Anthropic;
  * everything else is the real application, the fire after the commit on the routine
  * executor included. The race tests hold a lock in a transaction of their own and wait until sessions
  * are blocked on it, so that the sessions under test meet at the lock. Background work of the application can
@@ -83,9 +83,9 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     protected static final String SECRET = "sk-ant-routine-secret-0123456789";
     protected static final String SESSION_URL = "https://claude.ai/code/session_fired";
     protected static final String TITLE = "Ticket";
-    protected static final String AGENT_RUNS = "/kaya/delivery/agent-runs/";
+    protected static final String AGENT_RUNS = "/skills/delivery/agent-runs/";
     protected static final String AGENT_ACTION_REFUSED = "AGT_SEC_002";
-    protected static final String MACHINE_TOKEN_REFUSED = "KAY_SEC_003";
+    protected static final String MACHINE_TOKEN_REFUSED = "SKL_SEC_003";
 
     @MockitoSpyBean
     protected AnthropicRoutineClient anthropicRoutineClient;
@@ -120,11 +120,11 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
 
     /**
      * A ROUTINE agent with a routine, owned by the tenant's OWNER, so a person's assignment fires it. It holds
-     * Kazan for its tickets and Kaya for the machine routes its session calls.
+     * Kazan for its tickets and Skills for the machine routes its session calls.
      */
     protected String fireableAgent() throws Exception {
         String agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN",
-                "KAYA");
+                "SKILLS");
         giveAgentToTenantOwner(tenant, agentId);
         mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/agents/" + agentId + "/routine"),
                         ownerJwt(tenant), "{\"routineId\":\"" + ROUTINE_ID + "\",\"routineSecret\":\"" + SECRET + "\"}"))
@@ -133,18 +133,18 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     }
 
     /**
-     * Registers a Kaya machine for the user as the tenant's OWNER and returns its token, shown once. For an
+     * Registers a Skills machine for the user as the tenant's OWNER and returns its token, shown once. For an
      * agent it is the credential its hosted session calls its runs with.
      */
     protected String issueMachineToken(String userId) throws Exception {
-        return read(mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+        return read(mockMvc.perform(in(tenant, post("/skills/machines"), ownerJwt(tenant),
                         "{\"machineName\":\"cloud-" + uniqueSuffix() + "\",\"userId\":\"" + userId + "\"}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.token");
     }
 
     /** The route of a person's calls on the ticket's agent work: the read, decisions, Start, sends, run control. */
     protected String ticketRunsPath(String ticketId) {
-        return "/kaya/runs/boards/" + boardId + "/tickets/" + ticketId;
+        return "/skills/runs/boards/" + boardId + "/tickets/" + ticketId;
     }
 
     /** The user id of the tenant's MEMBER, a person assignee that never queues a run. */
@@ -208,25 +208,25 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         String ticketId = createTicket(new String[] {personId()});
         String servedSha256 = AgentRunTicketText.sha256(TITLE, null);
         String planRunId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      kind, state, finished_at, served_title, served_sha256)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'PLAN'::kaya_agent_run_kind_enum,
-                        'SUCCEEDED'::kaya_agent_run_state_enum, now(), ?, ?)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'PLAN'::skills_agent_run_kind_enum,
+                        'SUCCEEDED'::skills_agent_run_state_enum, now(), ?, ?)
                 RETURNING id::text
                 """, String.class, tenant.id(), ticketId, agentId, ownerUserId(tenant), TITLE, servedSha256);
         String planId = approvedPlan(ticketId, agentId, planRunId, servedSha256).toString();
         assertEquals(200, assign(ticketId, personId(), agentId).getResponse().getStatus());
         String runId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      plan_id, kind)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 'BUILD'::kaya_agent_run_kind_enum)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 'BUILD'::skills_agent_run_kind_enum)
                 RETURNING id::text
                 """, String.class, tenant.id(), ticketId, agentId, ownerUserId(tenant), planId);
         return new BuildRun(ticketId, planId, runId);
     }
 
     /**
-     * Stores the ticket's AGENT plan as Kaya holds it, version 1 submitted by the run, APPROVED by the
+     * Stores the ticket's AGENT plan as Skills holds it, version 1 submitted by the run, APPROVED by the
      * tenant's OWNER for {@link #APPROVAL_REPOSITORY}; returns the id a build run and its pull request name as
      * their plan.
      */
@@ -247,8 +247,8 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
 
     /**
      * Sends a person's call with each credential an agent holds and expects both refused before any handler
-     * runs: the agent token is refused on Kaya's web API with 403 AGT_SEC_002, and the machine token, which
-     * opens only the machine routes, with 401 KAY_SEC_003.
+     * runs: the agent token is refused on Skills' web API with 403 AGT_SEC_002, and the machine token, which
+     * opens only the machine routes, with 401 SKL_SEC_003.
      *
      * @param call builds a fresh request for each send
      */
@@ -257,7 +257,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         mockMvc.perform(asAgent(agentToken, call.get(), body))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_KAYA_ACCESS));
+                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_SKILLS_ACCESS));
         mockMvc.perform(asAgent(machineToken, call.get(), body))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value(MACHINE_TOKEN_REFUSED));
@@ -320,7 +320,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     protected UUID aRunningDutyRun(UUID runOrganizationId, UUID runDutyId, UUID agentUserId) {
         UUID runId = DutyFixture.insertRun(jdbcTemplate, runOrganizationId, runDutyId, agentUserId,
                 UUID.fromString(ownerUserId(tenant)), AgentRunState.RUNNING);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_at = now() - interval '1 hour' WHERE id = ?", runId);
+        jdbcTemplate.update("UPDATE skills.agent_runs SET started_at = now() - interval '1 hour' WHERE id = ?", runId);
         return runId;
     }
 
@@ -362,7 +362,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
 
     // Every run of the ticket, in any state.
     protected List<UUID> runs(UUID ticketId) {
-        return jdbcTemplate.queryForList("SELECT id FROM kaya.agent_runs WHERE ticket_id = ?", UUID.class, ticketId);
+        return jdbcTemplate.queryForList("SELECT id FROM skills.agent_runs WHERE ticket_id = ?", UUID.class, ticketId);
     }
 
     // The text of every comment on the ticket.
@@ -380,7 +380,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
 
     /** The id of the ticket's only run of the agent. */
     protected String runIdOf(String ticketId, String agentId) {
-        return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs "
+        return jdbcTemplate.queryForObject("SELECT id::text FROM skills.agent_runs "
                 + "WHERE ticket_id = ?::uuid AND agent_user_id = ?::uuid", String.class, ticketId, agentId);
     }
 
@@ -389,7 +389,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         return jdbcTemplate.queryForMap("SELECT state::text AS state, fire_status::text AS fire_status, fired_at, "
                 + "fire_count, session_id, session_url, started_at, deadline_at, finished_at, failure_reason, "
                 + "served_title, served_description, served_sha256 "
-                + "FROM kaya.agent_runs WHERE id = ?::uuid",
+                + "FROM skills.agent_runs WHERE id = ?::uuid",
                 runId);
     }
 

@@ -34,7 +34,7 @@ import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.skills.identity.mock_data.IdentityMocks;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
@@ -82,7 +82,7 @@ class PlanQueryServiceImplUnitTest {
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
@@ -107,10 +107,10 @@ class PlanQueryServiceImplUnitTest {
     void setUp() {
         // The web app's address ends in a slash, which the plan page must not double.
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService,
-                organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
-                new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader,
-                        agentChatInputQueryService, sessionQueryService, new DeliveryProposalProperties("https://kaya.example.com/")),
+                sessionQueryService, skillsUserQueryService, repositoryQueryService,
+                organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://skills.example.com/"),
+                new PlanMapper(repositoryQueryService, packQueryService, skillsUserQueryService, agentTicketReader,
+                        agentChatInputQueryService, sessionQueryService, new DeliveryProposalProperties("https://skills.example.com/")),
                 new LoggingService(), new SortResolver(new LoggingService()),
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class),
                 mock(AgentReviewFolderValidator.class));
@@ -130,7 +130,7 @@ class PlanQueryServiceImplUnitTest {
     }
 
     /**
-     * Kaya received the session from the machine's organization, and the session wrote the latest version of
+     * Skills received the session from the machine's organization, and the session wrote the latest version of
      * these plans, given by the repository in the one order of a session's plans: the plan changed last first.
      * Answers the received session.
      */
@@ -148,14 +148,14 @@ class PlanQueryServiceImplUnitTest {
     class GetSessionPlans {
 
         /**
-         * The terminal asks for its plans before Kaya received the session: the answer is empty and the plan
+         * The terminal asks for its plans before Skills received the session: the answer is empty and the plan
          * repository is never read.
          */
         @Test
-        @DisplayName("A session Kaya has not received yet has written no plan, so no plan is read")
+        @DisplayName("A session Skills has not received yet has written no plan, so no plan is read")
         void sessionNotReceivedYet_returnsNoPlanAndReadsNone() {
             // Arrange
-            // The CLI asks before the session's first batch reached Kaya.
+            // The CLI asks before the session's first batch reached Skills.
             when(sessionQueryService.findEntityBySessionId(organizationId, SESSION_ID)).thenReturn(Optional.empty());
 
             // Act: the terminal asks for its plans.
@@ -209,7 +209,7 @@ class PlanQueryServiceImplUnitTest {
 
             // Assert: the plan comes with its kind, version and state, and its page has a single slash after the address.
             assertEquals(List.of(new PlanVerdictResponse(plan.getId(), PlanKind.SESSION,
-                    "https://kaya.example.com/plans/" + plan.getId(), 3, PlanReviewState.OPEN)), verdicts);
+                    "https://skills.example.com/plans/" + plan.getId(), 3, PlanReviewState.OPEN)), verdicts);
         }
 
         /**

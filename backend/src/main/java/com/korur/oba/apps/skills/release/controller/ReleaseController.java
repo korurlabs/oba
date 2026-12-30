@@ -46,7 +46,7 @@ import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/repositories/{id}/releases")
+@RequestMapping("/skills/repositories/{id}/releases")
 @Tag(name = "Releases", description = "Signed releases of a repository")
 public class ReleaseController {
 
@@ -92,7 +92,7 @@ public class ReleaseController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such repository, or no release with that number"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such repository, or no release with that number"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ReleaseDetailResponse>> getRelease(

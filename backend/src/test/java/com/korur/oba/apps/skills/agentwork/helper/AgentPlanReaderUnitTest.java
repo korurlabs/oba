@@ -84,10 +84,10 @@ class AgentPlanReaderUnitTest {
     }
 
     /**
-     * A ticket that has a stored plan version row but no AGENT plan in Kaya reads as an empty list.
+     * A ticket that has a stored plan version row but no AGENT plan in Skills reads as an empty list.
      */
     @Test
-    void listOfTicket_noKayaPlan_returnsEmpty() {
+    void listOfTicket_noSkillsPlan_returnsEmpty() {
         when(agentPlanVersionRepository.findAllByTicketIdOrderByVersionNumberAsc(ticketId))
                 .thenReturn(List.of(row(1, UUID.randomUUID())));
         when(planQueryService.findAgentPlan(organizationId, ticketId)).thenReturn(Optional.empty());
@@ -174,10 +174,10 @@ class AgentPlanReaderUnitTest {
     }
 
     /**
-     * A stored row whose plan version Kaya does not hold is left out, so the list holds only the one version Kaya has.
+     * A stored row whose plan version Skills does not hold is left out, so the list holds only the one version Skills has.
      */
     @Test
-    void listOfTicket_rowWithoutKayaVersion_isSkipped() {
+    void listOfTicket_rowWithoutSkillsVersion_isSkipped() {
         UUID v1 = UUID.randomUUID();
         when(agentPlanVersionRepository.findAllByTicketIdOrderByVersionNumberAsc(ticketId))
                 .thenReturn(List.of(row(1, v1), row(2, UUID.randomUUID())));

@@ -34,7 +34,7 @@ class AgentCreateIT extends AbstractAgentIT {
         String name = uniqueAgentName();
 
         String agentId = read(mockMvc.perform(in(tenant, post(agentsPath(tenant)), ownerJwt(tenant),
-                        createBody(name, "ROUTINE", "ANTHROPIC", "\"KAZAN\",\"KAYA\"", ownerUserId(tenant))))
+                        createBody(name, "ROUTINE", "ANTHROPIC", "\"KAZAN\",\"SKILLS\"", ownerUserId(tenant))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.flow").value("ROUTINE"))
                 .andExpect(jsonPath("$.data.provider").value("ANTHROPIC"))

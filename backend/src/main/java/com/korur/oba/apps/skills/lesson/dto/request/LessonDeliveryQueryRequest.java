@@ -42,7 +42,7 @@ public class LessonDeliveryQueryRequest {
 
     @NotBlank(message = LessonConstant.REMOTE_URL_REQUIRED_MESSAGE)
     @Size(max = LessonConstant.REMOTE_URL_MAX_LENGTH, message = LessonConstant.REMOTE_URL_SIZE_MESSAGE)
-    @Schema(description = "The checkout's git remote, in any form git accepts; Kaya normalises it",
+    @Schema(description = "The checkout's git remote, in any form git accepts; Skills normalises it",
             example = "git@github.com:korurlabs/village.git")
     private String remoteUrl;
 
@@ -68,7 +68,7 @@ public class LessonDeliveryQueryRequest {
 
     @Schema(description = "The ETag header of page 1 as received, quoted and possibly weak (W/\"v2-...\", as a "
             + "compressing proxy sends it), or its bare value; required from page 2 on. A weak ETag is compared by its "
-            + "value. A set that changed since page 1 answers 409 KAY_VAL_017. Not required with search", nullable = true,
+            + "value. A set that changed since page 1 answers 409 SKL_VAL_017. Not required with search", nullable = true,
             example = "\"v2-9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\"")
     @Pattern(regexp = LessonConstant.ETAG_PATTERN, message = LessonConstant.ETAG_INVALID_MESSAGE)
     private String etag;

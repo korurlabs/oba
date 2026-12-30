@@ -40,7 +40,7 @@ import com.korur.oba.apps.skills.session.enums.SessionReleaseState;
 @Entity
 @Table(
         name = "sessions",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "sessions_organization_id_session_id_uk",
                 columnNames = {"organization_id", "session_id"}))
@@ -130,7 +130,7 @@ public class Session extends BaseEntity {
     @Column(name = "features", columnDefinition = "jsonb", nullable = false)
     private List<String> features = new ArrayList<>();
 
-    // The repository release the session ran under; null when the CLI reported none or Kaya could
+    // The repository release the session ran under; null when the CLI reported none or Skills could
     // not match the reported release. A plain id column, so the session domain loads no release entity.
     @Column(name = "release_id")
     private UUID releaseId;

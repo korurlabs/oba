@@ -40,7 +40,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
 
     private String agentOwnedBy(Tenant tenant, Person owner) {
         String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                "KAZAN", "KAYA");
+                "KAZAN", "SKILLS");
         jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
                 owner.userId(), agentId);
         return agentId;
@@ -55,11 +55,11 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
     }
 
     private MvcResult addLink(Setup setup, RequestPostProcessor jwt, String body) throws Exception {
-        return mockMvc.perform(in(setup.tenant(), post("/kaya/sessions/" + setup.session() + "/links"), jwt, body)).andReturn();
+        return mockMvc.perform(in(setup.tenant(), post("/skills/sessions/" + setup.session() + "/links"), jwt, body)).andReturn();
     }
 
     private long linkRows(String session) {
-        return count("SELECT count(*) FROM kaya.session_links l JOIN kaya.sessions c ON c.id = l.session_id WHERE c.session_id = ?", session);
+        return count("SELECT count(*) FROM skills.session_links l JOIN skills.sessions c ON c.id = l.session_id WHERE c.session_id = ?", session);
     }
 
     @Nested
@@ -83,8 +83,8 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         void ticket_getsItsUrlFromTheRepositorysTemplate() throws Exception {
             Setup setup = newSetup();
             String repositoryId = jdbcTemplate.queryForObject(
-                    "SELECT repository_id::text FROM kaya.sessions WHERE session_id = ?", String.class, setup.session());
-            mockMvc.perform(patch("/kaya/repositories/" + repositoryId)
+                    "SELECT repository_id::text FROM skills.sessions WHERE session_id = ?", String.class, setup.session());
+            mockMvc.perform(patch("/skills/repositories/" + repositoryId)
                             .with(jwtOf(setup.tenant().admin().getUser()))
                             .header("X-Organization-ID", setup.tenant().id())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -140,10 +140,10 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         @Test
         void linkTheRecorderAlreadyDerived_isNotDuplicated() throws Exception {
             Setup setup = newSetup();
-            String session = ingestSession(setup.laptop(), remote(), 1, batch -> section(batch, "summary").put("ticket", "KAYA-7"));
+            String session = ingestSession(setup.laptop(), remote(), 1, batch -> section(batch, "summary").put("ticket", "SKILLS-7"));
 
-            MvcResult result = mockMvc.perform(in(setup.tenant(), post("/kaya/sessions/" + session + "/links"), setup.ada().jwt(),
-                    link("KAZAN_TICKET", "KAYA-7"))).andReturn();
+            MvcResult result = mockMvc.perform(in(setup.tenant(), post("/skills/sessions/" + session + "/links"), setup.ada().jwt(),
+                    link("KAZAN_TICKET", "SKILLS-7"))).andReturn();
 
             assertEquals("RECORDER", read(result, "$.data.source"));
             assertEquals(1L, linkRows(session));
@@ -154,10 +154,10 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Setup setup = newSetup();
             addLink(setup, setup.ada(), link("PULL_REQUEST", PULL_REQUEST));
 
-            mockMvc.perform(in(setup.tenant(), get("/kaya/sessions/" + setup.session()), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), get("/skills/sessions/" + setup.session()), setup.ada().jwt(), null))
                     .andExpect(jsonPath("$.data.links.length()").value(1))
                     .andExpect(jsonPath("$.data.links[0].reference").value(PULL_REQUEST));
-            mockMvc.perform(in(setup.tenant(), get("/kaya/sessions"), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), get("/skills/sessions"), setup.ada().jwt(), null))
                     .andExpect(jsonPath("$.data[0].links.length()").value(1));
         }
 
@@ -169,7 +169,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
                 MvcResult result = addLink(setup, setup.ada(), link("KAZAN_TICKET", reference));
 
                 assertEquals(422, result.getResponse().getStatus(), reference);
-                assertEquals("KAY_VAL_015", read(result, "$.error.code"));
+                assertEquals("SKL_VAL_015", read(result, "$.error.code"));
                 assertEquals("KAZAN_TICKET_KEY", read(result, "$.error.errorValues.rule"));
                 assertEquals("KAZAN_TICKET", read(result, "$.error.errorValues.kind"));
             }
@@ -185,7 +185,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
                 MvcResult result = addLink(setup, setup.ada(), link("PULL_REQUEST", reference));
 
                 assertEquals(422, result.getResponse().getStatus(), reference);
-                assertEquals("KAY_VAL_015", read(result, "$.error.code"));
+                assertEquals("SKL_VAL_015", read(result, "$.error.code"));
                 assertEquals("PULL_REQUEST_URL", read(result, "$.error.errorValues.rule"));
             }
             assertEquals(0L, linkRows(setup.session()));
@@ -226,13 +226,13 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         }
 
         @Test
-        void anotherMember_answers404KAY_NF_001AndWritesNoLink() throws Exception {
+        void anotherMember_answers404SKL_NF_001AndWritesNoLink() throws Exception {
             Setup setup = newSetup();
 
             MvcResult result = addLink(setup, setup.cy(), link("KAZAN_TICKET", "SEN-1"));
 
             assertEquals(404, result.getResponse().getStatus());
-            assertEquals("KAY_NF_001", read(result, "$.error.code"));
+            assertEquals("SKL_NF_001", read(result, "$.error.code"));
             assertEquals(setup.session(), read(result, "$.error.errorValues.sessionId"));
             assertEquals(0L, linkRows(setup.session()));
         }
@@ -243,7 +243,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Machine agentMachine = registerMachineForUser(setup.tenant(), agentOwnedBy(setup.tenant(), setup.cy()), "cloud");
             String agentSession = ingestSession(agentMachine, remote(), 1);
 
-            MvcResult result = mockMvc.perform(in(setup.tenant(), post("/kaya/sessions/" + agentSession + "/links"),
+            MvcResult result = mockMvc.perform(in(setup.tenant(), post("/skills/sessions/" + agentSession + "/links"),
                     setup.cy().jwt(), link("KAZAN_TICKET", "SEN-5"))).andReturn();
 
             assertEquals(201, result.getResponse().getStatus());
@@ -265,11 +265,11 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Setup setup = newSetup();
             Setup other = newSetup();
 
-            MvcResult result = mockMvc.perform(in(other.tenant(), post("/kaya/sessions/" + setup.session() + "/links"),
+            MvcResult result = mockMvc.perform(in(other.tenant(), post("/skills/sessions/" + setup.session() + "/links"),
                     other.ada().jwt(), link("KAZAN_TICKET", "SEN-1"))).andReturn();
 
             assertEquals(404, result.getResponse().getStatus());
-            assertEquals("KAY_NF_001", read(result, "$.error.code"));
+            assertEquals("SKL_NF_001", read(result, "$.error.code"));
             assertEquals(0L, linkRows(setup.session()));
         }
     }
@@ -283,35 +283,35 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             String keep = read(addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-1")), "$.data.id");
             String drop = read(addLink(setup, setup.ada(), link("PULL_REQUEST", PULL_REQUEST)), "$.data.id");
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session() + "/links/" + drop), jwtOf(setup.tenant().admin().getUser()), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session() + "/links/" + drop), jwtOf(setup.tenant().admin().getUser()), null))
                     .andExpect(status().isOk());
 
             assertEquals(1L, linkRows(setup.session()));
-            assertEquals(1L, count("SELECT count(*) FROM kaya.session_links WHERE id = ?::uuid", keep));
+            assertEquals(1L, count("SELECT count(*) FROM skills.session_links WHERE id = ?::uuid", keep));
         }
 
         @Test
         void recorderLink_mayBeRemovedToo() throws Exception {
             Setup setup = newSetup();
-            String session = ingestSession(setup.laptop(), remote(), 1, batch -> section(batch, "summary").put("ticket", "KAYA-7"));
+            String session = ingestSession(setup.laptop(), remote(), 1, batch -> section(batch, "summary").put("ticket", "SKILLS-7"));
             String linkId = jdbcTemplate.queryForObject("""
-                    SELECT l.id::text FROM kaya.session_links l JOIN kaya.sessions c ON c.id = l.session_id WHERE c.session_id = ?
+                    SELECT l.id::text FROM skills.session_links l JOIN skills.sessions c ON c.id = l.session_id WHERE c.session_id = ?
                     """, String.class, session);
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + session + "/links/" + linkId), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + session + "/links/" + linkId), setup.ada().jwt(), null))
                     .andExpect(status().isOk());
 
             assertEquals(0L, linkRows(session));
         }
 
         @Test
-        void anotherMember_answers404KAY_NF_001AndTheLinkStays() throws Exception {
+        void anotherMember_answers404SKL_NF_001AndTheLinkStays() throws Exception {
             Setup setup = newSetup();
             String linkId = read(addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-1")), "$.data.id");
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session() + "/links/" + linkId), setup.cy().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session() + "/links/" + linkId), setup.cy().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.sessionId").value(setup.session()));
 
             assertEquals(1L, linkRows(setup.session()));
@@ -322,9 +322,9 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Setup setup = newSetup();
             String linkId = UUID.randomUUID().toString();
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session() + "/links/" + linkId), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session() + "/links/" + linkId), setup.ada().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.linkId").value(linkId));
         }
 
@@ -334,7 +334,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             String otherSession = ingestSession(setup.laptop(), remote(), 1);
             String linkId = read(addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-1")), "$.data.id");
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + otherSession + "/links/" + linkId), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + otherSession + "/links/" + linkId), setup.ada().jwt(), null))
                     .andExpect(status().isNotFound());
 
             assertEquals(1L, linkRows(setup.session()));
@@ -346,7 +346,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Setup other = newSetup();
             String linkId = read(addLink(setup, setup.ada(), link("KAZAN_TICKET", "SEN-1")), "$.data.id");
 
-            mockMvc.perform(in(other.tenant(), delete("/kaya/sessions/" + setup.session() + "/links/" + linkId), other.ada().jwt(), null))
+            mockMvc.perform(in(other.tenant(), delete("/skills/sessions/" + setup.session() + "/links/" + linkId), other.ada().jwt(), null))
                     .andExpect(status().isNotFound());
 
             assertEquals(1L, linkRows(setup.session()));
@@ -360,19 +360,19 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         void ownUser_deletesTheSessionWithEverythingItHolds() throws Exception {
             Setup setup = newSetup();
             String session = ingestSession(setup.laptop(), remote(), 4, batch -> {
-                section(batch, "summary").put("ticket", "KAYA-7");
+                section(batch, "summary").put("ticket", "SKILLS-7");
                 withHandoffs(batch, handoff("f/planning.md", "# P\n\n**Status:** DONE\n", "2026-10-20T09:10:00Z"));
             });
-            String sessionRowId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.sessions WHERE session_id = ?", String.class, session);
+            String sessionRowId = jdbcTemplate.queryForObject("SELECT id::text FROM skills.sessions WHERE session_id = ?", String.class, session);
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + session), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + session), setup.ada().jwt(), null))
                     .andExpect(status().isOk());
 
             assertEquals(0L, sessionCount(session));
             for (String table : new String[] {"session_events", "session_links", "session_handoff_snapshots", "session_subagents", "session_skill_uses"}) {
-                assertEquals(0L, count("SELECT count(*) FROM kaya." + table + " WHERE session_id = ?::uuid", sessionRowId), table);
+                assertEquals(0L, count("SELECT count(*) FROM skills." + table + " WHERE session_id = ?::uuid", sessionRowId), table);
             }
-            mockMvc.perform(in(setup.tenant(), get("/kaya/sessions/" + session), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), get("/skills/sessions/" + session), setup.ada().jwt(), null))
                     .andExpect(status().isNotFound());
         }
 
@@ -380,19 +380,19 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         void organizationAdmin_deletesAnotherUsersSession() throws Exception {
             Setup setup = newSetup();
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), jwtOf(setup.tenant().admin().getUser()), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session()), jwtOf(setup.tenant().admin().getUser()), null))
                     .andExpect(status().isOk());
 
             assertEquals(0L, sessionCount(setup.session()));
         }
 
         @Test
-        void otherMember_answers404KAY_NF_001AndTheSessionStays() throws Exception {
+        void otherMember_answers404SKL_NF_001AndTheSessionStays() throws Exception {
             Setup setup = newSetup();
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), setup.cy().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session()), setup.cy().jwt(), null))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.sessionId").value(setup.session()));
 
             assertEquals(1L, sessionCount(setup.session()));
@@ -402,7 +402,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         void organizationOwner_deletesAnotherUsersSession() throws Exception {
             Setup setup = newSetup();
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), jwtOf(setup.tenant().owner().getUser()), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session()), jwtOf(setup.tenant().owner().getUser()), null))
                     .andExpect(status().isOk());
 
             assertEquals(0L, sessionCount(setup.session()));
@@ -414,7 +414,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Machine agentMachine = registerMachineForUser(setup.tenant(), agentOwnedBy(setup.tenant(), setup.cy()), "cloud");
             String agentSession = ingestSession(agentMachine, remote(), 1);
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + agentSession), setup.cy().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + agentSession), setup.cy().jwt(), null))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
 
@@ -425,7 +425,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         void unknownSession_answers404() throws Exception {
             Setup setup = newSetup();
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/no-such-session"), setup.ada().jwt(), null))
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/no-such-session"), setup.ada().jwt(), null))
                     .andExpect(status().isNotFound());
         }
 
@@ -434,7 +434,7 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             Setup setup = newSetup();
             Setup other = newSetup();
 
-            mockMvc.perform(in(other.tenant(), delete("/kaya/sessions/" + setup.session()), jwtOf(other.tenant().admin().getUser()), null))
+            mockMvc.perform(in(other.tenant(), delete("/skills/sessions/" + setup.session()), jwtOf(other.tenant().admin().getUser()), null))
                     .andExpect(status().isNotFound());
 
             assertEquals(1L, sessionCount(setup.session()));
@@ -444,18 +444,18 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
         void deleteTwice_answers404TheSecondTime() throws Exception {
             Setup setup = newSetup();
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), setup.ada().jwt(), null)).andExpect(status().isOk());
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), setup.ada().jwt(), null)).andExpect(status().isNotFound());
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session()), setup.ada().jwt(), null)).andExpect(status().isOk());
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session()), setup.ada().jwt(), null)).andExpect(status().isNotFound());
         }
 
         @Test
         void auditEntriesOfTheUser_surviveTheDelete() throws Exception {
             Setup setup = newSetup();
-            long before = count("SELECT count(*) FROM kaya.user_audit_entries WHERE user_id = ?::uuid", setup.ada().userId());
+            long before = count("SELECT count(*) FROM skills.user_audit_entries WHERE user_id = ?::uuid", setup.ada().userId());
 
-            mockMvc.perform(in(setup.tenant(), delete("/kaya/sessions/" + setup.session()), setup.ada().jwt(), null)).andExpect(status().isOk());
+            mockMvc.perform(in(setup.tenant(), delete("/skills/sessions/" + setup.session()), setup.ada().jwt(), null)).andExpect(status().isOk());
 
-            assertEquals(before, count("SELECT count(*) FROM kaya.user_audit_entries WHERE user_id = ?::uuid", setup.ada().userId()));
+            assertEquals(before, count("SELECT count(*) FROM skills.user_audit_entries WHERE user_id = ?::uuid", setup.ada().userId()));
         }
     }
 
@@ -473,16 +473,16 @@ class SessionLinkAndDeleteIT extends AbstractSessionIT {
             ingestSession(laptop, remote, 3);
             ingestSession(desktop, remote, 4);
 
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + laptop.machineId()), ada.jwt(), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + laptop.machineId()), ada.jwt(), null))
                     .andExpect(jsonPath("$.data.sessionCount").value(2));
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + desktop.machineId()), ada.jwt(), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + desktop.machineId()), ada.jwt(), null))
                     .andExpect(jsonPath("$.data.sessionCount").value(1));
 
-            mockMvc.perform(in(tenant, delete("/kaya/sessions/" + first), ada.jwt(), null)).andExpect(status().isOk());
+            mockMvc.perform(in(tenant, delete("/skills/sessions/" + first), ada.jwt(), null)).andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + laptop.machineId()), ada.jwt(), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + laptop.machineId()), ada.jwt(), null))
                     .andExpect(jsonPath("$.data.sessionCount").value(1));
-            mockMvc.perform(in(tenant, get("/kaya/machines/" + desktop.machineId()), ada.jwt(), null))
+            mockMvc.perform(in(tenant, get("/skills/machines/" + desktop.machineId()), ada.jwt(), null))
                     .andExpect(jsonPath("$.data.sessionCount").value(1));
         }
     }

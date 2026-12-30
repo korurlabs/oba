@@ -50,11 +50,11 @@ class RepositoryValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Refusing a remote Kaya cannot read")
+    @DisplayName("Refusing a remote Skills cannot read")
     class EnsureRemoteAccepted {
 
         @Test
-        @DisplayName("A remote Kaya cannot read is refused as a bad request that does not echo it, since it may carry a token")
+        @DisplayName("A remote Skills cannot read is refused as a bad request that does not echo it, since it may carry a token")
         void unreadableRemote_isRefusedWithoutEchoingIt() {
             // Arrange: the remote carries a token and has only one path part, so it has no normal form.
             String normalizedRemoteUrl = RemoteUrlHelper.normalize("https://tok3n@github.com/only-one");
@@ -98,7 +98,7 @@ class RepositoryValidatorUnitTest {
                     () -> validator.ensureRemoteNotAlreadyConnected(actor, organizationId, 0, repository));
 
             // Assert: the refusal says the repository exists and names it and its status.
-            assertEquals("KAY_VAL_019", refusal.getErrorCode());
+            assertEquals("SKL_VAL_019", refusal.getErrorCode());
             assertEquals(Map.of("repositoryId", repository.getId().toString(), "status", status.name()), refusal.getErrorValues());
         }
 
@@ -128,7 +128,7 @@ class RepositoryValidatorUnitTest {
                     () -> validator.ensureRepositoryNotArchived(organizationId, repository));
 
             // Assert: the refusal says the repository is archived and names it.
-            assertEquals("KAY_VAL_002", refusal.getErrorCode());
+            assertEquals("SKL_VAL_002", refusal.getErrorCode());
             assertEquals(Map.of("repositoryId", repository.getId().toString()), refusal.getErrorValues());
         }
 

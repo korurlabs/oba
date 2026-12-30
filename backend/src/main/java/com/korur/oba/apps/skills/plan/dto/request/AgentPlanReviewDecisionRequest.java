@@ -20,7 +20,7 @@ import com.korur.oba.apps.skills.plan.enums.AgentPlanReviewDecision;
  * person's plan feedback. An {@link AgentPlanReviewDecision#APPROVE} may come with an empty comment, which the
  * reviewer's command line sends when it has nothing to add, so a blank comment is stored as none. That a
  * {@link AgentPlanReviewDecision#REQUEST_CHANGES} has a comment that is not blank is checked by the service, which
- * answers KAY_PLN_002 like a person's feedback without one.
+ * answers SKL_PLN_002 like a person's feedback without one.
  */
 @Schema(description = "The reviewer agent's verdict on one version of an agent plan")
 public record AgentPlanReviewDecisionRequest(

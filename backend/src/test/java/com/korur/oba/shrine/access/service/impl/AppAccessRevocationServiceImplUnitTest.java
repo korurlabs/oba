@@ -70,11 +70,11 @@ class AppAccessRevocationServiceImplUnitTest {
             UUID keptKazan = UUID.randomUUID();
             when(appAccessQueryService.hasAppAccess(organizationId, lostBoth, App.KAZAN)).thenReturn(false);
             when(appAccessQueryService.hasAppAccess(organizationId, keptKazan, App.KAZAN)).thenReturn(true);
-            when(appAccessQueryService.hasAppAccess(organizationId, lostBoth, App.KAYA)).thenReturn(false);
+            when(appAccessQueryService.hasAppAccess(organizationId, lostBoth, App.SKILLS)).thenReturn(false);
 
             // Act
             appAccessRevocationServiceImpl.publishLostAppAccess(organizationId, Map.of(
-                    App.KAZAN, Set.of(lostBoth, keptKazan), App.KAYA, Set.of(lostBoth)));
+                    App.KAZAN, Set.of(lostBoth, keptKazan), App.SKILLS, Set.of(lostBoth)));
 
             // Assert
             InOrder order = inOrder(appGrantRepository, appAccessQueryService);
@@ -83,7 +83,7 @@ class AppAccessRevocationServiceImplUnitTest {
             verify(applicationEventPublisher)
                     .publishEvent(new AppAccessRevokedEvent(lostBoth, organizationId, App.KAZAN));
             verify(applicationEventPublisher)
-                    .publishEvent(new AppAccessRevokedEvent(lostBoth, organizationId, App.KAYA));
+                    .publishEvent(new AppAccessRevokedEvent(lostBoth, organizationId, App.SKILLS));
             verify(applicationEventPublisher, never())
                     .publishEvent(new AppAccessRevokedEvent(keptKazan, organizationId, App.KAZAN));
         }

@@ -34,7 +34,7 @@ public interface AgentPlanVersionRepository extends JpaRepository<AgentPlanVersi
     boolean existsByRunId(UUID runId);
 
     /**
-     * @param planVersionId the Kaya plan version
+     * @param planVersionId the Skills plan version
      * @return the agent's row of that version
      */
     Optional<AgentPlanVersion> findByPlanVersionId(UUID planVersionId);

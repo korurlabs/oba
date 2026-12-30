@@ -45,7 +45,7 @@ import com.korur.oba.apps.skills.render.service.RenderQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/path-mappings")
+@RequestMapping("/skills/path-mappings")
 @Tag(name = "Path mappings", description = "How every source under .agents/ reaches each provider, with its file count in a scope")
 public class PathMappingController {
 

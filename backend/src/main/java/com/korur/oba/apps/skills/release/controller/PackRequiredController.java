@@ -46,7 +46,7 @@ import com.korur.oba.apps.skills.release.service.RepositoryPackService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/packs/{id}/required")
+@RequestMapping("/skills/packs/{id}/required")
 @Tag(name = "Repository packs", description = "The packs a repository composes, in position order")
 public class PackRequiredController {
 
@@ -69,12 +69,12 @@ public class PackRequiredController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or the body malformed"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not an OWNER of the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such pack in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_003: a changed composition gets one path from two packs "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such pack in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_003: a changed composition gets one path from two packs "
                     + "not on one chain; errorValues.violations lists them"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: required missing; KAY_CFG_031: marking it required "
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: required missing; SKL_CFG_031: marking it required "
                     + "while a descendant pack overrides one of its items, errorValues.violations lists each descendant "
-                    + "(ownerIds[1]) and item; KAY_CFG_001: a changed composition "
+                    + "(ownerIds[1]) and item; SKL_CFG_001: a changed composition "
                     + "breaks a rule, such as HOOK_SCRIPT_MISSING; errorValues.violations lists "
                     + "every violation"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

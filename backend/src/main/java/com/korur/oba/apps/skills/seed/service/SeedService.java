@@ -49,15 +49,15 @@ public interface SeedService {
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for a
      *         malformed request (a set or path listed twice, a parent that is the pack
      *         itself, unknown or part of a cycle, a repository pack that is unknown, a repository
-     *         listed twice), KAY_CFG_009 when a named blob is not uploaded, KAY_CFG_026 for an
-     *         invalid mount folder, KAY_CFG_001 for a pack a repository lists twice, KAY_CFG_034
+     *         listed twice), SKL_CFG_009 when a named blob is not uploaded, SKL_CFG_026 for an
+     *         invalid mount folder, SKL_CFG_001 for a pack a repository lists twice, SKL_CFG_034
      *         when a rule of a mounted pack is not scoped to each folder the pack is mounted at;
      *         nothing is stored then
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_CFG_033 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_CFG_033 when a
      *         stored pack has another parent than the request names; nothing is stored
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 for a
-     *         remote Kaya does not accept
-     * @throws com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException KAY_CFG_011
+     *         remote Skills does not accept
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException SKL_CFG_011
      *         (413) when the request names more files or content than one run takes
      */
     SeedRunResponse seed(User owner, UUID organizationId, SeedRequest request);

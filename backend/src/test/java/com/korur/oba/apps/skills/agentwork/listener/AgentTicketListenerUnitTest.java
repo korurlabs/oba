@@ -24,7 +24,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.skills.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.skills.agentwork.service.AgentRunService;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
@@ -79,7 +79,7 @@ class AgentTicketListenerUnitTest {
     @Test
     void onAgentTicketAssigned_runRefused_throwsTheRefusal() {
         UUID agentId = UUID.randomUUID();
-        ConflictException refusal = new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN,
+        ConflictException refusal = new ConflictException(ExceptionDomainSkillsError.AGW_RUN_OPEN,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
         when(agentRunService.queuePlanRun(organizationId, ticketId, agentId, UserKind.HUMAN, actorId))
                 .thenThrow(refusal);

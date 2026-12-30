@@ -41,7 +41,7 @@ import com.korur.oba.apps.skills.release.dto.embedded.ReleaseEntry;
 @Entity
 @Table(
         name = "releases",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "releases_repository_id_number_uk",
                 columnNames = {"repository_id", "number"}))

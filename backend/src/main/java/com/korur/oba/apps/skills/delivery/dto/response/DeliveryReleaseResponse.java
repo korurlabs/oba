@@ -36,7 +36,7 @@ public record DeliveryReleaseResponse(
         @Schema(description = "Base64 Ed25519 signature of the manifest's UTF-8 bytes")
         String signature,
 
-        @Schema(description = "Id of the signing key; GET /signing-keys lists the public keys", example = "kaya-2026-10")
+        @Schema(description = "Id of the signing key; GET /signing-keys lists the public keys", example = "skills-2026-10")
         String keyId
 ) {
 }

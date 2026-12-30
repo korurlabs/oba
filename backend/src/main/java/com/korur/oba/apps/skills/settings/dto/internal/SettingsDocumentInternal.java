@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 // 4. Internal
 
 /**
- * The parts of a .claude/settings.json that Kaya reads: the permissions and hooks objects, which Kaya
+ * The parts of a .claude/settings.json that Skills reads: the permissions and hooks objects, which Skills
  * generates from the guardrails, so a source must not write them and a change to them is executable.
  *
  * @param permissions the permissions object as written; null when absent

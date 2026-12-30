@@ -33,7 +33,7 @@ public interface MachineUsageSnapshotRepository
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.machine_usage_snapshots (organization_id, machine_id, account_id, session_id,
+            INSERT INTO skills.machine_usage_snapshots (organization_id, machine_id, account_id, session_id,
                                                      five_hour_used_percentage, five_hour_resets_at,
                                                      seven_day_used_percentage, seven_day_resets_at,
                                                      captured_at, received_at)
@@ -49,7 +49,7 @@ public interface MachineUsageSnapshotRepository
                 captured_at = EXCLUDED.captured_at,
                 received_at = EXCLUDED.received_at,
                 updated_at = CURRENT_TIMESTAMP
-            WHERE kaya.machine_usage_snapshots.captured_at < EXCLUDED.captured_at
+            WHERE skills.machine_usage_snapshots.captured_at < EXCLUDED.captured_at
             """, nativeQuery = true)
     int upsertIfNewer(@Param("organizationId") UUID organizationId, @Param("machineId") UUID machineId,
             @Param("accountId") UUID accountId, @Param("sessionId") String sessionId,

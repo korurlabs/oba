@@ -48,12 +48,12 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * OWNER role proposed: an agent never approves code that runs on a developer's machine, and a MEMBER's change still
  * needs an admin. Like {@link com.korur.oba.apps.skills.plan.controller.AgentPlanReviewController}, its caller is the
  * session, not a person: every call carries the machine token an admin registered for the agent, and the base path
- * sits under /kaya/delivery, which only a machine token may call. The token names the organization and the agent, so
+ * sits under /skills/delivery, which only a machine token may call. The token names the organization and the agent, so
  * the request carries no X-Organization-ID.
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/delivery/agent-change-reviews")
+@RequestMapping("/skills/delivery/agent-change-reviews")
 @Tag(name = "Agent Change Reviews", description = "The reviewer agent's decisions on config changes, authenticated by "
         + "the agent's machine token")
 public class AgentChangeReviewController {
@@ -77,15 +77,15 @@ public class AgentChangeReviewController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "The change with its pack, violations and file diffs"),
             @ApiResponse(responseCode = "400", description = "GEN_API_001: the version id is not a UUID"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
                     + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has "
-                    + "no Kaya access; KAY_AGW_045: the caller is not the reviewer agent; KAY_CFG_004: the agent may "
+                    + "no Skills access; SKL_AGW_045: the caller is not the reviewer agent; SKL_CFG_004: the agent may "
                     + "not decide the change, errorValues.reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the token's "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the token's "
                     + "organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_017: the version is not in review"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_017: the version is not in review"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentChangeReviewResponse>> getAgentChangeReview(
@@ -121,20 +121,20 @@ public class AgentChangeReviewController {
                     + "after it"),
             @ApiResponse(responseCode = "400", description = "GEN_API_001: malformed body, an id that is not a "
                     + "UUID, or a decision that is not APPROVE, REJECT or COMMENT"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
                     + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has "
-                    + "no Kaya access; KAY_AGW_045: the caller is not the reviewer agent; KAY_CFG_004: the agent may "
+                    + "no Skills access; SKL_AGW_045: the caller is not the reviewer agent; SKL_CFG_004: the agent may "
                     + "not decide the change, errorValues.reason EXECUTABLE, AGENT_PROPOSER or PROPOSER_ROLE"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the token's "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the token's "
                     + "organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_017: the version is not in review, or was "
-                    + "submitted again after the submittedAt the agent read; KAY_CFG_002: the pack moved on since the "
-                    + "submit; KAY_CFG_003: a composition gives a path from two owners"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_017: the version is not in review, or was "
+                    + "submitted again after the submittedAt the agent read; SKL_CFG_002: the pack moved on since the "
+                    + "submit; SKL_CFG_003: a composition gives a path from two owners"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: versionId, submittedAt or decision missing, a "
                     + "comment longer than 2000 characters, a COMMENT decision, or a REJECT without a comment; "
-                    + "KAY_CFG_001: the approval breaks a rule"),
+                    + "SKL_CFG_001: the approval breaks a rule"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentChangeReviewDecisionResponse>> decideAgentChange(

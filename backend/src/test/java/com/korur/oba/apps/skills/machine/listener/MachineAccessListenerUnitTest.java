@@ -25,7 +25,7 @@ import java.lang.reflect.Method;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.constant.listener.MachineAccessListenerLogConstant;
 import com.korur.oba.apps.skills.machine.service.MachineService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -39,7 +39,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 class MachineAccessListenerUnitTest {
 
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private MachineService machineService;
     @Mock
@@ -52,43 +52,43 @@ class MachineAccessListenerUnitTest {
     private final UUID userId = UUID.randomUUID();
 
     @Test
-    void onAppAccessRevoked_agentLosesKaya_retiresItsMachines() {
-        when(kayaUserQueryService.getEntityById(userId)).thenReturn(user(UserKind.AGENT));
+    void onAppAccessRevoked_agentLosesSkills_retiresItsMachines() {
+        when(skillsUserQueryService.getEntityById(userId)).thenReturn(user(UserKind.AGENT));
         when(machineService.retireAllOfUser(organizationId, userId)).thenReturn(2);
 
-        listener.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.KAYA));
+        listener.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.SKILLS));
 
         verify(machineService).retireAllOfUser(organizationId, userId);
         verify(loggingService).info(any(), eq(LogLayer.HANDLER),
-                eq(MachineAccessListenerLogConstant.AGENT_KAYA_LOST_MACHINES_RETIRED),
+                eq(MachineAccessListenerLogConstant.AGENT_SKILLS_LOST_MACHINES_RETIRED),
                 eq(organizationId), eq(userId), eq(2));
     }
 
     @Test
-    void onAppAccessRevoked_personLosesKaya_keepsTheMachines() {
-        when(kayaUserQueryService.getEntityById(userId)).thenReturn(user(UserKind.HUMAN));
+    void onAppAccessRevoked_personLosesSkills_keepsTheMachines() {
+        when(skillsUserQueryService.getEntityById(userId)).thenReturn(user(UserKind.HUMAN));
 
-        listener.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.KAYA));
+        listener.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.SKILLS));
 
         verifyNoInteractions(machineService);
     }
 
     @ParameterizedTest
-    @EnumSource(value = App.class, names = "KAYA", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = App.class, names = "SKILLS", mode = EnumSource.Mode.EXCLUDE)
     void onAppAccessRevoked_anotherApp_readsAndRetiresNothing(App app) {
         listener.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, app));
 
-        verifyNoInteractions(kayaUserQueryService, machineService);
+        verifyNoInteractions(skillsUserQueryService, machineService);
     }
 
     @Test
     void onAppAccessRevoked_retirementFails_rethrowsSoTheRevokeRollsBack() {
         IllegalStateException failure = new IllegalStateException("lock wait failed");
-        when(kayaUserQueryService.getEntityById(userId)).thenReturn(user(UserKind.AGENT));
+        when(skillsUserQueryService.getEntityById(userId)).thenReturn(user(UserKind.AGENT));
         when(machineService.retireAllOfUser(organizationId, userId)).thenThrow(failure);
 
         assertThatThrownBy(() -> listener.onAppAccessRevoked(
-                new AppAccessRevokedEvent(userId, organizationId, App.KAYA))).isSameAs(failure);
+                new AppAccessRevokedEvent(userId, organizationId, App.SKILLS))).isSameAs(failure);
     }
 
     @Test

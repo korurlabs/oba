@@ -18,7 +18,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Reads the journal of a duty, what its runs saw, what they did and why: for a person a page of it as rows, and for
- * another Kaya domain its latest entries.
+ * another Skills domain its latest entries.
  *
  * Bigger picture:
  * The read side of the duty journal domain. Other domains read the journal through it, never through its table. For a
@@ -75,7 +75,7 @@ public interface DutyJournalQueryService {
      * @param request        the page and the amount
      * @return the page of rows with the total of the journal, empty when it has no entries on that page
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_DTY_001 when the organization has
      *         no such duty, including a duty of another organization
      */
     Page<DutyJournalEntryListResponse> listEntries(User user, UUID organizationId, UUID dutyId,

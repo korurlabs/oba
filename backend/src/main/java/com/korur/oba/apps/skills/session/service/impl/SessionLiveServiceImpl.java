@@ -57,7 +57,7 @@ public class SessionLiveServiceImpl implements SessionLiveService {
 
     public SessionLiveServiceImpl(SessionQueryService sessionQueryService, SessionMapper sessionMapper,
                                LoggingService loggingService, Clock clock,
-                               @Value("${kaya.session.stream.timeout:PT1H}") Duration streamTimeout) {
+                               @Value("${skills.session.stream.timeout:PT1H}") Duration streamTimeout) {
         this.sessionQueryService = sessionQueryService;
         this.sessionMapper = sessionMapper;
         this.loggingService = loggingService;
@@ -126,7 +126,7 @@ public class SessionLiveServiceImpl implements SessionLiveService {
      * @since 2026-12-19
      * @updated 2026-12-20
      */
-    @Scheduled(fixedRateString = "${kaya.session.stream.heartbeat:PT25S}", initialDelayString = "${kaya.session.stream.heartbeat:PT25S}",
+    @Scheduled(fixedRateString = "${skills.session.stream.heartbeat:PT25S}", initialDelayString = "${skills.session.stream.heartbeat:PT25S}",
             scheduler = SessionConstant.STREAM_HEARTBEAT_SCHEDULER_BEAN_NAME)
     public void sendHeartbeats() {
         Map<String, Object> heartbeat = heartbeat();

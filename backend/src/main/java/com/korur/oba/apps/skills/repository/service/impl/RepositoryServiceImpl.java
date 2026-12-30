@@ -65,9 +65,9 @@ public class RepositoryServiceImpl implements RepositoryService {
     @Override
     @Transactional
     public RepositoryResponse createRepository(User actor, UUID organizationId, RepositoryCreateRequest request) {
-        // Kaya keeps a remote in one normal form; the raw remote may carry a token, so only the normal form is used from here on.
+        // Skills keeps a remote in one normal form; the raw remote may carry a token, so only the normal form is used from here on.
         String normalizedRemoteUrl = RemoteUrlHelper.normalize(request.remoteUrl());
-        // Refuse a remote Kaya cannot read, before anything is added.
+        // Refuse a remote Skills cannot read, before anything is added.
         repositoryValidator.ensureRemoteAccepted(organizationId, normalizedRemoteUrl);
         // Record who connects which remote to which organization.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.CREATING_REPOSITORY, actor.getId(), normalizedRemoteUrl, organizationId);
@@ -85,9 +85,9 @@ public class RepositoryServiceImpl implements RepositoryService {
     @Override
     @Transactional
     public Repository connectRepository(UUID organizationId, String remoteUrl, String name) {
-        // Kaya keeps a remote in one normal form; the raw remote may carry a token, so only the normal form is used from here on.
+        // Skills keeps a remote in one normal form; the raw remote may carry a token, so only the normal form is used from here on.
         String normalizedRemoteUrl = RemoteUrlHelper.normalize(remoteUrl);
-        // Refuse a remote Kaya cannot read, before anything is added.
+        // Refuse a remote Skills cannot read, before anything is added.
         repositoryValidator.ensureRemoteAccepted(organizationId, normalizedRemoteUrl);
         // Record which remote ingest reports for which organization.
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RepositoryServiceLogConstant.CONNECTING_REPOSITORY, normalizedRemoteUrl, organizationId);

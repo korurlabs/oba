@@ -23,7 +23,7 @@ import com.korur.oba.apps.skills.session.constant.SessionConstant;
  */
 @Schema(description = "A lesson a machine records")
 public record LessonDeliveryRequest(
-        @Schema(description = "The checkout's git remote, in any form git accepts; Kaya normalises it",
+        @Schema(description = "The checkout's git remote, in any form git accepts; Skills normalises it",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "git@github.com:korurlabs/village.git")
         @NotBlank(message = LessonConstant.REMOTE_URL_REQUIRED_MESSAGE)
         @Size(max = LessonConstant.REMOTE_URL_MAX_LENGTH, message = LessonConstant.REMOTE_URL_SIZE_MESSAGE)
@@ -50,7 +50,7 @@ public record LessonDeliveryRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "false")
         boolean repoWide,
 
-        @Schema(description = "The Claude Code session that records the lesson; Kaya need not know it yet", nullable = true,
+        @Schema(description = "The Claude Code session that records the lesson; Skills need not know it yet", nullable = true,
                 example = "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
         @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN, message = LessonConstant.CLAUDE_SESSION_ID_INVALID_MESSAGE)
         String claudeSessionId,

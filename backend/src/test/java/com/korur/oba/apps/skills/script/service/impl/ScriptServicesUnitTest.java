@@ -96,7 +96,7 @@ class ScriptServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> scriptQueryService.getScript(organizationId, scriptId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -238,7 +238,7 @@ public class ReviewServiceImpl implements ReviewService {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.REVIEW_ROLE_TOO_LOW,
                     user.getId(), role, version.getId(), required);
         }
-        throw new ForbiddenException(ExceptionDomainKayaError.REVIEW_NOT_ALLOWED,
+        throw new ForbiddenException(ExceptionDomainSkillsError.REVIEW_NOT_ALLOWED,
                 Map.of(ReviewConstant.FIELD_VERSION_ID, version.getId().toString(),
                         ReviewConstant.FIELD_REASON, refusal.get(),
                         ReviewConstant.FIELD_REQUIRED_ROLE, required.name()));

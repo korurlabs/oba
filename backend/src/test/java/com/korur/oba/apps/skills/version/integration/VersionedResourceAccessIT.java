@@ -58,23 +58,23 @@ class VersionedResourceAccessIT extends AbstractVersionIT {
         mockMvc.perform(in(tenant, request(HttpMethod.PUT, packsPath(repository)), owner, packIds(packId)))
                 .andExpect(status().isOk());
 
-        String base = "/kaya/repositories/" + repository.getId();
+        String base = "/skills/repositories/" + repository.getId();
         reads = List.of(
-                new Call(HttpMethod.GET, "/kaya/packs", null),
-                new Call(HttpMethod.GET, "/kaya/versions?packId=" + packId, null),
-                new Call(HttpMethod.GET, "/kaya/versions/" + versionId, null),
-                new Call(HttpMethod.GET, "/kaya/versions/" + versionId + "/file?path=AGENTS.md", null),
-                new Call(HttpMethod.GET, "/kaya/agents-files?versionId=" + versionId, null),
-                new Call(HttpMethod.GET, "/kaya/rules?versionId=" + versionId, null),
-                new Call(HttpMethod.GET, "/kaya/skills?versionId=" + versionId, null),
-                new Call(HttpMethod.GET, "/kaya/signing-keys", null),
-                new Call(HttpMethod.GET, "/kaya/links?repositoryId=" + repository.getId(), null),
+                new Call(HttpMethod.GET, "/skills/packs", null),
+                new Call(HttpMethod.GET, "/skills/versions?packId=" + packId, null),
+                new Call(HttpMethod.GET, "/skills/versions/" + versionId, null),
+                new Call(HttpMethod.GET, "/skills/versions/" + versionId + "/file?path=AGENTS.md", null),
+                new Call(HttpMethod.GET, "/skills/agents-files?versionId=" + versionId, null),
+                new Call(HttpMethod.GET, "/skills/rules?versionId=" + versionId, null),
+                new Call(HttpMethod.GET, "/skills/skills?versionId=" + versionId, null),
+                new Call(HttpMethod.GET, "/skills/signing-keys", null),
+                new Call(HttpMethod.GET, "/skills/links?repositoryId=" + repository.getId(), null),
                 new Call(HttpMethod.GET, base + "/packs", null),
                 new Call(HttpMethod.GET, base + "/releases", null),
                 new Call(HttpMethod.GET, base + "/releases/1", null));
         writes = List.of(
-                new Call(HttpMethod.POST, "/kaya/packs", "{\"name\":\"access-" + uniqueSuffix() + "\"}"),
-                new Call(HttpMethod.POST, "/kaya/packs", "{\"name\":\"child-" + uniqueSuffix()
+                new Call(HttpMethod.POST, "/skills/packs", "{\"name\":\"access-" + uniqueSuffix() + "\"}"),
+                new Call(HttpMethod.POST, "/skills/packs", "{\"name\":\"child-" + uniqueSuffix()
                         + "\",\"parentPackId\":\"" + packId + "\"}"),
                 new Call(HttpMethod.PUT, base + "/packs", packIds(packId)));
 
@@ -113,14 +113,14 @@ class VersionedResourceAccessIT extends AbstractVersionIT {
 
     @Test
     void writes_memberAndAdmin_answer403AndChangeNothing() throws Exception {
-        long packs = count("SELECT count(*) FROM kaya.packs WHERE organization_id = ?", tenant.organization().getId());
-        long releases = count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId());
+        long packs = count("SELECT count(*) FROM skills.packs WHERE organization_id = ?", tenant.organization().getId());
+        long releases = count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId());
         for (Call call : writes) {
             assertStatus(403, call, tenant, member);
             assertStatus(403, call, tenant, admin);
         }
-        assertEquals(packs, count("SELECT count(*) FROM kaya.packs WHERE organization_id = ?", tenant.organization().getId()));
-        assertEquals(releases, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+        assertEquals(packs, count("SELECT count(*) FROM skills.packs WHERE organization_id = ?", tenant.organization().getId()));
+        assertEquals(releases, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
@@ -166,36 +166,36 @@ class VersionedResourceAccessIT extends AbstractVersionIT {
 
     @Test
     void reads_idsOfAnotherOrganization_answer404WithTheNotFoundCode() throws Exception {
-        String foreignBase = "/kaya/repositories/" + otherRepository.getId();
+        String foreignBase = "/skills/repositories/" + otherRepository.getId();
         List<Call> foreign = List.of(
-                new Call(HttpMethod.GET, "/kaya/versions/" + otherVersionId, null),
-                new Call(HttpMethod.GET, "/kaya/versions/" + otherVersionId + "/file?path=AGENTS.md", null),
-                new Call(HttpMethod.GET, "/kaya/versions/" + otherVersionId + "/diff", null),
-                new Call(HttpMethod.GET, "/kaya/links?versionId=" + otherVersionId, null),
-                new Call(HttpMethod.GET, "/kaya/links?repositoryId=" + otherRepository.getId(), null),
+                new Call(HttpMethod.GET, "/skills/versions/" + otherVersionId, null),
+                new Call(HttpMethod.GET, "/skills/versions/" + otherVersionId + "/file?path=AGENTS.md", null),
+                new Call(HttpMethod.GET, "/skills/versions/" + otherVersionId + "/diff", null),
+                new Call(HttpMethod.GET, "/skills/links?versionId=" + otherVersionId, null),
+                new Call(HttpMethod.GET, "/skills/links?repositoryId=" + otherRepository.getId(), null),
                 new Call(HttpMethod.GET, foreignBase + "/packs", null),
                 new Call(HttpMethod.GET, foreignBase + "/releases", null),
                 new Call(HttpMethod.GET, foreignBase + "/releases/1", null));
         for (Call call : foreign) {
             mockMvc.perform(build(call, tenant, owner))
                     .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value(startsWith("KAY_NF_")));
+                    .andExpect(jsonPath("$.error.code").value(startsWith("SKL_NF_")));
         }
     }
 
     @Test
     void kindLists_versionIdOfAnotherOrganization_isIgnored() throws Exception {
-        mockMvc.perform(build(new Call(HttpMethod.GET, "/kaya/agents-files?versionId=" + otherVersionId, null), tenant, member))
+        mockMvc.perform(build(new Call(HttpMethod.GET, "/skills/agents-files?versionId=" + otherVersionId, null), tenant, member))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
     }
 
     @Test
     void reads_foreignIdAnswersExactlyLikeAnUnknownId() throws Exception {
-        String foreign = mockMvc.perform(build(new Call(HttpMethod.GET, "/kaya/versions/" + otherVersionId, null), tenant, owner))
+        String foreign = mockMvc.perform(build(new Call(HttpMethod.GET, "/skills/versions/" + otherVersionId, null), tenant, owner))
                 .andReturn().getResponse().getContentAsString().replace(otherVersionId.toString(), "ID");
         String unknown = UUID.randomUUID().toString();
-        String missing = mockMvc.perform(build(new Call(HttpMethod.GET, "/kaya/versions/" + unknown, null), tenant, owner))
+        String missing = mockMvc.perform(build(new Call(HttpMethod.GET, "/skills/versions/" + unknown, null), tenant, owner))
                 .andReturn().getResponse().getContentAsString().replace(unknown, "ID");
         assertEquals(missing.replaceAll("\"(timestamp|path)\":\"[^\"]*\",?", ""),
                 foreign.replaceAll("\"(timestamp|path)\":\"[^\"]*\",?", ""));
@@ -207,19 +207,19 @@ class VersionedResourceAccessIT extends AbstractVersionIT {
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, request(HttpMethod.PUT, packsPath(repository)), owner, packIds(packId, otherPackId)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
-        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", otherRepository.getId()));
-        assertEquals(1, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
-        assertEquals(1, count("SELECT count(*) FROM kaya.releases WHERE repository_id = ?", repository.getId()));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
+        assertEquals(0, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", otherRepository.getId()));
+        assertEquals(1, count("SELECT count(*) FROM skills.repository_packs WHERE repository_id = ?", repository.getId()));
+        assertEquals(1, count("SELECT count(*) FROM skills.releases WHERE repository_id = ?", repository.getId()));
     }
 
     @Test
     void packs_listOfOneOrganizationNeverShowsAnother() throws Exception {
-        mockMvc.perform(build(new Call(HttpMethod.GET, "/kaya/packs", null), tenant, member))
+        mockMvc.perform(build(new Call(HttpMethod.GET, "/skills/packs", null), tenant, member))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id == '" + otherPackId + "')]").isEmpty())
                 .andExpect(jsonPath("$.data[?(@.id == '" + packId + "')]").isNotEmpty());
-        mockMvc.perform(build(new Call(HttpMethod.GET, "/kaya/packs", null), other, jwtOf(other.member().getUser())))
+        mockMvc.perform(build(new Call(HttpMethod.GET, "/skills/packs", null), other, jwtOf(other.member().getUser())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id == '" + packId + "')]").isEmpty());
     }

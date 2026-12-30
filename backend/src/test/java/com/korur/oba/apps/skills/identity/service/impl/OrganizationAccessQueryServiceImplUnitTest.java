@@ -98,7 +98,7 @@ class OrganizationAccessQueryServiceImplUnitTest {
         ForbiddenException exception = assertThrows(ForbiddenException.class,
                 () -> service.verifyTenantAccess(user, organization.getId()));
 
-        assertEquals("KAY_SEC_002", exception.getErrorCode());
+        assertEquals("SKL_SEC_002", exception.getErrorCode());
         assertEquals("DISABLED", exception.getErrorValues().get("memberStatus"));
     }
 
@@ -110,7 +110,7 @@ class OrganizationAccessQueryServiceImplUnitTest {
         ForbiddenException exception = assertThrows(ForbiddenException.class,
                 () -> service.verifyTenantAccess(user, organization.getId()));
 
-        assertEquals("KAY_SEC_002", exception.getErrorCode());
+        assertEquals("SKL_SEC_002", exception.getErrorCode());
         assertEquals("DISABLED", exception.getErrorValues().get("organizationStatus"));
     }
 

@@ -491,7 +491,7 @@ class RealtimeSessionRegistryUnitTest {
         void appWithoutRealtimeLost_closesNothing() {
             // Act
             registry.onAppAccessRevoked(
-                    new AppAccessRevokedEvent(principal.userId(), principal.organizationId(), App.KAYA));
+                    new AppAccessRevokedEvent(principal.userId(), principal.organizationId(), App.SKILLS));
 
             // Assert
             verify(outbound, never()).send(any());

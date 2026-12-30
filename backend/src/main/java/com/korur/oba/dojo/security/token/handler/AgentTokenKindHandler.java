@@ -44,10 +44,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * the agent's organization.
  *
  * It reserves no path: the agent may call what its MEMBER role and app grants allow, which the request
- * access check applies to every annotated handler. Kaya is the exception
- * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAYA_PATH}), refused with 403 AGT_SEC_002 whatever the grants:
+ * access check applies to every annotated handler. Skills is the exception
+ * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_SKILLS_PATH}), refused with 403 AGT_SEC_002 whatever the grants:
  * its web API holds every member's transcripts and the lessons and plan feedback that reach people's
- * sessions, so a run steered by text it read must not change or read them. An agent reaches Kaya only
+ * sessions, so a run steered by text it read must not change or read them. An agent reaches Skills only
  * through a machine token an admin registered for it. Kazan's GitHub pull request reads are refused the same
  * way ({@link SecurityConstant#AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH}): they list the pull requests of every
  * repository of the organization, and no agent flow needs them. So are Kazan's pull request shares
@@ -80,9 +80,9 @@ public class AgentTokenKindHandler implements ApiTokenKindHandler {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentTokenKindHandler.class);
 
     private static final List<ApiTokenRefusedPaths> REFUSED_PATHS = List.of(
-            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAYA_PATH),
+            new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_SKILLS_PATH),
                     ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
-                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_ACCESS)),
+                    Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_SKILLS_ACCESS)),
             new ApiTokenRefusedPaths(List.of(SecurityConstant.AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH),
                     ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
                     Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAZAN_GITHUB_ACCESS)),

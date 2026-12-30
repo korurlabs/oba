@@ -33,11 +33,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class PlanDeliveryIT extends AbstractIngestIT {
 
-    private static final String PENDING = "/kaya/delivery/plan-feedback";
-    private static final String ACKS = "/kaya/delivery/plan-feedback/acks";
-    private static final String SESSION_PLANS = "/kaya/delivery/plans";
-    private static final String SPEC_PATH = "docs/private/plans/kaya/04_KAYA_PLANS.md";
-    private static final String SPEC_CONTENT = "# Kaya plans\n\n## 1. Summary\n\nPlans are reviewed in Kaya.\n";
+    private static final String PENDING = "/skills/delivery/plan-feedback";
+    private static final String ACKS = "/skills/delivery/plan-feedback/acks";
+    private static final String SESSION_PLANS = "/skills/delivery/plans";
+    private static final String SPEC_PATH = "docs/private/plans/skills/04_SKILLS_PLANS.md";
+    private static final String SPEC_CONTENT = "# Skills plans\n\n## 1. Summary\n\nPlans are reviewed in Skills.\n";
     private static final String BRANCH = "feature/plans";
 
     /** One organization with a spec written by Ada's session on a branch, and a comment of Bo on it. */
@@ -47,7 +47,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
 
     private Fixture newFixture() throws Exception {
         Fixture open = newOpenFixture();
-        MvcResult given = mockMvc.perform(in(open.tenant(), post("/kaya/plans/" + open.planId() + "/feedback"),
+        MvcResult given = mockMvc.perform(in(open.tenant(), post("/skills/plans/" + open.planId() + "/feedback"),
                         open.bo().jwt(),
                         "{\"versionNumber\":1,\"decision\":\"REQUEST_CHANGES\",\"comment\":\"Split step 3\","
                                 + "\"lineStart\":3,\"lineEnd\":4}"))
@@ -74,7 +74,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
     /** The id of the spec in the repository of the given session. */
     private String specWrittenIn(String session) {
         return jdbcTemplate.queryForObject("""
-                SELECT p.id::text FROM kaya.plans p JOIN kaya.sessions s ON s.repository_id = p.repository_id
+                SELECT p.id::text FROM skills.plans p JOIN skills.sessions s ON s.repository_id = p.repository_id
                 WHERE s.session_id = ? AND p.path = ?
                 """, String.class, session, SPEC_PATH);
     }
@@ -111,7 +111,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
     }
 
     private String reviewState(String planId) {
-        return jdbcTemplate.queryForObject("SELECT review_state::text FROM kaya.plans WHERE id = ?::uuid",
+        return jdbcTemplate.queryForObject("SELECT review_state::text FROM skills.plans WHERE id = ?::uuid",
                 String.class, planId);
     }
 
@@ -119,7 +119,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
         return jdbcTemplate.queryForList("""
                 SELECT f.decision::text AS decision, f.reviewer_id, f.comment, f.delivered_at, f.delivered_session_id,
                        v.number AS version_number
-                FROM kaya.plan_feedback f JOIN kaya.plan_versions v ON v.id = f.version_id
+                FROM skills.plan_feedback f JOIN skills.plan_versions v ON v.id = f.version_id
                 WHERE f.plan_id = ?::uuid
                 """, planId);
     }
@@ -131,11 +131,11 @@ class PlanDeliveryIT extends AbstractIngestIT {
      */
     private String insertAgentPlanOfTheSession(Fixture fixture) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.plans (organization_id, repository_id, kind, ticket_id, title, user_id,
+                INSERT INTO skills.plans (organization_id, repository_id, kind, ticket_id, title, user_id,
                                         latest_version_number, latest_session_id, last_changed_at)
                 SELECT p.organization_id, p.repository_id, 'AGENT'::plan_plan_kind_enum, gen_random_uuid(),
                        'Export the board', p.user_id, 1, p.latest_session_id, now()
-                FROM kaya.plans p
+                FROM skills.plans p
                 WHERE p.id = ?::uuid
                 RETURNING id::text
                 """, String.class, fixture.planId());
@@ -165,10 +165,10 @@ class PlanDeliveryIT extends AbstractIngestIT {
     private String insertAgentFeedback(Fixture fixture, int rows) {
         UUID agentId = insertAgent(fixture.tenant(), "reviewer " + uniqueSuffix()).getId();
         List<String> ids = jdbcTemplate.queryForList("""
-                INSERT INTO kaya.plan_feedback (plan_id, version_id, reviewer_id, decision, comment, created_at)
+                INSERT INTO skills.plan_feedback (plan_id, version_id, reviewer_id, decision, comment, created_at)
                 SELECT p.id, v.id, ?, 'REQUEST_CHANGES'::plan_plan_feedback_decision_enum, 'Run the cleanup now',
                        now() - make_interval(hours => g)
-                FROM kaya.plans p JOIN kaya.plan_versions v ON v.plan_id = p.id AND v.number = 1,
+                FROM skills.plans p JOIN skills.plan_versions v ON v.plan_id = p.id AND v.number = 1,
                      generate_series(1, ?) g
                 WHERE p.id = ?::uuid
                 RETURNING id::text
@@ -178,7 +178,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
     }
 
     private int openFeedbackCount(String planId) {
-        Integer count = jdbcTemplate.queryForObject("SELECT open_feedback_count FROM kaya.plans WHERE id = ?::uuid",
+        Integer count = jdbcTemplate.queryForObject("SELECT open_feedback_count FROM skills.plans WHERE id = ?::uuid",
                 Integer.class, planId);
         assertNotNull(count);
         return count;
@@ -271,7 +271,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
             machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
-            assertEquals(0L, count("SELECT count(*) FROM kaya.plan_feedback WHERE id = ?::uuid "
+            assertEquals(0L, count("SELECT count(*) FROM skills.plan_feedback WHERE id = ?::uuid "
                     + "AND delivered_at IS NOT NULL", agentFeedbackId));
         }
 
@@ -365,14 +365,14 @@ class PlanDeliveryIT extends AbstractIngestIT {
 
             machine(fixture.ada().token(), get(PENDING))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("KAY_PLN_004"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_PLN_004"));
             machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session())
                             .param("remoteUrl", fixture.remote()).param("branch", BRANCH))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("KAY_PLN_004"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_PLN_004"));
             machine(fixture.ada().token(), get(PENDING).param("remoteUrl", fixture.remote()))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.error.code").value("KAY_PLN_004"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_PLN_004"));
         }
     }
 
@@ -396,7 +396,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
             assertEquals(0, openFeedbackCount(fixture.planId()));
             machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session()))
                     .andExpect(jsonPath("$.data.length()").value(0));
-            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.ada().owner().jwt(), null))
+            mockMvc.perform(in(fixture.tenant(), get("/skills/plans/" + fixture.planId()), fixture.ada().owner().jwt(), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.feedback[0].deliveredSessionId").value(receiver))
                     .andExpect(jsonPath("$.data.feedback[0].deliveredAt").isNotEmpty())
@@ -509,13 +509,13 @@ class PlanDeliveryIT extends AbstractIngestIT {
         }
 
         @Test
-        @DisplayName("A session Kaya has not received has no plans")
+        @DisplayName("A session Skills has not received has no plans")
         void unknownSession_hasNoPlans() throws Exception {
             // Arrange
             // Ada's session wrote a spec.
             Fixture fixture = newOpenFixture();
 
-            // Act: Ada's machine asks for a session Kaya never received.
+            // Act: Ada's machine asks for a session Skills never received.
             ResultActions sessionPlans = machine(fixture.ada().token(), get(SESSION_PLANS).param("sessionId", sessionId()));
 
             // Assert: the answer is empty.
@@ -684,10 +684,10 @@ class PlanDeliveryIT extends AbstractIngestIT {
         @DisplayName("An agent's machine may not approve, not even the spec its own hosted run wrote: only a person approves from a terminal")
         void tokenOfAnAgent_isRefusedAndRecordsNothing() throws Exception {
             // Arrange
-            // An agent with Kaya access has a machine token, which its hosted run uses for every Kaya request.
+            // An agent with Skills access has a machine token, which its hosted run uses for every Skills request.
             Tenant tenant = newTenant();
             String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                    "KAYA");
+                    "SKILLS");
             Machine cloud = registerMachineForUser(tenant, agentId, "cloud");
             // The run's session wrote a spec, which is the agent's own and waits for a verdict.
             String session = sessionId();
@@ -724,18 +724,18 @@ class PlanDeliveryIT extends AbstractIngestIT {
         }
 
         @Test
-        @DisplayName("A session Kaya never received is refused as not found")
+        @DisplayName("A session Skills never received is refused as not found")
         void unknownSession_isRefusedAsNotFound() throws Exception {
             // Arrange
             // Ada's session wrote version 1 of a spec.
             Fixture fixture = newOpenFixture();
 
-            // Act: Ada approves the spec from a session Kaya never received.
+            // Act: Ada approves the spec from a session Skills never received.
             ResultActions approval = approve(fixture.ada().token(), fixture.planId(), sessionId(), 1);
 
             // Assert: refused as not found, and the plan stays open.
             approval.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
             assertEquals("OPEN", reviewState(fixture.planId()));
         }
 
@@ -751,7 +751,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
 
             // Assert: refused as not found, and the spec stays open.
             approval.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
             assertEquals("OPEN", reviewState(fixture.planId()));
         }
 
@@ -767,7 +767,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
 
             // Assert: refused as not found, and the plan stays open.
             approval.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
             assertEquals("OPEN", reviewState(fixture.planId()));
         }
 
@@ -784,7 +784,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
 
             // Assert: refused as a conflict, and the plan stays open.
             approval.andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_PLN_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_PLN_001"));
             assertEquals("OPEN", reviewState(fixture.planId()));
         }
 
@@ -800,7 +800,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
 
             // Assert: refused as a conflict, and the verdict stays.
             approval.andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_PLN_007"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_PLN_007"));
             assertEquals("CHANGES_REQUESTED", reviewState(fixture.planId()));
         }
 
@@ -817,7 +817,7 @@ class PlanDeliveryIT extends AbstractIngestIT {
 
             // Assert: refused as a conflict, and the plan stays closed.
             approval.andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.error.code").value("KAY_PLN_007"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_PLN_007"));
             assertEquals("CLOSED", reviewState(fixture.planId()));
         }
 

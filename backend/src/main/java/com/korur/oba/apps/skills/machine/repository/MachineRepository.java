@@ -71,7 +71,7 @@ public interface MachineRepository extends JpaRepository<Machine, UUID>, JpaSpec
      * @return the ids of the locked machines
      */
     @Query(value = """
-            SELECT id FROM kaya.machines
+            SELECT id FROM skills.machines
             WHERE organization_id = :organizationId
               AND user_id = :userId
             ORDER BY id
@@ -92,7 +92,7 @@ public interface MachineRepository extends JpaRepository<Machine, UUID>, JpaSpec
                    COUNT(*) AS machines,
                    COUNT(*) FILTER (WHERE a.status = 'ACTIVE') AS activeMachines,
                    MAX(a.last_seen_at) AS lastSeenAt
-            FROM kaya.machines a
+            FROM skills.machines a
             WHERE a.organization_id = :organizationId
               AND a.user_id IN (:userIds)
             GROUP BY a.user_id
@@ -111,7 +111,7 @@ public interface MachineRepository extends JpaRepository<Machine, UUID>, JpaSpec
             SELECT a.account_id AS accountId,
                    COUNT(*) AS machines,
                    COUNT(*) FILTER (WHERE a.status = 'ACTIVE') AS activeMachines
-            FROM kaya.machines a
+            FROM skills.machines a
             WHERE a.organization_id = :organizationId
               AND a.account_id IN (:accountIds)
             GROUP BY a.account_id
@@ -128,7 +128,7 @@ public interface MachineRepository extends JpaRepository<Machine, UUID>, JpaSpec
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            UPDATE kaya.machines
+            UPDATE skills.machines
             SET status = 'RETIRED', updated_at = CURRENT_TIMESTAMP
             WHERE organization_id = :organizationId
               AND user_id = :userId

@@ -614,7 +614,7 @@ class AgentPullRequestServiceImplUnitTest {
 
         /**
          * Head moves with no push allowance since the move before them came past the session's push check.
-         * Kaya refuses no push for that, so both moves apply and count; each warns, the first head is
+         * Skills refuses no push for that, so both moves apply and count; each warns, the first head is
          * recorded and commented on once, and the failing push check goes on that head and on the later one.
          */
         @Test
@@ -679,7 +679,7 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         /**
-         * The second push delivery, under its own delivery ID, is new to Kaya.
+         * The second push delivery, under its own delivery ID, is new to Skills.
          */
         private void stubSecondDelivery() {
             when(agentPullRequestDeliveryRepository.insertIfAbsent(SECOND_DELIVERY_ID,
@@ -1352,7 +1352,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(githubApprovalsClient.compareCommits(REPOSITORY, BASE, HEAD_SHA))
                     .thenAnswer((InvocationOnMock invocation) -> {
                         pullRequest.setHeadSha(OTHER_SHA);
-                        return Optional.of(comparison("ahead", true, ".kaya/agent.yaml"));
+                        return Optional.of(comparison("ahead", true, ".skills/agent.yaml"));
                     });
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
 
@@ -1366,7 +1366,7 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A row Kaya no longer has is not read on GitHub")
+        @DisplayName("A row Skills no longer has is not read on GitHub")
         void rowGone_readsNothingOnGithub() {
             // Arrange: the row was deleted before the pass read it.
             UUID goneId = UUID.randomUUID();
@@ -1380,7 +1380,7 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("A pull request no longer open in Kaya is not read on GitHub")
+        @DisplayName("A pull request no longer open in Skills is not read on GitHub")
         void pullRequestNoLongerOpen_readsNothingOnGithub() {
             // Arrange: a delivery closed the pull request before the pass read it.
             pullRequest.setState(AgentPullRequestState.CLOSED);

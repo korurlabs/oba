@@ -117,7 +117,7 @@ class AgentQueryServiceImplUnitTest {
                 userGrant(App.KALKAN, routineAgent.getId()),
                 userGrant(App.KAZAN, routineAgent.getId()),
                 userGrant(App.OTAK, UUID.randomUUID()),
-                new AppGrantResponse(UUID.randomUUID(), App.KAYA, AppGrantTargetType.GROUP, null, null,
+                new AppGrantResponse(UUID.randomUUID(), App.SKILLS, AppGrantTargetType.GROUP, null, null,
                         UUID.randomUUID(), "Everyone", null, Instant.now())));
 
         List<AgentResponse> agents = agentQueryService.listAgents(actor, organizationId);

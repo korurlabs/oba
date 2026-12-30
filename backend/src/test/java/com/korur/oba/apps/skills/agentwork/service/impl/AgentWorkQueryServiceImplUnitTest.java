@@ -65,9 +65,9 @@ import com.korur.oba.apps.skills.agentwork.properties.AgentPullRequestProperties
 import com.korur.oba.apps.skills.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.skills.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.skills.agentwork.validator.AgentRunValidator;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.skills.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.skills.plan.enums.PlanFeedbackDecision;
@@ -121,7 +121,7 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     private AgentWorkQueryServiceImpl service;
 
@@ -135,7 +135,7 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                new AgentRunMapper(kayaUserQueryService, userQueryService, agentTicketReader, agentRunSessionLinker,
+                new AgentRunMapper(skillsUserQueryService, userQueryService, agentTicketReader, agentRunSessionLinker,
                         new AgentPullRequestProperties()),
                 agentTicketReader, agentRunValidator, userAccessHelper, organizationMemberQueryService,
                 userQueryService, loggingService, sessionQueryService, new SortResolver(new LoggingService()));
@@ -438,7 +438,7 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(response.startableAgents()).containsExactly(new AgentRef(ownAgentId, "Builder"));
     }
 
-    // Kaya shows the organization's agent list to an ADMIN or OWNER only, so each run names its own agent.
+    // Skills shows the organization's agent list to an ADMIN or OWNER only, so each run names its own agent.
     /**
      * Each run carries its agent's name from one lookup for all the ticket's runs, a run whose agent the lookup does
      * not find carries none, and no name is read per run.
@@ -452,13 +452,13 @@ class AgentWorkQueryServiceImplUnitTest {
         runOfUnknownAgent.setAgentUserId(unknownAgentId);
         List<AgentRun> runs = List.of(buildRun, planRun, runOfUnknownAgent);
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(runs);
-        when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(agentId, unknownAgentId)))
+        when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(agentId, unknownAgentId)))
                 .thenReturn(Map.of(agentId, "Builder"));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.runs()).extracting(AgentRunResponse::agentName).containsExactly("Builder", "Builder", null);
-        verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+        verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
     }
 
     /**
@@ -518,7 +518,7 @@ class AgentWorkQueryServiceImplUnitTest {
     @Test
     void getAgentWork_ticketNotOnTheBoard_throwsBeforeReadingAnything() {
         UUID otherBoardId = UUID.randomUUID();
-        NotFoundException missing = new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND, Map.of());
+        NotFoundException missing = new NotFoundException(ExceptionDomainSkillsError.AGW_TICKET_NOT_FOUND, Map.of());
         when(agentTicketReader.findLiveOnBoard(organizationId, otherBoardId, ticketId))
                 .thenReturn(Optional.empty());
         when(agentRunValidator.ensureTicketOnBoard(Optional.empty(), otherBoardId, ticketId)).thenThrow(missing);
@@ -605,7 +605,7 @@ class AgentWorkQueryServiceImplUnitTest {
     }
 
     /**
-     * The ticket's runs in Kaya: the ticket's key, why its queued run has not started yet, and how many pushes its
+     * The ticket's runs in Skills: the ticket's key, why its queued run has not started yet, and how many pushes its
      * pull request used.
      */
     @Nested
@@ -772,7 +772,7 @@ class AgentWorkQueryServiceImplUnitTest {
             // Assert: the run is listed without any part of the session.
             assertThat(response.runs()).singleElement().satisfies((AgentRunResponse row) -> {
                 assertThat(row.id()).isEqualTo(run.getId());
-                assertThat(row.kayaSessionId()).isNull();
+                assertThat(row.skillsSessionId()).isNull();
                 assertThat(row.sessionUrl()).isNull();
                 assertThat(row.waiting()).isFalse();
             });
@@ -795,7 +795,7 @@ class AgentWorkQueryServiceImplUnitTest {
 
             // Assert: the run carries its session.
             assertThat(response.runs()).singleElement().satisfies((AgentRunResponse row) -> {
-                assertThat(row.kayaSessionId()).isEqualTo("sess-1");
+                assertThat(row.skillsSessionId()).isEqualTo("sess-1");
                 assertThat(row.sessionUrl()).isEqualTo("https://claude.ai/code/session_1");
                 assertThat(row.waiting()).isTrue();
             });
@@ -826,10 +826,10 @@ class AgentWorkQueryServiceImplUnitTest {
             assertThat(response.runs()).hasSize(2);
             AgentRunResponse ownedRow = response.runs().get(0);
             AgentRunResponse foreignRow = response.runs().get(1);
-            assertThat(ownedRow.kayaSessionId()).isEqualTo("sess-own");
+            assertThat(ownedRow.skillsSessionId()).isEqualTo("sess-own");
             assertThat(ownedRow.sessionUrl()).isEqualTo("https://claude.ai/code/owned");
             assertThat(foreignRow.agentUserId()).isEqualTo(otherAgentId);
-            assertThat(foreignRow.kayaSessionId()).isNull();
+            assertThat(foreignRow.skillsSessionId()).isNull();
             assertThat(foreignRow.sessionUrl()).isNull();
             assertThat(foreignRow.waiting()).isFalse();
         }
@@ -851,14 +851,14 @@ class AgentWorkQueryServiceImplUnitTest {
 
             // Assert: the run carries its session.
             AgentRunResponse row = response.runs().getFirst();
-            assertThat(row.kayaSessionId()).isEqualTo("sess-1");
+            assertThat(row.skillsSessionId()).isEqualTo("sess-1");
             assertThat(row.sessionUrl()).isEqualTo("https://claude.ai/code/session_1");
             assertThat(row.waiting()).isTrue();
         }
     }
 
     /**
-     * The runs list in Kaya: a queued run says why it has not started yet, a run that ended does not.
+     * The runs list in Skills: a queued run says why it has not started yet, a run that ended does not.
      */
     @Nested
     @DisplayName("Listing the organization's agent runs")

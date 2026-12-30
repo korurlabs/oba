@@ -15,10 +15,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * the Updates channel: the reply is kept for the ticket it names, and every later plan run of that ticket reads it.
  * A build or fix run never reads it, so a reply reaches code only inside a plan a person approved.
  *
- * The inputs and the briefs that serve them live in agent work (Kaya), and the two apps never import each other's
- * packages. This interface sits in shrine, which both may use, so Kaya implements it as a Spring bean,
- * {@link com.korur.oba.apps.skills.agentwork.helper.KayaAgentChatInputWriter}, and Kazan calls it without knowing
- * Kaya. Kazan decides who may give input and for which ticket; this write only stores and removes it.
+ * The inputs and the briefs that serve them live in agent work (Skills), and the two apps never import each other's
+ * packages. This interface sits in shrine, which both may use, so Skills implements it as a Spring bean,
+ * {@link com.korur.oba.apps.skills.agentwork.helper.SkillsAgentChatInputWriter}, and Kazan calls it without knowing
+ * Skills. Kazan decides who may give input and for which ticket; this write only stores and removes it.
  */
 public interface AgentChatInputWriter {
 

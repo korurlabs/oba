@@ -17,7 +17,7 @@ import com.korur.oba.apps.skills.delivery.dto.request.DeliveryProposalRequest;
 import com.korur.oba.apps.skills.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.skills.delivery.service.DeliveryQueryService;
 import com.korur.oba.apps.skills.delivery.validator.DeliveryValidator;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
@@ -78,7 +78,7 @@ class DeliveryProposalServiceImplUnitAgentTest {
     @Mock
     private DeliveryMapper deliveryMapper;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     private DeliveryValidator deliveryValidator;
     private DeliveryProposalServiceImpl service;
@@ -92,7 +92,7 @@ class DeliveryProposalServiceImplUnitAgentTest {
         deliveryValidator = mock(DeliveryValidator.class);
         service = new DeliveryProposalServiceImpl(deliveryQueryService, releaseQueryService, packQueryService,
                 versionService, versionQueryService, validationQueryService, deliveryMapper,
-                new DeliveryProposalProperties("https://kaya.test/"), kayaUserQueryService,
+                new DeliveryProposalProperties("https://skills.test/"), skillsUserQueryService,
                 new AgentValidator(mock(UserQueryService.class), loggingService), deliveryValidator,
                 loggingService);
         principal = new MachinePrincipal(organizationId, userId, UUID.randomUUID(), UUID.randomUUID(), "runner");
@@ -109,7 +109,7 @@ class DeliveryProposalServiceImplUnitAgentTest {
 
         // Assert
         assertEquals("AGT_SEC_002", exception.getErrorCode());
-        assertEquals("KAYA_CONFIG_PROPOSE", exception.getErrorValues().get("action"));
+        assertEquals("SKILLS_CONFIG_PROPOSE", exception.getErrorValues().get("action"));
         verifyNoInteractions(deliveryQueryService, releaseQueryService, packQueryService, versionService,
                 versionQueryService, validationQueryService, deliveryMapper);
     }
@@ -143,7 +143,7 @@ class DeliveryProposalServiceImplUnitAgentTest {
     }
 
     private void givenUser(UserKind kind) {
-        when(kayaUserQueryService.getEntityById(userId)).thenReturn(User.builder().id(userId).kind(kind).build());
+        when(skillsUserQueryService.getEntityById(userId)).thenReturn(User.builder().id(userId).kind(kind).build());
     }
 
     private static DeliveryProposalRequest request() {

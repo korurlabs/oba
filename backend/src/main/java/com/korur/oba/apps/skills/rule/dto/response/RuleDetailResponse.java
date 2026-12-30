@@ -32,7 +32,7 @@ public record RuleDetailResponse(
         String description,
 
         @Schema(description = "Globs of the files the rule applies to; empty for an always-on rule",
-                example = "[\"projects/kaya/backend/**\"]")
+                example = "[\"projects/skills/backend/**\"]")
         List<String> paths,
 
         @Schema(description = "Whether the rule loads in every session", example = "false")
@@ -49,7 +49,7 @@ public record RuleDetailResponse(
         Integer sizeBytes,
 
         @Schema(description = "The whole file as UTF-8 text, frontmatter included",
-                example = "---\npaths:\n  - \"projects/kaya/backend/**\"\n---\n# Backend rules\n")
+                example = "---\npaths:\n  - \"projects/skills/backend/**\"\n---\n# Backend rules\n")
         String content,
 
         @Schema(description = "When the rule was stored", example = "2026-10-23T09:15:00Z")

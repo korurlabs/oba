@@ -62,7 +62,7 @@ class PlanMigrationIT extends AbstractSessionIT {
                 .organizationId(session.getOrganizationId())
                 .repositoryId(session.getRepositoryId())
                 .kind(kind)
-                .title("Kaya plans")
+                .title("Skills plans")
                 .userId(session.getUserId())
                 .lastChangedAt(CAPTURED_AT);
     }

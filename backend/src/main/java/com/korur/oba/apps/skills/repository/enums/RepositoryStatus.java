@@ -10,7 +10,7 @@ package com.korur.oba.apps.skills.repository.enums;
 
 /**
  * Status of a repository. The sessions of an ARCHIVED repository stay readable, but ingest for it
- * answers 422 KAY_VAL_002, so a recorder stops sending new sessions.
+ * answers 422 SKL_VAL_002, so a recorder stops sending new sessions.
  */
 public enum RepositoryStatus {
     ACTIVE,

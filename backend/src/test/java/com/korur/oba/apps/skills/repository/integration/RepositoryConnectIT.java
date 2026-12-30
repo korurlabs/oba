@@ -50,7 +50,7 @@ class RepositoryConnectIT extends ObaIntegrationTest {
     }
 
     private long repositoryCount(UUID organizationId, String remoteUrl) {
-        return count("SELECT count(*) FROM kaya.repositories WHERE organization_id = ? AND remote_url = ?",
+        return count("SELECT count(*) FROM skills.repositories WHERE organization_id = ? AND remote_url = ?",
                 organizationId, remoteUrl);
     }
 
@@ -112,7 +112,7 @@ class RepositoryConnectIT extends ObaIntegrationTest {
                 "https://user:s3cretToken@" + remote, null);
 
         assertEquals(remote, result.getRemoteUrl());
-        assertEquals(0L, count("SELECT count(*) FROM kaya.repositories WHERE remote_url LIKE '%s3cretToken%'"));
+        assertEquals(0L, count("SELECT count(*) FROM skills.repositories WHERE remote_url LIKE '%s3cretToken%'"));
     }
 
     @Test
@@ -120,12 +120,12 @@ class RepositoryConnectIT extends ObaIntegrationTest {
         Organization organization = createOrganization(OrganizationStatus.ACTIVE);
         String remote = remote();
         Repository connected = repositoryService.connectRepository(organization.getId(), "https://" + remote, null);
-        jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED' WHERE id = ?", connected.getId());
+        jdbcTemplate.update("UPDATE skills.repositories SET status = 'ARCHIVED' WHERE id = ?", connected.getId());
 
         ValidationException exception = assertThrows(ValidationException.class, () ->
                 repositoryService.connectRepository(organization.getId(), "https://" + remote, null));
 
-        assertEquals("KAY_VAL_002", exception.getErrorCode());
+        assertEquals("SKL_VAL_002", exception.getErrorCode());
         assertEquals(connected.getId().toString(), exception.getErrorValues().get("repositoryId"));
     }
 
@@ -138,7 +138,7 @@ class RepositoryConnectIT extends ObaIntegrationTest {
 
         assertEquals("GEN_API_001", exception.getErrorCode());
         assertFalse(exception.getErrorValues().toString().contains("tok3n"));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.repositories WHERE organization_id = ?",
+        assertEquals(0L, count("SELECT count(*) FROM skills.repositories WHERE organization_id = ?",
                 organization.getId()));
     }
 

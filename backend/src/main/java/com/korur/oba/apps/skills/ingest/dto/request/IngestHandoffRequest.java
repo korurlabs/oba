@@ -18,7 +18,7 @@ import com.korur.oba.apps.skills.ingest.constant.IngestConstant;
 @Schema(description = "A handoff file as the session last wrote it")
 public record IngestHandoffRequest(
         @Schema(description = "Path below handoffs/, starting with the feature directory",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "kaya/backend/ingest.md")
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "skills/backend/ingest.md")
         @NotBlank(message = IngestConstant.HANDOFF_PATH_REQUIRED_MESSAGE)
         @Size(max = IngestConstant.HANDOFF_PATH_MAX_LENGTH, message = IngestConstant.HANDOFF_PATH_SIZE_MESSAGE)
         String path,

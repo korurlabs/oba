@@ -64,7 +64,7 @@ import com.korur.oba.apps.skills.session.service.SessionService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/sessions")
+@RequestMapping("/skills/sessions")
 @Tag(name = "Sessions", description = "Recorded Claude Code sessions of the organization")
 public class SessionController {
 
@@ -138,7 +138,7 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such session in the organization, "
                     + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -165,7 +165,7 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such session in the organization, "
                     + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id or afterSeq is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -194,7 +194,7 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such session in the organization, "
                     + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -223,10 +223,10 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such session in the organization, "
                     + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; "
-                    + "KAY_VAL_015: the reference does not fit its kind"),
+                    + "SKL_VAL_015: the reference does not fit its kind"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<SessionLinkResponse>> addLink(
@@ -254,7 +254,7 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session or link, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such session or link, "
                     + "or a session the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -281,7 +281,7 @@ public class SessionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_003: neither ADMIN nor the session's user"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such session in the organization, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such session in the organization, "
                     + "or one the caller may not read"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the session id is malformed"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

@@ -29,7 +29,7 @@ public interface BlobQueryService {
      * @param organizationId the organization of the request
      * @param sha256         the lower-case hex hash
      * @return the blob
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization stores no blob with this hash
      */
     Blob getEntityBySha256(UUID organizationId, String sha256);
@@ -40,7 +40,7 @@ public interface BlobQueryService {
      * @param organizationId the organization of the request
      * @param blobId         the blob id
      * @return the blob
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization stores no blob with this id, including a blob of another organization
      */
     Blob getEntityById(UUID organizationId, UUID blobId);

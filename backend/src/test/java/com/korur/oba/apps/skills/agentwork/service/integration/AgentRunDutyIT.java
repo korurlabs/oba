@@ -167,7 +167,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
             "PAUSED, false, DUTY_CHANGED",
             "ACTIVE, true, DUTY_CHANGED"
     })
-    @DisplayName("The start of a run its duty no longer wants answers 409 KAY_AGW_052, and the run stays cancelled")
+    @DisplayName("The start of a run its duty no longer wants answers 409 SKL_AGW_052, and the run stays cancelled")
     void dutyNoLongerWantsTheRun_startIsRefusedAndTheCancelIsKept(String status, boolean givenToAnotherAgent,
             String reason) throws Exception {
         // Arrange: the duty was stopped, paused or given to another agent while its run waited.
@@ -176,7 +176,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         if (givenToAnotherAgent) {
             dutyAgentId = fireableAgent();
         }
-        jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum, agent_user_id = ?::uuid "
+        jdbcTemplate.update("UPDATE skills.duties SET status = ?::skills_duty_status_enum, agent_user_id = ?::uuid "
                 + "WHERE id = ?", status, dutyAgentId, dutyId);
 
         // Act: the agent's session asks to start the run.
@@ -185,7 +185,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         // Assert
         // The session is told to stop, without further values.
         answer.andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_052"))
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_052"))
                 .andExpect(jsonPath("$.error.errorValues").doesNotExist());
         // The cancel is stored although the call was refused.
         Map<String, Object> stored = run(runId);
@@ -195,7 +195,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A second start of a duty run answers 409 KAY_AGW_017, and the first session keeps the run")
+    @DisplayName("A second start of a duty run answers 409 SKL_AGW_017, and the first session keeps the run")
     void secondStartOfTheDutyRun_isRefusedAndKeepsTheFirstSession() throws Exception {
         // Arrange: a session has started the run.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
@@ -205,7 +205,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         ResultActions answer = startOverHttp(agentId, runId, "session-second");
 
         // Assert: the second session is refused, and the run belongs to the first.
-        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_AGW_017"));
+        answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_AGW_017"));
         assertEquals("RUNNING", run(runId).get("state"));
         assertEquals("session-first", run(runId).get("session_id"));
     }
@@ -243,13 +243,13 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         // Assert: one session has the run, and the other is told that it is not queued.
         assertEquals(1, started.size(), "one start wins");
         assertEquals(1, refused.size(), "the other start is refused");
-        assertEquals("KAY_AGW_017", refused.getFirst().getErrorCode());
+        assertEquals("SKL_AGW_017", refused.getFirst().getErrorCode());
         assertEquals("RUNNING", run(runId).get("state"));
         assertEquals(started.getFirst().getSessionId(), run(runId).get("session_id"));
     }
 
     @Test
-    @DisplayName("Another agent of the organization cannot start the duty run: 403 KAY_AGW_001, and it stays queued")
+    @DisplayName("Another agent of the organization cannot start the duty run: 403 SKL_AGW_001, and it stays queued")
     void anotherAgentStartsTheDutyRun_isForbidden() throws Exception {
         // Arrange: a duty run of the agent waits.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
@@ -258,7 +258,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
         ResultActions answer = startOverHttp(fireableAgent(), runId, "session-other-agent");
 
         // Assert: the start is forbidden, and the run still waits for its own agent.
-        answer.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("KAY_AGW_001"));
+        answer.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("SKL_AGW_001"));
         assertEquals("QUEUED", run(runId).get("state"));
         assertNull(run(runId).get("session_id"));
     }
@@ -276,7 +276,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
             // A transaction of the test stops the duty and does not commit yet.
             Holder stop = hold(executor, () -> {
                 holderPid.set(backendPid());
-                jdbcTemplate.update("UPDATE kaya.duties SET status = 'STOPPED'::kaya_duty_status_enum WHERE id = ?",
+                jdbcTemplate.update("UPDATE skills.duties SET status = 'STOPPED'::skills_duty_status_enum WHERE id = ?",
                         dutyId);
             }, true);
             Future<AgentRun> start = executor.submit(
@@ -284,11 +284,11 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
             awaitSessionBlockedBy(holderPid.get());
             // While the start waits, nobody holds the run row, so the duty row was asked for first.
             assertEquals(1, jdbcTemplate.queryForList(
-                    "SELECT id FROM kaya.agent_runs WHERE id = ?::uuid AND state = 'QUEUED' FOR UPDATE NOWAIT",
+                    "SELECT id FROM skills.agent_runs WHERE id = ?::uuid AND state = 'QUEUED' FOR UPDATE NOWAIT",
                     runId).size());
             stop.end();
             ExecutionException failure = assertThrows(ExecutionException.class, () -> start.get(60, TimeUnit.SECONDS));
-            assertEquals("KAY_AGW_052",
+            assertEquals("SKL_AGW_052",
                     assertInstanceOf(ConflictException.class, failure.getCause()).getErrorCode());
         } finally {
             executor.shutdownNow();
@@ -299,7 +299,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A duty run whose workflow is not released answers 409 KAY_AGW_026 and is stored as failed")
+    @DisplayName("A duty run whose workflow is not released answers 409 SKL_AGW_026 and is stored as failed")
     void dutyWorkflowNotReleased_startIsRefusedAndTheFailureIsKept() throws Exception {
         // Arrange: no repository of the organization has a release any more.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);
@@ -310,7 +310,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
 
         // Assert: the refusal names the workflow of the duty, and the failure is stored although the call was refused.
         answer.andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_026"))
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_026"))
                 .andExpect(jsonPath("$.error.errorValues.workflow").value("sample-workflow"));
         assertEquals("FAILED", run(runId).get("state"));
         assertEquals("WORKFLOW_NOT_PUBLISHED", run(runId).get("failure_reason"));
@@ -368,7 +368,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
     void dutyGivenToAnotherAgentWhileRunning_runCanFinish() throws Exception {
         // Arrange: the duty is given to another agent while the run is running.
         String runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
-        jdbcTemplate.update("UPDATE kaya.duties SET agent_user_id = ?::uuid WHERE id = ?", fireableAgent(), dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET agent_user_id = ?::uuid WHERE id = ?", fireableAgent(), dutyId);
 
         // Act: the session that works on the run finishes it.
         agentRunService.finish(agent, UUID.fromString(runId), null);
@@ -390,7 +390,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
             // A transaction of the test changes the duty and does not commit yet.
             Holder change = hold(executor, () -> {
                 holderPid.set(backendPid());
-                jdbcTemplate.update("UPDATE kaya.duties SET status = 'PAUSED'::kaya_duty_status_enum WHERE id = ?",
+                jdbcTemplate.update("UPDATE skills.duties SET status = 'PAUSED'::skills_duty_status_enum WHERE id = ?",
                         dutyId);
             }, true);
             Future<AgentRunResponse> fail = executor.submit(() -> agentRunService.fail(agent,
@@ -398,7 +398,7 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
             awaitSessionBlockedBy(holderPid.get());
             // While the fail waits, nobody holds the run row, so the duty row was asked for first.
             assertEquals(1, jdbcTemplate.queryForList(
-                    "SELECT id FROM kaya.agent_runs WHERE id = ?::uuid AND state = 'RUNNING' FOR UPDATE NOWAIT",
+                    "SELECT id FROM skills.agent_runs WHERE id = ?::uuid AND state = 'RUNNING' FOR UPDATE NOWAIT",
                     runId).size());
             change.end();
             assertEquals(AgentRunState.FAILED, fail.get(60, TimeUnit.SECONDS).state());
@@ -481,14 +481,14 @@ class AgentRunDutyIT extends AbstractAgentRunIT {
 
     // The number of rows of the duty that another connection can lock at once: a locked row is skipped, not waited for.
     private int unlockedDutyRows() {
-        return jdbcTemplate.queryForList("SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE SKIP LOCKED", dutyId)
+        return jdbcTemplate.queryForList("SELECT id FROM skills.duties WHERE id = ? FOR UPDATE SKIP LOCKED", dutyId)
                 .size();
     }
 
     // The same number for the row of the run.
     private int unlockedRunRows(String runId) {
         return jdbcTemplate.queryForList(
-                "SELECT id FROM kaya.agent_runs WHERE id = ?::uuid FOR UPDATE SKIP LOCKED", runId).size();
+                "SELECT id FROM skills.agent_runs WHERE id = ?::uuid FOR UPDATE SKIP LOCKED", runId).size();
     }
 
     // Asks to start the run as a session of the agent does, with a machine token of that agent.

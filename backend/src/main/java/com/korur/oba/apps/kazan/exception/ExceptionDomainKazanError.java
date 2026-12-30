@@ -28,7 +28,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // ISO/IEC 27001 6.1.3 f: the risk owner, accountable for the risk, approves its treatment plan and accepts its residual risk; errorValues riskId names the risk.
     SEC_COMPLIANCE_RISK_NOT_OWNER("KAZ_SEC_015", "Only the owner of this risk can approve it.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
-    // KAZ_SEC_013 is retired: refusals of agent work carry KAY_AGW codes.
+    // KAZ_SEC_013 is retired: refusals of agent work carry SKL_AGW codes.
 
     // ── Validation (KAZ_VAL) ─────────────────────────────────────────────────
     VAL_SPRINT_NOT_PLANNED("KAZ_VAL_003", "Sprint must be in PLANNED status to start.", ExceptionCategory.VAL),
@@ -258,7 +258,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_PULL_REQUEST_SHARE_FOUND("KAZ_NOT_019", "Pull request share not found.", ExceptionCategory.NOT),
     NOT_CONTROL_FOUND("KAZ_NOT_020", "Compliance control not found.", ExceptionCategory.NOT),
     NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
-    // KAZ_NOT_022 is retired: refusals of agent work carry KAY_AGW codes.
+    // KAZ_NOT_022 is retired: refusals of agent work carry SKL_AGW codes.
     NOT_BACKUP_SOURCE_FOUND("KAZ_NOT_023", "Backup source not found.", ExceptionCategory.NOT),
 
     // A requirement ID that matches no seeded requirement.
@@ -316,7 +316,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_BOARD_IN_OTHER_SPRINT_SERIES("KAZ_STA_018", "This board already belongs to another repeating sprint series. Turn that series off or unlink the board from its sprint first.", ExceptionCategory.STA),
     STA_BOARD_MEMBER_NOT_IN_ORGANIZATION("KAZ_STA_019", "This user is not a member of the board's organization.", ExceptionCategory.STA),
     STA_CONTROL_NAME_DUPLICATE("KAZ_STA_020", "This organization already has a compliance control with this name.", ExceptionCategory.STA),
-    // KAZ_STA_021 to KAZ_STA_023 are retired: refusals of agent work carry KAY_AGW codes.
+    // KAZ_STA_021 to KAZ_STA_023 are retired: refusals of agent work carry SKL_AGW codes.
     STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
     STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
 

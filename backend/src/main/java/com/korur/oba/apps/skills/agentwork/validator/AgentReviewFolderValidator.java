@@ -20,7 +20,7 @@ import com.korur.oba.apps.skills.agentwork.enums.AgentReviewFolderState;
 import com.korur.oba.apps.skills.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.skills.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.skills.agentwork.util.RepositoryPathUtil;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
@@ -106,7 +106,7 @@ public class AgentReviewFolderValidator {
      * @param repository the repository as "owner/name"
      * @param number     the pull request number
      * @param headSha    the commit that was judged
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_REVIEW_OUTSIDE_FOLDER}
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_REVIEW_OUTSIDE_FOLDER}
      */
     public void ensurePullRequestInsideFolder(AgentReviewFolderState state, String repository, int number,
                                               String headSha) {
@@ -120,7 +120,7 @@ public class AgentReviewFolderValidator {
      *
      * @param organizationId the organization the caller acts in
      * @param repository     the repository as "owner/name", or null
-     * @param planVersionId  the Kaya plan version
+     * @param planVersionId  the Skills plan version
      * @return true when the reviewer agent may decide the plan; false also for an unlisted repository
      */
     public boolean isPlanInsideFolder(UUID organizationId, String repository, UUID planVersionId) {
@@ -144,8 +144,8 @@ public class AgentReviewFolderValidator {
      *
      * @param organizationId the organization the caller acts in
      * @param repository     the repository as "owner/name", or null
-     * @param planVersionId  the Kaya plan version
-     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_REVIEW_OUTSIDE_FOLDER}
+     * @param planVersionId  the Skills plan version
+     * @throws ValidationException {@link ExceptionDomainSkillsError#AGW_REVIEW_OUTSIDE_FOLDER}
      */
     public void ensurePlanInsideFolder(UUID organizationId, String repository, UUID planVersionId) {
         // A person decides a plan that is not inside the folder.
@@ -266,7 +266,7 @@ public class AgentReviewFolderValidator {
         // What is not inside the folder is a person's to decide.
         if (!insideFolder) {
             loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, refusal, refusedObject);
-            throw new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_OUTSIDE_FOLDER);
+            throw new ValidationException(ExceptionDomainSkillsError.AGW_REVIEW_OUTSIDE_FOLDER);
         }
     }
 }

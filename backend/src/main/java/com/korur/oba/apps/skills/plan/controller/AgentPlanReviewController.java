@@ -46,13 +46,13 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * Like {@link com.korur.oba.apps.skills.agentwork.controller.AgentReviewController}, its caller is the session, not a
  * person: every call carries the machine token an admin registered for the agent, and the base path sits under
- * /kaya/delivery, which only a machine token may call. The token names the organization and the agent, so the
+ * /skills/delivery, which only a machine token may call. The token names the organization and the agent, so the
  * request carries no X-Organization-ID. Only the one agent configured as the reviewer may call it, and only for an
  * agent's plan of its own organization.
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/delivery/agent-plan-reviews")
+@RequestMapping("/skills/delivery/agent-plan-reviews")
 @Tag(name = "Agent Plan Reviews", description = "The reviewer agent's verdicts on agents' plans, authenticated by "
         + "the agent's machine token")
 public class AgentPlanReviewController {
@@ -77,15 +77,15 @@ public class AgentPlanReviewController {
             @ApiResponse(responseCode = "200", description = "The version with its plan's ticket, repository and "
                     + "review state"),
             @ApiResponse(responseCode = "400", description = "GEN_API_001: the plan id or version id is not a UUID"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
                     + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has "
-                    + "no Kaya access; KAY_AGW_045: the caller is not the reviewer agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the token's organization, "
+                    + "no Skills access; SKL_AGW_045: the caller is not the reviewer agent"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such plan in the token's organization, "
                     + "the plan is not an agent's plan, or the plan has no such version"),
-            @ApiResponse(responseCode = "422", description = "KAY_AGW_046: the plan's repository is not on the "
-                    + "reviewer agent's review list; KAY_AGW_051: the version's file scope is not known to be "
+            @ApiResponse(responseCode = "422", description = "SKL_AGW_046: the plan's repository is not on the "
+                    + "reviewer agent's review list; SKL_AGW_051: the version's file scope is not known to be "
                     + "inside the folder the reviewer agent is limited to"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -121,19 +121,19 @@ public class AgentPlanReviewController {
             @ApiResponse(responseCode = "201", description = "The verdict as stored"),
             @ApiResponse(responseCode = "400", description = "GEN_API_001: malformed body, an id that is not a "
                     + "UUID, or a decision that is not APPROVE or REQUEST_CHANGES, COMMENT included"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
                     + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has "
-                    + "no Kaya access; KAY_AGW_045: the caller is not the reviewer agent; GEN_SEC_003: the reviewer "
+                    + "no Skills access; SKL_AGW_045: the caller is not the reviewer agent; GEN_SEC_003: the reviewer "
                     + "agent wrote the plan"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the token's organization, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such plan in the token's organization, "
                     + "the plan is not an agent's plan, or the plan has no such version"),
-            @ApiResponse(responseCode = "409", description = "KAY_PLN_001: the version is not the plan's latest; "
-                    + "KAY_PLN_005: the plan is already decided"),
+            @ApiResponse(responseCode = "409", description = "SKL_PLN_001: the version is not the plan's latest; "
+                    + "SKL_PLN_005: the plan is already decided"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: planId, versionId or decision missing, "
-                    + "or a comment longer than 4000 characters; KAY_PLN_002: a REQUEST_CHANGES without a comment; "
-                    + "KAY_AGW_046: the plan's repository is not on the reviewer agent's review list; KAY_AGW_051: the "
+                    + "or a comment longer than 4000 characters; SKL_PLN_002: a REQUEST_CHANGES without a comment; "
+                    + "SKL_AGW_046: the plan's repository is not on the reviewer agent's review list; SKL_AGW_051: the "
                     + "version's file scope is not known to be inside the folder the reviewer agent is limited to"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

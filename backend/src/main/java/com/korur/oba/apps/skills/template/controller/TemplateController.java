@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.template.service.TemplateQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/templates")
+@RequestMapping("/skills/templates")
 @Tag(name = "Templates", description = "Template files of pack and project versions")
 public class TemplateController {
 
@@ -90,7 +90,7 @@ public class TemplateController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such template"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such template"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<TemplateDetailResponse>> getTemplate(

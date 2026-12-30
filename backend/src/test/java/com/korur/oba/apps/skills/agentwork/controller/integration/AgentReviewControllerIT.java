@@ -56,12 +56,12 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * reviewer account only after every check passed. GitHub is played by the GitHub client spies: the tenant's
  * organization stands for the one that owns the GitHub integration, the pull request is stubbed and the reviewer
  * client's post is stubbed and counted. Every refusal is checked to post nothing. An approval of a pull request an
- * agent run opened reads the head Kaya has not checked yet with the real pull request loop and the real database,
+ * agent run opened reads the head Skills has not checked yet with the real pull request loop and the real database,
  * with GitHub's comparison stubbed on the approvals client spy, before it asks for auto-merge.
  */
 class AgentReviewControllerIT extends AbstractAgentRunIT {
 
-    private static final String AGENT_REVIEWS = "/kaya/delivery/agent-reviews";
+    private static final String AGENT_REVIEWS = "/skills/delivery/agent-reviews";
     private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
     private static final String OLDER_HEAD_SHA = "89abcdef0123456789abcdef0123456789abcdef";
     private static final String REVIEW_URL = "https://github.com/korurlabs/approval-it/pull/1#pullrequestreview-80";
@@ -134,15 +134,15 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
                 true)).when(githubReviewerClient).listBranchRules(APPROVAL_REPOSITORY, number, "main");
     }
 
-    // Another agent's finished build run opened a small pull request whose head Kaya read and did not flag, in a
+    // Another agent's finished build run opened a small pull request whose head Skills read and did not flag, in a
     // repository listed with a folder, and the head changes only files inside that folder.
     private void aClearedAgentPullRequestInsideTheFolder() throws Exception {
         BuildRun build = queuedBuildRun(fireableAgent());
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                       repository_full_name, number, url, head_branch, head_sha,
                                                       author_login)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?)
@@ -186,7 +186,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
 
     /** No other agent may speak for the reviewer account. */
     @Test
-    @DisplayName("Another agent's machine token is refused with 403 KAY_AGW_045 and nothing is posted")
+    @DisplayName("Another agent's machine token is refused with 403 SKL_AGW_045 and nothing is posted")
     void post_anotherAgent_answers403AndPostsNothing() throws Exception {
         // Arrange: a second agent of the organization with its own machine token.
         String otherToken = issueMachineToken(fireableAgent());
@@ -194,13 +194,13 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the other agent is refused.
         mockMvc.perform(asAgent(otherToken, post(AGENT_REVIEWS), body("REQUEST_CHANGES", HEAD_SHA)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_045"));
         assertNothingPosted();
     }
 
     /** A person's machine token does not make the person the reviewer agent. */
     @Test
-    @DisplayName("A person's machine token is refused with 403 KAY_AGW_045 and nothing is posted")
+    @DisplayName("A person's machine token is refused with 403 SKL_AGW_045 and nothing is posted")
     void post_person_answers403AndPostsNothing() throws Exception {
         // Arrange: a machine token of a person of the organization.
         String personToken = issueMachineToken(personId());
@@ -208,13 +208,13 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the person is refused.
         mockMvc.perform(asAgent(personToken, post(AGENT_REVIEWS), body("REQUEST_CHANGES", HEAD_SHA)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_045"));
         assertNothingPosted();
     }
 
     /** The reviewer agent's own agent token opens no machine route, so it cannot post. */
     @Test
-    @DisplayName("The reviewer agent's agent token is refused with 401 KAY_SEC_003 and nothing is posted")
+    @DisplayName("The reviewer agent's agent token is refused with 401 SKL_SEC_003 and nothing is posted")
     void post_agentToken_answers401AndPostsNothing() throws Exception {
         // Arrange: the agent token of the reviewer agent itself.
         String agentToken = issueToken(tenant, reviewerAgentId);
@@ -266,12 +266,12 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
 
     /** A push after the agent read the pull request makes a head it did not review. */
     @Test
-    @DisplayName("A moved head answers 409 KAY_AGW_049 naming both commits and nothing is posted")
+    @DisplayName("A moved head answers 409 SKL_AGW_049 naming both commits and nothing is posted")
     void post_headMoved_answers409AndPostsNothing() throws Exception {
         // Act and Assert: the review names an older head than GitHub reports.
         mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("REQUEST_CHANGES", OLDER_HEAD_SHA)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_049"))
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_049"))
                 .andExpect(jsonPath("$.error.errorValues.headSha").value(OLDER_HEAD_SHA))
                 .andExpect(jsonPath("$.error.errorValues.currentHeadSha").value(HEAD_SHA));
         assertNothingPosted();
@@ -280,7 +280,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     /** A review is public text in the reviewer account's name, so an outsider's pull request gets none of any kind. */
     @ParameterizedTest(name = "{0}")
     @EnumSource(AgentReviewEvent.class)
-    @DisplayName("A review of a pull request whose author is no member answers 403 KAY_AGW_048 and nothing is posted")
+    @DisplayName("A review of a pull request whose author is no member answers 403 SKL_AGW_048 and nothing is posted")
     void post_reviewOfOutsidersPullRequest_answers403AndPostsNothing(AgentReviewEvent event) throws Exception {
         // Arrange: the pull request was opened by a login no membership holds.
         stubPullRequest(GithubPullRequestState.OPEN, "outsider-" + uniqueSuffix());
@@ -288,13 +288,13 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the review is refused, whatever its event.
         mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body(event.name(), HEAD_SHA)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_048"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_048"));
         assertNothingPosted();
     }
 
     /** A person decides a change that leaves the folder, also when another file of it lies inside. */
     @Test
-    @DisplayName("A file outside the folder of the review list's entry answers 422 KAY_AGW_051 and nothing is posted")
+    @DisplayName("A file outside the folder of the review list's entry answers 422 SKL_AGW_051 and nothing is posted")
     void post_folderEntryWithAFileOutside_answersTheRefusalAndPostsNothing() throws Exception {
         // Arrange: the review list limits the agent to one folder, and the head changes a file in it and one outside.
         agentReviewProperties.setRepositories(List.of(APPROVAL_REPOSITORY + ":apps/web"));
@@ -306,7 +306,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the approval is refused after the files of this head were read.
         mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_051"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_051"));
         verify(githubApprovalsClient).compareCommits(APPROVAL_REPOSITORY, "refs/heads/main", HEAD_SHA);
         assertNothingPosted();
     }
@@ -361,13 +361,13 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
             + "turns on auto-merge for the approved head")
     void post_approvalOfAgentPullRequestWithItsFinishHeadNotRead_readsTheHeadAndEnablesAutoMerge() throws Exception {
         // Arrange: another agent's build run finished and linked the pull request as the finish links it, at the head
-        // it finished on, which Kaya has not read yet.
+        // it finished on, which Skills has not read yet.
         BuildRun build = queuedBuildRun(fireableAgent());
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
         UUID pullRequestId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                       repository_full_name, number, url, head_branch, head_sha,
                                                       not_checked_head_sha, author_login)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?, ?)
@@ -397,7 +397,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
 
         // Assert: the head was read and its record cleared, and auto-merge was asked for on the approved head.
         assertNull(jdbcTemplate.queryForObject(
-                "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                "SELECT not_checked_head_sha FROM skills.agent_pull_requests WHERE id = ?", String.class,
                 pullRequestId));
         verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
     }
@@ -410,14 +410,14 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     @DisplayName("The approval of an agent run's pull request whose size check passed turns on auto-merge, with 811 "
             + "lines in GitHub's count")
     void post_approvalOfAgentPullRequestWhoseSizeCheckPassed_enablesAutoMergeAboveGithubsLineLimit() throws Exception {
-        // Arrange: another agent's build run finished and linked the pull request at a head Kaya already read and
+        // Arrange: another agent's build run finished and linked the pull request at a head Skills already read and
         // did not flag.
         BuildRun build = queuedBuildRun(fireableAgent());
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                       repository_full_name, number, url, head_branch, head_sha,
                                                       author_login)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?)
@@ -451,14 +451,14 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
     @DisplayName("The approval of a flagged agent run's pull request with auto-merge on turns auto-merge off before "
             + "it posts the review")
     void post_approvalOfFlaggedAgentPullRequestWithAutoMergeOn_turnsAutoMergeOff() throws Exception {
-        // Arrange: another agent's build run finished and linked the pull request at a head Kaya read, and that head
-        // reached it by a push Kaya did not allow.
+        // Arrange: another agent's build run finished and linked the pull request at a head Skills read, and that head
+        // reached it by a push Skills did not allow.
         BuildRun build = queuedBuildRun(fireableAgent());
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                       repository_full_name, number, url, head_branch, head_sha,
                                                       unchecked_push_head_sha, author_login)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?, ?)
@@ -489,10 +489,10 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         verify(githubReviewerClient, never()).enableAutoMerge(any(), anyInt(), any(), any());
     }
 
-    // The row of a build run's pull request at the reviewed head, which Kaya read and did not flag.
+    // The row of a build run's pull request at the reviewed head, which Skills read and did not flag.
     private UUID linkedPullRequest(BuildRun build) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                       repository_full_name, number, url, head_branch, head_sha,
                                                       author_login)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?, ?)
@@ -503,14 +503,14 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
 
     private void assertVerdictStored(UUID pullRequestId, String reviewedHeadSha, String changesRequestedUrl) {
         Map<String, Object> verdict = jdbcTemplate.queryForMap("SELECT reviewed_head_sha, changes_requested_url "
-                + "FROM kaya.agent_pull_requests WHERE id = ?", pullRequestId);
+                + "FROM skills.agent_pull_requests WHERE id = ?", pullRequestId);
         assertEquals(reviewedHeadSha, verdict.get("reviewed_head_sha"));
         assertEquals(changesRequestedUrl, verdict.get("changes_requested_url"));
     }
 
     // The open run can still push commits the reviewer agent has not read.
     @Test
-    @DisplayName("The approval of an agent run's pull request while a build is queued answers 409 KAY_AGW_016, posts "
+    @DisplayName("The approval of an agent run's pull request while a build is queued answers 409 SKL_AGW_016, posts "
             + "nothing and stores no verdict")
     void post_approvalWhileABuildIsQueued_answers409AndPostsNothing() throws Exception {
         // Arrange: a build run of the pull request's ticket is queued, and auto-merge is off.
@@ -520,7 +520,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the approval is refused, and neither GitHub nor the row holds a verdict.
         mockMvc.perform(asAgent(machineToken, post(AGENT_REVIEWS), body("APPROVE", HEAD_SHA)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_016"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_016"));
         assertNothingPosted();
         assertVerdictStored(pullRequestId, null, null);
     }
@@ -533,7 +533,7 @@ class AgentReviewControllerIT extends AbstractAgentRunIT {
         // Arrange: another agent's build run finished, and its pull request is small, without a size check, and has
         // auto-merge on.
         BuildRun build = queuedBuildRun(fireableAgent());
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         UUID pullRequestId = linkedPullRequest(build);
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, memberLogin,

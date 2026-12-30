@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.skills.render.enums.EntityKind;
 import com.korur.oba.apps.skills.render.enums.FileEncoding;
@@ -51,7 +51,7 @@ import com.korur.oba.apps.skills.version.enums.VersionStatus;
  * conflict values, so a field left out of a mapping fails here.
  *
  * Bigger picture:
- * The proposers' names come from a mocked {@link KayaUserQueryService}, so a test chooses who exists
+ * The proposers' names come from a mocked {@link SkillsUserQueryService}, so a test chooses who exists
  * and checks that a list names its proposers in one lookup.
  *
  * @docType STANDARD
@@ -70,13 +70,13 @@ class VersionMapperUnitTest {
     private static final byte[] RULE_CONTENT = "Every answer is short.\n".getBytes(StandardCharsets.UTF_8);
 
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     private VersionMapper mapper;
 
     @BeforeEach
     void setUp() {
-        mapper = new VersionMapper(kayaUserQueryService);
+        mapper = new VersionMapper(skillsUserQueryService);
     }
 
     // An approved version with every field set to a distinct value, built on an earlier version.
@@ -135,7 +135,7 @@ class VersionMapperUnitTest {
             // Arrange
             // A version with every field set, built on version 6, proposed by Ada.
             Version version = aVersion();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(version.getProposedBy())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(version.getProposedBy())))
                     .thenReturn(Map.of(version.getProposedBy(), "Ada Lovelace"));
 
             // Act: the version is described with the number of its base.
@@ -196,7 +196,7 @@ class VersionMapperUnitTest {
             // Ada proposed the version and has left the platform since; the lookup that keeps people
             // who left still names her.
             Version version = aVersion();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(version.getProposedBy())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(version.getProposedBy())))
                     .thenReturn(Map.of(version.getProposedBy(), "Ada Lovelace"));
 
             // Act: the version is described.
@@ -215,7 +215,7 @@ class VersionMapperUnitTest {
             Version newer = aVersion();
             Version older = aFirstVersion();
             older.setProposedBy(newer.getProposedBy());
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(newer.getProposedBy())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(newer.getProposedBy())))
                     .thenReturn(Map.of(newer.getProposedBy(), "Ada Lovelace"));
 
             // Act: the list is described, newest first.
@@ -225,7 +225,7 @@ class VersionMapperUnitTest {
             assertThat(versionList).extracting(VersionResponse::id).containsExactly(newer.getId(), older.getId());
             assertThat(versionList).extracting(VersionResponse::proposedByName)
                     .containsExactly("Ada Lovelace", "Ada Lovelace");
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(newer.getProposedBy()));
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(newer.getProposedBy()));
         }
 
         @Test
@@ -239,7 +239,7 @@ class VersionMapperUnitTest {
 
             // Assert: the list is empty and no name was read.
             assertThat(versionList).isEmpty();
-            verifyNoInteractions(kayaUserQueryService);
+            verifyNoInteractions(skillsUserQueryService);
         }
     }
 

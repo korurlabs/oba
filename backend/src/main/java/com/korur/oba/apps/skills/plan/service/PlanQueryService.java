@@ -45,7 +45,7 @@ public interface PlanQueryService {
      * @param organizationId the organization of the request
      * @param request        paging (25 by default, at most 100) and filters
      * @return one page of plans with the names of their repository, pack and user
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         request names a session the organization does not have or the user may not read
      */
     Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request);
@@ -77,7 +77,7 @@ public interface PlanQueryService {
      * @param organizationId the organization of the request
      * @param planId         the plan
      * @return the plan
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such plan
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the plan
      *         is an AGENT plan the user may not see
@@ -92,7 +92,7 @@ public interface PlanQueryService {
      * @param planId         the plan
      * @param number         the version number
      * @return the version's number and content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such plan or the plan no such version
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the plan
      *         is an AGENT plan the user may not see
@@ -107,7 +107,7 @@ public interface PlanQueryService {
      * @param planId         the plan
      * @param number         the version number
      * @return the version's number and diff; the diff is empty for version 1
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such plan or the plan no such version
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the plan
      *         is an AGENT plan the user may not see
@@ -123,12 +123,12 @@ public interface PlanQueryService {
      * @param planId    the plan
      * @param versionId the version the review fire named
      * @return the version with its plan's ticket, repository and review state
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_045 when the caller is not the
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_045 when the caller is not the
      *         configured reviewer agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization has
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the organization has
      *         no such plan, the plan is not an AGENT plan, or the plan has no such version
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_046 when the plan's
-     *         repository is not on the reviewer agent's review list; KAY_AGW_051 when the list names only a folder of
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_AGW_046 when the plan's
+     *         repository is not on the reviewer agent's review list; SKL_AGW_051 when the list names only a folder of
      *         the repository and the version's file scope is not known to be inside it
      */
     AgentPlanReviewResponse getAgentPlanReview(User reviewer, UUID planId, UUID versionId);
@@ -139,7 +139,7 @@ public interface PlanQueryService {
      * @param organizationId the organization the plan must belong to
      * @param planId         the plan
      * @return the plan
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 otherwise
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 otherwise
      */
     Plan getEntity(UUID organizationId, UUID planId);
 
@@ -191,7 +191,7 @@ public interface PlanQueryService {
     List<PlanFeedbackResponse> getFeedback(UUID planId);
 
     /**
-     * Builds the absolute link of a plan's page in the Kaya web app, for a text read outside it, such as a
+     * Builds the absolute link of a plan's page in the Skills web app, for a text read outside it, such as a
      * ticket comment.
      *
      * @param planId the plan
@@ -206,7 +206,7 @@ public interface PlanQueryService {
      * @param principal the machine token's principal
      * @param request   either session ids, or a remote URL and a branch
      * @return the pending feedback, oldest first, at most 50
-     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException KAY_PLN_004 when
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException SKL_PLN_004 when
      *         the request gives neither form or both
      */
     List<PlanFeedbackDeliveryResponse> getPendingFeedback(MachinePrincipal principal, PlanFeedbackDeliveryQueryRequest request);
@@ -226,7 +226,7 @@ public interface PlanQueryService {
      * The feedback no session has received yet on the plans of the token's user in the
      * checkout's repository whose latest session has ended on the given branch, so a new session
      * on that branch picks up what an ended one missed. A remote the organization does not know, or
-     * one Kaya cannot read, answers an empty list.
+     * one Skills cannot read, answers an empty list.
      *
      * @param principal the machine token's principal
      * @param remoteUrl the checkout's git remote, raw
@@ -240,7 +240,7 @@ public interface PlanQueryService {
      * {@link com.korur.oba.apps.skills.plan.enums.PlanKind#SPEC} and
      * {@link com.korur.oba.apps.skills.plan.enums.PlanKind#SESSION} plan whose latest version the session wrote and that
      * is still {@link com.korur.oba.apps.skills.plan.enums.PlanReviewState#OPEN}, and the plan of the session changed
-     * last whatever its state, so the session sees the verdict once it is given. A session Kaya has not received yet,
+     * last whatever its state, so the session sees the verdict once it is given. A session Skills has not received yet,
      * and a session of another user, answer an empty list.
      *
      * @param principal the machine token's principal

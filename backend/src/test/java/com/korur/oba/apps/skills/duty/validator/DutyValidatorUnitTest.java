@@ -31,7 +31,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.duty.dto.request.DutyUpdateRequest;
 import com.korur.oba.apps.skills.duty.entity.Duty;
 import com.korur.oba.apps.skills.duty.repository.DutyRepository;
@@ -109,10 +109,10 @@ class DutyValidatorUnitTest {
         when(agentValidator.isActivePersonMember(member)).thenReturn(true);
     }
 
-    // The access check refuses the user, who has no access to Kaya.
-    private ValidationException aRefusalOfKayaAccess(UUID userId) {
+    // The access check refuses the user, who has no access to Skills.
+    private ValidationException aRefusalOfSkillsAccess(UUID userId) {
         ValidationException refusal = new ValidationException(ExceptionDomainAccessError.VAL_MEMBER_WITHOUT_APP_ACCESS);
-        doThrow(refusal).when(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.KAYA, List.of(userId));
+        doThrow(refusal).when(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.SKILLS, List.of(userId));
         return refusal;
     }
 
@@ -143,7 +143,7 @@ class DutyValidatorUnitTest {
             // Act and Assert: the lookup answers not found with the duty's own code and echoes nothing.
             assertThatThrownBy(() -> dutyValidator.ensureDutyExists(organizationId, dutyId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_001");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_001");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }
@@ -177,7 +177,7 @@ class DutyValidatorUnitTest {
             // Act and Assert: the lookup answers not found with the duty's own code and echoes nothing.
             assertThatThrownBy(() -> dutyValidator.ensureDutyExistsForUpdate(organizationId, dutyId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_001");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_001");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }
@@ -203,7 +203,7 @@ class DutyValidatorUnitTest {
             // Act and Assert: the change conflicts with the stored duty, and the answer echoes nothing.
             assertThatThrownBy(() -> dutyValidator.ensureVersion(storedDuty, version))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_002");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_002");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }
@@ -214,15 +214,15 @@ class DutyValidatorUnitTest {
     class EnsureAgentUsable {
 
         @Test
-        @DisplayName("An active agent with access to Kaya may do the runs")
+        @DisplayName("An active agent with access to Skills may do the runs")
         void activeAgentWithAccess_passes() {
             // Arrange: the organization has the agent, and the access check refuses nobody.
             when(userQueryService.findAgent(organizationId, agentUserId))
                     .thenReturn(Optional.of(User.builder().status(UserStatus.ACTIVE).build()));
 
-            // Act and Assert: the agent is accepted, after a check of its access to Kaya.
+            // Act and Assert: the agent is accepted, after a check of its access to Skills.
             assertThatCode(() -> dutyValidator.ensureAgentUsable(organizationId, agentUserId)).doesNotThrowAnyException();
-            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.KAYA, List.of(agentUserId));
+            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.SKILLS, List.of(agentUserId));
         }
 
         @Test
@@ -234,7 +234,7 @@ class DutyValidatorUnitTest {
             // Act and Assert: the agent is refused, the answer echoes nothing, and access is not looked up.
             assertThatThrownBy(() -> dutyValidator.ensureAgentUsable(organizationId, agentUserId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_003");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_003");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
             verifyNoInteractions(appAccessValidator);
@@ -250,17 +250,17 @@ class DutyValidatorUnitTest {
 
             // Act and Assert: the agent is refused with the same code, and access is not looked up.
             assertThatThrownBy(() -> dutyValidator.ensureAgentUsable(organizationId, agentUserId))
-                    .isInstanceOf(ValidationException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_003");
+                    .isInstanceOf(ValidationException.class).hasFieldOrPropertyWithValue("errorCode", "SKL_DTY_003");
             verifyNoInteractions(appAccessValidator);
         }
 
         @Test
-        @DisplayName("An agent without access to Kaya is refused with the answer of the access check")
+        @DisplayName("An agent without access to Skills is refused with the answer of the access check")
         void agentWithoutAccess_isRefusedByTheAccessCheck() {
             // Arrange: the agent is active, but the access check refuses it.
             when(userQueryService.findAgent(organizationId, agentUserId))
                     .thenReturn(Optional.of(User.builder().status(UserStatus.ACTIVE).build()));
-            ValidationException refusal = aRefusalOfKayaAccess(agentUserId);
+            ValidationException refusal = aRefusalOfSkillsAccess(agentUserId);
 
             // Act and Assert: that same refusal reaches the caller.
             assertThatThrownBy(() -> dutyValidator.ensureAgentUsable(organizationId, agentUserId)).isSameAs(refusal);
@@ -277,14 +277,14 @@ class DutyValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("An active person with access to Kaya may be named")
+        @DisplayName("An active person with access to Skills may be named")
         void activePersonWithAccess_passes() {
             // Arrange: the person is active, and the access check refuses nobody.
             anActivePersonOfTheOrganization(namedUserId);
 
-            // Act and Assert: the person is accepted, after a check of their access to Kaya.
+            // Act and Assert: the person is accepted, after a check of their access to Skills.
             assertThatCode(() -> dutyValidator.ensureNamedUserUsable(organizationId, namedUserId)).doesNotThrowAnyException();
-            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.KAYA, List.of(namedUserId));
+            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.SKILLS, List.of(namedUserId));
         }
 
         @ParameterizedTest(name = "case {index}")
@@ -298,18 +298,18 @@ class DutyValidatorUnitTest {
             // Act and Assert: the person is refused, the answer echoes nothing, and access is not looked up.
             assertThatThrownBy(() -> dutyValidator.ensureNamedUserUsable(organizationId, namedUserId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
-                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_004");
+                        assertThat(refusal.getErrorCode()).isEqualTo("SKL_DTY_004");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
             verifyNoInteractions(appAccessValidator);
         }
 
         @Test
-        @DisplayName("A person without access to Kaya is refused with the answer of the access check")
+        @DisplayName("A person without access to Skills is refused with the answer of the access check")
         void personWithoutAccess_isRefusedByTheAccessCheck() {
             // Arrange: the person is active, but the access check refuses them.
             anActivePersonOfTheOrganization(namedUserId);
-            ValidationException refusal = aRefusalOfKayaAccess(namedUserId);
+            ValidationException refusal = aRefusalOfSkillsAccess(namedUserId);
 
             // Act and Assert: that same refusal reaches the caller.
             assertThatThrownBy(() -> dutyValidator.ensureNamedUserUsable(organizationId, namedUserId)).isSameAs(refusal);
@@ -341,7 +341,7 @@ class DutyValidatorUnitTest {
         @DisplayName("A repository the organization does not have is refused with the answer of the lookup")
         void noSuchRepository_isRefusedByTheLookup() {
             // Arrange: the organization has no such repository.
-            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND);
+            NotFoundException refusal = new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND);
             when(repositoryQueryService.getEntityById(organizationId, repositoryId)).thenThrow(refusal);
 
             // Act and Assert: that same refusal reaches the caller, and nothing is left to check.
@@ -354,7 +354,7 @@ class DutyValidatorUnitTest {
         void archivedRepository_isRefusedByTheRepositoryCheck() {
             // Arrange: the organization has the repository, but it is archived.
             when(repositoryQueryService.getEntityById(organizationId, repositoryId)).thenReturn(repository);
-            ValidationException refusal = new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED);
+            ValidationException refusal = new ValidationException(ExceptionDomainSkillsError.VAL_REPOSITORY_ARCHIVED);
             doThrow(refusal).when(repositoryValidator).ensureRepositoryNotArchived(organizationId, repository);
 
             // Act and Assert: that same refusal reaches the caller.
@@ -395,7 +395,7 @@ class DutyValidatorUnitTest {
             // Act and Assert: the change is refused for its agent, and nothing else is looked up.
             assertThatThrownBy(() -> dutyValidator.ensureChangedReferencesUsable(storedDuty,
                     aChangeTo(otherId, namedUserId, repositoryId)))
-                    .hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_003");
+                    .hasFieldOrPropertyWithValue("errorCode", "SKL_DTY_003");
             verifyNoInteractions(organizationMemberQueryService, repositoryQueryService);
         }
 
@@ -409,7 +409,7 @@ class DutyValidatorUnitTest {
             dutyValidator.ensureChangedReferencesUsable(storedDuty, aChangeTo(agentUserId, otherId, repositoryId));
 
             // Assert: the new person's access is checked, and nothing else is looked up.
-            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.KAYA, List.of(otherId));
+            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.SKILLS, List.of(otherId));
             verifyNoInteractions(userQueryService, repositoryQueryService);
         }
 

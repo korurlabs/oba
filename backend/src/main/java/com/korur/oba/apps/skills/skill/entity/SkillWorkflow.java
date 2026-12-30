@@ -33,7 +33,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * {@link com.korur.oba.apps.skills.skill.service.SkillService}.
  */
 @Entity
-@Table(name = "skill_workflows", schema = "kaya")
+@Table(name = "skill_workflows", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.script.service.ScriptQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/scripts")
+@RequestMapping("/skills/scripts")
 @Tag(name = "Scripts", description = "Script parts of the skills of pack and project versions")
 public class ScriptController {
 
@@ -59,7 +59,7 @@ public class ScriptController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such script"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such script"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ScriptDetailResponse>> getScript(

@@ -21,12 +21,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The link from an agent run to the session Kaya recorded of it, over HTTP. The hosted session starts its run
- * with the id the web gives the session, and the agent's machine records the same session in Kaya with that id
- * on its SessionStart event, so the run's response names Kaya's session and a person opens the transcript from
- * the run. A run whose session Kaya has not recorded names none.
+ * The link from an agent run to the session Skills recorded of it, over HTTP. The hosted session starts its run
+ * with the id the web gives the session, and the agent's machine records the same session in Skills with that id
+ * on its SessionStart event, so the run's response names Skills' session and a person opens the transcript from
+ * the run. A run whose session Skills has not recorded names none.
  *
- * The recorded session of a running run also names the run's ticket, which Kaya links once, and the run waits
+ * The recorded session of a running run also names the run's ticket, which Skills links once, and the run waits
  * while that session waits for its user: the main session stopped, nobody answered, and it did not end.
  */
 class AgentRunSessionLinkIT extends AbstractAgentRunIT {
@@ -51,7 +51,7 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
     void setUpAgentMachine() throws Exception {
         agentId = fireableAgent();
         machineName = "cloud-" + uniqueSuffix();
-        machineToken = read(mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+        machineToken = read(mockMvc.perform(in(tenant, post("/skills/machines"), ownerJwt(tenant),
                         "{\"machineName\":\"" + machineName + "\",\"userId\":\"" + agentId + "\"}"))
                 .andExpect(status().isCreated()).andReturn(), "$.data.token");
     }
@@ -74,18 +74,18 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
         return "git@github.com:korurlabs/link-" + uniqueSuffix() + ".git";
     }
 
-    private void recordSession(String kayaSessionId, String remoteSessionId) throws Exception {
-        recordBatch(kayaSessionId, repositoryUrl(), START.formatted(remoteSessionId));
+    private void recordSession(String skillsSessionId, String remoteSessionId) throws Exception {
+        recordBatch(skillsSessionId, repositoryUrl(), START.formatted(remoteSessionId));
     }
 
     /** Sends one batch of the session's events as the agent's machine; every batch names the session's repository. */
-    private void recordBatch(String kayaSessionId, String remoteUrl, String... events) throws Exception {
-        String batch = "{\"sessionId\":\"" + kayaSessionId + "\","
+    private void recordBatch(String skillsSessionId, String remoteUrl, String... events) throws Exception {
+        String batch = "{\"sessionId\":\"" + skillsSessionId + "\","
                 + "\"repository\":{\"remoteUrl\":\"" + remoteUrl + "\",\"name\":\"scratch\"},"
                 + "\"machine\":{\"machineName\":\"" + machineName + "\"},"
                 + "\"summary\":{},"
                 + "\"events\":[" + String.join(",", events) + "]}";
-        mockMvc.perform(post("/kaya/ingest/batches")
+        mockMvc.perform(post("/skills/ingest/batches")
                         .header("Authorization", "Bearer " + machineToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(batch))
@@ -97,53 +97,53 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
                 String.class, ticketId);
     }
 
-    private long agentRunLinks(String kayaSessionId) {
-        return count("SELECT count(*) FROM kaya.session_links l JOIN kaya.sessions s ON s.id = l.session_id "
-                + "WHERE s.session_id = ? AND l.source = 'AGENT_RUN'", kayaSessionId);
+    private long agentRunLinks(String skillsSessionId) {
+        return count("SELECT count(*) FROM skills.session_links l JOIN skills.sessions s ON s.id = l.session_id "
+                + "WHERE s.session_id = ? AND l.source = 'AGENT_RUN'", skillsSessionId);
     }
 
-    private void awaitAgentRunLink(String kayaSessionId) {
+    private void awaitAgentRunLink(String skillsSessionId) {
         Awaitility.await().atMost(Duration.ofSeconds(15))
-                .untilAsserted(() -> assertEquals(1L, agentRunLinks(kayaSessionId),
-                        "the run's ticket is linked to session " + kayaSessionId));
+                .untilAsserted(() -> assertEquals(1L, agentRunLinks(skillsSessionId),
+                        "the run's ticket is linked to session " + skillsSessionId));
     }
 
     private void assertWaiting(String ticketId, boolean waiting) throws Exception {
         mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), ownerJwt(tenant), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.runs[0].waiting").value(waiting));
-        mockMvc.perform(in(tenant, get("/kaya/runs"), ownerJwt(tenant), null))
+        mockMvc.perform(in(tenant, get("/skills/runs"), ownerJwt(tenant), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].waiting").value(waiting));
     }
 
     /**
-     * A run started with a remote session id, whose session the agent's machine then records in Kaya with that id on
-     * its SessionStart event, names Kaya's session id in the ticket's run list and in the organization's run list, so a
+     * A run started with a remote session id, whose session the agent's machine then records in Skills with that id on
+     * its SessionStart event, names Skills' session id in the ticket's run list and in the organization's run list, so a
      * person opens the transcript from the run.
      */
     @Test
-    void getAgentWork_sessionRecordedInKaya_runNamesKayasSession() throws Exception {
+    void getAgentWork_sessionRecordedInSkills_runNamesSkillsSession() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
-        String kayaSessionId = "sess-" + uniqueSuffix();
+        String skillsSessionId = "sess-" + uniqueSuffix();
         String ticketId = startedRun(remoteSessionId);
 
-        recordSession(kayaSessionId, remoteSessionId);
+        recordSession(skillsSessionId, remoteSessionId);
 
         mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), ownerJwt(tenant), null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.runs[0].kayaSessionId").value(kayaSessionId));
-        mockMvc.perform(in(tenant, get("/kaya/runs"), ownerJwt(tenant), null))
+                .andExpect(jsonPath("$.data.runs[0].skillsSessionId").value(skillsSessionId));
+        mockMvc.perform(in(tenant, get("/skills/runs"), ownerJwt(tenant), null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].kayaSessionId").value(kayaSessionId));
+                .andExpect(jsonPath("$.data[0].skillsSessionId").value(skillsSessionId));
     }
 
     /**
-     * A run whose remote session Kaya has not recorded names no Kaya session in the ticket's run list, even when Kaya
+     * A run whose remote session Skills has not recorded names no Skills session in the ticket's run list, even when Skills
      * recorded another session with another remote id.
      */
     @Test
-    void getAgentWork_sessionNotRecorded_runNamesNoKayaSession() throws Exception {
+    void getAgentWork_sessionNotRecorded_runNamesNoSkillsSession() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
         String ticketId = startedRun(remoteSessionId);
 
@@ -151,7 +151,7 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
 
         mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), ownerJwt(tenant), null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.runs[0].kayaSessionId").doesNotExist());
+                .andExpect(jsonPath("$.data.runs[0].skillsSessionId").doesNotExist());
     }
 
     /**
@@ -161,17 +161,17 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
     @Test
     void ingest_sessionOfARunningRun_linksTheRunsTicketOnce() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
-        String kayaSessionId = "sess-" + uniqueSuffix();
+        String skillsSessionId = "sess-" + uniqueSuffix();
         String remoteUrl = repositoryUrl();
         String ticketId = startedRun(remoteSessionId);
 
-        recordBatch(kayaSessionId, remoteUrl, START.formatted(remoteSessionId));
-        awaitAgentRunLink(kayaSessionId);
-        recordBatch(kayaSessionId, remoteUrl, PROMPT.formatted(2));
+        recordBatch(skillsSessionId, remoteUrl, START.formatted(remoteSessionId));
+        awaitAgentRunLink(skillsSessionId);
+        recordBatch(skillsSessionId, remoteUrl, PROMPT.formatted(2));
 
         Awaitility.await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5))
-                .until(() -> agentRunLinks(kayaSessionId) == 1L);
-        mockMvc.perform(in(tenant, get("/kaya/sessions/" + kayaSessionId), ownerJwt(tenant), null))
+                .until(() -> agentRunLinks(skillsSessionId) == 1L);
+        mockMvc.perform(in(tenant, get("/skills/sessions/" + skillsSessionId), ownerJwt(tenant), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.links.length()").value(1))
                 .andExpect(jsonPath("$.data.links[0].kind").value("KAZAN_TICKET"))
@@ -186,16 +186,16 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
     @Test
     void ingest_batchBeforeTheStart_linksNothingUntilTheNextBatch() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
-        String kayaSessionId = "sess-" + uniqueSuffix();
+        String skillsSessionId = "sess-" + uniqueSuffix();
         String remoteUrl = repositoryUrl();
         String ticketId = createTicket(agentId);
 
-        recordBatch(kayaSessionId, remoteUrl, START.formatted(remoteSessionId));
+        recordBatch(skillsSessionId, remoteUrl, START.formatted(remoteSessionId));
         start(ticketId, remoteSessionId);
-        assertEquals(0L, agentRunLinks(kayaSessionId));
-        recordBatch(kayaSessionId, remoteUrl, MAIN_TOOL.formatted(2, 2));
+        assertEquals(0L, agentRunLinks(skillsSessionId));
+        recordBatch(skillsSessionId, remoteUrl, MAIN_TOOL.formatted(2, 2));
 
-        awaitAgentRunLink(kayaSessionId);
+        awaitAgentRunLink(skillsSessionId);
     }
 
     /**

@@ -29,7 +29,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.skills.machine.dto.request.MachineCreateRequest;
 import com.korur.oba.apps.skills.machine.dto.request.MachineUpdateRequest;
@@ -55,7 +55,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.service.OrganizationQueryService;
 
 /**
- * Runs the machine changes through the real {@link AgentValidator}: an agent never mints a Kaya
+ * Runs the machine changes through the real {@link AgentValidator}: an agent never mints a Skills
  * credential itself, nor revokes or retires the machine its runs record with, while an admin may
  * register a machine for an agent and rotate its token, whose hosted runs record their sessions with it.
  * The agent's machines end with the agent.
@@ -66,7 +66,7 @@ class MachineServiceImplUnitAgentTest {
     @Mock
     private MachineRepository machineRepository;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private UserAccessHelper userAccessHelper;
     @Mock
@@ -83,7 +83,7 @@ class MachineServiceImplUnitAgentTest {
         LoggingService loggingService = new LoggingService();
         machineService = new MachineServiceImpl(machineRepository, mock(MachineQueryService.class),
                 mock(MachineUsageQueryService.class), mock(SessionQueryService.class),
-                mock(MachineUsageSnapshotRepository.class), kayaUserQueryService,
+                mock(MachineUsageSnapshotRepository.class), skillsUserQueryService,
                 mock(UserAuditRecorder.class), userAccessHelper, apiTokenService, mock(ApiTokenQueryService.class),
                 new AgentValidator(userQueryService, loggingService), mock(OrganizationQueryService.class),
                 mock(MachineMapper.class), Clock.systemUTC(), loggingService);
@@ -97,14 +97,14 @@ class MachineServiceImplUnitAgentTest {
                 agent, organizationId, new MachineCreateRequest("agent-host", null)));
 
         assertEquals("AGT_SEC_002", exception.getErrorCode());
-        verifyNoInteractions(kayaUserQueryService, machineRepository, apiTokenService);
+        verifyNoInteractions(skillsUserQueryService, machineRepository, apiTokenService);
     }
 
     @Test
     void createMachine_adminForAgent_issuesTheAgentsMachineToken() {
         User admin = user(UserKind.HUMAN);
         User agent = user(UserKind.AGENT);
-        when(kayaUserQueryService.getMemberEntityForUpdate(organizationId, agent.getId())).thenReturn(agent);
+        when(skillsUserQueryService.getMemberEntityForUpdate(organizationId, agent.getId())).thenReturn(agent);
         when(machineRepository.saveAndFlush(any(Machine.class))).thenAnswer(invocation -> {
             Machine machine = invocation.getArgument(0);
             machine.setId(UUID.randomUUID());
@@ -112,13 +112,13 @@ class MachineServiceImplUnitAgentTest {
         });
         ApiToken token = ApiToken.builder().tokenPrefix("kyt_abcd").expiresAt(Instant.now()).build();
         token.setId(UUID.randomUUID());
-        when(apiTokenService.issue(eq(ApiTokenKind.KAYA_MACHINE), any(UUID.class), eq(agent), eq(organizationId)))
+        when(apiTokenService.issue(eq(ApiTokenKind.SKILLS_MACHINE), any(UUID.class), eq(agent), eq(organizationId)))
                 .thenReturn(new IssuedApiToken(token, "kyt_plaintext", null));
 
         machineService.createMachine(admin, organizationId, new MachineCreateRequest("agent-host", agent.getId()));
 
         verify(userAccessHelper).requireAdminOrSelf(admin, organizationId, agent.getId());
-        verify(apiTokenService).issue(eq(ApiTokenKind.KAYA_MACHINE), any(UUID.class), eq(agent), eq(organizationId));
+        verify(apiTokenService).issue(eq(ApiTokenKind.SKILLS_MACHINE), any(UUID.class), eq(agent), eq(organizationId));
     }
 
     @Test
@@ -141,13 +141,13 @@ class MachineServiceImplUnitAgentTest {
                 .thenReturn(Optional.of(machine));
         ApiToken token = ApiToken.builder().tokenPrefix("kyt_abcd").expiresAt(Instant.now()).build();
         token.setId(UUID.randomUUID());
-        when(apiTokenService.issue(ApiTokenKind.KAYA_MACHINE, machine.getId(), agent, organizationId))
+        when(apiTokenService.issue(ApiTokenKind.SKILLS_MACHINE, machine.getId(), agent, organizationId))
                 .thenReturn(new IssuedApiToken(token, "kyt_plaintext", UUID.randomUUID()));
 
         machineService.rotateToken(admin, organizationId, machine.getId());
 
         verify(userAccessHelper).requireAdminOrSelf(admin, organizationId, agent.getId());
-        verify(apiTokenService).issue(ApiTokenKind.KAYA_MACHINE, machine.getId(), agent, organizationId);
+        verify(apiTokenService).issue(ApiTokenKind.SKILLS_MACHINE, machine.getId(), agent, organizationId);
     }
 
     @Test
@@ -174,19 +174,19 @@ class MachineServiceImplUnitAgentTest {
                 .thenReturn(List.of(withToken, withoutToken));
         ApiToken token = ApiToken.builder().tokenPrefix("kyt_abcd").expiresAt(Instant.now()).build();
         token.setId(UUID.randomUUID());
-        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, withToken)).thenReturn(Optional.of(token));
-        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, withoutToken)).thenReturn(Optional.empty());
+        when(apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, withToken)).thenReturn(Optional.of(token));
+        when(apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, withoutToken)).thenReturn(Optional.empty());
         when(machineRepository.retireActiveByOrganizationIdAndUserId(organizationId, agent.getId())).thenReturn(2);
 
         int retired = machineService.retireAllOfUser(organizationId, agent.getId());
 
         assertEquals(2, retired);
-        InOrder order = inOrder(kayaUserQueryService, machineRepository);
-        order.verify(kayaUserQueryService).getMemberEntityForUpdate(organizationId, agent.getId());
+        InOrder order = inOrder(skillsUserQueryService, machineRepository);
+        order.verify(skillsUserQueryService).getMemberEntityForUpdate(organizationId, agent.getId());
         order.verify(machineRepository).lockIdsByOrganizationIdAndUserId(organizationId, agent.getId());
         order.verify(machineRepository).retireActiveByOrganizationIdAndUserId(organizationId, agent.getId());
-        verify(apiTokenService).revoke(ApiTokenKind.KAYA_MACHINE, withToken);
-        verify(apiTokenService).revoke(ApiTokenKind.KAYA_MACHINE, withoutToken);
+        verify(apiTokenService).revoke(ApiTokenKind.SKILLS_MACHINE, withToken);
+        verify(apiTokenService).revoke(ApiTokenKind.SKILLS_MACHINE, withoutToken);
         verify(apiTokenService, never()).revoke(ApiTokenKind.AGENT, agent.getId());
     }
 
@@ -199,7 +199,7 @@ class MachineServiceImplUnitAgentTest {
         UUID machineId = UUID.randomUUID();
         when(machineRepository.lockIdsByOrganizationIdAndUserId(organizationId, agent.getId()))
                 .thenReturn(List.of(machineId));
-        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, machineId)).thenReturn(Optional.empty());
+        when(apiTokenService.revoke(ApiTokenKind.SKILLS_MACHINE, machineId)).thenReturn(Optional.empty());
         when(machineRepository.retireActiveByOrganizationIdAndUserId(organizationId, agent.getId())).thenReturn(1);
 
         machineService.retireAllOfUser(organizationId, agent.getId());
@@ -232,7 +232,7 @@ class MachineServiceImplUnitAgentTest {
         machineService.revokeToken(admin, organizationId, machine.getId());
 
         verify(userAccessHelper).requireAdminOrSelf(admin, organizationId, agent.getId());
-        verify(apiTokenService).revoke(ApiTokenKind.KAYA_MACHINE, machine.getId());
+        verify(apiTokenService).revoke(ApiTokenKind.SKILLS_MACHINE, machine.getId());
     }
 
     @Test

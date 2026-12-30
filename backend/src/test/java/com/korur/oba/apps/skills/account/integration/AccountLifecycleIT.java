@@ -37,7 +37,7 @@ class AccountLifecycleIT extends AbstractIngestIT {
             send(ada.token(), withAccount(ada, email)).andExpect(status().isOk());
             send(bo.token(), withAccount(bo, email)).andExpect(status().isOk());
 
-            mockMvc.perform(in(tenant, get("/kaya/accounts"), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/accounts"), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].provider").value("CLAUDE"))

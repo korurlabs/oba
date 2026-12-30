@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Queuing a PLAN run inside a person's ticket change, on the real database. At most one run of a ticket
  * is open: a second assignment that slips past the service's check meets the partial unique index, and is
- * refused with the same 409 KAY_AGW_016 as the check, its whole ticket change rolled back. A ticket that
+ * refused with the same 409 SKL_AGW_016 as the check, its whole ticket change rolled back. A ticket that
  * created three PLAN runs within 24 hours is refused a fourth with 429 GEN_API_004 and a Retry-After, and
  * stays as it was.
  *
@@ -71,7 +71,7 @@ class AgentRunQueueIT extends AbstractAgentRunIT {
         }
 
         assertEquals(409, result.getResponse().getStatus(), result.getResponse().getContentAsString());
-        assertEquals("KAY_AGW_016", read(result, "$.error.code"));
+        assertEquals("SKL_AGW_016", read(result, "$.error.code"));
         assertEquals(ticketId, read(result, "$.error.errorValues.ticketId"));
         assertTicketUnchanged();
         assertEquals(0L, runsOfAgent(agentId));
@@ -112,7 +112,7 @@ class AgentRunQueueIT extends AbstractAgentRunIT {
         List<Integer> statuses = results.stream().map((MvcResult result) -> result.getResponse().getStatus()).toList();
         assertTrue(statuses.contains(200) && statuses.contains(409), "one 200 and one 409: " + statuses);
         MvcResult refused = results.get(statuses.indexOf(409));
-        assertEquals("KAY_AGW_016", read(refused, "$.error.code"));
+        assertEquals("SKL_AGW_016", read(refused, "$.error.code"));
         String winner = statuses.get(0) == 200 ? agentId : secondAgentId;
         String loser = winner.equals(agentId) ? secondAgentId : agentId;
         assertEquals(1L, openRuns());
@@ -133,7 +133,7 @@ class AgentRunQueueIT extends AbstractAgentRunIT {
             throws Exception {
         for (int round = 1; round <= 3; round++) {
             assertEquals(200, assign(ticketId, personId(), agentId).getResponse().getStatus());
-            String runId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs "
+            String runId = jdbcTemplate.queryForObject("SELECT id::text FROM skills.agent_runs "
                     + "WHERE ticket_id = ?::uuid AND state = 'QUEUED'", String.class, ticketId);
             awaitFired(runId);
             assertEquals(200, assign(ticketId, personId()).getResponse().getStatus());
@@ -159,8 +159,8 @@ class AgentRunQueueIT extends AbstractAgentRunIT {
     /** Stores a QUEUED PLAN run of the ticket in the caller's transaction, as a parallel assignment would. */
     private void insertQueuedRun(String runAgentId) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_runs (kind, organization_id, ticket_id, agent_user_id, agent_owner_user_id)
-                VALUES ('PLAN'::kaya_agent_run_kind_enum, ?::uuid, ?::uuid, ?::uuid, ?::uuid)
+                INSERT INTO skills.agent_runs (kind, organization_id, ticket_id, agent_user_id, agent_owner_user_id)
+                VALUES ('PLAN'::skills_agent_run_kind_enum, ?::uuid, ?::uuid, ?::uuid, ?::uuid)
                 """, tenant.id(), ticketId, runAgentId, ownerUserId(tenant));
     }
 
@@ -177,12 +177,12 @@ class AgentRunQueueIT extends AbstractAgentRunIT {
     }
 
     private long runsOfAgent(String runAgentId) {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid AND agent_user_id = ?::uuid",
+        return count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid AND agent_user_id = ?::uuid",
                 ticketId, runAgentId);
     }
 
     private long openRuns() {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
+        return count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid "
                 + "AND state IN ('QUEUED', 'RUNNING')", ticketId);
     }
 }

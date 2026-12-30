@@ -43,7 +43,7 @@ class DraftOverrideMarkerIT extends AbstractVersionIT {
     }
 
     private String overridesPathOf(UUID versionId) {
-        return jdbcTemplate.queryForObject("SELECT overrides_path FROM kaya.rules WHERE version_id = ? AND relative_path = ?",
+        return jdbcTemplate.queryForObject("SELECT overrides_path FROM skills.rules WHERE version_id = ? AND relative_path = ?",
                 String.class, versionId, "kagi/backend.md");
     }
 
@@ -51,8 +51,8 @@ class DraftOverrideMarkerIT extends AbstractVersionIT {
     void createDraft_draftOfAVersionWithAMarker_keepsTheOverrideMarker() throws Exception {
         UUID draftId = startDraft(packId, owner);
 
-        assertEquals(1, count("SELECT count(*) FROM kaya.rules WHERE version_id = ?", draftId));
-        assertEquals(1, count("SELECT count(*) FROM kaya.agents_files WHERE version_id = ?", draftId));
+        assertEquals(1, count("SELECT count(*) FROM skills.rules WHERE version_id = ?", draftId));
+        assertEquals(1, count("SELECT count(*) FROM skills.agents_files WHERE version_id = ?", draftId));
         assertEquals(".agents/rules/backend.md", overridesPathOf(draftId));
     }
 

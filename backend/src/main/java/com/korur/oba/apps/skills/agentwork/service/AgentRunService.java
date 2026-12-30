@@ -132,14 +132,14 @@ public interface AgentRunService {
      *         when the run belongs to another agent
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_QUEUED when
      *         the run is not QUEUED; STA_AGENT_RUN_TICKET_CLOSED when its ticket is closed;
-     *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may; KAY_AGW_044 when the
+     *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may; SKL_AGW_044 when the
      *         session is not the one the run's fire started, or no fire named one, and the run session
-     *         setting requires it; KAY_AGW_052 when the duty of a DUTY run no longer wants the run
+     *         setting requires it; SKL_AGW_052 when the duty of a DUTY run no longer wants the run
      */
     AgentRun start(User agent, UUID runId, String sessionId, String sessionUrl, Integer releaseNumber);
 
     /**
-     * Stores the plan a RUNNING PLAN run proposes as the next version of the ticket's AGENT plan in Kaya,
+     * Stores the plan a RUNNING PLAN run proposes as the next version of the ticket's AGENT plan in Skills,
      * creating that plan with its first version, with the repository, the file scope and the SHA-256 of
      * the ticket text the run served, and comments in the agent's name that it waits for approval. The new
      * version is open for review; an earlier version nobody decided on is replaced by it. A person
@@ -158,7 +158,7 @@ public interface AgentRunService {
      *         STA_AGENT_PLAN_STORED_IN_PARALLEL when another version of the ticket was stored meanwhile
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED when the repository is not an ACTIVE repository of the
-     *         organization's Kaya repository list, VAL_AGENT_PLAN_FILE_SCOPE_INVALID, KAY_AGW_055 when a duty
+     *         organization's Skills repository list, VAL_AGENT_PLAN_FILE_SCOPE_INVALID, SKL_AGW_055 when a duty
      *         started the work on the ticket and the repository is not the one of that duty, or the duty is
      *         gone, or VAL_AGENT_PLAN_FILE_SCOPE_REQUIRED when the file scope is empty and the ticket is not
      *         worked without a pull request (a drill, or an incident with a playbook)
@@ -335,7 +335,7 @@ public interface AgentRunService {
     boolean queueApprovedBuild(UUID organizationId, UUID ticketId, UUID planId);
 
     /**
-     * Queues a PLAN run for a person who pressed Start on the ticket's runs in Kaya.
+     * Queues a PLAN run for a person who pressed Start on the ticket's runs in Skills.
      *
      * @param user           the person, never an agent; an ADMIN or OWNER, or the agent's owner
      * @param organizationId the organization
@@ -393,18 +393,18 @@ public interface AgentRunService {
      * @param dutyRunId the agent's running duty run
      * @param ticketId  the ticket to start, made by the agent during that run
      * @return the QUEUED PLAN run, with the duty that started it
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the agent's
-     *         organization has no such run, or the caller is not an agent; KAY_AGW_039 when the organization has no
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_AGW_012 when the agent's
+     *         organization has no such run, or the caller is not an agent; SKL_AGW_039 when the organization has no
      *         such ticket; KAZ_NOT_002 when the agent is not a member of the ticket's board
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_001 when the run belongs to
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_001 when the run belongs to
      *         another agent; KAZ_SEC_002 when the agent's role on the ticket's board is below MEMBER
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_053 when the run works on a
-     *         ticket; KAY_AGW_019 when the run is not RUNNING; KAY_AGW_054 when the duty of the run is stopped, paused,
-     *         gone or belongs to another agent; KAY_DTY_009 when the duty used its weekly maximum; KAY_DTY_010 when the
-     *         ticket is not a new one the agent made during the run; KAY_DTY_011 when the ticket is not in TODO;
-     *         KAY_DTY_012 when the ticket had an agent run before; KAY_AGW_016 when another run of the ticket was
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_AGW_053 when the run works on a
+     *         ticket; SKL_AGW_019 when the run is not RUNNING; SKL_AGW_054 when the duty of the run is stopped, paused,
+     *         gone or belongs to another agent; SKL_DTY_009 when the duty used its weekly maximum; SKL_DTY_010 when the
+     *         ticket is not a new one the agent made during the run; SKL_DTY_011 when the ticket is not in TODO;
+     *         SKL_DTY_012 when the ticket had an agent run before; SKL_AGW_016 when another run of the ticket was
      *         queued in parallel
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_AGW_011 when the agent cannot be
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_AGW_011 when the agent cannot be
      *         started; APP_VAL_002 when the agent may not open Kazan in the organization
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when the ticket used
      *         its PLAN runs of the day

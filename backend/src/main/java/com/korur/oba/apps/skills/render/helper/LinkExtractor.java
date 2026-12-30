@@ -29,7 +29,7 @@ import com.korur.oba.apps.skills.validation.constant.ValidationConstant;
 import com.korur.oba.apps.skills.validation.helper.PathRules;
 
 /**
- * Finds the links a delivered Markdown file makes to other paths Kaya delivers, so a member sees
+ * Finds the links a delivered Markdown file makes to other paths Skills delivers, so a member sees
  * what a change to one file affects. Two forms count:
  *
  * - a Markdown link or reference definition, whose target resolves from the source's directory,
@@ -182,7 +182,7 @@ public final class LinkExtractor {
     }
 
     /**
-     * Resolves a code span from the repository root, and only when that names nothing Kaya
+     * Resolves a code span from the repository root, and only when that names nothing Skills
      * delivers, from the source's directory. The second try serves the convention docs, which name
      * their sibling docs by file name alone and the other convention areas by ../ paths. It is
      * limited to those two forms in a convention doc: rules and skills cite repo-root paths, so a
@@ -206,7 +206,7 @@ public final class LinkExtractor {
     }
 
     /**
-     * Resolves a raw target to a repository-relative path Kaya may deliver.
+     * Resolves a raw target to a repository-relative path Skills may deliver.
      *
      * @param sourceDirectory the directory of the source; empty for a file at the root
      * @param raw             the target as written

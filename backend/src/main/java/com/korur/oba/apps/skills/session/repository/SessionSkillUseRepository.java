@@ -29,7 +29,7 @@ public interface SessionSkillUseRepository extends JpaRepository<SessionSkillUse
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO kaya.session_skill_uses (session_id, skill, source, use_count, first_used_at)
+            INSERT INTO skills.session_skill_uses (session_id, skill, source, use_count, first_used_at)
             VALUES (:sessionRowId, :skill, CAST(:source AS session_session_skill_use_source_enum), :useCount, :firstUsedAt)
             ON CONFLICT (session_id, skill, source) DO UPDATE
             SET use_count = EXCLUDED.use_count,

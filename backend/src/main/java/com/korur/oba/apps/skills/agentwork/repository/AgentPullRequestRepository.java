@@ -79,7 +79,7 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
 
     /**
      * Reads the row of a pull request, matched as {@link #findIdOf} matches it, with the head and the guard
-     * findings Kaya recorded for it. It takes no lock, for a caller that only reads.
+     * findings Skills recorded for it. It takes no lock, for a caller that only reads.
      *
      * @param organizationId     organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name", in any case

@@ -42,19 +42,19 @@ class AgentrunRemovalIT extends AbstractVersionIT {
                 + " AND column_name = 'agent_runs_per_day'", Integer.class);
 
         assertEquals(0, schemas, "the agentrun schema is dropped");
-        assertEquals(0, versionColumns, "kaya.versions has no agent_run_id");
+        assertEquals(0, versionColumns, "skills.versions has no agent_run_id");
         assertEquals(0, quotaColumns, "shrine.organizations has no agent_runs_per_day");
     }
 
     @Test
     void getAgentRuns_authenticatedMember_returns404() throws Exception {
-        mockMvc.perform(in(tenant, get("/kaya/agent-runs"), member, null))
+        mockMvc.perform(in(tenant, get("/skills/agent-runs"), member, null))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void postAgentRunnerResult_withoutToken_isRefusedWithA4xx() throws Exception {
-        int httpStatus = mockMvc.perform(post("/kaya/agent-runner/runs/" + UUID.randomUUID() + "/result")
+        int httpStatus = mockMvc.perform(post("/skills/agent-runner/runs/" + UUID.randomUUID() + "/result")
                         .contentType("application/json").content("{}"))
                 .andReturn().getResponse().getStatus();
 

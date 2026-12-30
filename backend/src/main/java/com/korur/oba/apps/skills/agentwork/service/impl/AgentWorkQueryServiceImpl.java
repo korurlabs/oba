@@ -52,7 +52,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
- * Implementation of the read behind the ticket's runs in Kaya.
+ * Implementation of the read behind the ticket's runs in Skills.
  */
 @Service
 @RequiredArgsConstructor
@@ -185,7 +185,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
      * is left out, since a start needs an assigned agent, and so is an id that is no agent of the organization.
      *
      * Bigger picture:
-     * Kaya shows the organization's agent list to an ADMIN or OWNER only, so this is how an owning MEMBER finds
+     * Skills shows the organization's agent list to an ADMIN or OWNER only, so this is how an owning MEMBER finds
      * the agent on the ticket's runs page. {@link AgentRunMapper#toWorkResponse} names and orders the agents.
      *
      * @docType STANDARD
@@ -229,7 +229,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * Tells whether the caller may approve a plan or request changes, by the checks the Kaya plan feedback
+     * Tells whether the caller may approve a plan or request changes, by the checks the Skills plan feedback
      * makes on an AGENT plan: a person, not an agent, who is an ADMIN or OWNER of the organization.
      */
     private boolean canDecide(User user, UUID organizationId) {

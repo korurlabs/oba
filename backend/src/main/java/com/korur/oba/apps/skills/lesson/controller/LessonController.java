@@ -59,7 +59,7 @@ import com.korur.oba.apps.skills.lesson.service.LessonService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/lessons")
+@RequestMapping("/skills/lessons")
 @Tag(name = "Lessons", description = "Standing rules members and machines record for later sessions")
 public class LessonController {
 
@@ -78,7 +78,7 @@ public class LessonController {
     @Operation(summary = "List the lessons of the organization",
             description = "Paged, 25 by default and 100 at most; newest first. search matches the title or the text; "
                     + "organizationWide=true lists the lessons of no repository; sessionId lists the lessons a Claude Code "
-                    + "session recorded, and a session Kaya has not seen gives an empty page; status lists the lessons in "
+                    + "session recorded, and a session Skills has not seen gives an empty page; status lists the lessons in "
                     + "that status, PROPOSED those waiting for a decision")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -86,7 +86,7 @@ public class LessonController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a paging or filter value is invalid"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 1200 lesson reads of the user "
+            @ApiResponse(responseCode = "429", description = "SKL_SEC_004: more than 1200 lesson reads of the user "
                     + "in a minute, in all their organizations and with the CLI together, more than 3000 of the "
                     + "organization, with the CLI together, or lesson reads already running on this instance, 2 of the "
                     + "user in all their organizations together or 3 of the organization; the body carries no "
@@ -124,7 +124,7 @@ public class LessonController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 1200 lesson reads of the user "
+            @ApiResponse(responseCode = "429", description = "SKL_SEC_004: more than 1200 lesson reads of the user "
                     + "in a minute, in all their organizations and with the CLI together, more than 3000 of the "
                     + "organization, with the CLI together, or lesson reads already running on this instance, 2 of the "
                     + "user in all their organizations together or 3 of the organization; the body carries no "
@@ -161,7 +161,7 @@ public class LessonController {
                     + "not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such lesson in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such lesson in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LessonDetailResponse>> getLesson(
@@ -190,10 +190,10 @@ public class LessonController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; AGT_SEC_002: "
                     + "the user is an agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such repository in the organization"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_VAL_002: the repository is "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such repository in the organization"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; SKL_VAL_002: the repository is "
                     + "archived"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 60 lessons added by the user in a "
+            @ApiResponse(responseCode = "429", description = "SKL_SEC_004: more than 60 lessons added by the user in a "
                     + "minute, in all their organizations and with the CLI together; the body carries no errorValues, "
                     + "and Retry-After gives the seconds until the window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -228,8 +228,8 @@ public class LessonController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
                     + "neither the author nor ADMIN or OWNER; AGT_SEC_002: the user is an agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such lesson or repository in the organization"),
-            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; KAY_VAL_002: the lesson moves "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such lesson or repository in the organization"),
+            @ApiResponse(responseCode = "422", description = "GEN_VAL_001: a field is invalid; SKL_VAL_002: the lesson moves "
                     + "to an archived repository"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -260,10 +260,10 @@ public class LessonController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, the lesson id is not "
                     + "a UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "Below ADMIN; AGT_SEC_002: the user is an agent; KAY_LSN_002: "
+            @ApiResponse(responseCode = "403", description = "Below ADMIN; AGT_SEC_002: the user is an agent; SKL_LSN_002: "
                     + "the user wrote the lesson or owns the agent that did"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such lesson in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_LSN_001: the decision does not apply to the lesson's "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such lesson in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_LSN_001: the decision does not apply to the lesson's "
                     + "status"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: no decision, a REJECT or RETIRE without a reason, "
                     + "or a reason longer than 500 characters"),
@@ -295,7 +295,7 @@ public class LessonController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
                     + "neither the author nor ADMIN or OWNER; AGT_SEC_002: the user is an agent"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such lesson in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such lesson in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteLesson(

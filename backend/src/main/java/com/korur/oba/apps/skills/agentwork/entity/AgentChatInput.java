@@ -31,7 +31,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * ticket, user or message.
  */
 @Entity
-@Table(name = "agent_chat_inputs", schema = "kaya")
+@Table(name = "agent_chat_inputs", schema = "skills")
 @SuperBuilder
 @Getter
 @Setter

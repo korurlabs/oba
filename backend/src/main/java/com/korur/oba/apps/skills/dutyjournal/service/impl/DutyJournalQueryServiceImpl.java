@@ -34,7 +34,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Reads a duty's journal through the journal's own repository: for a person a page of it, shaped by the journal mapper,
- * and for another Kaya domain its latest entries as they are stored.
+ * and for another Skills domain its latest entries as they are stored.
  *
  * Bigger picture:
  * Every read names the organization next to the duty, so a duty of another organization shows no entry. In a read for
@@ -82,7 +82,7 @@ public class DutyJournalQueryServiceImpl implements DutyJournalQueryService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyJournalServiceLogConstant.ENTRIES_LISTING,
                 dutyId, request.getPage(), request.getAmount());
         // The journal lets people check on an agent, so only a person lists it here, whatever role an agent has.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_DUTY_MANAGE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_DUTY_MANAGE);
         // Any other duty is refused as not found, so it does not look like a duty without entries.
         dutyValidator.ensureDutyExists(organizationId, dutyId);
         // The page to read, always newest first.

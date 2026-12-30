@@ -14,7 +14,7 @@ import java.time.Instant;
 @Builder
 @Schema(description = "A handoff file of a session without its content")
 public record SessionHandoffSummaryResponse(
-        @Schema(description = "Path below handoffs/", example = "kaya/backend/session.md")
+        @Schema(description = "Path below handoffs/", example = "skills/backend/session.md")
         String path,
 
         @Schema(description = "Value of the Status line: PARTIAL, DONE or BLOCKED; null when the file has none",

@@ -32,7 +32,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -193,7 +193,7 @@ public class VersionServiceImpl implements VersionService {
         // An approved version releases hooks and settings to every machine of the organization, so an
         // agent starts no draft, here or through a restore, and submits none; the machine proposal of
         // the delivery domain refuses it as well.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_CONFIG_DRAFT);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_CONFIG_DRAFT);
         Owner owner = lockOwner(organizationId, request.packId());
         Version current = currentOf(organizationId, owner);
         Version draft = newVersion(organizationId, owner, current, user.getId(), VersionSource.MANUAL);
@@ -284,7 +284,7 @@ public class VersionServiceImpl implements VersionService {
         if (draft.getDecidedAt() != null) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.DRAFT_DELETE_REVIEWED,
                     draftId, draft.getDecidedAt());
-            throw new ConflictException(ExceptionDomainKayaError.VERSION_DRAFT_REVIEWED,
+            throw new ConflictException(ExceptionDomainSkillsError.VERSION_DRAFT_REVIEWED,
                     Map.of(VersionConstant.FIELD_VERSION_ID, draftId.toString()));
         }
         UUID ownerId = draft.getPackId();
@@ -362,19 +362,19 @@ public class VersionServiceImpl implements VersionService {
     @Override
     @Transactional
     public VersionResponse restore(User user, UUID organizationId, UUID versionId) {
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_CONFIG_DRAFT);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_CONFIG_DRAFT);
         Version restored = versionQueryService.getEntityById(organizationId, versionId);
         if (restored.getStatus() != VersionStatus.APPROVED && restored.getStatus() != VersionStatus.SUPERSEDED) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.RESTORE_NOT_RELEASED,
                     versionId, restored.getStatus());
-            throw new ConflictException(ExceptionDomainKayaError.VERSION_NOT_RELEASED,
+            throw new ConflictException(ExceptionDomainSkillsError.VERSION_NOT_RELEASED,
                     Map.of(VersionConstant.FIELD_VERSION_ID, versionId.toString(),
                             VersionConstant.FIELD_STATUS, restored.getStatus().name()));
         }
         Owner owner = lockOwner(organizationId, restored.getPackId());
         if (versionId.equals(owner.currentVersionId())) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.RESTORE_CURRENT, versionId, owner.id());
-            throw new ConflictException(ExceptionDomainKayaError.VERSION_DRAFT_UNCHANGED,
+            throw new ConflictException(ExceptionDomainSkillsError.VERSION_DRAFT_UNCHANGED,
                     Map.of(VersionConstant.FIELD_VERSION_ID, versionId.toString()));
         }
         Version current = currentOf(organizationId, owner);
@@ -395,7 +395,7 @@ public class VersionServiceImpl implements VersionService {
     public Version submit(User user, UUID organizationId, UUID draftId, String reason) {
         // A rejected proposal returns to its proposer as a draft, so an agent can still own one; it
         // does not go to review again.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_CONFIG_PROPOSE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_CONFIG_PROPOSE);
         Version draft = ownDraft(user, organizationId, draftId);
         Owner owner = lockOwner(organizationId, draft.getPackId());
         UUID baseId = draft.getBaseVersion() == null ? null : draft.getBaseVersion().getId();
@@ -410,7 +410,7 @@ public class VersionServiceImpl implements VersionService {
         if (statesOf(byPath(after)).equals(statesOf(byPath(before)))
                 && overrideStatesOf(organizationId, draftId).equals(overrideStatesOf(organizationId, baseId))) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.SUBMIT_UNCHANGED, draftId, baseId);
-            throw new ConflictException(ExceptionDomainKayaError.VERSION_DRAFT_UNCHANGED,
+            throw new ConflictException(ExceptionDomainSkillsError.VERSION_DRAFT_UNCHANGED,
                     Map.of(VersionConstant.FIELD_VERSION_ID, draftId.toString()));
         }
         requireNoneInReview(owner, VersionServiceLogConstant.SUBMIT_IN_REVIEW, draftId);
@@ -462,7 +462,7 @@ public class VersionServiceImpl implements VersionService {
         if (statesOf(byPath(currentList)).equals(sourceStatesOf(merged))) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.PROPOSAL_UNCHANGED,
                     owner.id(), owner.currentVersionId(), proposerId);
-            throw new ConflictException(ExceptionDomainKayaError.VERSION_DRAFT_UNCHANGED,
+            throw new ConflictException(ExceptionDomainSkillsError.VERSION_DRAFT_UNCHANGED,
                     Map.of(VersionConstant.FIELD_CURRENT_VERSION_ID, String.valueOf(owner.currentVersionId())));
         }
 
@@ -543,7 +543,7 @@ public class VersionServiceImpl implements VersionService {
             errorValues.put(VersionConstant.FIELD_PATH, item);
             errorValues.put(VersionConstant.FIELD_BASE_VERSION_ID, request.baseVersionId().toString());
             errorValues.put(VersionConstant.FIELD_PARENT_VERSION_ID, currentId == null ? null : currentId.toString());
-            throw new ConflictException(ExceptionDomainKayaError.OVERRIDE_BASE_STALE, errorValues);
+            throw new ConflictException(ExceptionDomainSkillsError.OVERRIDE_BASE_STALE, errorValues);
         }
         ItemOverride override = itemOverrideRepository.findByVersionIdAndPath(draftId, item)
                 .orElseGet(() -> newOverride(organizationId, draftId, item, source));
@@ -563,7 +563,7 @@ public class VersionServiceImpl implements VersionService {
         String item = PathRules.itemOf(path);
         ItemOverride override = itemOverrideRepository.findByVersionIdAndPath(draftId, item).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.OVERRIDE_NOT_FOUND, draftId, item);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(VersionConstant.FIELD_VERSION_ID, draftId.toString(), VersionConstant.FIELD_PATH, item));
         });
         // While an ancestor still delivers the item the record is what the override is measured
@@ -705,7 +705,7 @@ public class VersionServiceImpl implements VersionService {
         }
         if (draft.getStatus() != VersionStatus.DRAFT) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.DRAFT_NOT_DRAFT, draftId, draft.getStatus());
-            throw new ConflictException(ExceptionDomainKayaError.VERSION_NOT_A_DRAFT,
+            throw new ConflictException(ExceptionDomainSkillsError.VERSION_NOT_A_DRAFT,
                     Map.of(VersionConstant.FIELD_VERSION_ID, draftId.toString(),
                             VersionConstant.FIELD_STATUS, draft.getStatus().name()));
         }
@@ -727,7 +727,7 @@ public class VersionServiceImpl implements VersionService {
                 .orElseThrow(() -> {
                     loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.VERSION_NOT_FOUND,
                             versionId, organizationId);
-                    return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+                    return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                             Map.of(VersionConstant.FIELD_VERSION_ID, versionId.toString()));
                 });
         entityManager.refresh(version);
@@ -739,7 +739,7 @@ public class VersionServiceImpl implements VersionService {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.NOT_IN_REVIEW, version.getId(), version.getStatus());
-        throw new ConflictException(ExceptionDomainKayaError.REVIEW_VERSION_NOT_IN_REVIEW,
+        throw new ConflictException(ExceptionDomainSkillsError.REVIEW_VERSION_NOT_IN_REVIEW,
                 Map.of(VersionConstant.FIELD_VERSION_ID, version.getId().toString(),
                         VersionConstant.FIELD_STATUS, version.getStatus().name()));
     }
@@ -748,7 +748,7 @@ public class VersionServiceImpl implements VersionService {
         Optional<Version> inReview = versionRepository.findFirstByOwnerAndStatus(owner.id(), VersionStatus.IN_REVIEW);
         if (inReview.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, logMessage, owner.id(), inReview.get().getId(), subject);
-            throw new ConflictException(ExceptionDomainKayaError.VERSION_IN_REVIEW,
+            throw new ConflictException(ExceptionDomainSkillsError.VERSION_IN_REVIEW,
                     Map.of(VersionConstant.FIELD_IN_REVIEW_VERSION_ID, inReview.get().getId().toString()));
         }
     }
@@ -789,7 +789,7 @@ public class VersionServiceImpl implements VersionService {
         String item = PathRules.itemOf(path);
         if (itemOverrideQueryService.filesOf(versionQueryService.render(organizationId, draft), item).isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.OVERRIDE_ITEM_NOT_FOUND, draft.getId(), item);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(VersionConstant.FIELD_VERSION_ID, draft.getId().toString(), VersionConstant.FIELD_PATH, item));
         }
         return item;
@@ -933,12 +933,12 @@ public class VersionServiceImpl implements VersionService {
         Map<String, Object> errorValues = new HashMap<>();
         errorValues.put(VersionConstant.FIELD_CURRENT_VERSION_ID, currentVersionId == null ? null : currentVersionId.toString());
         errorValues.put(VersionConstant.FIELD_CONFLICTS, conflicts);
-        return new ConflictException(ExceptionDomainKayaError.VERSION_REBASE_REQUIRED, errorValues);
+        return new ConflictException(ExceptionDomainSkillsError.VERSION_REBASE_REQUIRED, errorValues);
     }
 
     private NotFoundException fileNotFound(UUID draftId, String path) {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.DRAFT_FILE_NOT_FOUND, draftId, path);
-        return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+        return new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                 Map.of(VersionConstant.FIELD_VERSION_ID, draftId.toString(), VersionConstant.FIELD_PATH, path));
     }
 

@@ -103,7 +103,7 @@ class RuleServicesUnitTest {
     @SuppressWarnings("unchecked")
     void getRules_rulesFound_returnsConventionsAndSizesPerRule() {
         Rule first = rule("00-core.md", List.of());
-        Rule second = rule("11-backend.md", List.of("projects/kaya/backend/**"));
+        Rule second = rule("11-backend.md", List.of("projects/skills/backend/**"));
         RuleConvention link = RuleConvention.builder().rule(first)
                 .conventionPath("docs/private/conventions/backend/logging.md").build();
         when(ruleRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(first, second));
@@ -161,7 +161,7 @@ class RuleServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> ruleQueryService.getRule(organizationId, ruleId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 
@@ -172,7 +172,7 @@ class RuleServicesUnitTest {
         RuleIndex alwaysOn = new RuleIndex("00-core.md", blobId, "Core", List.of(), null,
                 List.of("docs/private/conventions/a.md", "docs/private/conventions/a.md"));
         RuleIndex scoped = new RuleIndex("11-backend.md", UUID.randomUUID(), null,
-                List.of("projects/kaya/backend/**"), "11-backend.md", null);
+                List.of("projects/skills/backend/**"), "11-backend.md", null);
         when(ruleRepository.deleteByVersion(organizationId, versionId)).thenReturn(3);
         when(ruleRepository.saveAll(any(List.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

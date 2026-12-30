@@ -58,7 +58,7 @@ import com.korur.oba.apps.skills.version.dto.response.VersionResponse;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/changes")
+@RequestMapping("/skills/changes")
 @Tag(name = "Changes", description = "Submitting drafts, reviewing versions and the changes list")
 public class ReviewController {
 
@@ -82,11 +82,11 @@ public class ReviewController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002: not the proposer of the draft"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_002: rebase needed; KAY_CFG_003: a path from two "
-                    + "owners; KAY_CFG_014: not a draft; KAY_CFG_015: another version in review; KAY_CFG_016: no change"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_002: rebase needed; SKL_CFG_003: a path from two "
+                    + "owners; SKL_CFG_014: not a draft; SKL_CFG_015: another version in review; SKL_CFG_016: no change"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: reason shorter than 10 or longer than 1000 "
-                    + "characters; KAY_CFG_001: a composition breaks a rule, errorValues.violations lists them"),
+                    + "characters; SKL_CFG_001: a composition breaks a rule, errorValues.violations lists them"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<VersionResponse>> submit(
@@ -115,13 +115,13 @@ public class ReviewController {
             @ApiResponse(responseCode = "200", description = "Review recorded; on APPROVE with the new releases"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "Below ADMIN; KAY_CFG_004: the proposer, or an ADMIN "
+            @ApiResponse(responseCode = "403", description = "Below ADMIN; SKL_CFG_004: the proposer, or an ADMIN "
                     + "approving an executable change; errorValues.reason is PROPOSER or ROLE"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_017: the version is not in review; KAY_CFG_002: "
-                    + "the owner moved on since the submit; KAY_CFG_003: a path from two owners of a repository"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_017: the version is not in review; SKL_CFG_002: "
+                    + "the owner moved on since the submit; SKL_CFG_003: a path from two owners of a repository"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: no decision, or a REJECT or COMMENT without a "
-                    + "comment; KAY_CFG_001: a composition breaks a rule, errorValues.violations lists them"),
+                    + "comment; SKL_CFG_001: a composition breaks a rule, errorValues.violations lists them"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ReviewResultResponse>> review(
@@ -180,7 +180,7 @@ public class ReviewController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or versionId not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: versionId or path missing, path longer than 500 "
                     + "characters, or page or amount out of range"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -212,7 +212,7 @@ public class ReviewController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChangeDetailResponse>> getChange(

@@ -116,13 +116,13 @@ class OrganizationGroupMapperUnitTest {
             group.setId(UUID.randomUUID());
 
             OrganizationGroupResponse response =
-                    organizationGroupMapper.toResponse(group, 4L, List.of(App.KAYA));
+                    organizationGroupMapper.toResponse(group, 4L, List.of(App.SKILLS));
 
             assertEquals(group.getId(), response.id());
             assertEquals("Dev", response.name());
             assertEquals(OrganizationGroupType.CUSTOM, response.type());
             assertEquals(4L, response.memberCount());
-            assertEquals(List.of(App.KAYA), response.apps());
+            assertEquals(List.of(App.SKILLS), response.apps());
         }
 
         @Test

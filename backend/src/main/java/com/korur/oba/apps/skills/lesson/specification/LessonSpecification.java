@@ -90,7 +90,7 @@ public final class LessonSpecification {
     /**
      * The lessons a checkout reads: the APPROVED ones of its repository plus the organization-wide
      * ones, as {@link com.korur.oba.apps.skills.lesson.repository.LessonRepository#findDeliveryLessons}
-     * selects them for a page. A null repository is a remote Kaya does not know, so only the
+     * selects them for a page. A null repository is a remote Skills does not know, so only the
      * organization-wide lessons apply; here null narrows the result, unlike the optional filters of
      * the list.
      *

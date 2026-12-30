@@ -69,7 +69,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
 
     private String patchRepository(Repository repository, OrganizationMember caller, String body, int expectedStatus)
             throws Exception {
-        return mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(caller))
+        return mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(caller))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().is(expectedStatus))
@@ -83,7 +83,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
         Organization other = createOrganization(OrganizationStatus.ACTIVE);
         saveRepository(other, "Foreign", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(get("/kaya/repositories").with(as(member)).header(ORGANIZATION_HEADER, organization.getId()))
+        mockMvc.perform(get("/skills/repositories").with(as(member)).header(ORGANIZATION_HEADER, organization.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.length()").value(2))
@@ -94,28 +94,28 @@ class RepositoryControllerIT extends ObaIntegrationTest {
 
     @Test
     void getRepositories_noRepositories_returnsEmptyList() throws Exception {
-        mockMvc.perform(get("/kaya/repositories").with(as(member)).header(ORGANIZATION_HEADER, organization.getId()))
+        mockMvc.perform(get("/skills/repositories").with(as(member)).header(ORGANIZATION_HEADER, organization.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
     }
 
     @Test
     void getRepositories_missingHeader_answers400() throws Exception {
-        mockMvc.perform(get("/kaya/repositories").with(as(member)))
+        mockMvc.perform(get("/skills/repositories").with(as(member)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("GEN_API_007"));
     }
 
     @Test
     void getRepositories_headerNotUuid_answers400() throws Exception {
-        mockMvc.perform(get("/kaya/repositories").with(as(member)).header(ORGANIZATION_HEADER, "nope"))
+        mockMvc.perform(get("/skills/repositories").with(as(member)).header(ORGANIZATION_HEADER, "nope"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("ORG_API_001"));
     }
 
     @Test
     void getRepositories_withoutJwt_answers401() throws Exception {
-        mockMvc.perform(get("/kaya/repositories").header(ORGANIZATION_HEADER, organization.getId()))
+        mockMvc.perform(get("/skills/repositories").header(ORGANIZATION_HEADER, organization.getId()))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -123,7 +123,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
     void getRepositories_userOutsideTheOrganization_answers403() throws Exception {
         Organization other = createOrganization(OrganizationStatus.ACTIVE);
 
-        mockMvc.perform(get("/kaya/repositories").with(as(member)).header(ORGANIZATION_HEADER, other.getId()))
+        mockMvc.perform(get("/skills/repositories").with(as(member)).header(ORGANIZATION_HEADER, other.getId()))
                 .andExpect(status().isForbidden());
     }
 
@@ -131,7 +131,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
     void patchRepository_asMember_answers403IncorrectRoleAndKeepsName() throws Exception {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(member))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(member))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Hacked\"}"))
                 .andExpect(status().isForbidden())
@@ -145,29 +145,29 @@ class RepositoryControllerIT extends ObaIntegrationTest {
     void patchRepository_renameTrimsAndPersists() throws Exception {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  Kaya  \"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  Skills  \"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.name").value("Kaya"))
+                .andExpect(jsonPath("$.data.name").value("Skills"))
                 .andExpect(jsonPath("$.data.remoteUrl").value(repository.getRemoteUrl()))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
 
-        assertEquals("Kaya", repositoryRepository.findById(repository.getId()).orElseThrow().getName());
+        assertEquals("Skills", repositoryRepository.findById(repository.getId()).orElseThrow().getName());
     }
 
     @Test
     void patchRepository_setThenRemoveTemplate() throws Exception {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ticketUrlTemplate\":\"https://kazan.example/tickets/{key}\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.ticketUrlTemplate").value("https://kazan.example/tickets/{key}"));
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"ticketUrlTemplate\":\"\"}"))
                 .andExpect(status().isOk())
@@ -181,7 +181,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
         patchRepository(repository, admin, "{\"ticketUrlTemplate\":\"https://k.example/{key}\"}", 200);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"ticketUrlTemplate\":null}"))
                 .andExpect(status().isOk())
@@ -192,15 +192,15 @@ class RepositoryControllerIT extends ObaIntegrationTest {
     void patchRepository_archiveAndUnarchive_updatesStatus() throws Exception {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ARCHIVED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ARCHIVED"));
         assertEquals("ARCHIVED", jdbcTemplate.queryForObject(
-                "SELECT status::text FROM kaya.repositories WHERE id = ?", String.class, repository.getId()));
+                "SELECT status::text FROM skills.repositories WHERE id = ?", String.class, repository.getId()));
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}"))
                 .andExpect(status().isOk())
@@ -211,7 +211,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
     void patchRepository_emptyBody_answers200AndChangesNothing() throws Exception {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isOk())
@@ -222,7 +222,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
     void patchRepository_invalidFields_answers422WithFieldPaths() throws Exception {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"   \",\"ticketUrlTemplate\":\"http://k.example/{key}\"}"))
@@ -237,7 +237,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
         Repository repository = saveRepository(organization, "Village", RepositoryStatus.ACTIVE);
 
         for (String template : new String[] {"https://k.example/t", "javascript:{key}", "https://k.example/ {key}"}) {
-            mockMvc.perform(patch("/kaya/repositories/{id}", repository.getId()).with(as(admin))
+            mockMvc.perform(patch("/skills/repositories/{id}", repository.getId()).with(as(admin))
                             .header(ORGANIZATION_HEADER, organization.getId())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"ticketUrlTemplate\":\"" + template + "\"}"))
@@ -264,11 +264,11 @@ class RepositoryControllerIT extends ObaIntegrationTest {
         Organization other = createOrganization(OrganizationStatus.ACTIVE);
         Repository foreign = saveRepository(other, "Foreign", RepositoryStatus.ACTIVE);
 
-        mockMvc.perform(patch("/kaya/repositories/{id}", foreign.getId()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", foreign.getId()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Taken\"}"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                 .andExpect(jsonPath("$.error.errorValues.repositoryId").value(foreign.getId().toString()));
 
         assertEquals("Foreign", repositoryRepository.findById(foreign.getId()).orElseThrow().getName());
@@ -276,11 +276,11 @@ class RepositoryControllerIT extends ObaIntegrationTest {
 
     @Test
     void patchRepository_unknownId_answers404() throws Exception {
-        mockMvc.perform(patch("/kaya/repositories/{id}", UUID.randomUUID()).with(as(admin))
+        mockMvc.perform(patch("/skills/repositories/{id}", UUID.randomUUID()).with(as(admin))
                         .header(ORGANIZATION_HEADER, organization.getId())
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
     }
 
     @Nested
@@ -294,7 +294,7 @@ class RepositoryControllerIT extends ObaIntegrationTest {
             Repository repository = saveRepository(organization, "Village", RepositoryStatus.ARCHIVED);
 
             // Act: a member opens the repository page.
-            ResultActions repositoryPage = mockMvc.perform(get("/kaya/repositories/{id}", repository.getId())
+            ResultActions repositoryPage = mockMvc.perform(get("/skills/repositories/{id}", repository.getId())
                     .with(as(member)).header(ORGANIZATION_HEADER, organization.getId()));
 
             // Assert: the repository is answered with its id, name, remote and status.
@@ -306,32 +306,32 @@ class RepositoryControllerIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A repository of another organization answers KAY_NF_001 like an unknown id")
+        @DisplayName("A repository of another organization answers SKL_NF_001 like an unknown id")
         void repositoryOfAnotherOrganization_answers404() throws Exception {
             // Arrange: another organization has a repository.
             Repository foreign = saveRepository(createOrganization(OrganizationStatus.ACTIVE), "Foreign",
                     RepositoryStatus.ACTIVE);
 
             // Act: a member asks for that repository in their own organization.
-            ResultActions repositoryPage = mockMvc.perform(get("/kaya/repositories/{id}", foreign.getId())
+            ResultActions repositoryPage = mockMvc.perform(get("/skills/repositories/{id}", foreign.getId())
                     .with(as(member)).header(ORGANIZATION_HEADER, organization.getId()));
 
             // Assert: the refusal names the code and the repository id, as for an unknown id.
             repositoryPage.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"))
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"))
                     .andExpect(jsonPath("$.error.errorValues.repositoryId").value(foreign.getId().toString()));
         }
 
         @Test
-        @DisplayName("An unknown id answers KAY_NF_001")
+        @DisplayName("An unknown id answers SKL_NF_001")
         void unknownId_answers404() throws Exception {
             // Act: a member asks for a repository that does not exist.
-            ResultActions repositoryPage = mockMvc.perform(get("/kaya/repositories/{id}", UUID.randomUUID())
+            ResultActions repositoryPage = mockMvc.perform(get("/skills/repositories/{id}", UUID.randomUUID())
                     .with(as(member)).header(ORGANIZATION_HEADER, organization.getId()));
 
             // Assert: the repository is not found.
             repositoryPage.andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+                    .andExpect(jsonPath("$.error.code").value("SKL_NF_001"));
         }
     }
 }

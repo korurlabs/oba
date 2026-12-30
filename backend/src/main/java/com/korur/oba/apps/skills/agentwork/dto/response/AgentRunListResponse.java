@@ -17,7 +17,7 @@ import com.korur.oba.apps.skills.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.skills.agentwork.enums.AgentRunState;
 
 /**
- * One row of the agent runs list: the run with its agent by name, the ticket it works on, the Kaya session
+ * One row of the agent runs list: the run with its agent by name, the ticket it works on, the Skills session
  * that recorded it, whether it waits for a person, the pull request it opened or fixes, and why a queued
  * run has not started yet.
  *
@@ -60,13 +60,13 @@ public record AgentRunListResponse(
         @Schema(description = "When it ended; null while it is open", nullable = true,
                 example = "2026-11-30T09:40:00Z")
         Instant finishedAt,
-        @Schema(description = "Claude Code session id of the Kaya session that recorded the run's session on the "
-                + "web, the key of its Kaya session page; null before the start or while Kaya holds no recording "
+        @Schema(description = "Claude Code session id of the Skills session that recorded the run's session on the "
+                + "web, the key of its Skills session page; null before the start or while Skills holds no recording "
                 + "of it", nullable = true, example = "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60")
-        String kayaSessionId,
-        @Schema(description = "Whether the run waits for a person: it is RUNNING and its Kaya session finished "
+        String skillsSessionId,
+        @Schema(description = "Whether the run waits for a person: it is RUNNING and its Skills session finished "
                 + "its turn and has not ended, the state the session page shows as waiting; false for a run "
-                + "without a Kaya session", example = "false")
+                + "without a Skills session", example = "false")
         boolean waiting,
         @Schema(description = "URL of the pull request the run opened, or for a fix run the ticket's pull request "
                 + "it fixes; null for a plan run and for a build run that opened none", nullable = true,

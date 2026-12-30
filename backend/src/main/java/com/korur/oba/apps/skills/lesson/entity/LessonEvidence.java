@@ -31,7 +31,7 @@ import com.korur.oba.apps.skills.lesson.enums.LessonEvidenceSource;
  * and the user are plain ids.
  */
 @Entity
-@Table(name = "lesson_evidence", schema = "kaya")
+@Table(name = "lesson_evidence", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

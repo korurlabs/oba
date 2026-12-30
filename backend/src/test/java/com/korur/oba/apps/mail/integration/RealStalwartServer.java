@@ -356,7 +356,7 @@ final class RealStalwartServer implements AutoCloseable {
         create("x:Account", Map.of("@type", "User", "name", "ayla", "domainId", domainId, "description",
                 "Ayla Demir", "memberGroupIds", Map.of(infoId, true), "permissions", OPEN));
         create("x:Account", Map.of("@type", "User", "name", "berk", "domainId", domainId, "description",
-                "Berk Kaya", "permissions", OPEN));
+                "Berk Skills", "permissions", OPEN));
         // The narrowest account that can still change other accounts
         String managerId = create("x:Account", Map.of("@type", "User", "name", "oba-accounts", "domainId", domainId,
                 "permissions", Map.of("@type", "Merge",

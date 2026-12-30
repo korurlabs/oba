@@ -31,8 +31,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
-import com.korur.oba.apps.skills.identity.service.impl.KayaUserQueryServiceImpl;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
+import com.korur.oba.apps.skills.identity.service.impl.SkillsUserQueryServiceImpl;
 import com.korur.oba.apps.skills.release.entity.Release;
 import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
 import com.korur.oba.apps.skills.repository.entity.Repository;
@@ -83,7 +83,7 @@ class SessionMapperUnitTest {
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private ReleaseQueryService releaseQueryService;
 
@@ -107,7 +107,7 @@ class SessionMapperUnitTest {
             when(userQueryService.getUserEntitiesByIdsIncludingDeleted(session.getOrganizationId(),
                     Set.of(session.getUserId())))
                     .thenReturn(List.of(userWhoLeft));
-            KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
+            SkillsUserQueryService userLookup = new SkillsUserQueryServiceImpl(userQueryService,
                     mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
             SessionMapper mapperOverTheUserLookup = new SessionMapper(repositoryQueryService, userLookup,
                     releaseQueryService);
@@ -187,10 +187,10 @@ class SessionMapperUnitTest {
             SessionLink secondLink = aTicketLink(second);
             when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
                     .thenReturn(List.of(aRepository(repositoryId, "oba")));
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(userId, third.getUserId())))
                     .thenReturn(Map.of(userId, "Ada Lovelace"));
-            when(kayaUserQueryService.getKinds(organizationId, Set.of(userId, third.getUserId())))
+            when(skillsUserQueryService.getKinds(organizationId, Set.of(userId, third.getUserId())))
                     .thenReturn(Map.of(userId, UserKind.HUMAN));
 
             // Act
@@ -199,8 +199,8 @@ class SessionMapperUnitTest {
 
             // Assert: one lookup per kind for the whole page.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
-            verify(kayaUserQueryService, times(1)).getKinds(eq(organizationId), any());
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(skillsUserQueryService, times(1)).getKinds(eq(organizationId), any());
             verifyNoInteractions(releaseQueryService);
             // Assert: each value lands on its own tile, in the page's order.
             assertEquals(List.of("session-a", "session-b", "session-c"),
@@ -325,9 +325,9 @@ class SessionMapperUnitTest {
         when(repositoryQueryService.getEntitiesByIds(session.getOrganizationId(), Set.of(session.getRepositoryId())))
                 .thenReturn(List.of(aRepository(session.getRepositoryId(), "oba")));
         Set<UUID> userIds = Set.of(session.getUserId(), session.getIdentityConflictUserId());
-        when(kayaUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(), userIds))
+        when(skillsUserQueryService.getDisplayNamesIncludingDeleted(session.getOrganizationId(), userIds))
                 .thenReturn(Map.of(session.getUserId(), "Ada Lovelace", session.getIdentityConflictUserId(), "Bo Builder"));
-        when(kayaUserQueryService.getKinds(session.getOrganizationId(), userIds))
+        when(skillsUserQueryService.getKinds(session.getOrganizationId(), userIds))
                 .thenReturn(Map.of(session.getUserId(), UserKind.HUMAN, session.getIdentityConflictUserId(), UserKind.AGENT));
     }
 
@@ -424,7 +424,7 @@ class SessionMapperUnitTest {
             SessionMachineUserProjection desktop = aMachineRow(desktopId, goneId);
             SessionMachineUserProjection desktopAgain = aMachineRow(desktopId, adaId);
             SessionSubscriptionProjection subscription = aSubscription();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(goneId, adaId)))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(goneId, adaId)))
                     .thenReturn(Map.of(adaId, "Ada Lovelace"));
 
             // Act
@@ -455,7 +455,7 @@ class SessionMapperUnitTest {
             UUID adaId = UUID.randomUUID();
             UUID laptopId = UUID.randomUUID();
             UUID desktopId = UUID.randomUUID();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(adaId)))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(adaId)))
                     .thenReturn(Map.of(adaId, "Ada Lovelace"));
 
             // Act
@@ -464,7 +464,7 @@ class SessionMapperUnitTest {
                     Map.of(laptopId, "ada-laptop", desktopId, "ada-desktop"), List.of(), List.of());
 
             // Assert: the names are read in one lookup, and Ada is offered once.
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
             assertEquals(List.of(new SessionFilterUserResponse(adaId, "Ada Lovelace")), filters.users());
             assertEquals(2, filters.machines().size());
         }

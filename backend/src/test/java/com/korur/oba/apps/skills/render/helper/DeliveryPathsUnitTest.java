@@ -23,7 +23,7 @@ class DeliveryPathsUnitTest {
     void classify_deliveredPaths_returnsTheirKind() {
         assertEquals(FileKind.AGENTS_FILE, DeliveryPaths.classify("AGENTS.md", null).orElseThrow().kind());
         assertEquals(AgentsFilePlacement.MOUNT_ROOT,
-                DeliveryPaths.classify("projects/kaya/AGENTS.md", "projects/kaya").orElseThrow().placement());
+                DeliveryPaths.classify("projects/skills/AGENTS.md", "projects/skills").orElseThrow().placement());
         assertEquals(FileKind.RULE, DeliveryPaths.classify(".agents/rules/10-backend.md", null).orElseThrow().kind());
         assertEquals("10-backend.md", DeliveryPaths.classify(".agents/rules/10-backend.md", null).orElseThrow().relativePath());
         assertEquals(FileKind.GUARDRAIL, DeliveryPaths.classify(".agents/rules/guardrails/protect-secrets.md", null).orElseThrow().kind());
@@ -41,9 +41,9 @@ class DeliveryPathsUnitTest {
     void classify_undeliveredPaths_returnsEmpty() {
         assertTrue(DeliveryPaths.classify("src/Main.java", null).isEmpty());
         assertTrue(DeliveryPaths.classify(".agents/rules/notes.txt", null).isEmpty());
-        assertTrue(DeliveryPaths.classify("projects/kaya/AGENTS.md", null).isEmpty());
+        assertTrue(DeliveryPaths.classify("projects/skills/AGENTS.md", null).isEmpty());
         assertTrue(DeliveryPaths.classify(".agents/pipelines/feature.yaml", null).isEmpty());
-        assertTrue(DeliveryPaths.classify(".agents/pipelines/kaya/feature.yaml", null).isEmpty());
+        assertTrue(DeliveryPaths.classify(".agents/pipelines/skills/feature.yaml", null).isEmpty());
         assertTrue(DeliveryPaths.classify(".agents/pipelines/feature.yml", null).isEmpty());
         assertTrue(DeliveryPaths.classify(".agents/pipelines/feature.md", null).isEmpty());
         assertTrue(DeliveryPaths.classify(".claude/skills/shadcn/SKILL.md", null).isEmpty());

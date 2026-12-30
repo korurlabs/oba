@@ -38,7 +38,7 @@ public record IngestBatchRequest(
         @Valid
         IngestRepositoryRequest repository,
 
-        // Older kaya recorders send this object under the key "agent"; the alias keeps them recording.
+        // Older skills recorders send this object under the key "agent"; the alias keeps them recording.
         @JsonAlias("agent")
         @Schema(description = "The sending machine", requiredMode = Schema.RequiredMode.REQUIRED)
         @NotNull(message = IngestConstant.MACHINE_REQUIRED_MESSAGE)

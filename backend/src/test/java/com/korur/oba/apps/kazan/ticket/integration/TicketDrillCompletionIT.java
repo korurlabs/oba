@@ -154,12 +154,12 @@ class TicketDrillCompletionIT extends AbstractAgentIT {
                         + "AND drill_outcome IS NULL",
                 nextTicketId, DESCRIPTION, runbookId, controlId)).isEqualTo(1L);
         // Assert: the agent's assignment queued a run on the first ticket, so its absence below means something.
-        assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId))
+        assertThat(count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid", ticketId))
                 .isGreaterThan(0L);
         // Assert: the agent stays assigned, but no run is queued for the next ticket.
         assertThat(count("SELECT count(*) FROM kazan.ticket_assignees WHERE ticket_id = ?::uuid "
                 + "AND user_id = ?::uuid AND NOT deleted", nextTicketId, agentId)).isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", nextTicketId))
+        assertThat(count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid", nextTicketId))
                 .isEqualTo(0L);
 
         // Act: the owner reopens the drill and closes it again.

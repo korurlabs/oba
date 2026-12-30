@@ -11,7 +11,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
 /**
- * Builds the name Kaya shows for a platform user: the profile's first and last name, or the sign-in
+ * Builds the name Skills shows for a platform user: the profile's first and last name, or the sign-in
  * email while the profile holds no name yet, as for a user imported before its first sign-in.
  *
  * Kept final with a private constructor to prevent instantiation or extension.

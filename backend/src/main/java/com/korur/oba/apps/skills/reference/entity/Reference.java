@@ -37,7 +37,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * linked by the skill domain.
  */
 @Entity
-@Table(name = "reference_files", schema = "kaya")
+@Table(name = "reference_files", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

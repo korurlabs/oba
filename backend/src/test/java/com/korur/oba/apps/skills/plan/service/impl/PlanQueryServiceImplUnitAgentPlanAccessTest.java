@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.skills.identity.mock_data.IdentityMocks;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.plan.dto.request.PlanQueryRequest;
 import com.korur.oba.apps.skills.plan.dto.response.PlanFiltersResponse;
@@ -87,7 +87,7 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
@@ -107,7 +107,7 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     @BeforeEach
     void setUp() {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService,
+                sessionQueryService, skillsUserQueryService, repositoryQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
                 new LoggingService(), new SortResolver(new LoggingService()),
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class),
@@ -196,7 +196,7 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
                     .repositoryId(UUID.randomUUID()).kind(PlanKind.AGENT).title("Change the lookup")
                     .ticketId(UUID.randomUUID()).userId(agentUserId).latestVersionNumber(1).build();
             Plan specPlan = Plan.builder().id(UUID.randomUUID()).organizationId(organization.getId())
-                    .repositoryId(UUID.randomUUID()).kind(PlanKind.SPEC).title("04 Kaya plans")
+                    .repositoryId(UUID.randomUUID()).kind(PlanKind.SPEC).title("04 Skills plans")
                     .userId(UUID.randomUUID()).latestVersionNumber(1).build();
             Pageable secondPage = PageRequest.of(1, 2);
             when(planRepository.findAll(any(Specification.class), any(Pageable.class)))

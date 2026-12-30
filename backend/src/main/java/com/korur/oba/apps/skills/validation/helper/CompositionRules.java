@@ -118,7 +118,7 @@ public class CompositionRules {
      * below (the provider shortcut .claude/rules to .agents/rules), at a path the composition delivers as a file
      * or as a directory with files below it. The first part keeps the CLI from writing a file
      * through a link (.agents/skills/x -> ../../.git/hooks with .agents/skills/x/pre-commit); the
-     * second keeps a link from leaving the repository through a chain or pointing anywhere Kaya
+     * second keeps a link from leaving the repository through a chain or pointing anywhere Skills
      * does not own. A chain longer than SYMLINK_MAX_HOPS is a loop and dangles. An always-on link
      * must end at a delivered regular file, never a directory, because Claude Code must load that
      * file at every start; the CLI refuses the same link when it delivers.

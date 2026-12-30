@@ -64,7 +64,7 @@ class AppGrantValidatorUnitTest {
         @Test
         void groupOnly_passes() {
             // Arrange
-            AppGrantCreateRequest request = new AppGrantCreateRequest(App.KAYA, null, UUID.randomUUID());
+            AppGrantCreateRequest request = new AppGrantCreateRequest(App.SKILLS, null, UUID.randomUUID());
 
             // Act and assert
             assertDoesNotThrow(() -> appGrantValidator.ensureOneTarget(UUID.randomUUID(), request));

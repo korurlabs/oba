@@ -13,10 +13,10 @@ import java.util.UUID;
  * agent becomes the ticket's assignee.
  *
  * Bigger picture:
- * Only Kaya's start of a ticket by a duty may call it, and no controller may: it does not know who asks, and
+ * Only Skills' start of a ticket by a duty may call it, and no controller may: it does not know who asks, and
  * assigning an agent through the ticket endpoints stays for people only. The tickets live in the ticket app (Kazan)
  * and the two apps never import each other's packages. This interface sits in shrine, which both may use, so Kazan
- * implements it as a Spring bean, {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketAssigner}, and Kaya
+ * implements it as a Spring bean, {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketAssigner}, and Skills
  * calls it without knowing Kazan. It is apart from {@link AgentTicketReader}, which only reads.
  *
  * @docType STANDARD

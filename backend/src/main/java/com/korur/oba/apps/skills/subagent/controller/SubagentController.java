@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.subagent.service.SubagentQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/subagents")
+@RequestMapping("/skills/subagents")
 @Tag(name = "Subagents", description = "Subagent files of pack and project versions")
 public class SubagentController {
 
@@ -90,7 +90,7 @@ public class SubagentController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such subagent"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such subagent"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<SubagentDetailResponse>> getSubagent(

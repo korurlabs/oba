@@ -21,8 +21,8 @@ import com.korur.oba.dojo.security.token.constant.ApiTokenConstant;
  */
 public enum ApiTokenKind {
 
-    // The Kaya recorder and CLI of one machine
-    KAYA_MACHINE(ApiTokenConstant.PREFIX_KAYA_MACHINE, Duration.ofDays(ApiTokenConstant.KAYA_MACHINE_VALIDITY_DAYS)),
+    // The Skills recorder and CLI of one machine
+    SKILLS_MACHINE(ApiTokenConstant.PREFIX_SKILLS_MACHINE, Duration.ofDays(ApiTokenConstant.SKILLS_MACHINE_VALIDITY_DAYS)),
     // An agent user of one organization
     AGENT(ApiTokenConstant.PREFIX_AGENT, Duration.ofDays(ApiTokenConstant.AGENT_VALIDITY_DAYS));
 

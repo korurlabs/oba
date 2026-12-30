@@ -54,7 +54,7 @@ import com.korur.oba.apps.skills.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.skills.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.skills.dutyjournal.entity.DutyJournalEntry;
 import com.korur.oba.apps.skills.dutyjournal.support.DutyJournalFixture;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.skills.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.skills.plan.enums.PlanFeedbackDecision;
@@ -84,7 +84,7 @@ class AgentRunMapperUnitTest {
     private static final String BUILD_WORKFLOW_PATH = ".agents/workflows/agent-run-build.md";
 
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     @Mock
     private AgentTicketReader agentTicketReader;
@@ -102,7 +102,7 @@ class AgentRunMapperUnitTest {
     @BeforeEach
     void setUp() {
         agentPullRequestProperties.setMaxFixRuns(10);
-        agentRunMapper = new AgentRunMapper(kayaUserQueryService, userQueryService, agentTicketReader,
+        agentRunMapper = new AgentRunMapper(skillsUserQueryService, userQueryService, agentTicketReader,
                 agentRunSessionLinker, agentPullRequestProperties);
     }
 
@@ -204,12 +204,12 @@ class AgentRunMapperUnitTest {
         @Test
         @DisplayName("The full response carries every field of the run, its agent name, session and workflow")
         void failedRunWithSession_carriesEveryField() {
-            // Arrange: a run that failed with a reason and a detail, recorded by a Kaya session that waits.
+            // Arrange: a run that failed with a reason and a detail, recorded by a Skills session that waits.
             AgentRun run = aFailedBuildRun();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
                     Set.of(run.getAgentUserId())))
                     .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
-            when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("kaya-session", true));
+            when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("skills-session", true));
 
             // Act: the run is mapped as a reader of its session sees it.
             AgentRunResponse response = agentRunMapper.toResponse(run);
@@ -223,7 +223,7 @@ class AgentRunMapperUnitTest {
             assertThat(response.state()).isEqualTo(AgentRunState.FAILED);
             assertThat(response.planId()).isEqualTo(run.getPlanId());
             assertThat(response.sessionUrl()).isEqualTo("https://claude.ai/code/session_01Fired");
-            assertThat(response.kayaSessionId()).isEqualTo("kaya-session");
+            assertThat(response.skillsSessionId()).isEqualTo("skills-session");
             assertThat(response.waiting()).isTrue();
             assertThat(response.failureReason()).isEqualTo("VERIFICATION_FAILED");
             assertThat(response.createdAt()).isEqualTo(run.getCreatedAt());
@@ -236,16 +236,16 @@ class AgentRunMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A run that no Kaya session recorded has no Kaya session id and is not waiting")
-        void noKayaSession_isNotWaiting() {
-            // Arrange: a queued run no Kaya session recorded, so the session lookup finds none.
+        @DisplayName("A run that no Skills session recorded has no Skills session id and is not waiting")
+        void noSkillsSession_isNotWaiting() {
+            // Arrange: a queued run no Skills session recorded, so the session lookup finds none.
             AgentRun run = aQueuedBuildRun();
 
             // Act: the run is mapped.
             AgentRunResponse response = agentRunMapper.toResponse(run);
 
             // Assert: no session is named and the run does not wait.
-            assertThat(response.kayaSessionId()).isNull();
+            assertThat(response.skillsSessionId()).isNull();
             assertThat(response.waiting()).isFalse();
         }
 
@@ -254,7 +254,7 @@ class AgentRunMapperUnitTest {
         void deletedAgent_keepsTheNameAndTheAgentId() {
             // Arrange: a run whose agent was deleted since; the name lookup includes deleted users.
             AgentRun run = aQueuedBuildRun();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
                     Set.of(run.getAgentUserId()))).thenReturn(Map.of(run.getAgentUserId(), "Builder"));
 
             // Act: the run is mapped.
@@ -274,12 +274,12 @@ class AgentRunMapperUnitTest {
         @DisplayName("The response without the session link keeps the reason and every other field but leaves the "
                 + "link and the detail out")
         void failedRunWithSession_leavesTheLinkAndTheDetailOut() {
-            // Arrange: a run that failed with a reason and a detail, with a session link, recorded by a Kaya session.
+            // Arrange: a run that failed with a reason and a detail, with a session link, recorded by a Skills session.
             AgentRun run = aFailedBuildRun();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
                     Set.of(run.getAgentUserId())))
                     .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
-            when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("kaya-session", true));
+            when(agentRunSessionLinker.sessionOf(run)).thenReturn(new AgentRunSession("skills-session", true));
 
             // Act: the run is mapped for an agent session.
             AgentRunResponse response = agentRunMapper.toNextResponse(run);
@@ -295,7 +295,7 @@ class AgentRunMapperUnitTest {
             assertThat(response.kind()).isEqualTo(AgentRunKind.BUILD);
             assertThat(response.state()).isEqualTo(AgentRunState.FAILED);
             assertThat(response.planId()).isEqualTo(run.getPlanId());
-            assertThat(response.kayaSessionId()).isEqualTo("kaya-session");
+            assertThat(response.skillsSessionId()).isEqualTo("skills-session");
             assertThat(response.waiting()).isTrue();
             assertThat(response.failureReason()).isEqualTo("VERIFICATION_FAILED");
             assertThat(response.createdAt()).isEqualTo(run.getCreatedAt());
@@ -307,16 +307,16 @@ class AgentRunMapperUnitTest {
         }
 
         @Test
-        @DisplayName("A run that no Kaya session recorded has no Kaya session id and is not waiting")
-        void noKayaSession_isNotWaiting() {
-            // Arrange: a queued run no Kaya session recorded, so the session lookup finds none.
+        @DisplayName("A run that no Skills session recorded has no Skills session id and is not waiting")
+        void noSkillsSession_isNotWaiting() {
+            // Arrange: a queued run no Skills session recorded, so the session lookup finds none.
             AgentRun run = aQueuedBuildRun();
 
             // Act: the run is mapped for an agent session.
             AgentRunResponse response = agentRunMapper.toNextResponse(run);
 
             // Assert: no session is named and the run does not wait.
-            assertThat(response.kayaSessionId()).isNull();
+            assertThat(response.skillsSessionId()).isNull();
             assertThat(response.waiting()).isFalse();
         }
     }
@@ -334,13 +334,13 @@ class AgentRunMapperUnitTest {
             AgentPullRequest pullRequest = aPullRequestOpenedBy(run);
             pullRequest.setCiState(AgentPullRequestCiState.RED);
             List<AgentRun> runs = List.of(run);
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(run.getOrganizationId(),
                     Set.of(run.getAgentUserId())))
                     .thenReturn(Map.of(run.getAgentUserId(), "Builder"));
             when(agentTicketReader.findAllByIds(run.getOrganizationId(), Set.of(run.getTicketId())))
                     .thenReturn(Map.of(run.getTicketId(), ticket));
             when(agentRunSessionLinker.sessionsOf(run.getOrganizationId(), runs))
-                    .thenReturn(Map.of(run.getId(), new AgentRunSession("kaya-session", true)));
+                    .thenReturn(Map.of(run.getId(), new AgentRunSession("skills-session", true)));
 
             // Act: the page is mapped with the pull requests of its tickets.
             List<AgentRunListResponse> rows = agentRunMapper.toListResponses(runs, List.of(pullRequest));
@@ -359,7 +359,7 @@ class AgentRunMapperUnitTest {
             assertThat(row.createdAt()).isEqualTo(run.getCreatedAt());
             assertThat(row.startedAt()).isEqualTo(run.getStartedAt());
             assertThat(row.finishedAt()).isEqualTo(run.getFinishedAt());
-            assertThat(row.kayaSessionId()).isEqualTo("kaya-session");
+            assertThat(row.skillsSessionId()).isEqualTo("skills-session");
             assertThat(row.waiting()).isTrue();
             assertThat(row.pullRequestUrl()).isEqualTo("https://github.com/korurlabs/loop-it/pull/7");
             assertThat(row.queue()).isNull();
@@ -386,7 +386,7 @@ class AgentRunMapperUnitTest {
                     AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), failedRun.getOrganizationId(), false);
             List<AgentRun> runs = List.of(failedRun, queuedRun);
             UUID organizationId = failedRun.getOrganizationId();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(failedRun.getAgentUserId())))
                     .thenReturn(Map.of(failedRun.getAgentUserId(), "Builder"));
             when(agentTicketReader.findAllByIds(organizationId,
@@ -405,7 +405,7 @@ class AgentRunMapperUnitTest {
             assertThat(queue.fireCount()).isEqualTo(1);
             assertThat(queue.waitingForTicketId()).isEqualTo(heldForTicketId);
             assertThat(queue.waitingForTicketKey()).isEqualTo("KZN-312");
-            verify(kayaUserQueryService).getDisplayNamesIncludingDeleted(organizationId,
+            verify(skillsUserQueryService).getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(failedRun.getAgentUserId()));
             verify(agentTicketReader).findAllByIds(organizationId,
                     Set.of(failedRun.getTicketId(), queuedRun.getTicketId(), heldForTicketId));
@@ -428,7 +428,7 @@ class AgentRunMapperUnitTest {
             assertThat(row.ticketKey()).isNull();
             assertThat(row.boardId()).isNull();
             assertThat(row.ticketTitle()).isNull();
-            assertThat(row.kayaSessionId()).isNull();
+            assertThat(row.skillsSessionId()).isNull();
             assertThat(row.waiting()).isFalse();
             assertThat(row.agentName()).isNull();
             assertThat(row.failureReason()).isNull();
@@ -527,11 +527,11 @@ class AgentRunMapperUnitTest {
             User builderAgent = aUserNamed("Builder", null);
             AgentTicketView heldForTicket = new AgentTicketView(heldForTicketId, "KZN-312", "Title", null,
                     AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), organizationId, false);
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(failedBuild.getAgentUserId())))
                     .thenReturn(Map.of(failedBuild.getAgentUserId(), "Builder"));
             when(agentRunSessionLinker.sessionsOf(organizationId, runs))
-                    .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("kaya-session", true)));
+                    .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("skills-session", true)));
             when(userQueryService.getUserEntitiesByIdsIncludingDeleted(organizationId, List.of(decider.getId())))
                     .thenReturn(List.of(decider));
             when(agentTicketReader.findAllByIds(organizationId, Set.of(heldForTicketId)))
@@ -559,7 +559,7 @@ class AgentRunMapperUnitTest {
             assertThat(shownBuild.state()).isEqualTo(AgentRunState.FAILED);
             assertThat(shownBuild.planId()).isEqualTo(failedBuild.getPlanId());
             assertThat(shownBuild.sessionUrl()).isEqualTo("https://claude.ai/code/session_01Fired");
-            assertThat(shownBuild.kayaSessionId()).isEqualTo("kaya-session");
+            assertThat(shownBuild.skillsSessionId()).isEqualTo("skills-session");
             assertThat(shownBuild.waiting()).isTrue();
             assertThat(shownBuild.failureReason()).isEqualTo("VERIFICATION_FAILED");
             assertThat(shownBuild.createdAt()).isEqualTo(failedBuild.getCreatedAt());
@@ -613,22 +613,22 @@ class AgentRunMapperUnitTest {
         @DisplayName("A run of an agent whose sessions the reader may not read shows its reason but nothing its session "
                 + "left")
         void runOfAgentTheReaderMayNotRead_hidesTheSessionAndTheDetail() {
-            // Arrange: a failed build recorded by a waiting Kaya session; the reader reads only their own sessions.
+            // Arrange: a failed build recorded by a waiting Skills session; the reader reads only their own sessions.
             AgentRun failedBuild = aFailedBuildRun();
             List<AgentRun> runs = List.of(failedBuild);
             when(agentRunSessionLinker.sessionsOf(failedBuild.getOrganizationId(), runs))
-                    .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("kaya-session", true)));
+                    .thenReturn(Map.of(failedBuild.getId(), new AgentRunSession("skills-session", true)));
             SessionReaderInternal readerOfOwnSessions = new SessionReaderInternal(false, Set.of(UUID.randomUUID()));
 
             // Act: the ticket's agent work is mapped for that reader.
             AgentWorkResponse work = agentRunMapper.toWorkResponse(aTicketOf(failedBuild), runs, List.of(), null,
                     readerOfOwnSessions, false, List.of());
 
-            // Assert: the reason is shown; the session link, the Kaya session, the waiting state and the detail are not.
+            // Assert: the reason is shown; the session link, the Skills session, the waiting state and the detail are not.
             AgentRunResponse shownBuild = work.runs().getFirst();
             assertThat(shownBuild.failureReason()).isEqualTo("VERIFICATION_FAILED");
             assertThat(shownBuild.sessionUrl()).isNull();
-            assertThat(shownBuild.kayaSessionId()).isNull();
+            assertThat(shownBuild.skillsSessionId()).isNull();
             assertThat(shownBuild.waiting()).isFalse();
             assertThat(shownBuild.failureDetail()).isNull();
         }

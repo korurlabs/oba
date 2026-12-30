@@ -40,13 +40,13 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * approvals count toward the merge rule, through {@link AgentReviewService}.
  *
  * Like {@link AgentRunController}, its caller is the session, not a person: every call carries the machine token
- * an admin registered for the agent, and the base path sits under /kaya/delivery, which only a machine token may
+ * an admin registered for the agent, and the base path sits under /skills/delivery, which only a machine token may
  * call. The token names the organization and the agent, so the request carries no X-Organization-ID. Only the one
  * agent configured as the reviewer may post, and only in the repositories on the review list.
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/delivery/agent-reviews")
+@RequestMapping("/skills/delivery/agent-reviews")
 @Tag(name = "Agent Reviews", description = "The reviewer agent's pull request reviews, authenticated by the "
         + "agent's machine token and posted by the backend as the reviewer account")
 public class AgentReviewController {
@@ -72,21 +72,21 @@ public class AgentReviewController {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Malformed body, or an event that is not APPROVE or "
                     + "REQUEST_CHANGES, COMMENT included (GEN_API_001)"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or "
                     + "expired, or machine retired"),
             @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
                     + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
-                    + "Kaya access; the caller is not the reviewer agent (KAY_AGW_045); a pull request whose "
-                    + "author is no active member of the organization (KAY_AGW_048)"),
+                    + "Skills access; the caller is not the reviewer agent (SKL_AGW_045); a pull request whose "
+                    + "author is no active member of the organization (SKL_AGW_048)"),
             @ApiResponse(responseCode = "404", description = "The organization has no GitHub connection "
-                    + "(KAY_AGW_040), or GitHub has no such pull request (KAY_AGW_042)"),
-            @ApiResponse(responseCode = "409", description = "The pull request is closed or merged (KAY_AGW_047), "
+                    + "(SKL_AGW_040), or GitHub has no such pull request (SKL_AGW_042)"),
+            @ApiResponse(responseCode = "409", description = "The pull request is closed or merged (SKL_AGW_047), "
                     + "its head is not the commit the review names or moved while the approval was judged "
-                    + "(KAY_AGW_049), or an approval while the ticket of an agent's pull request has an open run "
-                    + "(KAY_AGW_016)"),
+                    + "(SKL_AGW_049), or an approval while the ticket of an agent's pull request has an open run "
+                    + "(SKL_AGW_016)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), or a "
-                    + "repository the reviewer agent may not review (KAY_AGW_046), or a head that is not known to "
-                    + "be inside the folder the reviewer agent is limited to (KAY_AGW_051)"),
+                    + "repository the reviewer agent may not review (SKL_AGW_046), or a head that is not known to "
+                    + "be inside the folder the reviewer agent is limited to (SKL_AGW_051)"),
             @ApiResponse(responseCode = "500", description = "Internal server error, or the reviewer account's "
                     + "token is not configured (GHB_INT_001)"),
             @ApiResponse(responseCode = "502", description = "GitHub refused the reviewer account's token "

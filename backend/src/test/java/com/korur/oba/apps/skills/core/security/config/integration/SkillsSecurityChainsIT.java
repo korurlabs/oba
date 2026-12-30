@@ -19,14 +19,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The three filter chains of the Oba API side by side: the Alertmanager webhook chain, the API-token
- * chain that serves the Kaya machine token on /kaya/ingest and /kaya/delivery, and the JWT chain for
+ * chain that serves the Skills machine token on /skills/ingest and /skills/delivery, and the JWT chain for
  * everything else. A Keycloak JWT is refused on the machine-token paths with the machine code, and a
  * machine token is refused with the same code on every other path, because the token opens only the
  * paths its kind reserves; the webhook chain refuses it with its own answer.
  */
-class KayaSecurityChainsIT extends AbstractIngestIT {
+class SkillsSecurityChainsIT extends AbstractIngestIT {
 
-    private static final String MACHINE_REFUSED = "KAY_SEC_003";
+    private static final String MACHINE_REFUSED = "SKL_SEC_003";
 
     private Machine newMachine() throws Exception {
         Tenant tenant = newTenant();
@@ -51,7 +51,7 @@ class KayaSecurityChainsIT extends AbstractIngestIT {
     void ingest_keycloakJwt_isRefusedWithTheMachineCode() throws Exception {
         Machine machine = newMachine();
 
-        assertMachineChainRefusal(mockMvc.perform(post("/kaya/ingest/batches").with(machine.owner().jwt())
+        assertMachineChainRefusal(mockMvc.perform(post("/skills/ingest/batches").with(machine.owner().jwt())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json(batch(machine, sessionId(), remote(), List.of(event(1, "SessionStart")))))));
     }
@@ -60,25 +60,25 @@ class KayaSecurityChainsIT extends AbstractIngestIT {
     void delivery_keycloakJwt_isRefusedWithTheMachineCode() throws Exception {
         Machine machine = newMachine();
 
-        assertMachineChainRefusal(mockMvc.perform(get("/kaya/delivery/current").with(machine.owner().jwt())));
+        assertMachineChainRefusal(mockMvc.perform(get("/skills/delivery/current").with(machine.owner().jwt())));
     }
 
     @Test
     void delivery_withoutCredentials_isRefusedWithTheMachineCode() throws Exception {
-        assertMachineChainRefusal(mockMvc.perform(get("/kaya/delivery/current")));
+        assertMachineChainRefusal(mockMvc.perform(get("/skills/delivery/current")));
     }
 
     @Test
     void jwtPath_machineToken_isRefusedWithTheMachineCode() throws Exception {
         Machine machine = newMachine();
 
-        mockMvc.perform(get("/kaya/sessions").header("Authorization", "Bearer " + machine.token()))
+        mockMvc.perform(get("/skills/sessions").header("Authorization", "Bearer " + machine.token()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value(MACHINE_REFUSED));
     }
 
     @Test
-    void jwtPathOutsideKaya_machineToken_isRefusedWithTheMachineCode() throws Exception {
+    void jwtPathOutsideSkills_machineToken_isRefusedWithTheMachineCode() throws Exception {
         Machine machine = newMachine();
 
         mockMvc.perform(get("/users/me").header("Authorization", "Bearer " + machine.token()))
@@ -90,7 +90,7 @@ class KayaSecurityChainsIT extends AbstractIngestIT {
     void machineRegistration_machineToken_isRefusedWithTheMachineCode() throws Exception {
         Machine machine = newMachine();
 
-        mockMvc.perform(post("/kaya/machines").header("Authorization", "Bearer " + machine.token())
+        mockMvc.perform(post("/skills/machines").header("Authorization", "Bearer " + machine.token())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"machineName\":\"other\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value(MACHINE_REFUSED));

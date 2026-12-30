@@ -60,7 +60,7 @@ import com.korur.oba.apps.skills.version.service.VersionService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/versions")
+@RequestMapping("/skills/versions")
 @Tag(name = "Versions", description = "Numbered versions of packs, their files, diffs and restores")
 public class VersionController {
 
@@ -108,7 +108,7 @@ public class VersionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<VersionDetailResponse>> getVersion(
@@ -133,7 +133,7 @@ public class VersionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or path missing"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization, "
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization, "
                     + "or the version has no file at this path"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: path blank or longer than 500 characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -164,7 +164,7 @@ public class VersionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: path empty or longer than 500 characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -197,10 +197,10 @@ public class VersionController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such version in the organization"),
-            @ApiResponse(responseCode = "409", description = "KAY_CFG_018: the version was never released; "
-                    + "KAY_CFG_016: it is the current version"),
-            @ApiResponse(responseCode = "422", description = "KAY_CFG_027 or KAY_CFG_028: a file of the version no longer parses"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: no such version in the organization"),
+            @ApiResponse(responseCode = "409", description = "SKL_CFG_018: the version was never released; "
+                    + "SKL_CFG_016: it is the current version"),
+            @ApiResponse(responseCode = "422", description = "SKL_CFG_027 or SKL_CFG_028: a file of the version no longer parses"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<VersionResponse>> restore(

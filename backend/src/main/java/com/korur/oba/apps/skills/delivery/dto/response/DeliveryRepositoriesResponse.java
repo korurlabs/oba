@@ -15,7 +15,7 @@ import com.korur.oba.apps.skills.delivery.dto.response.embedded.DeliveryReposito
 /**
  * The repositories of the machine token's organization that a checkout can be delivered from. The
  * CLI keeps this list and compares a checkout's remotes with it, so it needs no file in the
- * repository to know that the checkout belongs to Kaya.
+ * repository to know that the checkout belongs to Skills.
  */
 @Schema(description = "The active repositories of the machine token's organization, by normalised remote")
 public record DeliveryRepositoriesResponse(

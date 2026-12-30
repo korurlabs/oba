@@ -92,7 +92,7 @@ class AgentRunValidatorUnitTest {
 
     /**
      * A store that failed on the one-open-run-per-ticket index, with the constraint violation two causes deep and its
-     * name in upper case, becomes the same conflict (error code KAY_AGW_016) as the check before the store, because
+     * name in upper case, becomes the same conflict (error code SKL_AGW_016) as the check before the store, because
      * another run was queued between that check and the store.
      */
     @Test
@@ -103,7 +103,7 @@ class AgentRunValidatorUnitTest {
 
         assertThatThrownBy(() -> validator.ensureNoParallelRun(violation, ticketId, agentId))
                 .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_016"));
     }
 
     /**
@@ -143,7 +143,7 @@ class AgentRunValidatorUnitTest {
     }
 
     /**
-     * A pull request whose head branch is in a fork of another owner is refused as forbidden (error code KAY_AGW_002),
+     * A pull request whose head branch is in a fork of another owner is refused as forbidden (error code SKL_AGW_002),
      * so a copy of the run's branch in someone's fork cannot be linked to the run.
      */
     @Test
@@ -152,7 +152,7 @@ class AgentRunValidatorUnitTest {
 
         assertThatThrownBy(() -> validator.ensurePullRequestNotFromFork(run, "outsider/Sandbox", "korurlabs/Sandbox"))
                 .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_002"));
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_002"));
     }
 
     /**
@@ -170,7 +170,7 @@ class AgentRunValidatorUnitTest {
 
     // A state GitHub did not report is refused like a closed one: the link needs an open pull request.
     /**
-     * A closed, a merged and an unreported pull request state are each refused as not found (error code KAY_AGW_013),
+     * A closed, a merged and an unreported pull request state are each refused as not found (error code SKL_AGW_013),
      * because a build that ended with no open pull request would leave its ticket with nothing to review or watch.
      */
     @Test
@@ -182,7 +182,7 @@ class AgentRunValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensurePullRequestOpen(run, state, "korurlabs/sandbox", 42))
                     .as("state %s", state)
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_013"));
+                            assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_013"));
         }
     }
 
@@ -204,7 +204,7 @@ class AgentRunValidatorUnitTest {
     // The refusal names the repository as the plan spelled it, so the agent sees what it asked for.
     /**
      * A plan whose repository is not among the organization's listed repositories is refused with a validation error
-     * (error code KAY_AGW_009) that names the repository as the plan spelled it.
+     * (error code SKL_AGW_009) that names the repository as the plan spelled it.
      */
     @Test
     void ensureRepositoryAllowed_notListed_throwsNamingTheRepository() {
@@ -212,7 +212,7 @@ class AgentRunValidatorUnitTest {
 
         assertThatThrownBy(() -> validator.ensureRepositoryAllowed(run, "korurlabs/Other", Optional.empty()))
                 .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009");
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_009");
                     assertThat(exception.getErrorValues())
                             .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/Other");
                 });
@@ -221,7 +221,7 @@ class AgentRunValidatorUnitTest {
     // A caller holding the ticket row must see a run that is gone since it was loaded, not the loaded copy.
     /**
      * A run whose stored row is gone when it is read again under its ticket's lock is refused as not found (error
-     * code KAY_AGW_012), naming the run.
+     * code SKL_AGW_012), naming the run.
      */
     @Test
     void ensureStillRunning_runGone_throwsNotFound() {
@@ -229,12 +229,12 @@ class AgentRunValidatorUnitTest {
 
         assertThatThrownBy(() -> validator.ensureStillRunning(run, Optional.empty()))
                 .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_012"));
     }
 
     // The refusal names the state another call stored, not the state the caller loaded.
     /**
-     * An end that updated no row is refused as not running (error code KAY_AGW_019) with the run's state as stored
+     * An end that updated no row is refused as not running (error code SKL_AGW_019) with the run's state as stored
      * now, read again because the loaded run still says RUNNING.
      */
     @Test
@@ -245,7 +245,7 @@ class AgentRunValidatorUnitTest {
 
         assertThatThrownBy(() -> validator.ensureEnded(0, run))
                 .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019");
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_019");
                     assertThat(exception.getErrorValues())
                             .containsEntry(AgentRunConstant.FIELD_STATE, AgentRunState.CANCELLED.name());
                 });
@@ -274,7 +274,7 @@ class AgentRunValidatorUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {"", "   ", "/", "/backend", "backend\\src", "backend/\nsrc", "backend//src",
                 "backend//", "./backend", "backend/./src", "..", "../other", "backend/../other", "backend/.."})
-        @DisplayName("An entry that leaves the repository or is spelled in a second way is refused with KAY_AGW_006")
+        @DisplayName("An entry that leaves the repository or is spelled in a second way is refused with SKL_AGW_006")
         void entryNotInNormalForm_isRefusedByName(String badEntry) {
             // Arrange: the bad entry stands after a good one.
             List<String> paths = List.of("backend/src/", badEntry);
@@ -284,13 +284,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the plan is refused, naming the bad entry.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_006");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_006");
                 assertThat(exception.getErrorValues()).containsEntry(AgentRunConstant.FIELD_PATH, badEntry);
             });
         }
 
         @Test
-        @DisplayName("An entry one character over the longest allowed path is refused with KAY_AGW_006")
+        @DisplayName("An entry one character over the longest allowed path is refused with SKL_AGW_006")
         void entryOverTheLengthLimit_isRefused() {
             // Arrange: a path of one character more than allowed.
             List<String> paths = List.of("a".repeat(AgentRunConstant.MAX_FILE_SCOPE_PATH_LENGTH + 1));
@@ -300,7 +300,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the plan is refused.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_006"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_006"));
         }
     }
 
@@ -321,7 +321,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("An empty scope on a ticket worked with a pull request is refused with KAY_AGW_043 naming the run")
+        @DisplayName("An empty scope on a ticket worked with a pull request is refused with SKL_AGW_043 naming the run")
         void emptyScopeOnOtherTicket_throws422NamingTheRun() {
             // Arrange: an empty file scope.
             List<String> paths = List.of();
@@ -329,7 +329,7 @@ class AgentRunValidatorUnitTest {
             // Act and assert: the plan is refused, naming the run.
             assertThatThrownBy(() -> validator.ensureFileScopeGiven(run, paths, false))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_043");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_043");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
                     });
@@ -367,7 +367,7 @@ class AgentRunValidatorUnitTest {
     class DutyNotWanted {
 
         @Test
-        @DisplayName("The refusal is KAY_AGW_052 without values, and the log names the run and its duty")
+        @DisplayName("The refusal is SKL_AGW_052 without values, and the log names the run and its duty")
         void dutyRun_isRefusedAndLogged() {
             // Arrange: a run whose duty no longer wants it.
             AgentRun dutyRun = aDutyRun();
@@ -376,7 +376,7 @@ class AgentRunValidatorUnitTest {
             ConflictException refusal = validator.dutyNotWanted(dutyRun);
 
             // Assert: the session gets the code only, and the ids are in the log.
-            assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_052");
+            assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_052");
             assertThat(refusal.getErrorValues()).isNull();
             verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
                     eq(AgentRunExceptionLogConstant.RUN_OF_DUTY_NOT_STARTED), eq(dutyRun.getId()),
@@ -404,7 +404,7 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = AgentRunState.class, mode = EnumSource.Mode.EXCLUDE, names = "QUEUED")
-        @DisplayName("A run that left the queue is refused with KAY_AGW_017 without values, and the log names its state")
+        @DisplayName("A run that left the queue is refused with SKL_AGW_017 without values, and the log names its state")
         void runLeftTheQueue_isRefusedAndLogged(AgentRunState storedState) {
             // Arrange: a run that was read as queued and has left the queue since.
             AgentRun dutyRun = aDutyRun();
@@ -415,7 +415,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only, and the stored state is in the log.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_017");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_017");
                 assertThat(exception.getErrorValues()).isNull();
             });
             verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
@@ -423,7 +423,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A run that is gone is refused with KAY_AGW_012")
+        @DisplayName("A run that is gone is refused with SKL_AGW_012")
         void runGone_isNotFound() {
             // Arrange: a run that is no longer stored.
             AgentRun dutyRun = aDutyRun();
@@ -433,7 +433,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the run is not found.
             assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_012"));
         }
     }
 
@@ -494,7 +494,7 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = AgentRunKind.class, mode = EnumSource.Mode.EXCLUDE, names = "DUTY")
-        @DisplayName("A run that works on a ticket is refused with KAY_AGW_053 without values")
+        @DisplayName("A run that works on a ticket is refused with SKL_AGW_053 without values")
         void ticketRun_isRefused(AgentRunKind kind) {
             // Arrange: a run of a kind that works on a ticket.
             AgentRun ticketRun = AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId).kind(kind).build();
@@ -504,7 +504,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_053");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_053");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -530,7 +530,7 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest(name = "{0}, given to another agent: {1}")
         @CsvSource({"STOPPED, false", "PAUSED, false", "ACTIVE, true"})
-        @DisplayName("A stopped, paused or reassigned duty is refused with KAY_AGW_054")
+        @DisplayName("A stopped, paused or reassigned duty is refused with SKL_AGW_054")
         void dutyNoLongerActiveForTheAgent_isRefused(DutyStatus status, boolean givenToAnotherAgent) {
             // Arrange: a duty run whose duty was stopped, paused or given to another agent.
             AgentRun dutyRun = aDutyRunOfTheAgent();
@@ -545,13 +545,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only, without the ids.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_054");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A duty that is gone is refused with KAY_AGW_054")
+        @DisplayName("A duty that is gone is refused with SKL_AGW_054")
         void dutyGone_isRefused() {
             // Arrange: a duty run whose duty is no longer stored.
             AgentRun dutyRun = aDutyRunOfTheAgent();
@@ -561,7 +561,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only, without the ids.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_054");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_054");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -597,7 +597,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A plan for another repository is refused with KAY_AGW_055")
+        @DisplayName("A plan for another repository is refused with SKL_AGW_055")
         void anotherRepository_isRefused() {
             // Arrange: a plan that names another repository than the one the duty works in.
             AgentRun planRun = aPlanRun();
@@ -610,13 +610,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_055");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A plan whose starting duty is gone is refused with KAY_AGW_055")
+        @DisplayName("A plan whose starting duty is gone is refused with SKL_AGW_055")
         void dutyGone_isRefused() {
             // Arrange: a plan on a ticket whose starting duty is no longer stored.
             AgentRun planRun = aPlanRun();
@@ -628,7 +628,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_055");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_055");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -730,7 +730,7 @@ class AgentRunValidatorUnitTest {
         private final AgentRun runWithoutFiredSession = AgentRun.builder().id(UUID.randomUUID()).agentUserId(agentId)
                 .build();
 
-        /** Protects runs fired before Kaya stored the session id while the check is off, and logs each start. */
+        /** Protects runs fired before Skills stored the session id while the check is off, and logs each start. */
         @Test
         @DisplayName("While not required, a run without a fired session id starts from any session, with a warning")
         void noFiredSessionIdWhileNotRequired_passesAndWarns() {
@@ -744,13 +744,13 @@ class AgentRunValidatorUnitTest {
 
         /** Protects a queued run whose fire has not named its session yet, which next serves to every session. */
         @Test
-        @DisplayName("Once required, a routine agent's run without a fired session id is refused with KAY_AGW_044")
+        @DisplayName("Once required, a routine agent's run without a fired session id is refused with SKL_AGW_044")
         void noFiredSessionIdWhileRequired_throwsConflictNamingTheRun() {
             // Act and assert: refused like another session, with its own warning.
             assertThatThrownBy(() -> validator.ensureStartedByFiredSession(routineAgent, runWithoutFiredSession,
                     "cse_01Plan", true))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_044");
                         assertThat(exception.getErrorValues()).containsEntry(AgentRunConstant.FIELD_RUN_ID,
                                 runWithoutFiredSession.getId().toString());
                     });
@@ -803,12 +803,12 @@ class AgentRunValidatorUnitTest {
 
         /** Protects the queued build run from another session of the same agent once the check is required. */
         @Test
-        @DisplayName("Another session may not start the run once required: KAY_AGW_044 naming the run")
+        @DisplayName("Another session may not start the run once required: SKL_AGW_044 naming the run")
         void anotherSessionWhileRequired_throwsConflictNamingTheRun() {
-            // Act and assert: refused with KAY_AGW_044 naming the run, and logged.
+            // Act and assert: refused with SKL_AGW_044 naming the run, and logged.
             assertThatThrownBy(() -> validator.ensureStartedByFiredSession(routineAgent, run, "cse_01Plan", true))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_044");
+                        assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_044");
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
                     });
@@ -1203,7 +1203,7 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest(name = "maximum {0}, started {1}")
         @CsvSource({"3, 3", "3, 4", "0, 0"})
-        @DisplayName("A duty that used its maximum, also a maximum of none, is refused with KAY_DTY_009")
+        @DisplayName("A duty that used its maximum, also a maximum of none, is refused with SKL_DTY_009")
         void noStartLeft_isRefused(int maximum, long startsInWindow) {
             // Arrange: a duty with this maximum.
             Duty duty = Duty.builder().id(UUID.randomUUID()).maxTicketStartsPerWeek(maximum).build();
@@ -1214,7 +1214,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_009");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_009");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -1239,7 +1239,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A ticket that is not found is refused with KAY_AGW_039 without values")
+        @DisplayName("A ticket that is not found is refused with SKL_AGW_039 without values")
         void ticketNotFound_isRefused() {
             // Arrange: the ticket does not exist or was deleted.
             boolean live = false;
@@ -1250,7 +1250,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_039");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_AGW_039");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -1275,7 +1275,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A ticket that another user made is refused with KAY_DTY_010")
+        @DisplayName("A ticket that another user made is refused with SKL_DTY_010")
         void ticketOfAnotherUser_isRefused() {
             // Arrange: a ticket that someone else made.
             AgentTicketOrigin origin = new AgentTicketOrigin(UUID.randomUUID(), dutyRunStartedAt.plusSeconds(60),
@@ -1287,13 +1287,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_010");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A ticket that a system actor made has no creator and is refused with KAY_DTY_010")
+        @DisplayName("A ticket that a system actor made has no creator and is refused with SKL_DTY_010")
         void ticketWithoutACreator_isRefused() {
             // Arrange: a ticket without a creator.
             AgentTicketOrigin origin = new AgentTicketOrigin(null, dutyRunStartedAt.plusSeconds(60), false, false);
@@ -1304,13 +1304,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_010");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A ticket whose origin is gone is refused with KAY_DTY_010")
+        @DisplayName("A ticket whose origin is gone is refused with SKL_DTY_010")
         void noOrigin_isRefused() {
             // Arrange: the ticket is gone, so it has no origin.
             Optional<AgentTicketOrigin> origin = Optional.empty();
@@ -1321,7 +1321,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_010");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -1347,7 +1347,7 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest
         @EnumSource(AgentRunState.class)
-        @DisplayName("A ticket with an earlier run, in any state, is refused with KAY_DTY_012")
+        @DisplayName("A ticket with an earlier run, in any state, is refused with SKL_DTY_012")
         void earlierRun_isRefused(AgentRunState state) {
             // Arrange: the ticket had a run that is now in this state.
             AgentRun earlierRun = AgentRun.builder().id(UUID.randomUUID()).ticketId(ticketId).state(state).build();
@@ -1358,7 +1358,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_012");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_012");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -1397,7 +1397,7 @@ class AgentRunValidatorUnitTest {
         }
 
         @Test
-        @DisplayName("A ticket made before the run started is refused with KAY_DTY_010")
+        @DisplayName("A ticket made before the run started is refused with SKL_DTY_010")
         void createdBeforeTheStart_isRefused() {
             // Arrange: a ticket that is older than the run.
             AgentTicketOrigin origin = new AgentTicketOrigin(agentId, dutyRunStartedAt.minusMillis(1), false, false);
@@ -1408,13 +1408,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_010");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A run without a start time starts no ticket and is refused with KAY_DTY_010")
+        @DisplayName("A run without a start time starts no ticket and is refused with SKL_DTY_010")
         void runWithoutAStartTime_isRefused() {
             // Arrange: a duty run that names no start time, and a ticket that is otherwise new.
             AgentRun dutyRun = aRunningDutyRun();
@@ -1427,13 +1427,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_010");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A ticket that ever had an assignee is refused with KAY_DTY_010")
+        @DisplayName("A ticket that ever had an assignee is refused with SKL_DTY_010")
         void everAssigned_isRefused() {
             // Arrange: a ticket that someone was assigned to.
             AgentTicketOrigin origin = new AgentTicketOrigin(agentId, dutyRunStartedAt.plusSeconds(60), true, false);
@@ -1444,13 +1444,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_010");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A ticket that follows an earlier ticket is refused with KAY_DTY_010")
+        @DisplayName("A ticket that follows an earlier ticket is refused with SKL_DTY_010")
         void successor_isRefused() {
             // Arrange: a ticket that follows an earlier one.
             AgentTicketOrigin origin = new AgentTicketOrigin(agentId, dutyRunStartedAt.plusSeconds(60), false, true);
@@ -1461,7 +1461,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_010");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_010");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
@@ -1487,7 +1487,7 @@ class AgentRunValidatorUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = AgentTicketStage.class, mode = EnumSource.Mode.EXCLUDE, names = "TODO")
-        @DisplayName("A ticket in any other stage is refused with KAY_DTY_011")
+        @DisplayName("A ticket in any other stage is refused with SKL_DTY_011")
         void ticketOutsideTodo_isRefused(AgentTicketStage stage) {
             // Arrange: a ticket in another stage than TODO.
             AgentTicketView ticket = aTicketIn(stage);
@@ -1498,13 +1498,13 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_011");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_011");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }
 
         @Test
-        @DisplayName("A ticket that is gone is refused with KAY_DTY_011")
+        @DisplayName("A ticket that is gone is refused with SKL_DTY_011")
         void noTicket_isRefused() {
             // Arrange: the ticket can no longer be read.
             Optional<AgentTicketView> ticket = Optional.empty();
@@ -1515,7 +1515,7 @@ class AgentRunValidatorUnitTest {
 
             // Assert: the session gets the code only.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_DTY_011");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_DTY_011");
                 assertThat(exception.getErrorValues()).isNull();
             });
         }

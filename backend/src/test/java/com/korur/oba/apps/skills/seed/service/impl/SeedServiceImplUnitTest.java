@@ -73,7 +73,7 @@ class SeedServiceImplUnitTest {
     private static final String STRAY_PATH = "notes/todo.md";
     private static final String RULE_SHA = "a".repeat(64);
     private static final String STRAY_SHA = "b".repeat(64);
-    private static final String NOT_DELIVERABLE_CODE = "KAY_CFG_028";
+    private static final String NOT_DELIVERABLE_CODE = "SKL_CFG_028";
     private static final String CODEX_HOOKS_PATH = ".codex/hooks.json";
     private static final String CODEX_HOOKS_SHA = "c".repeat(64);
 

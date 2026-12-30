@@ -373,7 +373,7 @@ class RequiredUserAccessInterceptorUnitTest {
         @Test
         void preHandle_anonymousOnIntegrationPath_throwsForbidden() throws Exception {
             SecurityContextHolder.getContext().setAuthentication(anonymous());
-            request.setRequestURI("/kaya/delivery/conventions");
+            request.setRequestURI("/skills/delivery/conventions");
 
             assertThrows(ForbiddenException.class,
                     () -> interceptor.preHandle(request, response, handler("unannotated")));

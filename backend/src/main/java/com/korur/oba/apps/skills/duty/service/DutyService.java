@@ -51,11 +51,11 @@ public interface DutyService {
      * @param request        what the person chose for the duty
      * @return the created duty with its generated id and times
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the organization does
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the organization does
      *         not have the repository
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_003 when the agent is not an
-     *         active agent of the organization, KAY_DTY_004 when the named person is not an active person of it,
-     *         APP_VAL_002 when either has no access to Kaya, KAY_VAL_002 when the repository is archived
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_DTY_003 when the agent is not an
+     *         active agent of the organization, SKL_DTY_004 when the named person is not an active person of it,
+     *         APP_VAL_002 when either has no access to Skills, SKL_VAL_002 when the repository is archived
      */
     DutyDetailResponse createDuty(User user, UUID organizationId, DutyCreateRequest request);
 
@@ -77,12 +77,12 @@ public interface DutyService {
      * @param request        the full new state, with the version the client read
      * @return the changed duty with its new version
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
-     *         no such duty, KAY_NF_001 when it does not have the new repository
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_DTY_002 when the change is based on
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_DTY_001 when the organization has
+     *         no such duty, SKL_NF_001 when it does not have the new repository
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_DTY_002 when the change is based on
      *         another version than the stored one
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_003, KAY_DTY_004, APP_VAL_002
-     *         or KAY_VAL_002 when the new agent, named person or repository cannot be used
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_DTY_003, SKL_DTY_004, APP_VAL_002
+     *         or SKL_VAL_002 when the new agent, named person or repository cannot be used
      * @throws org.springframework.dao.OptimisticLockingFailureException when another change was saved after the duty
      *         was read here
      */
@@ -109,12 +109,12 @@ public interface DutyService {
      * @param request        the version of the duty the person read
      * @return the active duty with its current version
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
-     *         no such duty, KAY_NF_001 when it no longer has the repository
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_DTY_002 when the person read
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_DTY_001 when the organization has
+     *         no such duty, SKL_NF_001 when it no longer has the repository
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_DTY_002 when the person read
      *         another version than the stored one, also when the duty is already active
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_003, KAY_DTY_004, APP_VAL_002
-     *         or KAY_VAL_002 when the agent, the named person or the repository cannot be used now
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_DTY_003, SKL_DTY_004, APP_VAL_002
+     *         or SKL_VAL_002 when the agent, the named person or the repository cannot be used now
      */
     DutyDetailResponse startDuty(User user, UUID organizationId, UUID dutyId, DutyStartRequest request);
 
@@ -139,7 +139,7 @@ public interface DutyService {
      * @param dutyId         the duty id
      * @return the stopped duty with its current version
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the user is an agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_DTY_001 when the organization has
      *         no such duty
      */
     DutyDetailResponse stopDuty(User user, UUID organizationId, UUID dutyId);

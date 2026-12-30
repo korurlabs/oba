@@ -18,7 +18,7 @@ import com.korur.oba.apps.skills.release.constant.ReleaseConstant;
 import com.korur.oba.apps.skills.release.dto.request.RepositoryPackItemRequest;
 import com.korur.oba.apps.skills.repository.constant.RepositoryConstant;
 
-@Schema(description = "A repository an OWNER connects to Kaya by its git remote")
+@Schema(description = "A repository an OWNER connects to Skills by its git remote")
 public record RepositoryCreateRequest(
         // The form of the remote is checked by the service, which normalises it; a remote it does
         // not accept answers 400 GEN_API_001 without echoing the remote, which may carry a token.

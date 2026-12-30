@@ -38,7 +38,7 @@ public interface SubagentQueryService {
      * @param organizationId the organization of the request
      * @param subagentId     the subagent
      * @return the subagent with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such subagent, or its blob is missing
      */
     SubagentDetailResponse getSubagent(UUID organizationId, UUID subagentId);
@@ -52,7 +52,7 @@ public interface SubagentQueryService {
      * @param organizationId the organization of the request
      * @param subagentId     the subagent
      * @return the subagent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such subagent
      */
     Subagent getEntityById(UUID organizationId, UUID subagentId);

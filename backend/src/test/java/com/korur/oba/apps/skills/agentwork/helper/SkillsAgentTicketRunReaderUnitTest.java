@@ -23,21 +23,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class KayaAgentTicketRunReaderUnitTest {
+class SkillsAgentTicketRunReaderUnitTest {
 
     @Mock
     private AgentRunRepository agentRunRepository;
 
     private final UUID ticketId = UUID.randomUUID();
-    private KayaAgentTicketRunReader reader;
+    private SkillsAgentTicketRunReader reader;
 
     @BeforeEach
     void setUp() {
-        reader = new KayaAgentTicketRunReader(agentRunRepository);
+        reader = new SkillsAgentTicketRunReader(agentRunRepository);
     }
 
     /**
-     * Whether agents ever ran on a ticket, which decides whether the ticket links to its runs in Kaya.
+     * Whether agents ever ran on a ticket, which decides whether the ticket links to its runs in Skills.
      */
     @Nested
     @DisplayName("Telling whether agents ran on a ticket")

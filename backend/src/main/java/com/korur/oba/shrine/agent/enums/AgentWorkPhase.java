@@ -1,7 +1,7 @@
 package com.korur.oba.shrine.agent.enums;
 
 /**
- * Where an agent's work on one ticket stands, as the agent's daily update card shows it. Agent work in Kaya
+ * Where an agent's work on one ticket stands, as the agent's daily update card shows it. Agent work in Skills
  * names the phase when its run, plan or pull request changes, in
  * {@link com.korur.oba.shrine.agent.event.AgentTicketPhaseChangedEvent} and on its notices, and Kazan draws it as
  * the note and the percentage of the ticket's line on the card. It lives here because the two apps never import

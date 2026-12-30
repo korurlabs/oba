@@ -37,7 +37,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 @Entity
 @Table(
         name = "repository_packs",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "repository_packs_repository_id_pack_id_uk",
                 columnNames = {"repository_id", "pack_id"}))

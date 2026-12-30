@@ -22,8 +22,8 @@ public record PlanVerdictResponse(
         @Schema(description = "SPEC or SESSION", example = "SESSION")
         PlanKind kind,
 
-        @Schema(description = "The plan's page in the Kaya web app",
-                example = "https://kaya.example.com/plans/2b7e1c4d-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
+        @Schema(description = "The plan's page in the Skills web app",
+                example = "https://skills.example.com/plans/2b7e1c4d-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         String planUrl,
 
         @Schema(description = "The plan's latest version, the one a verdict is given on", example = "2")

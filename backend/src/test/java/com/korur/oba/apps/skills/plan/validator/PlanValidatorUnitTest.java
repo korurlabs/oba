@@ -76,7 +76,7 @@ class PlanValidatorUnitTest {
     }
 
     /**
-     * An approval on an AGENT plan has queued a run, so its withdrawal is refused with conflict KAY_PLN_006 naming the
+     * An approval on an AGENT plan has queued a run, so its withdrawal is refused with conflict SKL_PLN_006 naming the
      * feedback, and the refusal is logged at the validator layer first.
      */
     @Test
@@ -86,7 +86,7 @@ class PlanValidatorUnitTest {
 
         assertThatThrownBy(() -> validator.ensureAgentDecisionWithdrawable(plan, approval, admin.getId()))
                 .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_006");
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_006");
                     assertThat(exception.getErrorValues())
                             .isEqualTo(Map.of("feedbackId", approval.getId().toString()));
                 });
@@ -160,7 +160,7 @@ class PlanValidatorUnitTest {
     }
 
     /**
-     * A decision on an AGENT plan that is already APPROVED is refused with conflict KAY_PLN_005 naming the plan and
+     * A decision on an AGENT plan that is already APPROVED is refused with conflict SKL_PLN_005 naming the plan and
      * its review state, and the refusal is logged at the validator layer first.
      */
     @Test
@@ -171,7 +171,7 @@ class PlanValidatorUnitTest {
         assertThatThrownBy(() -> validator.ensureAgentPlanOpen(admin, plan, version,
                 PlanFeedbackDecision.REQUEST_CHANGES))
                 .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                    assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_005");
+                    assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_005");
                     assertThat(exception.getErrorValues()).isEqualTo(
                             Map.of("planId", plan.getId().toString(), "reviewState", "APPROVED"));
                 });
@@ -218,7 +218,7 @@ class PlanValidatorUnitTest {
         return new PlanFeedbackRequest(1, PlanFeedbackDecision.COMMENT, "Split this step", lineStart, lineEnd, null);
     }
 
-    /** A session Kaya received from a machine of the given user. */
+    /** A session Skills received from a machine of the given user. */
     private Session aSessionOf(UUID userId) {
         return Session.builder().id(UUID.randomUUID()).sessionId("session-" + UUID.randomUUID()).userId(userId).build();
     }
@@ -263,7 +263,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the decision is refused as a conflict that names both versions.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_001");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_001");
                 assertThat(exception.getErrorValues()).isEqualTo(Map.of("versionNumber", 1, "latestVersionNumber", 2));
             });
         }
@@ -318,7 +318,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the caller is told the version was not found, with the plan and the number.
             assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_NF_001");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_NF_001");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("planId", plan.getId().toString(), "versionNumber", 5));
             });
@@ -360,7 +360,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the feedback is refused as invalid, and the answer says a comment is needed.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_002");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("comment", PlanConstant.COMMENT_REQUIRED_MESSAGE));
             });
@@ -434,7 +434,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the comment is refused as invalid, naming the missing first line and the version's ten lines.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_002");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("lineStart", PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE, "lineCount", 10));
             });
@@ -454,7 +454,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the comment is refused as invalid, naming the missing last line and the version's ten lines.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_002");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("lineEnd", PlanConstant.LINE_BOUNDS_PAIRED_MESSAGE, "lineCount", 10));
             });
@@ -474,7 +474,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the comment is refused as invalid, naming the last line as out of order.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_002");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("lineEnd", PlanConstant.LINE_BOUNDS_ORDER_MESSAGE, "lineCount", 10));
             });
@@ -494,7 +494,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the comment is refused as invalid, naming the last line and the version's ten lines.
             assertThat(refusal).isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_002");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_002");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("lineEnd", PlanConstant.LINE_BOUNDS_RANGE_MESSAGE, "lineCount", 10));
             });
@@ -600,7 +600,7 @@ class PlanValidatorUnitTest {
         /**
          * The user approves an {@link PlanKind#AGENT} plan in the terminal of the session its row names as the writer
          * of its latest version: the approval is refused with {@link ExceptionSecurityError#INCORRECT_ROLE} and no
-         * error values, because an agent plan is decided in Kaya only and a 403 tells the caller nothing about the plan.
+         * error values, because an agent plan is decided in Skills only and a 403 tells the caller nothing about the plan.
          */
         @Test
         @DisplayName("An agent plan is never approved from a terminal, even when its row names the session as its latest")
@@ -657,7 +657,7 @@ class PlanValidatorUnitTest {
 
             // Assert: the approval is refused as a conflict that names the plan's state.
             assertThat(refusal).isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                assertThat(exception.getErrorCode()).isEqualTo("KAY_PLN_007");
+                assertThat(exception.getErrorCode()).isEqualTo("SKL_PLN_007");
                 assertThat(exception.getErrorValues())
                         .isEqualTo(Map.of("planId", plan.getId().toString(), "reviewState", state.name()));
             });

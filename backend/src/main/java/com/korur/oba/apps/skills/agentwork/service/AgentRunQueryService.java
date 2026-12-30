@@ -30,7 +30,7 @@ public interface AgentRunQueryService {
      * run's agent when the run was created and the agent's current owner. The repository is
      * compared ignoring case, and a ticket or agent deleted since still counts. The four-eyes check
      * of pull request approval reads it through
-     * {@link com.korur.oba.apps.skills.agentwork.helper.KayaAgentPullRequestRunReader}.
+     * {@link com.korur.oba.apps.skills.agentwork.helper.SkillsAgentPullRequestRunReader}.
      *
      * @param organizationId     ID of the organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name"
@@ -76,13 +76,13 @@ public interface AgentRunQueryService {
      * @param agent the calling agent
      * @param runId the run
      * @return the run, RUNNING, with its duty active for the calling agent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the agent's
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_AGW_012 when the agent's
      *         organization has no such run, or the caller is not an agent
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_001 when the run belongs to
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_001 when the run belongs to
      *         another agent
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_053 when the run works on a
-     *         ticket; KAY_AGW_019 when the run is not RUNNING, also when it ended while the call waited for the locks;
-     *         KAY_AGW_054 when the run is RUNNING but its duty is stopped, paused, gone or belongs to another agent
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_AGW_053 when the run works on a
+     *         ticket; SKL_AGW_019 when the run is not RUNNING, also when it ended while the call waited for the locks;
+     *         SKL_AGW_054 when the run is RUNNING but its duty is stopped, paused, gone or belongs to another agent
      * @throws org.springframework.transaction.IllegalTransactionStateException when the caller has no transaction,
      *         because the locks would be released at once
      */
@@ -129,11 +129,11 @@ public interface AgentRunQueryService {
      * @param agent the calling agent
      * @param runId the run, started by the agent's session
      * @return the brief
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the agent's
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_AGW_012 when the agent's
      *         organization has no such run
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_001 when the run belongs to
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_001 when the run belongs to
      *         another agent
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_018 when the ticket of a
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_AGW_018 when the ticket of a
      *         run on a ticket is closed
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException GEN_INT_001 when
      *         the duty of a duty run is missing
@@ -144,7 +144,7 @@ public interface AgentRunQueryService {
      * Whether the calling agent may push to a branch, asked by its session before every push. An agent
      * pushes only to its own branches: the head of its own open pull request while that has pushes left, and
      * before a pull request is open the branch a running run of it was served. Its own pull request refuses
-     * the push once any of its heads changed agent configuration, and while GitHub reported a head Kaya could
+     * the push once any of its heads changed agent configuration, and while GitHub reported a head Skills could
      * not check yet, no approvals App is configured to check heads with, or the main GitHub App is not set up
      * for the organization. Another agent's open pull request
      * and every other branch refuse the push. On its own branch only the session of the run that owns the

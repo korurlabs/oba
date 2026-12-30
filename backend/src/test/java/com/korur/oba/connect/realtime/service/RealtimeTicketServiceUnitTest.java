@@ -280,7 +280,7 @@ class RealtimeTicketServiceUnitTest {
             String kept = service.issueTicket(user, organizationId).ticket();
 
             // Act
-            service.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.KAYA));
+            service.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.SKILLS));
 
             // Assert
             assertThat(handshakeWith(kept).accepted()).isTrue();

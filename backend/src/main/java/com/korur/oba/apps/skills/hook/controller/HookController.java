@@ -44,7 +44,7 @@ import com.korur.oba.apps.skills.hook.service.HookQueryService;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/hooks")
+@RequestMapping("/skills/hooks")
 @Tag(name = "Hooks", description = "Hook scripts of pack and project versions")
 public class HookController {
 
@@ -90,7 +90,7 @@ public class HookController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such hook"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such hook"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<HookDetailResponse>> getHook(

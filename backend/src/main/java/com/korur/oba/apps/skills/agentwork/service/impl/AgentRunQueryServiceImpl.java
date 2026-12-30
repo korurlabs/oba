@@ -286,7 +286,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         AgentPushAllowanceResponse answer = decidePush(agent, organizationId, repository, branch,
                 request.getSessionId());
         // Every refusal is kept at info level, so an agent that tries branches that are not its own leaves a
-        // trace in Kaya; an allowance is the normal case before each push and shows at debug level only.
+        // trace in Skills; an allowance is the normal case before each push and shows at debug level only.
         if (answer.allowed()) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.PUSH_ALLOWED,
                     organizationId, agent.getId(), repository, branch, answer.reason());
@@ -470,7 +470,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             // A head of the pull request changed agent configuration. The record is never cleared, so every
             // later push is refused too, also one that would undo the change.
             changesAgentConfiguration |= pullRequest.getAgentConfigHeadSha() != null;
-            // GitHub reported a head Kaya could not check yet, so the pushes before it are not counted and its
+            // GitHub reported a head Skills could not check yet, so the pushes before it are not counted and its
             // files are not checked.
             headNotChecked |= pullRequest.getNotCheckedHeadSha() != null;
         }
@@ -480,12 +480,12 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes,
                     AgentPushAllowanceReason.AGENT_CONFIGURATION);
         }
-        // Kaya counts every push GitHub reports on the pull request, so the push that would go past the
+        // Skills counts every push GitHub reports on the pull request, so the push that would go past the
         // maximum is the one refused here; the push that reached it already moved the ticket to TODO.
         if (pushesUsed >= maxPushes) {
             return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes, AgentPushAllowanceReason.PUSHES_USED);
         }
-        // Kaya checks and counts each head through the approvals App, and takes the pushes in only while the main
+        // Skills checks and counts each head through the approvals App, and takes the pushes in only while the main
         // GitHub App is set up for this organization: without it, deliveries are not applied and the sweep reads
         // nothing. Without either App, or while a head could not be checked, the next push would be neither
         // counted nor checked, so the agent waits instead, until both Apps are set up and a sweep has read the

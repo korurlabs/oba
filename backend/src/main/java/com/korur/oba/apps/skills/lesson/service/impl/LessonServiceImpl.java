@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -79,7 +79,7 @@ public class LessonServiceImpl implements LessonService {
     @Transactional
     public LessonDetailResponse create(User user, UUID organizationId, LessonRequest request) {
         // An agent adds lessons only through its machine token, where every lesson waits for a person.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_LESSON_CREATE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_LESSON_CREATE);
         // An ADMIN or OWNER approves the lessons of others, so their own needs no second reviewer.
         LessonStatus status = isAdmin(user, organizationId) ? LessonStatus.APPROVED : LessonStatus.PROPOSED;
         Lesson lesson = save(user, organizationId, request, null, status);
@@ -93,7 +93,7 @@ public class LessonServiceImpl implements LessonService {
         if (wait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LESSON_CREATE_RATE_LIMITED,
                     user.getId(), LessonConstant.USER_LESSONS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, wait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, wait.get());
         }
     }
 
@@ -114,7 +114,7 @@ public class LessonServiceImpl implements LessonService {
     @Transactional
     public LessonDetailResponse update(User user, UUID organizationId, UUID lessonId, LessonRequest request) {
         // Lessons reach every later session, so an agent never rewrites one.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_LESSON_UPDATE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_LESSON_UPDATE);
         Lesson lesson = lessonQueryService.getEntity(organizationId, lessonId);
         userAccessHelper.requireAdminOrSelf(user, organizationId, lesson.getUserId());
         // Only a move is checked, so a lesson whose repository was archived stays correctable.
@@ -138,7 +138,7 @@ public class LessonServiceImpl implements LessonService {
     @Transactional
     public void delete(User user, UUID organizationId, UUID lessonId) {
         // Also refused through the machine token, so an agent cannot remove a lesson people rely on.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_LESSON_DELETE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_SKILLS_LESSON_DELETE);
         Lesson lesson = lessonQueryService.getEntity(organizationId, lessonId);
         userAccessHelper.requireAdminOrSelf(user, organizationId, lesson.getUserId());
         lessonRepository.delete(lesson);
@@ -224,13 +224,13 @@ public class LessonServiceImpl implements LessonService {
         if (tokenWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_PROPOSAL_RATE_LIMITED,
                     principal.machineId(), principal.tokenId(), LessonConstant.DELIVERY_PROPOSALS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, tokenWait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, tokenWait.get());
         }
         Optional<Duration> userWait = lessonDeliveryRateLimiter.tryChargeUserLesson(principal.userId());
         if (userWait.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_PROPOSAL_USER_RATE_LIMITED,
                     principal.machineId(), principal.userId(), LessonConstant.USER_LESSONS_PER_MINUTE);
-            throw new TooManyRequestsException(ExceptionDomainKayaError.SEC_RATE_LIMITED, userWait.get());
+            throw new TooManyRequestsException(ExceptionDomainSkillsError.SEC_RATE_LIMITED, userWait.get());
         }
     }
 
@@ -241,7 +241,7 @@ public class LessonServiceImpl implements LessonService {
     private UUID requireCheckoutRepository(UUID organizationId, String remoteUrl) {
         return lessonQueryService.findCheckoutRepository(organizationId, remoteUrl)
                 .map(RepositoryResponse::id)
-                .orElseThrow(() -> new NotFoundException(ExceptionDomainKayaError.NOT_LESSON_FOUND,
+                .orElseThrow(() -> new NotFoundException(ExceptionDomainSkillsError.NOT_LESSON_FOUND,
                         Map.of(LessonConstant.FIELD_REMOTE_URL, LessonConstant.REMOTE_URL_UNKNOWN_MESSAGE)));
     }
 
@@ -265,13 +265,13 @@ public class LessonServiceImpl implements LessonService {
                 .orElseThrow(() -> {
                     loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.REPOSITORY_NOT_IN_ORGANIZATION,
                             repositoryId, organizationId);
-                    return new NotFoundException(ExceptionDomainKayaError.NOT_LESSON_FOUND,
+                    return new NotFoundException(ExceptionDomainSkillsError.NOT_LESSON_FOUND,
                             Map.of(LessonConstant.FIELD_REPOSITORY_ID, repositoryId.toString()));
                 });
         if (repository.status() == RepositoryStatus.ARCHIVED) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.REPOSITORY_ARCHIVED,
                     repositoryId, organizationId);
-            throw new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED,
+            throw new ValidationException(ExceptionDomainSkillsError.VAL_REPOSITORY_ARCHIVED,
                     Map.of(LessonConstant.FIELD_REPOSITORY_ID, repositoryId.toString()));
         }
     }

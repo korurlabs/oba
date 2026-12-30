@@ -37,7 +37,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * puts the agent on the free ticket it made itself.
  *
  * Bigger picture:
- * Only Kaya's start of a ticket by a duty may call it, and no controller may: it does not know who asks, only that
+ * Only Skills' start of a ticket by a duty may call it, and no controller may: it does not know who asks, only that
  * the user is an agent of the organization with at least the role MEMBER on the ticket's board, and the ticket is the
  * agent's own and never had an assignee. It publishes no
  * {@link com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent}: agent work would queue a second run for

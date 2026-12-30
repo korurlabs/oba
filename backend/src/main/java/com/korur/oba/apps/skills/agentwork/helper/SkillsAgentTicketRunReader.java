@@ -14,15 +14,15 @@ import com.korur.oba.apps.skills.agentwork.repository.AgentRunRepository;
 import com.korur.oba.shrine.agent.service.AgentTicketRunReader;
 
 /**
- * Kaya's answer to whether agents ran on a ticket: the implementation of {@link AgentTicketRunReader}, the one
- * bean the ticket app calls to decide whether a ticket links to its runs in Kaya.
+ * Skills' answer to whether agents ran on a ticket: the implementation of {@link AgentTicketRunReader}, the one
+ * bean the ticket app calls to decide whether a ticket links to its runs in Skills.
  *
- * It reads Kaya's own runs each time through {@link AgentRunRepository#findFirstByTicketIdOrderByCreatedAtDesc},
+ * It reads Skills' own runs each time through {@link AgentRunRepository#findFirstByTicketIdOrderByCreatedAtDesc},
  * one row at most over the index on the ticket's runs, so a ticket detail pays one indexed lookup.
  */
 @Component
 @RequiredArgsConstructor
-public class KayaAgentTicketRunReader implements AgentTicketRunReader {
+public class SkillsAgentTicketRunReader implements AgentTicketRunReader {
 
     private final AgentRunRepository agentRunRepository;
 

@@ -38,7 +38,7 @@ import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/ingest")
+@RequestMapping("/skills/ingest")
 @Tag(name = "Ingest", description = "Recorder batches, authenticated by a machine token")
 public class IngestController {
 
@@ -48,28 +48,28 @@ public class IngestController {
     private final LoggingService loggingService;
 
     /**
-     * Applies one batch of a session and acknowledges the highest seq up to which Kaya holds every seq.
+     * Applies one batch of a session and acknowledges the highest seq up to which Skills holds every seq.
      */
     @PostMapping("/batches")
     @Operation(summary = "Send a recorder batch",
-            description = "Bearer machine token. Events with a seq Kaya already holds are skipped, so a batch "
+            description = "Bearer machine token. Events with a seq Skills already holds are skipped, so a batch "
                     + "may be sent again after a lost acknowledgement. A batch needs events or usage. A handoff or plan "
                     + "whose content holds U+0000 is a binary file and is not stored, whatever its length; U+0000 in any "
                     + "other text is stored as U+FFFD")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Batch applied; acknowledgedSeq is the highest seq up to "
                     + "which every seq from 1 is held"),
-            @ApiResponse(responseCode = "400", description = "KAY_VAL_009: usage out of range; KAY_VAL_013: an event "
-                    + "is invalid; KAY_VAL_014: no events and no usage; GEN_API_001: remote URL not accepted"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or expired, "
+            @ApiResponse(responseCode = "400", description = "SKL_VAL_009: usage out of range; SKL_VAL_013: an event "
+                    + "is invalid; SKL_VAL_014: no events and no usage; GEN_API_001: remote URL not accepted"),
+            @ApiResponse(responseCode = "401", description = "SKL_SEC_003: token missing, unknown, revoked or expired, "
                     + "machine retired, or organization deleted"),
             @ApiResponse(responseCode = "403", description = "ORG_SEC_005: the organization is disabled; the token stays "
                     + "valid, so send the batch again later"),
-            @ApiResponse(responseCode = "409", description = "KAY_VAL_001: session of another user"),
-            @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: a field "
+            @ApiResponse(responseCode = "409", description = "SKL_VAL_001: session of another user"),
+            @ApiResponse(responseCode = "413", description = "SKL_VAL_012: body over 8 MiB"),
+            @ApiResponse(responseCode = "422", description = "SKL_VAL_002: repository archived; GEN_VAL_001: a field "
                     + "is invalid"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 120 batches in a minute; "
+            @ApiResponse(responseCode = "429", description = "SKL_SEC_004: more than 120 batches in a minute; "
                     + "Retry-After gives the seconds until the token's window ends"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

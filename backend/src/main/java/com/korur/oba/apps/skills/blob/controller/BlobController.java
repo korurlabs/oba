@@ -46,7 +46,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/blobs")
+@RequestMapping("/skills/blobs")
 @Tag(name = "Blobs", description = "File content of packs and projects, stored under its SHA-256")
 public class BlobController {
 
@@ -66,11 +66,11 @@ public class BlobController {
             requestBody = @RequestBody(description = "The raw file bytes", required = true))
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Stored, or already stored (stored false)"),
-            @ApiResponse(responseCode = "400", description = "KAY_CFG_005: the bytes do not hash to sha256; or X-Organization-ID "
+            @ApiResponse(responseCode = "400", description = "SKL_CFG_005: the bytes do not hash to sha256; or X-Organization-ID "
                     + "missing or not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not an OWNER of the organization"),
-            @ApiResponse(responseCode = "413", description = "KAY_VAL_012: the body is over 5 MiB"),
+            @ApiResponse(responseCode = "413", description = "SKL_VAL_012: the body is over 5 MiB"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: sha256 is not 64 lower-case hex characters"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

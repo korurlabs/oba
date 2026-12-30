@@ -22,7 +22,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.skills.agentwork.properties.AgentReviewProperties;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
@@ -73,7 +73,7 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
     @Mock
     private ReleaseQueryService releaseQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -99,8 +99,8 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
         ReviewAccessHelper reviewAccessHelper = new ReviewAccessHelper();
         service = new ReviewQueryServiceImpl(mock(OrganizationAccessQueryService.class), versionQueryService,
                 releaseQueryService, mock(ReviewRepository.class), reviewAccessHelper,
-                new ReviewMapper(mock(KayaUserQueryService.class), releaseQueryService, reviewAccessHelper),
-                loggingService, kayaUserQueryService, organizationMemberQueryService, packQueryService,
+                new ReviewMapper(mock(SkillsUserQueryService.class), releaseQueryService, reviewAccessHelper),
+                loggingService, skillsUserQueryService, organizationMemberQueryService, packQueryService,
                 agentReviewValidator, new ReviewValidator(loggingService));
         version = Version.builder().id(versionId).organizationId(organizationId).packId(packId).number(4)
                 .proposedBy(proposerId).status(VersionStatus.IN_REVIEW).source(VersionSource.MANUAL)
@@ -149,7 +149,7 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
                     () -> service.getAgentChangeReview(reviewer, versionId));
 
             // Assert: the read is forbidden with PROPOSER_ROLE and no diff is read.
-            assertEquals("KAY_CFG_004", exception.getErrorCode());
+            assertEquals("SKL_CFG_004", exception.getErrorCode());
             assertEquals(ReviewConstant.REASON_PROPOSER_ROLE, exception.getErrorValues().get(ReviewConstant.FIELD_REASON));
             verify(versionQueryService, never()).getDiff(any(), any(), any(), any());
         }
@@ -165,7 +165,7 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
                     () -> service.getAgentChangeReview(reviewer, versionId));
 
             // Assert: the read is a conflict and the releases are not checked.
-            assertEquals("KAY_CFG_017", exception.getErrorCode());
+            assertEquals("SKL_CFG_017", exception.getErrorCode());
             verifyNoInteractions(releaseQueryService);
         }
 
@@ -177,7 +177,7 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
                     () -> service.getAgentChangeReview(agent(UUID.randomUUID()), versionId));
 
             // Assert: the read is forbidden and the version is never read.
-            assertEquals("KAY_AGW_045", exception.getErrorCode());
+            assertEquals("SKL_AGW_045", exception.getErrorCode());
             verifyNoInteractions(versionQueryService);
         }
     }
@@ -250,7 +250,7 @@ class ReviewQueryServiceImplUnitReviewerAgentTest {
     }
 
     private void proposer(UserKind kind, OrganizationMemberRole role, OrganizationMemberStatus status) {
-        when(kayaUserQueryService.getKinds(organizationId, List.of(proposerId))).thenReturn(Map.of(proposerId, kind));
+        when(skillsUserQueryService.getKinds(organizationId, List.of(proposerId))).thenReturn(Map.of(proposerId, kind));
         when(organizationMemberQueryService.findMember(organizationId, proposerId))
                 .thenReturn(Optional.of(OrganizationMember.builder().role(role).status(status).build()));
     }

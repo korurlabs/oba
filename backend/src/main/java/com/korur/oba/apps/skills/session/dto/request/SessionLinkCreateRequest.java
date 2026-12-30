@@ -21,8 +21,8 @@ public record SessionLinkCreateRequest(
         @NotNull(message = SessionConstant.LINK_KIND_REQUIRED_MESSAGE)
         SessionLinkKind kind,
 
-        @Schema(description = "A ticket key such as KAYA-42, or a pull request URL starting with https://github.com/",
-                requiredMode = Schema.RequiredMode.REQUIRED, example = "KAYA-42")
+        @Schema(description = "A ticket key such as SKILLS-42, or a pull request URL starting with https://github.com/",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "SKILLS-42")
         @NotBlank(message = SessionConstant.LINK_REFERENCE_REQUIRED_MESSAGE)
         @Size(max = SessionConstant.LINK_REFERENCE_MAX_LENGTH, message = SessionConstant.LINK_REFERENCE_SIZE_MESSAGE)
         String reference

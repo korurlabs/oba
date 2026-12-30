@@ -33,8 +33,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
-import com.korur.oba.apps.skills.identity.service.impl.KayaUserQueryServiceImpl;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
+import com.korur.oba.apps.skills.identity.service.impl.SkillsUserQueryServiceImpl;
 import com.korur.oba.apps.skills.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.skills.lesson.dto.internal.LessonEvidenceViewInternal;
 import com.korur.oba.apps.skills.lesson.dto.internal.LessonReaderViewInternal;
@@ -80,7 +80,7 @@ class LessonMapperUnitTest {
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     @InjectMocks
     private LessonMapper lessonMapper;
@@ -102,10 +102,10 @@ class LessonMapperUnitTest {
             when(userQueryService.getUserEntitiesByIdsIncludingDeleted(lesson.getOrganizationId(),
                     Set.of(lesson.getUserId())))
                     .thenReturn(List.of(authorWhoLeft));
-            KayaUserQueryService userLookup = new KayaUserQueryServiceImpl(userQueryService,
+            SkillsUserQueryService userLookup = new SkillsUserQueryServiceImpl(userQueryService,
                     mock(OrganizationMemberQueryService.class), mock(LoggingService.class));
             LessonMapper mapperOverTheUserLookup = new LessonMapper(repositoryQueryService, userLookup,
-                    new DeliveryProposalProperties("https://kaya.example.com"));
+                    new DeliveryProposalProperties("https://skills.example.com"));
             LessonReaderViewInternal hidden = new LessonReaderViewInternal(null, null, false, false);
 
             // Act
@@ -127,9 +127,9 @@ class LessonMapperUnitTest {
             Set<UUID> userIds = Set.of(lesson.getUserId(), lesson.getDecidedByUserId());
             when(repositoryQueryService.getEntitiesByIds(lesson.getOrganizationId(), Set.of(lesson.getRepositoryId())))
                     .thenReturn(List.of(aRepository(lesson.getRepositoryId(), "oba")));
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
                     .thenReturn(Map.of(lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo"));
-            when(kayaUserQueryService.getKinds(lesson.getOrganizationId(), userIds))
+            when(skillsUserQueryService.getKinds(lesson.getOrganizationId(), userIds))
                     .thenReturn(Map.of(lesson.getUserId(), UserKind.HUMAN, lesson.getDecidedByUserId(),
                             UserKind.AGENT));
             LessonReaderViewInternal readerView = new LessonReaderViewInternal("session-1", session, true, false);
@@ -181,9 +181,9 @@ class LessonMapperUnitTest {
             Lesson third = aLesson(organizationId, null, authorId);
             when(repositoryQueryService.getEntitiesByIds(organizationId, Set.of(repositoryId)))
                     .thenReturn(List.of(aRepository(repositoryId, "oba")));
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(authorId)))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, Set.of(authorId)))
                     .thenReturn(Map.of(authorId, "Ada"));
-            when(kayaUserQueryService.getKinds(organizationId, Set.of(authorId)))
+            when(skillsUserQueryService.getKinds(organizationId, Set.of(authorId)))
                     .thenReturn(Map.of(authorId, UserKind.HUMAN));
             LessonReaderViewInternal hidden = new LessonReaderViewInternal(null, null, false, false);
 
@@ -194,8 +194,8 @@ class LessonMapperUnitTest {
 
             // Assert: one lookup per kind for the whole page.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
-            verify(kayaUserQueryService, times(1)).getKinds(eq(organizationId), any());
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(skillsUserQueryService, times(1)).getKinds(eq(organizationId), any());
             // Assert: each value lands on its own row, in the page's order.
             assertEquals(List.of(first.getId(), second.getId(), third.getId()),
                     List.of(rows.get(0).id(), rows.get(1).id(), rows.get(2).id()));
@@ -225,10 +225,10 @@ class LessonMapperUnitTest {
             Set<UUID> userIds = Set.of(lesson.getUserId(), lesson.getDecidedByUserId(), evidence.getUserId());
             when(repositoryQueryService.getEntitiesByIds(lesson.getOrganizationId(), Set.of(lesson.getRepositoryId())))
                     .thenReturn(List.of(aRepository(lesson.getRepositoryId(), "oba")));
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), userIds))
                     .thenReturn(Map.of(lesson.getUserId(), "Ada", lesson.getDecidedByUserId(), "Bo",
                             evidence.getUserId(), "Scout"));
-            when(kayaUserQueryService.getKinds(lesson.getOrganizationId(), userIds)).thenReturn(Map.of(
+            when(skillsUserQueryService.getKinds(lesson.getOrganizationId(), userIds)).thenReturn(Map.of(
                     lesson.getUserId(), UserKind.HUMAN, lesson.getDecidedByUserId(), UserKind.HUMAN,
                     evidence.getUserId(), UserKind.AGENT));
 
@@ -275,9 +275,9 @@ class LessonMapperUnitTest {
             // Arrange: an undecided lesson of the whole organization whose session the reader may not read.
             UUID authorId = UUID.randomUUID();
             Lesson lesson = aLesson(UUID.randomUUID(), null, authorId);
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), Set.of(authorId)))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(lesson.getOrganizationId(), Set.of(authorId)))
                     .thenReturn(Map.of(authorId, "Ada"));
-            when(kayaUserQueryService.getKinds(lesson.getOrganizationId(), Set.of(authorId)))
+            when(skillsUserQueryService.getKinds(lesson.getOrganizationId(), Set.of(authorId)))
                     .thenReturn(Map.of(authorId, UserKind.HUMAN));
 
             // Act
@@ -313,9 +313,9 @@ class LessonMapperUnitTest {
             UUID adaId = UUID.randomUUID();
             when(repositoryQueryService.getEntitiesByIds(organizationId, List.of(goneId, obaId)))
                     .thenReturn(List.of(aRepository(obaId, "oba")));
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(boId, adaId)))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, List.of(boId, adaId)))
                     .thenReturn(Map.of(boId, "Bo", adaId, "Ada"));
-            when(kayaUserQueryService.getKinds(organizationId, List.of(boId, adaId)))
+            when(skillsUserQueryService.getKinds(organizationId, List.of(boId, adaId)))
                     .thenReturn(Map.of(boId, UserKind.HUMAN, adaId, UserKind.AGENT));
 
             // Act
@@ -342,8 +342,8 @@ class LessonMapperUnitTest {
 
             // Assert: one lookup per kind, and an option per repository and author.
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
-            verify(kayaUserQueryService, times(1)).getKinds(eq(organizationId), any());
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(skillsUserQueryService, times(1)).getKinds(eq(organizationId), any());
             assertEquals(2, filters.repositories().size());
             assertEquals(2, filters.users().size());
         }
@@ -508,9 +508,9 @@ class LessonMapperUnitTest {
         @Test
         @DisplayName("The new lesson's id and its page under the configured web address are given")
         void newLesson_carriesIdAndPage() {
-            // Arrange: Kaya is configured with its web address, and a machine added a lesson.
-            LessonMapper mapperWithWebAddress = new LessonMapper(repositoryQueryService, kayaUserQueryService,
-                    new DeliveryProposalProperties("https://kaya.example.com"));
+            // Arrange: Skills is configured with its web address, and a machine added a lesson.
+            LessonMapper mapperWithWebAddress = new LessonMapper(repositoryQueryService, skillsUserQueryService,
+                    new DeliveryProposalProperties("https://skills.example.com"));
             Lesson lesson = aLesson(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
             // Act
@@ -518,22 +518,22 @@ class LessonMapperUnitTest {
 
             // Assert
             assertEquals(lesson.getId(), created.id());
-            assertEquals("https://kaya.example.com/lessons/" + lesson.getId(), created.url());
+            assertEquals("https://skills.example.com/lessons/" + lesson.getId(), created.url());
         }
 
         @Test
         @DisplayName("A web address configured with a trailing slash gives the page one slash, not two")
         void webAddressWithTrailingSlash_givesOneSlash() {
             // Arrange: the web address was configured ending in a slash.
-            LessonMapper mapperWithWebAddress = new LessonMapper(repositoryQueryService, kayaUserQueryService,
-                    new DeliveryProposalProperties("https://kaya.example.com/"));
+            LessonMapper mapperWithWebAddress = new LessonMapper(repositoryQueryService, skillsUserQueryService,
+                    new DeliveryProposalProperties("https://skills.example.com/"));
             Lesson lesson = aLesson(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
             // Act
             LessonDeliveryCreatedResponse created = mapperWithWebAddress.toDeliveryCreatedResponse(lesson);
 
             // Assert
-            assertEquals("https://kaya.example.com/lessons/" + lesson.getId(), created.url());
+            assertEquals("https://skills.example.com/lessons/" + lesson.getId(), created.url());
         }
     }
 

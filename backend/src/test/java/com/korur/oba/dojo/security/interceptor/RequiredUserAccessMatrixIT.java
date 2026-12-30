@@ -57,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * interceptor. The handlers are read from the running application, so a handler added later joins
  * the matrix without a test change, and a changed annotation value fails here.
  *
- * A handler on a path the Kaya machine token reserves takes no JWT, so it is called with a machine
+ * A handler on a path the Skills machine token reserves takes no JWT, so it is called with a machine
  * token of the same user in the same organization. A token acts only in its own organization, so the
  * unknown-organization and path-mismatch cases do not apply to it.
  */
@@ -92,7 +92,7 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
         }
 
         boolean takesTheMachineToken() {
-            return SecurityConstant.KAYA_MACHINE_TOKEN_PATHS.stream()
+            return SecurityConstant.SKILLS_MACHINE_TOKEN_PATHS.stream()
                     .anyMatch(pattern -> PATH_MATCHER.match(pattern, template()));
         }
 
@@ -173,9 +173,9 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
     private String machineTokenOf(User caller, String organizationId) {
         return machineTokens.computeIfAbsent(caller.getId() + "/" + organizationId, key -> {
             UUID machineId = jdbcTemplate.queryForObject(
-                    "INSERT INTO kaya.machines (organization_id, user_id, machine_name) VALUES (?::uuid, ?, ?) RETURNING id",
+                    "INSERT INTO skills.machines (organization_id, user_id, machine_name) VALUES (?::uuid, ?, ?) RETURNING id",
                     UUID.class, organizationId, caller.getId(), "matrix-" + uniqueSuffix());
-            return apiTokenService.issue(ApiTokenKind.KAYA_MACHINE, machineId, caller, UUID.fromString(organizationId))
+            return apiTokenService.issue(ApiTokenKind.SKILLS_MACHINE, machineId, caller, UUID.fromString(organizationId))
                     .plaintext();
         });
     }
@@ -683,7 +683,7 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
     }
 
     @Test
-    void kayaPackHandlers_joinTheMatrixWithMemberReadsAndOwnerChanges() {
+    void skillsPackHandlers_joinTheMatrixWithMemberReadsAndOwnerChanges() {
         Set<String> controllers = Set.of("PackController", "PackParentController", "PackRequiredController");
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
         for (Target target : annotatedHandlers()) {
@@ -701,6 +701,6 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("PackController#deletePack", OrganizationMemberRole.OWNER),
                 Map.entry("PackParentController#setParent", OrganizationMemberRole.OWNER),
                 Map.entry("PackRequiredController#setRequired", OrganizationMemberRole.OWNER))),
-                "The Kaya pack handlers in the matrix differ from the expected roles: " + pinned);
+                "The Skills pack handlers in the matrix differ from the expected roles: " + pinned);
     }
 }

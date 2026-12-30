@@ -97,7 +97,7 @@ class ToolParameterServicesUnitTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> toolParameterQueryService.getToolParameter(organizationId, toolParameterId));
 
-        assertEquals("KAY_NF_001", exception.getErrorCode());
+        assertEquals("SKL_NF_001", exception.getErrorCode());
         verifyNoInteractions(blobQueryService);
     }
 

@@ -95,17 +95,17 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
 
     // The number of stored entries in the journal of the duty.
     private long entriesOfDuty(UUID journalDutyId) {
-        return count("SELECT count(*) FROM kaya.duty_journal_entries WHERE duty_id = ?", journalDutyId);
+        return count("SELECT count(*) FROM skills.duty_journal_entries WHERE duty_id = ?", journalDutyId);
     }
 
     // The number of stored entries that the run wrote, whatever duty they name.
     private long entriesOfRun(String runId) {
-        return count("SELECT count(*) FROM kaya.duty_journal_entries WHERE run_id = ?::uuid", runId);
+        return count("SELECT count(*) FROM skills.duty_journal_entries WHERE run_id = ?::uuid", runId);
     }
 
     // Every column of the only entry that the run wrote.
     private Map<String, Object> onlyEntryOfRun(String runId) {
-        return jdbcTemplate.queryForMap("SELECT * FROM kaya.duty_journal_entries WHERE run_id = ?::uuid", runId);
+        return jdbcTemplate.queryForMap("SELECT * FROM skills.duty_journal_entries WHERE run_id = ?::uuid", runId);
     }
 
     @Nested
@@ -142,7 +142,7 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("After a person stopped the duty, its run adds nothing: 409 KAY_AGW_019")
+        @DisplayName("After a person stopped the duty, its run adds nothing: 409 SKL_AGW_019")
         void dutyStoppedByAPerson_isRefusedAndStoresNothing() throws Exception {
             // Arrange: an admin stops the duty while its run is running, which cancels the run.
             String runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
@@ -152,29 +152,29 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
             ResultActions answer = addEntry(machineToken, runId, validTexts());
 
             // Assert: the session is told that its run is not running, and nothing is stored.
-            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_AGW_019"));
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_AGW_019"));
             assertThat(entriesOfDuty(dutyId)).isZero();
         }
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"STOPPED", "PAUSED"})
-        @DisplayName("A run that still runs adds nothing for a duty that is not active: 409 KAY_AGW_054")
+        @DisplayName("A run that still runs adds nothing for a duty that is not active: 409 SKL_AGW_054")
         void dutyNotActiveWhileItsRunRuns_isRefusedAndStoresNothing(String dutyStatus) throws Exception {
             // Arrange: only the stored status of the duty changes, so its run keeps running.
             String runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
-            jdbcTemplate.update("UPDATE kaya.duties SET status = ?::kaya_duty_status_enum WHERE id = ?", dutyStatus,
+            jdbcTemplate.update("UPDATE skills.duties SET status = ?::skills_duty_status_enum WHERE id = ?", dutyStatus,
                     dutyId);
 
             // Act: the session adds an entry.
             ResultActions answer = addEntry(machineToken, runId, validTexts());
 
             // Assert: the session is told that the duty takes no more writes, and nothing is stored.
-            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_AGW_054"));
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_AGW_054"));
             assertThat(entriesOfDuty(dutyId)).isZero();
         }
 
         @Test
-        @DisplayName("Another agent cannot write through the run: 403 KAY_AGW_001, and neither duty gets an entry")
+        @DisplayName("Another agent cannot write through the run: 403 SKL_AGW_001, and neither duty gets an entry")
         void runOfAnotherAgent_isForbiddenAndStoresNothingInEitherDuty() throws Exception {
             // Arrange
             // The duty run of the first agent is running.
@@ -189,13 +189,13 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
             ResultActions answer = addEntry(otherMachineToken, runId, validTexts());
 
             // Assert: the call is forbidden, and nothing is stored in the journal of either duty.
-            answer.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("KAY_AGW_001"));
+            answer.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("SKL_AGW_001"));
             assertThat(entriesOfDuty(dutyId)).isZero();
             assertThat(entriesOfDuty(otherDutyId)).isZero();
         }
 
         @Test
-        @DisplayName("A run on a ticket has no journal to write: 409 KAY_AGW_053")
+        @DisplayName("A run on a ticket has no journal to write: 409 SKL_AGW_053")
         void runOnATicket_isRefusedAndStoresNothing() throws Exception {
             // Arrange: the agent has a build run on a ticket.
             String runId = queuedBuildRun(agentId).runId();
@@ -204,15 +204,15 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
             ResultActions answer = addEntry(machineToken, runId, validTexts());
 
             // Assert: the session is told that this is no duty run, and nothing is stored.
-            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_AGW_053"));
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_AGW_053"));
             assertThat(entriesOfRun(runId)).isZero();
         }
 
         @ParameterizedTest(name = "{0}")
         @CsvSource({
-                "observation, KAY_DTY_005",
-                "action, KAY_DTY_006",
-                "reason, KAY_DTY_007"
+                "observation, SKL_DTY_005",
+                "action, SKL_DTY_006",
+                "reason, SKL_DTY_007"
         })
         @DisplayName("An entry without one of its texts is refused with 422 and the code of that text")
         void missingText_isRefusedWithItsOwnCode(String missingText, String errorCode) throws Exception {
@@ -231,9 +231,9 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
 
         @ParameterizedTest(name = "{0}")
         @CsvSource({
-                "observation, KAY_DTY_005",
-                "action, KAY_DTY_006",
-                "reason, KAY_DTY_007"
+                "observation, SKL_DTY_005",
+                "action, SKL_DTY_006",
+                "reason, SKL_DTY_007"
         })
         @DisplayName("An entry with a text of 2001 characters is refused with 422 and the code of that text")
         void tooLongText_isRefusedWithItsOwnCode(String tooLongText, String errorCode) throws Exception {
@@ -251,7 +251,7 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("A run adds its 20th entry, and the 21st is refused: 409 KAY_DTY_008")
+        @DisplayName("A run adds its 20th entry, and the 21st is refused: 409 SKL_DTY_008")
         void twentyFirstEntry_isRefused() throws Exception {
             // Arrange
             // The running run already has 19 entries.
@@ -267,7 +267,7 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
             ResultActions answer = addEntry(machineToken, runId, validTexts());
 
             // Assert: the session is told that the run is full, and the journal keeps its 20 entries.
-            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_008"));
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("SKL_DTY_008"));
             assertThat(entriesOfDuty(dutyId)).isEqualTo(20);
         }
     }
@@ -359,7 +359,7 @@ class AgentRunJournalIT extends AbstractAgentRunIT {
             // A running run of the duty adds them and ends.
             String earlierRunId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
             addEntry(machineToken, earlierRunId, texts).andExpect(status().isCreated());
-            jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+            jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                     + "finished_at = now() WHERE id = ?::uuid", earlierRunId);
             // The next run of the duty waits.
             String runId = insertDutyRun(dutyId, agentId, AgentRunState.QUEUED);

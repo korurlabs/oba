@@ -28,7 +28,7 @@ import com.korur.oba.apps.skills.delivery.mapper.DeliveryMapper;
 import com.korur.oba.apps.skills.delivery.service.DeliveryProposalService;
 import com.korur.oba.apps.skills.delivery.service.DeliveryQueryService;
 import com.korur.oba.apps.skills.delivery.validator.DeliveryValidator;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
@@ -72,7 +72,7 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
     private final ValidationQueryService validationQueryService;
     private final DeliveryMapper deliveryMapper;
     private final DeliveryProposalProperties deliveryProposalProperties;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     private final AgentValidator agentValidator;
     private final DeliveryValidator deliveryValidator;
     private final LoggingService loggingService;
@@ -83,7 +83,7 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         UUID organizationId = principal.organizationId();
         // The user of the token is the proposer: a member who answers for the change and whom the review
         // rules can exclude from approving it. The machine token chain has checked that the user still
-        // acts in the organization with the Kaya app.
+        // acts in the organization with the Skills app.
         UUID proposerId = principal.userId();
         // The pack the member named to receive the change, so a child pack can override a file its parent
         // pack delivers; none when every file goes to the pack that delivered it.
@@ -94,8 +94,8 @@ public class DeliveryProposalServiceImpl implements DeliveryProposalService {
         // Only a person proposes: an approved change reaches every machine of the organization, and an
         // agent's run reads text other people wrote. Refused before any lookup, so an agent gets the same
         // 403 whatever the request names.
-        agentValidator.ensureCallerIsNotAgent(kayaUserQueryService.getEntityById(proposerId),
-                AgentConstant.ACTION_KAYA_CONFIG_PROPOSE);
+        agentValidator.ensureCallerIsNotAgent(skillsUserQueryService.getEntityById(proposerId),
+                AgentConstant.ACTION_SKILLS_CONFIG_PROPOSE);
         // A file named twice would make the proposal ambiguous.
         deliveryValidator.ensureEveryFileIsProposedOnlyOnce(principal.machineId(), request.files());
         // The checkout says which repository it belongs to and which release it was edited on.

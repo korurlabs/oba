@@ -36,7 +36,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 @Entity
 @Table(
         name = "session_events",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(name = "session_events_session_id_seq_uk", columnNames = {"session_id", "seq"}))
 @Getter
 @Setter

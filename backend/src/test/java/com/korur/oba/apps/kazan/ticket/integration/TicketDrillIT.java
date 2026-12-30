@@ -626,9 +626,9 @@ class TicketDrillIT extends AbstractAgentIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
 
         // Assert: exactly one run, of kind PLAN, for the agent.
-        assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid AND kind::text = 'PLAN' "
+        assertThat(count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid AND kind::text = 'PLAN' "
                 + "AND agent_user_id = ?::uuid", ticketId, agentId)).isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId))
+        assertThat(count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid", ticketId))
                 .isEqualTo(1L);
     }
 }

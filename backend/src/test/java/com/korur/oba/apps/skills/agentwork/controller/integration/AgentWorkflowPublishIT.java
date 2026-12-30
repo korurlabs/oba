@@ -40,12 +40,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * A pack mounted in a repository folder may only hold files in its own namespace, and the workflow folder is
  * not in it. Workflows saved into a child pack mounted that way are therefore refused when the change is
- * submitted, and the start of a run still fails with 409 KAY_AGW_026.
+ * submitted, and the start of a run still fails with 409 SKL_AGW_026.
  */
 class AgentWorkflowPublishIT extends AbstractAgentRunIT {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String WORKFLOW_NOT_PUBLISHED = "KAY_AGW_026";
+    private static final String WORKFLOW_NOT_PUBLISHED = "SKL_AGW_026";
     private static final String REASON = "Add the loop workflows of the agent runs";
     private static final String MOUNT_FOLDER = "projects/agents";
 
@@ -85,22 +85,22 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
 
     private String createPack(String name, String parentPackId) throws Exception {
         String request = parentPackId == null ? body("name", name) : body("name", name, "parentPackId", parentPackId);
-        return read(mockMvc.perform(in(tenant, post("/kaya/packs"), ownerJwt(tenant), request))
+        return read(mockMvc.perform(in(tenant, post("/skills/packs"), ownerJwt(tenant), request))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
     }
 
     private void markRequired(String packId) throws Exception {
-        mockMvc.perform(in(tenant, put("/kaya/packs/" + packId + "/required"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, put("/skills/packs/" + packId + "/required"), ownerJwt(tenant),
                 "{\"required\":true}")).andExpect(status().isOk());
     }
 
     /** A member drafts the three loop workflows into the pack; returns the draft's id. */
     private String draftWorkflows(String packId) throws Exception {
-        String draftId = read(mockMvc.perform(in(tenant, post("/kaya/drafts"), proposerJwt, body("packId", packId)))
+        String draftId = read(mockMvc.perform(in(tenant, post("/skills/drafts"), proposerJwt, body("packId", packId)))
                 .andExpect(status().isCreated()).andReturn(), "$.data.id");
         for (String name : new String[] {AgentWorkflowConstant.WORKFLOW_PLAN, AgentWorkflowConstant.WORKFLOW_BUILD,
                 AgentWorkflowConstant.WORKFLOW_FIX}) {
-            mockMvc.perform(in(tenant, put("/kaya/drafts/" + draftId + "/files"), proposerJwt,
+            mockMvc.perform(in(tenant, put("/skills/drafts/" + draftId + "/files"), proposerJwt,
                             body("path", ".agents/workflows/" + name + ".md", "content", textOf(name))))
                     .andExpect(status().isOk());
         }
@@ -108,7 +108,7 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
     }
 
     private ResultActions submit(String draftId) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/changes/" + draftId + "/submit"), proposerJwt,
+        return mockMvc.perform(in(tenant, post("/skills/changes/" + draftId + "/submit"), proposerJwt,
                 body("reason", REASON)));
     }
 
@@ -119,7 +119,7 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
     }
 
     private void approve(String versionId) throws Exception {
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + versionId + "/reviews"), adminJwt,
+        mockMvc.perform(in(tenant, post("/skills/changes/" + versionId + "/reviews"), adminJwt,
                         body("decision", "APPROVE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version.status").value("APPROVED"));
@@ -132,11 +132,11 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
     /** The workflow paths the newest release of the tenant's plan repository delivers. */
     private List<String> releasedWorkflowPaths() {
         return jdbcTemplate.queryForList("""
-                SELECT e->>'path' FROM kaya.releases r
-                JOIN kaya.repositories p ON p.id = r.repository_id
+                SELECT e->>'path' FROM skills.releases r
+                JOIN skills.repositories p ON p.id = r.repository_id
                 CROSS JOIN jsonb_array_elements(r.manifest) e
                 WHERE p.organization_id = ?::uuid AND p.remote_url = ?
-                  AND r.number = (SELECT max(number) FROM kaya.releases WHERE repository_id = r.repository_id)
+                  AND r.number = (SELECT max(number) FROM skills.releases WHERE repository_id = r.repository_id)
                   AND e->>'path' LIKE '.agents/workflows/%'
                 ORDER BY 1
                 """, String.class, tenant.id(), "github.com/" + APPROVAL_REPOSITORY);
@@ -144,7 +144,7 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
 
     /**
      * Workflows submitted into the required pack are not released while their version is in review, so the start of a
-     * run fails with 409 KAY_AGW_026 and the run is FAILED. Once an ADMIN approves the version, the newest release
+     * run fails with 409 SKL_AGW_026 and the run is FAILED. Once an ADMIN approves the version, the newest release
      * delivers the three workflow files, and the start of the next run succeeds with the plan workflow's path and
      * without its text, which leaves that run RUNNING.
      */
@@ -176,7 +176,7 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
     /**
      * Workflows drafted into a child pack that a repository mounts in a folder are refused at submit with
      * MOUNT_PATH_OUTSIDE_NAMESPACE, because the workflow folder is outside that pack's namespace. The start of a run
-     * then fails with 409 KAY_AGW_026 naming the plan workflow, the run is FAILED, and the newest release of the plan
+     * then fails with 409 SKL_AGW_026 naming the plan workflow, the run is FAILED, and the newest release of the plan
      * repository delivers no workflow file.
      */
     @Test
@@ -188,7 +188,7 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
                 "github.com/o" + uniqueSuffix() + "/r", RepositoryStatus.ACTIVE);
         repository.setId(null);
         repository = repositoryRepository.saveAndFlush(repository);
-        mockMvc.perform(in(tenant, put("/kaya/repositories/" + repository.getId() + "/packs"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, put("/skills/repositories/" + repository.getId() + "/packs"), ownerJwt(tenant),
                         "{\"packs\":[{\"packId\":\"" + requiredPackId + "\"},{\"packId\":\"" + childPackId
                                 + "\",\"rootPath\":\"" + MOUNT_FOLDER + "\"}]}"))
                 .andExpect(status().isOk());

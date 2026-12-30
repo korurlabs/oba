@@ -36,13 +36,13 @@ class MachineAccountReadsIT extends AbstractIngestIT {
     private MachineUsageQueryService machineUsageQueryService;
 
     private void useAccount(Machine machine, String accountId) {
-        jdbcTemplate.update("UPDATE kaya.machines SET account_id = ?::uuid WHERE id = ?::uuid", accountId, machine.machineId());
+        jdbcTemplate.update("UPDATE skills.machines SET account_id = ?::uuid WHERE id = ?::uuid", accountId, machine.machineId());
     }
 
     private void snapshot(Tenant tenant, Machine machine, String accountId, double fiveHour, Instant resetsAt,
             Instant capturedAt) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.machine_usage_snapshots
+                INSERT INTO skills.machine_usage_snapshots
                     (organization_id, machine_id, account_id, session_id, five_hour_used_percentage, five_hour_resets_at,
                      captured_at, received_at)
                 VALUES (?, ?::uuid, ?::uuid, 'sess', ?, ?::timestamptz, ?::timestamptz, ?::timestamptz)
@@ -66,7 +66,7 @@ class MachineAccountReadsIT extends AbstractIngestIT {
             useAccount(one, first.toString());
             useAccount(two, first.toString());
             useAccount(three, second.toString());
-            jdbcTemplate.update("UPDATE kaya.machines SET status = 'RETIRED' WHERE id = ?::uuid", two.machineId());
+            jdbcTemplate.update("UPDATE skills.machines SET status = 'RETIRED' WHERE id = ?::uuid", two.machineId());
 
             Map<UUID, MachineAccountSummaryResponse> summaries = machineQueryService.getAccountSummaries(
                     tenant.organization().getId(), List.of(first, second, empty));
@@ -171,7 +171,7 @@ class MachineAccountReadsIT extends AbstractIngestIT {
             useAccount(on, account);
             useAccount(elsewhere, other);
 
-            mockMvc.perform(in(tenant, get("/kaya/machines").param("accountId", account), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines").param("accountId", account), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].id").value(on.machineId()));
@@ -186,7 +186,7 @@ class MachineAccountReadsIT extends AbstractIngestIT {
             useAccount(registerMachine(foreign, eve, "eves"), account);
             registerMachine(tenant, signIn(tenant, "ada"), "adas");
 
-            mockMvc.perform(in(tenant, get("/kaya/machines").param("accountId", account), jwtOf(tenant.member().getUser()), null))
+            mockMvc.perform(in(tenant, get("/skills/machines").param("accountId", account), jwtOf(tenant.member().getUser()), null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
         }

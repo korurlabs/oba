@@ -190,24 +190,24 @@ public class SecurityConstant {
     // --- API token chain ---
     public static final String AUTHORIZATION_BEARER_PREFIX = "Bearer ";
 
-    // --- Kaya machine tokens ---
+    // --- Skills machine tokens ---
     // Paths the recorder calls with a machine token to record sessions; the only machine paths open to a
-    // token whose user has no Kaya app
-    public static final String KAYA_MACHINE_TOKEN_INGEST_PATH = "/kaya/ingest/**";
-    // Paths the CLI calls with a machine token to read and change agent config; each needs the Kaya app
-    public static final String KAYA_MACHINE_TOKEN_DELIVERY_PATH = "/kaya/delivery/**";
+    // token whose user has no Skills app
+    public static final String SKILLS_MACHINE_TOKEN_INGEST_PATH = "/skills/ingest/**";
+    // Paths the CLI calls with a machine token to read and change agent config; each needs the Skills app
+    public static final String SKILLS_MACHINE_TOKEN_DELIVERY_PATH = "/skills/delivery/**";
     // Paths only a machine token may call; any other credential sent there is refused
-    public static final List<String> KAYA_MACHINE_TOKEN_PATHS = List.of(
-            KAYA_MACHINE_TOKEN_INGEST_PATH,
-            KAYA_MACHINE_TOKEN_DELIVERY_PATH);
+    public static final List<String> SKILLS_MACHINE_TOKEN_PATHS = List.of(
+            SKILLS_MACHINE_TOKEN_INGEST_PATH,
+            SKILLS_MACHINE_TOKEN_DELIVERY_PATH);
     // Ingest records sessions and serves no config, so it stays open to every live token of an ACTIVE
     // machine without the membership and app checks
-    public static final List<ApiTokenEndpoint> KAYA_MACHINE_TOKEN_EXEMPT_ENDPOINTS = List.of(
-            new ApiTokenEndpoint(HttpMethod.POST, KAYA_MACHINE_TOKEN_INGEST_PATH));
+    public static final List<ApiTokenEndpoint> SKILLS_MACHINE_TOKEN_EXEMPT_ENDPOINTS = List.of(
+            new ApiTokenEndpoint(HttpMethod.POST, SKILLS_MACHINE_TOKEN_INGEST_PATH));
     // A batch holds at most 500 events and 50 handoffs, and a delivery proposal may carry one file of
     // 5 MiB, which is about 7 MB as base64; 8 MiB bounds what one request may make the server buffer
     // before the token's user is even known to be within the rate limit.
-    public static final int KAYA_MACHINE_TOKEN_MAX_BODY_BYTES = 8 * 1024 * 1024;
+    public static final int SKILLS_MACHINE_TOKEN_MAX_BODY_BYTES = 8 * 1024 * 1024;
 
     // --- Agent tokens ---
     // An agent may call every path its membership role and app grants allow, so it reserves none. The
@@ -216,10 +216,10 @@ public class SecurityConstant {
     public static final String AGENT_TOKEN_CURRENT_USER_PATH = "/users/me";
     public static final List<ApiTokenEndpoint> AGENT_TOKEN_EXEMPT_ENDPOINTS = List.of(
             new ApiTokenEndpoint(HttpMethod.GET, AGENT_TOKEN_CURRENT_USER_PATH));
-    // The Kaya web API is refused to an agent token even with the Kaya grant: it reads every member's
+    // The Skills web API is refused to an agent token even with the Skills grant: it reads every member's
     // transcripts and changes the lessons and plan feedback delivered into people's sessions. The
-    // agent's runs reach Kaya with the machine token an admin registered for the agent instead.
-    public static final String AGENT_TOKEN_REFUSED_KAYA_PATH = "/kaya/**";
+    // agent's runs reach Skills with the machine token an admin registered for the agent instead.
+    public static final String AGENT_TOKEN_REFUSED_SKILLS_PATH = "/skills/**";
     // Kazan's GitHub pull request reads are refused to an agent token as well. A run's session can be
     // steered by text it reads, and these reads list the titles, branches, authors and states of the pull
     // requests in every repository of the organization the GitHub App sees. No agent flow needs them.
@@ -273,7 +273,7 @@ public class SecurityConstant {
     public static final List<String> CORS_ORIGIN_PATTERNS = List.of("https://*.sensey.io", "https://*.korur.com");
 
     // --- CORS request headers beyond the defaults ---
-    // A client that reconnects to a server-sent event stream, such as the Kaya session stream, may
+    // A client that reconnects to a server-sent event stream, such as the Skills session stream, may
     // send the id of the last event it received; the preflight must allow it or the reconnect fails.
     public static final String HEADER_LAST_EVENT_ID = "Last-Event-ID";
 

@@ -49,7 +49,7 @@ import com.korur.oba.apps.skills.agentsfile.enums.AgentsFilePlacement;
  * parse; composed by the release domain.
  */
 @Entity
-@Table(name = "agents_files", schema = "kaya")
+@Table(name = "agents_files", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

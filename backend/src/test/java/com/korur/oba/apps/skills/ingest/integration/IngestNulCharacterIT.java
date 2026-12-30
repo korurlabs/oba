@@ -59,15 +59,15 @@ class IngestNulCharacterIT extends AbstractIngestIT {
 
     private List<Map<String, Object>> handoffsOf(String sessionId) {
         return jdbcTemplate.queryForList("""
-                SELECT h.path, h.content FROM kaya.session_handoff_snapshots h
-                JOIN kaya.sessions c ON c.id = h.session_id WHERE c.session_id = ?
+                SELECT h.path, h.content FROM skills.session_handoff_snapshots h
+                JOIN skills.sessions c ON c.id = h.session_id WHERE c.session_id = ?
                 """, sessionId);
     }
 
     private Map<String, Object> sessionRowOf(String sessionId) {
         return jdbcTemplate.queryForMap("""
                 SELECT c.title, c.first_prompt, c.branch, c.claude_code_version
-                FROM kaya.sessions c WHERE c.session_id = ?
+                FROM skills.sessions c WHERE c.session_id = ?
                 """, sessionId);
     }
 
@@ -109,8 +109,8 @@ class IngestNulCharacterIT extends AbstractIngestIT {
             assertEquals(2L, eventCount(session));
             assertEquals(List.of(Map.of("path", "export/backend.md", "content", NOTE_CONTENT)), handoffsOf(session));
             assertEquals(0L, jdbcTemplate.queryForObject("""
-                    SELECT count(*) FROM kaya.plans p
-                    JOIN kaya.sessions c ON c.repository_id = p.repository_id WHERE c.session_id = ?
+                    SELECT count(*) FROM skills.plans p
+                    JOIN skills.sessions c ON c.repository_id = p.repository_id WHERE c.session_id = ?
                     """, Long.class, session));
         }
 
@@ -127,9 +127,9 @@ class IngestNulCharacterIT extends AbstractIngestIT {
                     .andExpect(jsonPath("$.data.acknowledgedSeq").value(1));
 
             List<Map<String, Object>> plans = jdbcTemplate.queryForList("""
-                    SELECT p.kind::text AS kind, v.content FROM kaya.plans p
-                    JOIN kaya.plan_versions v ON v.plan_id = p.id
-                    JOIN kaya.sessions c ON c.repository_id = p.repository_id WHERE c.session_id = ?
+                    SELECT p.kind::text AS kind, v.content FROM skills.plans p
+                    JOIN skills.plan_versions v ON v.plan_id = p.id
+                    JOIN skills.sessions c ON c.repository_id = p.repository_id WHERE c.session_id = ?
                     """, session);
             assertEquals(List.of(Map.of("kind", "SESSION", "content", "1. **Goal**: Export the board.\n")), plans);
         }
@@ -152,8 +152,8 @@ class IngestNulCharacterIT extends AbstractIngestIT {
                     .andExpect(jsonPath("$.data.acknowledgedSeq").value(1));
 
             String payload = jdbcTemplate.queryForObject("""
-                    SELECT e.payload::text FROM kaya.session_events e
-                    JOIN kaya.sessions c ON c.id = e.session_id WHERE c.session_id = ? AND e.seq = 1
+                    SELECT e.payload::text FROM skills.session_events e
+                    JOIN skills.sessions c ON c.id = e.session_id WHERE c.session_id = ? AND e.seq = 1
                     """, String.class, session);
             Map<String, Object> stored = MAPPER.readValue(payload, new TypeReference<>() {
             });

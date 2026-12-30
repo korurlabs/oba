@@ -12,7 +12,7 @@ import com.korur.oba.apps.skills.version.enums.FileChange;
 
 /**
  * One path that the draft and the owner's current version both changed, differently, since the
- * draft's base. It travels in the errorValues of a 409 KAY_CFG_002 under the key "conflicts".
+ * draft's base. It travels in the errorValues of a 409 SKL_CFG_002 under the key "conflicts".
  */
 @Schema(description = "A path both the draft and the current version changed since the draft's base")
 public record RebaseConflict(

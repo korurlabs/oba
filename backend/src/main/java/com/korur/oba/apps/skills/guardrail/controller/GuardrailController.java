@@ -44,7 +44,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/kaya/guardrails")
+@RequestMapping("/skills/guardrails")
 @Tag(name = "Guardrails", description = "Guardrail files of pack and root project versions")
 public class GuardrailController {
 
@@ -90,7 +90,7 @@ public class GuardrailController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID or the id not a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no such guardrail"),
+            @ApiResponse(responseCode = "404", description = "SKL_NF_001: the organization has no such guardrail"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<GuardrailDetailResponse>> getGuardrail(

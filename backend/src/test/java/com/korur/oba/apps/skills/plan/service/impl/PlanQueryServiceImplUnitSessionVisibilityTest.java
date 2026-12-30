@@ -39,11 +39,11 @@ import java.util.UUID;
 import com.korur.oba.apps.skills.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewFolderValidator;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.skills.identity.mock_data.IdentityMocks;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.plan.dto.request.PlanQueryRequest;
@@ -86,7 +86,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 @ExtendWith(MockitoExtension.class)
 class PlanQueryServiceImplUnitSessionVisibilityTest {
 
-    private static final String FEATURE = "kaya-plans";
+    private static final String FEATURE = "skills-plans";
 
     @Mock
     private PlanRepository planRepository;
@@ -97,7 +97,7 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
     @Mock
     private SessionQueryService sessionQueryService;
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private RepositoryQueryService repositoryQueryService;
     @Mock
@@ -124,10 +124,10 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
     @BeforeEach
     void setUp() {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                sessionQueryService, kayaUserQueryService, repositoryQueryService,
-                organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://kaya.example.com/"),
-                new PlanMapper(repositoryQueryService, packQueryService, kayaUserQueryService, agentTicketReader,
-                        agentChatInputQueryService, sessionQueryService, new DeliveryProposalProperties("https://kaya.example.com/")),
+                sessionQueryService, skillsUserQueryService, repositoryQueryService,
+                organizationAccessQueryService, userAccessHelper, new DeliveryProposalProperties("https://skills.example.com/"),
+                new PlanMapper(repositoryQueryService, packQueryService, skillsUserQueryService, agentTicketReader,
+                        agentChatInputQueryService, sessionQueryService, new DeliveryProposalProperties("https://skills.example.com/")),
                 new LoggingService(), new SortResolver(new LoggingService()),
                 new PlanValidator(planVersionRepository, new LoggingService()), mock(AgentReviewValidator.class),
                 mock(AgentReviewFolderValidator.class));
@@ -158,7 +158,7 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
     private StoredPlan aSpecPlanOfAdaWithDeliveredFeedback() {
         Session adaSession = sessionOf(ada, "ada-session");
         Plan plan = Plan.builder().id(UUID.randomUUID()).organizationId(organizationId).repositoryId(repositoryId)
-                .kind(PlanKind.SPEC).title("Kaya plans").path("docs/spec.md").feature(FEATURE).userId(ada.getId())
+                .kind(PlanKind.SPEC).title("Skills plans").path("docs/spec.md").feature(FEATURE).userId(ada.getId())
                 .reviewState(PlanReviewState.OPEN).latestVersionNumber(1).latestSessionId(adaSession.getId()).build();
         PlanVersion version = PlanVersion.builder().id(UUID.randomUUID()).planId(plan.getId()).number(1)
                 .source(PlanVersionSource.FILE).sessionId(adaSession.getId()).content("x").lineCount(1)
@@ -321,7 +321,7 @@ class PlanQueryServiceImplUnitSessionVisibilityTest {
         void colleaguesSession_isNotFoundAndReadsNoPlan() {
             // Arrange
             when(sessionQueryService.getReadableEntityBySessionId(bo, organizationId, "ada-session"))
-                    .thenThrow(new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+                    .thenThrow(new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                             Map.of("sessionId", "ada-session")));
 
             // Act and Assert

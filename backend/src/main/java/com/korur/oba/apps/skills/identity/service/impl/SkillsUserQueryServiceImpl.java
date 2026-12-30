@@ -20,11 +20,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.apps.skills.identity.constant.IdentityConstant;
 import com.korur.oba.apps.skills.identity.constant.service.UserServiceLogConstant;
 import com.korur.oba.apps.skills.identity.helper.UserDisplayNameHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -39,9 +39,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class KayaUserQueryServiceImpl implements KayaUserQueryService {
+public class SkillsUserQueryServiceImpl implements SkillsUserQueryService {
 
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(KayaUserQueryServiceImpl.class);
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(SkillsUserQueryServiceImpl.class);
 
     private final UserQueryService userQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -150,7 +150,7 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
         // probed across tenants.
         if (organizationMemberQueryService.findMember(organizationId, userId).isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, UserServiceLogConstant.MEMBER_USER_NOT_FOUND, userId, organizationId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                     Map.of(IdentityConstant.FIELD_USER_ID, userId.toString()));
         }
     }

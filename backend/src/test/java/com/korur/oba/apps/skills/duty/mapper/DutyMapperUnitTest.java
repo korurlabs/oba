@@ -33,7 +33,7 @@ import com.korur.oba.apps.skills.duty.dto.response.DutyListResponse;
 import com.korur.oba.apps.skills.duty.dto.response.embedded.DutyReferenceResponse;
 import com.korur.oba.apps.skills.duty.entity.Duty;
 import com.korur.oba.apps.skills.duty.enums.DutyStatus;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.repository.entity.Repository;
 import com.korur.oba.apps.skills.repository.service.RepositoryQueryService;
 
@@ -65,7 +65,7 @@ class DutyMapperUnitTest {
     private final UUID repositoryId = UUID.randomUUID();
 
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
 
     @Mock
     private RepositoryQueryService repositoryQueryService;
@@ -111,7 +111,7 @@ class DutyMapperUnitTest {
             // A duty whose agent, named person and approver are three different users.
             Duty duty = aDutyApprovedBy(approverUserId);
             // The organization knows all three users and the repository.
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                     List.of(agentUserId, namedUserId, approverUserId)))
                     .thenReturn(Map.of(agentUserId, "Sample Agent", namedUserId, "Ada Example",
                             approverUserId, "Ben Example"));
@@ -149,7 +149,7 @@ class DutyMapperUnitTest {
             // A duty approved by the person who is told when it needs attention.
             Duty duty = aDutyApprovedBy(namedUserId);
             // The organization knows the agent and that person.
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
                     .thenReturn(Map.of(agentUserId, "Sample Agent", namedUserId, "Ada Example"));
 
             // Act: the duty is shown.
@@ -160,7 +160,7 @@ class DutyMapperUnitTest {
             assertThat(dutyDetail.namedUser()).isEqualTo(new DutyReferenceResponse(namedUserId, "Ada Example"));
             assertThat(dutyDetail.approver()).isEqualTo(new DutyReferenceResponse(namedUserId, "Ada Example"));
             // The people and the repository were each looked up once.
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
         }
 
@@ -170,7 +170,7 @@ class DutyMapperUnitTest {
             // Arrange
             // A duty whose approver and repository the organization does not know.
             Duty duty = aDutyApprovedBy(approverUserId);
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
                     .thenReturn(Map.of(agentUserId, "Sample Agent", namedUserId, "Ada Example"));
             when(repositoryQueryService.getEntitiesByIds(any(), any())).thenReturn(List.of());
 
@@ -194,7 +194,7 @@ class DutyMapperUnitTest {
             // A duty whose agent, named person and approver are three different users.
             Duty duty = aDutyApprovedBy(approverUserId);
             // The organization knows all three users and the repository.
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(agentUserId, namedUserId, approverUserId)))
                     .thenReturn(Map.of(agentUserId, "Sample Agent", namedUserId, "Ada Example",
                             approverUserId, "Ben Example"));
@@ -246,7 +246,7 @@ class DutyMapperUnitTest {
             assertThat(rows.get(0).id()).isEqualTo(first.getId());
             assertThat(rows.get(1).id()).isEqualTo(second.getId());
             // The users of both duties were asked for at once, and so were both repositories.
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(organizationId,
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(agentUserId, namedUserId, approverUserId, second.getAgentUserId(),
                             second.getNamedUserId(), second.getApproverUserId()));
             verify(repositoryQueryService, times(1)).getEntitiesByIds(organizationId,
@@ -262,7 +262,7 @@ class DutyMapperUnitTest {
             Duty second = aDutyApprovedBy(UUID.randomUUID());
             second.setAgentUserId(UUID.randomUUID());
             // The organization knows the shared person and the shared repository.
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
                     .thenReturn(Map.of(namedUserId, "Ada Example"));
             when(repositoryQueryService.getEntitiesByIds(any(), any())).thenReturn(List.of(aRepository()));
 
@@ -277,8 +277,8 @@ class DutyMapperUnitTest {
             assertThat(rows.get(0).repository()).isEqualTo(new DutyReferenceResponse(repositoryId, "village"));
             assertThat(rows.get(1).repository()).isEqualTo(new DutyReferenceResponse(repositoryId, "village"));
             // The people and the repositories were each looked up once, with every id asked for once.
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
-            verify(kayaUserQueryService).getDisplayNamesIncludingDeleted(organizationId,
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(any(), any());
+            verify(skillsUserQueryService).getDisplayNamesIncludingDeleted(organizationId,
                     Set.of(agentUserId, namedUserId, approverUserId, second.getAgentUserId(),
                             second.getApproverUserId()));
             verify(repositoryQueryService, times(1)).getEntitiesByIds(any(), any());
@@ -291,7 +291,7 @@ class DutyMapperUnitTest {
             // Arrange
             // A duty whose approver and repository the organization does not know.
             Duty duty = aDutyApprovedBy(approverUserId);
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(any(), any()))
                     .thenReturn(Map.of(agentUserId, "Sample Agent", namedUserId, "Ada Example"));
             when(repositoryQueryService.getEntitiesByIds(any(), any())).thenReturn(List.of());
 

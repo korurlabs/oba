@@ -53,16 +53,16 @@ public interface DutyJournalService {
      * @param runId the run that adds the entry
      * @param texts the three texts as the agent wrote them
      * @return the stored entry with its generated id and time
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_005 when the observation is
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_DTY_005 when the observation is
      *         missing, blank, longer than 2000 characters or holds a NUL character or an unpaired surrogate;
-     *         KAY_DTY_006 when the action is; KAY_DTY_007 when the reason is
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the agent's
+     *         SKL_DTY_006 when the action is; SKL_DTY_007 when the reason is
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_AGW_012 when the agent's
      *         organization has no such run, or the caller is not an agent
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_001 when the run belongs to
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SKL_AGW_001 when the run belongs to
      *         another agent
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_053 when the run works on a
-     *         ticket; KAY_AGW_019 when the run is not RUNNING; KAY_AGW_054 when the duty of the run is stopped, paused,
-     *         gone or belongs to another agent; KAY_DTY_008 when the run already added 20 entries
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_AGW_053 when the run works on a
+     *         ticket; SKL_AGW_019 when the run is not RUNNING; SKL_AGW_054 when the duty of the run is stopped, paused,
+     *         gone or belongs to another agent; SKL_DTY_008 when the run already added 20 entries
      */
     DutyJournalEntry addEntry(User agent, UUID runId, DutyJournalTextsInternal texts);
 }

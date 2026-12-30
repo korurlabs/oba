@@ -29,7 +29,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 @Entity
 @Table(
         name = "session_subagents",
-        schema = "kaya",
+        schema = "skills",
         uniqueConstraints = @UniqueConstraint(
                 name = "session_subagents_session_id_agent_id_uk", columnNames = {"session_id", "agent_id"}))
 @Getter
@@ -43,7 +43,7 @@ public class SessionSubagent extends BaseEntity {
     @JoinColumn(name = "session_id", nullable = false, updatable = false)
     private Session session;
 
-    // Claude's id of the subagent, not a Kaya agent.
+    // Claude's id of the subagent, not a Skills agent.
     @Column(name = "agent_id", length = 100, nullable = false, updatable = false)
     private String agentId;
 

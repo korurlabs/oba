@@ -15,7 +15,7 @@ import com.korur.oba.apps.skills.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.skills.agentwork.enums.AgentRunKind;
 
 /**
- * Limits and switches of agent runs. Bound from application.properties with prefix "oba.kaya.agent-runs";
+ * Limits and switches of agent runs. Bound from application.properties with prefix "oba.skills.agent-runs";
  * the defaults are the limits and switches an environment gets when it sets nothing.
  */
 @Getter

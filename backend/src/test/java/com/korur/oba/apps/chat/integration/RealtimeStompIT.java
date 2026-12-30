@@ -316,10 +316,10 @@ class RealtimeStompIT {
     }
 
     @Test
-    void onAppAccessRevoked_kayaLost_keepsTheSessionOpen() {
+    void onAppAccessRevoked_skillsLost_keepsTheSessionOpen() {
         Client client = connectAndSubscribe(userId, organizationId);
 
-        realtimeSessionRegistry.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.KAYA));
+        realtimeSessionRegistry.onAppAccessRevoked(new AppAccessRevokedEvent(userId, organizationId, App.SKILLS));
 
         realtimeSignalBus.publishToTopic(chatTopic(organizationId), TestSignal.of("still-open"));
         client.awaitSignal("still-open");

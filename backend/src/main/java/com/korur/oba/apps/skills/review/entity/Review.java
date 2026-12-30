@@ -34,7 +34,7 @@ import com.korur.oba.apps.skills.review.enums.ReviewDecision;
  * {@link com.korur.oba.apps.skills.review.service.ReviewQueryService}.
  */
 @Entity
-@Table(name = "reviews", schema = "kaya")
+@Table(name = "reviews", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

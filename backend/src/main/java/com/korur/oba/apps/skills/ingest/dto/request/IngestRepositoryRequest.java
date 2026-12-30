@@ -20,7 +20,7 @@ public record IngestRepositoryRequest(
         @Size(max = IngestConstant.REMOTE_URL_MAX_LENGTH, message = IngestConstant.REMOTE_URL_SIZE_MESSAGE)
         String remoteUrl,
 
-        @Schema(description = "Repository name, used only when Kaya connects the repository", nullable = true,
+        @Schema(description = "Repository name, used only when Skills connects the repository", nullable = true,
                 example = "village")
         @Size(max = IngestConstant.REPOSITORY_NAME_MAX_LENGTH, message = IngestConstant.REPOSITORY_NAME_SIZE_MESSAGE)
         String name

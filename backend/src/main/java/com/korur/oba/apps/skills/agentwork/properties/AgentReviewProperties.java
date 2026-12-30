@@ -23,7 +23,7 @@ import com.korur.oba.apps.skills.agentwork.util.RepositoryPathUtil;
 
 /**
  * Who may post pull request reviews through the reviewer account, and where. Bound from application.properties
- * with prefix "oba.kaya.agent-reviews" and read by
+ * with prefix "oba.skills.agent-reviews" and read by
  * {@link com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator}. The agent and the repositories are
  * empty by default, and then every agent review is refused.
  */
@@ -44,7 +44,7 @@ public class AgentReviewProperties {
      * An entry is "owner/name" for a whole repository, or "owner/name:folder" for one folder of it, such as
      * "korurlabs/example:apps/web". With a folder the agent reviews only pull requests that stay inside it and
      * decides only plans whose whole file scope is the folder or below it; any other plan waits for an administrator.
-     * For such an entry Kaya turns automatic merge on only where the rules of the default branch are sufficient.
+     * For such an entry Skills turns automatic merge on only where the rules of the default branch are sufficient.
      */
     private List<String> repositories = new ArrayList<>();
 
@@ -60,14 +60,14 @@ public class AgentReviewProperties {
      * How long the sweep waits after an ask for the reviewer agent's review of a head before it asks again,
      * long enough for a routine session to read the pull request and post its verdict.
      *
-     * A head without a recorded ask gets the same wait from the moment Kaya recorded it, so a longer wait also
+     * A head without a recorded ask gets the same wait from the moment Skills recorded it, so a longer wait also
      * delays the review of a head whose GitHub delivery was lost.
      */
     private Duration refireWait = Duration.ofMinutes(30);
 
     /**
      * How often one head is asked for at most, the GitHub delivery's ask included when it was recorded; an ask
-     * that came before Kaya had the row of the pull request is not counted. A head that got no
+     * that came before Skills had the row of the pull request is not counted. A head that got no
      * verdict after that many asks is left to a person, so a reviewer that keeps failing does not use up the
      * routine's fires.
      */

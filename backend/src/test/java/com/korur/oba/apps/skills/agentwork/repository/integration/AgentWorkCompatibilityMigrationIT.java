@@ -27,11 +27,14 @@ import com.korur.oba.support.ObaIntegrationTest;
 import com.korur.oba.support.ScratchDatabases;
 
 /**
- * Proves that the migrations which move agent work into Kaya leave the previous release working. A scratch database
+ * Proves that the migrations which move agent work into Skills leave the previous release working. A scratch database
  * is migrated to 1.2.156, the schema in production, and seeded with a row in every table the previous release wrote:
  * runs, plans of two versions, a pull request and a workflow text. After the migration, every row is reachable through
  * the new tables and through the old names, and the statements the previous release issues, through the old names,
  * still read and write the same rows the new code reads and writes.
+ *
+ * The scratch database stays at a version before the schema was renamed to skills, so the SQL run on it
+ * names the former schema kaya and its enum types.
  */
 class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
 
@@ -176,7 +179,7 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
      * are reachable through the new tables and the old names. Ticket A's two plan versions become one approved plan
      * with both versions under their old ids and the approval as feedback, with the build run and the pull request on
      * the approved version; ticket B's proposed plan becomes an open plan without feedback. The plans' repository is
-     * listed in Kaya, and every run keeps the owner its agent had at the run, which the four-eyes check of pull request
+     * listed in Skills, and every run keeps the owner its agent had at the run, which the four-eyes check of pull request
      * approval reads, with the pull request on the build run that opened it.
      */
     @Test
@@ -220,7 +223,7 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
         assertEquals(planOfB, jdbc.queryForObject(
                 "SELECT id FROM kaya.agent_plan_versions WHERE ticket_id = ?", UUID.class, ticketB));
 
-        // The repository the plans name is listed in Kaya, in the form Kaya stores it.
+        // The repository the plans name is listed in Skills, in the form Skills stores it.
         assertEquals(1L, rowCount("SELECT count(*) FROM kaya.repositories WHERE organization_id = ? "
                 + "AND remote_url = 'github.com/korurlabs/oba-it'", organization));
 

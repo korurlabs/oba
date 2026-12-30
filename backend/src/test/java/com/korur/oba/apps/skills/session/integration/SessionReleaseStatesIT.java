@@ -46,18 +46,18 @@ class SessionReleaseStatesIT extends AbstractIngestIT {
         session = sessionId();
         remote = remote();
         send(machine.token(), batch(machine, session, remote, events(1, 1))).andExpect(status().isOk());
-        UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM kaya.sessions WHERE session_id = ?",
+        UUID repositoryId = jdbcTemplate.queryForObject("SELECT repository_id FROM skills.sessions WHERE session_id = ?",
                 UUID.class, session);
         UUID set = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.packs (organization_id, name) VALUES (?, ?) RETURNING id
+                INSERT INTO skills.packs (organization_id, name) VALUES (?, ?) RETURNING id
                 """, UUID.class, tenant.organization().getId(), "pack-" + uniqueSuffix());
         UUID version = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.versions (organization_id, pack_id, number, status, proposed_by, source)
+                INSERT INTO skills.versions (organization_id, pack_id, number, status, proposed_by, source)
                 VALUES (?, ?, 1, 'APPROVED'::version_version_status_enum, ?, 'SEED'::version_version_source_enum)
                 RETURNING id
                 """, UUID.class, tenant.organization().getId(), set, ada.user().getId());
         releaseId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.releases (repository_id, number, cause_version_id, manifest, manifest_sha256, signature, key_id)
+                INSERT INTO skills.releases (repository_id, number, cause_version_id, manifest, manifest_sha256, signature, key_id)
                 VALUES (?, 4, ?, '[]'::jsonb, ?, 'c2ln', 'test-key') RETURNING id
                 """, UUID.class, repositoryId, version, MANIFEST_SHA);
     }
@@ -77,7 +77,7 @@ class SessionReleaseStatesIT extends AbstractIngestIT {
     private Map<String, Object> sessionRowOf() {
         return jdbcTemplate.queryForMap("""
                 SELECT release_id, release_state::text AS state, delivered_by::text AS delivered_by
-                FROM kaya.sessions WHERE session_id = ?
+                FROM skills.sessions WHERE session_id = ?
                 """, session);
     }
 
@@ -165,7 +165,7 @@ class SessionReleaseStatesIT extends AbstractIngestIT {
     void aReleaseThatIsLaterDeleted_leavesTheSessionWithItsStateButNoRelease() throws Exception {
         report(4, MANIFEST_SHA, "FRESH", "LAUNCHER");
 
-        jdbcTemplate.update("DELETE FROM kaya.releases WHERE id = ?", releaseId);
+        jdbcTemplate.update("DELETE FROM skills.releases WHERE id = ?", releaseId);
 
         Map<String, Object> row = sessionRowOf();
         assertNull(row.get("release_id"));
@@ -186,7 +186,7 @@ class SessionReleaseStatesIT extends AbstractIngestIT {
     void sessionDetail_showsEveryReportedField() throws Exception {
         report(4, MANIFEST_SHA, "CACHED", "HOOK");
 
-        mockMvc.perform(in(tenant, get("/kaya/sessions/" + session), ada.jwt(), null))
+        mockMvc.perform(in(tenant, get("/skills/sessions/" + session), ada.jwt(), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.releaseId").value(releaseId.toString()))
                 .andExpect(jsonPath("$.data.releaseNumber").value(4))

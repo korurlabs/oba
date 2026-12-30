@@ -175,7 +175,7 @@ public record TicketDetailResponse(
         @Schema(description = "Expiration details; null unless the type is EXPIRATION", nullable = true)
         TicketExpirationResponse expiration,
 
-        // Whether agents ever ran on the ticket, so it links to its runs in Kaya after its agents are unassigned.
+        // Whether agents ever ran on the ticket, so it links to its runs in Skills after its agents are unassigned.
         @Schema(description = "True when an agent run of any kind or state was ever stored for the ticket",
                 example = "false")
         boolean hasAgentRuns,

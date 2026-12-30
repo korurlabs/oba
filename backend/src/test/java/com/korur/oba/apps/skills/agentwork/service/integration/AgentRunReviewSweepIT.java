@@ -54,8 +54,8 @@ import com.korur.oba.dojo.util.JsonUtil;
 
 /**
  * The sweep's asks for the reviewer agent's review against the real application and database. An agent run's
- * open pull request whose head has no recorded ask, because the delivery was lost or blocked or came before Kaya had
- * the pull request, is asked for by the first sweep after the wait since Kaya recorded that head. The record of an ask,
+ * open pull request whose head has no recorded ask, because the delivery was lost or blocked or came before Skills had
+ * the pull request, is asked for by the first sweep after the wait since Skills recorded that head. The record of an ask,
  * by the sweep or by a delivery, keeps the following sweeps from asking for that head again before the wait has passed.
  * GitHub is played by the GitHub client spies, which show the pull request open at the recorded head, and the routine
  * vendor by the spy every fire is counted on. The sweep that reads the pull requests reports an open code quality
@@ -146,7 +146,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
     void askForMissingReviews_afterTheWait_asksAgain() {
         // Arrange: the first sweep asked, and that ask is moved back past the wait.
         agentRunSweepService.askForMissingReviews();
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET review_fired_at = now() - interval '31 minutes' "
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET review_fired_at = now() - interval '31 minutes' "
                 + "WHERE id = ?", pullRequestId);
         clearInvocations(anthropicRoutineClient);
 
@@ -175,14 +175,14 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A delivery normally comes before Kaya has the pull request's row, so its ask is recorded nowhere; the wait since
+     * A delivery normally comes before Skills has the pull request's row, so its ask is recorded nowhere; the wait since
      * the row was created keeps the sweep from asking a second time.
      */
     @Test
-    @DisplayName("A head a delivery asked for before Kaya had the pull request is not asked for by the next sweep")
+    @DisplayName("A head a delivery asked for before Skills had the pull request is not asked for by the next sweep")
     void askForMissingReviews_deliveryBeforeTheRow_asksNothing() {
-        // Arrange: the delivery asks while Kaya has no row of the pull request, and the row is created after it.
-        jdbcTemplate.update("DELETE FROM kaya.agent_pull_requests WHERE id = ?", pullRequestId);
+        // Arrange: the delivery asks while Skills has no row of the pull request, and the row is created after it.
+        jdbcTemplate.update("DELETE FROM skills.agent_pull_requests WHERE id = ?", pullRequestId);
         agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, HEAD_SHA);
         pullRequestId = insertPullRequest(0);
 
@@ -199,7 +199,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A head whose delivery was lost is asked for exactly once, by the first sweep after the wait")
     void askForMissingReviews_lostDelivery_asksExactlyOnceAfterTheWait() {
-        // Arrange: Kaya recorded the pull request just now, and no delivery asked for its head.
+        // Arrange: Skills recorded the pull request just now, and no delivery asked for its head.
         setPullRequestCreatedMinutesAgo(0);
 
         // Act and assert: a sweep within the wait fires nothing.
@@ -221,8 +221,8 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A due head is not asked for while its ticket has an open run, and once by the next sweep after it")
     void askForMissingReviews_openRun_asksOnceAfterItEnded() {
-        // Arrange: the wait since Kaya recorded the head has passed, but the ticket's run is open.
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'QUEUED'::kaya_agent_run_state_enum, "
+        // Arrange: the wait since Skills recorded the head has passed, but the ticket's run is open.
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'QUEUED'::skills_agent_run_state_enum, "
                 + "finished_at = NULL WHERE id = ?::uuid", build.runId());
 
         // Act and assert: a sweep during the run fires nothing and records no ask.
@@ -243,9 +243,9 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
     @Test
     @DisplayName("A new commit on an older pull request is asked for by its delivery only, not by the sweeps around it")
     void askForMissingReviews_newCommitOnAnOlderPullRequest_leavesTheAskToItsDelivery() {
-        // Arrange: the older head was asked for, and then a new commit moved the head on Kaya's row and on GitHub.
+        // Arrange: the older head was asked for, and then a new commit moved the head on Skills' row and on GitHub.
         agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, HEAD_SHA);
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, head_pushed_at = now() WHERE id = ?",
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET head_sha = ?, head_pushed_at = now() WHERE id = ?",
                 NEW_HEAD_SHA, pullRequestId);
         doReturn(Optional.of(openPullRequestAt(pullRequestOnGithub.authorLogin(), NEW_HEAD_SHA)))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
@@ -271,7 +271,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         // Arrange: the older head was asked for, a new commit moved the head longer than the wait ago, and no
         // delivery asked for it.
         agentReviewService.recordReviewAsk(tenant.organization().getId(), APPROVAL_REPOSITORY, number, HEAD_SHA);
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, "
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET head_sha = ?, "
                 + "head_pushed_at = now() - make_interval(mins => ?) WHERE id = ?",
                 NEW_HEAD_SHA, MINUTES_PAST_THE_WAIT, pullRequestId);
         doReturn(Optional.of(openPullRequestAt(pullRequestOnGithub.authorLogin(), NEW_HEAD_SHA)))
@@ -293,7 +293,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         // Arrange: the reviewer agent's verdict on the head is recorded while the sweep reads the pull request on
         // GitHub, which is after the sweep read the row and before it claims the ask.
         doAnswer((InvocationOnMock invocation) -> {
-            jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET reviewed_head_sha = ? WHERE id = ?", HEAD_SHA,
+            jdbcTemplate.update("UPDATE skills.agent_pull_requests SET reviewed_head_sha = ? WHERE id = ?", HEAD_SHA,
                     pullRequestId);
             return Optional.of(pullRequestOnGithub);
         }).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
@@ -303,7 +303,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
         // Assert: the sweep fired nothing, and no ask was recorded for the head.
         verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
-        assertThat(jdbcTemplate.queryForObject("SELECT review_fire_count FROM kaya.agent_pull_requests WHERE id = ?",
+        assertThat(jdbcTemplate.queryForObject("SELECT review_fire_count FROM skills.agent_pull_requests WHERE id = ?",
                 Integer.class, pullRequestId)).isZero();
     }
 
@@ -328,9 +328,9 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         verify(githubReviewerClient, times(2)).isAutoMergeOn(APPROVAL_REPOSITORY, number);
         verify(githubReviewerClient).disableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID);
         // Assert: the head is stored as refused, the ticket heard of it once, and no review was asked for.
-        assertThat(jdbcTemplate.queryForObject("SELECT folder_refused_head_sha FROM kaya.agent_pull_requests "
+        assertThat(jdbcTemplate.queryForObject("SELECT folder_refused_head_sha FROM skills.agent_pull_requests "
                 + "WHERE id = ?", String.class, pullRequestId)).isEqualTo(HEAD_SHA);
-        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN kaya.agent_pull_requests p "
+        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN skills.agent_pull_requests p "
                 + "ON p.ticket_id = c.ticket_id WHERE p.id = ? AND strpos(c.content, 'not shown to stay inside') > 0",
                 pullRequestId)).isEqualTo(1L);
         verify(anthropicRoutineClient, never()).fire(anyString(), anyString(), anyString());
@@ -364,10 +364,10 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         verify(githubReviewerClient, times(2)).readMergeState(APPROVAL_REPOSITORY, number, NODE_ID);
         verify(githubApprovalsClient).createCodeQualityCheckRun(APPROVAL_REPOSITORY, HEAD_SHA,
                 pullRequestId.toString());
-        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN kaya.agent_pull_requests p "
+        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN skills.agent_pull_requests p "
                 + "ON p.ticket_id = c.ticket_id WHERE p.id = ? AND strpos(c.content, 'open code quality warning') > 0",
                 pullRequestId)).isEqualTo(1L);
-        assertThat(jdbcTemplate.queryForObject("SELECT code_quality_head_sha FROM kaya.agent_pull_requests "
+        assertThat(jdbcTemplate.queryForObject("SELECT code_quality_head_sha FROM skills.agent_pull_requests "
                 + "WHERE id = ?", String.class, pullRequestId)).isEqualTo(HEAD_SHA);
     }
 
@@ -420,14 +420,14 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
         verify(githubReviewerClient).enableAutoMerge(APPROVAL_REPOSITORY, number, NODE_ID, HEAD_SHA);
         assertThat(mergeRetry()).isEqualTo(Map.of("merge_stuck_head_sha", HEAD_SHA, "waiting", true,
                 "merge_retry_count", 1, "merge_retry_open", false, "merge_left_to_person", true));
-        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN kaya.agent_pull_requests p "
+        assertThat(count("SELECT count(*) FROM kazan.comments c JOIN skills.agent_pull_requests p "
                 + "ON p.ticket_id = c.ticket_id WHERE p.id = ? AND strpos(c.content, 'automatic merge off on') > 0",
                 pullRequestId)).isEqualTo(1L);
     }
 
     // The reviewed head is approved, mergeable and cleared, with auto-merge on, but not in the merge queue.
     private void anApprovedHeadIsStuck() {
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET reviewed_head_sha = ? WHERE id = ?", HEAD_SHA,
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET reviewed_head_sha = ? WHERE id = ?", HEAD_SHA,
                 pullRequestId);
         // The head changes no agent configuration, its CI has not started, and the repository has no size check.
         doReturn(Optional.of(new GithubComparisonPayload("ahead",
@@ -447,27 +447,27 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
     // Moves the last sighting or attempt back past the 5 minutes the sweep waits.
     private void passTheMergeRetryWait() {
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET merge_stuck_since = now() - interval '6 minutes' "
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET merge_stuck_since = now() - interval '6 minutes' "
                 + "WHERE id = ?", pullRequestId);
     }
 
     // What the pull request's row holds about its stuck head.
     private Map<String, Object> mergeRetry() {
         return jdbcTemplate.queryForMap("SELECT merge_stuck_head_sha, merge_stuck_since IS NOT NULL AS waiting, "
-                + "merge_retry_count, merge_retry_open, merge_left_to_person FROM kaya.agent_pull_requests "
+                + "merge_retry_count, merge_retry_open, merge_left_to_person FROM skills.agent_pull_requests "
                 + "WHERE id = ?", pullRequestId);
     }
 
     /** Ends the build run, because an open run of the ticket holds back every ask for a review. */
     private void endBuildRun() {
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
     }
 
     /** Stores the build run's open pull request at the head, created the given minutes ago; returns the row's id. */
     private UUID insertPullRequest(int createdMinutesAgo) {
         return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO skills.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                       repository_full_name, number, url, head_branch, head_sha,
                                                       created_at)
                 VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?,
@@ -477,9 +477,9 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
                 number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, HEAD_SHA, createdMinutesAgo);
     }
 
-    /** Moves the moment Kaya recorded the pull request, which the wait for its first head counts from. */
+    /** Moves the moment Skills recorded the pull request, which the wait for its first head counts from. */
     private void setPullRequestCreatedMinutesAgo(int minutes) {
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET created_at = now() - make_interval(mins => ?) "
+        jdbcTemplate.update("UPDATE skills.agent_pull_requests SET created_at = now() - make_interval(mins => ?) "
                 + "WHERE id = ?", minutes, pullRequestId);
     }
 
@@ -493,7 +493,7 @@ class AgentRunReviewSweepIT extends AbstractAgentRunIT {
 
     /** The head last asked for and how often, as the pull request's row holds them. */
     private Map<String, Object> asks() {
-        return jdbcTemplate.queryForMap("SELECT review_fired_head_sha, review_fire_count FROM kaya.agent_pull_requests "
+        return jdbcTemplate.queryForMap("SELECT review_fired_head_sha, review_fire_count FROM skills.agent_pull_requests "
                 + "WHERE id = ?", pullRequestId);
     }
 }

@@ -118,7 +118,7 @@ public final class LessonConstant {
     // Reads of a token per minute, pages of the list (a 304 included) and searches together: each
     // makes PostgreSQL pass over every applicable lesson. One read of the CLI requests at most 100
     // pages and starts again at most twice, so at most 300 requests; the CLI reads at a session start
-    // and for oba kaya lessons list, and 600 lets it make two such reads within one minute, or
+    // and for oba skills lessons list, and 600 lets it make two such reads within one minute, or
     // hundreds of reads of a few pages. A token past it is a runaway or hostile client. An import
     // searches each title of its file once on every run, so a file of more than about 600 titles
     // meets this budget part way however often it runs.
@@ -141,8 +141,8 @@ public final class LessonConstant {
     // options are charged here too, before the organization: without a budget the web reads would take
     // places among the reads at once as fast as a client could ask.
     public static final int DELIVERY_USER_READS_PER_MINUTE = 1_200;
-    // Lessons a token adds per minute. A lesson is added by hand with oba kaya lessons add, or by oba
-    // kaya lessons import, one after another for each title of a file its scope does not hold yet; real
+    // Lessons a token adds per minute. A lesson is added by hand with oba skills lessons add, or by oba
+    // skills lessons import, one after another for each title of a file its scope does not hold yet; real
     // lessons files hold tens. Every added lesson makes each later read of the organization longer, so
     // a runaway or hostile token is held to a tenth of its reads. An import of more than 60 new lessons
     // stops at the refusal; run again a minute later, it skips the titles already added and goes on.

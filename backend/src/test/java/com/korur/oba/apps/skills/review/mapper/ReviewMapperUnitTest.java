@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.release.dto.response.ReleaseResponse;
 import com.korur.oba.apps.skills.release.service.ReleaseQueryService;
 import com.korur.oba.apps.skills.review.dto.request.AgentChangeReviewDecisionRequest;
@@ -55,7 +55,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * responses and of a version copied with its approver, so a field left out of a mapping fails here.
  *
  * Bigger picture:
- * The reviewers' names come from a mocked {@link KayaUserQueryService} and the repository counts
+ * The reviewers' names come from a mocked {@link SkillsUserQueryService} and the repository counts
  * from a mocked {@link ReleaseQueryService}, so a test chooses what they hold and checks that a list
  * reads each once.
  *
@@ -71,7 +71,7 @@ class ReviewMapperUnitTest {
     private static final UUID ORGANIZATION = UUID.randomUUID();
 
     @Mock
-    private KayaUserQueryService kayaUserQueryService;
+    private SkillsUserQueryService skillsUserQueryService;
     @Mock
     private ReleaseQueryService releaseQueryService;
 
@@ -79,7 +79,7 @@ class ReviewMapperUnitTest {
 
     @BeforeEach
     void setUp() {
-        mapper = new ReviewMapper(kayaUserQueryService, releaseQueryService, new ReviewAccessHelper());
+        mapper = new ReviewMapper(skillsUserQueryService, releaseQueryService, new ReviewAccessHelper());
     }
 
     // A saved approval with every field set to a distinct value.
@@ -171,7 +171,7 @@ class ReviewMapperUnitTest {
             // Arrange
             // A saved approval by Grace.
             Review review = anApproval();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, List.of(review.getReviewerId())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, List.of(review.getReviewerId())))
                     .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
 
             // Act: the review is described.
@@ -194,7 +194,7 @@ class ReviewMapperUnitTest {
             // Grace approved and has left the platform since; the lookup that keeps people who left
             // still names her.
             Review review = anApproval();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, List.of(review.getReviewerId())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, List.of(review.getReviewerId())))
                     .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
 
             // Act: the review is described.
@@ -216,7 +216,7 @@ class ReviewMapperUnitTest {
             // Arrange
             // A saved approval by Grace.
             Review review = anApproval();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(review.getReviewerId())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(review.getReviewerId())))
                     .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
 
             // Act: the page's reviews are described.
@@ -242,7 +242,7 @@ class ReviewMapperUnitTest {
             Review comment = anApproval();
             comment.setReviewerId(approval.getReviewerId());
             comment.setDecision(ReviewDecision.COMMENT);
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(approval.getReviewerId())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(approval.getReviewerId())))
                     .thenReturn(Map.of(approval.getReviewerId(), "Grace Hopper"));
 
             // Act: the page's reviews are described, oldest first.
@@ -252,7 +252,7 @@ class ReviewMapperUnitTest {
             assertThat(reviewList).extracting(ReviewResponse::id).containsExactly(comment.getId(), approval.getId());
             assertThat(reviewList).extracting(ReviewResponse::reviewerName)
                     .containsExactly("Grace Hopper", "Grace Hopper");
-            verify(kayaUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(approval.getReviewerId()));
+            verify(skillsUserQueryService, times(1)).getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(approval.getReviewerId()));
         }
     }
 
@@ -465,7 +465,7 @@ class ReviewMapperUnitTest {
             // that keeps people who left.
             VersionResponse version = aVersionInReview();
             Review review = anApproval();
-            when(kayaUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(review.getReviewerId())))
+            when(skillsUserQueryService.getDisplayNamesIncludingDeleted(ORGANIZATION, Set.of(review.getReviewerId())))
                     .thenReturn(Map.of(review.getReviewerId(), "Grace Hopper"));
             ReviewResponse approval = mapper.toResponses(ORGANIZATION, List.of(review)).getFirst();
 

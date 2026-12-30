@@ -2,7 +2,7 @@ package com.korur.oba.apps.skills.duty.enums;
 
 /**
  * Purpose:
- * States whether a duty starts runs. Mapped by name to kaya_duty_status_enum in PostgreSQL, in its order.
+ * States whether a duty starts runs. Mapped by name to skills_duty_status_enum in PostgreSQL, in its order.
  *
  * Bigger picture:
  * A new duty is STOPPED, so an agent works on a schedule only after a person started the duty.
@@ -17,7 +17,7 @@ public enum DutyStatus {
     // Starts a run every time the duty is due.
     ACTIVE,
 
-    // Halted by Kaya, not by a person.
+    // Halted by Skills, not by a person.
     PAUSED,
 
     // Not started yet, or stopped by a person. Only a person starts it.

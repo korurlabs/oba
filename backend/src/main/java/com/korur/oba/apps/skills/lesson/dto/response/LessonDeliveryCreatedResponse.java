@@ -18,7 +18,7 @@ public record LessonDeliveryCreatedResponse(
         UUID id,
 
         @Schema(description = "The lesson's page in the web app",
-                example = "https://kaya.example.com/lessons/1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
+                example = "https://skills.example.com/lessons/1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
         String url
 ) {
 }

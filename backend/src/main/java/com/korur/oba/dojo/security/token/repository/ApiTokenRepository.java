@@ -37,7 +37,7 @@ public interface ApiTokenRepository extends JpaRepository<ApiToken, UUID> {
 
     /**
      * Finds the unrevoked tokens of agents that end within a window. A token belongs to an agent
-     * when its user is one: the agent's own token, and the Kaya machine token of a machine
+     * when its user is one: the agent's own token, and the Skills machine token of a machine
      * registered for the agent.
      *
      * @param after tokens that end at or before this instant are left out, as already ended

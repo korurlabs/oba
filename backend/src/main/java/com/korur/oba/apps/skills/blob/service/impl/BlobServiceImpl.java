@@ -19,7 +19,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -57,7 +57,7 @@ public class BlobServiceImpl implements BlobService {
         if (!actual.equals(sha256)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, BlobServiceLogConstant.BLOB_HASH_MISMATCH,
                     organizationId, actual, sha256);
-            throw new BadRequestException(ExceptionDomainKayaError.BLOB_HASH_MISMATCH, Map.of(
+            throw new BadRequestException(ExceptionDomainSkillsError.BLOB_HASH_MISMATCH, Map.of(
                     BlobConstant.FIELD_EXPECTED_SHA256, sha256,
                     BlobConstant.FIELD_ACTUAL_SHA256, actual));
         }
@@ -103,7 +103,7 @@ public class BlobServiceImpl implements BlobService {
         if (bytes.length > BlobConstant.CONTENT_MAX_BYTES) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, BlobServiceLogConstant.BLOB_TOO_LARGE,
                     sha256, organizationId, BlobConstant.CONTENT_MAX_BYTES);
-            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionDomainKayaError.VAL_BODY_TOO_LARGE,
+            throw new ApplicationException(HttpStatus.PAYLOAD_TOO_LARGE, ExceptionDomainSkillsError.VAL_BODY_TOO_LARGE,
                     Map.of(BlobConstant.FIELD_LIMIT_BYTES, BlobConstant.CONTENT_MAX_BYTES));
         }
         return bytes;

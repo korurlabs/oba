@@ -34,7 +34,7 @@ class SessionLinkConcurrencyIT extends AbstractSessionIT {
     private static final int PARALLEL_ADDS = 6;
 
     private int addLink(Tenant tenant, RequestPostProcessor jwt, String session, String reference) throws Exception {
-        return mockMvc.perform(in(tenant, post("/kaya/sessions/" + session + "/links"), jwt,
+        return mockMvc.perform(in(tenant, post("/skills/sessions/" + session + "/links"), jwt,
                         "{\"kind\":\"KAZAN_TICKET\",\"reference\":\"" + reference + "\"}"))
                 .andReturn().getResponse().getStatus();
     }
@@ -71,7 +71,7 @@ class SessionLinkConcurrencyIT extends AbstractSessionIT {
                     statuses.add(awaitStatus(add));
                 }
                 assertEquals(1L, count("""
-                        SELECT count(*) FROM kaya.session_links l JOIN kaya.sessions c ON c.id = l.session_id
+                        SELECT count(*) FROM skills.session_links l JOIN skills.sessions c ON c.id = l.session_id
                         WHERE c.session_id = ? AND l.reference = ?
                         """, session, reference), "one link row for " + reference);
             }

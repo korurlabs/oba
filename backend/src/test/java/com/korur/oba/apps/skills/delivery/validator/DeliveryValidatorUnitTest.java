@@ -160,7 +160,7 @@ class DeliveryValidatorUnitTest {
                             release, pathOwnedBy(RULE, korur.getId())));
 
             // Assert: the refusal names the receiving pack and the file under the pack that delivered it.
-            assertEquals("KAY_CFG_040", refusal.getErrorCode());
+            assertEquals("SKL_CFG_040", refusal.getErrorCode());
             assertEquals(oba.getId().toString(), refusal.getErrorValues().get("targetPackId"));
             assertEquals(Map.of(korur.getId().toString(), List.of(RULE)), refusal.getErrorValues().get("owners"));
             // Assert: no pack is read, so a pack the organization lacks is no 404.
@@ -209,7 +209,7 @@ class DeliveryValidatorUnitTest {
                             deliveredAt(korur, null), release, pathOwnedBy(RULE, kagi.getId())));
 
             // Assert: the rule is refused under kagi, the pack that delivered it.
-            assertEquals("KAY_CFG_040", refusal.getErrorCode());
+            assertEquals("SKL_CFG_040", refusal.getErrorCode());
             assertEquals(korur.getId().toString(), refusal.getErrorValues().get("targetPackId"));
             assertEquals(Map.of(kagi.getId().toString(), List.of(RULE)), refusal.getErrorValues().get("owners"));
         }
@@ -265,7 +265,7 @@ class DeliveryValidatorUnitTest {
                             pathOwnedBy(".agents/rules/new.md", null)));
 
             // Assert: the file is refused as one that belongs at the root.
-            assertEquals("KAY_CFG_040", refusal.getErrorCode());
+            assertEquals("SKL_CFG_040", refusal.getErrorCode());
             assertEquals(Map.of("root", List.of(".agents/rules/new.md")), refusal.getErrorValues().get("owners"));
         }
 
@@ -316,8 +316,8 @@ class DeliveryValidatorUnitTest {
                     () -> validator.ensureOnlyOneRootPackReceivesNewFilesAtTheRepositoryRoot(organizationId,
                             UUID.randomUUID(), true, List.of(korur.getId(), oba.getId())));
 
-            // Assert: the refusal is KAY_CFG_019 with both packs as candidates, in release order.
-            assertEquals("KAY_CFG_019", refusal.getErrorCode());
+            // Assert: the refusal is SKL_CFG_019 with both packs as candidates, in release order.
+            assertEquals("SKL_CFG_019", refusal.getErrorCode());
             assertEquals(List.of(korur.getId().toString(), oba.getId().toString()),
                     refusal.getErrorValues().get("candidates"));
         }
@@ -356,8 +356,8 @@ class DeliveryValidatorUnitTest {
                     () -> validator.ensureProposalChangesOnlyOnePack(UUID.randomUUID(), UUID.randomUUID(),
                             packThatReceivesEachFile));
 
-            // Assert: the refusal is KAY_CFG_019 and lists each pack's file.
-            assertEquals("KAY_CFG_019", refusal.getErrorCode());
+            // Assert: the refusal is SKL_CFG_019 and lists each pack's file.
+            assertEquals("SKL_CFG_019", refusal.getErrorCode());
             assertEquals(Map.of(korur.getId().toString(), List.of(RULE), oba.getId().toString(),
                     List.of(".agents/rules/other.md")), refusal.getErrorValues().get("owners"));
         }
@@ -412,7 +412,7 @@ class DeliveryValidatorUnitTest {
                             Map.of(RULE, deliveredBy(korur.getId(), releasedVersionId)), proposedRule()));
 
             // Assert: the refusal is the stale refusal, with the rule as a conflict both sides modified.
-            assertEquals("KAY_CFG_002", refusal.getErrorCode());
+            assertEquals("SKL_CFG_002", refusal.getErrorCode());
             assertNull(refusal.getErrorValues().get("currentVersionId"));
             assertEquals(List.of(new RebaseConflict(RULE, FileChange.MODIFIED, FileChange.MODIFIED)),
                     refusal.getErrorValues().get("conflicts"));

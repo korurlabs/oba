@@ -52,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
 
-    private static final String AGENT_CHANGE_REVIEWS = "/kaya/delivery/agent-change-reviews";
+    private static final String AGENT_CHANGE_REVIEWS = "/skills/delivery/agent-change-reviews";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String REASON = "Tighten the agent instructions";
 
@@ -80,15 +80,15 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
                 "github.com/o" + uniqueSuffix() + "/r", RepositoryStatus.ACTIVE);
         repository.setId(null);
         repository = repositoryRepository.saveAndFlush(repository);
-        packId = jdbcTemplate.queryForObject("INSERT INTO kaya.packs (organization_id, name) VALUES (?, ?) RETURNING id",
+        packId = jdbcTemplate.queryForObject("INSERT INTO skills.packs (organization_id, name) VALUES (?, ?) RETURNING id",
                 UUID.class, tenant.organization().getId(), "ws-" + uniqueSuffix().substring(0, 8));
-        jdbcTemplate.update("INSERT INTO kaya.repository_packs (repository_id, pack_id, position) VALUES (?, ?, 0)",
+        jdbcTemplate.update("INSERT INTO skills.repository_packs (repository_id, pack_id, position) VALUES (?, ?, 0)",
                 repository.getId(), packId);
-        UUID v1 = jdbcTemplate.queryForObject("INSERT INTO kaya.versions (organization_id, pack_id, number, status, "
+        UUID v1 = jdbcTemplate.queryForObject("INSERT INTO skills.versions (organization_id, pack_id, number, status, "
                 + "proposed_by, source, reason) VALUES (?, ?, 1, 'APPROVED'::version_version_status_enum, ?, "
                 + "'SEED'::version_version_source_enum, 'Seed') RETURNING id", UUID.class,
                 tenant.organization().getId(), packId, tenant.owner().getUser().getId());
-        jdbcTemplate.update("UPDATE kaya.packs SET current_version_id = ? WHERE id = ?", v1, packId);
+        jdbcTemplate.update("UPDATE skills.packs SET current_version_id = ? WHERE id = ?", v1, packId);
         renderService.parseOne(tenant.organization().getId(), v1,
                 SourceFile.of("AGENTS.md", FileMode.FILE, "# Agents\n".getBytes(StandardCharsets.UTF_8)));
     }
@@ -108,14 +108,14 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
 
     /** A draft of the person on the current version, with one file saved, submitted for review. */
     private UUID inReview(RequestPostProcessor jwt, String path, String content) throws Exception {
-        MvcResult draft = mockMvc.perform(in(tenant, post("/kaya/drafts"), jwt, body("packId", packId)))
+        MvcResult draft = mockMvc.perform(in(tenant, post("/skills/drafts"), jwt, body("packId", packId)))
                 .andExpect(status().isCreated())
                 .andReturn();
         UUID draftId = UUID.fromString(read(draft, "$.data.id"));
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draftId + "/files"), jwt,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + draftId + "/files"), jwt,
                         body("path", path, "content", content)))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + draftId + "/submit"), jwt, body("reason", REASON)))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + draftId + "/submit"), jwt, body("reason", REASON)))
                 .andExpect(status().isOk());
         return draftId;
     }
@@ -132,17 +132,17 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
 
     /** The version's submit time as stored, which the agent's read of the change returns. */
     private String submittedAtOf(UUID versionId) {
-        return jdbcTemplate.queryForObject("SELECT submitted_at FROM kaya.versions WHERE id = ?", Timestamp.class,
+        return jdbcTemplate.queryForObject("SELECT submitted_at FROM skills.versions WHERE id = ?", Timestamp.class,
                 versionId).toInstant().toString();
     }
 
     private String statusOf(UUID versionId) {
-        return jdbcTemplate.queryForObject("SELECT status::text FROM kaya.versions WHERE id = ?", String.class,
+        return jdbcTemplate.queryForObject("SELECT status::text FROM skills.versions WHERE id = ?", String.class,
                 versionId);
     }
 
     private long reviewsOf(UUID versionId) {
-        return count("SELECT count(*) FROM kaya.reviews WHERE version_id = ?", versionId);
+        return count("SELECT count(*) FROM skills.reviews WHERE version_id = ?", versionId);
     }
 
     private void assertStillInReview(UUID versionId) {
@@ -189,7 +189,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A MEMBER's change is not served to the reviewer agent: 403 KAY_CFG_004 PROPOSER_ROLE")
+    @DisplayName("A MEMBER's change is not served to the reviewer agent: 403 SKL_CFG_004 PROPOSER_ROLE")
     void get_memberChange_answers403() throws Exception {
         // Arrange: a MEMBER's change in review.
         UUID versionId = inReview(jwtOf(tenant.member().getUser()), "AGENTS.md", "# Agents v2\n");
@@ -197,25 +197,25 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the reviewer agent reads the change and gets 403 with the PROPOSER_ROLE reason.
         mockMvc.perform(asAgent(machineToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId), null))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_004"))
                 .andExpect(jsonPath("$.error.errorValues.reason").value("PROPOSER_ROLE"));
     }
 
     @Test
-    @DisplayName("A version that is no longer in review answers 409 KAY_CFG_017")
+    @DisplayName("A version that is no longer in review answers 409 SKL_CFG_017")
     void get_approvedVersion_answers409() throws Exception {
         // Arrange: the approved version 1 of the pack.
-        UUID versionId = jdbcTemplate.queryForObject("SELECT current_version_id FROM kaya.packs WHERE id = ?",
+        UUID versionId = jdbcTemplate.queryForObject("SELECT current_version_id FROM skills.packs WHERE id = ?",
                 UUID.class, packId);
 
         // Act and Assert: the reviewer agent reads the approved version and gets 409.
         mockMvc.perform(asAgent(machineToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId), null))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_017"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_017"));
     }
 
     @Test
-    @DisplayName("A person's machine token may not read the change: 403 KAY_AGW_045")
+    @DisplayName("A person's machine token may not read the change: 403 SKL_AGW_045")
     void get_person_answers403() throws Exception {
         // Arrange: an ADMIN's change in review and a machine token of a person.
         UUID versionId = adminChange();
@@ -224,7 +224,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the person reads the change and gets 403.
         mockMvc.perform(asAgent(personToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId), null))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_045"));
     }
 
     @Test
@@ -243,7 +243,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.reviewId").isNotEmpty());
         assertEquals("APPROVED", statusOf(versionId));
         Map<String, Object> review = jdbcTemplate.queryForMap(
-                "SELECT reviewer_id::text AS reviewer, comment FROM kaya.reviews WHERE version_id = ?", versionId);
+                "SELECT reviewer_id::text AS reviewer, comment FROM skills.reviews WHERE version_id = ?", versionId);
         assertEquals(reviewerAgentId, review.get("reviewer"));
         assertNull(review.get("comment"));
     }
@@ -263,7 +263,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("A decision on the submit the agent read answers 409 KAY_CFG_017 once the change was rejected, edited "
+    @DisplayName("A decision on the submit the agent read answers 409 SKL_CFG_017 once the change was rejected, edited "
             + "and submitted again under the same id, and the new submit stays in review")
     void post_submitReadBeforeRejectAndResubmit_answers409() throws Exception {
         // Arrange: the reviewer agent reads an ADMIN's change and keeps the submit time the read returns.
@@ -272,13 +272,13 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         String submittedAtRead = read(mockMvc.perform(asAgent(machineToken, get(AGENT_CHANGE_REVIEWS + "/" + versionId),
                 null)).andExpect(status().isOk()).andReturn(), "$.data.version.submittedAt");
         // Arrange: meanwhile the OWNER rejects the change, and the ADMIN edits it and submits it again.
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + versionId + "/reviews"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post("/skills/changes/" + versionId + "/reviews"), ownerJwt(tenant),
                         body("decision", "REJECT", "comment", "Not yet")))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, put("/kaya/drafts/" + versionId + "/files"), adminJwt,
+        mockMvc.perform(in(tenant, put("/skills/drafts/" + versionId + "/files"), adminJwt,
                         body("path", "AGENTS.md", "content", "# Agents v3\n")))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, post("/kaya/changes/" + versionId + "/submit"), adminJwt, body("reason", REASON)))
+        mockMvc.perform(in(tenant, post("/skills/changes/" + versionId + "/submit"), adminJwt, body("reason", REASON)))
                 .andExpect(status().isOk());
 
         // Act: the reviewer agent approves the submit it read.
@@ -286,13 +286,13 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
 
         // Assert: the decision is refused, the new content waits in review, and only the OWNER's rejection is recorded.
         decision.andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_017"));
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_017"));
         assertEquals("IN_REVIEW", statusOf(versionId));
         assertEquals(1, reviewsOf(versionId));
     }
 
     @Test
-    @DisplayName("An executable change answers 403 KAY_CFG_004 EXECUTABLE and stays in review")
+    @DisplayName("An executable change answers 403 SKL_CFG_004 EXECUTABLE and stays in review")
     void post_executableChange_answers403() throws Exception {
         // Arrange: an OWNER's change that adds a hook script.
         UUID versionId = inReview(ownerJwt(tenant), ".agents/hooks/check.sh", "#!/bin/sh\nexit 0\n");
@@ -300,22 +300,22 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the reviewer agent approves it and gets 403 with the EXECUTABLE reason; the change stays in review.
         decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_004"))
                 .andExpect(jsonPath("$.error.errorValues.reason").value("EXECUTABLE"));
         assertStillInReview(versionId);
     }
 
     @Test
-    @DisplayName("A change in the reviewer agent's own name answers 403 KAY_CFG_004 AGENT_PROPOSER")
+    @DisplayName("A change in the reviewer agent's own name answers 403 SKL_CFG_004 AGENT_PROPOSER")
     void post_ownChange_answers403() throws Exception {
         // Arrange: an ADMIN's change recorded as proposed by the reviewer agent.
         UUID versionId = adminChange();
-        jdbcTemplate.update("UPDATE kaya.versions SET proposed_by = ?::uuid WHERE id = ?", reviewerAgentId, versionId);
+        jdbcTemplate.update("UPDATE skills.versions SET proposed_by = ?::uuid WHERE id = ?", reviewerAgentId, versionId);
 
         // Act and Assert: the reviewer agent approves it and gets 403 with the AGENT_PROPOSER reason; the change stays in review.
         decide(machineToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_CFG_004"))
+                .andExpect(jsonPath("$.error.code").value("SKL_CFG_004"))
                 .andExpect(jsonPath("$.error.errorValues.reason").value("AGENT_PROPOSER"));
         assertStillInReview(versionId);
     }
@@ -347,7 +347,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    @DisplayName("Another agent's machine token is refused with 403 KAY_AGW_045 and the change stays in review")
+    @DisplayName("Another agent's machine token is refused with 403 SKL_AGW_045 and the change stays in review")
     void post_anotherAgent_answers403() throws Exception {
         // Arrange: an ADMIN's change in review and the machine token of another agent.
         UUID versionId = adminChange();
@@ -356,7 +356,7 @@ class AgentChangeReviewControllerIT extends AbstractAgentRunIT {
         // Act and Assert: the other agent approves and gets 403; the change stays in review.
         decide(otherToken, versionId, submittedAtOf(versionId), "APPROVE", null)
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_045"));
+                .andExpect(jsonPath("$.error.code").value("SKL_AGW_045"));
         assertStillInReview(versionId);
     }
 }

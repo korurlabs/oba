@@ -31,7 +31,7 @@ public interface SessionIngestService {
      * @param sessionId      the Claude Code session id
      * @param startedAt      the start of the session, used only when the session is created
      * @return the locked session
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_VAL_001 when
      *         the session belongs to another user
      */
     Session openSession(UUID organizationId, UUID repositoryId, UUID userId, UUID machineId, String sessionId,
@@ -41,7 +41,7 @@ public interface SessionIngestService {
      * Returns the session row of a Claude Code session, locked, when the organization has one. Used by a batch that
      * carries usage only, which creates no session.
      *
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_001 when
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_VAL_001 when
      *         the session belongs to another user
      */
     Optional<Session> findSessionForUpdate(UUID organizationId, UUID userId, String sessionId);

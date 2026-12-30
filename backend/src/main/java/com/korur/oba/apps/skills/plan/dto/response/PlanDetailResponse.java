@@ -29,10 +29,10 @@ public record PlanDetailResponse(
         @Schema(description = "SPEC or SESSION", example = "SPEC")
         PlanKind kind,
 
-        @Schema(description = "First heading of a spec or Goal line of a session plan", example = "04 Kaya plans")
+        @Schema(description = "First heading of a spec or Goal line of a session plan", example = "04 Skills plans")
         String title,
 
-        @Schema(description = "Repository-relative path of a spec; null for a session or agent plan", nullable = true, example = "docs/private/plans/kaya/04_KAYA_PLANS.md")
+        @Schema(description = "Repository-relative path of a spec; null for a session or agent plan", nullable = true, example = "docs/private/plans/skills/04_SKILLS_PLANS.md")
         String path,
 
         @Schema(description = "Ticket of an agent plan; null for the other kinds", nullable = true, example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
@@ -67,7 +67,7 @@ public record PlanDetailResponse(
         @Schema(description = "When the latest version was captured", example = "2026-10-25T09:00:00Z")
         Instant lastChangedAt,
 
-        @Schema(description = "The handoffs/{feature}/ directory of the spec's planning handoff", nullable = true, example = "kaya-plans")
+        @Schema(description = "The handoffs/{feature}/ directory of the spec's planning handoff", nullable = true, example = "skills-plans")
         String feature,
 
         @Schema(description = "The session that wrote the latest version; null when it was deleted, and null when the "
@@ -85,7 +85,7 @@ public record PlanDetailResponse(
         List<PlanHandoffResponse> handoffs,
 
         @Schema(description = "Path below handoffs/ of the planning handoff that names this spec; null when no session "
-                + "you may read captured it", nullable = true, example = "kaya-plans/planning.md")
+                + "you may read captured it", nullable = true, example = "skills-plans/planning.md")
         String planningHandoffPath,
 
         @Schema(description = "Whether the signed-in user may approve: the plan's user, an ADMIN or an OWNER", example = "true")

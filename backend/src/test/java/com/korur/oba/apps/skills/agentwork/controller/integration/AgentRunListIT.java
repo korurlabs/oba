@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class AgentRunListIT extends AbstractAgentRunIT {
 
-    private static final String RUNS = "/kaya/runs";
+    private static final String RUNS = "/skills/runs";
     private static final String INCORRECT_ROLE = "GEN_SEC_003";
     private static final String INVALID_VALUE = "GEN_VAL_001";
 
@@ -84,7 +84,7 @@ class AgentRunListIT extends AbstractAgentRunIT {
 
     /**
      * Filtered on the MEMBER's agent, the row is the queued PLAN run with its agent's id and name, its ticket's id and
-     * key, the board and a creation time, and it has no start, finish, Kaya session or pull request and does not wait.
+     * key, the board and a creation time, and it has no start, finish, Skills session or pull request and does not wait.
      */
     @Test
     void getRuns_row_namesTheAgentTicketAndBoard() throws Exception {
@@ -105,7 +105,7 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data[0].createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.data[0].startedAt").doesNotExist())
                 .andExpect(jsonPath("$.data[0].finishedAt").doesNotExist())
-                .andExpect(jsonPath("$.data[0].kayaSessionId").doesNotExist())
+                .andExpect(jsonPath("$.data[0].skillsSessionId").doesNotExist())
                 .andExpect(jsonPath("$.data[0].waiting").value(false))
                 .andExpect(jsonPath("$.data[0].pullRequestUrl").doesNotExist())
                 .andExpect(jsonPath("$.data[0].ticketTitle").value(ticketTitle(memberTicketId)))
@@ -128,7 +128,7 @@ class AgentRunListIT extends AbstractAgentRunIT {
     @DisplayName("A failed run in the list shows its reason code but not the detail its session gave")
     void getRuns_failedRun_showsTheReasonButNotTheDetail() throws Exception {
         // Arrange: the member's agent run failed with a reason code and a free text detail.
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'FAILED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'FAILED'::skills_agent_run_state_enum, "
                 + "failure_reason = 'VERIFICATION_FAILED', failure_detail = 'mvn clean verify failed', "
                 + "finished_at = now() WHERE id = ?::uuid", memberRunId);
 
@@ -311,9 +311,9 @@ class AgentRunListIT extends AbstractAgentRunIT {
      */
     private void insertFinishedBuild(String ticketId, String agentId) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO skills.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                              finished_at)
-                VALUES ('BUILD'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum, ?::uuid, ?::uuid,
+                VALUES ('BUILD'::skills_agent_run_kind_enum, 'SUCCEEDED'::skills_agent_run_state_enum, ?::uuid, ?::uuid,
                         ?::uuid, ?::uuid, now())
                 """, tenant.organization().getId().toString(), ticketId, agentId, personId());
     }
@@ -331,7 +331,7 @@ class AgentRunListIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A row names its agent, its ticket, its Kaya session and the pull request it opened, so these are read for the
+     * A row names its agent, its ticket, its Skills session and the pull request it opened, so these are read for the
      * whole page at once, never one run at a time.
      */
     @Test

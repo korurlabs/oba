@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * streams of the other stream tests.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"kaya.session.stream.timeout=PT2S", "kaya.session.stream.heartbeat=PT1S"})
+        properties = {"skills.session.stream.timeout=PT2S", "skills.session.stream.heartbeat=PT1S"})
 @Import(TestJwtDecoderConfiguration.class)
 class SessionStreamTimeoutIT extends AbstractSessionIT {
 
@@ -38,7 +38,7 @@ class SessionStreamTimeoutIT extends AbstractSessionIT {
     private int port;
 
     private SseTestClient open(Tenant tenant, Person person) {
-        return SseTestClient.open(port, "/kaya/stream", Map.of(
+        return SseTestClient.open(port, "/skills/stream", Map.of(
                 "Authorization", "Bearer " + TestJwtDecoderConfiguration.tokenOf(person.keycloakId(), person.email()),
                 "X-Organization-ID", tenant.id()));
     }

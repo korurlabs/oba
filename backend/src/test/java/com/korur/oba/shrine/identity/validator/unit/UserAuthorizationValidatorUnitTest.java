@@ -363,11 +363,11 @@ class UserAuthorizationValidatorUnitTest {
         @Test
         void packageWithoutSubpackage_resolvesTheAppFromTheWholeSegment() {
             OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
-            when(appAccessQueryService.hasAppAccess(member, App.KAYA)).thenReturn(true);
+            when(appAccessQueryService.hasAppAccess(member, App.SKILLS)).thenReturn(true);
 
             assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.apps.skills", PATH));
 
-            verify(appAccessQueryService).hasAppAccess(member, App.KAYA);
+            verify(appAccessQueryService).hasAppAccess(member, App.SKILLS);
         }
 
         @ParameterizedTest

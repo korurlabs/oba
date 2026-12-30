@@ -40,7 +40,7 @@ public record ReleaseDetailResponse(
         @Schema(description = "Base64 Ed25519 signature of the signed document")
         String signature,
 
-        @Schema(description = "Id of the signing key", example = "kaya-2026-10")
+        @Schema(description = "Id of the signing key", example = "skills-2026-10")
         String keyId,
 
         @Schema(description = "Number of delivered paths", example = "42")

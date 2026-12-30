@@ -51,7 +51,7 @@ class ApiTokenHelperUnitTest {
 
     @Test
     void displayPrefix_isTheFirst12Characters() {
-        String token = helper.generate(ApiTokenKind.KAYA_MACHINE);
+        String token = helper.generate(ApiTokenKind.SKILLS_MACHINE);
 
         assertEquals(token.substring(0, 12), helper.displayPrefix(token));
     }
@@ -62,7 +62,7 @@ class ApiTokenHelperUnitTest {
         String body = agentToken.substring(ApiTokenKind.AGENT.getPrefix().length());
 
         assertFalse(helper.hasTokenFormat(null, ApiTokenKind.AGENT));
-        assertFalse(helper.hasTokenFormat(agentToken, ApiTokenKind.KAYA_MACHINE));
+        assertFalse(helper.hasTokenFormat(agentToken, ApiTokenKind.SKILLS_MACHINE));
         assertFalse(helper.hasTokenFormat(agentToken + "A", ApiTokenKind.AGENT));
         assertFalse(helper.hasTokenFormat(agentToken.substring(1), ApiTokenKind.AGENT));
         assertFalse(helper.hasTokenFormat("oat_" + body.substring(1) + "=", ApiTokenKind.AGENT));

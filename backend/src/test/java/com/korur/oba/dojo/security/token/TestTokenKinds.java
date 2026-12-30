@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
 /**
  * Token kinds for the unit tests of the token mechanism: a machine-like kind confined to reserved paths
  * with a body limit, and an agent-like kind with a request budget that may call any path but the refused
- * Kaya paths, and only GET /users/me unannotated.
+ * Skills paths, and only GET /users/me unannotated.
  */
 public final class TestTokenKinds {
 
@@ -86,12 +86,12 @@ public final class TestTokenKinds {
 
         @Override
         public ApiTokenKind kind() {
-            return ApiTokenKind.KAYA_MACHINE;
+            return ApiTokenKind.SKILLS_MACHINE;
         }
 
         @Override
         public List<String> reservedPaths() {
-            return List.of("/kaya/ingest/**", "/kaya/delivery/**");
+            return List.of("/skills/ingest/**", "/skills/delivery/**");
         }
 
         @Override
@@ -101,7 +101,7 @@ public final class TestTokenKinds {
 
         @Override
         public List<ApiTokenEndpoint> exemptEndpoints() {
-            return List.of(new ApiTokenEndpoint(HttpMethod.POST, "/kaya/ingest/**"));
+            return List.of(new ApiTokenEndpoint(HttpMethod.POST, "/skills/ingest/**"));
         }
 
         @Override
@@ -143,8 +143,8 @@ public final class TestTokenKinds {
         @Override
         public List<ApiTokenRefusedPaths> refusedPaths() {
             return List.of(
-                    new ApiTokenRefusedPaths(List.of("/kaya/**"), TestTokenError.AGENT_PATH_REFUSED,
-                            Map.of("action", "KAYA_ACCESS")),
+                    new ApiTokenRefusedPaths(List.of("/skills/**"), TestTokenError.AGENT_PATH_REFUSED,
+                            Map.of("action", "SKILLS_ACCESS")),
                     new ApiTokenRefusedPaths(List.of("/kazan/github/**", "/kazan/pull-request-shares/**"),
                             TestTokenError.AGENT_PATH_REFUSED, Map.of("action", "KAZAN_GITHUB_ACCESS")));
         }

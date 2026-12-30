@@ -16,7 +16,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -109,7 +109,7 @@ public class DeliveryQueryServiceImpl implements DeliveryQueryService {
         if (!releaseQueryService.isDelivered(organizationId, sha256)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.BLOB_NOT_DELIVERED,
                     sha256, organizationId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(DeliveryConstant.FIELD_SHA256, sha256));
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.BLOB_RESOLVED, sha256, organizationId);
@@ -127,7 +127,7 @@ public class DeliveryQueryServiceImpl implements DeliveryQueryService {
         if (!DeliveryEtagHelper.sha256Hex(signedManifest).equals(release.getManifestSha256())) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.RELEASE_REMOTE_CHANGED,
                     release.getId(), release.getRepositoryId(), release.getManifestSha256());
-            throw new ConflictException(ExceptionDomainKayaError.RELEASE_REMOTE_CHANGED,
+            throw new ConflictException(ExceptionDomainSkillsError.RELEASE_REMOTE_CHANGED,
                     Map.of(DeliveryConstant.FIELD_RELEASE_ID, release.getId().toString()));
         }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.RELEASE_RESOLVED,
@@ -154,13 +154,13 @@ public class DeliveryQueryServiceImpl implements DeliveryQueryService {
         if (repository.isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.REPOSITORY_NOT_FOUND,
                     normalizedRemoteUrl, organizationId);
-            throw new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            throw new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                     Map.of(DeliveryConstant.FIELD_REMOTE_URL, normalizedRemoteUrl));
         }
         if (repository.get().status() == RepositoryStatus.ARCHIVED) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, DeliveryServiceLogConstant.REPOSITORY_ARCHIVED,
                     repository.get().id(), organizationId);
-            throw new ValidationException(ExceptionDomainKayaError.VAL_REPOSITORY_ARCHIVED,
+            throw new ValidationException(ExceptionDomainSkillsError.VAL_REPOSITORY_ARCHIVED,
                     Map.of(DeliveryConstant.FIELD_REPOSITORY_ID, repository.get().id().toString()));
         }
         return repository.get();

@@ -37,7 +37,7 @@ import com.korur.oba.apps.skills.seed.enums.SeedRunStatus;
  * {@link com.korur.oba.apps.skills.seed.helper.SeedRunRecorder}; no other domain reads it.
  */
 @Entity
-@Table(name = "seed_runs", schema = "kaya")
+@Table(name = "seed_runs", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

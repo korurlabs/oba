@@ -22,7 +22,7 @@ import com.korur.oba.apps.skills.agentwork.dto.response.AgentChatInputRef;
 import com.korur.oba.apps.skills.agentwork.service.AgentChatInputQueryService;
 import com.korur.oba.apps.skills.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.skills.identity.helper.UserDisplayNameHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.entity.Pack;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.plan.constant.PlanConstant;
@@ -73,7 +73,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * Bigger picture:
  * The plan keeps plain ids of other domains. This mapper names them itself: repositories through
  * {@link RepositoryQueryService}, packs through {@link PackQueryService}, users and reviewers with whether each
- * is a person or an agent through {@link KayaUserQueryService}, an agent plan's ticket through
+ * is a person or an agent through {@link SkillsUserQueryService}, an agent plan's ticket through
  * {@link AgentTicketReader}, what people asked of its agent through {@link AgentChatInputQueryService}, and the
  * plan's sessions and feature handoffs through {@link SessionQueryService}, once per page or plan. It builds the
  * link to a plan's page with {@link PlanPageUrlHelper} from {@link DeliveryProposalProperties}. Only the plan's
@@ -98,7 +98,7 @@ public class PlanMapper {
 
     private final RepositoryQueryService repositoryQueryService;
     private final PackQueryService packQueryService;
-    private final KayaUserQueryService kayaUserQueryService;
+    private final SkillsUserQueryService skillsUserQueryService;
     // Names the ticket of an agent plan, which lives in the ticket app.
     private final AgentTicketReader agentTicketReader;
     // Reads what people asked of the agent about an agent plan's ticket, kept by agent work.
@@ -136,8 +136,8 @@ public class PlanMapper {
         // The users of the page with their display names and whether each is a person or an agent; a person who
         // left keeps both, since the plan they wrote stays theirs
         Set<UUID> userIds = selectUserIds(plans);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(organizationId, userIds);
 
         // The tickets of the page's agent plans, deleted ones included, so each row names its ticket by key and board
         Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId,
@@ -189,9 +189,9 @@ public class PlanMapper {
         // person who left keeps both, since the plan and the feedback stay theirs
         Set<UUID> userIds = selectReviewerIds(feedback);
         userIds.add(plan.getUserId());
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(plan.getOrganizationId(),
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(plan.getOrganizationId(),
                 userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(plan.getOrganizationId(), userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(plan.getOrganizationId(), userIds);
         PlanReferenceResponse user = PlanReferenceResponse.builder()
                 .id(plan.getUserId())
                 .name(userNames.get(plan.getUserId()))
@@ -337,7 +337,7 @@ public class PlanMapper {
      */
     public PlanFeedbackResponse toFeedbackResponse(PlanFeedback feedback, PlanVersion version) {
         // The reviewer by display name, and whether a person or an agent gave the feedback
-        User reviewer = kayaUserQueryService.getEntityById(feedback.getReviewerId());
+        User reviewer = skillsUserQueryService.getEntityById(feedback.getReviewerId());
         PlanReferenceResponse reviewerReference = PlanReferenceResponse.builder()
                 .id(reviewer.getId())
                 .name(UserDisplayNameHelper.displayNameOf(reviewer))
@@ -385,9 +385,9 @@ public class PlanMapper {
         // The reviewers with their display names and whether each is a person or an agent, one lookup each; a
         // reviewer who left keeps both, since the feedback stays theirs
         Set<UUID> reviewerIds = selectReviewerIds(feedback);
-        Map<UUID, String> reviewerNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(
+        Map<UUID, String> reviewerNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(
                 plan.getOrganizationId(), reviewerIds);
-        Map<UUID, UserKind> reviewerKinds = kayaUserQueryService.getKinds(plan.getOrganizationId(), reviewerIds);
+        Map<UUID, UserKind> reviewerKinds = skillsUserQueryService.getKinds(plan.getOrganizationId(), reviewerIds);
 
         // The version number of each feedback item
         Map<UUID, Integer> versionNumbers = selectVersionNumbers(versions);
@@ -460,8 +460,8 @@ public class PlanMapper {
         // The users of the plans with their display names and whether each is a person or an agent; a person who
         // left stays an option, by name, as long as a plan of theirs is listed
         Set<UUID> userIds = selectUserIds(plans);
-        Map<UUID, String> userNames = kayaUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
-        Map<UUID, UserKind> userKinds = kayaUserQueryService.getKinds(organizationId, userIds);
+        Map<UUID, String> userNames = skillsUserQueryService.getDisplayNamesIncludingDeleted(organizationId, userIds);
+        Map<UUID, UserKind> userKinds = skillsUserQueryService.getKinds(organizationId, userIds);
 
         // A repository or a pack has no kind; only the users are marked as a person or an agent
         return PlanFiltersResponse.builder()
@@ -510,7 +510,7 @@ public class PlanMapper {
                 selectLatestSessionIds(plans));
 
         // The reviewers, read in one lookup; only people's feedback is delivered, so each is a person
-        Map<UUID, User> reviewers = kayaUserQueryService.getHumanEntitiesByIds(selectReviewerIds(feedback));
+        Map<UUID, User> reviewers = skillsUserQueryService.getHumanEntitiesByIds(selectReviewerIds(feedback));
 
         // One delivery per item, in the order given, each with its plan's page and its reviewer by name
         return buildDeliveryRows(feedback, plansById, versionNumbers, latestSessions, reviewers);

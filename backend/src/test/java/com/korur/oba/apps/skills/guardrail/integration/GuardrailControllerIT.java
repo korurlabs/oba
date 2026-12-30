@@ -51,7 +51,7 @@ class GuardrailControllerIT extends AbstractVersionIT {
 
     @Test
     void getGuardrails_versionWithFourGuardrails_listsThemByNameWithTheirProviders() throws Exception {
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails?versionId=" + versionId), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails?versionId=" + versionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(4))
                 .andExpect(jsonPath("$.data[0].name").value("bash-attribution"))
@@ -75,7 +75,7 @@ class GuardrailControllerIT extends AbstractVersionIT {
 
     @Test
     void getGuardrails_permission_listsGuardTypeDecisionAndPatternsWithoutHookFields() throws Exception {
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails?versionId=" + versionId), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails?versionId=" + versionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[1].guardType").value("FILE"))
                 .andExpect(jsonPath("$.data[1].decision").value("ASK"))
@@ -92,7 +92,7 @@ class GuardrailControllerIT extends AbstractVersionIT {
 
     @Test
     void getGuardrails_hook_listsEventMatcherAndScriptWithoutPermissionFields() throws Exception {
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails?versionId=" + versionId), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails?versionId=" + versionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].event").value("PRE_TOOL_USE"))
                 .andExpect(jsonPath("$.data[0].matcher").value("Bash"))
@@ -104,10 +104,10 @@ class GuardrailControllerIT extends AbstractVersionIT {
 
     @Test
     void getGuardrail_ownRow_returnsTheFileTextWithoutProviders() throws Exception {
-        UUID id = jdbcTemplate.queryForObject("SELECT id FROM kaya.guardrails WHERE version_id = ? AND name = ?",
+        UUID id = jdbcTemplate.queryForObject("SELECT id FROM skills.guardrails WHERE version_id = ? AND name = ?",
                 UUID.class, versionId, "protect-secrets");
 
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails/" + id), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails/" + id), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(id.toString()))
                 .andExpect(jsonPath("$.data.content").value(PROTECT_SECRETS))
@@ -119,7 +119,7 @@ class GuardrailControllerIT extends AbstractVersionIT {
     void getGuardrail_filePermission_returnsTypeFieldsAndOneMappingRowPerPattern() throws Exception {
         UUID id = idOf("protect-env");
 
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails/" + id), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails/" + id), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.type").value("PERMISSION"))
                 .andExpect(jsonPath("$.data.guardType").value("FILE"))
@@ -142,7 +142,7 @@ class GuardrailControllerIT extends AbstractVersionIT {
     void getGuardrail_commandPermission_mapsToACodexRulesEntry() throws Exception {
         UUID id = idOf("protect-secrets");
 
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails/" + id), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails/" + id), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.guardType").value("COMMAND"))
                 .andExpect(jsonPath("$.data.mappings.length()").value(1))
@@ -156,7 +156,7 @@ class GuardrailControllerIT extends AbstractVersionIT {
     void getGuardrail_hook_returnsEventMatcherScriptAndOneMappingRow() throws Exception {
         UUID id = idOf("bash-attribution");
 
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails/" + id), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails/" + id), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.type").value("HOOK"))
                 .andExpect(jsonPath("$.data.event").value("PRE_TOOL_USE"))
@@ -176,7 +176,7 @@ class GuardrailControllerIT extends AbstractVersionIT {
     void getGuardrail_hookForToolsCodexLacks_mapsToClaudeCodeOnlyWithAReason() throws Exception {
         UUID id = idOf("skill-log");
 
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails/" + id), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails/" + id), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.mappings[0].claudeCode.entries.length()").value(1))
                 .andExpect(jsonPath("$.data.mappings[0].codex.entries.length()").value(0))
@@ -185,19 +185,19 @@ class GuardrailControllerIT extends AbstractVersionIT {
 
     @Test
     void getGuardrail_listRowsOfTheList_haveNoMappings() throws Exception {
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails?versionId=" + versionId), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails?versionId=" + versionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].mappings").doesNotExist());
     }
 
     private UUID idOf(String name) {
-        return jdbcTemplate.queryForObject("SELECT id FROM kaya.guardrails WHERE version_id = ? AND name = ?",
+        return jdbcTemplate.queryForObject("SELECT id FROM skills.guardrails WHERE version_id = ? AND name = ?",
                 UUID.class, versionId, name);
     }
 
     @Test
     void getGuardrails_noVersionId_answers422() throws Exception {
-        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/guardrails"), member, null))
+        mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/skills/guardrails"), member, null))
                 .andExpect(status().isUnprocessableEntity());
     }
 

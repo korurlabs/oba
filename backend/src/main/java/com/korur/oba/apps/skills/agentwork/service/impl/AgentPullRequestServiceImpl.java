@@ -206,7 +206,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     snapshot.getRepositoryFullName(), snapshot.getNumber());
             return;
         }
-        // The pull request ended on GitHub but its webhook never reached Kaya: it ends here the same way the
+        // The pull request ended on GitHub but its webhook never reached Skills: it ends here the same way the
         // delivery would have ended it, and an ended pull request has no head or CI left to follow.
         GithubPullRequestState state = onGithub.get().state();
         if (state == GithubPullRequestState.MERGED || state == GithubPullRequestState.CLOSED) {
@@ -222,7 +222,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         String headSha = onGithub.get().headSha();
         String baseRef = onGithub.get().baseRef();
         if (headSha != null && !headSha.equalsIgnoreCase(snapshot.getHeadSha())) {
-            // A push whose webhook never reached Kaya, or was dropped as out of order: GitHub shows another
+            // A push whose webhook never reached Skills, or was dropped as out of order: GitHub shows another
             // head than the one recorded. The sweep settles the head GitHub shows, counted as one push however
             // many pushes it took, and checks that head as a webhook push would have been checked. When GitHub
             // cannot be read for that head or the move fails, it is recorded as not checked and this pass ends
@@ -242,7 +242,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // reads GitHub only while the head still waits for its verdict.
         judgeCi(pullRequestId, null);
         // GitHub sends no event when a push to the base branch puts the pull request in conflict, so this
-        // read is where Kaya finds out. GitHub answers null while it still computes mergeable after a push;
+        // read is where Skills finds out. GitHub answers null while it still computes mergeable after a push;
         // only a definite false counts, and a null is read again by the next sweep. A head reported before
         // is skipped here, so the sweep does not report it on every pass. The report runs last, so a check
         // run post that fails and is thrown never keeps the head, its guards or the CI verdict from applying.
@@ -554,11 +554,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     /**
-     * Whether a pass may read the pull request on GitHub: Kaya still has it open, and the integration is set up for
+     * Whether a pass may read the pull request on GitHub: Skills still has it open, and the integration is set up for
      * its organization. Each reason to leave it is logged at info, because a pass that reads nothing also clears no
      * record of a head that could not be checked, and that record keeps the agent's pushes and an auto-merge closed.
      *
-     * @param snapshot the row as read; null when Kaya has no row with that id
+     * @param snapshot the row as read; null when Skills has no row with that id
      * @return true when the pull request is open and GitHub may be read for it
      */
     private boolean isOpenAndReadableOnGithub(UUID pullRequestId, AgentPullRequest snapshot) {
@@ -755,7 +755,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     /**
-     * Records that GitHub reported a head Kaya could not check, and logs the failure as an error, the route
+     * Records that GitHub reported a head Skills could not check, and logs the failure as an error, the route
      * by which a failing GitHub call reaches a person. The head does not move and the push does not count.
      * The record is committed in its own transaction, so no later failure rolls it back, and it refuses the
      * agent's pushes until a sweep has read the head GitHub shows.
@@ -779,14 +779,14 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
     /**
      * Closes the pull request GitHub reported when an agent run opened it; any other pull request in the
-     * repository is not Kaya's to follow.
+     * repository is not Skills' to follow.
      *
      * @param agentPullRequest the agent's pull request; null when no agent run opened this pull request
      * @return true when the pull request is an agent run's and closed now
      */
     private boolean closeWhenAnAgentOpenedIt(UUID agentPullRequest, String deliveryId, boolean merged, String baseRef,
                                              String defaultBranch) {
-        // A pull request no agent run opened has nothing in Kaya to close.
+        // A pull request no agent run opened has nothing in Skills to close.
         if (agentPullRequest == null) {
             return false;
         }
@@ -1154,9 +1154,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     /**
-     * Notices a head move that no push allowance came before. The agent's session asks Kaya before each
+     * Notices a head move that no push allowance came before. The agent's session asks Skills before each
      * push, and each allowance stamps the pull request; a move with no stamp since the move before it
-     * came past that check, from a session whose check was bypassed or from a person. Kaya refuses no push
+     * came past that check, from a session whose check was bypassed or from a person. Skills refuses no push
      * for it, since a person may push to the agent's branch; it warns on every such move and records the
      * first one, which gets one ticket comment and the failing check on it and on every later head.
      */

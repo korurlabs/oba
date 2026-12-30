@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.dojo.dto.SortResolver;
-import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -207,7 +207,7 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         // 404 as an unknown session id.
         return sessionRepository.findByOrganizationIdAndSessionId(organizationId, sessionId).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.SESSION_NOT_FOUND, sessionId, organizationId);
-            return new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+            return new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                     Map.of(SessionConstant.FIELD_SESSION_ID, sessionId));
         });
     }
@@ -302,7 +302,7 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.SESSION_NOT_READABLE,
                 session.getSessionId());
-        throw new NotFoundException(ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+        throw new NotFoundException(ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                 Map.of(SessionConstant.FIELD_SESSION_ID, session.getSessionId()));
     }
 
@@ -319,7 +319,7 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     }
 
     /**
-     * The Kaya account each session ran under, by session row id. Sessions hold no account id, so a session
+     * The Skills account each session ran under, by session row id. Sessions hold no account id, so a session
      * matches the account whose email and provider organization equal the ones it copied when it started,
      * null matching null; the unique key of an account makes that at most one. A session without an
      * account, or whose account was removed, has no entry.

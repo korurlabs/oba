@@ -479,10 +479,10 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentRunValidator.ensurePlanRun(run);
         // A session acts only on a run that is running, never on one that ended or has not started yet.
         agentRunValidator.ensureRunning(run);
-        // The plan must name an ACTIVE repository of the organization's Kaya list, where agent runs are allowed.
+        // The plan must name an ACTIVE repository of the organization's Skills list, where agent runs are allowed.
         RepositoryResponse repository = agentRunValidator.ensureRepositoryAllowed(run, request.repository(),
                 findListedRepository(run.getOrganizationId(), request.repository()));
-        // Any live machine token adds a repository to the Kaya list by recording a session in it, the agent's
+        // Any live machine token adds a repository to the Skills list by recording a session in it, the agent's
         // own token included, so the list alone would let an agent widen where it may change code. The
         // repositories of the GitHub App installation are chosen by an organization Owner on GitHub, so a plan
         // must also name one of those, and it keeps the name as the installation spells it, the name its pull
@@ -507,7 +507,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         // A ticket worked without a pull request (a drill, an incident with a playbook) may change no file.
         agentRunValidator.ensureFileScopeGiven(run, request.fileScope(), ticket.withoutPullRequest());
 
-        // The plan names the repository the build will change, so Kaya lists the plan under it.
+        // The plan names the repository the build will change, so Skills lists the plan under it.
         UUID repositoryId = repository.id();
         // Read the ticket's newest plan before this one is added, to tell whether this one replaces a plan
         // still waiting for a decision.
@@ -515,7 +515,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         // Read whether this run stored a plan before, while the ticket row is held so a parallel submit of the
         // same run cannot slip past it: the deciders hear only of a run's first plan.
         boolean runHadAPlan = agentPlanVersionRepository.existsByRunId(run.getId());
-        // Add the plan as the newest version of the ticket's plan in Kaya, where people review it.
+        // Add the plan as the newest version of the ticket's plan in Skills, where people review it.
         PlanVersion planVersion = planService.submitAgentVersion(run.getOrganizationId(), run.getTicketId(),
                 run.getAgentUserId(), repositoryId, ticket.title(), request.content());
         // Keep what the build needs next to the version: the run, the repository and the files it may change.
@@ -1087,7 +1087,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .url(pullRequest.url())
                 .headBranch(pullRequest.headRef())
                 .headSha(pullRequest.headSha())
-                // The head the run finished on went through no push check: Kaya has not read its files. It starts
+                // The head the run finished on went through no push check: Skills has not read its files. It starts
                 // on record as not checked, so the agent's first push after the finish waits until a sweep has read
                 // that head on GitHub, and a change it brought in cannot be pushed away again unseen.
                 .notCheckedHeadSha(pullRequest.headSha())
@@ -1131,7 +1131,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * The ACTIVE repository of the organization's Kaya repository list that a plan's "owner/name" names on
+     * The ACTIVE repository of the organization's Skills repository list that a plan's "owner/name" names on
      * GitHub. An agent works only where the organization's people already record sessions, and an ARCHIVED
      * repository is closed to agents as it is to recording. The name is matched in the list's normalised
      * form, so GitHub's case-insensitive names and a ".git" suffix name the same repository.

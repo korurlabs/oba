@@ -35,9 +35,9 @@ public interface MachineService {
      * @param organizationId the organization of the request
      * @param request        machine name and the optional user
      * @return the machine and its plaintext token, shown only here
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_006 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_VAL_006 when the
      *         user has an ACTIVE machine with this machine name
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         user is not a member of the organization
      */
     MachineCreatedResponse createMachine(User actor, UUID organizationId, MachineCreateRequest request);
@@ -52,7 +52,7 @@ public interface MachineService {
      * @param organizationId the organization of the request
      * @param machineId        the machine
      * @return the new plaintext token, shown only here
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_011 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_VAL_011 when the
      *         machine is RETIRED
      */
     MachineTokenCreatedResponse rotateToken(User actor, UUID organizationId, UUID machineId);
@@ -82,12 +82,12 @@ public interface MachineService {
     /**
      * Retires every ACTIVE machine of a user in one organization and revokes the live token of each of
      * the user's machines, so no machine token outlives an agent that is disabled, deleted or loses its
-     * Kaya grant. It writes no audit entry; the caller writes one for the whole action.
+     * Skills grant. It writes no audit entry; the caller writes one for the whole action.
      *
      * @param organizationId the organization whose machines are retired
      * @param userId         the user whose machines are retired
      * @return the number of machines retired
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         user is not a member of the organization
      */
     int retireAllOfUser(UUID organizationId, UUID userId);
@@ -103,7 +103,7 @@ public interface MachineService {
      *
      * @param principal the authenticated machine token
      * @return the locked machine, with its user
-     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException KAY_SEC_003 when the
+     * @throws com.korur.oba.dojo.exception.internal.auth.UnauthorizedException SKL_SEC_003 when the
      *         machine is retired or not in the token's organization, the token was rotated or revoked, or
      *         the organization is deleted
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException ORG_SEC_005 when the
@@ -134,7 +134,7 @@ public interface MachineService {
      * @param account   the account of the batch, or null
      * @param sessionId the session whose status line captured the values
      * @param request   the snapshot
-     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException KAY_VAL_009 when a
+     * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException SKL_VAL_009 when a
      *         percentage is outside 0 to 100 or a reset time is more than 8 days from capturedAt
      */
     void recordUsage(Machine machine, Account account, String sessionId, MachineUsageSnapshotRequest request);

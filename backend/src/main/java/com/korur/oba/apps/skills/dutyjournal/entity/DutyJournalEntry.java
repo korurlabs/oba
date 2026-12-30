@@ -22,7 +22,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Purpose:
- * Holds one entry of a duty's journal, a row of kaya.duty_journal_entries: what a run of the duty saw, what it did and
+ * Holds one entry of a duty's journal, a row of skills.duty_journal_entries: what a run of the duty saw, what it did and
  * why. The creation time is the time of the entry.
  *
  * Bigger picture:
@@ -38,7 +38,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  */
 @Entity
 @Immutable
-@Table(name = "duty_journal_entries", schema = "kaya")
+@Table(name = "duty_journal_entries", schema = "skills")
 @AttributeOverride(name = "updatedAt",
         column = @Column(name = "updated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE",
                 nullable = false, updatable = false))

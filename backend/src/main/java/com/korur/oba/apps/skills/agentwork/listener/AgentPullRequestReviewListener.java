@@ -55,8 +55,8 @@ import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
  * Before the fire the ask is recorded on the row of an agent run's pull request through
  * {@link AgentReviewService#recordReviewAsk}, so the sweep, which asks again for a head that still has no verdict
  * after a lost delivery or a failed reviewer session, does not ask for the same head before its wait has passed.
- * A delivery can come before Kaya has that row, and then nothing is recorded: the sweep's wait, which then counts from
- * the moment Kaya recorded the head, covers the ask instead.
+ * A delivery can come before Skills has that row, and then nothing is recorded: the sweep's wait, which then counts from
+ * the moment Skills recorded the head, covers the ask instead.
  * The ask is recorded before the fire, so a record that fails leaves the head to the sweep instead of asking twice.
  * Then {@link AgentReviewService#removeHostedCredit} takes the credit line that the agents' hosted environment appends
  * off the end of an agent pull request's description, so the reviewer agent does not request changes for a line the
@@ -125,7 +125,7 @@ public class AgentPullRequestReviewListener {
             return;
         }
         GithubDeliveryContext context = event.context();
-        // Kaya refuses an approval while the ticket has an open run, so the ask is left to a sweep after that run.
+        // Skills refuses an approval while the ticket has an open run, so the ask is left to a sweep after that run.
         if (agentReviewService.isReviewHeldByOpenRun(context.organizationId(), context.repositoryFullName(),
                 event.number())) {
             loggingService.debug(LOG_PREFIX, LogLayer.HANDLER,

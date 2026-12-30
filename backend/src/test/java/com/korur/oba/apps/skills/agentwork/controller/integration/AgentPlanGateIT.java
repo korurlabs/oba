@@ -39,23 +39,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The plan gate of an agent run end to end: the run's agent submits its plan on its machine token, people
- * decide it as plan feedback in Kaya, and the decision queues the next run. Everything is the real
+ * decide it as plan feedback in Skills, and the decision queues the next run. Everything is the real
  * application; only the vendor client is a spy.
  *
  * What a plan gate protects: an approval lets an agent change a repository, so only a human ADMIN or OWNER
  * decides, never an agent credential and never a member; a decision queues exactly one run; and the
  * feedback on an agent's plan reaches the agent only through the brief of that run, never through the
- * session-start delivery of Kaya plan feedback.
+ * session-start delivery of Skills plan feedback.
  */
 class AgentPlanGateIT extends AbstractAgentRunIT {
 
-    private static final String PLAN_DECIDED = "KAY_PLN_005";
-    private static final String WORKFLOW_NOT_PUBLISHED = "KAY_AGW_026";
-    private static final String PENDING_FEEDBACK = "/kaya/delivery/plan-feedback";
-    private static final String PLANS = "/kaya/plans";
+    private static final String PLAN_DECIDED = "SKL_PLN_005";
+    private static final String WORKFLOW_NOT_PUBLISHED = "SKL_AGW_026";
+    private static final String PENDING_FEEDBACK = "/skills/delivery/plan-feedback";
+    private static final String PLANS = "/skills/plans";
     private static final String ROLE_REFUSED = "GEN_SEC_003";
-    private static final String GITHUB_REPOSITORY_NOT_FOUND = "KAY_AGW_041";
-    private static final String REPOSITORY_NOT_OF_DUTY = "KAY_AGW_055";
+    private static final String GITHUB_REPOSITORY_NOT_FOUND = "SKL_AGW_041";
+    private static final String REPOSITORY_NOT_OF_DUTY = "SKL_AGW_055";
 
     @Autowired
     private GithubClient githubClient;
@@ -74,7 +74,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
 
     @BeforeEach
     void setUpSubmittedPlan() throws Exception {
-        // An agent may plan a change only to a repository its organization keeps ACTIVE in Kaya and that the
+        // An agent may plan a change only to a repository its organization keeps ACTIVE in Skills and that the
         // organization's GitHub App installation lists.
         listActiveRepository(APPROVAL_REPOSITORY);
         doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
@@ -95,10 +95,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.planId");
     }
 
-    /** Connects the GitHub repository to the tenant in Kaya under its normalised remote, ACTIVE. */
+    /** Connects the GitHub repository to the tenant in Skills under its normalised remote, ACTIVE. */
     private void listActiveRepository(String repositoryFullName) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.repositories (organization_id, name, remote_url, status)
+                INSERT INTO skills.repositories (organization_id, name, remote_url, status)
                 VALUES (?::uuid, ?, ?, 'ACTIVE'::repository_repository_status_enum)
                 ON CONFLICT (organization_id, remote_url)
                 DO UPDATE SET status = 'ACTIVE'::repository_repository_status_enum
@@ -107,7 +107,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     }
 
     private static String feedbackPath(String planId) {
-        return "/kaya/plans/" + planId + "/feedback";
+        return "/skills/plans/" + planId + "/feedback";
     }
 
     private static String decision(String decision, String comment) {
@@ -127,17 +127,17 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     }
 
     private long runsOfKind(String kind) {
-        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = ?::kaya_agent_run_kind_enum", ticketId, kind);
+        return count("SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = ?::skills_agent_run_kind_enum", ticketId, kind);
     }
 
     private String reviewState() {
-        return jdbcTemplate.queryForObject("SELECT review_state::text FROM kaya.plans WHERE id = ?::uuid",
+        return jdbcTemplate.queryForObject("SELECT review_state::text FROM skills.plans WHERE id = ?::uuid",
                 String.class, planId);
     }
 
     private void assertNoDecisionStored() {
-        assertEquals(0L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+        assertEquals(0L, count("SELECT count(*) FROM skills.plan_feedback WHERE plan_id = ?::uuid "
                 + "AND decision <> 'COMMENT'::plan_plan_feedback_decision_enum", planId));
         assertEquals("OPEN", reviewState());
         assertEquals(0L, runsOfKind("BUILD"));
@@ -151,13 +151,13 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     void submitPlan_runsAgentOnItsMachineToken_storesAnOpenAgentPlanOfTheTicket() {
         Map<String, Object> plan = jdbcTemplate.queryForMap("SELECT kind::text AS kind, ticket_id::text AS ticket_id, "
                 + "user_id::text AS user_id, review_state::text AS review_state, latest_version_number "
-                + "FROM kaya.plans WHERE id = ?::uuid", planId);
+                + "FROM skills.plans WHERE id = ?::uuid", planId);
         assertEquals("AGENT", plan.get("kind"));
         assertEquals(ticketId, plan.get("ticket_id"));
         assertEquals(agentId, plan.get("user_id"));
         assertEquals("OPEN", plan.get("review_state"));
         assertEquals(1, plan.get("latest_version_number"));
-        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_plan_versions WHERE plan_id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.agent_plan_versions WHERE plan_id = ?::uuid "
                 + "AND run_id = ?::uuid AND repository_full_name = ?", planId, planRunId, APPROVAL_REPOSITORY));
     }
 
@@ -173,13 +173,13 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
 
         assertEquals("APPROVED", reviewState());
         Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(1L, runsOfKind("BUILD")));
-        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs r JOIN kaya.agent_plan_versions v "
-                + "ON v.id = r.plan_id WHERE r.ticket_id = ?::uuid AND r.kind = 'BUILD'::kaya_agent_run_kind_enum "
+        assertEquals(1L, count("SELECT count(*) FROM skills.agent_runs r JOIN skills.agent_plan_versions v "
+                + "ON v.id = r.plan_id WHERE r.ticket_id = ?::uuid AND r.kind = 'BUILD'::skills_agent_run_kind_enum "
                 + "AND v.plan_id = ?::uuid AND r.agent_user_id = ?::uuid", ticketId, planId, agentId));
     }
 
     /**
-     * A second approval of a plan that is already approved is refused with 409 KAY_PLN_005, and the ticket keeps its
+     * A second approval of a plan that is already approved is refused with 409 SKL_PLN_005, and the ticket keeps its
      * one BUILD run, so a repeated decision never builds twice.
      */
     @Test
@@ -215,8 +215,8 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertEquals("CHANGES_REQUESTED", reviewState());
         Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(2L, runsOfKind("PLAN")));
         assertEquals(0L, runsOfKind("BUILD"));
-        String replanRunId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = 'PLAN'::kaya_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, planRunId);
+        String replanRunId = jdbcTemplate.queryForObject("SELECT id::text FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = 'PLAN'::skills_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, planRunId);
         awaitFired(replanRunId);
 
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + replanRunId + "/start"),
@@ -287,25 +287,25 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(feedbackPath(planId)), member, decision("COMMENT", "Why this file?")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value(ROLE_REFUSED));
-        assertEquals(0L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid", planId));
+        assertEquals(0L, count("SELECT count(*) FROM skills.plan_feedback WHERE plan_id = ?::uuid", planId));
 
         jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
                 tenant.member().getUser().getId().toString(), agentId);
         mockMvc.perform(in(tenant, post(feedbackPath(planId)), member, decision("COMMENT", "Why this file?")))
                 .andExpect(status().isCreated());
-        assertEquals(1L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.plan_feedback WHERE plan_id = ?::uuid "
                 + "AND decision = 'COMMENT'::plan_plan_feedback_decision_enum", planId));
         assertEquals("OPEN", reviewState());
     }
 
     /**
-     * A second agent's plan for a repository that is ACTIVE in Kaya but not listed by the organization's GitHub App
-     * installation is refused with 404 KAY_AGW_041. No plan version is stored for the ticket and the run stays RUNNING,
-     * because being on the Kaya list alone does not make a repository one the agent may change.
+     * A second agent's plan for a repository that is ACTIVE in Skills but not listed by the organization's GitHub App
+     * installation is refused with 404 SKL_AGW_041. No plan version is stored for the ticket and the run stays RUNNING,
+     * because being on the Skills list alone does not make a repository one the agent may change.
      */
     @Test
-    void submitPlan_activeKayaRepositoryOutsideTheGithubInstallation_isRefusedAndStoresNoPlan() throws Exception {
-        // Recording a session adds a repository to the Kaya list, the agent's own machine included.
+    void submitPlan_activeSkillsRepositoryOutsideTheGithubInstallation_isRefusedAndStoresNoPlan() throws Exception {
+        // Recording a session adds a repository to the Skills list, the agent's own machine included.
         String elsewhere = "korurlabs/elsewhere-" + uniqueSuffix().substring(0, 8);
         listActiveRepository(elsewhere);
         String secondTicketId = createTicket(createSecondAgent());
@@ -320,7 +320,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value(GITHUB_REPOSITORY_NOT_FOUND));
 
-        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid",
+        assertEquals(0L, count("SELECT count(*) FROM skills.agent_plan_versions WHERE ticket_id = ?::uuid",
                 secondTicketId));
         assertEquals("RUNNING", run(secondRunId).get("state"));
     }
@@ -331,7 +331,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         // Arrange
         // A duty that works in the approval repository started the ticket.
         startTheTicketByADutyOfTheApprovalRepository();
-        // Another repository is open to agents too: ACTIVE in Kaya and in the GitHub installation.
+        // Another repository is open to agents too: ACTIVE in Skills and in the GitHub installation.
         String otherRepository = anotherRepositoryOpenToAgents();
 
         // Act: the running plan run submits a plan for the other repository.
@@ -372,14 +372,14 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         finishPlanRun();
         decideAsAdmin("REQUEST_CHANGES", "Keep the old lookup.").andExpect(status().is2xxSuccessful());
         Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(2L, runsOfKind("PLAN")));
-        String laterRunId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = 'PLAN'::kaya_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, planRunId);
+        String laterRunId = jdbcTemplate.queryForObject("SELECT id::text FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = 'PLAN'::skills_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, planRunId);
         awaitFired(laterRunId);
         mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + laterRunId + "/start"),
                         "{\"sessionId\":\"session-later\"}"))
                 .andExpect(status().isOk());
         // The second run itself names no duty.
-        assertNull(jdbcTemplate.queryForObject("SELECT started_by_duty_id FROM kaya.agent_runs WHERE id = ?::uuid",
+        assertNull(jdbcTemplate.queryForObject("SELECT started_by_duty_id FROM skills.agent_runs WHERE id = ?::uuid",
                 UUID.class, laterRunId));
 
         // Act: the second run submits a plan for the other repository.
@@ -395,14 +395,14 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     private void startTheTicketByADutyOfTheApprovalRepository() {
         UUID organizationId = tenant.organization().getId();
         UUID approvalRepositoryId = jdbcTemplate.queryForObject(
-                "SELECT id FROM kaya.repositories WHERE organization_id = ? AND remote_url = ?", UUID.class,
+                "SELECT id FROM skills.repositories WHERE organization_id = ? AND remote_url = ?", UUID.class,
                 organizationId, "github.com/" + APPROVAL_REPOSITORY);
         UUID dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, UUID.fromString(agentId),
                 tenant.admin().getUser().getId(), DutyStatus.ACTIVE, approvalRepositoryId);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET started_by_duty_id = ? WHERE id = ?::uuid", dutyId, planRunId);
+        jdbcTemplate.update("UPDATE skills.agent_runs SET started_by_duty_id = ? WHERE id = ?::uuid", dutyId, planRunId);
     }
 
-    // Opens a second repository to agents, ACTIVE in Kaya and listed by the GitHub installation; returns its name.
+    // Opens a second repository to agents, ACTIVE in Skills and listed by the GitHub installation; returns its name.
     private String anotherRepositoryOpenToAgents() {
         String otherRepository = "korurlabs/other-" + uniqueSuffix().substring(0, 8);
         listActiveRepository(otherRepository);
@@ -417,7 +417,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     }
 
     private long storedPlanVersions() {
-        return count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid", ticketId);
+        return count("SELECT count(*) FROM skills.agent_plan_versions WHERE ticket_id = ?::uuid", ticketId);
     }
 
     /**
@@ -526,24 +526,24 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         // plan of any other kind deliverable to that session.
         String sessionId = "agent-plan-" + uniqueSuffix();
         String sessionRowId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.sessions (organization_id, repository_id, machine_id, session_id, title, started_at,
+                INSERT INTO skills.sessions (organization_id, repository_id, machine_id, session_id, title, started_at,
                                            last_event_at, user_id)
                 SELECT p.organization_id, p.repository_id, m.id, ?, 'agent session', now(), now(), p.user_id
-                FROM kaya.plans p JOIN kaya.machines m ON m.user_id = p.user_id
+                FROM skills.plans p JOIN skills.machines m ON m.user_id = p.user_id
                 WHERE p.id = ?::uuid
                 RETURNING id::text
                 """, String.class, sessionId, planId);
-        jdbcTemplate.update("UPDATE kaya.plans SET latest_session_id = ?::uuid WHERE id = ?::uuid",
+        jdbcTemplate.update("UPDATE skills.plans SET latest_session_id = ?::uuid WHERE id = ?::uuid",
                 sessionRowId, planId);
         decideAsAdmin("REQUEST_CHANGES", "Split it in two.").andExpect(status().is2xxSuccessful());
-        assertEquals(1L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.plan_feedback WHERE plan_id = ?::uuid "
                 + "AND delivered_at IS NULL", planId));
 
         mockMvc.perform(asAgent(machineToken, get(PENDING_FEEDBACK).param("sessionId", sessionId), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
 
-        assertEquals(1L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+        assertEquals(1L, count("SELECT count(*) FROM skills.plan_feedback WHERE plan_id = ?::uuid "
                 + "AND delivered_at IS NULL", planId));
     }
 
@@ -570,7 +570,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     // workflow does not count.
     /**
      * When the newest release of the organization's repository delivers only the build and fix workflows, starting a
-     * plan run is refused with 409 KAY_AGW_026 naming the plan workflow, and the run is stored FAILED with the reason
+     * plan run is refused with 409 SKL_AGW_026 naming the plan workflow, and the run is stored FAILED with the reason
      * that the workflow is not published.
      */
     @Test
@@ -612,7 +612,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                     drill_rollback = 'r'
                 WHERE id = ?::uuid
                 """, ticketId);
-        jdbcTemplate.update("UPDATE kaya.agent_plan_versions SET file_scope = '{}' WHERE plan_id = ?::uuid", planId);
+        jdbcTemplate.update("UPDATE skills.agent_plan_versions SET file_scope = '{}' WHERE plan_id = ?::uuid", planId);
         finishPlanRun();
 
         // Act: an admin approves the drill plan while the README.md build is still open.
@@ -624,7 +624,7 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertEquals(0L, agentCommentsContaining(ticketId, agentId, "Build waits for"));
 
         // Act: the README.md build ends, and another ticket's plan on README.md is approved while the drill builds.
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+        jdbcTemplate.update("UPDATE skills.agent_runs SET state = 'SUCCEEDED'::skills_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", readmeBuildId);
         String nextTicketId = approvedReadmePlanTicket();
 
@@ -655,18 +655,18 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                         decision("APPROVE", null)))
                 .andExpect(status().is2xxSuccessful());
         Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(1L, count(
-                "SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                        + "AND kind = 'BUILD'::kaya_agent_run_kind_enum", readmeTicketId)));
+                "SELECT count(*) FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                        + "AND kind = 'BUILD'::skills_agent_run_kind_enum", readmeTicketId)));
         return readmeTicketId;
     }
 
     private String buildRunOf(String buildTicketId) {
-        return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = 'BUILD'::kaya_agent_run_kind_enum", String.class, buildTicketId);
+        return jdbcTemplate.queryForObject("SELECT id::text FROM skills.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = 'BUILD'::skills_agent_run_kind_enum", String.class, buildTicketId);
     }
 
     private String waitingFor(String buildRunId) {
-        return jdbcTemplate.queryForObject("SELECT waiting_for_ticket_id::text FROM kaya.agent_runs "
+        return jdbcTemplate.queryForObject("SELECT waiting_for_ticket_id::text FROM skills.agent_runs "
                 + "WHERE id = ?::uuid", String.class, buildRunId);
     }
 

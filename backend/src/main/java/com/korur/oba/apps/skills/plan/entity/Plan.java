@@ -38,7 +38,7 @@ import com.korur.oba.apps.skills.plan.enums.PlanReviewState;
  * a feedback, so the plans list reads them without joining versions or feedback.
  */
 @Entity
-@Table(name = "plans", schema = "kaya")
+@Table(name = "plans", schema = "skills")
 @Getter
 @Setter
 @NoArgsConstructor

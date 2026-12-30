@@ -77,7 +77,7 @@ class AgentDutyRunFailedListenerIT extends AbstractAgentRunIT {
         organizationId = tenant.organization().getId();
         namedPersonId = tenant.member().getUser().getId();
         dutyId = insertActiveDuty(agentId);
-        jdbcTemplate.update("UPDATE kaya.duties SET named_user_id = ? WHERE id = ?", namedPersonId, dutyId);
+        jdbcTemplate.update("UPDATE skills.duties SET named_user_id = ? WHERE id = ?", namedPersonId, dutyId);
         runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
     }
 
@@ -143,7 +143,7 @@ class AgentDutyRunFailedListenerIT extends AbstractAgentRunIT {
 
         // Act: the session's second fail is refused, and the failed end is handled a second time.
         assertThatThrownBy(this::failTheRun).isInstanceOfSatisfying(ConflictException.class,
-                (ConflictException refusal) -> assertThat(refusal.getErrorCode()).isEqualTo("KAY_AGW_019"));
+                (ConflictException refusal) -> assertThat(refusal.getErrorCode()).isEqualTo("SKL_AGW_019"));
         new TransactionTemplate(transactionManager).executeWithoutResult((TransactionStatus transaction) ->
                 eventPublisher.publishEvent(new AgentDutyRunFailedEvent(organizationId, UUID.fromString(runId), dutyId,
                         agent.getId(), AgentDutyRunFailure.FAILED)));

@@ -20,7 +20,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.skills.identity.helper.UserAccessHelper;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.skills.machine.entity.Machine;
@@ -78,7 +78,7 @@ class MachineServiceImplUnitTest {
         LoggingService loggingService = new LoggingService();
         machineService = new MachineServiceImpl(machineRepository, mock(MachineQueryService.class),
                 mock(MachineUsageQueryService.class), mock(SessionQueryService.class), mock(MachineUsageSnapshotRepository.class),
-                mock(KayaUserQueryService.class), mock(UserAuditRecorder.class), mock(UserAccessHelper.class),
+                mock(SkillsUserQueryService.class), mock(UserAuditRecorder.class), mock(UserAccessHelper.class),
                 mock(ApiTokenService.class), apiTokenQueryService,
                 new AgentValidator(mock(UserQueryService.class), loggingService), organizationQueryService,
                 mock(MachineMapper.class), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
@@ -94,7 +94,7 @@ class MachineServiceImplUnitTest {
             Machine machine = machine(MachineStatus.ACTIVE);
             when(machineRepository.findByIdAndOrganizationIdForUpdate(principal.machineId(), principal.organizationId()))
                     .thenReturn(Optional.of(machine));
-            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(principal.machineId())))
+            when(apiTokenQueryService.findLive(ApiTokenKind.SKILLS_MACHINE, List.of(principal.machineId())))
                     .thenReturn(List.of(token(principal.tokenId())));
             when(organizationQueryService.findOrganizationStatus(principal.organizationId()))
                     .thenReturn(Optional.of(OrganizationStatus.ACTIVE));
@@ -125,33 +125,33 @@ class MachineServiceImplUnitTest {
             UnauthorizedException exception = assertThrows(UnauthorizedException.class,
                     () -> machineService.lockActiveMachine(principal));
 
-            assertEquals("KAY_SEC_003", exception.getErrorCode());
+            assertEquals("SKL_SEC_003", exception.getErrorCode());
         }
 
         @Test
         void tokenRotatedAfterItWasChecked_throwsUnauthorized() {
             when(machineRepository.findByIdAndOrganizationIdForUpdate(principal.machineId(), principal.organizationId()))
                     .thenReturn(Optional.of(machine(MachineStatus.ACTIVE)));
-            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(principal.machineId())))
+            when(apiTokenQueryService.findLive(ApiTokenKind.SKILLS_MACHINE, List.of(principal.machineId())))
                     .thenReturn(List.of(token(UUID.randomUUID())));
 
             UnauthorizedException exception = assertThrows(UnauthorizedException.class,
                     () -> machineService.lockActiveMachine(principal));
 
-            assertEquals("KAY_SEC_003", exception.getErrorCode());
+            assertEquals("SKL_SEC_003", exception.getErrorCode());
         }
 
         @Test
         void tokenRevokedAfterItWasChecked_throwsUnauthorized() {
             when(machineRepository.findByIdAndOrganizationIdForUpdate(principal.machineId(), principal.organizationId()))
                     .thenReturn(Optional.of(machine(MachineStatus.ACTIVE)));
-            when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(principal.machineId())))
+            when(apiTokenQueryService.findLive(ApiTokenKind.SKILLS_MACHINE, List.of(principal.machineId())))
                     .thenReturn(List.of());
 
             UnauthorizedException exception = assertThrows(UnauthorizedException.class,
                     () -> machineService.lockActiveMachine(principal));
 
-            assertEquals("KAY_SEC_003", exception.getErrorCode());
+            assertEquals("SKL_SEC_003", exception.getErrorCode());
         }
 
         @Test
@@ -162,7 +162,7 @@ class MachineServiceImplUnitTest {
             UnauthorizedException exception = assertThrows(UnauthorizedException.class,
                     () -> machineService.lockActiveMachine(principal));
 
-            assertEquals("KAY_SEC_003", exception.getErrorCode());
+            assertEquals("SKL_SEC_003", exception.getErrorCode());
         }
 
         @Test
@@ -173,7 +173,7 @@ class MachineServiceImplUnitTest {
             UnauthorizedException exception = assertThrows(UnauthorizedException.class,
                     () -> machineService.lockActiveMachine(principal));
 
-            assertEquals("KAY_SEC_003", exception.getErrorCode());
+            assertEquals("SKL_SEC_003", exception.getErrorCode());
         }
     }
 
@@ -211,12 +211,12 @@ class MachineServiceImplUnitTest {
     private void givenActiveMachineWithItsLiveToken() {
         when(machineRepository.findByIdAndOrganizationIdForUpdate(principal.machineId(), principal.organizationId()))
                 .thenReturn(Optional.of(machine(MachineStatus.ACTIVE)));
-        when(apiTokenQueryService.findLive(ApiTokenKind.KAYA_MACHINE, List.of(principal.machineId())))
+        when(apiTokenQueryService.findLive(ApiTokenKind.SKILLS_MACHINE, List.of(principal.machineId())))
                 .thenReturn(List.of(token(principal.tokenId())));
     }
 
     private static ApiToken token(UUID tokenId) {
-        ApiToken token = ApiToken.builder().kind(ApiTokenKind.KAYA_MACHINE).build();
+        ApiToken token = ApiToken.builder().kind(ApiTokenKind.SKILLS_MACHINE).build();
         token.setId(tokenId);
         return token;
     }

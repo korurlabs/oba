@@ -20,7 +20,7 @@ class DailyUpdateNudgeMapperUnitTest {
 
     @Test
     void toSenderName_firstAndLastName_joinsThem() {
-        assertThat(mapper.toSenderName(user("Ayşe", "Kaya"))).isEqualTo("Ayşe Kaya");
+        assertThat(mapper.toSenderName(user("Ayşe", "Skills"))).isEqualTo("Ayşe Skills");
     }
 
     @Test
@@ -30,7 +30,7 @@ class DailyUpdateNudgeMapperUnitTest {
 
     @Test
     void toSenderName_onlyLastName_returnsIt() {
-        assertThat(mapper.toSenderName(user("  ", "Kaya"))).isEqualTo("Kaya");
+        assertThat(mapper.toSenderName(user("  ", "Skills"))).isEqualTo("Skills");
     }
 
     @Test

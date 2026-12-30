@@ -27,10 +27,10 @@ class PlanPageUrlHelperUnitTest {
             UUID planId = UUID.randomUUID();
 
             // Act: the plan's page link is built.
-            String planUrl = PlanPageUrlHelper.buildPlanPageUrl("https://kaya.example.com", planId);
+            String planUrl = PlanPageUrlHelper.buildPlanPageUrl("https://skills.example.com", planId);
 
             // Assert: the origin, the plan page path and the plan.
-            assertEquals("https://kaya.example.com/plans/" + planId, planUrl);
+            assertEquals("https://skills.example.com/plans/" + planId, planUrl);
         }
 
         @Test
@@ -40,10 +40,10 @@ class PlanPageUrlHelperUnitTest {
             UUID planId = UUID.randomUUID();
 
             // Act: the plan's page link is built.
-            String planUrl = PlanPageUrlHelper.buildPlanPageUrl("https://kaya.example.com/", planId);
+            String planUrl = PlanPageUrlHelper.buildPlanPageUrl("https://skills.example.com/", planId);
 
             // Assert: the same link as without the slash.
-            assertEquals("https://kaya.example.com/plans/" + planId, planUrl);
+            assertEquals("https://skills.example.com/plans/" + planId, planUrl);
         }
     }
 }

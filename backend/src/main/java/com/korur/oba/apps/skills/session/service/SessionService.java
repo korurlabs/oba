@@ -29,9 +29,9 @@ public interface SessionService {
      * @param sessionId      the Claude Code session id
      * @param request        the kind and the reference: a ticket key, or a pull request URL
      * @return the link
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no session of that session
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_015 when
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_015 when
      *         the reference does not fit its kind
      */
     SessionLinkResponse addLink(User user, UUID organizationId, String sessionId, SessionLinkCreateRequest request);
@@ -43,7 +43,7 @@ public interface SessionService {
      * @param organizationId the organization of the request
      * @param sessionId      the Claude Code session id
      * @param linkId         the link to remove
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         session or the link is not found
      */
     void removeLink(User user, UUID organizationId, String sessionId, UUID linkId);
@@ -67,7 +67,7 @@ public interface SessionService {
      * @param user           the member deleting the session
      * @param organizationId the organization of the request
      * @param sessionId      the Claude Code session id
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no session of that session
      */
     void deleteSession(User user, UUID organizationId, String sessionId);

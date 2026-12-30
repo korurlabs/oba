@@ -40,7 +40,7 @@ public interface OrganizationAccessService {
      * For entry points of an app that the request interceptor does not check, such as WebSocket messages
      * and paths exempt from the organization check. The app rule is the one of
      * {@link AppAccessQueryService#hasAppAccess(OrganizationMember, App)}, so a member below the minimum
-     * role of the app is refused: a GUEST is refused {@link App#KAYA} even when a grant names the GUEST.
+     * role of the app is refused: a GUEST is refused {@link App#SKILLS} even when a grant names the GUEST.
      *
      * @param organizationId the organization identifier
      * @param userId         the authenticated user identifier

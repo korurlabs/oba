@@ -514,16 +514,16 @@ class OrganizationAccessServiceImplUnitTest {
             OrganizationMember member = stubMember(UUID.randomUUID(), organization, OrganizationMemberRole.MEMBER);
             when(organizationValidator.ensureOrganizationExists(organizationId)).thenReturn(organization);
             when(organizationValidator.ensureMemberExists(organizationId, userId)).thenReturn(member);
-            when(appAccessQueryService.hasAppAccess(member, App.KAYA)).thenReturn(false);
+            when(appAccessQueryService.hasAppAccess(member, App.SKILLS)).thenReturn(false);
 
             // Act
             ForbiddenException exception = assertThrows(ForbiddenException.class, () ->
                     organizationAccessServiceImpl.verifyOrganizationAccess(
-                            organizationId, userId, OrganizationMemberRole.MEMBER, App.KAYA));
+                            organizationId, userId, OrganizationMemberRole.MEMBER, App.SKILLS));
 
             // Assert
             assertEquals("APP_SEC_001", exception.getErrorCode());
-            assertEquals("KAYA", exception.getErrorValues().get(AccessConstant.FIELD_APP));
+            assertEquals("SKILLS", exception.getErrorValues().get(AccessConstant.FIELD_APP));
         }
 
         @Test

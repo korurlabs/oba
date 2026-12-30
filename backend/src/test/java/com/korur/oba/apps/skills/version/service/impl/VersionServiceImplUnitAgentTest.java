@@ -88,7 +88,7 @@ class VersionServiceImplUnitAgentTest {
         ForbiddenException exception = assertThrows(ForbiddenException.class,
                 () -> service.createDraft(agent, organizationId, new DraftCreateRequest(UUID.randomUUID())));
 
-        assertRefused(exception, "KAYA_CONFIG_DRAFT");
+        assertRefused(exception, "SKILLS_CONFIG_DRAFT");
     }
 
     @Test
@@ -96,7 +96,7 @@ class VersionServiceImplUnitAgentTest {
         ForbiddenException exception = assertThrows(ForbiddenException.class,
                 () -> service.restore(agent, organizationId, UUID.randomUUID()));
 
-        assertRefused(exception, "KAYA_CONFIG_DRAFT");
+        assertRefused(exception, "SKILLS_CONFIG_DRAFT");
     }
 
     @Test
@@ -104,7 +104,7 @@ class VersionServiceImplUnitAgentTest {
         ForbiddenException exception = assertThrows(ForbiddenException.class,
                 () -> service.submit(agent, organizationId, UUID.randomUUID(), "Allow the board CLI"));
 
-        assertRefused(exception, "KAYA_CONFIG_PROPOSE");
+        assertRefused(exception, "SKILLS_CONFIG_PROPOSE");
     }
 
     private void assertRefused(ForbiddenException exception, String action) {

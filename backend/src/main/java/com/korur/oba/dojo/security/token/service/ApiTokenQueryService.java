@@ -44,7 +44,7 @@ public interface ApiTokenQueryService {
 
     /**
      * Finds the unrevoked tokens of agents, of every kind, that end after one instant and at or
-     * before another: the agent's own token and the Kaya machine token of a machine registered
+     * before another: the agent's own token and the Skills machine token of a machine registered
      * for the agent. An expired token ends at or before the first instant, so it is not found.
      *
      * @param after the earliest end, excluded; usually the present

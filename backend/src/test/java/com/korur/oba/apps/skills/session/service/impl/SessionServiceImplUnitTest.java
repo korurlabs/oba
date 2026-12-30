@@ -44,7 +44,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * The ticket link Kaya writes on the session that records an agent run: the recorder's key rule and URL rule,
+ * The ticket link Skills writes on the session that records an agent run: the recorder's key rule and URL rule,
  * added once, and announced to the live stream only when it is new.
  */
 @ExtendWith(MockitoExtension.class)
@@ -172,7 +172,7 @@ class SessionServiceImplUnitTest {
     private void givenUnreadableSession(User caller) {
         when(sessionQueryService.getReadableEntityBySessionId(caller, organizationId, SESSION_ID))
                 .thenThrow(new NotFoundException(
-                        com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError.NOT_RESOURCE_FOUND,
+                        com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainSkillsError.NOT_RESOURCE_FOUND,
                         java.util.Map.of("sessionId", SESSION_ID)));
     }
 

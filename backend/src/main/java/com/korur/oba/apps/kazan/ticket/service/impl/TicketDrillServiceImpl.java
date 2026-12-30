@@ -147,7 +147,7 @@ public class TicketDrillServiceImpl implements TicketDrillService {
                 peopleOnThePreviousTicket);
         List<UUID> peopleLeftOut = selectPeopleLeftOut(peopleOnThePreviousTicket, peopleWithKazanAccess);
         // Store the next drill ticket as a TODO backlog ticket with the previous one's text, people and links. Its
-        // assignees are announced to nobody, so an agent among them waits for a person to press Start in Kaya.
+        // assignees are announced to nobody, so an agent among them waits for a person to press Start in Skills.
         Ticket nextTicket = ticketCreationHelper.saveTodoBacklogTicket(board, backlog, previousTicket.getTitle(),
                 previousTicket.getDescription(), ticketKey, TicketType.DRILL, previousTicket.getPriority(),
                 created -> fillNextDrillTicket(created, previousTicket, dueDate, peopleWithKazanAccess));

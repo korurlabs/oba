@@ -91,7 +91,7 @@ public final class AgentReviewConstant {
     /**
      * Prefix of the agent review settings in application.properties.
      */
-    public static final String PROPERTIES_PREFIX = "oba.kaya.agent-reviews";
+    public static final String PROPERTIES_PREFIX = "oba.skills.agent-reviews";
 
     /** Ends the repository in a review list entry with a folder: no owner or repository name can hold it. */
     public static final String REPOSITORY_FOLDER_SEPARATOR = ":";

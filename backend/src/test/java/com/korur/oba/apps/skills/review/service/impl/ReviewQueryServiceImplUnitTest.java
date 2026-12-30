@@ -39,7 +39,7 @@ import com.korur.oba.apps.skills.review.dto.response.ReviewResponse;
 import com.korur.oba.apps.skills.review.entity.Review;
 import com.korur.oba.apps.skills.review.enums.ReviewDecision;
 import com.korur.oba.apps.skills.agentwork.validator.AgentReviewValidator;
-import com.korur.oba.apps.skills.identity.service.KayaUserQueryService;
+import com.korur.oba.apps.skills.identity.service.SkillsUserQueryService;
 import com.korur.oba.apps.skills.pack.service.PackQueryService;
 import com.korur.oba.apps.skills.review.helper.ReviewAccessHelper;
 import com.korur.oba.apps.skills.review.validator.ReviewValidator;
@@ -97,7 +97,7 @@ class ReviewQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ReviewQueryServiceImpl(organizationAccessQueryService, versionQueryService, releaseQueryService,
-                reviewRepository, new ReviewAccessHelper(), reviewMapper, loggingService, mock(KayaUserQueryService.class),
+                reviewRepository, new ReviewAccessHelper(), reviewMapper, loggingService, mock(SkillsUserQueryService.class),
                 mock(OrganizationMemberQueryService.class), mock(PackQueryService.class), mock(AgentReviewValidator.class),
                 new ReviewValidator(loggingService));
         // The mapper describes each review with its reviewer's name, in the order given.

@@ -111,20 +111,20 @@ class ApiTokenServiceImplUnitTest {
 
     @Test
     void revoke_noLiveToken_returnsEmptyAndSavesNothing() {
-        when(apiTokenRepository.findByKindAndSubjectIdAndRevokedAtIsNull(ApiTokenKind.KAYA_MACHINE, subjectId))
+        when(apiTokenRepository.findByKindAndSubjectIdAndRevokedAtIsNull(ApiTokenKind.SKILLS_MACHINE, subjectId))
                 .thenReturn(Optional.empty());
 
-        assertTrue(service.revoke(ApiTokenKind.KAYA_MACHINE, subjectId).isEmpty());
+        assertTrue(service.revoke(ApiTokenKind.SKILLS_MACHINE, subjectId).isEmpty());
         verify(apiTokenRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void revoke_liveToken_setsRevokedAt() {
         ApiToken live = ApiToken.builder().id(UUID.randomUUID()).build();
-        when(apiTokenRepository.findByKindAndSubjectIdAndRevokedAtIsNull(ApiTokenKind.KAYA_MACHINE, subjectId))
+        when(apiTokenRepository.findByKindAndSubjectIdAndRevokedAtIsNull(ApiTokenKind.SKILLS_MACHINE, subjectId))
                 .thenReturn(Optional.of(live));
 
-        Optional<ApiToken> revoked = service.revoke(ApiTokenKind.KAYA_MACHINE, subjectId);
+        Optional<ApiToken> revoked = service.revoke(ApiTokenKind.SKILLS_MACHINE, subjectId);
 
         assertEquals(live, revoked.orElseThrow());
         assertEquals(NOW, live.getRevokedAt());

@@ -27,7 +27,7 @@ public interface ScriptQueryService {
      * @param organizationId the organization of the request
      * @param scriptId       the script
      * @return the script with its content
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such script, or its blob is missing
      */
     ScriptDetailResponse getScript(UUID organizationId, UUID scriptId);
@@ -41,7 +41,7 @@ public interface ScriptQueryService {
      * @param organizationId the organization of the request
      * @param scriptId       the script
      * @return the script
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such script
      */
     Script getEntityById(UUID organizationId, UUID scriptId);

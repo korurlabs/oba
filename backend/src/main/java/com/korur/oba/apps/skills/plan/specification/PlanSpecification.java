@@ -121,7 +121,7 @@ public final class PlanSpecification {
 
     /**
      * Matches the title or the path, case ignored. The wildcards of LIKE are escaped, so a search
-     * for "04_KAYA" matches only that text.
+     * for "04_SKILLS" matches only that text.
      */
     public static Specification<Plan> searchSpecification(String keyword) {
         if (keyword == null || keyword.isBlank()) {

@@ -1,7 +1,7 @@
 package com.korur.oba.apps.skills.agentwork.enums;
 
 /**
- * What the repository's own size check says about the approved head of an agent's pull request, read before Kaya
+ * What the repository's own size check says about the approved head of an agent's pull request, read before Skills
  * decides whether the pull request may merge without a person. The check counts the lines the team counts, without
  * tests and generated files, so where it exists it decides the size instead of GitHub's total.
  */

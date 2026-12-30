@@ -30,19 +30,19 @@ public final class SigningConstant {
     public static final String PEM_BEGIN = "-----BEGIN PRIVATE KEY-----";
     public static final String PEM_END = "-----END PRIVATE KEY-----";
     public static final String X509_ED25519_PREFIX_HEX = "302a300506032b6570032100";
-    public static final String ROUND_TRIP_PROBE = "kaya-config-signing-probe";
+    public static final String ROUND_TRIP_PROBE = "skills-config-signing-probe";
 
     // --- Startup failures ---
     public static final String KEY_MISSING_MESSAGE =
-            "kaya.config.signing.private-key (CONFIG_SIGNING_KEY) is required; set it in the Kagi app /kaya/api";
+            "skills.config.signing.private-key (CONFIG_SIGNING_KEY) is required; set it in the Kagi app /skills/api";
     public static final String KEY_ID_INVALID_MESSAGE =
-            "kaya.config.signing.key-id (CONFIG_SIGNING_KEY_ID) is required with a signing key and has at most 40 characters";
+            "skills.config.signing.key-id (CONFIG_SIGNING_KEY_ID) is required with a signing key and has at most 40 characters";
     public static final String KEY_INVALID_MESSAGE =
-            "kaya.config.signing.private-key is not an Ed25519 PKCS#8 private key, base64 DER or PEM";
+            "skills.config.signing.private-key is not an Ed25519 PKCS#8 private key, base64 DER or PEM";
     public static final String PREVIOUS_KEY_ID_INVALID_MESSAGE =
-            "kaya.config.signing.previous-key-id is required with a previous public key and differs from the current key id";
+            "skills.config.signing.previous-key-id is required with a previous public key and differs from the current key id";
     public static final String PREVIOUS_KEY_INVALID_MESSAGE =
-            "kaya.config.signing.previous-public-key is not a raw 32-byte Ed25519 public key in base64";
+            "skills.config.signing.previous-public-key is not a raw 32-byte Ed25519 public key in base64";
 
     // --- Logs ---
     public static final String EPHEMERAL_KEY_LOG =

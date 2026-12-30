@@ -56,7 +56,7 @@ class MailboxMessageMapperUnitTest {
     private static final StalwartAccount INFO = new StalwartAccount("acc-info", "info@example.test", false);
     private static final OpenMailboxes MAILBOXES = new OpenMailboxes("token", Map.of(MailboxKey.OWN, AYLA,
             MailboxKey.INFO, INFO));
-    private static final StalwartEmailAddress SELIN = new StalwartEmailAddress("Selin Kaya", "selin@out.test");
+    private static final StalwartEmailAddress SELIN = new StalwartEmailAddress("Selin Skills", "selin@out.test");
 
     private final MailboxMessageMapper mapper = new MailboxMessageMapper();
 
@@ -78,7 +78,7 @@ class MailboxMessageMapperUnitTest {
             assertThat(row.id()).isEqualTo("info.m1");
             assertThat(row.folder()).isEqualTo(MailboxFolder.INBOX);
             assertThat(row.mailbox()).isEqualTo(MailboxKey.INFO);
-            assertThat(row.contact()).isEqualTo(new MailboxContactResponse("Selin Kaya", "selin@out.test"));
+            assertThat(row.contact()).isEqualTo(new MailboxContactResponse("Selin Skills", "selin@out.test"));
             assertThat(row.isOutgoing()).isFalse();
             assertThat(row.date()).isEqualTo(DATE);
             assertThat(row.subject()).isEqualTo("Offer");
@@ -250,7 +250,7 @@ class MailboxMessageMapperUnitTest {
             MailboxMessageResponse mail = map(email, new MailContent("", null, false, false));
 
             // Assert: Ayla is shown and does not answer herself.
-            MailboxContactResponse selin = new MailboxContactResponse("Selin Kaya", "selin@out.test");
+            MailboxContactResponse selin = new MailboxContactResponse("Selin Skills", "selin@out.test");
             MailboxContactResponse berk = new MailboxContactResponse("Berk", "berk@example.test");
             MailboxContactResponse can = new MailboxContactResponse("can@out.test", "can@out.test");
             assertThat(mail.to()).containsExactly(new MailboxContactResponse("Ayla", "ayla@example.test"), berk);

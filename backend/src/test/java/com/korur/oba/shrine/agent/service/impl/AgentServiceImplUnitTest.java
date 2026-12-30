@@ -407,20 +407,20 @@ class AgentServiceImplUnitTest {
     }
 
     @Test
-    void updateAgent_kayaRemoved_revokesTheGrantAndLeavesTheMachinesToTheRevokeEvent() {
+    void updateAgent_skillsRemoved_revokesTheGrantAndLeavesTheMachinesToTheRevokeEvent() {
         User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC);
-        UUID kayaGrantId = UUID.randomUUID();
+        UUID skillsGrantId = UUID.randomUUID();
         when(agentQueryService.getAgentEntity(organizationId, agent.getId())).thenReturn(agent);
         when(appAccessQueryService.listGrants(actor, organizationId)).thenReturn(List.of(
                 grant(UUID.randomUUID(), App.KAZAN, agent.getId()),
-                grant(kayaGrantId, App.KAYA, agent.getId())));
+                grant(skillsGrantId, App.SKILLS, agent.getId())));
 
         agentService.updateAgent(actor, organizationId, agent.getId(),
                 new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), activeOwner().getId()));
 
-        // The revoke publishes the lost Kaya access, and the Kaya listener retires the machines in the
+        // The revoke publishes the lost Skills access, and the Skills listener retires the machines in the
         // same transaction, so the update itself does not retire them a second time.
-        verify(appAccessService).revoke(actor, organizationId, kayaGrantId);
+        verify(appAccessService).revoke(actor, organizationId, skillsGrantId);
         verifyNoInteractions(machineService);
     }
 

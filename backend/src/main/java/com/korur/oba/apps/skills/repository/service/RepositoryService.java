@@ -33,7 +33,7 @@ public interface RepositoryService {
      * @param repositoryId   the repository to change
      * @param request        the fields to change
      * @return the changed repository
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException SKL_NF_001 when the
      *         organization has no such repository, a repository of another organization included
      */
     RepositoryResponse updateRepository(
@@ -52,8 +52,8 @@ public interface RepositoryService {
      * @param request        the remote and the optional display name
      * @return the connected repository
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
-     *         remoteUrl when Kaya does not accept the remote
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_019 with
+     *         remoteUrl when Skills does not accept the remote
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException SKL_VAL_019 with
      *         repositoryId and status when the organization already has a repository with this
      *         remote, ACTIVE or ARCHIVED
      */
@@ -73,8 +73,8 @@ public interface RepositoryService {
      *                       when the repository is connected
      * @return the ACTIVE repository
      * @throws com.korur.oba.dojo.exception.internal.business.BadRequestException GEN_API_001 with
-     *         remoteUrl when Kaya does not accept the remote
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 when the
+     *         remoteUrl when Skills does not accept the remote
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException SKL_VAL_002 when the
      *         repository is ARCHIVED
      */
     Repository connectRepository(UUID organizationId, String remoteUrl, String name);

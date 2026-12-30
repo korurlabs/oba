@@ -31,7 +31,7 @@ public record RuleListResponse(
         String description,
 
         @Schema(description = "Globs of the files the rule applies to; empty for an always-on rule",
-                example = "[\"projects/kaya/backend/**\"]")
+                example = "[\"projects/skills/backend/**\"]")
         List<String> paths,
 
         @Schema(description = "Whether the rule loads in every session", example = "false")

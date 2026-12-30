@@ -31,8 +31,8 @@ public record SeedRefusedFile(
         @Schema(description = "Path relative to the repository root", example = ".agents/skills/shadcn/shadcn")
         String path,
 
-        @Schema(description = "KAY_CFG_027 INVALID_FILE or KAY_CFG_028 NOT_DELIVERABLE when the file cannot be stored; "
-                + "null when it breaks file rules", nullable = true, example = "KAY_CFG_028")
+        @Schema(description = "SKL_CFG_027 INVALID_FILE or SKL_CFG_028 NOT_DELIVERABLE when the file cannot be stored; "
+                + "null when it breaks file rules", nullable = true, example = "SKL_CFG_028")
         String errorCode,
 
         @Schema(description = "Why the file cannot be stored; null when it breaks file rules", nullable = true,
