@@ -88,8 +88,7 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 
 /**
  * The Oba web apps an organization works in, in catalogue order. Account is
- * not one of them, because it holds the user's own pages. Mail is not, although
- * the API knows its grant: no deployment serves it yet.
+ * not one of them, because it holds the user's own pages.
  */
 export const OBA_APP_IDS = [
   "kazan",
@@ -98,14 +97,13 @@ export const OBA_APP_IDS = [
   "otak",
   "drive",
   "chat",
+  "mail",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 
 /**
  * The apps of the app menu, in the order it shows them. Account is left out:
- * the profile menu leads to the user's own pages. Mail is left out while no
- * deployment serves it: owners hold every grant, so the grant alone would show
- * them an entry that leads nowhere.
+ * the profile menu leads to the user's own pages.
  */
 export const MENU_APP_IDS = [
   "ulak",
@@ -114,6 +112,7 @@ export const MENU_APP_IDS = [
   "kalkan",
   "otak",
   "chat",
+  "mail",
   "drive",
   "vault",
 ] as const satisfies readonly MenuAppId[];
