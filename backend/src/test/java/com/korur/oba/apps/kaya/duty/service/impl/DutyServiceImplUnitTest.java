@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -64,7 +65,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Purpose:
  * Proves that a duty is created, changed or started only after every check, that the caller becomes its approver, that a
  * start records from which day the duty is due, that a stop needs no check of its references and ends the open run,
- * that the log keeps what a start or stop replaced, and that settling a day tells whether this call settled it.
+ * that the log keeps what a start or stop replaced, that settling a day tells whether this call settled it, and that
+ * clearing the checked days answers how many duties had one.
  *
  * Bigger picture:
  * The checks themselves and the copied fields have their own tests; this one covers how the service joins them.
@@ -710,6 +712,25 @@ class DutyServiceImplUnitTest {
 
             // Assert: the caller is told whether this call settled it.
             assertThat(settled).isEqualTo(expectedAnswer);
+        }
+    }
+
+    @Nested
+    @DisplayName("Clearing the checked days of all duties")
+    class ClearCheckedDays {
+
+        @ParameterizedTest
+        @ValueSource(ints = {0, 3})
+        @DisplayName("The answer is the number of duties whose checked day was cleared, also when that is none")
+        void changedRows_areAnswered(int changedRows) {
+            // Arrange: the update changes that many duties.
+            when(dutyRepository.clearCheckedDays()).thenReturn(changedRows);
+
+            // Act: the checked days are cleared.
+            int clearedDutyCount = dutyService.clearCheckedDays();
+
+            // Assert: the caller is told how many duties were changed.
+            assertThat(clearedDutyCount).isEqualTo(changedRows);
         }
     }
 }
