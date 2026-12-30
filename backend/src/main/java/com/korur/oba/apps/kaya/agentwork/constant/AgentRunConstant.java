@@ -154,6 +154,21 @@ public final class AgentRunConstant {
      */
     public static final String REMINDER_CRON = "0 0 9 * * MON-FRI";
 
+    /**
+     * Purpose:
+     * When the job that queues the daily runs of the duties looks for due ones: every minute.
+     *
+     * Bigger picture:
+     * A duty starts at an exact minute and only on its own UTC day, so a slower job would never start one that is due
+     * just before midnight.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     */
+    public static final String DUTY_RUN_CRON = "0 * * * * *";
+
     // ── Constraints ─────────────────────────────────────────────────────────
 
     /**

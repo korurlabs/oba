@@ -15,8 +15,8 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 
 /**
- * Limits of agent runs. Bound from application.properties with prefix "oba.kaya.agent-runs"; the
- * defaults are the limits an environment gets when it sets nothing.
+ * Limits and switches of agent runs. Bound from application.properties with prefix "oba.kaya.agent-runs";
+ * the defaults are the limits and switches an environment gets when it sets nothing.
  */
 @Getter
 @Setter
@@ -84,6 +84,21 @@ public class AgentRunProperties {
      * A push that names another session than the run's is refused either way.
      */
     private boolean requireRunSession = false;
+
+    /**
+     * Purpose:
+     * Whether the server queues the daily run of every active duty at its start time in UTC.
+     *
+     * Bigger picture:
+     * Each run uses a session of the agent's owner, so it stays off until a person turns it on. Turning it off
+     * starts no new run and does not stop one that is open.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     */
+    private boolean dailyDutyRunsEnabled = false;
 
     /**
      * The deadline of a run of the kind, counted from its start.

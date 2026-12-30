@@ -1648,6 +1648,70 @@ class AgentRunValidatorUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Asking whether a duty has no open run")
+    class IsDutyWithoutOpenRun {
+
+        @Test
+        @DisplayName("A duty without a queued or running run may get one")
+        void noOpenRun_isTrue() {
+            // Arrange: a duty that could start.
+            Duty duty = aDutyDueToday().build();
+
+            // Act: ask with no open run.
+            boolean withoutOpenRun = validator.isDutyWithoutOpenRun(duty, List.of());
+
+            // Assert: it has none.
+            assertThat(withoutOpenRun).isTrue();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = AgentRunState.class, names = {"QUEUED", "RUNNING"})
+        @DisplayName("A duty with a queued or running run gets no other one")
+        void openRun_isFalse(AgentRunState state) {
+            // Arrange: a duty with a run in that state.
+            Duty duty = aDutyDueToday().build();
+            AgentRun openRun = AgentRun.builder().id(UUID.randomUUID()).state(state).build();
+
+            // Act: ask with that open run.
+            boolean withoutOpenRun = validator.isDutyWithoutOpenRun(duty, List.of(openRun));
+
+            // Assert: it has one.
+            assertThat(withoutOpenRun).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the agent of a duty can be started")
+    class IsAgentOfDutyStartable {
+
+        @Test
+        @DisplayName("An agent with a person it runs for can be started")
+        void agentWithOwner_isTrue() {
+            // Arrange: a duty whose agent has an owner.
+            Duty duty = aDutyDueToday().agentUserId(agentId).build();
+
+            // Act: ask with that owner.
+            boolean startable = validator.isAgentOfDutyStartable(UUID.randomUUID(), duty);
+
+            // Assert: it can be started.
+            assertThat(startable).isTrue();
+        }
+
+        @Test
+        @DisplayName("An agent without a person it runs for can not be started")
+        void agentWithoutOwner_isFalse() {
+            // Arrange: a duty whose agent has nobody to run for.
+            Duty duty = aDutyDueToday().agentUserId(agentId).build();
+
+            // Act: ask without an owner.
+            boolean startable = validator.isAgentOfDutyStartable(null, duty);
+
+            // Assert: it can not be started.
+            assertThat(startable).isFalse();
+        }
+    }
+
     // An active duty that is due from today at 06:30 and has no settled day yet.
     private Duty.DutyBuilder<?, ?> aDutyDueToday() {
         return Duty.builder().id(UUID.randomUUID()).organizationId(organizationId).status(DutyStatus.ACTIVE)

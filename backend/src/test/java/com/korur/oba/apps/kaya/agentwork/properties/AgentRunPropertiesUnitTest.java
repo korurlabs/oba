@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.agentwork.properties;
 // 2. Third-party
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -19,16 +20,17 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 
 /**
  * Purpose:
- * Proves how long a run of each kind may run before it counts as stalled.
+ * Proves how long a run of each kind may run before it counts as stalled, and that the server starts no duty unless an
+ * environment turns the daily duty runs on.
  *
  * Bigger picture:
  * The sweep ends a run that passed its deadline, so a wrong limit would stop work that is still going on or leave a
- * stalled run open.
+ * stalled run open. Each daily duty run spends a session of a person, so it must be off by default.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 class AgentRunPropertiesUnitTest {
 
@@ -80,6 +82,24 @@ class AgentRunPropertiesUnitTest {
 
             // Assert: it is the limit set for that kind
             assertThat(deadline).isEqualTo(Duration.ofMinutes(minutes));
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether the server queues the daily duty runs")
+    class IsDailyDutyRunsEnabled {
+
+        @Test
+        @DisplayName("An environment that sets nothing starts no duty")
+        void nothingConfigured_dailyDutyRunsAreOff() {
+            // Arrange: an environment that sets nothing
+            AgentRunProperties properties = new AgentRunProperties();
+
+            // Act: the switch is read
+            boolean enabled = properties.isDailyDutyRunsEnabled();
+
+            // Assert: the daily duty runs are off
+            assertThat(enabled).isFalse();
         }
     }
 }

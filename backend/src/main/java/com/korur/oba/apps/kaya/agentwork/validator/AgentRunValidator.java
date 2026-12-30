@@ -68,7 +68,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationStatus;
  * without throwing, whether the merge of an agent's pull request moves its ticket to DONE, whether an
  * assignment of an agent starts a plan run, and whether a push comes from the session of the run that owns its
  * branch, and logs a merge or an assignment that does not and a push request without a session id. In the same way it
- * tells whether a duty gets its daily run: its organization is active, its start is due and a run of the day is left.
+ * tells whether a duty gets its daily run: its organization is active, its start is due, it has no
+ * open run, a run of the day is left and its agent can be started.
  */
 @Component
 @RequiredArgsConstructor
@@ -1360,11 +1361,12 @@ public class AgentRunValidator {
      * Bigger picture:
      * A start that was missed stays due until the UTC day ends, and never on a later day. The settled day keeps a
      * second start away, also when two servers ask at the same moment, as long as the duty was read under its lock.
+     * On a duty read without its lock the answer is only a preselection: ask again under the lock before a start.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      * @param duty     the duty as stored now
      * @param nowInUtc the present day and time in UTC, the zone of the duty's start time and days
      * @return true when the duty must start today and has not yet; false otherwise, which is logged
@@ -1405,6 +1407,57 @@ public class AgentRunValidator {
         }
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.DAILY_RUNS_USED,
                 duty.getOrganizationId(), duty.getId());
+        return false;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether a duty has no run that is still open.
+     *
+     * Bigger picture:
+     * A duty works on one run at a time, so a new daily run waits until the last one has ended.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @param duty     the duty, named in the log
+     * @param openRuns the runs of the duty that are queued or running
+     * @return true when the duty has no open run; false otherwise, which is logged
+     */
+    public boolean isDutyWithoutOpenRun(Duty duty, List<AgentRun> openRuns) {
+        // Nothing of this duty is waiting or at work.
+        if (openRuns.isEmpty()) {
+            return true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.DUTY_HAS_OPEN_RUN,
+                duty.getOrganizationId(), duty.getId());
+        return false;
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the agent of a duty can be started now.
+     *
+     * Bigger picture:
+     * A run spends a session of the agent's owner. An agent without an owner it can run for gets no run, because
+     * nobody would answer for it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @param ownerUserId the person the agent would run for, null when the agent can not be started
+     * @param duty        the duty, named in the log with its agent
+     * @return true when there is a person the agent runs for; false otherwise, which is logged
+     */
+    public boolean isAgentOfDutyStartable(UUID ownerUserId, Duty duty) {
+        // The agent has an owner to run for.
+        if (ownerUserId != null) {
+            return true;
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunServiceLogConstant.AGENT_OF_DUTY_NOT_STARTABLE,
+                duty.getOrganizationId(), duty.getId(), duty.getAgentUserId());
         return false;
     }
 
