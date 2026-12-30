@@ -1,14 +1,14 @@
-import { AppMarkSvg, MARK_BODY, type AppMarkProps } from "./app-mark";
+import { AppMarkSvg, MARK_ACCENT, MARK_BODY, type AppMarkProps } from "./app-mark";
 
-/** The Mail mark: a closed envelope. */
+/** The Mail mark: a closed envelope with its flap down. */
 export function MailMark(props: AppMarkProps) {
   return (
     <AppMarkSvg {...props}>
       <path
         {...MARK_BODY}
-        d="M5 5.5H19A2 2 0 0 1 21 7.5V16.5A2 2 0 0 1 19 18.5H5A2 2 0 0 1 3 16.5V7.5A2 2 0 0 1 5 5.5Z"
+        d="M4.5 5H19.5A1.5 1.5 0 0 1 21 6.5V17.5A1.5 1.5 0 0 1 19.5 19H4.5A1.5 1.5 0 0 1 3 17.5V6.5A1.5 1.5 0 0 1 4.5 5Z"
       />
-      <path d="M3.6 7L12 13L20.4 7" />
+      <path {...MARK_ACCENT} d="M3.4 5.6L12 12.5L20.6 5.6" />
     </AppMarkSvg>
   );
 }
