@@ -69,13 +69,15 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * Purpose:
  * Proves creating, changing, starting and stopping a duty against the real schema: what is stored and answered, that an
  * agent does none of it, that no change is overwritten and in which order simultaneous writes take effect. Proves also
- * which duties of all organizations are due by a day, and that a day is settled once without disturbing a change.
+ * which duties of all organizations are due by a day, that a day is settled once without disturbing a change, and that
+ * the clear of the checked days changes nothing else.
  *
  * Bigger picture:
  * The id, the times and the version of a duty come from the real write, so no mock can show them. The duties that exist
  * before a test acts are stored with plain SQL, which skips the checks of the create. The list of due duties also holds
- * those other tests left behind, so its tests check only their own duties; every other test reads only the rows of its
- * own organization.
+ * those other tests left behind, so its tests check only their own duties. The clear of checked days changes the duties
+ * of every organization, so its test runs it in a transaction that is rolled back. Every other test reads only the rows
+ * of the organizations it made.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -882,6 +884,50 @@ class DutyServiceIT extends AbstractAgentIT {
             // Assert: nothing was settled, and no column changed.
             assertThat(settled).isFalse();
             assertThat(storedRowOf(dutyId)).isEqualTo(storedRow);
+        }
+    }
+
+    @Nested
+    @DisplayName("Clearing the checked days of the duties of all organizations")
+    class ClearCheckedDays {
+
+        private static final LocalDate DAY = LocalDate.parse("2026-11-30");
+
+        // Every column of the three stored duties except the checked day, in a fixed order.
+        private List<String> storedRowsWithoutTheCheckedDay(UUID first, UUID second, UUID third) {
+            return jdbcTemplate.queryForList("SELECT (to_jsonb(d) - 'last_checked_day')::text FROM kaya.duties d "
+                    + "WHERE d.id IN (?, ?, ?) ORDER BY d.id", String.class, first, second, third);
+        }
+
+        @Test
+        @DisplayName("The clear removes the checked day of every organization's duties and changes no other column")
+        void everyCheckedDay_isClearedAndNothingElse() {
+            // Arrange
+            // This organization and a second one each have a duty with a checked day.
+            Tenant other = newTenant();
+            UUID otherDutyId = DutyFixture.insertDuty(jdbcTemplate, other.organization().getId(),
+                    anAgentWithKaya(other, uniqueAgentName()), other.member().getUser().getId());
+            DutyFixture.updateLastCheckedDay(jdbcTemplate, dutyId, DAY);
+            DutyFixture.updateLastCheckedDay(jdbcTemplate, otherDutyId, DAY.minusDays(1));
+            // A third duty was never checked.
+            UUID uncheckedDutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, person.getId());
+            List<String> otherColumns = storedRowsWithoutTheCheckedDay(dutyId, otherDutyId, uncheckedDutyId);
+
+            // Act and Assert: the clear runs in a transaction that is rolled back, so no other duty stays changed.
+            new TransactionTemplate(transactionManager).executeWithoutResult((TransactionStatus transaction) -> {
+                transaction.setRollbackOnly();
+                long checkedDuties = count("SELECT count(*) FROM kaya.duties WHERE last_checked_day IS NOT NULL");
+
+                int clearedDuties = dutyService.clearCheckedDays();
+
+                // The answer is the number of duties that had a checked day.
+                assertThat((long) clearedDuties).isEqualTo(checkedDuties);
+                // None of the three duties has a checked day, and their other columns are as they were.
+                assertThat(jdbcTemplate.queryForList("SELECT last_checked_day FROM kaya.duties WHERE id IN (?, ?, ?)",
+                        LocalDate.class, dutyId, otherDutyId, uncheckedDutyId)).containsExactly(null, null, null);
+                assertThat(storedRowsWithoutTheCheckedDay(dutyId, otherDutyId, uncheckedDutyId))
+                        .isEqualTo(otherColumns);
+            });
         }
     }
 }
