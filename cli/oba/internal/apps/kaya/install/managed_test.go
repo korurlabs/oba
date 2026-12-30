@@ -87,7 +87,7 @@ func TestRenderManaged_registersEveryKayaHookWithItsMatcherAndTimeout(t *testing
 	}
 	for _, tt := range tests {
 		t.Run(tt.event+" "+tt.command, func(t *testing.T) {
-			want := hookHandler{Type: "command", Command: oba + " kaya hook " + tt.command, Timeout: tt.timeout, StatusMessage: tt.statusMessage}
+			want := hookHandler{Type: "command", Command: oba + " skills hook " + tt.command, Timeout: tt.timeout, StatusMessage: tt.statusMessage}
 			for _, group := range parsed.Hooks[tt.event] {
 				if len(group.Hooks) == 1 && group.Hooks[0] == want && group.Matcher == tt.matcher {
 					return
@@ -96,7 +96,7 @@ func TestRenderManaged_registersEveryKayaHookWithItsMatcherAndTimeout(t *testing
 			t.Fatalf("%s holds no group %q with matcher %q: %+v", tt.event, want.Command, tt.matcher, parsed.Hooks[tt.event])
 		})
 	}
-	if parsed.StatusLine != (statusLine{Type: "command", Command: oba + " kaya statusline"}) {
+	if parsed.StatusLine != (statusLine{Type: "command", Command: oba + " skills statusline"}) {
 		t.Fatalf("statusLine = %+v", parsed.StatusLine)
 	}
 }
@@ -114,7 +114,7 @@ func TestRenderManaged_isStableAndQuotesTheObaPath(t *testing.T) {
 		t.Fatal("two renderings of the same oba path differ")
 	}
 	parsed, _ := renderDropIn(t, "/Users/dev/my tools/oba")
-	if got := parsed.StatusLine.Command; got != "'/Users/dev/my tools/oba' kaya statusline" {
+	if got := parsed.StatusLine.Command; got != "'/Users/dev/my tools/oba' skills statusline" {
 		t.Fatalf("statusLine command = %q", got)
 	}
 	if _, err := RenderManaged("bin/oba"); err == nil {
@@ -148,7 +148,7 @@ func TestBuildManaged_stagesIntoTheTempFolderAndNeverTouchesTheManagedFolder(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Path != filepath.Join(opts.ManagedDir, "50-kaya.json") {
+	if plan.Path != filepath.Join(opts.ManagedDir, "50-skills.json") {
 		t.Fatalf("path = %s", plan.Path)
 	}
 
@@ -207,7 +207,7 @@ func TestManagedPlan_installStepRunsOnlyMkdirAndInstallAsRoot(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			step := plan.InstallStep("/tmp/oba-kaya-drop-in-1.json")
+			step := plan.InstallStep("/tmp/oba-skills-drop-in-1.json")
 
 			parts := strings.Split(step, " && ")
 			if len(parts) != 2 {
@@ -216,11 +216,11 @@ func TestManagedPlan_installStepRunsOnlyMkdirAndInstallAsRoot(t *testing.T) {
 			if want := "sudo /bin/mkdir -p " + shellQuote(dir); parts[0] != want {
 				t.Fatalf("first command = %s, want %s", parts[0], want)
 			}
-			want := "sudo /usr/bin/install -m 0644 -o root -g " + tt.group + " /tmp/oba-kaya-drop-in-1.json " + shellQuote(filepath.Join(dir, "50-kaya.json"))
+			want := "sudo /usr/bin/install -m 0644 -o root -g " + tt.group + " /tmp/oba-skills-drop-in-1.json " + shellQuote(filepath.Join(dir, "50-skills.json"))
 			if parts[1] != want {
 				t.Fatalf("second command = %s, want %s", parts[1], want)
 			}
-			if strings.Contains(step, "oba kaya") || strings.Count(step, "sudo ") != 2 {
+			if strings.Contains(step, "oba skills") || strings.Count(step, "sudo ") != 2 {
 				t.Fatalf("step = %s runs more than the two system binaries", step)
 			}
 		})
@@ -232,7 +232,7 @@ func TestRemoveManagedStep_runsOnlyRm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := RemoveManagedStep(dir), "sudo /bin/rm -f '/Library/Application Support/ClaudeCode/managed-settings.d/50-kaya.json'"; got != want {
+	if got, want := RemoveManagedStep(dir), "sudo /bin/rm -f '/Library/Application Support/ClaudeCode/managed-settings.d/50-skills.json'"; got != want {
 		t.Fatalf("remove step = %s, want %s", got, want)
 	}
 }
@@ -414,8 +414,8 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)",` +
 		// The managed settings, the marker and the oba of the hooks, as absolute paths and as the
 		// argument of a command.
-		`"Edit(//etc/claude-code/**)","Edit(//etc/oba-kaya/**)","Edit(//usr/local/bin/oba)",` +
-		`"Bash(* /etc/claude-code*)","Bash(* /etc/oba-kaya*)","Bash(* /usr/local/bin/oba*)"]}`
+		`"Edit(//etc/claude-code/**)","Edit(//etc/oba-skills/**)","Edit(//usr/local/bin/oba)",` +
+		`"Bash(* /etc/claude-code*)","Bash(* /etc/oba-skills*)","Bash(* /usr/local/bin/oba*)"]}`
 	if got := compactJSON(t, policy.Permissions); got != wantPermissions {
 		t.Fatalf("permissions = %s, want %s", got, wantPermissions)
 	}
@@ -515,7 +515,7 @@ func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *te
 		t.Run(renderer.name, func(t *testing.T) {
 			var want []cloudHookEntry
 			for _, entry := range laptopEntries {
-				subcommand := strings.TrimPrefix(entry.command, oba+" kaya hook ")
+				subcommand := strings.TrimPrefix(entry.command, oba+" skills hook ")
 				if subcommand == "plan-gate" {
 					continue
 				}
@@ -523,14 +523,14 @@ func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *te
 				if entry.event == "Stop" || entry.event == "SubagentStop" {
 					missingStatus = "1"
 				}
-				markerTest := "[ -e /etc/oba-kaya/cloud ] || exit 0; "
+				markerTest := "[ -e /etc/oba-skills/cloud ] || exit 0; "
 				if renderer.cloudPolicy {
-					markerTest = "[ -e /etc/oba-kaya/cloud ] || { printf 'oba kaya: %s is missing; " +
-						"the setup script of this environment did not write it\\n' /etc/oba-kaya/cloud >&2; exit " + missingStatus + "; }; "
+					markerTest = "[ -e /etc/oba-skills/cloud ] || { printf 'oba skills: %s is missing; " +
+						"the setup script of this environment did not write it\\n' /etc/oba-skills/cloud >&2; exit " + missingStatus + "; }; "
 				}
-				entry.command = markerTest + "[ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; " +
+				entry.command = markerTest + "[ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; " +
 					"the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit " + missingStatus + "; }; " +
-					"exec /usr/local/bin/oba kaya hook " + subcommand
+					"exec /usr/local/bin/oba skills hook " + subcommand
 				if subcommand == "record" && entry.event == "Stop" {
 					entry.timeout = 25
 				}
@@ -560,7 +560,7 @@ func TestCloudSettings_giveTheStopAndSessionEndRecordHooks25And5Seconds(t *testi
 		t.Run(renderer.name, func(t *testing.T) {
 			timeouts := map[string]int{}
 			for _, entry := range cloudHookEntries(t, render(t, renderer.render)) {
-				if strings.HasSuffix(entry.command, "; exec /usr/local/bin/oba kaya hook record") {
+				if strings.HasSuffix(entry.command, "; exec /usr/local/bin/oba skills hook record") {
 					timeouts[entry.event] = entry.timeout
 				}
 			}
@@ -712,7 +712,7 @@ func TestCloudHookCommand_runsObaOnlyWithTheMarkerAndRefusesWithoutOba(t *testin
 		if status != 7 || stderr != "" {
 			t.Fatalf("exit status %d, stderr %q, want the 7 of oba and nothing", status, stderr)
 		}
-		if got := readFile(t, argsFile); got != "kaya|hook|record|" {
+		if got := readFile(t, argsFile); got != "skills|hook|record|" {
 			t.Fatalf("oba got %q", got)
 		}
 		if got := readFile(t, inputFile); got != `{"hook_event_name":"Stop"}` {
@@ -723,7 +723,7 @@ func TestCloudHookCommand_runsObaOnlyWithTheMarkerAndRefusesWithoutOba(t *testin
 		}
 	})
 
-	wantStderr := "oba kaya: " + oba + " is missing; the setup script of this environment did not install it\n"
+	wantStderr := "oba skills: " + oba + " is missing; the setup script of this environment did not install it\n"
 	t.Run("with the marker and an oba that cannot run it exits 2", func(t *testing.T) {
 		fakeOba(t, oba)
 		if err := os.Chmod(oba, 0o600); err != nil {
@@ -754,7 +754,7 @@ func TestCloudSettings_letAStopEndWithoutObaAndBlockEveryOtherEvent(t *testing.T
 	dir := filepath.Join(t.TempDir(), "a b's dir")
 	marker, oba := filepath.Join(dir, "cloud"), filepath.Join(dir, "bin", "oba")
 	write(t, marker, "1.2.3\n")
-	wantStderr := "oba kaya: " + oba + " is missing; the setup script of this environment did not install it\n"
+	wantStderr := "oba skills: " + oba + " is missing; the setup script of this environment did not install it\n"
 
 	for _, renderer := range cloudRenderers {
 		t.Run(renderer.name, func(t *testing.T) {
@@ -793,7 +793,7 @@ func TestCloudSettings_withoutTheMarkerTheCloudPolicyRefusesAndTheServerManagedS
 	dir := filepath.Join(t.TempDir(), "a b's dir")
 	marker, oba := filepath.Join(dir, "cloud"), filepath.Join(dir, "bin", "oba")
 	_, argsFile, _ := fakeOba(t, oba)
-	wantStderr := "oba kaya: " + marker + " is missing; the setup script of this environment did not write it\n"
+	wantStderr := "oba skills: " + marker + " is missing; the setup script of this environment did not write it\n"
 
 	for _, renderer := range cloudRenderers {
 		t.Run(renderer.name, func(t *testing.T) {

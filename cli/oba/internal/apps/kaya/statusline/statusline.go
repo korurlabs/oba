@@ -1,4 +1,4 @@
-// Package statusline is the Claude Code status line of oba kaya statusline: it captures the
+// Package statusline is the Claude Code status line of oba skills statusline: it captures the
 // session's usage limits for Kaya and prints the developer's own status line, or a default one.
 package statusline
 
@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	// Nested marks a status line command run by oba kaya statusline. Such a run neither
-	// captures nor wraps, so a developer's command that calls oba kaya statusline cannot recurse.
+	// Nested marks a status line command run by oba skills statusline. Such a run neither
+	// captures nor wraps, so a developer's command that calls oba skills statusline cannot recurse.
 	Nested = "KAYA_STATUSLINE"
 	// wrappedTimeout bounds the developer's own status line command. Claude Code cancels a
 	// status line that a newer message overtakes, so a slow command would never show.
@@ -120,7 +120,7 @@ func defaultStatusLine(data map[string]any, note string) string {
 }
 
 // wrappedCommand is the developer's own status line command from the Claude Code user settings,
-// "" when there is none or when it runs oba kaya statusline itself.
+// "" when there is none or when it runs oba skills statusline itself.
 func wrappedCommand(sessionID string, stderr io.Writer) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -148,7 +148,7 @@ func wrappedCommand(sessionID string, stderr io.Writer) string {
 	}
 	if runsKayaStatusLine(command) {
 		logOnce(stderr, sessionID, "selfReference "+command,
-			fmt.Sprintf("status line: your command %q runs oba kaya statusline itself, so it is not wrapped and the default line is shown", command))
+			fmt.Sprintf("status line: your command %q runs oba skills statusline itself, so it is not wrapped and the default line is shown", command))
 		return ""
 	}
 	return command

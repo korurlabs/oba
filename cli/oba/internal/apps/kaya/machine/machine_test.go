@@ -370,7 +370,7 @@ func TestClient_aLaptopStillSendsTheMachineToken(t *testing.T) {
 func TestAPIURL_aCloudRunTakesTheHostFromTheMarker(t *testing.T) {
 	t.Setenv(EnvRemote, "")
 	t.Setenv(config.EnvAPIURL, "https://other.example.com")
-	writeMarker(t, "0.7.0\r\nkaya_host = kaya.example.com:8443\r\n")
+	writeMarker(t, "0.7.0\r\nskills_host = kaya.example.com:8443\r\n")
 	if got := APIURL(); got != "https://kaya.example.com:8443" {
 		t.Fatalf("APIURL() = %q, want the marker host over https", got)
 	}
@@ -412,13 +412,13 @@ func TestAPIURL_aMalformedMarkerIsAnErrorAndNoHost(t *testing.T) {
 	t.Setenv(config.EnvAPIURL, "")
 	captureWarnings(t)
 	for name, content := range map[string]string{
-		"unknown setting":     "0.7.0\nkaya-host=kaya.example.com\n",
-		"host twice":          "0.7.0\nkaya_host=a.example.com\nkaya_host=b.example.com\n",
-		"empty host":          "0.7.0\nkaya_host=\n",
-		"scheme":              "0.7.0\nkaya_host=https://kaya.example.com\n",
-		"path":                "0.7.0\nkaya_host=kaya.example.com/kaya\n",
-		"user":                "0.7.0\nkaya_host=user@kaya.example.com\n",
-		"space in the host":   "0.7.0\nkaya_host=kaya example.com\n",
+		"unknown setting":     "0.7.0\nskills-host=kaya.example.com\n",
+		"host twice":          "0.7.0\nskills_host=a.example.com\nskills_host=b.example.com\n",
+		"empty host":          "0.7.0\nskills_host=\n",
+		"scheme":              "0.7.0\nskills_host=https://kaya.example.com\n",
+		"path":                "0.7.0\nskills_host=kaya.example.com/kaya\n",
+		"user":                "0.7.0\nskills_host=user@kaya.example.com\n",
+		"space in the host":   "0.7.0\nskills_host=kaya example.com\n",
 		"second bare line":    "0.7.0\nkaya.example.com\n",
 		"larger than allowed": "0.7.0\n" + strings.Repeat("#", maxMarkerBytes),
 	} {

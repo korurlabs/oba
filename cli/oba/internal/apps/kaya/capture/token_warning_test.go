@@ -64,7 +64,7 @@ func TestTokenWarning_aCloudRunNamesTheNetworkSecretOfTheEnvironment(t *testing.
 	const advice = ": this session is recorded on this machine only and sent once Kaya accepts the network secret " +
 		"(set a valid machine token as the network secret for kaya.example.com in the settings of this cloud environment)"
 	for name, cloud := range map[string]func(t *testing.T){
-		"by the marker":   func(t *testing.T) { machinetest.Cloud(t, "0.7.0\nkaya_host=kaya.example.com\n") },
+		"by the marker":   func(t *testing.T) { machinetest.Cloud(t, "0.7.0\nskills_host=kaya.example.com\n") },
 		"by the variable": func(t *testing.T) { t.Setenv(machine.EnvRemote, "true") },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestTokenWarning_aCloudRunNamesTheNetworkSecretOfTheEnvironment(t *testing.
 }
 
 func TestTokenWarning_aCloudRunWithoutAKayaHostPointsAtTheLog(t *testing.T) {
-	machinetest.Cloud(t, "0.7.0\nkaya_host=https://kaya.example.com\n")
+	machinetest.Cloud(t, "0.7.0\nskills_host=https://kaya.example.com\n")
 	got, stateDir := tokenWarningOf(t, "")
 	want := "the sender has not reported (see " + filepath.Join(stateDir, LogFile) + "): this session is recorded on this machine only " +
 		"and sent once the sender reaches Kaya"

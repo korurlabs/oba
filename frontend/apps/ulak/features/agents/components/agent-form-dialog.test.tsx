@@ -226,6 +226,17 @@ beforeEach(() => {
   updated.length = 0;
 });
 
+describe("AgentFormDialog apps", () => {
+  test("offers every grantable app except Mail, since an agent's token cannot open a mailbox", () => {
+    const apps = selectOf(render(null), "apps");
+
+    expect(apps).toContain(
+      "options:kazan.name;kaya.name;kalkan.name;otak.name;drive.name;chat.name|"
+    );
+    expect(apps).not.toContain("mail.name");
+  });
+});
+
 describe("AgentFormDialog owner", () => {
   test("the picker offers only the active people of the organization", () => {
     const owner = selectOf(render(null), "ownerUserId");
