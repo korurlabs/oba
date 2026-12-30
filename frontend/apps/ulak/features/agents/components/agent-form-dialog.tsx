@@ -145,8 +145,14 @@ export function AgentFormDialog({
     [t]
   );
 
+  // Mail is never offered: an agent has no mailbox of its own, and a MAIL
+  // grant would let it read the mail of the people in the organization.
   const appOptions = useMemo<SelectOption[]>(
-    () => OFFERED_APPS.map((app) => ({ value: app, label: appName(app) })),
+    () =>
+      OFFERED_APPS.filter((app) => app !== "MAIL").map((app) => ({
+        value: app,
+        label: appName(app),
+      })),
     [appName]
   );
 

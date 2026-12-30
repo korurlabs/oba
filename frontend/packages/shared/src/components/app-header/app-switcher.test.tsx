@@ -71,6 +71,7 @@ const CONFIG = {
     account: "https://account.example.test",
   },
   vaultUrl: "https://vault.example.test",
+  mailEnabled: true,
 };
 const OBA_APPS = menuApps(CONFIG);
 
@@ -373,6 +374,17 @@ describe("AppSwitcher app access", () => {
     expect(mail([member(["MAIL"])])).toBe(true);
     expect(mail([member(["KAZAN"])])).toBe(false);
     expect(mail([member(["MAIL"], "DISABLED")])).toBe(false);
+  });
+
+  test("leaves mail out where the deployment does not serve it, even with a grant", () => {
+    meResult = withOrganizations([member(["MAIL"])]);
+    const html = renderToStaticMarkup(
+      <RuntimeConfigProvider config={{ ...CONFIG, mailEnabled: false }}>
+        <AppSwitcher currentAppId="account" />
+      </RuntimeConfigProvider>
+    );
+    expect(html).not.toContain("mail.name");
+    expect(html).toContain("vault.name");
   });
 
   test("lists vault for everyone, even without an organization", () => {

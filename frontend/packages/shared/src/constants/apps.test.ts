@@ -175,6 +175,7 @@ describe("menuApps", () => {
       account: "https://c.test",
     },
     vaultUrl: "https://v.test",
+    mailEnabled: true,
   };
 
   test("lists the nine apps in menu order, each with its address, and leaves Account out", () => {
@@ -188,6 +189,25 @@ describe("menuApps", () => {
       ["mail", "https://m.test"],
       ["drive", "https://r.test"],
       ["vault", "https://v.test"],
+    ]);
+  });
+
+  test("leaves Mail out where the deployment does not serve it", () => {
+    const ids = (config: RuntimeConfig) => menuApps(config).map((app) => app.id);
+    const withoutSignal: RuntimeConfig = { ...CONFIG };
+    delete withoutSignal.mailEnabled;
+
+    expect(ids({ ...CONFIG, mailEnabled: false })).not.toContain("mail");
+    expect(ids(withoutSignal)).not.toContain("mail");
+    expect(ids(withoutSignal)).toEqual([
+      "ulak",
+      "kazan",
+      "kaya",
+      "kalkan",
+      "otak",
+      "chat",
+      "drive",
+      "vault",
     ]);
   });
 

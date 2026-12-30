@@ -152,13 +152,8 @@ describe("AccessTab grants", () => {
     expect(html).toContain("otak.name");
     expect(html).toContain("drive.name");
     expect(html).toContain("chat.name");
-    expect(html).not.toContain("mail.name");
-    expect(html.match(/access\.noGrants/g)).toHaveLength(6);
-  });
-
-  test("shows a grant of Mail, which is not offered, so an admin can revoke it", () => {
-    grants = loaded([grant({ app: "MAIL" })]);
-    expect(render()).toContain("mail.name");
+    expect(html).toContain("mail.name");
+    expect(html.match(/access\.noGrants/g)).toHaveLength(7);
   });
 
   test("lists a user grant and a group grant under their app with the target type badge", () => {
@@ -182,8 +177,8 @@ describe("AccessTab grants", () => {
     expect(html).toContain("Developers");
     expect(html).toContain("access.targetUser");
     expect(html).toContain("access.targetGroup");
-    // Only the Kalkan, Otak, Drive and Chat cards stay empty.
-    expect(html.match(/access\.noGrants/g)).toHaveLength(4);
+    // Only the Kalkan, Otak, Drive, Chat and Mail cards stay empty.
+    expect(html.match(/access\.noGrants/g)).toHaveLength(5);
   });
 
   test("the Everyone group is bold, a custom group is not", () => {

@@ -70,6 +70,7 @@ afterAll(() => {
 });
 
 const { AppSettingsOverview } = await import("./app-settings-overview");
+const { RuntimeConfigProvider } = await import("@oba/shared/providers/RuntimeConfigProvider");
 
 const messages = { ...sharedEn, ...appEn };
 const overview = appEn.appSettings.overview;
@@ -79,11 +80,32 @@ function loadedGrants(list: Grant[]): Query {
   return { data: { data: list }, isLoading: false, isError: false };
 }
 
-function show(): Promise<Screen> {
+const origin = (app: string) => `https://${app}.example.test`;
+const CONFIG = {
+  apiBaseUrl: origin("api"),
+  baseUrl: origin("ulak"),
+  appUrls: {
+    kazan: origin("kazan"),
+    kaya: origin("kaya"),
+    kalkan: origin("kalkan"),
+    otak: origin("otak"),
+    drive: origin("drive"),
+    chat: origin("chat"),
+    mail: origin("mail"),
+    ulak: origin("ulak"),
+    account: origin("account"),
+  },
+  vaultUrl: origin("vault"),
+  mailEnabled: true,
+};
+
+function show(config: typeof CONFIG = CONFIG): Promise<Screen> {
   return renderLive(
-    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <AppSettingsOverview organizationId="org-1" />
-    </NextIntlClientProvider>
+    <RuntimeConfigProvider config={config}>
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+        <AppSettingsOverview organizationId="org-1" />
+      </NextIntlClientProvider>
+    </RuntimeConfigProvider>
   );
 }
 
@@ -121,6 +143,12 @@ describe("AppSettingsOverview", () => {
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(screen.byTag("h2")).toHaveLength(7);
+  });
+
+  test("leaves out Mail where the deployment does not serve it", async () => {
+    const screen = await show({ ...CONFIG, mailEnabled: false });
+    expect(screen.text()).not.toContain(sharedEn.apps.mail.name);
+    expect(screen.byTag("h2")).toHaveLength(6);
   });
 
   test("marks an app Granted with its grant count, and one without grants Not granted", async () => {
