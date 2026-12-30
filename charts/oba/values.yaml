@@ -913,6 +913,8 @@ account:
 # Off by default: the app opens each user's real mailbox, where mail is really sent,
 # moved and deleted, and it needs the mail server (`stalwart`, below) set up first.
 # Turn it on once the steps under "Mail (Stalwart)" in the README are done.
+# While it is on, the chart sets MAIL_ENABLED=true on every web app, which lists
+# Mail in their app menu.
 mail:
   enabled: false
   replicas: 1

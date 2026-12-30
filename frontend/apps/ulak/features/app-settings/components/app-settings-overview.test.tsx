@@ -70,6 +70,7 @@ afterAll(() => {
 });
 
 const { AppSettingsOverview } = await import("./app-settings-overview");
+const { RuntimeConfigProvider } = await import("@oba/shared/providers/RuntimeConfigProvider");
 
 const messages = { ...sharedEn, ...appEn };
 const overview = appEn.appSettings.overview;
@@ -79,11 +80,32 @@ function loadedGrants(list: Grant[]): Query {
   return { data: { data: list }, isLoading: false, isError: false };
 }
 
-function show(): Promise<Screen> {
+const origin = (app: string) => `https://${app}.example.test`;
+const CONFIG = {
+  apiBaseUrl: origin("api"),
+  baseUrl: origin("ulak"),
+  appUrls: {
+    kazan: origin("kazan"),
+    skills: origin("skills"),
+    kalkan: origin("kalkan"),
+    otak: origin("otak"),
+    drive: origin("drive"),
+    chat: origin("chat"),
+    mail: origin("mail"),
+    ulak: origin("ulak"),
+    account: origin("account"),
+  },
+  vaultUrl: origin("vault"),
+  mailEnabled: true,
+};
+
+function show(config: typeof CONFIG = CONFIG): Promise<Screen> {
   return renderLive(
-    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <AppSettingsOverview organizationId="org-1" />
-    </NextIntlClientProvider>
+    <RuntimeConfigProvider config={config}>
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+        <AppSettingsOverview organizationId="org-1" />
+      </NextIntlClientProvider>
+    </RuntimeConfigProvider>
   );
 }
 
@@ -112,14 +134,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AppSettingsOverview", () => {
-  test("lists the six grantable apps in catalogue order", async () => {
+  test("lists the seven grantable apps in catalogue order", async () => {
     const screen = await show();
     const text = screen.text();
-    const positions = (["kazan", "skills", "kalkan", "otak", "drive", "chat"] as const).map((app) =>
+    const positions = (["kazan", "skills", "kalkan", "otak", "drive", "chat", "mail"] as const).map((app) =>
       text.indexOf(sharedEn.apps[app].name)
     );
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    expect(screen.byTag("h2")).toHaveLength(7);
+  });
+
+  test("leaves out Mail where the deployment does not serve it", async () => {
+    const screen = await show({ ...CONFIG, mailEnabled: false });
+    expect(screen.text()).not.toContain(sharedEn.apps.mail.name);
     expect(screen.byTag("h2")).toHaveLength(6);
   });
 
@@ -134,7 +162,7 @@ describe("AppSettingsOverview", () => {
     expect(text.match(/Granted(?! through)/g)).toHaveLength(2);
     expect(text).toContain("Granted through 2 grants.");
     expect(text).toContain("Granted through 1 grant.");
-    expect(text.match(/Not granted(?! to)/g)).toHaveLength(4);
+    expect(text.match(/Not granted(?! to)/g)).toHaveLength(5);
   });
 
   test("a Not granted card says only owners can open it and links to /access", async () => {
@@ -143,8 +171,8 @@ describe("AppSettingsOverview", () => {
     expect(screen.text()).toContain(overview.ownersOnly);
     const links = screen.byAttribute("href", "/access");
     expect(links.map((link) => link.text)).toContain(overview.grantAccess);
-    // Skills, Kalkan, Otak, Drive and Chat are not granted: one link each.
-    expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(5);
+    // Skills, Kalkan, Otak, Drive, Chat and Mail are not granted: one link each.
+    expect(links.filter((link) => link.text === overview.grantAccess)).toHaveLength(6);
   });
 
   test("the Kazan summary shows the seven prefixes in card order and a link to its settings", async () => {
@@ -166,9 +194,9 @@ describe("AppSettingsOverview", () => {
     expect(link?.text).toBe(overview.openSettings);
   });
 
-  test("Skills, Kalkan, Otak, Drive and Chat show No settings yet.", async () => {
+  test("Skills, Kalkan, Otak, Drive, Chat and Mail show No settings yet.", async () => {
     const screen = await show();
-    expect(screen.text().match(/No settings yet\./g)).toHaveLength(5);
+    expect(screen.text().match(/No settings yet\./g)).toHaveLength(6);
   });
 
   test("shows the loading outline while the grants load", async () => {
@@ -190,9 +218,9 @@ describe("AppSettingsOverview", () => {
   test("a Kazan load error stays on its card, with Try again, and the other cards remain", async () => {
     prefixes = { data: undefined, isError: true, error: new ApiError("down", { status: 500 }) };
     const screen = await show();
-    expect(screen.byTag("h2")).toHaveLength(6);
+    expect(screen.byTag("h2")).toHaveLength(7);
     expect(screen.text()).toContain(texts.loadError);
-    expect(screen.text().match(/No settings yet\./g)).toHaveLength(5);
+    expect(screen.text().match(/No settings yet\./g)).toHaveLength(6);
     await screen.byText(texts.retry)?.click();
     expect(prefixesRefetches).toBe(1);
   });
@@ -202,7 +230,7 @@ describe("AppSettingsOverview", () => {
     const screen = await show();
     expect(screen.text()).toContain(texts.loadingSettings);
     expect(screen.text()).not.toContain(`${texts.kazan.vulnerabilityKeyPrefix}: KSE`);
-    expect(screen.byTag("h2")).toHaveLength(6);
+    expect(screen.byTag("h2")).toHaveLength(7);
   });
 
   test("a viewer without the Kazan app sees the no-access line and no settings request", async () => {
@@ -217,14 +245,14 @@ describe("AppSettingsOverview", () => {
     canOpenKazan = false;
     grants = loadedGrants([]);
     const screen = await show();
-    // One link on each of the six cards' own access lines, none from the summary.
-    expect(screen.byAttribute("href", "/access")).toHaveLength(6);
+    // One link on each of the seven cards' own access lines, none from the summary.
+    expect(screen.byAttribute("href", "/access")).toHaveLength(7);
   });
 
   test("the no-access line leads to Access on a granted Kazan card", async () => {
     canOpenKazan = false;
     grants = loadedGrants([{ id: "g1", app: "KAZAN" }]);
     const screen = await show();
-    expect(screen.byAttribute("href", "/access")).toHaveLength(5 + 1);
+    expect(screen.byAttribute("href", "/access")).toHaveLength(6 + 1);
   });
 });

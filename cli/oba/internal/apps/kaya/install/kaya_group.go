@@ -22,7 +22,8 @@ const maxHookGroups = 1024
 var ErrTooManyHookGroups = errors.New("too many hook groups")
 
 // withoutKayaGroup returns the hook groups of event without the group whose single hook is
-// `oba kaya hook <command>`, or `kaya hook <command>` of the former kaya CLI, so that a run
+// `oba skills hook <command>`, `oba kaya hook <command>` of an install under the former kaya name,
+// or `kaya hook <command>` of the former kaya CLI, so that a run
 // replaces Kaya's own registration and keeps every other.
 func withoutKayaGroup(hooks *jsonedit.Object, event, command string) ([]json.RawMessage, error) {
 	var groups []json.RawMessage
@@ -34,7 +35,7 @@ func withoutKayaGroup(hooks *jsonedit.Object, event, command string) ([]json.Raw
 	if len(groups) > maxHookGroups {
 		return nil, fmt.Errorf("hooks.%s has %d groups, more than %d: %w", event, len(groups), maxHookGroups, ErrTooManyHookGroups)
 	}
-	ours := regexp.MustCompile(`(^|/)(oba'? kaya|kaya'?) hook ` + regexp.QuoteMeta(command) + `$`)
+	ours := regexp.MustCompile(`(^|/)(oba'? (skills|kaya)|kaya'?) hook ` + regexp.QuoteMeta(command) + `$`)
 	kept := make([]json.RawMessage, 0, len(groups)+1)
 	for _, raw := range groups {
 		var group hookGroup
@@ -56,7 +57,8 @@ var shellQuoting = strings.NewReplacer(`'`, "", `"`, "", `\`, "")
 const wordEnds = ";&|()<>`{}[],"
 
 // RegistersRecordHook reports whether a Claude Code settings file runs Kaya's record hook from any
-// of its strings. The drop-in writes `<oba path> kaya hook record`, with the path quoted for the
+// of its strings. The drop-in writes `<oba path> skills hook record`, an install under the former
+// kaya name wrote `<oba path> kaya hook record`, with the path quoted for the
 // shell where it needs it; a file written by hand may run the same command through a bare oba,
 // with other whitespace, with quoted words or inside `sh -c '...'`, and the former kaya CLI ran
 // `kaya hook record`. A file that is not JSON is searched as text rather than taken to register
@@ -93,7 +95,7 @@ func holdsRecordHook(value any) bool {
 }
 
 // runsRecordHook reports whether the command line command runs Kaya's record hook: the words
-// `kaya hook record`, the first one also as the last part of a path, as oba's subcommand or as
+// `skills hook record` or `kaya hook record`, the first one also as the last part of a path, as oba's subcommand or as
 // the former kaya CLI. The quotes and backslashes are removed before the line is split into words,
 // which also opens a command nested in `sh -c '...'`. That errs towards a match, such as for the
 // one word `hook\ record`: a hook this misses would let its record event pass for the drop-in's.
@@ -102,7 +104,7 @@ func runsRecordHook(command string) bool {
 		return unicode.IsSpace(r) || strings.ContainsRune(wordEnds, r)
 	})
 	for i := 0; i+2 < len(words); i++ {
-		if path.Base(words[i]) == "kaya" && words[i+1] == "hook" && words[i+2] == recordCommand {
+		if group := path.Base(words[i]); (group == "skills" || group == "kaya") && words[i+1] == "hook" && words[i+2] == recordCommand {
 			return true
 		}
 	}

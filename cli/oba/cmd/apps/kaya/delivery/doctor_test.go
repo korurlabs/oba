@@ -195,6 +195,9 @@ func setupDoctor(t *testing.T) *doctorEnv {
 	_, devKey, _ := strings.Cut(os.Getenv(delivery.EnvDevTrustedKeys), "=")
 	e.keys = []client.SigningKey{{KeyID: "dev", PublicKey: devKey}}
 
+	previousEtc := doctorKayaEtcDir
+	doctorKayaEtcDir = filepath.Join(t.TempDir(), "oba-kaya")
+	t.Cleanup(func() { doctorKayaEtcDir = previousEtc })
 	previousDir, previousLstat, previousKeys, previousVersion := doctorManagedDir, doctorLstat, doctorSigningKeys, doctorVersion
 	t.Cleanup(func() {
 		doctorManagedDir, doctorLstat, doctorSigningKeys, doctorVersion = previousDir, previousLstat, previousKeys, previousVersion
@@ -377,7 +380,7 @@ func TestDoctor_passesOnALaptopSetUpForKaya(t *testing.T) {
 	if report.Checkout == nil || report.Checkout.Kind != "Delivered" || report.Checkout.Remote != kayatest.Remote || report.Checkout.RemoteName != "origin" {
 		t.Fatalf("checkout = %+v", report.Checkout)
 	}
-	for _, name := range []string{"drop-in", "drop-in owner", "drop-in content", "drop-in in force", "claude function", "machine token",
+	for _, name := range []string{"drop-in", "drop-in owner", "drop-in content", "drop-in in force", "claude function", "kaya leftovers", "machine token",
 		"repository list", "signing key", "user settings", "recognition", "release", "current release", "placed", "exclude block",
 		"tracked paths", "instruction files"} {
 		if check := checkNamed(t, report, name); check.Status != checkOK {
@@ -489,13 +492,40 @@ func TestDoctor_needsAProofThatNamesTheInstalledDropIn(t *testing.T) {
 func TestDoctor_namesAGitHookEntryThatDoesNotRunThisOba(t *testing.T) {
 	e := setupDelivered(t)
 	e.requireConfigHooks(t)
-	if out, err := exec.Command("git", "config", "--global", "hook.kaya-pre-commit.command", "/usr/local/bin/oba kaya git-hook pre-commit").CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "config", "--global", "hook.skills-pre-commit.command", "/usr/local/bin/oba skills git-hook pre-commit").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "git hook entries")
-	if check := checkNamed(t, report, "git hook entries"); !strings.Contains(check.Detail, "hook.kaya-pre-commit.command") || strings.Contains(check.Detail, "hook.kaya-pre-commit.event") {
+	if check := checkNamed(t, report, "git hook entries"); !strings.Contains(check.Detail, "hook.skills-pre-commit.command") || strings.Contains(check.Detail, "hook.skills-pre-commit.event") {
 		t.Fatalf("git hook entries: %+v", check)
+	}
+}
+
+func TestDoctor_namesWhatAnInstallUnderTheKayaNameLeft(t *testing.T) {
+	e := setupDelivered(t)
+	if out, err := exec.Command("git", "config", "--global", "hook.kaya-pre-commit.command", e.opts.ObaPath+" kaya git-hook pre-commit").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	bashrc := filepath.Join(e.opts.Home, ".bashrc")
+	rc, err := os.ReadFile(bashrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, bashrc, string(rc)+"\n# >>> oba kaya >>>\nclaude() { oba kaya launch claude \"$@\"; }\n# <<< oba kaya <<<\n")
+	writeTestFile(t, filepath.Join(e.managed, install.KayaDropInName), "{}")
+	writeTestFile(t, filepath.Join(doctorKayaEtcDir, "cloud"), "0.7.0\n")
+
+	report, err := e.doctor(t)
+
+	// The old block also makes install rewrite the rc file, which the claude function check names.
+	e.wantFailed(t, report, err, "kaya leftovers", "claude function")
+	check := checkNamed(t, report, "kaya leftovers")
+	for _, want := range []string{"hook.kaya-pre-commit", "the oba kaya block of " + bashrc,
+		filepath.Join(e.managed, install.KayaDropInName), doctorKayaEtcDir, "run oba skills install"} {
+		if !strings.Contains(check.Detail, want) {
+			t.Fatalf("kaya leftovers lacks %q: %+v", want, check)
+		}
 	}
 }
 
@@ -685,9 +715,9 @@ func TestDoctor_namesEachCheckoutProblemOnItsOwn(t *testing.T) {
 		},
 		"a git hook switched off in the checkout": {
 			change: func(t *testing.T, e *doctorEnv) {
-				kayatest.Git(t, e.root, "config", "hook.kaya-pre-commit.enabled", "false")
+				kayatest.Git(t, e.root, "config", "hook.skills-pre-commit.enabled", "false")
 			},
-			check: "git hooks", detail: "no kaya-pre-commit hook", git: true,
+			check: "git hooks", detail: "no skills-pre-commit hook", git: true,
 		},
 		"a checkout in a session's scratchpad": {
 			change: func(t *testing.T, e *doctorEnv) {
@@ -1247,7 +1277,7 @@ func TestDoctorProbe_leavesTheProofAloneWhenItProvesNothing(t *testing.T) {
 				writeTestFile(t, filepath.Join(e.root, ".claude", "settings.local.json"),
 					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "oba kaya hook record"}]}]}}`)
 			},
-			detail: "settings.local.json registers oba kaya hook record",
+			detail: "settings.local.json registers the record hook itself",
 		},
 		"a project file registers the record hook in another spelling": {
 			change: func(t *testing.T, e *doctorEnv) {
@@ -1255,7 +1285,7 @@ func TestDoctorProbe_leavesTheProofAloneWhenItProvesNothing(t *testing.T) {
 				writeTestFile(t, filepath.Join(e.root, ".claude", "settings.json"),
 					`{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "'/opt/my tools/oba'  kaya \"hook\"\trecord"}]}]}}`)
 			},
-			detail: "settings.json registers oba kaya hook record",
+			detail: "settings.json registers the record hook itself",
 		},
 		"a checkout Kaya does not list": {
 			change: func(t *testing.T, e *doctorEnv) {

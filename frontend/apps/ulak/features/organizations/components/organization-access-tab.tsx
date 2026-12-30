@@ -23,14 +23,12 @@ import { Tabs, TabsList, TabsTrigger } from "@oba/ui/sky/tabs";
 import { DataTable } from "@/components/data-table";
 import { useClearSearchLabel, useListEmptyLabels } from "@/components/list-labels";
 import { cn } from "@/lib/utils";
-import {
-  OFFERED_APPS,
-  type AppGrant,
-  type MemberAppAccess,
-} from "@oba/shared/features/organizations/schemas";
+import type { AppGrant, MemberAppAccess } from "@oba/shared/features/organizations/schemas";
+import { useRuntimeConfig } from "@oba/shared/providers/RuntimeConfigProvider";
 import { useAppGrants, useMemberAppAccess, useRevokeAppGrant } from "../hooks/use-app-access";
 import { useAppAccessColumns } from "../hooks/use-app-access-columns";
 import { useAccessFilterParams } from "../hooks/use-access-filter-params";
+import { deployedOfferedApps } from "../lib/offered-apps";
 import {
   ACCESS_TABS,
   filterGrants,
@@ -139,8 +137,9 @@ interface AccessListProps {
 }
 
 /**
- * One card per offered app with its grants. A grant of any other app, also of
- * one this build does not know yet, still gets a card, so no grant is hidden
+ * One card per app offered in this deployment, with its grants. A grant of any
+ * other app, also of Mail where the deployment does not run it or of an app
+ * this build does not know yet, still gets a card, so no grant is hidden
  * from the admin who has to revoke it. While a search narrows the grants,
  * only the apps with a matching grant keep their card.
  */
@@ -154,8 +153,12 @@ function GrantsList({ organizationId, search, isFiltered, onClearSearch }: Acces
     filteredTitle: t("access.grantsFilteredTitle"),
   });
 
+  const config = useRuntimeConfig();
+
   const grantsByApp = useMemo(() => {
-    const byApp = new Map<string, AppGrant[]>(OFFERED_APPS.map((app) => [app, [] as AppGrant[]]));
+    const byApp = new Map<string, AppGrant[]>(
+      deployedOfferedApps(config).map((app) => [app, [] as AppGrant[]])
+    );
     for (const grant of filterGrants(grantsResponse?.data ?? [], search)) {
       const appGrants = byApp.get(grant.app);
       if (appGrants) {
@@ -166,7 +169,7 @@ function GrantsList({ organizationId, search, isFiltered, onClearSearch }: Acces
     }
     const entries = [...byApp.entries()];
     return isFiltered ? entries.filter(([, grants]) => grants.length > 0) : entries;
-  }, [grantsResponse, search, isFiltered]);
+  }, [grantsResponse, search, isFiltered, config]);
 
   if (isLoading) return <TableLoading label={t("access.grantsLoading")} />;
   if (isError && !grantsResponse) return <OrganizationLoadError onRetry={() => void refetch()} />;

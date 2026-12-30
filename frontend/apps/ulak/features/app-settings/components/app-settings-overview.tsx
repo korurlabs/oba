@@ -2,7 +2,8 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { GRANTED_APP_OF } from "@oba/shared/constants/apps";
+import { GRANTED_APP_OF, isAppDeployed } from "@oba/shared/constants/apps";
+import { useRuntimeConfig } from "@oba/shared/providers/RuntimeConfigProvider";
 import { TableLoading } from "@oba/ui/sky/page-states";
 import { useAppGrants } from "@/features/organizations/hooks/use-app-access";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
@@ -15,7 +16,7 @@ interface AppSettingsOverviewProps {
 
 /**
  * The organization's apps and their settings in one place: one card per
- * grantable app, in catalogue order, each with its grant status from the
+ * grantable app this deployment serves, in catalogue order, each with its grant status from the
  * grants the Access page lists. Every app keeps its card when nothing is
  * granted, so the grid is never empty. Shown only to an OWNER or ADMIN, the
  * only roles that can read grants.
@@ -23,6 +24,11 @@ interface AppSettingsOverviewProps {
 export function AppSettingsOverview({ organizationId }: AppSettingsOverviewProps) {
   const t = useTranslations("appSettings.overview");
   const { data: grantsResponse, isLoading, isError, refetch } = useAppGrants(organizationId);
+  const config = useRuntimeConfig();
+  const appIds = useMemo(
+    () => GRANTABLE_APP_IDS.filter((appId) => isAppDeployed(appId, config)),
+    [config]
+  );
 
   const grantCountOf = useMemo(() => {
     const counts = new Map<string, number>();
@@ -37,7 +43,7 @@ export function AppSettingsOverview({ organizationId }: AppSettingsOverviewProps
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      {GRANTABLE_APP_IDS.map((appId) => {
+      {appIds.map((appId) => {
         const grantedApp = GRANTED_APP_OF[appId];
         return (
           <AppSettingsCard

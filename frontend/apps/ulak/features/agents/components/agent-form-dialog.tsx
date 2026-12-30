@@ -145,8 +145,15 @@ export function AgentFormDialog({
     [t]
   );
 
+  // Mail is never offered: an agent has no mailbox, and its API token cannot
+  // open one (the API opens a mailbox only for a signed-in person), so a MAIL
+  // grant would do nothing.
   const appOptions = useMemo<SelectOption[]>(
-    () => OFFERED_APPS.map((app) => ({ value: app, label: appName(app) })),
+    () =>
+      OFFERED_APPS.filter((app) => app !== "MAIL").map((app) => ({
+        value: app,
+        label: appName(app),
+      })),
     [appName]
   );
 
