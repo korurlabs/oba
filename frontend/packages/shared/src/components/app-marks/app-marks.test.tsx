@@ -17,11 +17,11 @@ describe.each(MARKS)("%s mark", (_id, Mark) => {
     expect(html).not.toContain("<text");
   });
 
-  test("takes the text colour, with a faint fill on its main shape", () => {
+  test("is filled in the text colour, with a second tone of the same hue", () => {
     const html = renderToStaticMarkup(<Mark />);
 
-    expect(html).toContain('stroke="currentColor"');
-    expect(html).toContain('fill="currentColor" fill-opacity="0.14"');
+    expect(html).toContain('fill="currentColor"');
+    expect(html).toContain("color-mix(in srgb, currentColor");
     expect(html).toContain('class="text-app-mark"');
   });
 

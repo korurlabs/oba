@@ -1,14 +1,11 @@
-import { AppMarkSvg, MARK_ACCENT, MARK_BODY, type AppMarkProps } from "./app-mark";
+import { AppMarkSvg, MARK_DEEP, type AppMarkProps } from "./app-mark";
 
 /** The Drive mark: a folder with its tab, for the files and templates in the app. */
 export function DriveMark(props: AppMarkProps) {
   return (
     <AppMarkSvg {...props}>
-      <path
-        {...MARK_ACCENT}
-        d="M3 9V5.5A1.5 1.5 0 0 1 4.5 4H9.2L11.4 6.5H19.5A1.5 1.5 0 0 1 21 8V9Z"
-      />
-      <path {...MARK_BODY} d="M3 9H21V18.5A1.5 1.5 0 0 1 19.5 20H4.5A1.5 1.5 0 0 1 3 18.5Z" />
+      <path {...MARK_DEEP} d="M2 5.5A2 2 0 0 1 4 3.5H9.2L11.4 6H20A2 2 0 0 1 22 8V11H2Z" />
+      <path d="M2 9A1 1 0 0 1 3 8H21A1 1 0 0 1 22 9V18.5A2 2 0 0 1 20 20.5H4A2 2 0 0 1 2 18.5Z" />
     </AppMarkSvg>
   );
 }

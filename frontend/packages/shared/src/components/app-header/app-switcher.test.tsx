@@ -160,7 +160,7 @@ describe("AppSwitcher", () => {
   test("shows one mark per tile, at the size of its drawing", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
     const marks = html.match(
-      /<svg [^>]*viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"/g
+      /<svg [^>]*viewBox="0 0 24 24" width="24" height="24" fill="currentColor"/g
     );
 
     expect(marks).toHaveLength(OBA_APPS.length);

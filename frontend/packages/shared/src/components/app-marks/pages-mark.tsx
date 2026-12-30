@@ -1,15 +1,13 @@
-import { AppMarkSvg, MARK_ACCENT, MARK_BODY, type AppMarkProps } from "./app-mark";
+import { AppMarkSvg, MARK_DEEP, MARK_LIGHT, type AppMarkProps } from "./app-mark";
 
 /** The Pages mark: an upright page with a folded corner, for the documents in the app. */
 export function PagesMark(props: AppMarkProps) {
   return (
     <AppMarkSvg {...props}>
-      <path
-        {...MARK_BODY}
-        d="M7 2.5H14L19.5 8V19.5A2 2 0 0 1 17.5 21.5H7A2 2 0 0 1 5 19.5V4.5A2 2 0 0 1 7 2.5Z"
-      />
-      <path {...MARK_ACCENT} d="M14 2.5V8H19.5Z" />
-      <path d="M8.5 13H16M8.5 17H13" />
+      <path d="M6.5 2H14L20 8V20A2 2 0 0 1 18 22H6.5A2 2 0 0 1 4.5 20V4A2 2 0 0 1 6.5 2Z" />
+      <path {...MARK_DEEP} d="M14 2L20 8H15.5A1.5 1.5 0 0 1 14 6.5Z" />
+      <rect {...MARK_LIGHT} x="7.5" y="12" width="9" height="2" rx="1" />
+      <rect {...MARK_LIGHT} x="7.5" y="16" width="6" height="2" rx="1" />
     </AppMarkSvg>
   );
 }
