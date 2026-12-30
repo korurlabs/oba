@@ -1712,6 +1712,132 @@ class AgentRunValidatorUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Asking whether the ended day of a duty is still to be checked")
+    class IsEndedDayUnchecked {
+
+        @ParameterizedTest
+        @CsvSource(value = {"null, true", "-2, true", "-1, false", "0, false"}, nullValues = "null")
+        @DisplayName("The ended day is unchecked until the checked day of the duty reaches yesterday")
+        void checkedDay_decidesWhetherTheEndedDayIsUnchecked(Long daysFromToday, boolean expected) {
+            // Arrange: a duty at work that was checked up to that day, or never.
+            Duty.DutyBuilder<?, ?> builder = aDutyDueToday();
+            if (daysFromToday != null) {
+                builder.lastCheckedDay(today.plusDays(daysFromToday));
+            }
+            Duty duty = builder.build();
+
+            // Act: ask on today.
+            boolean unchecked = validator.isEndedDayUnchecked(duty, today);
+
+            // Assert: the answer follows the checked day.
+            assertThat(unchecked).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @CsvSource(value = {"null, false", "0, true", "1, false"}, nullValues = "null")
+        @DisplayName("A duty is looked at from its first due day on")
+        void firstDay_decidesWhetherTheEndedDayIsUnchecked(Long daysFromToday, boolean expected) {
+            // Arrange: a duty with that first due day, or none.
+            Duty duty = aDutyDueToday().dueFrom(null).build();
+            if (daysFromToday != null) {
+                duty.setDueFrom(today.plusDays(daysFromToday));
+            }
+
+            // Act: ask on today.
+            boolean unchecked = validator.isEndedDayUnchecked(duty, today);
+
+            // Assert: the answer follows the first due day.
+            assertThat(unchecked).isEqualTo(expected);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = DutyStatus.class, names = {"STOPPED", "PAUSED"})
+        @DisplayName("A stopped or paused duty has no day to check")
+        void dutyThatIsNotActive_isFalse(DutyStatus status) {
+            // Arrange: a duty that is not at work.
+            Duty duty = aDutyDueToday().status(status).build();
+
+            // Act: ask on today.
+            boolean unchecked = validator.isEndedDayUnchecked(duty, today);
+
+            // Assert: there is nothing to check.
+            assertThat(unchecked).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Asking whether a day passed without a run of the duty")
+    class IsDayWithoutRun {
+
+        private final LocalDate yesterday = today.minusDays(1);
+
+        @Test
+        @DisplayName("A day the duty was due on that shows no run is a day without a run")
+        void noRun_isTrue() {
+            // Arrange: a duty due since long ago whose last run was before the day.
+            Duty duty = aDutyDueToday().dueFrom(today.minusDays(5)).lastRunDay(today.minusDays(2)).build();
+
+            // Act: ask about yesterday with no run counted.
+            boolean withoutRun = validator.isDayWithoutRun(duty, yesterday, 0L);
+
+            // Assert: the day had no run.
+            assertThat(withoutRun).isTrue();
+        }
+
+        @Test
+        @DisplayName("A day with a counted run is not a day without a run")
+        void runOfTheDay_isFalse() {
+            // Arrange: a duty due since long ago.
+            Duty duty = aDutyDueToday().dueFrom(today.minusDays(5)).build();
+
+            // Act: ask with one run counted.
+            boolean withoutRun = validator.isDayWithoutRun(duty, yesterday, 1L);
+
+            // Assert: the day had its run.
+            assertThat(withoutRun).isFalse();
+        }
+
+        @Test
+        @DisplayName("A day that is the last run day of the duty had a run, also when none is counted")
+        void lastRunDayIsTheDay_isFalse() {
+            // Arrange: a run of the day that was stored after midnight, so the count misses it.
+            Duty duty = aDutyDueToday().dueFrom(today.minusDays(5)).lastRunDay(yesterday).build();
+
+            // Act: ask with no run counted.
+            boolean withoutRun = validator.isDayWithoutRun(duty, yesterday, 0L);
+
+            // Assert: the day had its run.
+            assertThat(withoutRun).isFalse();
+        }
+
+        @Test
+        @DisplayName("A day before the first due day is no missed day")
+        void dayBeforeTheFirstDueDay_isFalse() {
+            // Arrange: a duty that is due from today.
+            Duty duty = aDutyDueToday().build();
+
+            // Act: ask about yesterday.
+            boolean withoutRun = validator.isDayWithoutRun(duty, yesterday, 0L);
+
+            // Assert: nothing was missed.
+            assertThat(withoutRun).isFalse();
+        }
+
+        @Test
+        @DisplayName("The first due day itself can be a day without a run")
+        void firstDueDay_isTrue() {
+            // Arrange: a duty that was first due yesterday.
+            Duty duty = aDutyDueToday().dueFrom(yesterday).build();
+
+            // Act: ask about that day.
+            boolean withoutRun = validator.isDayWithoutRun(duty, yesterday, 0L);
+
+            // Assert: the day had no run.
+            assertThat(withoutRun).isTrue();
+        }
+    }
+
     // An active duty that is due from today at 06:30 and has no settled day yet.
     private Duty.DutyBuilder<?, ?> aDutyDueToday() {
         return Duty.builder().id(UUID.randomUUID()).organizationId(organizationId).status(DutyStatus.ACTIVE)

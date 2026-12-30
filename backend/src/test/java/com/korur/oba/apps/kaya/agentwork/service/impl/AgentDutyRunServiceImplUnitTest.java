@@ -15,6 +15,8 @@ import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 // 2. Third-party
 
@@ -34,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentDutyRunNoticeRequester;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
@@ -53,15 +56,18 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
  * Purpose:
- * Proves when the run of the day of a duty is queued, and that a duty that is held back keeps its day.
+ * Proves when the run of the day of a duty is queued, that a duty that is held back keeps its day, and when the named
+ * person is told that an ended day had no run.
  *
  * Bigger picture:
  * Every test begins with a duty that may start: it is due, its organization is active, it has no open run, a run of the
- * day is left, its agent has an owner and its day is not settled. A test then changes the one thing it is about.
+ * day is left, its agent has an owner and its day is not settled. A test then changes the one thing it is about. The
+ * tests of the ended day begin with a duty that was due yesterday, was checked the day before and had no run.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -75,6 +81,8 @@ class AgentDutyRunServiceImplUnitTest {
 
     @Mock
     private AgentRunRepository agentRunRepository;
+    @Mock
+    private AgentDutyRunNoticeRequester agentDutyRunNoticeRequester;
     @Mock
     private DutyQueryService dutyQueryService;
     @Mock
@@ -104,8 +112,8 @@ class AgentDutyRunServiceImplUnitTest {
     @BeforeEach
     void setUpDutyThatMayStart() {
         service = new AgentDutyRunServiceImpl(agentRunRepository,
-                new AgentRunValidator(agentRunRepository, loggingService), dutyQueryService, dutyService,
-                organizationQueryService, agentRoutineService, applicationEventPublisher, clock, loggingService);
+                new AgentRunValidator(agentRunRepository, loggingService), agentDutyRunNoticeRequester,
+                dutyQueryService, dutyService, organizationQueryService, agentRoutineService, applicationEventPublisher, clock, loggingService);
         lenient().when(clock.instant()).thenAnswer((InvocationOnMock call) -> now.get());
         lenient().when(dutyQueryService.lockDuty(organizationId, dutyId)).thenReturn(true);
         lenient().when(dutyQueryService.findDuty(organizationId, dutyId)).thenReturn(Optional.of(duty));
@@ -294,6 +302,264 @@ class AgentDutyRunServiceImplUnitTest {
             // Act and Assert: the failure reaches the caller, whose rollback frees the day.
             assertThatThrownBy(() -> service.queueDailyRun(organizationId, dutyId)).isSameAs(refusal);
             verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the ended day of a duty")
+    class CheckEndedDay {
+
+        private final LocalDate yesterday = TODAY.minusDays(1);
+
+        @BeforeEach
+        void setUpDayWithoutRun() {
+            ReflectionTestUtils.setField(duty, "lastCheckedDay", TODAY.minusDays(2));
+            lenient().when(dutyService.settleCheckedDay(organizationId, dutyId, yesterday)).thenReturn(true);
+        }
+
+        @Test
+        @DisplayName("A day without a run is settled under the lock of the duty, and then the notice is asked for")
+        void dayWithoutRun_locksThenReadsThenSettlesThenAsksForTheNotice() {
+            // Arrange: the duty had no run yesterday.
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: the steps happen in the order that keeps two servers apart.
+            assertThat(noticeRequested).isTrue();
+            InOrder order = inOrder(dutyQueryService, clock, dutyService, agentDutyRunNoticeRequester);
+            order.verify(dutyQueryService).lockDuty(organizationId, dutyId);
+            order.verify(dutyQueryService).findDuty(organizationId, dutyId);
+            order.verify(clock).instant();
+            order.verify(dutyService).settleCheckedDay(organizationId, dutyId, yesterday);
+            order.verify(agentDutyRunNoticeRequester).requestNoticeOfDayWithoutRun(duty, yesterday);
+            // The runs counted are those of exactly the ended UTC day.
+            verify(agentRunRepository).countRunsOfDutyBetween(organizationId, dutyId,
+                    Instant.parse("2026-12-28T00:00:00Z"), Instant.parse("2026-12-29T00:00:00Z"));
+        }
+
+        @Test
+        @DisplayName("A day with a run is settled and nobody is told")
+        void dayWithRun_settlesAndTellsNobody() {
+            // Arrange: one run was made yesterday.
+            when(agentRunRepository.countRunsOfDutyBetween(organizationId, dutyId,
+                    Instant.parse("2026-12-28T00:00:00Z"), Instant.parse("2026-12-29T00:00:00Z"))).thenReturn(1L);
+
+            // Act: check the ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: the day is used up without a notice.
+            assertSettledAndNobodyTold(noticeRequested, yesterday);
+        }
+
+        @Test
+        @DisplayName("A run of the day that was stored after midnight still counts")
+        void runStoredAfterMidnight_tellsNobody() {
+            // Arrange: the last run day is yesterday, although the count of that day finds nothing.
+            ReflectionTestUtils.setField(duty, "lastRunDay", yesterday);
+
+            // Act: check the ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: nobody is told.
+            assertSettledAndNobodyTold(noticeRequested, yesterday);
+        }
+
+        @Test
+        @DisplayName("A duty that is gone has no day to check")
+        void dutyGone_settlesNothing() {
+            // Arrange: the organization has no such duty.
+            when(dutyQueryService.lockDuty(organizationId, dutyId)).thenReturn(false);
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: nothing is settled or told.
+            assertNothingSettled(noticeRequested);
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = DutyStatus.class, names = {"STOPPED", "PAUSED"})
+        @DisplayName("A stopped or paused duty keeps its checked day")
+        void stoppedOrPausedDuty_settlesNothing(DutyStatus status) {
+            // Arrange: under its lock the duty is not at work.
+            duty.setStatus(status);
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: nothing is settled or told.
+            assertNothingSettled(noticeRequested);
+        }
+
+        @Test
+        @DisplayName("A duty whose first due day has not come has no day to check")
+        void dutyNotYetDue_settlesNothing() {
+            // Arrange: the duty is due from tomorrow.
+            duty.setDueFrom(TODAY.plusDays(1));
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: nothing is settled or told.
+            assertNothingSettled(noticeRequested);
+        }
+
+        @Test
+        @DisplayName("A day that was checked before is not checked again")
+        void dayAlreadyChecked_settlesNothing() {
+            // Arrange: yesterday is checked.
+            ReflectionTestUtils.setField(duty, "lastCheckedDay", yesterday);
+
+            // Act: check the ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: nothing is settled or told.
+            assertNothingSettled(noticeRequested);
+        }
+
+        @Test
+        @DisplayName("A day that another call settled is not told a second time")
+        void settledByAnotherCall_tellsNobody() {
+            // Arrange: the day can not be settled again.
+            when(dutyService.settleCheckedDay(organizationId, dutyId, yesterday)).thenReturn(false);
+
+            // Act: check the ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: nobody is told.
+            assertThat(noticeRequested).isFalse();
+            verifyNoInteractions(agentDutyRunNoticeRequester);
+        }
+
+        @Test
+        @DisplayName("A first look before the start time settles yesterday, so today is still watched")
+        void firstLookBeforeTheStartTime_settlesYesterdayAndTellsNobody() {
+            // Arrange: a duty that was never checked, one hour and a half before its start time.
+            ReflectionTestUtils.setField(duty, "lastCheckedDay", null);
+            now.set(Instant.parse("2026-12-29T05:00:00Z"));
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: yesterday is used up without a notice.
+            assertSettledAndNobodyTold(noticeRequested, yesterday);
+        }
+
+        @Test
+        @DisplayName("A first look in the minute of the start time still counts as not after it")
+        void firstLookInTheMinuteOfTheStartTime_settlesYesterday() {
+            // Arrange: a duty that was never checked, a moment after its start time of 06:30.
+            ReflectionTestUtils.setField(duty, "lastCheckedDay", null);
+            now.set(Instant.parse("2026-12-29T06:30:00.500Z"));
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: yesterday is settled, not today.
+            assertSettledAndNobodyTold(noticeRequested, yesterday);
+        }
+
+        @Test
+        @DisplayName("A first look after the start time settles today, which nobody watched")
+        void firstLookAfterTheStartTime_settlesTodayAndTellsNobody() {
+            // Arrange: a duty that was never checked, looked at long after its start time.
+            ReflectionTestUtils.setField(duty, "lastCheckedDay", null);
+            when(dutyService.settleCheckedDay(organizationId, dutyId, TODAY)).thenReturn(true);
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: today is used up without a notice.
+            assertSettledAndNobodyTold(noticeRequested, TODAY);
+        }
+
+        @Test
+        @DisplayName("A day before the first due day of a restarted duty is settled without a notice")
+        void dayBeforeTheFirstDueDay_settlesAndTellsNobody() {
+            // Arrange: a duty that is due again from today and still holds an old checked day.
+            duty.setDueFrom(TODAY);
+            ReflectionTestUtils.setField(duty, "lastCheckedDay", TODAY.minusDays(10));
+
+            // Act: check its ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: nobody hears about the time it was stopped.
+            assertSettledAndNobodyTold(noticeRequested, yesterday);
+        }
+
+        @Test
+        @DisplayName("The day of an organization that is not active is settled without a notice")
+        void organizationNotActive_settlesAndTellsNobody() {
+            // Arrange: the organization is disabled.
+            when(organizationQueryService.findOrganizationStatus(organizationId))
+                    .thenReturn(Optional.of(OrganizationStatus.DISABLED));
+
+            // Act: check the ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: the day is used up without a notice.
+            assertSettledAndNobodyTold(noticeRequested, yesterday);
+        }
+
+        @Test
+        @DisplayName("After several days without a check only the last ended day is told")
+        void severalDaysMissed_tellsOnlyTheLastOne() {
+            // Arrange: the duty was last checked five days ago.
+            duty.setDueFrom(TODAY.minusDays(10));
+            ReflectionTestUtils.setField(duty, "lastCheckedDay", TODAY.minusDays(5));
+
+            // Act: check the ended day.
+            service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: yesterday is the one day settled and told.
+            verify(dutyService).settleCheckedDay(organizationId, dutyId, yesterday);
+            verify(agentDutyRunNoticeRequester).requestNoticeOfDayWithoutRun(duty, yesterday);
+            verifyNoMoreInteractions(dutyService, agentDutyRunNoticeRequester);
+        }
+
+        @Test
+        @DisplayName("A call that waited for the duty over midnight checks the day that ended by then")
+        void lockGrantedAfterMidnight_checksTheDayThatEndedByThen() {
+            // Arrange: the check starts before midnight, and the lock is granted after it.
+            now.set(Instant.parse("2026-12-29T23:59:00Z"));
+            when(dutyQueryService.lockDuty(organizationId, dutyId)).thenAnswer((InvocationOnMock call) -> {
+                now.set(Instant.parse("2026-12-30T00:00:01Z"));
+                return true;
+            });
+            when(dutyService.settleCheckedDay(organizationId, dutyId, TODAY)).thenReturn(true);
+
+            // Act: check the ended day.
+            boolean noticeRequested = service.checkEndedDay(organizationId, dutyId);
+
+            // Assert: the day that has just ended is told.
+            assertThat(noticeRequested).isTrue();
+            verify(agentDutyRunNoticeRequester).requestNoticeOfDayWithoutRun(duty, TODAY);
+        }
+
+        @Test
+        @DisplayName("A day that can not be settled fails the call and nobody is told")
+        void settleFails_failureReachesTheCallerAndNobodyIsTold() {
+            // Arrange: the database does not answer.
+            QueryTimeoutException timeout = new QueryTimeoutException("timeout");
+            when(dutyService.settleCheckedDay(organizationId, dutyId, yesterday)).thenThrow(timeout);
+
+            // Act and Assert: the failure reaches the caller, and no notice is asked for.
+            assertThatThrownBy(() -> service.checkEndedDay(organizationId, dutyId)).isSameAs(timeout);
+            verifyNoInteractions(agentDutyRunNoticeRequester);
+        }
+
+        // The call used up that day and asked for no notice.
+        private void assertSettledAndNobodyTold(boolean noticeRequested, LocalDate settledDay) {
+            assertThat(noticeRequested).isFalse();
+            verify(dutyService).settleCheckedDay(organizationId, dutyId, settledDay);
+            verifyNoInteractions(agentDutyRunNoticeRequester);
+        }
+
+        // The call left the duty as it was and asked for no notice.
+        private void assertNothingSettled(boolean noticeRequested) {
+            assertThat(noticeRequested).isFalse();
+            verifyNoInteractions(dutyService, agentDutyRunNoticeRequester);
         }
     }
 
