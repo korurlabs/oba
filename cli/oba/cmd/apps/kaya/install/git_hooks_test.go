@@ -30,6 +30,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv(runAsOba) == "1" {
 		os.Exit(machinetest.AsLaptop(func() int { return runOba(os.Args[1:]) }))
 	}
+	// Install removes the marker folder of the former kaya name. A cloud session set up under that name
+	// runs the tests as root and its hooks need the real one, so only a folder a test names is removed.
+	kayaEtcDir = ""
 	os.Exit(machinetest.AsLaptop(m.Run))
 }
 
@@ -101,7 +104,12 @@ func hookedCheckout(t *testing.T) (*kayatest.FakeKaya, string, string, string) {
 	if err := os.Symlink(self, oba); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+filepath.Dir(git))
+	// Install also removes a launcher link of the former name it finds on PATH. The real one can lie
+	// beside git, so git is linked here instead of its folder being on PATH.
+	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", strings.Join([]string{bin, "/usr/bin", "/bin"}, string(os.PathListSeparator)))
 	t.Setenv(runAsOba, "1")
 
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("demo\n"), 0o600); err != nil {
