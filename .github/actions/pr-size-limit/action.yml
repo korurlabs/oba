@@ -19,7 +19,7 @@ inputs:
     required: false
     default: '600'
   exclude-paths:
-    description: 'Globs in the syntax of a workflow paths filter, one per line, whose files count 0 lines, on top of the built-in list of lockfiles, snapshots, minified, map and vendored files, tests and their fixtures, and the Kaya agent configuration. `*` stays within a directory, `**` crosses directories, `?` makes the preceding character optional (zero or one of it); every other character is literal.'
+    description: 'Globs in the syntax of a workflow paths filter, one per line, whose files count 0 lines, on top of the built-in list of lockfiles, snapshots, minified, map and vendored files, tests and their fixtures, and the Skills agent configuration. `*` stays within a directory, `**` crosses directories, `?` makes the preceding character optional (zero or one of it); every other character is literal.'
     required: false
     default: ''
   override-label:

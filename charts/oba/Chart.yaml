@@ -3,7 +3,7 @@ name: oba
 description: >-
   Oba, the open-source agentic operations platform for mission-critical
   companies: one Spring Boot API and the Kazan,
-  Kaya, Kalkan, Otak, Drive, Chat, Ulak, Account and Mail web apps. The chart runs each
+  Skills, Kalkan, Otak, Drive, Chat, Ulak, Account and Mail web apps. The chart runs each
   component as its own Deployment and Service, with an optional Ingress, and
   LiveKit for voice and video calls, Euro Office for document editing and
   Stalwart as the mail server, which can each be turned off.
@@ -42,8 +42,8 @@ annotations:
       image: ghcr.io/korurlabs/oba-api:0.0.0
     - name: oba-kazan
       image: ghcr.io/korurlabs/oba-kazan:0.0.0
-    - name: oba-kaya
-      image: ghcr.io/korurlabs/oba-kaya:0.0.0
+    - name: oba-skills
+      image: ghcr.io/korurlabs/oba-skills:0.0.0
     - name: oba-kalkan
       image: ghcr.io/korurlabs/oba-kalkan:0.0.0
     - name: oba-otak
