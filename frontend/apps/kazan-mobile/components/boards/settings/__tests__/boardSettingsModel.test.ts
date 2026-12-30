@@ -271,7 +271,7 @@ describe("members", () => {
   ): BoardMemberCandidate => ({ userId, email, firstName, lastName, role: "MEMBER", kazanAccess });
   const users: BoardMemberCandidate[] = [
     candidate("u1", "dev@example.com", "Dev", "User"),
-    candidate("u2", "ayse@example.com", "Ayşe", "Kaya", false),
+    candidate("u2", "ayse@example.com", "Ayse", "Yilmaz", false),
     candidate("u3", "nobody@example.com"),
   ];
   const member = (userId: string, role: string): BoardMember => ({
@@ -292,7 +292,7 @@ describe("members", () => {
   });
 
   it("matches the search in the full name or the email, ignoring case", () => {
-    expect(memberCandidates(users, [], "KAYA").map((item) => item.userId)).toEqual(["u2"]);
+    expect(memberCandidates(users, [], "YILMAZ").map((item) => item.userId)).toEqual(["u2"]);
     expect(memberCandidates(users, [], "NOBODY@").map((item) => item.userId)).toEqual(["u3"]);
     expect(memberCandidates(users, [], "dev user").map((item) => item.userId)).toEqual(["u1"]);
     expect(memberCandidates(users, [], "nope")).toEqual([]);

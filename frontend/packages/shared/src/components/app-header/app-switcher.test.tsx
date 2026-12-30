@@ -34,7 +34,7 @@ const MANAGER: Membership[] = [
     name: "Korur",
     role: "OWNER",
     organizationStatus: "ACTIVE",
-    apps: ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"],
+    apps: ["KAZAN", "SKILLS", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"],
   },
 ];
 let meResult: { data?: { success: boolean; data?: { organizations: Membership[] } } };
@@ -61,7 +61,7 @@ const CONFIG = {
   baseUrl: "https://kazan.example.test",
   appUrls: {
     kazan: "https://kazan.example.test",
-    kaya: "https://kaya.example.test",
+    skills: "https://skills.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
     drive: "https://drive.example.test",
@@ -71,6 +71,7 @@ const CONFIG = {
     account: "https://account.example.test",
   },
   vaultUrl: "https://vault.example.test",
+  mailEnabled: true,
 };
 const OBA_APPS = menuApps(CONFIG);
 
@@ -95,21 +96,29 @@ describe("AppSwitcher", () => {
     }
   });
 
-  test("marks the current app as the current page and names every app", () => {
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
+  test("marks the current app as the current page and names every app, without a description", () => {
+    const html = renderSwitcher(<AppSwitcher currentAppId="skills" />);
 
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    for (const app of OBA_APPS) {
-      expect(html).toContain(`${app.id}.name`);
-      expect(html).toContain(`${app.id}.description`);
-    }
+    for (const app of OBA_APPS) expect(html).toContain(`${app.id}.name`);
+    expect(html).not.toContain(".description");
   });
 
-  test("lists the eight apps in menu order", () => {
+  test("lists the nine apps in menu order", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="kazan" />);
     const names = [...html.matchAll(/([a-z]+)\.name/g)].map((match) => match[1]);
 
-    expect(names).toEqual(["ulak", "kazan", "kaya", "kalkan", "otak", "chat", "drive", "vault"]);
+    expect(names).toEqual([
+      "ulak",
+      "kazan",
+      "skills",
+      "kalkan",
+      "otak",
+      "chat",
+      "mail",
+      "drive",
+      "vault",
+    ]);
   });
 
   test("opens the Chat app and the configured Vault", () => {
@@ -119,22 +128,22 @@ describe("AppSwitcher", () => {
     expect(html).toContain('href="https://vault.example.test"');
   });
 
-  test("tints the current tile and says Current on it, without a line at its side", () => {
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
+  test("tints the current tile and tells a screen reader it is current, without a line at its side", () => {
+    const html = renderSwitcher(<AppSwitcher currentAppId="skills" />);
     const current = html.match(/<div aria-current="page" class="([^"]*)"/)?.[1] ?? "";
 
     expect(current).toContain("bg-app-menu-current");
     expect(current).toContain("rounded-lg");
     expect(current).not.toMatch(/border|before:/);
     expect(html.match(/>current</g)).toHaveLength(1);
-    expect(html).toMatch(/kaya\.name<span [^>]*>current</);
+    expect(html).toMatch(/skills\.name<\/span><span class="sr-only">current</);
   });
 
   test("shows a visible outline on a focused link", () => {
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
+    const html = renderSwitcher(<AppSwitcher currentAppId="skills" />);
     const links = [...html.matchAll(/<a href="[^"]*" class="([^"]*)"/g)].map((m) => m[1] ?? "");
 
-    expect(links).toHaveLength(7);
+    expect(links).toHaveLength(8);
     for (const link of links) {
       expect(link).toContain("focus-visible:outline-2");
       // The sky theme sets the outline style of every focused element to none.
@@ -143,7 +152,7 @@ describe("AppSwitcher", () => {
   });
 
   test("heads the grid with the title that labels it", () => {
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
+    const html = renderSwitcher(<AppSwitcher currentAppId="skills" />);
     const id = html.match(/<h2 id="([^"]+)" [^>]*>yourApps<\/h2>/)?.[1];
 
     expect(id).toBeDefined();
@@ -160,9 +169,9 @@ describe("AppSwitcher", () => {
   });
 
   test("shows one mark per tile, at the size of its drawing", () => {
-    const html = renderSwitcher(<AppSwitcher currentAppId="kaya" />);
+    const html = renderSwitcher(<AppSwitcher currentAppId="skills" />);
     const marks = html.match(
-      /<svg [^>]*viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"/g
+      /<svg [^>]*viewBox="0 0 24 24" width="24" height="24" fill="currentColor"/g
     );
 
     expect(marks).toHaveLength(OBA_APPS.length);
@@ -193,7 +202,7 @@ describe("AppSwitcher ulak entry", () => {
               name: "Joined",
               role: "MEMBER",
               organizationStatus: "ACTIVE",
-              apps: ["KAZAN", "KAYA"],
+              apps: ["KAZAN", "SKILLS"],
             },
           ],
         },
@@ -217,7 +226,7 @@ describe("AppSwitcher ulak entry", () => {
               name: "Joined",
               role: "MEMBER",
               organizationStatus: "ACTIVE",
-              apps: ["KAZAN", "KAYA"],
+              apps: ["KAZAN", "SKILLS"],
             },
           ],
         },
@@ -228,7 +237,7 @@ describe("AppSwitcher ulak entry", () => {
 
     expect(html).not.toContain("ulak.name");
     expect(html).not.toContain(ulakLink);
-    expect(html).toContain("kaya.name");
+    expect(html).toContain("skills.name");
   });
 
   test("hides ulak from a user whose only owned organization is DISABLED", () => {
@@ -255,7 +264,7 @@ describe("AppSwitcher ulak entry", () => {
 
 describe("AppSwitcher app access", () => {
   const kazanLink = `href="${OBA_APPS.find((app) => app.id === "kazan")?.url}"`;
-  const kayaLink = `href="${OBA_APPS.find((app) => app.id === "kaya")?.url}"`;
+  const skillsLink = `href="${OBA_APPS.find((app) => app.id === "skills")?.url}"`;
   const kalkanLink = `href="${OBA_APPS.find((app) => app.id === "kalkan")?.url}"`;
   const otakLink = `href="${OBA_APPS.find((app) => app.id === "otak")?.url}"`;
   const withOrganizations = (organizations: Membership[]): typeof meResult => ({
@@ -270,25 +279,25 @@ describe("AppSwitcher app access", () => {
   });
 
   test("hides kazan from a user whose organizations do not grant KAZAN", () => {
-    meResult = withOrganizations([member(["KAYA"])]);
+    meResult = withOrganizations([member(["SKILLS"])]);
 
     const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
 
     expect(html).not.toContain(kazanLink);
-    expect(html).toContain(kayaLink);
+    expect(html).toContain(skillsLink);
   });
 
-  test("hides kazan and kaya when the API sends no apps", () => {
+  test("hides kazan and skills when the API sends no apps", () => {
     meResult = withOrganizations([member()]);
 
     const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
 
     expect(html).not.toContain(kazanLink);
-    expect(html).not.toContain(kayaLink);
+    expect(html).not.toContain(skillsLink);
   });
 
   test("hides kalkan and otak from a user whose organizations do not grant them", () => {
-    meResult = withOrganizations([member(["KAZAN", "KAYA"])]);
+    meResult = withOrganizations([member(["KAZAN", "SKILLS"])]);
 
     const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
 
@@ -328,7 +337,7 @@ describe("AppSwitcher app access", () => {
     const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
 
     expect(html).toContain(kazanLink);
-    expect(html).toContain(kayaLink);
+    expect(html).toContain(skillsLink);
     expect(html).toContain(kalkanLink);
     expect(html).toContain(otakLink);
     expect(html).not.toContain("ulak.name");
@@ -354,14 +363,29 @@ describe("AppSwitcher app access", () => {
     expect(chat([member(["CHAT"], "DISABLED")])).toBe(false);
   });
 
-  test("lists vault for everyone and mail for nobody, not even with its grant", () => {
+  test("lists mail only when an active organization grants it", () => {
+    const mail = (organizations: Membership[]): boolean => {
+      meResult = withOrganizations(organizations);
+      return renderSwitcher(<AppSwitcher currentAppId="account" />).includes("mail.name");
+    };
+
+    expect(mail([member(["MAIL"])])).toBe(true);
+    expect(mail([member(["KAZAN"])])).toBe(false);
+    expect(mail([member(["MAIL"], "DISABLED")])).toBe(false);
+  });
+
+  test("leaves mail out where the deployment does not serve it, even with a grant", () => {
     meResult = withOrganizations([member(["MAIL"])]);
-    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
+    const html = renderToStaticMarkup(
+      <RuntimeConfigProvider config={{ ...CONFIG, mailEnabled: false }}>
+        <AppSwitcher currentAppId="account" />
+      </RuntimeConfigProvider>
+    );
+    expect(html).not.toContain("mail.name");
+    expect(html).toContain("vault.name");
+  });
 
-    // While the user is unknown the menu leaves most apps listed.
-    meResult = {};
-    expect(renderSwitcher(<AppSwitcher currentAppId="account" />)).not.toContain("mail.name");
-
+  test("lists vault for everyone, even without an organization", () => {
     meResult = withOrganizations([]);
     const html = renderSwitcher(<AppSwitcher currentAppId="account" />);
     expect(html).not.toContain("mail.name");
@@ -369,7 +393,7 @@ describe("AppSwitcher app access", () => {
   });
 
   test("never lists ulak for a user who only holds app grants", () => {
-    meResult = withOrganizations([member(["KAZAN", "KAYA"])]);
+    meResult = withOrganizations([member(["KAZAN", "SKILLS"])]);
 
     expect(renderSwitcher(<AppSwitcher currentAppId="kazan" />)).not.toContain("ulak.name");
   });

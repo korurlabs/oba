@@ -85,7 +85,7 @@ connectFakeApi();
 
 const APPS = [
   "kazan",
-  "kaya",
+  "skills",
   "kalkan",
   "otak",
   "drive",

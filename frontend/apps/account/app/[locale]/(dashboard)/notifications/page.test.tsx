@@ -72,7 +72,7 @@ const CONFIG = {
   baseUrl: "https://account.example.test",
   appUrls: {
     kazan: "https://kazan.example.test",
-    kaya: "https://kaya.example.test",
+    skills: "https://skills.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
     drive: "https://drive.example.test",

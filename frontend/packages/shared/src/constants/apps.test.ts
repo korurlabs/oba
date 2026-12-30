@@ -12,7 +12,7 @@ import {
 const ENV_KEYS = [
   "NODE_ENV",
   "KAZAN_URL",
-  "KAYA_URL",
+  "SKILLS_URL",
   "KALKAN_URL",
   "OTAK_URL",
   "DRIVE_URL",
@@ -46,7 +46,7 @@ describe("appUrl", () => {
     setEnv({ NODE_ENV: "production" });
 
     expect(appUrl("kazan")).toBe("https://kazan.korur.com");
-    expect(appUrl("kaya")).toBe("https://kaya.korur.com");
+    expect(appUrl("skills")).toBe("https://skills.korur.com");
     expect(appUrl("kalkan")).toBe("https://kalkan.korur.com");
     expect(appUrl("otak")).toBe("https://otak.korur.com");
     expect(appUrl("drive")).toBe("https://drive.korur.com");
@@ -60,7 +60,7 @@ describe("appUrl", () => {
     setEnv({ NODE_ENV: "development" });
 
     expect(appUrl("kazan")).toBe("http://localhost:3002");
-    expect(appUrl("kaya")).toBe("http://localhost:3014");
+    expect(appUrl("skills")).toBe("http://localhost:3014");
     expect(appUrl("kalkan")).toBe("http://localhost:3019");
     expect(appUrl("otak")).toBe("http://localhost:3018");
     expect(appUrl("drive")).toBe("http://localhost:3020");
@@ -91,7 +91,7 @@ describe("appUrl", () => {
     expect(appUrl("drive")).toBe("https://drive.example.test");
     expect(appUrl("chat")).toBe("https://chat.example.test");
     expect(appUrl("mail")).toBe("https://mail.example.test");
-    expect(appUrl("kaya")).toBe("https://kaya.korur.com");
+    expect(appUrl("skills")).toBe("https://skills.korur.com");
   });
 
   test("an empty configured URL counts as unset", () => {
@@ -165,7 +165,7 @@ describe("menuApps", () => {
     baseUrl: undefined,
     appUrls: {
       kazan: "https://k.test",
-      kaya: "https://y.test",
+      skills: "https://y.test",
       kalkan: "https://l.test",
       otak: "https://o.test",
       drive: "https://r.test",
@@ -175,18 +175,39 @@ describe("menuApps", () => {
       account: "https://c.test",
     },
     vaultUrl: "https://v.test",
+    mailEnabled: true,
   };
 
-  test("lists the eight apps in menu order, each with its address, and leaves Account and Mail out", () => {
+  test("lists the nine apps in menu order, each with its address, and leaves Account out", () => {
     expect(menuApps(CONFIG).map((app) => [app.id, app.url])).toEqual([
       ["ulak", "https://a.test"],
       ["kazan", "https://k.test"],
-      ["kaya", "https://y.test"],
+      ["skills", "https://y.test"],
       ["kalkan", "https://l.test"],
       ["otak", "https://o.test"],
       ["chat", "https://t.test"],
+      ["mail", "https://m.test"],
       ["drive", "https://r.test"],
       ["vault", "https://v.test"],
+    ]);
+  });
+
+  test("leaves Mail out where the deployment does not serve it", () => {
+    const ids = (config: RuntimeConfig) => menuApps(config).map((app) => app.id);
+    const withoutSignal: RuntimeConfig = { ...CONFIG };
+    delete withoutSignal.mailEnabled;
+
+    expect(ids({ ...CONFIG, mailEnabled: false })).not.toContain("mail");
+    expect(ids(withoutSignal)).not.toContain("mail");
+    expect(ids(withoutSignal)).toEqual([
+      "ulak",
+      "kazan",
+      "skills",
+      "kalkan",
+      "otak",
+      "chat",
+      "drive",
+      "vault",
     ]);
   });
 

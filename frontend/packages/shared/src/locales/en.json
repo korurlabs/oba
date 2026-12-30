@@ -106,40 +106,31 @@
     "yourApps": "Your apps",
     "current": "Current",
     "kazan": {
-      "name": "Operate",
-      "description": "Tickets, sprints and security work"
+      "name": "Operate"
     },
-    "kaya": {
-      "name": "Agents",
-      "description": "AI agents and their rules"
+    "skills": {
+      "name": "Skills"
     },
     "kalkan": {
-      "name": "Pages",
-      "description": "Policies and documentation"
+      "name": "Pages"
     },
     "otak": {
-      "name": "Relations",
-      "description": "Customers, suppliers and contracts"
+      "name": "Relations"
     },
     "drive": {
-      "name": "Drive",
-      "description": "Files and document templates"
+      "name": "Drive"
     },
     "chat": {
-      "name": "Chat",
-      "description": "Messages and calls"
+      "name": "Chat"
     },
     "vault": {
-      "name": "Vault",
-      "description": "Passwords and app secrets"
+      "name": "Vault"
     },
     "mail": {
-      "name": "Mail",
-      "description": "Email and calendar"
+      "name": "Mail"
     },
     "ulak": {
-      "name": "Admin",
-      "description": "People, devices and access"
+      "name": "Admin"
     },
     "account": {
       "name": "Account"

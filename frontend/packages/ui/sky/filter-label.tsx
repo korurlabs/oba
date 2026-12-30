@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "../src/lib/utils";
 
-/** A labelled control of a filter row, with its label above it in Kaya's small caption. */
+/** A labelled control of a filter row, with its label above it in Skills' small caption. */
 export function FilterLabel({
   label,
   htmlFor,

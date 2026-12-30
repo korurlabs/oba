@@ -6,7 +6,7 @@ import {
   type RuntimeConfig,
 } from "./runtime-config";
 
-const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "KAYA_URL", "VAULT_URL"] as const;
+const ENV_KEYS = ["NODE_ENV", "API_BASE_URL", "BASE_URL", "SKILLS_URL", "VAULT_URL", "MAIL_ENABLED"] as const;
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -55,14 +55,32 @@ describe("readRuntimeConfig", () => {
       expect(readRuntimeConfig().vaultUrl).toBe("https://vault.example.test");
     }
   });
+
+  test("Mail is served only where MAIL_ENABLED is true, and unset only in development", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.MAIL_ENABLED;
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
+    process.env.MAIL_ENABLED = "";
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
+    process.env.MAIL_ENABLED = "false";
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
+    process.env.MAIL_ENABLED = "true";
+    expect(readRuntimeConfig().mailEnabled).toBe(true);
+
+    process.env.NODE_ENV = "development";
+    delete process.env.MAIL_ENABLED;
+    expect(readRuntimeConfig().mailEnabled).toBe(true);
+    process.env.MAIL_ENABLED = "false";
+    expect(readRuntimeConfig().mailEnabled).toBe(false);
+  });
 });
 
 describe("getRuntimeConfig", () => {
   test("reads the server environment where there is no window", () => {
     process.env.NODE_ENV = "production";
-    process.env.KAYA_URL = "https://kaya.example.test/";
+    process.env.SKILLS_URL = "https://skills.example.test/";
 
-    expect(getRuntimeConfig().appUrls.kaya).toBe("https://kaya.example.test");
+    expect(getRuntimeConfig().appUrls.skills).toBe("https://skills.example.test");
   });
 
   test("in the browser, throws before the provider has stored a config and returns it afterwards", () => {
@@ -76,7 +94,7 @@ describe("getRuntimeConfig", () => {
         baseUrl: "https://kazan.example.test",
         appUrls: {
           kazan: "https://kazan.example.test",
-          kaya: "https://kaya.example.test",
+          skills: "https://skills.example.test",
           kalkan: "https://kalkan.example.test",
           otak: "https://otak.example.test",
           drive: "https://drive.example.test",

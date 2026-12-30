@@ -1,5 +1,5 @@
 @import "tailwindcss";
-/* Ulak's look (tokens, typography, the menu panel) is the shared sky design, as in Kaya. */
+/* Ulak's look (tokens, typography, the menu panel) is the shared sky design, as in Skills. */
 @import "@oba/ui/sky/styles.css";
 
 /*

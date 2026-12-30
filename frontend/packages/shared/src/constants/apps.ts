@@ -1,20 +1,20 @@
 import type { AppMark } from "../components/app-marks/app-mark";
 import { AccountMark } from "../components/app-marks/account-mark";
+import { AdminMark } from "../components/app-marks/admin-mark";
 import { ChatMark } from "../components/app-marks/chat-mark";
 import { DriveMark } from "../components/app-marks/drive-mark";
-import { KalkanMark } from "../components/app-marks/kalkan-mark";
-import { KayaMark } from "../components/app-marks/kaya-mark";
-import { KazanMark } from "../components/app-marks/kazan-mark";
 import { MailMark } from "../components/app-marks/mail-mark";
-import { OtakMark } from "../components/app-marks/otak-mark";
-import { UlakMark } from "../components/app-marks/ulak-mark";
+import { PagesMark } from "../components/app-marks/pages-mark";
+import { RelationsMark } from "../components/app-marks/relations-mark";
+import { SkillsMark } from "../components/app-marks/skills-mark";
 import { VaultMark } from "../components/app-marks/vault-mark";
+import { WorkMark } from "../components/app-marks/work-mark";
 import type { GrantedApp } from "../features/users/schema";
 import { getRuntimeConfig, type RuntimeConfig } from "../lib/runtime-config";
 
 /** Identifier of an Oba web app; also its key under `apps` in the shared locales. */
 export type ObaAppId =
-  "kazan" | "kaya" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
+  "kazan" | "skills" | "kalkan" | "otak" | "drive" | "chat" | "mail" | "ulak" | "account";
 
 /**
  * An app of the app menu; also its key under `apps` in the shared locales.
@@ -88,32 +88,34 @@ export function accountOnboardingUrl(callbackUrl: string, appBaseUrl: string): s
 
 /**
  * The Oba web apps an organization works in, in catalogue order. Account is
- * not one of them, because it holds the user's own pages. Mail is not, although
- * the API knows its grant: no deployment serves it yet.
+ * not one of them, because it holds the user's own pages.
  */
 export const OBA_APP_IDS = [
   "kazan",
-  "kaya",
+  "skills",
   "kalkan",
   "otak",
   "drive",
   "chat",
+  "mail",
   "ulak",
 ] as const satisfies readonly ObaAppId[];
 
 /**
  * The apps of the app menu, in the order it shows them. Account is left out:
- * the profile menu leads to the user's own pages. Mail is left out while no
- * deployment serves it: owners hold every grant, so the grant alone would show
- * them an entry that leads nowhere.
+ * the profile menu leads to the user's own pages. Mail is listed only where
+ * the deployment serves it (see `isAppDeployed`): every other app ships in
+ * every deployment, but the chart keeps Mail off by default, and an entry
+ * there would lead to Korur's Mail instead of the deployment's own.
  */
 export const MENU_APP_IDS = [
   "ulak",
   "kazan",
-  "kaya",
+  "skills",
   "kalkan",
   "otak",
   "chat",
+  "mail",
   "drive",
   "vault",
 ] as const satisfies readonly MenuAppId[];
@@ -123,15 +125,15 @@ export const MENU_APP_IDS = [
  * finds an app by the sign they already know from its top bar.
  */
 export const APP_MARKS: Record<ObaAppId | MenuAppId, AppMark> = {
-  kazan: KazanMark,
-  kaya: KayaMark,
-  kalkan: KalkanMark,
-  otak: OtakMark,
+  kazan: WorkMark,
+  skills: SkillsMark,
+  kalkan: PagesMark,
+  otak: RelationsMark,
   drive: DriveMark,
   chat: ChatMark,
   mail: MailMark,
   vault: VaultMark,
-  ulak: UlakMark,
+  ulak: AdminMark,
   account: AccountMark,
 };
 
@@ -139,9 +141,21 @@ function menuAppUrl(id: MenuAppId, { appUrls, vaultUrl }: RuntimeConfig): string
   return id === "vault" ? vaultUrl : appUrls[id];
 }
 
-/** The apps of the app menu with their addresses in this deployment, in menu order. */
+/**
+ * Whether this deployment serves the app. Only Mail can be missing: the
+ * deployment says so through `mailEnabled` in its run-time configuration.
+ */
+export function isAppDeployed(id: ObaAppId | MenuAppId, config: RuntimeConfig): boolean {
+  return id !== "mail" || config.mailEnabled === true;
+}
+
+/** The apps of the app menu that this deployment serves, with their addresses, in menu order. */
 export function menuApps(config: RuntimeConfig): MenuApp[] {
-  return MENU_APP_IDS.map((id) => ({ id, url: menuAppUrl(id, config), mark: APP_MARKS[id] }));
+  return MENU_APP_IDS.filter((id) => isAppDeployed(id, config)).map((id) => ({
+    id,
+    url: menuAppUrl(id, config),
+    mark: APP_MARKS[id],
+  }));
 }
 
 /**
@@ -150,7 +164,7 @@ export function menuApps(config: RuntimeConfig): MenuApp[] {
  */
 export const GRANTED_APP_OF: Partial<Record<ObaAppId, GrantedApp>> = {
   kazan: "KAZAN",
-  kaya: "KAYA",
+  skills: "SKILLS",
   kalkan: "KALKAN",
   otak: "OTAK",
   drive: "DRIVE",

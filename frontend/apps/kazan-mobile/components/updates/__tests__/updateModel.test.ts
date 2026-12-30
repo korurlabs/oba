@@ -38,7 +38,7 @@ const UPDATE: UpdateResponse = {
   id: "update-1",
   createdAt: "2026-11-09T06:45:00Z",
   editedAt: null,
-  author: { userId: "user-1", email: "ayse@example.com", firstName: "Ayşe", lastName: "Kaya" },
+  author: { userId: "user-1", email: "ayse@example.com", firstName: "Ayşe", lastName: "Yılmaz" },
   focus: "Ship the card\n\n  Review PRs ",
   questions: null,
   items: [
@@ -164,7 +164,7 @@ describe("update cards", () => {
   });
 
   it("names the author, else the email", () => {
-    expect(updateAuthorName(UPDATE.author, "?")).toBe("Ayşe Kaya");
+    expect(updateAuthorName(UPDATE.author, "?")).toBe("Ayşe Yılmaz");
     expect(
       updateAuthorName({ userId: "u", email: "a@b.c", firstName: null, lastName: null }, "?")
     ).toBe("a@b.c");

@@ -37,7 +37,7 @@ function me(organizations: UserOrganization[] | null): UserMe {
 describe("grantsKazan", () => {
   it("is true for an active organization whose apps hold Kazan", () => {
     expect(grantsKazan(organization())).toBe(true);
-    expect(grantsKazan(organization({ apps: ["KAYA", "KAZAN", "SOMETHING_NEW"] }))).toBe(true);
+    expect(grantsKazan(organization({ apps: ["SKILLS", "KAZAN", "SOMETHING_NEW"] }))).toBe(true);
   });
 
   it("is false without an apps list, as an API without app access sends it", () => {
@@ -46,7 +46,7 @@ describe("grantsKazan", () => {
 
   it("is false when the apps list holds only other or unknown apps", () => {
     expect(grantsKazan(organization({ apps: [] }))).toBe(false);
-    expect(grantsKazan(organization({ apps: ["KAYA", "OTAK", "SOMETHING_NEW"] }))).toBe(false);
+    expect(grantsKazan(organization({ apps: ["SKILLS", "OTAK", "SOMETHING_NEW"] }))).toBe(false);
     expect(grantsKazan(organization({ apps: ["kazan"] }))).toBe(false);
   });
 
@@ -59,7 +59,7 @@ describe("kazanOrganizationIds", () => {
   it("keeps the organizations that grant Kazan, in the order of the response", () => {
     const organizations: UserOrganization[] = [
       organization({ id: "org-b" }),
-      organization({ id: "org-closed", apps: ["KAYA"] }),
+      organization({ id: "org-closed", apps: ["SKILLS"] }),
       organization({ id: "org-disabled", organizationStatus: "DISABLED" }),
       organization({ id: "org-old-api", apps: undefined }),
       organization({ id: "org-a" }),

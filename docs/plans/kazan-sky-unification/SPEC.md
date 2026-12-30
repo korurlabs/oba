@@ -2,7 +2,7 @@
 
 ## 1. Summary
 
-Feature `kazan-sky-unification`. Roles: every user of the Oba web apps (Kazan, Otak, Kalkan, Ulak, Account, Kaya). Mobile is out of scope.
+Feature `kazan-sky-unification`. Roles: every user of the Oba web apps (Kazan, Otak, Kalkan, Ulak, Account, Skills). Mobile is out of scope.
 
 Kazan imports the sky stylesheet but overrides it with about 700 lines of its own look in `frontend/apps/kazan/app/globals.css`: square corners, corner-bracket frames, a 16px grid on floating panels, mono grid labels and chips, and its own local primitives in `frontend/apps/kazan/components/ui/`. The other apps follow sky. Dark mode exists only in Kazan: the other apps force the light theme.
 
@@ -20,7 +20,7 @@ Out of scope: new design tokens, changes to the sky light palette, Kazan mobile.
 
 ```text
 As a user of any Oba web app, I want a Dark mode switch in the account menu, so that every app follows my theme.
-- [ ] Otak, Kalkan, Ulak, Account and Kaya show the Dark mode switch; turning it on saves `theme: "dark"` (PUT /users/me) and then applies it.
+- [ ] Otak, Kalkan, Ulak, Account and Skills show the Dark mode switch; turning it on saves `theme: "dark"` (PUT /users/me) and then applies it.
 - [ ] A theme chosen in one app (or in Account's Appearance card) is applied in every other app on its next load.
 - [ ] A failed save keeps the current theme and shows the toast "Could not save your theme".
 - [ ] Dark pages, menu panel, menus, dialogs, tables, inputs and toasts are readable (WCAG AA text contrast) in every app.
@@ -44,10 +44,10 @@ As a Kazan user, I want Kazan to look like the other apps, so that Oba feels lik
 | `useDarkMode` in shared | new | `frontend/packages/shared/src/features/users/hooks/use-dark-mode.ts`, beside `use-update-user-preferences.ts`, which it calls |
 | `ProfileDropdown` `darkMode` prop | existing | `frontend/packages/shared/src/components/app-header/profile-dropdown.tsx:43` |
 | `ThemeProvider forcedTheme="light"` | existing, prop removed | `frontend/apps/{otak,kalkan,ulak,account}/providers/index.tsx` |
-| Kaya providers (no theme provider, light toaster) | existing | `frontend/apps/kaya/app/providers.tsx` |
+| Skills providers (no theme provider, light toaster) | existing | `frontend/apps/skills/app/providers.tsx` |
 | `useAccountSessionSync` (applies the stored theme) | existing | `frontend/packages/shared/src/features/users/hooks/use-account-session-sync.ts` |
 | Shared messages `common` | existing | `frontend/packages/shared/src/locales/{en,nl,tr}.json` |
-| App shells passing `ProfileDropdown` | existing | `apps/otak/components/layout/app-shell.tsx:104`, `apps/kalkan/components/layout/kalkan-app-shell.tsx:87`, `apps/ulak/components/layout/ulak-shell.tsx:80`, `apps/account/components/layout/account-shell.tsx:59`, `apps/kaya/components/layout/app-shell.tsx:73` |
+| App shells passing `ProfileDropdown` | existing | `apps/otak/components/layout/app-shell.tsx:104`, `apps/kalkan/components/layout/kalkan-app-shell.tsx:87`, `apps/ulak/components/layout/ulak-shell.tsx:80`, `apps/account/components/layout/account-shell.tsx:59`, `apps/skills/components/layout/app-shell.tsx:73` |
 | Sky page parts | existing | `frontend/packages/ui/sky/{page-heading,page-states,card,badge,button,dialog,dropdown-menu,popover,tooltip,tabs,separator,info-tip}.tsx` |
 | Kazan local page parts | existing, replaced | `frontend/apps/kazan/components/ui/{page-header,empty-state}.tsx` |
 
@@ -63,7 +63,7 @@ Not applicable (no data model, migration, API or service change).
 
 ### 4.6 Client
 
-**Dark mode (PRs 1 and 2).** The dark tokens move unchanged into `sky/styles.css`, unlayered as now, with the Kazan-only `--kazan-grid-*` dark values left in Kazan until those classes go. `useDarkMode` moves to shared and reads `common.themeSaveError`, added to the shared messages (en "Could not save your theme", nl "Je thema kon niet worden opgeslagen", tr "Temanız kaydedilemedi"). Kazan keeps its own copy: the message merge is shallow and Kazan's `common` replaces the shared one. The sky glass panel, the sky `Badge` state variants and the filter popover's search field get dark colours. Each shell passes `darkMode={useDarkMode()}` to `ProfileDropdown`. `forcedTheme="light"` is removed, so the shared `ThemeProvider` default (`system`, class attribute) applies and `useAccountSessionSync` sets the stored theme. Kaya gets the shared `ThemeProvider`, calls `useAccountSessionSync` (or its own sync where its identity gate differs) and drops `theme="light"` from its `Toaster`. Each app's own hard-coded light colours (for example `bg-white`, `text-black`, hex values in its `globals.css`) are switched to tokens where they break dark mode.
+**Dark mode (PRs 1 and 2).** The dark tokens move unchanged into `sky/styles.css`, unlayered as now, with the Kazan-only `--kazan-grid-*` dark values left in Kazan until those classes go. `useDarkMode` moves to shared and reads `common.themeSaveError`, added to the shared messages (en "Could not save your theme", nl "Je thema kon niet worden opgeslagen", tr "Temanız kaydedilemedi"). Kazan keeps its own copy: the message merge is shallow and Kazan's `common` replaces the shared one. The sky glass panel, the sky `Badge` state variants and the filter popover's search field get dark colours. Each shell passes `darkMode={useDarkMode()}` to `ProfileDropdown`. `forcedTheme="light"` is removed, so the shared `ThemeProvider` default (`system`, class attribute) applies and `useAccountSessionSync` sets the stored theme. Skills gets the shared `ThemeProvider`, calls `useAccountSessionSync` (or its own sync where its identity gate differs) and drops `theme="light"` from its `Toaster`. Each app's own hard-coded light colours (for example `bg-white`, `text-black`, hex values in its `globals.css`) are switched to tokens where they break dark mode.
 
 **Kazan overrides (PR 3).** Delete the unlayered override block; shared primitives then render sky's geometry. Floating surfaces lose their grid and brackets.
 
@@ -87,7 +87,7 @@ Not applicable. The theme preference is the signed-in user's own, written throug
 |---|---|---|---|---|---|---|---|
 | 1 | coding-engineer | frontend | Dark tokens into sky; `useDarkMode` and its test to shared; shared `themeSaveError` | `packages/ui/sky/styles.css`, `apps/kazan/app/globals.css`, `packages/shared/src/features/users/hooks/use-dark-mode*.ts*`, shared locales, Kazan shell, test and locales | none | 250 | 1 |
 | 2 | coding-engineer | frontend | Otak, Kalkan, Ulak, Account: drop `forcedTheme`, pass `darkMode`, fix dark breakage | the four `providers/index.tsx` and shells, their `globals.css` | 1 | 200 | 1 |
-| 3 | coding-engineer | frontend | Kaya: theme provider, theme sync, `darkMode`, toaster | `apps/kaya/app/providers.tsx`, `apps/kaya/components/layout/app-shell.tsx` and test | 1 | 150 | 2 |
+| 3 | coding-engineer | frontend | Skills: theme provider, theme sync, `darkMode`, toaster | `apps/skills/app/providers.tsx`, `apps/skills/components/layout/app-shell.tsx` and test | 1 | 150 | 2 |
 | 4 | coding-engineer | frontend | Kazan drops the unlayered sky overrides | `apps/kazan/app/globals.css` | 1 | 300 | 3 |
 | 5 | coding-engineer | frontend | Page headings and empty states on sky | Kazan `PageHeader` and `EmptyState` call sites | 4 | 500 | 4 |
 | 6 | coding-engineer | frontend | Panels and cards on sky `Card` | `kazan-grid-frame`, `kazan-card` call sites | 4 | 450 | 5 |
@@ -112,7 +112,7 @@ Text contrast at WCAG AA in both themes. No layout shift on boards or the ticket
 
 - Apps that never ran dark may hold hard-coded light colours; unit 2 can grow past its estimate and then splits per app.
 - Replacing Kazan primitives can change spacing on dense pages; each primitive PR gets a screenshot check.
-- Assumption: Kaya's users are Oba users with `userPreferences.theme`; it calls `PUT /users/me` already. If its identity gate makes the shared sync unusable, unit 3 adds a Kaya-local sync.
+- Assumption: Skills' users are Oba users with `userPreferences.theme`; it calls `PUT /users/me` already. If its identity gate makes the shared sync unusable, unit 3 adds a Skills-local sync.
 
 ## Revisions
 

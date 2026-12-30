@@ -46,10 +46,10 @@ describe("useAppAccessColumns", () => {
   });
 
   test("shows one badge per app with the app name", () => {
-    const html = renderCell("apps", member({ apps: ["KAZAN", "KAYA"] }));
+    const html = renderCell("apps", member({ apps: ["KAZAN", "SKILLS"] }));
 
     expect(html).toContain("kazan.name");
-    expect(html).toContain("kaya.name");
+    expect(html).toContain("skills.name");
   });
 
   test("shows an app value this build does not know as it came", () => {

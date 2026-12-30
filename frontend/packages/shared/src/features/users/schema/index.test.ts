@@ -31,7 +31,7 @@ describe("userOrganizationSchema apps", () => {
 describe("grantedAppSchema", () => {
   test("accepts the grantable apps and refuses any other value", () => {
     expect(grantedAppSchema.safeParse("KAZAN").success).toBe(true);
-    expect(grantedAppSchema.safeParse("KAYA").success).toBe(true);
+    expect(grantedAppSchema.safeParse("SKILLS").success).toBe(true);
     expect(grantedAppSchema.safeParse("KALKAN").success).toBe(true);
     expect(grantedAppSchema.safeParse("OTAK").success).toBe(true);
     expect(grantedAppSchema.safeParse("DRIVE").success).toBe(true);

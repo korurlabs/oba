@@ -31,7 +31,7 @@ const (
 		"finds no run."
 	cloudHelp = "In a cloud session the calls carry no credential of their own: the egress proxy of the " +
 		"cloud environment adds the agent's machine token as the network secret for the Kaya host, the host " +
-		"of the cloud marker's kaya_host= line, else OBA_API_URL, else the production API."
+		"of the cloud marker's skills_host= line, else OBA_API_URL, else the production API."
 	exitHelp = "Exit codes: 0 done; 4 the run cannot go on (stop working on it): the API refused the call " +
 		"with a 409 and an agent work code (KAY_AGW_...), or start refused the run's workflow or the cloud " +
 		"session's policy and reported the run as failed; 2 not found; 3 refused; 1 any other error.\n\n" +

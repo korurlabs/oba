@@ -96,6 +96,7 @@ var kayaRoots = []string{".agents", ".claude", ".kaya"}
 // the signing keys, and the version of the running oba.
 var (
 	doctorManagedDir  = func() (string, error) { return install.ManagedDir(runtime.GOOS) }
+	doctorKayaEtcDir  = install.KayaEtcDir
 	doctorLstat       = os.Lstat
 	doctorSigningKeys = func(ctx context.Context) ([]client.SigningKey, error) {
 		api, err := client.ForOrganization()
@@ -168,8 +169,9 @@ func newDoctorCmd() *cobra.Command {
 			"existing oba of the running version; it is owned by root with mode 0644, its two folders are owned by " +
 			"root and writable by root only, and its content is what this oba renders; it is proved in force; the " +
 			"global git config runs Kaya's pre-commit and post-checkout hooks through this oba; the Claude Code user " +
-			"settings hold no Kaya hook once the drop-in is proved in force; claude() runs Claude Code through oba kaya " +
-			"launch; the machine token is found and accepted; the repository list is refreshed and not empty; and, " +
+			"settings hold no Kaya hook once the drop-in is proved in force; claude() runs Claude Code through oba skills " +
+			"launch; nothing is left of an install under the former kaya name (git hooks, shell block, launcher " +
+			"links, 50-kaya.json and /etc/oba-kaya); the machine token is found and accepted; the repository list is refreshed and not empty; and, " +
 			"signed in with oba login, Kaya signs releases with a key this oba trusts (skipped without a sign-in).\n\n" +
 			"Checkout checks, when run in a checkout Kaya delivers to: the remote that names it; the active release " +
 			"verifies and is Kaya's current one; every delivered path is in place; when the release placed Codex " +
@@ -239,6 +241,7 @@ func newDoctor(cmd *cobra.Command) (*doctor, error) {
 		opts: install.Options{
 			Home: home, ConfigHome: os.Getenv("XDG_CONFIG_HOME"), ClaudeConfigDir: os.Getenv("CLAUDE_CONFIG_DIR"),
 			GOOS: runtime.GOOS, Shell: os.Getenv("SHELL"), ObaPath: oba, ManagedDir: managedDir, InForcePath: inForce,
+			KayaEtcDir: doctorKayaEtcDir,
 		},
 	}, nil
 }
@@ -266,6 +269,7 @@ func (d *doctor) run(probe bool) {
 	d.checkDropInContent()
 	d.checkGitHookEntries()
 	d.checkClaudeFunction()
+	d.checkKayaLeftovers()
 	d.connect()
 	d.checkSigningKeys()
 	d.checkCheckout()
@@ -306,7 +310,7 @@ func (d *doctor) checkDropIn() {
 		d.report.add(scopeMachine, name, checkFailed, fmt.Sprintf("%s is not valid JSON (%v): %s", path, err, rerunManaged))
 		return
 	}
-	named, ok := obaOfCommand(parsed.StatusLine.Command, " kaya statusline")
+	named, ok := obaOfCommand(parsed.StatusLine.Command, " skills statusline")
 	if !ok {
 		d.report.add(scopeMachine, name, checkFailed, path+" names no oba in its status line: "+rerunManaged)
 		return
@@ -451,7 +455,7 @@ func (d *doctor) checkGitHookEntries() {
 		d.report.add(scopeMachine, name, checkFailed, strings.Join(problems, "; "))
 		return
 	}
-	d.report.add(scopeMachine, name, checkOK, "the global git config runs "+d.opts.ObaPath+" kaya git-hook for pre-commit and post-checkout")
+	d.report.add(scopeMachine, name, checkOK, "the global git config runs "+d.opts.ObaPath+" skills git-hook for pre-commit and post-checkout")
 }
 
 // gitError adds what git printed on stderr to its error.
@@ -470,11 +474,41 @@ func (d *doctor) checkClaudeFunction() {
 	case err != nil:
 		d.report.add(scopeMachine, name, checkFailed, err.Error())
 	case len(missing) > 0:
-		d.report.add(scopeMachine, name, checkFailed, "claude() does not run Claude Code through "+d.opts.ObaPath+" kaya launch: "+
+		d.report.add(scopeMachine, name, checkFailed, "claude() does not run Claude Code through "+d.opts.ObaPath+" skills launch: "+
 			strings.Join(missing, "; ")+"; run oba kaya install")
 	default:
-		d.report.add(scopeMachine, name, checkOK, "claude() runs Claude Code through oba kaya launch")
+		d.report.add(scopeMachine, name, checkOK, "claude() runs Claude Code through oba skills launch")
 	}
+}
+
+// checkKayaLeftovers names what an install under the former kaya name left on the machine. Its
+// git hooks, shell function, launcher and drop-in call oba kaya, which stops existing with the
+// rename to skills.
+func (d *doctor) checkKayaLeftovers() {
+	const name = "kaya leftovers"
+	leftovers, err := install.FindLeftovers(d.opts)
+	if err != nil {
+		d.report.add(scopeMachine, name, checkFailed, err.Error())
+		return
+	}
+	blocks, err := install.KayaShellBlocks(d.opts)
+	if err != nil {
+		d.report.add(scopeMachine, name, checkFailed, err.Error())
+		return
+	}
+	found := make([]string, 0, len(leftovers)+len(blocks))
+	for _, leftover := range leftovers {
+		found = append(found, leftover.Description)
+	}
+	for _, path := range blocks {
+		found = append(found, "the oba kaya block of "+path)
+	}
+	if len(found) > 0 {
+		d.report.add(scopeMachine, name, checkFailed, "an install under the former kaya name left "+strings.Join(found, "; ")+
+			": run oba skills install, which removes them or prints the sudo line for them")
+		return
+	}
+	d.report.add(scopeMachine, name, checkOK, "nothing of an install under the former kaya name is left")
 }
 
 // connect finds the machine token and refreshes the repository list with it, which both proves
@@ -814,7 +848,7 @@ func (d *doctor) checkGitHooksRun() {
 		d.report.add(scopeCheckout, name, checkFailed, strings.Join(problems, "; "))
 		return
 	}
-	d.report.add(scopeCheckout, name, checkOK, "git runs kaya-pre-commit and kaya-post-checkout here")
+	d.report.add(scopeCheckout, name, checkOK, "git runs skills-pre-commit and skills-post-checkout here")
 }
 
 func (d *doctor) checkInstructionFolder() {
@@ -930,7 +964,7 @@ type probeInit struct {
 }
 
 // probe runs the probe session in the checkout. Its record event alone writes the in-force proof,
-// since only the drop-in registers oba kaya hook record: user settings are left out of the session,
+// since only the drop-in registers oba skills hook record: user settings are left out of the session,
 // and a project file that registers the hook itself stops the probe. A probe that proves nothing
 // either way, outside a recognised checkout or when the session did not start, leaves the proof as
 // it was. The AGENTS.md check runs a second session of its own, which never touches the proof.
@@ -948,7 +982,7 @@ func (d *doctor) probe() {
 		return
 	}
 	if registrar != "" {
-		d.report.add(scopeProbe, name, checkFailed, registrar+" registers oba kaya hook record itself, so a record event would not show that Claude Code applies the drop-in: "+
+		d.report.add(scopeProbe, name, checkFailed, registrar+" registers the record hook itself, so a record event would not show that Claude Code applies the drop-in: "+
 			"remove that hook from it"+untouched)
 		return
 	}

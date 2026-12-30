@@ -25,7 +25,7 @@ func newLaunchCmd() *cobra.Command {
 	}
 }
 
-// ExecuteLaunch runs oba as oba-kaya-launch, the wrapper the VS Code extension starts Claude Code
+// ExecuteLaunch runs oba as oba-skills-launch, the wrapper the VS Code extension starts Claude Code
 // through.
 func ExecuteLaunch(args []string) {
 	delivery.ExecuteLaunch(args)

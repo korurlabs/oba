@@ -138,7 +138,7 @@ describe("useStartDrill", () => {
   });
 
   test("keeps the open form as it is after any other refusal", async () => {
-    failure = apiError("KAY_AGW_016");
+    failure = apiError("SKL_AGW_016");
     await expect(start(new QueryClient(), "agent-2")).rejects.toBe(failure);
 
     expect(reloads).toEqual([]);
@@ -146,10 +146,10 @@ describe("useStartDrill", () => {
   });
 
   test.each([
-    ["KAY_AGW_011", t.refusals.agentNotStartable],
-    ["KAY_AGW_016", t.refusals.alreadyRunning],
-    ["KAY_AGW_031", t.refusals.notToDo],
-    ["KAY_AGW_032", t.refusals.planApproved],
+    ["SKL_AGW_011", t.refusals.agentNotStartable],
+    ["SKL_AGW_016", t.refusals.alreadyRunning],
+    ["SKL_AGW_031", t.refusals.notToDo],
+    ["SKL_AGW_032", t.refusals.planApproved],
   ])("explains the refusal %s", async (code, words) => {
     failure = apiError(code);
     await expect(start(new QueryClient(), "agent-1")).rejects.toBe(failure);

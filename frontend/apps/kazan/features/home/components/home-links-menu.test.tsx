@@ -62,7 +62,7 @@ const CONFIG = {
   baseUrl: "https://kazan.example.test",
   appUrls: {
     kazan: "https://kazan.example.test",
-    kaya: "https://kaya.example.test",
+    skills: "https://skills.example.test",
     kalkan: "https://kalkan.example.test",
     otak: "https://otak.example.test",
     drive: "https://drive.example.test",
@@ -72,12 +72,13 @@ const CONFIG = {
     account: "https://account.example.test",
   },
   vaultUrl: "https://vault.example.test",
+  mailEnabled: true,
 };
 
 /** The address and text of every link in the menu, in the order shown. */
-function links(): [string, string][] {
+function links(config: typeof CONFIG = CONFIG): [string, string][] {
   const html = renderToStaticMarkup(
-    <RuntimeConfigProvider config={CONFIG}>
+    <RuntimeConfigProvider config={config}>
       <HomeLinksMenu />
     </RuntimeConfigProvider>
   );
@@ -97,7 +98,7 @@ const organization = (role: string, apps: string[]) => ({
 
 beforeEach(() => {
   organizations = [
-    organization("OWNER", ["KAZAN", "KAYA", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"]),
+    organization("OWNER", ["KAZAN", "SKILLS", "KALKAN", "OTAK", "DRIVE", "CHAT", "MAIL"]),
   ];
 });
 
@@ -105,10 +106,11 @@ describe("HomeLinksMenu", () => {
   test("lists the other apps of the app menu, with this deployment's addresses", () => {
     expect(links().slice(2)).toEqual([
       ["https://ulak.example.test", "Admin"],
-      ["https://kaya.example.test", "Agents"],
+      ["https://skills.example.test", "Skills"],
       ["https://kalkan.example.test", "Pages"],
       ["https://otak.example.test", "Relations"],
       ["https://chat.example.test", "Chat"],
+      ["https://mail.example.test", "Mail"],
       ["https://drive.example.test", "Drive"],
       ["https://vault.example.test", "Vault"],
       ["https://betiks.korur.com", "apps.betiks.name"],
@@ -119,6 +121,18 @@ describe("HomeLinksMenu", () => {
     organizations = [organization("MEMBER", ["KAZAN", "MAIL"])];
 
     expect(links().map(([, name]) => name)).toEqual([
+      "links.openIncidents",
+      "links.openSprintTickets",
+      "Mail",
+      "Vault",
+      "apps.betiks.name",
+    ]);
+  });
+
+  test("leaves out Mail where the deployment does not serve it", () => {
+    organizations = [organization("MEMBER", ["KAZAN", "MAIL"])];
+
+    expect(links({ ...CONFIG, mailEnabled: false }).map(([, name]) => name)).toEqual([
       "links.openIncidents",
       "links.openSprintTickets",
       "Vault",

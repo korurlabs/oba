@@ -10,10 +10,10 @@ import { TICKET_KEYS, TICKET_VERSION_OUTDATED_CODE, ticketErrorMessage } from ".
 
 /** The refusals of an agent start that have their own words, by error code. */
 const START_REFUSAL_KEYS: ReadonlyMap<string, string> = new Map([
-  ["KAY_AGW_011", "agentNotStartable"],
-  ["KAY_AGW_016", "alreadyRunning"],
-  ["KAY_AGW_031", "notToDo"],
-  ["KAY_AGW_032", "planApproved"],
+  ["SKL_AGW_011", "agentNotStartable"],
+  ["SKL_AGW_016", "alreadyRunning"],
+  ["SKL_AGW_031", "notToDo"],
+  ["SKL_AGW_032", "planApproved"],
 ]);
 
 /**

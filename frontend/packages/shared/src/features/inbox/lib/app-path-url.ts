@@ -7,7 +7,7 @@ import { grantedAppSchema, type GrantedApp } from "../../users/schema";
  */
 const APP_ID_OF_GRANT: Record<GrantedApp, ObaAppId> = {
   KAZAN: "kazan",
-  KAYA: "kaya",
+  SKILLS: "skills",
   KALKAN: "kalkan",
   OTAK: "otak",
   DRIVE: "drive",

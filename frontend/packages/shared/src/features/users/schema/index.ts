@@ -87,7 +87,7 @@ export const organizationStatusSchema = z.enum(["ACTIVE", "DISABLED"]);
  */
 export const grantedAppSchema = z.enum([
   "KAZAN",
-  "KAYA",
+  "SKILLS",
   "KALKAN",
   "OTAK",
   "DRIVE",

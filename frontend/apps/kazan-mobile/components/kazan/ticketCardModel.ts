@@ -135,7 +135,7 @@ export function createdWhen(
 }
 
 /**
- * "Created by Ayşe Kaya · Today 09:40", "Created by Ayşe Kaya" when the time
+ * "Created by Ayşe Yılmaz · Today 09:40", "Created by Ayşe Yılmaz" when the time
  * cannot be read, or null when the list does not name the creator.
  */
 export function createdByLine(

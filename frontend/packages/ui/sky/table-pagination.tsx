@@ -15,7 +15,7 @@ export type TablePaginationProps = {
   summary: string;
 };
 
-/** The pages of a list below it, as on Kaya's wall pages: back, where it stands, forward. */
+/** The pages of a list below it, as on Skills' wall pages: back, where it stands, forward. */
 export function TablePagination({
   page,
   totalPages,

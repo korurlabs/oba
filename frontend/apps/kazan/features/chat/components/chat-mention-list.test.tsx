@@ -11,7 +11,7 @@ let channels: ChatChannelResponse[];
 const blockedMember: ChatMemberResponse = {
   userId: "u-blocked",
   firstName: "Ayse",
-  lastName: "Kaya",
+  lastName: "Yilmaz",
   email: "ayse@example.com",
   role: "MEMBER",
   online: false,

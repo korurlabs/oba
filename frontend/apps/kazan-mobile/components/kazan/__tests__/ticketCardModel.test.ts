@@ -149,11 +149,11 @@ describe("creatorName and createdByLine", () => {
   it("names the member who created the ticket", () => {
     const ticket = {
       createdAt,
-      createdBy: { userId: "u-1", email: "ayse@example.com", firstName: "Ayşe", lastName: "Kaya" },
+      createdBy: { userId: "u-1", email: "ayse@example.com", firstName: "Ayşe", lastName: "Yılmaz" },
       createdBySystemActor: null,
     };
-    expect(creatorName(ticket)).toBe("Ayşe Kaya");
-    expect(createdByLine(ticket, dates, t)).toBe("Created by Ayşe Kaya · Today 09:40");
+    expect(creatorName(ticket)).toBe("Ayşe Yılmaz");
+    expect(createdByLine(ticket, dates, t)).toBe("Created by Ayşe Yılmaz · Today 09:40");
   });
 
   it("falls back to the email, then to the integration that created it", () => {

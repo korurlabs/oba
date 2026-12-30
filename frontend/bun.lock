@@ -190,8 +190,8 @@
         "typescript": "catalog:",
       },
     },
-    "apps/kaya": {
-      "name": "kaya",
+    "apps/skills": {
+      "name": "skills",
       "version": "0.0.1",
       "dependencies": {
         "@codemirror/lang-json": "catalog:",
@@ -2544,7 +2544,7 @@
 
     "kalkan": ["kalkan@workspace:apps/kalkan"],
 
-    "kaya": ["kaya@workspace:apps/kaya"],
+    "skills": ["skills@workspace:apps/skills"],
 
     "kazan": ["kazan@workspace:apps/kazan"],
 

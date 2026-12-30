@@ -286,7 +286,7 @@ export function SkySidebar({
 export type SkyTopBarProps = {
   /** The app's wordmark, linked to its start page. */
   logo: ReactNode;
-  /** Names the start-page link for assistive technology, such as "Kaya home". */
+  /** Names the start-page link for assistive technology, such as "Skills home". */
   homeLabel: string;
   homeHref?: string;
   /** What sits at the right end of the bar, such as the account menu. */

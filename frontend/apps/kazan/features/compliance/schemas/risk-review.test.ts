@@ -304,9 +304,9 @@ describe("reviewer options", () => {
       member({}),
       member({
         userId: "u-4",
-        firstName: "Kaya",
+        firstName: "Skills",
         lastName: "Bot",
-        email: "kaya@example.com",
+        email: "skills@example.com",
         kind: "AGENT",
         agentRole: "CYBERSECURITY_ENGINEER",
         agentFlow: "ROUTINE",

@@ -5,7 +5,7 @@ import { AVATAR_TINTS, avatarPixels, avatarTint, initials } from "@/components/u
 describe("initials", () => {
   it("takes the first letter of the first two words, upper-cased", () => {
     expect(initials("Mert Yilmaz")).toBe("MY");
-    expect(initials("ayşe nur kaya")).toBe("AN");
+    expect(initials("ayşe nur yılmaz")).toBe("AN");
     expect(initials("kazan")).toBe("K");
   });
 
@@ -30,7 +30,7 @@ describe("avatarTint", () => {
   });
 
   it("always returns one of the tint pairs", () => {
-    for (const name of ["", "a", "Ayşe Kaya", "Korur", "x".repeat(200)]) {
+    for (const name of ["", "a", "Ayşe Yılmaz", "Korur", "x".repeat(200)]) {
       expect(AVATAR_TINTS).toContain(avatarTint(name));
     }
   });

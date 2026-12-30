@@ -67,7 +67,7 @@ describe("organizationAccessOf", () => {
       organizationAccessOf(
         me([
           organization("org-a", ["KAZAN"]),
-          organization("org-b", ["KAYA"]),
+          organization("org-b", ["SKILLS"]),
           organization("org-c", undefined),
         ])
       )

@@ -7,7 +7,7 @@ import { appPathUrl } from "./app-path-url";
 // Every app gets its own origin, so that a link to the wrong app cannot pass.
 const ORIGINS = {
   KAZAN_URL: "https://kazan.example.test",
-  KAYA_URL: "https://kaya.example.test",
+  SKILLS_URL: "https://skills.example.test",
   KALKAN_URL: "https://kalkan.example.test",
   OTAK_URL: "https://otak.example.test",
   DRIVE_URL: "https://drive.example.test",
@@ -31,7 +31,7 @@ afterAll(() => {
 describe("appPathUrl", () => {
   test.each([
     ["KAZAN", ORIGINS.KAZAN_URL],
-    ["KAYA", ORIGINS.KAYA_URL],
+    ["SKILLS", ORIGINS.SKILLS_URL],
     ["KALKAN", ORIGINS.KALKAN_URL],
     ["OTAK", ORIGINS.OTAK_URL],
     ["DRIVE", ORIGINS.DRIVE_URL],
