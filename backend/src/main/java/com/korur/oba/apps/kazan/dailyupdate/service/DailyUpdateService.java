@@ -127,9 +127,9 @@ public interface DailyUpdateService {
 
     /**
      * Purpose:
-     * Posts an agent's notice about one of its duty runs in the organization's Updates channel, in the agent's name,
+     * Posts an agent's notice about one of its duties in the organization's Updates channel, in the agent's name,
      * as a reply under the agent's card of today, or under its plain message of the day when it has no card. A duty
-     * run has no ticket, so the notice records no phase and writes no card line.
+     * has no ticket, so the notice records no phase and writes no card line.
      *
      * Bigger picture:
      * The reply is written by the rules of {@link #postAgentNotice}, with
@@ -138,22 +138,24 @@ public interface DailyUpdateService {
      * hold user text.
      *
      * Unlike a notice about a ticket, a notice that cannot be posted is refused and not skipped, because only the
-     * caller knows the run and must learn that nobody was told. The refusal comes before anything is posted. The
-     * named person must be able to read the channel, have an active user account and be allowed to open Kazan.
+     * caller knows what the notice is about and must learn that nobody was told. The refusal comes before anything is
+     * posted. The named person must be able to read the channel, have an active user account and be allowed to open
+     * Kazan.
      *
      * The reply carries
-     * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_DUTY_NOTICE_NONCE} of the run,
-     * so a repeated call for the same run gets the first reply back from the chat instead of a second mention.
+     * {@link com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant#AGENT_DUTY_NOTICE_NONCE} of the
+     * notice's id, so a repeated call with the same id gets the first reply back from the chat instead of a
+     * second mention.
      *
      * The caller checks the agent first, as the request interceptor checks a person.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-29
-     * @updated 2026-12-29
+     * @updated 2026-12-30
      * @param agent           the agent, the author of the message of the day and the reply
-     * @param organizationId  the organization of the agent and the duty run
-     * @param runId           the duty run the notice is about
+     * @param organizationId  the organization of the agent and its duty
+     * @param noticeId        the one occurrence the notice is about; it gets one notice
      * @param text            what the named person must know or do, readable by the whole channel
      * @param recipientLabel  why the person is named, a constant of the caller
      * @param recipientUserId the person who must act
@@ -163,7 +165,7 @@ public interface DailyUpdateService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException when the agent cannot read the
      *         Updates channel, or the entry it replies under is deleted
      */
-    void postAgentDutyNotice(User agent, UUID organizationId, UUID runId, String text, String recipientLabel,
+    void postAgentDutyNotice(User agent, UUID organizationId, UUID noticeId, String text, String recipientLabel,
                              UUID recipientUserId);
 
     /**

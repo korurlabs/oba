@@ -80,7 +80,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * one over the send rate, rolls the new update back.
  *
  * An agent posts no update itself: its runs write its daily update card, one per agent and business day, through
- * the same create and edit, and its notices about tickets and duty runs and its morning reminder reply under that
+ * the same create and edit, and its notices about tickets and duties and its morning reminder reply under that
  * card's channel entry, or under its plain message of the day while it has no card. A person's reply in that
  * thread that mentions the agent is kept as input for the agent's next plan of one ticket, through
  * {@link AgentChatInputWriter}, and the agent answers it in the thread.
@@ -257,12 +257,12 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
 
     @Override
     @Transactional
-    public void postAgentDutyNotice(User agent, UUID organizationId, UUID runId, String text, String recipientLabel,
+    public void postAgentDutyNotice(User agent, UUID organizationId, UUID noticeId, String text, String recipientLabel,
                                     UUID recipientUserId) {
-        // Record which agent posts a notice about which duty run for whom, so a notice that never shows can be traced.
+        // Record which agent posts which duty notice for whom, so a notice that never shows can be traced.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_DUTY_NOTICE_POSTING,
-                agent.getId(), runId, recipientUserId);
-        // The lock comes before every read, so a repeated notice of the run waits and then finds the first reply.
+                agent.getId(), noticeId, recipientUserId);
+        // The lock comes before every read, so a repeat of the notice waits and then finds the first reply.
         dailyUpdateRepository.lockAgentCard(String.format(DailyUpdateConstant.AGENT_CARD_LOCK_KEY, agent.getId()));
         // The notice goes to the Updates channel, where the agent's other notices of the day are.
         UUID updatesChannelId = chatChannelQueryService.findDailyUpdateChannelId(organizationId).orElse(null);
@@ -270,21 +270,22 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
         List<UUID> recipientsWhoCanRead = findRecipientsWhoCanRead(organizationId, updatesChannelId,
                 List.of(recipientUserId));
         // A notice nobody would read is refused before anything is posted, so the caller learns that nobody was told.
-        dailyUpdateValidator.ensureDutyNoticeCanBeSent(organizationId, runId, updatesChannelId, recipientsWhoCanRead);
+        dailyUpdateValidator.ensureDutyNoticeCanBeSent(organizationId, noticeId, updatesChannelId,
+                recipientsWhoCanRead);
         // The notice goes under the agent's card of today, else under its plain message of the day, as every notice
         // does; the check above has decided that it is posted.
         UUID todaysAgentMessageId = findOrPostTodaysAgentMessage(true, agent, organizationId, updatesChannelId,
                 businessCalendar.today());
-        // The reply mentions the named person after the label, then says that it is about a duty run and what
-        // happened.
+        // The reply mentions the named person after the label, then names the duty notice's subject and says
+        // what happened.
         String noticeReply = buildNoticeReply(DailyUpdateConstant.AGENT_DUTY_NOTICE_SUBJECT, text, recipientLabel,
                 recipientsWhoCanRead);
-        // The run names the nonce, so a repeated notice gets the first reply back from the chat.
+        // The notice's id names the nonce, so a repeated notice gets the first reply back from the chat.
         UUID postedNoticeId = replyUnderTodaysAgentMessage(todaysAgentMessageId, agent, organizationId, noticeReply,
-                String.format(DailyUpdateConstant.AGENT_DUTY_NOTICE_NONCE, runId));
+                String.format(DailyUpdateConstant.AGENT_DUTY_NOTICE_NONCE, noticeId));
         // Record the reply that carries the notice.
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DailyUpdateServiceLogConstant.AGENT_DUTY_NOTICE_POSTED,
-                agent.getId(), runId, postedNoticeId);
+                agent.getId(), noticeId, postedNoticeId);
     }
 
     @Override
@@ -682,7 +683,7 @@ public class DailyUpdateServiceImpl implements DailyUpdateService {
     /**
      * The text of the notice's reply: on the first line the label with a mention of each recipient, written as a
      * person writes a mention in the chat, and below it the notice's subject and the text. The subject is the
-     * ticket's key, or {@link DailyUpdateConstant#AGENT_DUTY_NOTICE_SUBJECT} for a duty run, which has no ticket. The
+     * ticket's key, or {@link DailyUpdateConstant#AGENT_DUTY_NOTICE_SUBJECT} for a duty, which has no ticket. The
      * mentions lead, so nothing in the text, such as a code block left open, can hide them.
      *
      * The text can carry what the agent's session reported, such as its link, and a ticket's key starts with a board's
