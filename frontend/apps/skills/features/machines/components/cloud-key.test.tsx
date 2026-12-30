@@ -169,7 +169,7 @@ function machine(overrides: Partial<MachineResponse> = {}): MachineResponse {
     lastSeenAt: null,
     token: {
       id: "t-1",
-      tokenPrefix: "kyt_abcdefgh",
+      tokenPrefix: "skt_abcdefgh",
       createdAt: "2026-10-01T09:00:00Z",
       expiresAt: "2027-10-01T09:00:00Z",
     },
@@ -216,7 +216,7 @@ function triggers(screen: Screen, label: string) {
 
 /** What registering answers for a machine: the machine, without its token, and the plaintext. */
 function created(subject: MachineResponse): ApiResponse<MachineCreatedResponse> {
-  return { success: true, data: { machine: { ...subject, token: null }, token: "kyt_plaintext" } };
+  return { success: true, data: { machine: { ...subject, token: null }, token: "skt_plaintext" } };
 }
 
 /** The menu entries of one row in order, as "label" or "label (destructive)". */
@@ -376,7 +376,7 @@ describe("register and rotate a cloud key", () => {
 
     expect(sent).toEqual([{ machineName: "cloud", userId: AGENT.id }]);
     expect(screen.byText("Cloud key for Pentest agent")).not.toBeNull();
-    expect(screen.text().split("kyt_plaintext")).toHaveLength(2);
+    expect(screen.text().split("skt_plaintext")).toHaveLength(2);
     expect(screen.text()).not.toContain("kagi secrets set");
     expect(screen.byText("I stored the key")).not.toBeNull();
     expect(creationResets).toBe(1);
@@ -566,7 +566,7 @@ describe("a token registered from the empty state", () => {
       async (answer) => {
         const screen = await registerFromEmptyState(path, answer);
         expect(screen.byText(path.title)).not.toBeNull();
-        expect(screen.text().split("kyt_plaintext")).toHaveLength(2);
+        expect(screen.text().split("skt_plaintext")).toHaveLength(2);
         expect(screen.text().includes("kagi secrets set")).toBe(path.personal);
         // The dialog let go of its copy once the page held the token.
         expect(creationResets).toBe(1);
@@ -577,7 +577,7 @@ describe("a token registered from the empty state", () => {
       const screen = await registerFromEmptyState(path, "after");
       await screen.byText(path.stored)?.click();
       expect(screen.byText(path.title)).toBeNull();
-      expect(screen.text()).not.toContain("kyt_plaintext");
+      expect(screen.text()).not.toContain("skt_plaintext");
     });
   }
 });

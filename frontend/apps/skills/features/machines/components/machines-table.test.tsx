@@ -102,7 +102,7 @@ describe("the machines table owner", () => {
 describe("the machines table health", () => {
   const TOKEN = {
     id: "t-1",
-    tokenPrefix: "kyt_abc",
+    tokenPrefix: "skt_abc",
     createdAt: "2026-01-01T00:00:00Z",
     expiresAt: "2027-06-01T00:00:00Z",
   };

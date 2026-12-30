@@ -148,7 +148,7 @@ function machine(overrides: Partial<MachineResponse> = {}): MachineResponse {
     lastSeenAt: "2026-10-23T12:20:00Z",
     token: {
       id: "t-1",
-      tokenPrefix: "kyt_abcdefgh",
+      tokenPrefix: "skt_abcdefgh",
       createdAt: "2026-10-01T09:00:00Z",
       expiresAt: "2027-10-01T09:00:00Z",
     },
@@ -273,19 +273,19 @@ describe("MachineActions confirmations from the row menu", () => {
 
   test("shows a rotated token once, keeps no copy in the rotation and clears it on close", async () => {
     viewer = { id: "user-ada", admin: false };
-    rotateMachineToken = async () => ({ success: true, data: { token: "kyt_rotated" } });
+    rotateMachineToken = async () => ({ success: true, data: { token: "skt_rotated" } });
     const screen = await renderLive(row(machine()));
     await screen.byText("Rotate token")?.click();
     await button(screen, "Rotate")?.click();
     await screen.settle();
 
     expect(screen.byText("Machine token for ada-laptop")).not.toBeNull();
-    expect(screen.text().split("kyt_rotated")).toHaveLength(2);
+    expect(screen.text().split("skt_rotated")).toHaveLength(2);
     expect(rotateResets).toBe(1);
 
     await button(screen, "I stored the token")?.click();
     expect(screen.byText("Machine token for ada-laptop")).toBeNull();
-    expect(screen.text()).not.toContain("kyt_rotated");
+    expect(screen.text()).not.toContain("skt_rotated");
   });
 
   test("leaves the confirmation open now when an earlier one finishes after it was closed", async () => {

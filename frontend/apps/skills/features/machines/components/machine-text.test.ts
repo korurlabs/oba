@@ -11,7 +11,7 @@ import {
   ownerMembership,
 } from "./machine-text";
 
-const TOKEN = { id: "t", tokenPrefix: "kyt_abcdefgh", createdAt: "x", expiresAt: "y" };
+const TOKEN = { id: "t", tokenPrefix: "skt_abcdefgh", createdAt: "x", expiresAt: "y" };
 
 describe("machinePermissions", () => {
   test("only the machine's own user rotates", () => {

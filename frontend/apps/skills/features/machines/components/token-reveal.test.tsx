@@ -36,7 +36,7 @@ function markup(node: ReactElement): string {
   );
 }
 
-const TOKEN = "kyt_secret";
+const TOKEN = "skt_secret";
 
 function render(): string {
   return markup(<TokenReveal token={TOKEN} machineName="laptop" onClose={() => undefined} />);

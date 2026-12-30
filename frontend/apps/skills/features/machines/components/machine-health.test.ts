@@ -33,7 +33,7 @@ function machine(overrides: Partial<HealthInput> = {}): HealthInput {
     status: "ACTIVE",
     token: {
       id: "t-1",
-      tokenPrefix: "kyt_abc",
+      tokenPrefix: "skt_abc",
       createdAt: iso(-100),
       lastUsedAt: iso(-1),
       expiresAt: iso(200),

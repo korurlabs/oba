@@ -124,14 +124,14 @@ describe("machineResponseSchema", () => {
       },
       token: {
         id: "t",
-        tokenPrefix: "kyt_abcdefgh",
+        tokenPrefix: "skt_abcdefgh",
         createdAt: "2026-10-20T08:00:00Z",
         lastUsedAt: null,
         expiresAt: "2027-10-20T08:00:00Z",
       },
       usage: { state: "NO_SNAPSHOT", sharedWith: [] },
     });
-    expect(parsed.token?.tokenPrefix).toBe("kyt_abcdefgh");
+    expect(parsed.token?.tokenPrefix).toBe("skt_abcdefgh");
     expect(parsed.usage?.state).toBe("NO_SNAPSHOT");
   });
 
@@ -175,7 +175,7 @@ describe("machineResponseSchema", () => {
 describe("token responses", () => {
   test("a created machine carries the plaintext token once", () => {
     expect(
-      machineCreatedResponseSchema.safeParse({ machine: MACHINE, token: "kyt_secret" }).success
+      machineCreatedResponseSchema.safeParse({ machine: MACHINE, token: "skt_secret" }).success
     ).toBe(true);
     expect(machineCreatedResponseSchema.safeParse({ machine: MACHINE }).success).toBe(false);
   });
@@ -183,13 +183,13 @@ describe("token responses", () => {
   test("a rotated token names its id, prefix and expiry", () => {
     expect(
       machineTokenCreatedResponseSchema.safeParse({
-        token: "kyt_secret",
+        token: "skt_secret",
         tokenId: "t",
-        tokenPrefix: "kyt_abcdefgh",
+        tokenPrefix: "skt_abcdefgh",
         expiresAt: "2027-10-20T08:00:00Z",
       }).success
     ).toBe(true);
-    expect(machineTokenCreatedResponseSchema.safeParse({ token: "kyt_secret" }).success).toBe(
+    expect(machineTokenCreatedResponseSchema.safeParse({ token: "skt_secret" }).success).toBe(
       false
     );
   });
