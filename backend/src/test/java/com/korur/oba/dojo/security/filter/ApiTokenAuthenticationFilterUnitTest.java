@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
 class ApiTokenAuthenticationFilterUnitTest {
 
     private static final String AGENT_TOKEN = "oat_" + "A".repeat(43);
-    private static final String MACHINE_TOKEN = "kyt_" + "B".repeat(43);
+    private static final String MACHINE_TOKEN = "skt_" + "B".repeat(43);
 
     @Mock
     private ApiTokenQueryService apiTokenQueryService;

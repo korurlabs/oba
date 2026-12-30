@@ -42,7 +42,7 @@ public record TicketExpirationReminderResponse(
         @Schema(description = "Recipient first name; null when unknown", nullable = true, example = "Ayse")
         String recipientFirstName,
 
-        @Schema(description = "Recipient last name; null when unknown", nullable = true, example = "Skills")
+        @Schema(description = "Recipient last name; null when unknown", nullable = true, example = "Yılmaz")
         String recipientLastName,
 
         @Schema(description = "Days before the expiry, 0 once expired", nullable = false, example = "30")

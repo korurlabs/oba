@@ -47,7 +47,7 @@ class DailyUpdateNudgePushListenerUnitTest {
     private final UUID recipientId = UUID.randomUUID();
     private final UUID senderId = UUID.randomUUID();
     private final DailyUpdateNudgedEvent event = new DailyUpdateNudgedEvent(organizationId, UUID.randomUUID(),
-            recipientId, senderId, "Ayşe Skills", LocalDate.of(2026, 11, 6));
+            recipientId, senderId, "Ayşe Yılmaz", LocalDate.of(2026, 11, 6));
 
     private DailyUpdateNudgePushListener listener;
 
@@ -68,7 +68,7 @@ class DailyUpdateNudgePushListenerUnitTest {
         ArgumentCaptor<PushRequest> request = ArgumentCaptor.forClass(PushRequest.class);
         verify(pushDispatchService).dispatch(request.capture());
         assertThat(request.getValue()).isEqualTo(PushRequest.nudge(organizationId, recipientId, senderId,
-                "Ayşe Skills", "10:30"));
+                "Ayşe Yılmaz", "10:30"));
         assertThat(request.getValue().recipients()).containsEntry(recipientId, PushKind.NUDGE);
     }
 

@@ -35,7 +35,7 @@ public record MailboxMessageSummaryResponse(
         MailboxKey mailbox,
 
         @Schema(description = "The sender, or the recipient of a mail the user's side sent",
-                example = "{\"name\":\"Selin Skills\",\"address\":\"selin@example.com\"}",
+                example = "{\"name\":\"Selin Yılmaz\",\"address\":\"selin@example.com\"}",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         MailboxContactResponse contact,
 

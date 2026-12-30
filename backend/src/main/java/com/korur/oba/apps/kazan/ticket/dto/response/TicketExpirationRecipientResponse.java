@@ -35,7 +35,7 @@ public record TicketExpirationRecipientResponse(
         @Schema(description = "First name; null when the profile has none", nullable = true, example = "Ayse")
         String firstName,
 
-        @Schema(description = "Last name; null when the profile has none", nullable = true, example = "Skills")
+        @Schema(description = "Last name; null when the profile has none", nullable = true, example = "Yılmaz")
         String lastName
 ) {
 }

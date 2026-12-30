@@ -84,7 +84,7 @@ class DailyUpdateNudgeServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         sender = User.builder().email("ayse@example.com")
-                .profile(UserProfile.builder().firstName("Ayşe").lastName("Skills").build()).build();
+                .profile(UserProfile.builder().firstName("Ayşe").lastName("Yılmaz").build()).build();
         sender.setId(UUID.randomUUID());
         service = new DailyUpdateNudgeServiceImpl(dailyUpdateNudgeRepository, dailyUpdateNudgeValidator,
                 new DailyUpdateNudgeMapperImpl(), dailyUpdateDeadlineResolver, organizationAccessService,
@@ -125,7 +125,7 @@ class DailyUpdateNudgeServiceImplUnitTest {
         ArgumentCaptor<DailyUpdateNudgedEvent> event = ArgumentCaptor.forClass(DailyUpdateNudgedEvent.class);
         verify(applicationEventPublisher).publishEvent(event.capture());
         assertThat(event.getValue()).isEqualTo(new DailyUpdateNudgedEvent(organizationId, nudgeId, recipientId,
-                sender.getId(), "Ayşe Skills", TODAY));
+                sender.getId(), "Ayşe Yılmaz", TODAY));
     }
 
     @Test

@@ -91,7 +91,7 @@ class AgentTokenExpiryAlertIT extends AbstractAgentIT {
     }
 
     private UUID cloudKey(User user, Instant expiresAt) {
-        return insertToken("SKILLS_MACHINE", UUID.randomUUID(), user.getId(), "kyt_", expiresAt, null);
+        return insertToken("SKILLS_MACHINE", UUID.randomUUID(), user.getId(), "skt_", expiresAt, null);
     }
 
     private UUID insertToken(String kind, UUID subjectId, UUID userId, String kindPrefix, Instant expiresAt,

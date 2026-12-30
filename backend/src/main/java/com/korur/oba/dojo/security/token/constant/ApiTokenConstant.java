@@ -19,7 +19,7 @@ public final class ApiTokenConstant {
     }
 
     // --- Token prefixes, one per kind; a prefix routes a bearer token to the token chain ---
-    public static final String PREFIX_SKILLS_MACHINE = "kyt_";
+    public static final String PREFIX_SKILLS_MACHINE = "skt_";
     public static final String PREFIX_AGENT = "oat_";
 
     // --- Token shape: the prefix and 32 random bytes in unpadded base64url (43 characters) ---

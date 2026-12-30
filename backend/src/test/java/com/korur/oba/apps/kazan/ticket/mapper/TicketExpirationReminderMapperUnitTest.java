@@ -157,7 +157,7 @@ class TicketExpirationReminderMapperUnitTest {
         void sentAndPlanned_fillEveryField() {
             // Arrange: two reminders of one person and a planned step for another
             UUID organizationId = UUID.randomUUID();
-            User reminded = person("Ayse", "Skills");
+            User reminded = person("Ayse", "Yilmaz");
             User planned = person("Mert", null);
             Instant expiresAt = Instant.parse("2027-01-09T21:59:59.999Z");
             Instant sentAt = Instant.parse("2026-12-20T07:00:02Z");
@@ -183,7 +183,7 @@ class TicketExpirationReminderMapperUnitTest {
             TicketExpirationReminderResponse sent = response.sent().get(0);
             assertThat(sent.recipientId()).isEqualTo(reminded.getId());
             assertThat(sent.recipientFirstName()).isEqualTo("Ayse");
-            assertThat(sent.recipientLastName()).isEqualTo("Skills");
+            assertThat(sent.recipientLastName()).isEqualTo("Yilmaz");
             assertThat(sent.leadDays()).isEqualTo(30);
             assertThat(sent.expiresAt()).isEqualTo(expiresAt);
             assertThat(sent.sentAt()).isEqualTo(sentAt);
@@ -202,7 +202,7 @@ class TicketExpirationReminderMapperUnitTest {
         void deletedRecipient_keepsTheName() {
             // Arrange: the person reminded was deleted since, and the lookup includes deleted people
             UUID organizationId = UUID.randomUUID();
-            User deleted = person("Ayse", "Skills");
+            User deleted = person("Ayse", "Yilmaz");
             TicketExpirationReminder reminder = TicketExpirationReminder.builder().organizationId(organizationId)
                     .recipientId(deleted.getId()).expiresAt(Instant.parse("2027-01-09T21:59:59.999Z")).leadDays(0)
                     .build();
@@ -215,7 +215,7 @@ class TicketExpirationReminderMapperUnitTest {
             // Assert: the row keeps the name, and only people of the reminders' organization are looked up
             assertThat(response.sent().get(0).recipientId()).isEqualTo(deleted.getId());
             assertThat(response.sent().get(0).recipientFirstName()).isEqualTo("Ayse");
-            assertThat(response.sent().get(0).recipientLastName()).isEqualTo("Skills");
+            assertThat(response.sent().get(0).recipientLastName()).isEqualTo("Yilmaz");
             assertThat(response.planned()).isEmpty();
             verify(userQueryService, never()).getUserEntitiesByIds(any());
         }
