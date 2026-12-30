@@ -1,12 +1,15 @@
 import { AppMarkSvg, MARK_DEEP, type AppMarkProps } from "./app-mark";
 
-/** The Work mark: three columns of a board, emptying as the work in them gets done. */
+/**
+ * The Work mark: three columns of a board, emptying as the work in them gets
+ * done. Their slanted ends repeat the key teeth of the Korur Pass mark.
+ */
 export function WorkMark(props: AppMarkProps) {
   return (
     <AppMarkSvg {...props}>
-      <rect x="2" y="3" width="7" height="18" rx="2" />
-      <rect x="15" y="3" width="7" height="8.5" rx="2" />
-      <rect {...MARK_DEEP} x="8" y="3" width="8" height="13" rx="2" />
+      <path d="M3.5 3H7.8V19.25L2 21.5V4.5Z" />
+      <path {...MARK_DEEP} d="M9.1 3H14.9V13.25L9.1 15.5Z" />
+      <path d="M16.2 3H22V9.25L16.2 11.5Z" />
     </AppMarkSvg>
   );
 }

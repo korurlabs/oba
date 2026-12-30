@@ -1,18 +1,12 @@
-import { AppMarkSvg, MARK_TONES, type AppMarkProps } from "./app-mark";
+import { AppMarkSvg, MARK_DEEP, MARK_LIGHT, type AppMarkProps } from "./app-mark";
 
-/** The Admin mark: a shield with a check, for the people, devices and access the app keeps safe. */
+/** The Admin mark: a pointed shield with a check, for the people, devices and access the app keeps safe. */
 export function AdminMark(props: AppMarkProps) {
   return (
     <AppMarkSvg {...props}>
-      <path d="M12 1.75L20.5 5V11.5C20.5 16.6 17 20.6 12 22.25C7 20.6 3.5 16.6 3.5 11.5V5Z" />
-      <path
-        d="M8 12L11 15L16.25 9.25"
-        fill="none"
-        strokeWidth={2.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        style={{ stroke: MARK_TONES.light }}
-      />
+      <path d="M3 3.5L4.5 2H12V22.75L3 13Z" />
+      <path {...MARK_DEEP} d="M12 2H19.5L21 3.5V13L12 22.75Z" />
+      <path {...MARK_LIGHT} d="M8.3 10.1L10.7 12.5L15.7 7.5L17.25 9.05L10.7 15.6L6.75 11.65Z" />
     </AppMarkSvg>
   );
 }
