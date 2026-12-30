@@ -15,7 +15,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * transaction of the change, so agent work can start on the ticket.
  *
  * An assignment of people only publishes nothing. Whether the agent may be started is decided by the
- * consumer, {@link com.korur.oba.apps.kaya.agentwork.listener.AgentTicketListener}, which checks again that
+ * consumer, {@link com.korur.oba.apps.skills.agentwork.listener.AgentTicketListener}, which checks again that
  * the assignee is an agent of the organization and reads the ticket's stage through
  * {@link com.korur.oba.shrine.agent.service.AgentTicketReader}. The consumer listens synchronously, so work
  * it refuses refuses the ticket change, and a change that rolls back leaves no work behind. Only an

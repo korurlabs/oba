@@ -22,8 +22,8 @@ import java.util.Base64;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.settings.service.SettingsService;
-import com.korur.oba.apps.kaya.signing.helper.SigningKeyProvider;
+import com.korur.oba.apps.skills.settings.service.SettingsService;
+import com.korur.oba.apps.skills.signing.helper.SigningKeyProvider;
 import com.korur.oba.connect.cloudflare.validator.CloudflareAccessTokenValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;

@@ -365,7 +365,7 @@ class UserAuthorizationValidatorUnitTest {
             OrganizationMember member = member(UUID.randomUUID(), OrganizationMemberStatus.ACTIVE, OrganizationStatus.ACTIVE);
             when(appAccessQueryService.hasAppAccess(member, App.KAYA)).thenReturn(true);
 
-            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.apps.kaya", PATH));
+            assertDoesNotThrow(() -> validator.ensureAppAccess(member, "com.korur.oba.apps.skills", PATH));
 
             verify(appAccessQueryService).hasAppAccess(member, App.KAYA);
         }

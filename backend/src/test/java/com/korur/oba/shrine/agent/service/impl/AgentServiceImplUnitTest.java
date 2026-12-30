@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.machine.service.MachineService;
+import com.korur.oba.apps.skills.machine.service.MachineService;
 import com.korur.oba.dojo.audit.dto.request.AuditLogRequest;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;

@@ -7,7 +7,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
+import com.korur.oba.apps.skills.agentwork.support.AgentWorkflowFixture;
 import com.korur.oba.support.AbstractTenantIT;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;

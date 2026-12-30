@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * Published by agent work, in
- * {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunServiceImpl}, inside the transaction of a
+ * {@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunServiceImpl}, inside the transaction of a
  * BUILD run's finish, once the pull request the run opened is linked to the run's ticket. The ticket app
  * shares the pull request in the organization's pull requests channel in the agent's name, so the team sees
  * it waiting for review without anyone sharing it by hand.

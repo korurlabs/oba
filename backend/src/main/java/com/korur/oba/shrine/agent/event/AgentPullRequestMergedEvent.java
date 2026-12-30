@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /**
  * Published by agent work, in
- * {@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentPullRequestServiceImpl}, inside the transaction
+ * {@link com.korur.oba.apps.skills.agentwork.service.impl.AgentPullRequestServiceImpl}, inside the transaction
  * that records an agent's pull request as merged into its repository's default branch; a merge into another
  * branch publishes nothing, since that work has not reached the default branch yet. The ticket app marks every
  * share of that pull request in the pull requests channel MERGED, so the channel does not keep asking for a
