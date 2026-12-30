@@ -35,7 +35,7 @@ import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-30
  */
 @Repository
 public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificationExecutor<Duty> {
@@ -168,4 +168,35 @@ public interface DutyRepository extends JpaRepository<Duty, UUID>, JpaSpecificat
               AND (last_run_day IS NULL OR last_run_day < :day)
             """, nativeQuery = true)
     int settleRunDay(@Param("id") UUID id, @Param("organizationId") UUID organizationId, @Param("day") LocalDate day);
+
+    /**
+     * Purpose:
+     * Settles the check of a duty of the organization for a day without a run, unless that day or a later one is
+     * settled.
+     *
+     * Bigger picture:
+     * Only the checked day is written. The version and the time of the last change stay, so a change a person is making
+     * does not conflict with it. The entity cannot write this column, so the update is SQL. A duty loaded earlier in
+     * the transaction keeps its old checked day, because the loaded entities are not cleared: that would detach the
+     * other entities of the caller.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-30
+     * @updated 2026-12-30
+     * @param id             the duty id
+     * @param organizationId the organization of the duty
+     * @param day            the calendar day in UTC to settle
+     * @return the number of changed rows: 1 when this call settled the day, otherwise 0
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE kaya.duties
+            SET last_checked_day = :day
+            WHERE id = :id
+              AND organization_id = :organizationId
+              AND (last_checked_day IS NULL OR last_checked_day < :day)
+            """, nativeQuery = true)
+    int settleCheckedDay(@Param("id") UUID id, @Param("organizationId") UUID organizationId,
+            @Param("day") LocalDate day);
 }
