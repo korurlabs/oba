@@ -11,7 +11,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook session-start",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook session-start",
             "timeout": 90
           }
         ]
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -31,7 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook session-end",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook session-end",
             "timeout": 5
           }
         ]
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook pre-tool-use",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook pre-tool-use",
             "timeout": 60
           }
         ]
@@ -62,7 +62,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -73,7 +73,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook user-prompt-submit",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook user-prompt-submit",
             "timeout": 5
           }
         ]
@@ -82,7 +82,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -94,7 +94,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook post-tool-use",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook post-tool-use",
             "timeout": 5
           }
         ]
@@ -104,7 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -115,7 +115,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -127,7 +127,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -138,7 +138,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -149,7 +149,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 1; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 1; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]
@@ -160,7 +160,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 1; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 1; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 25
           }
         ]
@@ -171,7 +171,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
+            "command": "[ -e /etc/oba-skills/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba skills: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba skills hook record",
             "timeout": 5
           }
         ]

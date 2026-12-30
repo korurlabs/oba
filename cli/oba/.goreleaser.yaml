@@ -66,10 +66,14 @@ brews:
     homepage: "https://github.com/korurlabs/oba-cli"
     description: "Oba CLI: the Oba apps from your terminal, Kaya's signed agent config of Claude Code among them"
     license: "MIT"
-    # oba-kaya-launch is the same binary; the VS Code extension starts Claude
-    # Code through it (claudeCode.claudeProcessWrapper, set by `oba kaya install`).
+    # oba-skills-launch is the same binary; the VS Code extension starts Claude
+    # Code through it (claudeCode.claudeProcessWrapper, set by `oba skills install`).
     install: |
       bin.install "oba"
+      bin.install_symlink "oba" => "oba-skills-launch"
+      # brew upgrade unlinks the old keg, and VS Code may still name this link
+      # until `oba skills install` points it at oba-skills-launch. The hard-cut
+      # release removes it together with KayaLaunchName.
       bin.install_symlink "oba" => "oba-kaya-launch"
     test: |
       system "#{bin}/oba", "--version"

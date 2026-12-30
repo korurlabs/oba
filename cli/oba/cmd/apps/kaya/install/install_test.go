@@ -116,7 +116,7 @@ func TestInstall_managedDryRunPrintsTheDropInAndWritesNothing(t *testing.T) {
 
 	out, err := run(t, "--managed", "--dry-run")
 
-	if err != nil || !strings.Contains(out, "50-kaya.json:\n{\n") || !strings.Contains(out, "kaya hook record") || !strings.Contains(out, "kaya statusline") {
+	if err != nil || !strings.Contains(out, "50-skills.json:\n{\n") || !strings.Contains(out, "skills hook record") || !strings.Contains(out, "skills statusline") {
 		t.Fatalf("install --managed --dry-run: %s, %v", out, err)
 	}
 	if got := append(entries(t, home), entries(t, temp)...); len(got) != 0 {

@@ -24,11 +24,14 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 )
 
-// NewCmd builds the oba kaya command with its subcommands.
+// NewCmd builds the oba kaya command with its subcommands. It also answers to skills, the name
+// the group moves to: machine setup already writes oba skills into the git hooks, the shell
+// function, the drop-in and the launcher, so that they keep working once the kaya name is gone.
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "kaya",
-		Short: "Kaya: the agent config of Claude Code, delivered as signed releases",
+		Use:     "kaya",
+		Aliases: []string{"skills"},
+		Short:   "Kaya: the agent config of Claude Code, delivered as signed releases",
 		Long: "Kaya keeps the agent config of the organization's repositories (rules, skills, hooks and " +
 			"settings of Claude Code) and delivers it to each checkout as a signed release. 'oba kaya seed' " +
 			"imports it, 'oba kaya repository add' connects a repository that has no agent config yet, " +
@@ -43,9 +46,9 @@ func NewCmd() *cobra.Command {
 			"The commands that run in sessions and in the background (sync, refresh, launch, watch, hook, " +
 			"sender, lessons, propose, agent-run, agent-review) send the machine token instead: " + machine.EnvToken + ", else the one " +
 			"in your Kagi personal environment. They call OBA_API_URL, else the production API.\n\n" +
-			"In a cloud run (" + machine.EnvRemote + "=true, or the marker /etc/oba-kaya/cloud) they send no token: " +
+			"In a cloud run (" + machine.EnvRemote + "=true, or the marker /etc/oba-skills/cloud) they send no token: " +
 			"the egress proxy of the cloud environment adds the environment's network secret. They call the host " +
-			"of the marker's kaya_host= line, else OBA_API_URL, else the production API. At Stop the record hook " +
+			"of the marker's skills_host= line, else OBA_API_URL, else the production API. At Stop the record hook " +
 			"waits up to 20 seconds for the session's last events to reach Kaya. A 401 names the network secret " +
 			"instead of the machine token, and the sender keeps the queue.",
 	}
@@ -70,8 +73,11 @@ func NewCmd() *cobra.Command {
 }
 
 // LaunchName is the name under which the oba binary is the wrapper the VS Code extension starts
-// Claude Code through; 'oba kaya install' links it to oba.
+// Claude Code through; 'oba skills install' links it to oba.
 const LaunchName = installer.LaunchName
+
+// KayaLaunchName is the launcher name of an install under the former kaya name.
+const KayaLaunchName = installer.KayaLaunchName
 
 // ExecuteLaunch runs oba as LaunchName.
 func ExecuteLaunch(args []string) {
