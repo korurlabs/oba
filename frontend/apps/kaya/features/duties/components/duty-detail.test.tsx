@@ -5,6 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import sharedMessages from "@oba/shared/locales/en";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import { KayaApiError } from "@/lib/api/errors";
+import { hasRole, type OrganizationRole } from "@/lib/identity/schemas";
 import appMessages from "@/locales/en.json";
 
 import type { DutyDetailResponse, DutyJournalQueryRequest } from "../schemas";
@@ -12,6 +13,7 @@ import type { DutyDetailResponse, DutyJournalQueryRequest } from "../schemas";
 // The answers of the reads, and the actions, which have their own test, are stand-ins.
 let answer: { data?: { success: true; data: DutyDetailResponse }; error: Error | null };
 const refetch = mock(async () => undefined);
+let role: OrganizationRole;
 const read = mock((dutyId: string) => ({ data: undefined, ...answer, refetch, dutyId }));
 let journalAnswer: { data?: { success: true; data: [] }; error: Error | null };
 const journalRefetch = mock(async () => undefined);
@@ -25,8 +27,13 @@ const journalRead = mock((dutyId: string, params: DutyJournalQueryRequest) => ({
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
+const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 const actualHooks = { ...(await import("../hooks/use-duties")) };
 const actualActions = { ...(await import("./duty-actions")) };
+mock.module("@/lib/identity/identity-context", () => ({
+  ...actualIdentity,
+  useIdentity: () => ({ can: (required: OrganizationRole) => hasRole(role, required) }),
+}));
 mock.module("../hooks/use-duties", () => ({
   ...actualHooks,
   useDuty: read,
@@ -36,6 +43,7 @@ mock.module("./duty-actions", () => ({
   DutyActions: ({ duty }: { duty: DutyDetailResponse }) => <p>{`Actions of ${duty.id}`}</p>,
 }));
 afterAll(() => {
+  mock.module("@/lib/identity/identity-context", () => actualIdentity);
   mock.module("../hooks/use-duties", () => actualHooks);
   mock.module("./duty-actions", () => actualActions);
 });
@@ -73,6 +81,7 @@ const open = async () => {
 beforeEach(() => {
   setSystemTime(new Date("2026-12-29T12:00:00Z"));
   answer = { error: null };
+  role = "ADMIN";
   refetch.mockClear();
   journalAnswer = { data: { success: true, data: [] }, error: null };
   journalRead.mockClear();
@@ -159,4 +168,23 @@ test("keeps the duty and its actions when the journal cannot be read", async () 
   await screen.byText("Try again")?.click();
   expect(journalRefetch).toHaveBeenCalledTimes(1);
   expect(refetch).not.toHaveBeenCalled();
+});
+
+const editLinks = async () =>
+  (await open()).byAttribute("href", "/duties/duty-1/edit").map(({ text }) => text);
+
+test.each(["ADMIN", "OWNER"] as const)("offers %s to change the duty", async (who) => {
+  role = who;
+  answer.data = { success: true, data: duty };
+  expect(await editLinks()).toEqual([appMessages.pages.titles.editDuty]);
+});
+
+test("offers a member no change of the duty", async () => {
+  role = "MEMBER";
+  answer.data = { success: true, data: duty };
+  expect(await editLinks()).toEqual([]);
+});
+
+test("offers no change before the duty is there", async () => {
+  expect(await editLinks()).toEqual([]);
 });
