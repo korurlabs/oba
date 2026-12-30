@@ -10,6 +10,7 @@ import { showHiddenCharacters } from "@/components/common/markdown-blocks";
 import { useDuty } from "../hooks/use-duties";
 import type { DutyDetailResponse } from "../schemas";
 import { DutyActions } from "./duty-actions";
+import { DutyJournal } from "./duty-journal";
 import { DutyLoadError, DutyStatusBadge, ReloadWarning, useDutyTimes } from "./duty-parts";
 
 function DutyFacts({ duty }: { duty: DutyDetailResponse }) {
@@ -36,7 +37,7 @@ function DutyFacts({ duty }: { duty: DutyDetailResponse }) {
   );
 }
 
-/** One duty: what its agent works towards, within which limits, and whether it is on. */
+/** One duty: what its agent works towards, within which limits, whether it is on, and its journal. */
 export function DutyDetail({ dutyId }: { dutyId: string }) {
   const t = useTranslations("duties");
   const tTitles = useTranslations("pages.titles");
@@ -60,6 +61,7 @@ export function DutyDetail({ dutyId }: { dutyId: string }) {
               {showHiddenCharacters(duty.goal)}
             </pre>
           </section>
+          <DutyJournal dutyId={duty.id} />
         </>
       ) : error ? (
         <DutyLoadError error={error} onRetry={() => void refetch()} />

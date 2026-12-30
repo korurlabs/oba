@@ -36,6 +36,13 @@ describe("duty calls", () => {
     ]);
   });
 
+  test("the journal sends its page as query params and reads by encoded id", async () => {
+    await duties.listDutyJournal("a/b", { page: 2, amount: 25 });
+    expect(calls).toEqual([
+      ["GET", "/kaya/duties/a%2Fb/journal", { params: { page: 2, amount: 25 } }],
+    ]);
+  });
+
   test("a create posts the body and an update puts it with the version", async () => {
     const data = {
       name: "Sample duty",

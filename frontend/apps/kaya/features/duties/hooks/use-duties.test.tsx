@@ -62,6 +62,7 @@ beforeAll(() => {
   mock.module("../api", () => ({
     listDuties: record("list"),
     getDuty: record("get"),
+    listDutyJournal: record("journal"),
     createDuty: record("create"),
     updateDuty: record("update"),
     startDuty: record("start"),
@@ -79,7 +80,8 @@ afterAll(() => {
   mock.module("@/lib/identity/identity-context", () => previous.identity);
 });
 
-const { useDuties, useDuty, useDutyAction, useSaveDuty } = await import("./use-duties");
+const { useDuties, useDuty, useDutyAction, useDutyJournal, useSaveDuty } =
+  await import("./use-duties");
 
 /** What the replaced `useQuery` returns: the options the hook gave it. */
 type QueryOptions = {
@@ -125,6 +127,30 @@ describe("duty reads", () => {
     await query.queryFn();
     expect(calls).toEqual([["get", "duty-1"]]);
     expect(render<QueryOptions>(() => useDuty("")).enabled).toBe(false);
+  });
+
+  test("the journal reads one page of one duty, and nothing without an id", async () => {
+    const params = { page: 2, amount: 25 };
+    const query = render<QueryOptions>(() => useDutyJournal("duty-1", params));
+    expect(query.queryKey).toEqual(["duties", "org-1", "journal", "duty-1", params]);
+    expect(query.enabled).toBe(true);
+    await query.queryFn();
+    expect(calls).toEqual([["journal", "duty-1", params]]);
+    expect(render<QueryOptions>(() => useDutyJournal("", params)).enabled).toBe(false);
+  });
+
+  test("a new journal page keeps the old entries only for the same duty and organization", () => {
+    const query = render<QueryOptions>(() => useDutyJournal("duty-1", { page: 2, amount: 25 }));
+    const rows = { data: [] };
+    const after = (organizationId: string, dutyId: string) =>
+      query.placeholderData(rows, {
+        queryKey: ["duties", organizationId, "journal", dutyId, { page: 1, amount: 25 }],
+      });
+
+    expect(after("org-1", "duty-1")).toBe(rows);
+    expect(after("org-1", "duty-2")).toBeUndefined();
+    expect(after("org-2", "duty-1")).toBeUndefined();
+    expect(query.placeholderData(undefined, undefined)).toBeUndefined();
   });
 });
 

@@ -5,8 +5,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AGENT_RUN_KEYS } from "@/features/agent-runs/hooks/use-agent-runs";
 import { useIdentity } from "@/lib/identity/identity-context";
 
-import { createDuty, getDuty, listDuties, startDuty, stopDuty, updateDuty } from "../api";
-import type { DutyCreateRequest, DutyDetailResponse, DutyQueryRequest } from "../schemas";
+import {
+  createDuty,
+  getDuty,
+  listDuties,
+  listDutyJournal,
+  startDuty,
+  stopDuty,
+  updateDuty,
+} from "../api";
+import type {
+  DutyCreateRequest,
+  DutyDetailResponse,
+  DutyJournalQueryRequest,
+  DutyQueryRequest,
+} from "../schemas";
 
 export const DUTIES_PAGE_SIZE = 25;
 
@@ -19,6 +32,8 @@ export const DUTY_KEYS = {
     [...DUTY_KEYS.all(organizationId), "list", params] as const,
   detail: (organizationId: string, dutyId: string) =>
     [...DUTY_KEYS.all(organizationId), "detail", dutyId] as const,
+  journal: (organizationId: string, dutyId: string, params: DutyJournalQueryRequest) =>
+    [...DUTY_KEYS.all(organizationId), "journal", dutyId, params] as const,
 };
 
 export function useDuties(params: DutyQueryRequest) {
@@ -39,6 +54,22 @@ export function useDuty(dutyId: string) {
     queryKey: DUTY_KEYS.detail(organization.organizationId, dutyId),
     queryFn: () => getDuty(dutyId),
     enabled: dutyId !== "",
+  });
+}
+
+export function useDutyJournal(dutyId: string, params: DutyJournalQueryRequest) {
+  const { organization } = useIdentity();
+  return useQuery({
+    queryKey: DUTY_KEYS.journal(organization.organizationId, dutyId, params),
+    queryFn: () => listDutyJournal(dutyId, params),
+    enabled: dutyId !== "",
+    // A new page keeps the current entries until its answer arrives,
+    // but never the entries of another duty or organization.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === organization.organizationId &&
+      previousQuery.queryKey[3] === dutyId
+        ? previous
+        : undefined,
   });
 }
 

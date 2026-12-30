@@ -1,5 +1,6 @@
 import type { useTranslations } from "next-intl";
 import { z } from "zod";
+import { instantSchema } from "@oba/shared/lib/date-schemas";
 
 /** ACTIVE starts runs, PAUSED was halted by Kaya, STOPPED was never started or a person stopped it. */
 export const DutyStatusSchema = z.enum(["ACTIVE", "PAUSED", "STOPPED"]);
@@ -9,6 +10,12 @@ export const DutyStatus = DutyStatusSchema.enum;
 /** `GET /duties`: 1-based page, newest first; the server refuses more than 50 rows. */
 export const dutyQueryRequestSchema = z.object({
   page: z.number().int().min(1).optional(),
+  amount: z.number().int().min(1).max(50).optional(),
+});
+
+/** `GET /duties/{id}/journal`: 1-based page, newest first; the server refuses a page above 10000 and more than 50 rows. */
+export const dutyJournalQueryRequestSchema = z.object({
+  page: z.number().int().min(1).max(10000).optional(),
   amount: z.number().int().min(1).max(50).optional(),
 });
 
@@ -114,10 +121,27 @@ export const dutyDetailResponseSchema = dutyListResponseSchema.extend({
   version: z.number().int(),
 });
 
+/**
+ * What one run of a duty saw, did and why. The three texts are written by an agent and may
+ * repeat what a stranger wrote, so they are untrusted plain text: never HTML, Markdown or links.
+ * They have no maximum length, because the server replaces each hidden character with a longer
+ * visible marker, so a served text can be longer than the stored one.
+ */
+export const dutyJournalEntryListResponseSchema = z.object({
+  id: z.string(),
+  runId: z.string(),
+  createdAt: instantSchema,
+  observation: z.string(),
+  action: z.string(),
+  reason: z.string(),
+});
+
 export type DutyQueryRequest = z.infer<typeof dutyQueryRequestSchema>;
+export type DutyJournalQueryRequest = z.infer<typeof dutyJournalQueryRequestSchema>;
 export type DutyStartRequest = z.infer<typeof dutyStartRequestSchema>;
 export type DutyCreateRequest = z.output<ReturnType<typeof createDutyRequestSchema>>;
 /** Replaces every field; the version is the one the person changed, so a newer duty is never overwritten unseen. */
 export type DutyUpdateRequest = DutyCreateRequest & Pick<DutyDetailResponse, "version">;
 export type DutyListResponse = z.infer<typeof dutyListResponseSchema>;
 export type DutyDetailResponse = z.infer<typeof dutyDetailResponseSchema>;
+export type DutyJournalEntryListResponse = z.infer<typeof dutyJournalEntryListResponseSchema>;

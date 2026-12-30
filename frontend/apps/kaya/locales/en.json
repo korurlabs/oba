@@ -295,6 +295,22 @@
         "startTime": "Enter a time from 00:00 to 23:59."
       }
     },
+    "journal": {
+      "title": "Journal",
+      "loading": "Loading the journal",
+      "loadError": "The journal could not be loaded",
+      "emptyTitle": "No entries yet",
+      "emptyDescription": "The runs of this duty have written nothing down so far.",
+      "emptyPageTitle": "No entries on this page",
+      "emptyPageDescription": "The journal ends before this page.",
+      "firstPage": "First page",
+      "pageNoun": "entries",
+      "fields": {
+        "observation": "What it saw",
+        "action": "What it did",
+        "reason": "Why"
+      }
+    },
     "errors": {
       "KAY_DTY_001": "This duty does not exist in this organization.",
       "KAY_DTY_002": "This duty was changed, started or stopped after this page read it, so this request changed nothing. Go back and read its status, goal, workflow and limits again.",
