@@ -12,17 +12,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // 3. Java SDK
 import java.util.Set;
 
 // 4. Internal
+import com.korur.oba.apps.otak.fact.constant.FactConstant;
 import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
  * Purpose:
- * Tests the order of the facts list, which is always by key and then by id, and the refusal of a sort direction
- * that does not exist.
+ * Tests the order of the facts list, which is always by key and then by id, the bounds of its end date filter, and the
+ * refusal of a sort direction that does not exist.
  *
  * Bigger picture:
  * The order decides which facts are on which page, so a caller must not be able to change it.
@@ -30,7 +35,7 @@ import com.korur.oba.dojo.constant.CommonConstant;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 @DisplayName("Ordering the facts list")
 class FactQueryRequestUnitTest {
@@ -98,6 +103,58 @@ class FactQueryRequestUnitTest {
             // Assert: only the direction is refused
             assertThat(violations).extracting(ConstraintViolation::getMessage)
                     .containsExactly(CommonConstant.SORT_DIRECTION_MESSAGE);
+        }
+
+        @Test
+        @DisplayName("A request without parameters sets no filter")
+        void noParameters_setsNoFilter() {
+            // Arrange and act: a request that asks for nothing
+            FactQueryRequest request = new FactQueryRequest();
+
+            // Assert: no filter has a value
+            assertThat(request.getStatus()).isNull();
+            assertThat(request.getEndsWithinDays()).isNull();
+            assertThat(request.getEnded()).isNull();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @NullSource
+        @ValueSource(ints = {0, 365})
+        @DisplayName("No number of days, today only and a full year are accepted")
+        void daysWithinBounds_areAccepted(Integer days) {
+            // Arrange: a request for facts that end within these days
+            FactQueryRequest request = new FactQueryRequest();
+            request.setEndsWithinDays(days);
+
+            // Act: check the request the way the endpoint does
+            Set<ConstraintViolation<FactQueryRequest>> violations = validate(request);
+
+            // Assert: nothing is refused
+            assertThat(violations).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "-1, " + FactConstant.ENDS_WITHIN_DAYS_MIN_MESSAGE,
+                "366, " + FactConstant.ENDS_WITHIN_DAYS_MAX_MESSAGE})
+        @DisplayName("A number of days below 0 or above 365 is refused with its message")
+        void daysOutsideBounds_areRefused(int days, String message) {
+            // Arrange: a request for facts that end within these days
+            FactQueryRequest request = new FactQueryRequest();
+            request.setEndsWithinDays(days);
+
+            // Act: check the request the way the endpoint does
+            Set<ConstraintViolation<FactQueryRequest>> violations = validate(request);
+
+            // Assert: only the number of days is refused
+            assertThat(violations).extracting(ConstraintViolation::getMessage).containsExactly(message);
+        }
+
+        private Set<ConstraintViolation<FactQueryRequest>> validate(FactQueryRequest request) {
+            try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+                Validator validator = factory.getValidator();
+                return validator.validate(request);
+            }
         }
     }
 }

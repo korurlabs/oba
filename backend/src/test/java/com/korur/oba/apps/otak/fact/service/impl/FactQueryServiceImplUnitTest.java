@@ -5,13 +5,16 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 // 2. Third-party
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,12 +24,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -43,6 +53,7 @@ import com.korur.oba.apps.otak.fact.enums.FactVisibility;
 import com.korur.oba.apps.otak.fact.mapper.FactMapper;
 import com.korur.oba.apps.otak.fact.repository.FactRepository;
 import com.korur.oba.apps.otak.fact.repository.FactVersionRepository;
+import com.korur.oba.apps.otak.fact.specification.FactSpecification;
 import com.korur.oba.apps.otak.fact.validator.FactValidator;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -66,7 +77,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-27
+ * @updated 2026-12-30
  */
 @ExtendWith(MockitoExtension.class)
 class FactQueryServiceImplUnitTest {
@@ -77,6 +88,7 @@ class FactQueryServiceImplUnitTest {
     private final Fact fact = Fact.builder().id(UUID.randomUUID()).build();
     private final User user = User.builder().id(UUID.randomUUID()).build();
     private final FactQueryRequest request = new FactQueryRequest();
+    private final Clock clock = Clock.fixed(Instant.parse("2026-11-04T23:30:00Z"), ZoneOffset.UTC);
 
     @Mock private FactRepository factRepository;
     @Mock private FactVersionRepository factVersionRepository;
@@ -91,7 +103,7 @@ class FactQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new FactQueryServiceImpl(factRepository, factVersionRepository, factMapper, factValidator,
-                agentValidator, sortResolver, loggingService);
+                agentValidator, sortResolver, clock, loggingService);
     }
 
     // The key has a fact, whose approved version has not ended and has this visibility.
@@ -133,7 +145,7 @@ class FactQueryServiceImplUnitTest {
     // The organization has this many facts, and the requested page holds these.
     private void aPageOfFacts(Pageable pageable, List<Fact> facts, long totalFacts) {
         when(sortResolver.toPageable(request)).thenReturn(pageable);
-        when(factRepository.findByOrganizationId(organizationId, pageable))
+        when(factRepository.findAll(ArgumentMatchers.<Specification<Fact>>any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(facts, pageable, totalFacts));
     }
 
@@ -255,15 +267,15 @@ class FactQueryServiceImplUnitTest {
             when(factVersionRepository.findByOrganizationIdAndFactIdIn(organizationId,
                     Set.of(firstFact.getId(), secondFact.getId())))
                     .thenReturn(List.of(secondFactNewest, firstFactNewest, secondFactOldest, firstFactOldest));
-            // Each fact has an answer only for its own versions, newest first.
+            // The mapper gets each fact with only its own versions, newest first.
             FactListResponse firstAnswer = FactListResponse.builder().id(firstFact.getId()).build();
             FactListResponse secondAnswer = FactListResponse.builder().id(secondFact.getId()).build();
-            when(factMapper.toListResponse(firstFact, List.of(firstFactNewest, firstFactOldest)))
-                    .thenReturn(firstAnswer);
-            when(factMapper.toListResponse(secondFact, List.of(secondFactNewest, secondFactOldest)))
-                    .thenReturn(secondAnswer);
+            when(factMapper.toListResponses(organizationId, List.of(firstFact, secondFact), Map.of(
+                    firstFact.getId(), List.of(firstFactNewest, firstFactOldest),
+                    secondFact.getId(), List.of(secondFactNewest, secondFactOldest))))
+                    .thenReturn(List.of(firstAnswer, secondAnswer));
 
-            // Act: an administrator opens the second page.
+            // Act: a member opens the second page.
             Page<FactListResponse> factList = service.list(organizationId, user, request);
 
             // Assert: the facts keep the order of the page, and the page and its total are those of the facts.
@@ -285,13 +297,14 @@ class FactQueryServiceImplUnitTest {
             when(factVersionRepository.findByOrganizationIdAndFactIdIn(organizationId,
                     Set.of(factWithVersion.getId(), factWithoutVersion.getId())))
                     .thenReturn(List.of(onlyVersion));
-            // The other one has an answer only for an empty history, not for a missing one.
+            // The mapper gets an empty history for the other one, not a missing one.
             FactListResponse answerWithVersion = FactListResponse.builder().id(factWithVersion.getId()).build();
             FactListResponse answerWithoutVersion = FactListResponse.builder().id(factWithoutVersion.getId()).build();
-            when(factMapper.toListResponse(factWithVersion, List.of(onlyVersion))).thenReturn(answerWithVersion);
-            when(factMapper.toListResponse(factWithoutVersion, List.of())).thenReturn(answerWithoutVersion);
+            when(factMapper.toListResponses(organizationId, List.of(factWithVersion, factWithoutVersion), Map.of(
+                    factWithVersion.getId(), List.of(onlyVersion), factWithoutVersion.getId(), List.of())))
+                    .thenReturn(List.of(answerWithVersion, answerWithoutVersion));
 
-            // Act: an administrator opens the first page.
+            // Act: a member opens the first page.
             Page<FactListResponse> factList = service.list(organizationId, user, request);
 
             // Assert: both facts are shown.
@@ -304,13 +317,29 @@ class FactQueryServiceImplUnitTest {
             // Arrange: the organization has three facts, and none of them is on the fifth page.
             aPageOfFacts(PageRequest.of(4, 25), List.of(), 3);
 
-            // Act: an administrator opens the fifth page.
+            // Act: a member opens the fifth page.
             Page<FactListResponse> factList = service.list(organizationId, user, request);
 
             // Assert: the page is empty, the total still counts the three facts, and no versions were read.
             assertThat(factList.getContent()).isEmpty();
             assertThat(factList.getTotalElements()).isEqualTo(3);
             verifyNoInteractions(factVersionRepository);
+        }
+
+        @Test
+        @DisplayName("The filters of the request count from the current day in UTC")
+        void filters_countFromTheUtcDayOfTheClock() {
+            // Arrange: the clock is half an hour before midnight in UTC.
+            aPageOfFacts(PageRequest.of(0, 25), List.of(), 0);
+
+            try (MockedStatic<FactSpecification> specification = mockStatic(FactSpecification.class)) {
+                // Act: a member lists the facts.
+                service.list(organizationId, user, request);
+
+                // Assert: the list is filtered for the organization, by the request and on that day.
+                specification.verify(() -> FactSpecification.filterBy(organizationId, request,
+                        LocalDate.of(2026, 11, 4)));
+            }
         }
 
         @Test
