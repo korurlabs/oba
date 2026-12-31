@@ -1,4 +1,4 @@
-import Svg, { Rect } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 
 import { useThemeColors } from "@/components/ui/use-theme-colors";
 
@@ -7,21 +7,24 @@ type OperateMarkProps = {
   size: number;
 };
 
+/** The middle column, drawn twice: once in the theme colour, once as the shade over it. */
+const MIDDLE_COLUMN = "M9.1 3H14.9V13.25L9.1 15.5Z";
+
 /**
- * The Work mark, three columns of a board, as the web apps show it beside the
- * app name. The middle column sits in front in a deeper shade of the theme
- * colour, drawn as a black wash over it because React Native has no colour
- * mixing. It carries no label of its own: it always stands next to the name,
- * so a screen reader reads the name once.
+ * The Work mark, three columns of a board with slanted ends, as the web apps
+ * show it beside the app name. The middle column sits in a deeper shade of the
+ * theme colour, drawn as a black wash over it because React Native has no
+ * colour mixing. It carries no label of its own: it always stands next to the
+ * name, so a screen reader reads the name once.
  */
 export function OperateMark({ size }: OperateMarkProps) {
   const colors = useThemeColors();
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
-      <Rect x={2} y={3} width={7} height={18} rx={2} fill={colors.primary} />
-      <Rect x={15} y={3} width={7} height={8.5} rx={2} fill={colors.primary} />
-      <Rect x={8} y={3} width={8} height={13} rx={2} fill={colors.primary} />
-      <Rect x={8} y={3} width={8} height={13} rx={2} fill="#000000" fillOpacity={0.32} />
+      <Path d="M3.5 3H7.8V19.25L2 21.5V4.5Z" fill={colors.primary} />
+      <Path d={MIDDLE_COLUMN} fill={colors.primary} />
+      <Path d={MIDDLE_COLUMN} fill="#000000" fillOpacity={0.32} />
+      <Path d="M16.2 3H22V9.25L16.2 11.5Z" fill={colors.primary} />
     </Svg>
   );
 }
