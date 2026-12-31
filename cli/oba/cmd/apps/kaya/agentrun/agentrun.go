@@ -1,6 +1,6 @@
 // Package agentrun builds the oba kaya agent-run commands, with which the session of an agent
-// takes, starts, plans, finishes and fails a run, writes the journal of a duty and starts work on a
-// ticket that a duty run made, as the agent's machine.
+// takes, starts, plans, finishes and fails a run, writes the journal of a duty, proposes a marketing
+// action from a duty run and starts work on a ticket that a duty run made, as the agent's machine.
 package agentrun
 
 import (
@@ -59,11 +59,11 @@ const (
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-run",
-		Short: "Take, start, plan, journal, finish and fail the runs of an agent, and start its tickets",
+		Short: "Take, start, plan, journal, finish and fail the runs of an agent, propose its actions and start its tickets",
 		Long: "The commands an agent's session works a run with: 'next' takes the next queued run, " +
 			"'start' starts it and prints its brief, 'plan' submits a plan, 'journal' writes an entry in the " +
-			"journal of a duty run's duty, 'start-ticket' starts work on a ticket a duty run made, 'finish' and " +
-			"'fail' end the run.\n\n" +
+			"journal of a duty run's duty, 'propose-action' proposes a marketing action from a duty run, " +
+			"'start-ticket' starts work on a ticket a duty run made, 'finish' and 'fail' end the run.\n\n" +
 			workflowHelp + "\n\n" + policyHelp + "\n\n" + tokenHelp + "\n\n" + cloudHelp + "\n\n" + exitHelp,
 	}
 
@@ -154,7 +154,7 @@ func NewCmd() *cobra.Command {
 	failCmd.Flags().StringVar(&failReason, "reason", "", "the reason code, such as NEEDS_INPUT (required)")
 	failCmd.Flags().StringVar(&failDetail, "detail", "", "what went wrong, for the ticket's comment")
 
-	cmd.AddCommand(nextCmd, startCmd, planCmd, newJournalCmd(), newStartTicketCmd(), finishCmd, failCmd)
+	cmd.AddCommand(nextCmd, startCmd, planCmd, newJournalCmd(), newProposeActionCmd(), newStartTicketCmd(), finishCmd, failCmd)
 	return cmd
 }
 
