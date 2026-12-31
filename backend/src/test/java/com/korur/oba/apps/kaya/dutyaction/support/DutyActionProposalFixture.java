@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 // 3. Java SDK
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -15,7 +16,8 @@ import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 
 /**
  * Purpose:
- * Stores proposed duty actions with plain SQL for the integration tests of the duty action domain.
+ * Stores proposed duty actions with plain SQL for the integration tests of the duty action domain, and gives its unit
+ * tests sample values of an action.
  *
  * Bigger picture:
  * Plain SQL reaches the constraints of the database with values that application code would refuse first, such as a
@@ -35,6 +37,14 @@ public final class DutyActionProposalFixture {
     public static final String FINGERPRINT = "sample-fingerprint";
 
     private DutyActionProposalFixture() {
+    }
+
+    // The values of a sample action, as a text for each name. The map may be changed.
+    public static Map<String, String> sampleValues() {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("campaign", "sample-campaign");
+        values.put("note", "Sample note");
+        return values;
     }
 
     // The columns of a sample proposal that the run makes for the duty, by column name. The map may be changed.
