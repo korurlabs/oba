@@ -1,9 +1,12 @@
 package com.korur.oba.apps.kaya.dutyaction.constant;
 
+// 3. Java SDK
+import java.time.Duration;
+
 /**
  * Purpose:
- * Holds the limits of a proposed action: how many values it has, how a value may be named, and how many actions one
- * agent run may propose.
+ * Holds the limits of a proposed action: how many values it has, how a value may be named, how many actions one
+ * agent run may propose, and how long an action waits for a verdict.
  *
  * Bigger picture:
  * The database does not check these limits, so only the checks before a
@@ -29,6 +32,9 @@ public final class DutyActionProposalConstant {
 
     // Keeps a run that repeats itself from storing proposals without end.
     public static final int MAX_PROPOSALS_PER_RUN = 20;
+
+    // Shorter than a day, so the proposal of a daily run is settled before the next daily run.
+    public static final Duration VERDICT_WINDOW = Duration.ofHours(12);
 
     // A letter first, then at most 99 letters, digits, underscores, dots or hyphens. Only plain ASCII, so no
     // look-alike letter of another alphabet gets in.

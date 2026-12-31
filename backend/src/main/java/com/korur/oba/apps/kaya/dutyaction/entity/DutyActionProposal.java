@@ -20,12 +20,14 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.hibernate.type.SqlTypes;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionProposalConstant;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
 import com.korur.oba.dojo.entity.BaseEntity;
@@ -117,5 +119,26 @@ public class DutyActionProposal extends BaseEntity {
             return null;
         }
         return Collections.unmodifiableMap(new LinkedHashMap<>(actionValues));
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the time for a verdict on this stored proposal is over. The exact end of
+     * {@link DutyActionProposalConstant#VERDICT_WINDOW} counts as over.
+     *
+     * Bigger picture:
+     * A proposal without a verdict expires as refused once this is true. That is computed and never stored, because
+     * the row must not change. The method does not know whether a verdict exists, so the caller checks that.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param now the current time, from the application clock that also sets the creation time
+     * @return true when no verdict can be given any more
+     */
+    public boolean isVerdictWindowOver(Instant now) {
+        Instant windowEnd = getCreatedAt().plus(DutyActionProposalConstant.VERDICT_WINDOW);
+        return !now.isBefore(windowEnd);
     }
 }
