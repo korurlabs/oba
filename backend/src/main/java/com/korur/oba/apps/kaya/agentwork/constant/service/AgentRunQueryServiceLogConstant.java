@@ -11,6 +11,10 @@ public final class AgentRunQueryServiceLogConstant {
         // Private constructor to prevent instantiation
     }
 
+    public static final String RUN_OF_ORGANIZATION_FINDING =
+            "Finding a run of an organization: runId={}";
+    public static final String RUN_OF_ORGANIZATION_FOUND =
+            "Run of an organization found: runId={}";
     public static final String RUNNING_DUTY_RUN_LOCKING =
             "Locking a running duty run and its duty: runId={}";
     public static final String RUNNING_DUTY_RUN_LOCKED =
