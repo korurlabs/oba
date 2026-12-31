@@ -121,6 +121,12 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     STA_DUTY_TICKET_NOT_OF_RUN("KAY_DTY_010", "A duty run starts only a new ticket that its agent created during this run and that never had an assignee.", ExceptionCategory.STA),
     STA_DUTY_TICKET_NOT_TODO("KAY_DTY_011", "A duty run starts only a ticket in TODO.", ExceptionCategory.STA),
     STA_DUTY_TICKET_HAS_RUN("KAY_DTY_012", "This ticket already had an agent run, so a duty run can not start it.", ExceptionCategory.STA),
+    VAL_DUTY_ACTION_KIND_UNKNOWN("KAY_DTY_013", "The kind of a proposed action is not on the list. The allowed kinds are ADS_CAMPAIGN_PAUSE, TAGS_TAG_PAUSE and SOCIAL_POST_PUBLISH.", ExceptionCategory.VAL),
+    VAL_DUTY_ACTION_VALUES_INVALID("KAY_DTY_014", "A proposed action needs 1 to 20 values. A name starts with a letter from A to Z in either case, holds only such letters, digits, underscores, dots and hyphens, and can not be longer than 100 characters. Each value is required, can not be longer than 2000 characters, can not be only spaces or separators and can not hold a NUL character or an unpaired surrogate.", ExceptionCategory.VAL),
+    VAL_DUTY_ACTION_REASON_INVALID("KAY_DTY_015", "The reason of a proposed action is required, can not be longer than 2000 characters, can not be only spaces or separators and can not hold a NUL character or an unpaired surrogate.", ExceptionCategory.VAL),
+    VAL_DUTY_ACTION_EXPECTATION_INVALID("KAY_DTY_016", "The expectation of a proposed action is required, can not be longer than 2000 characters, can not be only spaces or separators and can not hold a NUL character or an unpaired surrogate.", ExceptionCategory.VAL),
+    STA_DUTY_ACTION_ALREADY_PROPOSED("KAY_DTY_017", "This duty already has a proposed action with the same kind and values. Another reason or expectation does not make it a new action.", ExceptionCategory.STA),
+    STA_DUTY_ACTION_RUN_FULL("KAY_DTY_018", "This agent run already proposed 20 actions, which is the most one run may propose.", ExceptionCategory.STA),
 
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.

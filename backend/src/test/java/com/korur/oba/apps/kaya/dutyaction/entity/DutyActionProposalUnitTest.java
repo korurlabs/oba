@@ -1,0 +1,99 @@
+package com.korur.oba.apps.kaya.dutyaction.entity;
+
+// 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.HashMap;
+import java.util.Map;
+
+// 4. Internal
+
+/**
+ * Purpose:
+ * Pins that the values of a proposed action can be read but not changed through the proposal.
+ *
+ * Bigger picture:
+ * An action must be judged and run exactly as the agent proposed it, so no reader may alter its values on the way.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-31
+ * @updated 2026-12-31
+ */
+@DisplayName("A proposed duty action")
+class DutyActionProposalUnitTest {
+
+    @Nested
+    @DisplayName("Reading the values of the action")
+    class GetActionValues {
+
+        @Test
+        @DisplayName("P8: A reader cannot add a value to the proposal")
+        void addingAValue_isRefusedAndKeepsTheValues() {
+            // Arrange: a proposal for one campaign.
+            DutyActionProposal proposal = aProposalForTheCampaign("sample-campaign");
+
+            // Act and Assert: adding a budget to the values that were read is refused.
+            assertThatThrownBy(() -> proposal.getActionValues().put("budget", "sample-budget"))
+                    .isInstanceOf(UnsupportedOperationException.class);
+
+            // Assert: the proposal still holds only the campaign.
+            assertThat(proposal.getActionValues()).isEqualTo(Map.of("campaign", "sample-campaign"));
+        }
+
+        @Test
+        @DisplayName("P8: A reader cannot remove a value from the proposal")
+        void removingAValue_isRefusedAndKeepsTheValues() {
+            // Arrange: a proposal for one campaign.
+            DutyActionProposal proposal = aProposalForTheCampaign("sample-campaign");
+
+            // Act and Assert: removing the campaign from the values that were read is refused.
+            assertThatThrownBy(() -> proposal.getActionValues().remove("campaign"))
+                    .isInstanceOf(UnsupportedOperationException.class);
+
+            // Assert: the proposal still holds the campaign.
+            assertThat(proposal.getActionValues()).isEqualTo(Map.of("campaign", "sample-campaign"));
+        }
+
+        @Test
+        @DisplayName("A proposal without values gives none")
+        void missingValues_givesNull() {
+            // Arrange: a proposal that has no values yet.
+            DutyActionProposal proposal = new DutyActionProposal();
+
+            // Act: the values are read.
+            Map<String, String> actionValues = proposal.getActionValues();
+
+            // Assert: there are none, and reading them does not fail.
+            assertThat(actionValues).isNull();
+        }
+
+        @Test
+        @DisplayName("A name that is stored without a value is given as it is")
+        void nameWithoutAValue_isGivenAsItIs() {
+            // Arrange: a proposal whose campaign has no value, as a row written with plain SQL can hold it.
+            DutyActionProposal proposal = aProposalForTheCampaign(null);
+
+            // Act: the values are read.
+            Map<String, String> actionValues = proposal.getActionValues();
+
+            // Assert: the campaign is there, still without a value.
+            assertThat(actionValues).hasSize(1).containsEntry("campaign", null);
+        }
+    }
+
+    // A proposal whose only value is the given campaign, in a map that could itself be changed.
+    private static DutyActionProposal aProposalForTheCampaign(String campaign) {
+        Map<String, String> actionValues = new HashMap<>();
+        actionValues.put("campaign", campaign);
+        return DutyActionProposal.builder().actionValues(actionValues).build();
+    }
+}

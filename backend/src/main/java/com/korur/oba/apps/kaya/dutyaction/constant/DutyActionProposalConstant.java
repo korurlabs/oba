@@ -1,0 +1,35 @@
+package com.korur.oba.apps.kaya.dutyaction.constant;
+
+/**
+ * Purpose:
+ * Holds the limits of a proposed action: how many values it has, how a value may be named, and how many actions one
+ * agent run may propose.
+ *
+ * Bigger picture:
+ * The database does not check these limits, so only the checks before a
+ * {@link com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal} is stored keep to them. The rules for a text
+ * are not repeated here, so they can not drift apart: its length and characters are in
+ * {@link com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant}, and the pattern that refuses only spaces is
+ * {@link com.korur.oba.apps.kaya.duty.constant.DutyConstant#CONTENT_PATTERN}.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-31
+ * @updated 2026-12-31
+ */
+public final class DutyActionProposalConstant {
+
+    private DutyActionProposalConstant() {
+    }
+
+    // An action without a value does not say what it applies to.
+    public static final int MIN_VALUES_PER_PROPOSAL = 1;
+    public static final int MAX_VALUES_PER_PROPOSAL = 20;
+
+    // Keeps a run that repeats itself from flooding the people who judge the proposals.
+    public static final int MAX_PROPOSALS_PER_RUN = 20;
+
+    // A letter first, then at most 99 letters, digits, underscores, dots or hyphens. Only plain ASCII, so no
+    // look-alike letter of another alphabet gets in.
+    public static final String VALUE_NAME_PATTERN = "[A-Za-z][A-Za-z0-9_.-]{0,99}";
+}

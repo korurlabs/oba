@@ -20,6 +20,8 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.hibernate.type.SqlTypes;
 
 // 3. Java SDK
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -94,4 +96,26 @@ public class DutyActionProposal extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "kind", nullable = false, updatable = false)
     private DutyActionKind kind;
+
+    /**
+     * Purpose:
+     * Gives the values of the action to read. An attempt to change the returned map throws.
+     *
+     * Bigger picture:
+     * What was proposed never changes, so a caller gets a copy instead of the map of the proposal. A row written with
+     * plain SQL can hold a name without a value, and the copy keeps it, which {@link Map#copyOf(Map)} would refuse.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @return the values by name, unmodifiable, or null when the proposal has none
+     */
+    public Map<String, String> getActionValues() {
+        // A proposal that is still being built can lack its values, and there is nothing to copy then.
+        if (actionValues == null) {
+            return null;
+        }
+        return Collections.unmodifiableMap(new LinkedHashMap<>(actionValues));
+    }
 }
