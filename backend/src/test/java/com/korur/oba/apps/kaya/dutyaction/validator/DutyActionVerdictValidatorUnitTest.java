@@ -31,16 +31,21 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
+import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionVerdictExceptionLogConstant;
 import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Proves the checks of a verdict on a proposed action: which reason it may hold, who may give it and when the action
- * can still be judged.
+ * Proves the checks of a verdict on a proposed action: what it must hold, whether the action exists, who may give it
+ * and when the action can still be judged.
  *
  * Bigger picture:
  * A stored verdict can not be changed, so each refusal must happen before it, with its own error code. The reason is
@@ -69,6 +74,67 @@ class DutyActionVerdictValidatorUnitTest {
 
     @InjectMocks
     private DutyActionVerdictValidator dutyActionVerdictValidator;
+
+    @Nested
+    @DisplayName("Checking that a verdict has a decision")
+    class EnsureDecisionGiven {
+
+        @ParameterizedTest
+        @EnumSource(DutyActionDecision.class)
+        @DisplayName("Each decision is accepted without a log line")
+        void givenDecision_passes(DutyActionDecision decision) {
+            // Act and Assert: the verdict has a decision.
+            assertThatCode(() -> dutyActionVerdictValidator.ensureDecisionGiven(proposalId, decision))
+                    .doesNotThrowAnyException();
+            Mockito.verifyNoInteractions(loggingService);
+        }
+
+        @Test
+        @DisplayName("A verdict without a decision is refused with GEN_VAL_002, logged by id and code only")
+        void missingDecision_isRefused() {
+            // Act and Assert: the verdict is refused.
+            assertThatThrownBy(() -> dutyActionVerdictValidator.ensureDecisionGiven(proposalId, null))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
+                            assertThat(refusal.getErrorCode()).isEqualTo("GEN_VAL_002"));
+            Mockito.verify(loggingService).info(LogPrefix.fromClass(DutyActionVerdictValidator.class),
+                    LogLayer.VALIDATOR, DutyActionVerdictExceptionLogConstant.VERDICT_NOT_ALLOWED, proposalId,
+                    "GEN_VAL_002");
+            Mockito.verifyNoMoreInteractions(loggingService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that the action to judge was found")
+    class EnsureProposalFound {
+
+        @Test
+        @DisplayName("A found action is returned without a log line")
+        void foundProposal_isReturned() {
+            // Arrange: the lookup found the action.
+            DutyActionProposal proposal = DutyActionProposal.builder().id(proposalId).build();
+
+            // Act: the check reads the lookup.
+            DutyActionProposal found = dutyActionVerdictValidator.ensureProposalFound(Optional.of(proposal),
+                    proposalId);
+
+            // Assert: the caller gets the action.
+            assertThat(found).isSameAs(proposal);
+            Mockito.verifyNoInteractions(loggingService);
+        }
+
+        @Test
+        @DisplayName("An action that was not found is refused with KAY_DTY_026, logged by id and code only")
+        void missingProposal_isRefused() {
+            // Act and Assert: the verdict is refused.
+            assertThatThrownBy(() -> dutyActionVerdictValidator.ensureProposalFound(Optional.empty(), proposalId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException refusal) ->
+                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_026"));
+            Mockito.verify(loggingService).info(LogPrefix.fromClass(DutyActionVerdictValidator.class),
+                    LogLayer.VALIDATOR, DutyActionVerdictExceptionLogConstant.PROPOSAL_NOT_FOUND, proposalId,
+                    "KAY_DTY_026");
+            Mockito.verifyNoMoreInteractions(loggingService);
+        }
+    }
 
     @Nested
     @DisplayName("Checking the reason of a verdict")

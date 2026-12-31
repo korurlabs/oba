@@ -361,6 +361,53 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Reading a run of an organization for another domain")
+    class GetRunOfOrganization {
+
+        private final LogPrefix prefix = LogPrefix.fromClass(AgentRunQueryServiceImpl.class);
+        private final UUID runId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("The run is returned whichever agent it belongs to, and only its id is logged")
+        void runOfTheOrganization_isReturned() {
+            // Arrange: the organization has the run of some agent.
+            AgentRun run = AgentRun.builder().id(runId).organizationId(organizationId)
+                    .agentUserId(UUID.randomUUID()).build();
+            when(agentRunRepository.findByIdAndOrganizationId(runId, organizationId)).thenReturn(Optional.of(run));
+
+            // Act: the run is read.
+            AgentRun found = service.getRunOfOrganization(organizationId, runId);
+
+            // Assert: the caller gets the run, and the start and end lines hold its id.
+            assertThat(found).isSameAs(run);
+            verify(loggingService).observe(prefix, LogLayer.SERVICE,
+                    AgentRunQueryServiceLogConstant.RUN_OF_ORGANIZATION_FINDING, runId);
+            verify(loggingService).observe(prefix, LogLayer.SERVICE,
+                    AgentRunQueryServiceLogConstant.RUN_OF_ORGANIZATION_FOUND, runId);
+            verifyNoMoreInteractions(loggingService);
+        }
+
+        @Test
+        @DisplayName("A run the organization does not have is refused with KAY_AGW_012, and only ids are logged")
+        void missingRun_isRefused() {
+            // Arrange: the organization has no such run.
+            when(agentRunRepository.findByIdAndOrganizationId(runId, organizationId)).thenReturn(Optional.empty());
+
+            // Act: the run is read.
+            Throwable refusal = catchThrowable(() -> service.getRunOfOrganization(organizationId, runId));
+
+            // Assert: it is refused, with the start line and the refusal line only.
+            assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+            verify(loggingService).observe(prefix, LogLayer.SERVICE,
+                    AgentRunQueryServiceLogConstant.RUN_OF_ORGANIZATION_FINDING, runId);
+            verify(loggingService).warn(LogPrefix.fromClass(AgentRunValidator.class), LogLayer.VALIDATOR,
+                    AgentRunExceptionLogConstant.RUN_NOT_FOUND, runId, organizationId);
+            verifyNoMoreInteractions(loggingService);
+        }
+    }
+
+    @Nested
     @DisplayName("Finding the agent's next run")
     class FindNext {
 
