@@ -364,3 +364,18 @@ func TestProposeActionReadsStdinOnce(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentRunHelpNamesTheExitThatStopsNoRun checks that the help of the group, which tells a
+// session to stop working on a run after exit 4, names the one refusal after which the run can go
+// on. A session on a ticket run that follows the help would otherwise stop a healthy run.
+func TestAgentRunHelpNamesTheExitThatStopsNoRun(t *testing.T) {
+	out, _, err := run(t, "agent-run", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "The exception is KAY_AGW_053 from 'propose-action': it exits 4 too, but it only means that the run " +
+		"works on a ticket, and that run can go on."
+	if !strings.Contains(out, want) {
+		t.Errorf("the help does not hold %q:\n%s", want, out)
+	}
+}
