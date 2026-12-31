@@ -2,8 +2,8 @@ package com.korur.oba.apps.kaya.dutyaction.constant.service;
 
 /**
  * Purpose:
- * Holds the log messages of the service that stores proposed actions. They carry ids and counts only, never a part of
- * a proposal.
+ * Holds the log messages of the services that store and read proposed actions. They carry ids and counts only, never
+ * a part of a proposal.
  *
  * Bigger picture:
  * What an agent proposes may repeat what a customer wrote, so it must never reach a log line. Kept final with a
@@ -24,4 +24,6 @@ public final class DutyActionProposalServiceLogConstant {
     public static final String ACTION_PROPOSED = "Proposed an action for agent run {}";
     public static final String VALUES_COPYING = "Copying the values of the action that agent run {} proposes";
     public static final String VALUES_COPIED = "Copied the values of the action that agent run {} proposes, values: {}";
+    public static final String REVIEWER_AGENT_READING = "Reviewer agent {} reads proposed action {}";
+    public static final String REVIEWER_AGENT_READ = "Reviewer agent {} has read proposed action {}";
 }

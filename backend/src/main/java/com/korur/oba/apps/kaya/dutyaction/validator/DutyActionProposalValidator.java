@@ -38,7 +38,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * A proposal is the untrusted output of an agent. A refusal names the bad part by its error code only: the content may
  * repeat what a customer wrote, so none of it reaches a log line or an answer. These checks cover fixed rules only,
- * not whether the action is a good idea. The reviewer agent is meant to judge that, but no proposal is judged or run
+ * not whether the action is a good idea. The reviewer agent judges that, and
+ * {@link com.korur.oba.apps.kaya.dutyaction.service.DutyActionVerdictService} stores its verdict. No proposal is run
  * yet. An accepted text is kept exactly as written. The reason and the expectation can hold characters that their
  * reader does not see, such as a zero-width space, a mark that turns the reading direction or a control character that
  * a terminal acts on. Whoever shows a proposal must make those visible or harmless.

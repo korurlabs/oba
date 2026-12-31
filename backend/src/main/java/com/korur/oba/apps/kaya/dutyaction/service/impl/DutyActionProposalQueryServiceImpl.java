@@ -1,0 +1,74 @@
+package com.korur.oba.apps.kaya.dutyaction.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
+import com.korur.oba.apps.kaya.dutyaction.constant.service.DutyActionProposalServiceLogConstant;
+import com.korur.oba.apps.kaya.dutyaction.dto.response.DutyActionReviewResponse;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.mapper.DutyActionProposalMapper;
+import com.korur.oba.apps.kaya.dutyaction.repository.DutyActionProposalRepository;
+import com.korur.oba.apps.kaya.dutyaction.service.DutyActionProposalQueryService;
+import com.korur.oba.apps.kaya.dutyaction.validator.DutyActionVerdictValidator;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Purpose:
+ * Reads a proposed action for the reviewer agent, shaped by {@link DutyActionProposalMapper}.
+ *
+ * Bigger picture:
+ * The organization comes from the reviewer agent and never from the request. A read takes no lock, so it never holds up
+ * a verdict or a stop of the duty. The logs hold ids only, because the content is untrusted text of an agent.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-31
+ * @updated 2026-12-31
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class DutyActionProposalQueryServiceImpl implements DutyActionProposalQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DutyActionProposalQueryServiceImpl.class);
+
+    private final DutyActionProposalRepository dutyActionProposalRepository;
+    private final DutyActionProposalMapper dutyActionProposalMapper;
+    private final DutyActionVerdictValidator dutyActionVerdictValidator;
+    private final AgentReviewValidator agentReviewValidator;
+    private final LoggingService loggingService;
+
+    @Override
+    public DutyActionReviewResponse getProposalForReview(User reviewer, UUID proposalId) {
+        // Only the configured reviewer agent may read. Any other caller is refused before anything is read, so it
+        // learns nothing of the action.
+        agentReviewValidator.ensureReviewerAgent(reviewer);
+        // Record which action is asked for. Only now is it certain that the caller is the reviewer agent.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DutyActionProposalServiceLogConstant.REVIEWER_AGENT_READING, reviewer.getId(), proposalId);
+        // The reviewer reads only actions of its own organization.
+        Optional<DutyActionProposal> foundProposal = dutyActionProposalRepository.findByIdAndOrganizationId(proposalId,
+                reviewer.getAgentDetail().getOrganizationId());
+        // An unknown action and an action of another organization get the same answer.
+        DutyActionProposal proposal = dutyActionVerdictValidator.ensureProposalFound(foundProposal, proposalId);
+        // Add the notice, the duty and the time of expiry, and show hidden characters as markers.
+        DutyActionReviewResponse proposalForReview = dutyActionProposalMapper.toReviewResponse(proposal);
+        // Record that the reviewer agent got the action.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                DutyActionProposalServiceLogConstant.REVIEWER_AGENT_READ, reviewer.getId(), proposalId);
+        return proposalForReview;
+    }
+}
