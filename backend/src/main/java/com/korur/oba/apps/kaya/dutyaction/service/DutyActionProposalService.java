@@ -18,8 +18,8 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * The write side of the duty action domain. A proposal is only put on record, and a stored proposal never changes. Code
- * checks the fixed rules only. The reviewer agent is meant to judge what is stored, but no proposal is judged or run
- * yet.
+ * checks the fixed rules only. Whether a stored action is a good idea is for the reviewer agent to judge, and
+ * {@link DutyActionVerdictService} stores its verdict. No proposal is run yet.
  *
  * @docType STANDARD
  * @author oba-agent-1
