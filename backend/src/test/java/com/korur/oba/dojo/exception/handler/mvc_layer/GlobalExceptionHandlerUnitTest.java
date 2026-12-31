@@ -2,10 +2,17 @@ package com.korur.oba.dojo.exception.handler.mvc_layer;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.mockito.invocation.Invocation;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
@@ -26,16 +33,21 @@ import java.util.List;
 // 4. Internal
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.exception.constant.ExceptionConstant;
+import com.korur.oba.dojo.exception.constant.ExceptionHandlerLogConstant;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.enums.ExceptionUpstreamError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -183,6 +195,9 @@ class GlobalExceptionHandlerUnitTest {
     @Nested
     class UnreadableBody {
 
+        /** A word that stands for anything a client may write in a body. */
+        private static final String MARKER = "zeester";
+
         private MockMvc mockMvc;
 
         /**
@@ -293,6 +308,60 @@ class GlobalExceptionHandlerUnitTest {
                     .andExpect(jsonPath("$.message").value(ExceptionConstant.MSG_MALFORMED_JSON))
                     .andExpect(jsonPath("$.error.code").value(ExceptionApiError.BAD_REQUEST.getCode()))
                     .andExpect(jsonPath("$.error.errorValues.error").value(ExceptionConstant.MSG_MALFORMED_JSON));
+        }
+
+        private static List<Arguments> unreadableBodies() {
+            return List.of(
+                    Arguments.of(Named.of("unknown token", "{\"version\": " + MARKER + "}"), "StreamReadException"),
+                    Arguments.of(Named.of("top-level text", "\"" + MARKER + "\""), "MismatchedInputException"),
+                    Arguments.of(Named.of("text for a number", "{\"version\": \"" + MARKER + "\"}"), "InvalidFormatException"),
+                    Arguments.of(Named.of("unknown text for a boolean", "{\"version\": 1, \"flag\": \"" + MARKER + "\"}"),
+                            "InvalidFormatException"));
+        }
+
+        private void assertLogHoldsNothingOfTheBody() {
+            for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertFalse(argument instanceof Throwable, "a Throwable reached the log");
+                    assertFalse(String.valueOf(argument).contains(MARKER), "the marker reached the log");
+                }
+            }
+        }
+
+        @ParameterizedTest
+        @MethodSource("unreadableBodies")
+        @DisplayName("An unreadable body is logged by its failure type only")
+        void unreadableBody_keepsItsContentOutOfTheLog(String json, String failureType) throws Exception {
+            // Act: the body is refused.
+            send(json).andExpect(status().isBadRequest());
+
+            // Assert: one line with the failure type is logged, and no log call holds the marker.
+            verify(loggingService).info(any(), eq(LogLayer.HANDLER),
+                    eq(ExceptionHandlerLogConstant.LOG_UNREADABLE_BODY), eq(failureType));
+            assertLogHoldsNothingOfTheBody();
+        }
+
+        @Test
+        @DisplayName("An empty body has no cause, so the Spring failure is named in the log")
+        void emptyBody_logsTheSpringFailure() throws Exception {
+            // Act: nothing is sent.
+            send("").andExpect(status().isBadRequest());
+
+            // Assert: the exception itself gives the type.
+            verify(loggingService).info(any(), eq(LogLayer.HANDLER),
+                    eq(ExceptionHandlerLogConstant.LOG_UNREADABLE_BODY), eq("HttpMessageNotReadableException"));
+        }
+
+        @Test
+        @DisplayName("A missing primitive is logged without any detail of the body")
+        void missingPrimitive_logsNoDetailOfTheBody() throws Exception {
+            // Act: the version is missing, and another field holds the marker.
+            assertRequired(send("{\"flag\": true, \"note\": \"" + MARKER + "\"}"), "version");
+
+            // Assert: the fixed text is logged without an argument, so not even the field path is in it.
+            verify(loggingService).warn(any(), eq(LogLayer.HANDLER),
+                    eq(ExceptionHandlerLogConstant.LOG_REQUIRED_PRIMITIVE_MISSING));
+            assertLogHoldsNothingOfTheBody();
         }
     }
 }

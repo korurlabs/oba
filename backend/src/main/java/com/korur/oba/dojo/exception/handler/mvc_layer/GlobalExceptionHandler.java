@@ -183,7 +183,7 @@ public class GlobalExceptionHandler {
      * A number or true/false field of a primitive type, such as "long version", cannot hold null,
      * so Jackson refuses the body when the field is missing or null, see
      * {@link #isNullForPrimitive(MismatchedInputException)}. That is a missing value, not
-     * broken JSON, so {@link #requiredPrimitiveMissing(MismatchedInputException, HttpMessageNotReadableException)}
+     * broken JSON, so {@link #requiredPrimitiveMissing(MismatchedInputException)}
      * answers 422 in the same shape as {@link #handleMethodArgumentNotValidException}. This check
      * comes after step 2 because {@link InvalidFormatException} is itself a
      * {@link MismatchedInputException}, and a wrong-type value keeps its 400.
@@ -196,7 +196,7 @@ public class GlobalExceptionHandler {
      * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-31
      * @param ex the failure Spring raised while reading the request body
      * @return 422 UNPROCESSABLE ENTITY for a missing required primitive, otherwise 400 BAD REQUEST
      *         with field feedback for a wrong-type value or the malformed JSON message
@@ -230,7 +230,7 @@ public class GlobalExceptionHandler {
                 // was left out or sent as null; the client is told which field is missing, in the
                 // validation format, instead of "malformed JSON".
                 case MismatchedInputException mie when isNullForPrimitive(mie) -> {
-                    return requiredPrimitiveMissing(mie, ex);
+                    return requiredPrimitiveMissing(mie);
                 }
                 // Broken syntax or any other mismatch has no single field to blame, so the client gets
                 // the general "malformed JSON" answer it has today.
@@ -238,7 +238,16 @@ public class GlobalExceptionHandler {
             }
         }
 
-        loggingService.error(LOG_PREFIX, LogLayer.HANDLER, ex.getMessage(), ex);
+        // A body that was never parsed has no cause, so the Spring failure itself names the problem.
+        Throwable failure = ex.getCause();
+        if (failure == null) {
+            failure = ex;
+        }
+
+        // Only the failure type is logged: the message and the stack trace can quote the body, and the
+        // field path can hold names the client chose, such as the keys of a map.
+        loggingService.info(LOG_PREFIX, LogLayer.HANDLER, ExceptionHandlerLogConstant.LOG_UNREADABLE_BODY,
+                failure.getClass().getSimpleName());
         return asJson(ResponseUtil.error(HttpStatus.BAD_REQUEST, outerMessage, new ErrorResponse(
                 ExceptionApiError.BAD_REQUEST.getCode(),
                 ExceptionApiError.BAD_REQUEST.getMessage(),
@@ -303,17 +312,17 @@ public class GlobalExceptionHandler {
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-31
      * @param mie the Jackson failure that names the primitive field without a value
-     * @param ex the Spring failure that wraps it, whose message is logged
      * @return 422 UNPROCESSABLE ENTITY with the missing field in the error details
      */
-    private ResponseEntity<CustomResponse<Void>> requiredPrimitiveMissing(MismatchedInputException mie,
-                                                                         HttpMessageNotReadableException ex) {
+    private ResponseEntity<CustomResponse<Void>> requiredPrimitiveMissing(MismatchedInputException mie) {
         Map<String, Object> validationErrors = new HashMap<>();
         validationErrors.put(fieldPathOf(mie), ExceptionConstant.MSG_REQUIRED_VALUE);
 
-        loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, ExceptionHandlerLogConstant.LOG_REQUIRED_PRIMITIVE_MISSING, ex.getMessage());
+        // The field path goes only into the answer, not into the log: it can hold names the client chose,
+        // such as the keys of a map.
+        loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, ExceptionHandlerLogConstant.LOG_REQUIRED_PRIMITIVE_MISSING);
         return asJson(ResponseUtil.error(HttpStatus.UNPROCESSABLE_ENTITY, ExceptionConstant.MSG_VALIDATION_ERROR, new ErrorResponse(
                 ExceptionValidationError.VALIDATION.getCode(),
                 ExceptionValidationError.VALIDATION.getMessage(),
@@ -328,14 +337,14 @@ public class GlobalExceptionHandler {
      *
      * Bigger picture:
      * Both {@link #handleHttpMessageNotReadableException} for a wrong-type value and
-     * {@link #requiredPrimitiveMissing(MismatchedInputException, HttpMessageNotReadableException)}
+     * {@link #requiredPrimitiveMissing(MismatchedInputException)}
      * name the field this way, so a nested field reads the same in every answer. When Jackson gives
      * no usable path, {@link ExceptionConstant#FALLBACK_UNKNOWN_FIELD} is returned.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
-     * @updated 2026-12-06
+     * @updated 2026-12-31
      * @param failure the Jackson failure that carries the path to the field
      * @return the field path, or {@link ExceptionConstant#FALLBACK_UNKNOWN_FIELD} when there is none
      */
