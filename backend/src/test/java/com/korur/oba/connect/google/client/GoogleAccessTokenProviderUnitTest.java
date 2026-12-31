@@ -280,15 +280,15 @@ class GoogleAccessTokenProviderUnitTest {
         @ParameterizedTest(name = "{0}: {1}")
         @MethodSource(UNUSABLE_ANSWERS)
         @DisplayName("An answer that cannot be used ends the sign-in at once")
-        void unusableAnswer_isNotRepeated(GoogleCall call, String situation, ResponseCreator answer) {
+        void unusableAnswer_isNotRepeated(GoogleCall call, String situation, ResponseCreator answer, String detail) {
             // Arrange: Google answers the call with something else than a token.
             expectSuccessBefore(call);
             expectCall(call, ExpectedCount.once()).andRespond(answer);
 
-            // Act and Assert: the sign-in fails without a wait, and one error names the call.
+            // Act and Assert: the sign-in fails without a wait; one error names the call and what was wrong.
             assertSignInFails("GGL_UPS_005");
             assertThat(waits).isEmpty();
-            assertLoggedFailures(call, 0, call.step);
+            assertLoggedFailures(call, 0, detail);
         }
 
         @Test
@@ -350,20 +350,24 @@ class GoogleAccessTokenProviderUnitTest {
         return failures;
     }
 
-    /** Answers without a usable token, for each call: the call, the situation and the answer. */
+    /** Answers without a usable token, for each call: the call, the situation, the answer and the detail logged. */
     static List<Arguments> unusableAnswersAtEachCall() {
         List<Arguments> answers = new ArrayList<>();
         // Each answer can come from either call.
         for (GoogleCall call : GoogleCall.values()) {
             answers.add(Arguments.of(call, "redirect", withStatus(HttpStatus.TEMPORARY_REDIRECT)
-                    .location(URI.create("https://elsewhere.example.com/" + ACCOUNT))));
-            answers.add(Arguments.of(call, "over the size limit", anAnswerOfSize(MAX_ANSWER_BYTES + 1)));
-            answers.add(Arguments.of(call, "empty", withSuccess()));
-            answers.add(Arguments.of(call, "not JSON", withSuccess(FEDERATED_TOKEN, MediaType.TEXT_PLAIN)));
-            answers.add(Arguments.of(call, "JSON null", withSuccess("null", MediaType.APPLICATION_JSON)));
-            answers.add(Arguments.of(call, "missing token", withSuccess("{}", MediaType.APPLICATION_JSON)));
+                    .location(URI.create("https://elsewhere.example.com/" + ACCOUNT)), "307"));
+            answers.add(Arguments.of(call, "over the size limit", anAnswerOfSize(MAX_ANSWER_BYTES + 1),
+                    String.valueOf(MAX_ANSWER_BYTES)));
+            answers.add(Arguments.of(call, "empty", withSuccess(), "MismatchedInputException"));
+            answers.add(Arguments.of(call, "not JSON", withSuccess(FEDERATED_TOKEN, MediaType.TEXT_PLAIN),
+                    "StreamReadException"));
+            answers.add(Arguments.of(call, "JSON null", withSuccess("null", MediaType.APPLICATION_JSON),
+                    call.step));
+            answers.add(Arguments.of(call, "missing token", withSuccess("{}", MediaType.APPLICATION_JSON),
+                    call.step));
             answers.add(Arguments.of(call, "blank token",
-                    withSuccess("{\"access_token\":\" \"}", MediaType.APPLICATION_JSON)));
+                    withSuccess("{\"access_token\":\" \"}", MediaType.APPLICATION_JSON), call.step));
         }
         return answers;
     }
