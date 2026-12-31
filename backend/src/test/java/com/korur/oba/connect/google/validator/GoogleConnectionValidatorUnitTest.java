@@ -31,23 +31,27 @@ import java.util.ArrayList;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.connect.google.dto.api.GoogleApiTokenResponse;
 import com.korur.oba.connect.google.properties.GoogleConnectionProperties;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static com.korur.oba.connect.google.constant.validator.GoogleConnectionValidatorLogConstant.NOT_CONFIGURED;
+import static com.korur.oba.connect.google.constant.validator.GoogleConnectionValidatorLogConstant.TOKEN_UNUSABLE;
 
 /**
  * Purpose:
  * Which settings of the Google connection count as missing, and that an operator reads their names while no
- * value reaches a log line or the client. The log line is the outcome an operator gets, so it is asserted.
+ * value reaches a log line or the client. Also which tokens of Google are refused before they are used. The log
+ * line is the outcome an operator gets, so it is asserted.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-30
- * @updated 2026-12-30
+ * @updated 2026-12-31
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("The checks of the Google connection")
@@ -59,6 +63,7 @@ class GoogleConnectionValidatorUnitTest {
     private static final String AUDIENCE = "//iam.googleapis.com/projects/123456789012"
             + "/locations/global/workloadIdentityPools/example-pool/providers/example-provider";
     private static final String ACCOUNT = "example-reader@example-project.iam.gserviceaccount.com";
+    private static final String STEP = "token exchange";
     private static final String INVALID_SETTINGS =
             "com.korur.oba.connect.google.validator.GoogleConnectionValidatorUnitTest#invalidSettings";
 
@@ -285,6 +290,59 @@ class GoogleConnectionValidatorUnitTest {
         }
     }
 
+    @Nested
+    @DisplayName("Refusing an answer of Google without a usable token")
+    class EnsureUsableToken {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"token-value", "!token.value_with/signs+and=~"})
+        @DisplayName("A token of visible ASCII characters passes quietly and is not logged")
+        void usableToken_passes(String token) {
+            // Arrange: Google answered with a token that fits in a header.
+            GoogleConnectionValidator validator = aValidator(AUDIENCE, ACCOUNT, true);
+            GoogleApiTokenResponse answer = new GoogleApiTokenResponse(token);
+
+            // Act and Assert: the token may be used.
+            assertThatCode(() -> validator.ensureUsableToken(answer, STEP)).doesNotThrowAnyException();
+            // Nothing is logged that an operator would have to read, and the token at no level.
+            assertThat(findLevelsAboveDebug()).isEmpty();
+            assertThat(findLoggedText()).doesNotContain(token);
+        }
+
+        @Test
+        @DisplayName("An answer that is JSON null is refused and the call is named")
+        void nullAnswer_isRefused() {
+            // Arrange: the body of Google's answer was JSON null.
+            GoogleConnectionValidator validator = aValidator(AUDIENCE, ACCOUNT, true);
+
+            // Act: the answer is checked.
+            BadGatewayException refusal = catchThrowableOfType(BadGatewayException.class,
+                    () -> validator.ensureUsableToken(null, STEP));
+
+            // Assert: the answer is refused and one error names the call.
+            assertAnswerRefusedWithoutDetails(refusal);
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {" ", "example value", " example-value", "example-value ", "example-value\n",
+                "example\r\nvalue", "example\tvalue", "example\u0000value", "example\u007Fvalue", "example-v\u00E4lue"})
+        @DisplayName("A missing or blank token, or one with a character no header may hold, is refused and not logged")
+        void unusableToken_isRefused(String token) {
+            // Arrange: Google's answer holds no token that can be sent on.
+            GoogleConnectionValidator validator = aValidator(AUDIENCE, ACCOUNT, true);
+            GoogleApiTokenResponse answer = new GoogleApiTokenResponse(token);
+
+            // Act: the answer is checked.
+            BadGatewayException refusal = catchThrowableOfType(BadGatewayException.class,
+                    () -> validator.ensureUsableToken(answer, STEP));
+
+            // Assert: the answer is refused, one error names the call, and no part of the token is logged.
+            assertAnswerRefusedWithoutDetails(refusal);
+            assertThat(findLoggedText()).doesNotContain("example");
+        }
+    }
+
     /** One setting of each row has another shape: the situation, the audience, the account and the invalid key. */
     static List<Arguments> invalidSettings() {
         String longProject = "a.".repeat(9_999) + "a";
@@ -329,6 +387,17 @@ class GoogleConnectionValidatorUnitTest {
         assertThat(refusal.getErrorValues()).isNull();
         assertThat(refusal.getErrorMessage()).isEqualTo("The Google connection is not configured on this server.")
                 .doesNotContain(AUDIENCE_KEY, ACCOUNT_KEY, ISSUER_KEY);
+    }
+
+    /** The client learns that the answer could not be used, and one error tells the operator at which call. */
+    private void assertAnswerRefusedWithoutDetails(BadGatewayException refusal) {
+        assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(refusal.getErrorCode()).isEqualTo("GGL_UPS_005");
+        assertThat(refusal.getErrorValues()).isNull();
+        assertThat(refusal.getCause()).isNull();
+        assertThat(refusal.getErrorMessage()).isEqualTo("Google sent an answer that could not be used.");
+        verify(loggingService).error(any(), eq(LogLayer.VALIDATOR), eq(TOKEN_UNUSABLE), eq(STEP));
+        assertThat(findLevelsAboveDebug()).containsExactly("error");
     }
 
     /** The level of every log line an operator reads in production, in order. */
