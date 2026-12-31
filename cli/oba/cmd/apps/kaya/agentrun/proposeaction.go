@@ -32,15 +32,25 @@ func newProposeActionCmd() *cobra.Command {
 		Short: "Propose a marketing action for a duty run's duty",
 		Long: fmt.Sprintf("Proposes a marketing action for the duty that run --id works: the kind of action (--kind), "+
 			"its values (--values-file), why the run proposes it (--reason-file) and what it should bring about "+
-			"(--expectation-file). The proposal is stored for a person to judge; nothing is run. The command is "+
-			"for duty runs only, not for a run that works on a ticket.\n\n"+
+			"(--expectation-file). The command is for duty runs only, not for a run that works on a ticket.\n\n"+
+			"The server checks fixed rules and stores a proposal that keeps them; nothing is run. The reviewer "+
+			"agent is meant to judge what is stored, but as of today no proposal is judged or run.\n\n"+
 			"As of today the kinds are ADS_CAMPAIGN_PAUSE, TAGS_TAG_PAUSE and SOCIAL_POST_PUBLISH. The server "+
 			"decides which it takes, and its refusal of any other (KAY_DTY_013) names the current ones.\n\n"+
 			"The values file holds one JSON object whose values are all texts, so write a number or a boolean in "+
 			"quotes:\n\n"+
 			"  {\"campaign\": \"sample-campaign\"}\n\n"+
-			"The server takes 1 to 20 values. A file that is not such an object, holds a name twice or is over %d "+
-			"bytes is refused before anything is sent.\n\n"+
+			"As of today each kind takes exactly these names, all required, no others, and in lower case:\n\n"+
+			"  - ADS_CAMPAIGN_PAUSE takes campaign\n"+
+			"  - TAGS_TAG_PAUSE takes tag\n"+
+			"  - SOCIAL_POST_PUBLISH takes network and text\n\n"+
+			"The server alone decides on the names, and its refusal of any others (KAY_DTY_019) lists the current "+
+			"ones. It also refuses a value that is empty, only white space or over 2000 characters (KAY_DTY_014), "+
+			"and one with a character that its reader can not see, such as a zero-width, direction-changing or "+
+			"control character (KAY_DTY_020). Tabs, line breaks, accents and plain emoji are allowed, but an emoji "+
+			"written with a variation selector or a zero-width joiner is refused.\n\n"+
+			"A file that is not such an object, holds a name twice or is over %d bytes is refused before anything "+
+			"is sent.\n\n"+
 			"The reason and the expectation are sent exactly as read. One that is empty or only white space, is "+
 			"not UTF-8, holds a NUL or is over %d characters is refused before anything is sent. Every Unicode "+
 			"code point counts as one character, also one above U+FFFF.\n\n"+
@@ -53,7 +63,7 @@ func newProposeActionCmd() *cobra.Command {
 			"it, nor which reason and expectation were stored.\n\n"+
 			"Exit codes: 0 the proposal is stored; 4 the API refused the call with a 409 and an agent work code "+
 			"(KAY_AGW_...); 2 not found; 3 refused; 1 any other error. What they mean for the run:\n\n"+
-			"  - KAY_DTY_013 to KAY_DTY_018 exit 1, and the run can go on. After KAY_DTY_018 it has proposed all\n"+
+			"  - KAY_DTY_013 to KAY_DTY_020 exit 1, and the run can go on. After KAY_DTY_018 it has proposed all\n"+
 			"    the actions it may. A refusal before anything is sent exits 1 too, and the run can go on.\n"+
 			"  - KAY_AGW_019 (the run is not running) and KAY_AGW_054 (its duty is stopped) exit 4: stop working\n"+
 			"    on the run.\n"+

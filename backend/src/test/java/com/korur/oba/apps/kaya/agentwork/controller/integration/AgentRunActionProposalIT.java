@@ -96,7 +96,15 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         return proposal;
     }
 
-    // A proposal with the given JSON as its values and a marker in both texts.
+    // The parts of a valid proposal to publish a post, whose kind takes two values. The map may be changed.
+    private static Map<String, Object> validPostProposal() {
+        Map<String, Object> proposal = validProposal();
+        proposal.put("kind", DutyActionKind.SOCIAL_POST_PUBLISH.name());
+        proposal.put("values", DutyActionProposalFixture.samplePostValues());
+        return proposal;
+    }
+
+    // A campaign pause with the given JSON as its values and a marker as its reason and its expectation.
     private static String markedBody(String valuesJson) {
         return "{\"kind\":\"ADS_CAMPAIGN_PAUSE\",\"values\":" + valuesJson + ",\"reason\":\"" + MARKER
                 + "\",\"expectation\":\"" + MARKER + "\"}";
@@ -158,10 +166,11 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         @Test
         @DisplayName("A running duty run proposes an action: 201 without data, stored for its duty as sent")
         void runningDutyRun_storesTheProposalForItsDuty() throws Exception {
-            // Arrange: one value has spaces around it, a line break, quotes and an accent, which nothing may change.
-            Map<String, String> values = DutyActionProposalFixture.sampleValues();
-            values.put("note", "  Sample \"note\"\nwith an \u00E9 ");
-            Map<String, Object> proposal = validProposal();
+            // Arrange: the text of a post has spaces around it, a line break, quotes and an accent, which nothing may
+            // change.
+            Map<String, String> values = DutyActionProposalFixture.samplePostValues();
+            values.put("text", "  Sample \"post\"\nwith an \u00E9 ");
+            Map<String, Object> proposal = validPostProposal();
             proposal.put("values", values);
 
             // Act: the session proposes the action.
@@ -174,7 +183,7 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
                     + "action_values::text AS values_json FROM kaya.duty_action_proposals WHERE organization_id = ?",
                     organizationId);
             assertThat(stored).containsAllEntriesOf(Map.of("organization_id", organizationId, "duty_id", dutyId,
-                    "run_id", UUID.fromString(runId), "kind_name", "ADS_CAMPAIGN_PAUSE",
+                    "run_id", UUID.fromString(runId), "kind_name", "SOCIAL_POST_PUBLISH",
                     "reason", DutyActionProposalFixture.REASON, "expectation", DutyActionProposalFixture.EXPECTATION));
             assertThat(JSON.readTree((String) stored.get("values_json"))).isEqualTo(JSON.valueToTree(values));
         }
@@ -197,10 +206,10 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         @Test
         @DisplayName("The same action with another reason and order of values is refused: 409 KAY_DTY_017")
         void sameActionAgain_isRefused() throws Exception {
-            // Arrange: the run proposed an action, and the repeat has the same values in the opposite order.
-            propose(runId, validProposal()).andExpect(status().isCreated());
-            Map<String, Object> repeat = validProposal();
-            repeat.put("values", new TreeMap<>(DutyActionProposalFixture.sampleValues()).descendingMap());
+            // Arrange: the run proposed a post, and the repeat has its two values in the opposite order.
+            propose(runId, validPostProposal()).andExpect(status().isCreated());
+            Map<String, Object> repeat = validPostProposal();
+            repeat.put("values", new TreeMap<>(DutyActionProposalFixture.samplePostValues()).descendingMap());
             repeat.put("reason", "Another sample reason");
 
             // Act: the session proposes the action again.
@@ -341,6 +350,25 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         }
 
         @Test
+        @DisplayName("After wrong value names the run is still running, so the corrected proposal is accepted")
+        void wrongValueNames_leaveTheRunRunningForACorrectedProposal() throws Exception {
+            // Arrange: the session misspells the name of the campaign, which is refused and stores nothing.
+            Map<String, Object> proposal = validProposal();
+            proposal.put("values", Map.of("campain", "sample-campaign"));
+            propose(runId, proposal).andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAY_DTY_019"));
+            assertThat(storedProposals()).isZero();
+            assertThat(run(runId)).containsEntry("state", "RUNNING");
+
+            // Act: the session sends the proposal with the right name.
+            ResultActions answer = propose(runId, validProposal());
+
+            // Assert: it is accepted and stored.
+            answer.andExpect(status().isCreated());
+            assertThat(storedProposals()).isEqualTo(1);
+        }
+
+        @Test
         @DisplayName("A run proposes its 20th action, and the 21st is refused: 409 KAY_DTY_018")
         void twentyFirstAction_isRefused() throws Exception {
             // Arrange
@@ -351,6 +379,7 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
             propose(runId, validProposal()).andExpect(status().isCreated());
             Map<String, Object> newAction = validProposal();
             newAction.put("kind", DutyActionKind.TAGS_TAG_PAUSE.name());
+            newAction.put("values", Map.of("tag", "sample-tag"));
 
             // Act: the session proposes one more action, of another kind.
             ResultActions answer = propose(runId, newAction);
@@ -419,6 +448,28 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
             assertNoTrace(answer, output, "Proposed action of agent run " + runId + " is refused with KAY_DTY_014");
         }
 
+        static List<Arguments> valuesThatBreakARuleOfTheKind() {
+            String campaign = "{\"campaign\":\"" + MARKER;
+            // The zero-width space is sent as a JSON escape, which the server reads as the character itself.
+            return List.of(
+                    Arguments.of(Named.of("an extra name", campaign + "\",\"" + MARKER + "\":\"" + MARKER + "\"}"),
+                            "KAY_DTY_019"),
+                    Arguments.of(Named.of("a hidden character", campaign + "\\u200B\"}"), "KAY_DTY_020"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("valuesThatBreakARuleOfTheKind")
+        @DisplayName("Values that break a rule of their kind get 422 with its code and are in no log line or answer")
+        void valuesThatBreakARuleOfTheKind_leaveNoTrace(String valuesJson, String errorCode, CapturedOutput output)
+                throws Exception {
+            // Act: the session proposes a campaign pause with these values.
+            ResultActions answer = proposeWithDetailedLog(markedBody(valuesJson));
+
+            // Assert: the code names the broken rule, and the log only says which run was refused with that code.
+            answer.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value(errorCode));
+            assertNoTrace(answer, output, "Proposed action of agent run " + runId + " is refused with " + errorCode);
+        }
+
         static List<Arguments> unreadableBodies() {
             // The JSON breaks at a word without quotes, which the parser repeats in its message.
             return List.of(Arguments.of(Named.of("broken JSON", markedBody("{\"" + MARKER + "\":" + MARKER + "}"))),
@@ -441,7 +492,7 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         @DisplayName("A body of one byte above 8 MiB gets 413 KAY_VAL_012 and is in no log line or answer")
         void bodyAboveTheLimit_isRefused(CapturedOutput output) throws Exception {
             // Arrange: the proposal is valid, and spaces after it make the body one byte too large.
-            String marked = markedBody("{\"" + MARKER + "\":\"" + MARKER + "\"}");
+            String marked = markedBody("{\"campaign\":\"" + MARKER + "\"}");
             String body = marked + " ".repeat(SecurityConstant.KAYA_MACHINE_TOKEN_MAX_BODY_BYTES + 1 - marked.length());
 
             // Act: the session sends the body.

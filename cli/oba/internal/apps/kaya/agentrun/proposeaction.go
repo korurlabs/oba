@@ -116,10 +116,12 @@ func actionValuesProblem(raw []byte) string {
 	return ""
 }
 
-// ProposeAction stores proposal as an action of the run's duty, for a person to judge; nothing is
-// run. The API answers a stored proposal without data, so the result is nil, which --json prints as
-// null. The call is never repeated: after a lost answer the action may be stored already, and Kaya
-// then refuses the repeat with KAY_DTY_017, so the caller would see a refusal for a stored action.
+// ProposeAction stores proposal as an action of the run's duty, once the API has checked the fixed
+// rules of its kind. The reviewer agent is meant to judge what is stored, but no proposal is judged
+// or run yet. The API answers a stored proposal without data, so the result is nil, which --json
+// prints as null. The call is never repeated: after a lost answer the action may be stored already,
+// and Kaya then refuses the repeat with KAY_DTY_017, so the caller would see a refusal for a stored
+// action.
 func ProposeAction(ctx context.Context, api *kayaclient.Client, runID string, proposal ActionProposal) (json.RawMessage, error) {
 	data, err := api.AgentRunAction(ctx, runID, "action-proposals", proposal)
 	if err != nil {

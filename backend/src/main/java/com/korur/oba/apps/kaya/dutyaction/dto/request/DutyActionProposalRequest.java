@@ -39,9 +39,11 @@ public record DutyActionProposalRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "ADS_CAMPAIGN_PAUSE")
         String kind,
 
-        @Schema(description = "What the action applies to, as an object of 1 to 20 texts. A name starts with a letter "
-                + "and has at most 100 letters, digits, underscores, dots or hyphens. A text has 1 to 2,000 "
-                + "characters, not only spaces or separators",
+        @Schema(description = "What the action applies to, as an object of texts with exactly the names that the kind "
+                + "takes: ADS_CAMPAIGN_PAUSE takes campaign, TAGS_TAG_PAUSE takes tag, and SOCIAL_POST_PUBLISH takes "
+                + "network and text. A text has 1 to 2,000 characters, not only spaces or separators, and no hidden "
+                + "character such as a zero-width space. Tabs and line breaks are allowed. An emoji written with a "
+                + "variation selector or a zero-width joiner is refused too",
                 implementation = Object.class, types = "object", additionalPropertiesSchema = String.class,
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "{\"campaign\": \"sample-campaign\"}")
         JsonNode values,

@@ -43,8 +43,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Proves the checks of a new proposed action: its kind, the shape of its values, its content, how many one agent run
- * may propose, and that a duty gets the same action only once.
+ * Proves the checks of a new proposed action: its kind, the shape of its values, its content, the fixed rules of its
+ * kind, how many one agent run may propose, and that a duty gets the same action only once.
  *
  * Bigger picture:
  * The agent corrects its proposal by the error code alone, so each part must be refused with its own code. The content
@@ -61,6 +61,11 @@ class DutyActionProposalValidatorUnitTest {
 
     private static final String EMOJI = "\uD83D\uDE00";
     private static final String HEART_WITH_VARIATION_SELECTOR = "\u2764\uFE0F";
+    private static final String EMOJI_WITH_ZERO_WIDTH_JOINER = "\uD83D\uDC69\u200D\uD83D\uDCBB";
+    private static final String ESCAPE_CHARACTER = "\u001B";
+    private static final String LINE_SEPARATOR = "\u2028";
+    private static final String RIGHT_TO_LEFT_OVERRIDE = "\u202E";
+    private static final String ZERO_WIDTH_SPACE = "\u200B";
     private static final String NO_BREAK_SPACE = "\u00A0";
     private static final String NUL = "\u0000";
     private static final String UNPAIRED_SURROGATE = "\uD83D";
@@ -334,9 +339,9 @@ class DutyActionProposalValidatorUnitTest {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("refusedNames")
-        @DisplayName("P2: A bad name is refused, also after good ones")
+        @DisplayName("P2: A bad name is refused, also after a good one")
         void badName_isRefused(String name) {
-            // Arrange: two good values come first, so the check has to read on to the bad name.
+            // Arrange: a good value comes first, so the check has to read on to the bad name.
             Map<String, String> values = DutyActionProposalFixture.sampleValues();
             values.put(name, "Sample text");
             DutyActionProposalInternal proposal = aProposalWithValues(values);
@@ -364,9 +369,9 @@ class DutyActionProposalValidatorUnitTest {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("refusedTexts")
-        @DisplayName("P2: A value that is missing, blank, too long or not storable is refused, also after good ones")
+        @DisplayName("P2: A value that is missing, blank, too long or not storable is refused, also after a good one")
         void badValue_isRefused(String text) {
-            // Arrange: two good values come first, so the check has to read on to the bad one.
+            // Arrange: a good value comes first, so the check has to read on to the bad one.
             Map<String, String> values = DutyActionProposalFixture.sampleValues();
             values.put("budget", text);
             DutyActionProposalInternal proposal = aProposalWithValues(values);
@@ -487,6 +492,185 @@ class DutyActionProposalValidatorUnitTest {
                 for (Object argument : invocation.getArguments()) {
                     assertThat(String.valueOf(argument)).doesNotContain(RECOGNIZABLE_SENTENCE, "sample-campaign",
                             DutyActionProposalFixture.REASON, DutyActionProposalFixture.EXPECTATION);
+                }
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking the fixed rules of the kind of a proposed action")
+    class EnsureRulesOfKindKept {
+
+        // Each kind with exactly the values it takes, and a post with its values the other way around.
+        private static List<Arguments> valuesOfTheirKind() {
+            Map<String, String> postWithTheTextFirst = new LinkedHashMap<>();
+            postWithTheTextFirst.put("text", "Sample post");
+            postWithTheTextFirst.put("network", "sample-network");
+            return List.of(
+                    Arguments.of(DutyActionKind.ADS_CAMPAIGN_PAUSE, DutyActionProposalFixture.sampleValues()),
+                    Arguments.of(DutyActionKind.TAGS_TAG_PAUSE, Map.of("tag", "sample-tag")),
+                    Arguments.of(DutyActionKind.SOCIAL_POST_PUBLISH, DutyActionProposalFixture.samplePostValues()),
+                    Arguments.of(DutyActionKind.SOCIAL_POST_PUBLISH, postWithTheTextFirst));
+        }
+
+        // Every way in which the names can miss those of the kind, with a name for the test report.
+        private static List<Arguments> valuesWithWrongNames() {
+            return List.of(
+                    Arguments.of(Named.of("a name of another kind", DutyActionKind.ADS_CAMPAIGN_PAUSE),
+                            Map.of("tag", "sample-tag")),
+                    Arguments.of(Named.of("an extra name", DutyActionKind.ADS_CAMPAIGN_PAUSE),
+                            Map.of("campaign", "sample-campaign", "note", "Sample note")),
+                    Arguments.of(Named.of("a capital letter", DutyActionKind.ADS_CAMPAIGN_PAUSE),
+                            Map.of("Campaign", "sample-campaign")),
+                    Arguments.of(Named.of("a post without a text", DutyActionKind.SOCIAL_POST_PUBLISH),
+                            Map.of("network", "sample-network")),
+                    Arguments.of(Named.of("a post without a network", DutyActionKind.SOCIAL_POST_PUBLISH),
+                            Map.of("text", "Sample post")));
+        }
+
+        // Texts with a character that a reader does not see, with a name for the test report.
+        private static List<Arguments> textsWithAHiddenCharacter() {
+            return List.of(
+                    Arguments.of(Named.of("a zero-width space", "Sample" + ZERO_WIDTH_SPACE + "text")),
+                    Arguments.of(Named.of("a right-to-left override", "Sample" + RIGHT_TO_LEFT_OVERRIDE + "text")),
+                    Arguments.of(Named.of("an escape character", "Sample" + ESCAPE_CHARACTER + "text")),
+                    Arguments.of(Named.of("a line separator", "Sample" + LINE_SEPARATOR + "text")),
+                    Arguments.of(Named.of("an emoji with a variation selector", HEART_WITH_VARIATION_SELECTOR)),
+                    Arguments.of(Named.of("an emoji with a zero-width joiner", EMOJI_WITH_ZERO_WIDTH_JOINER)));
+        }
+
+        // Texts that a reader sees in full, with a name for the test report.
+        private static List<Arguments> visibleTexts() {
+            return List.of(
+                    Arguments.of(Named.of("a tab", "Sample\ttext")),
+                    Arguments.of(Named.of("line breaks", "First line\nSecond line\r\nThird line")),
+                    Arguments.of(Named.of("an accent", "Caf\u00E9")),
+                    Arguments.of(Named.of("a plain emoji", "Sample " + EMOJI)));
+        }
+
+        // Refused values that hold the recognizable sentence, each in another place.
+        private static List<Arguments> valuesWithARefusedSentence() {
+            return List.of(
+                    Arguments.of(Named.of("in a wrong name", Map.of(RECOGNIZABLE_SENTENCE, "sample-campaign"))),
+                    Arguments.of(Named.of("in the value of a wrong name", Map.of("note", RECOGNIZABLE_SENTENCE))),
+                    Arguments.of(Named.of("in a value with a hidden character",
+                            Map.of("campaign", RECOGNIZABLE_SENTENCE + ZERO_WIDTH_SPACE))));
+        }
+
+        @ParameterizedTest(name = "{0} with {1}")
+        @MethodSource("valuesOfTheirKind")
+        @DisplayName("Values with exactly the names of the kind are accepted, in any order")
+        void exactlyTheNamesOfTheKind_pass(DutyActionKind kind, Map<String, String> values) {
+            // Act and Assert: the values keep the rules of their kind.
+            assertThatCode(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId, kind, values))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("valuesWithWrongNames")
+        @DisplayName("A missing, extra or differently spelled name is refused, without details")
+        void wrongNames_areRefused(DutyActionKind kind, Map<String, String> values) {
+            // Act and Assert: the code names the wrong names, and the answer echoes nothing.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId, kind, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_019");
+                        assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        assertThat(refusal.getErrorValues()).isNull();
+                    });
+        }
+
+        @ParameterizedTest
+        @EnumSource(DutyActionKind.class)
+        @DisplayName("The refusal of wrong names tells which names each kind takes")
+        void refusalOfWrongNames_namesTheValuesOfEveryKind(DutyActionKind allowedKind) {
+            // Arrange: a name that no kind takes.
+            Map<String, String> values = Map.of("unknown", "Sample text");
+
+            // Act and Assert: the agent can read in the message which names belong to the kind.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId,
+                    DutyActionKind.ADS_CAMPAIGN_PAUSE, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
+                        // Every name must stand in the part of the message that is about this kind.
+                        for (String valueName : allowedKind.valueNames()) {
+                            assertThat(refusal.getMessage())
+                                    .containsPattern(allowedKind.name() + " takes [a-z ]*\\b" + valueName + "\\b");
+                        }
+                    });
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("textsWithAHiddenCharacter")
+        @DisplayName("A value with a character that its reader can not see is refused, without details")
+        void hiddenCharacter_isRefused(String text) {
+            // Arrange: the name is right, so only the text can be refused.
+            Map<String, String> values = Map.of("campaign", text);
+
+            // Act and Assert: the code names the hidden character, and the answer echoes nothing.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId,
+                    DutyActionKind.ADS_CAMPAIGN_PAUSE, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_020");
+                        assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        assertThat(refusal.getErrorValues()).isNull();
+                    });
+        }
+
+        @Test
+        @DisplayName("A hidden character is refused in the second value too")
+        void hiddenCharacterInTheSecondValue_isRefused() {
+            // Arrange: the network comes first and is fine, so the check has to read on to the text.
+            Map<String, String> values = DutyActionProposalFixture.samplePostValues();
+            values.put("text", "Sample" + ZERO_WIDTH_SPACE + "post");
+
+            // Act and Assert: the code names the hidden character.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId,
+                    DutyActionKind.SOCIAL_POST_PUBLISH, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
+                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_020"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("visibleTexts")
+        @DisplayName("A value with tabs, line breaks, accents or plain emoji is accepted")
+        void visibleText_passes(String text) {
+            // Arrange: a post with this text.
+            Map<String, String> values = DutyActionProposalFixture.samplePostValues();
+            values.put("text", text);
+
+            // Act and Assert: the values keep the rules of their kind.
+            assertThatCode(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId,
+                    DutyActionKind.SOCIAL_POST_PUBLISH, values))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("When a name is wrong and a value holds a hidden character, the names decide the code")
+        void wrongNameAndHiddenCharacter_areRefusedWithTheCodeOfTheNames() {
+            // Arrange: the only value breaks both rules.
+            Map<String, String> values = Map.of("Campaign", "Sample" + ZERO_WIDTH_SPACE + "text");
+
+            // Act and Assert: the code names the wrong names, which are checked first.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId,
+                    DutyActionKind.ADS_CAMPAIGN_PAUSE, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
+                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_019"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("valuesWithARefusedSentence")
+        @DisplayName("No part of values that break a rule of the kind reaches a log line or the answer")
+        void refusedValues_stayOutOfTheLogsAndTheAnswer(Map<String, String> values) {
+            // Act and Assert: the message of the refusal does not repeat the sentence.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureRulesOfKindKept(runId,
+                    DutyActionKind.ADS_CAMPAIGN_PAUSE, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
+                            assertThat(refusal.getMessage()).doesNotContain(RECOGNIZABLE_SENTENCE));
+
+            // Assert: the refusal is logged, and nothing handed to the log holds the sentence.
+            assertThat(Mockito.mockingDetails(loggingService).getInvocations()).isNotEmpty();
+            for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertThat(String.valueOf(argument)).doesNotContain(RECOGNIZABLE_SENTENCE);
                 }
             }
         }

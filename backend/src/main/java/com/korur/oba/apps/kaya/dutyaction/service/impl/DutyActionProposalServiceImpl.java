@@ -70,6 +70,8 @@ public class DutyActionProposalServiceImpl implements DutyActionProposalService 
         // Refuse content that can not be stored as written before anything is locked.
         dutyActionProposalValidator.ensureContentStorable(runId, new DutyActionProposalInternal(request.kind(),
                 actionValues, request.reason(), request.expectation()));
+        // Refuse values that break the fixed rules of the kind, so the agent can correct them in the same run.
+        dutyActionProposalValidator.ensureRulesOfKindKept(runId, kind, actionValues);
         // Only the agent's own running duty run may propose. Its duty and the run stay as they are until the proposal
         // is stored.
         AgentRun lockedRun = agentRunQueryService.lockRunningDutyRun(agent, runId);
