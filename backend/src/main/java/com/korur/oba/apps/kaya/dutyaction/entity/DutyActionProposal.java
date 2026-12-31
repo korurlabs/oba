@@ -123,6 +123,25 @@ public class DutyActionProposal extends BaseEntity {
 
     /**
      * Purpose:
+     * Gives the end of the time for a verdict on this stored proposal: its creation time plus
+     * {@link DutyActionProposalConstant#VERDICT_WINDOW}.
+     *
+     * Bigger picture:
+     * The end that a reader is shown and the end that refuses a verdict must be the same moment, so it is computed
+     * only here. It is not stored, because the creation time already fixes it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @return the first moment at which no verdict can be given any more
+     */
+    public Instant getVerdictWindowEnd() {
+        return getCreatedAt().plus(DutyActionProposalConstant.VERDICT_WINDOW);
+    }
+
+    /**
+     * Purpose:
      * Tells whether the time for a verdict on this stored proposal is over. The exact end of
      * {@link DutyActionProposalConstant#VERDICT_WINDOW} counts as over.
      *
@@ -138,7 +157,6 @@ public class DutyActionProposal extends BaseEntity {
      * @return true when no verdict can be given any more
      */
     public boolean isVerdictWindowOver(Instant now) {
-        Instant windowEnd = getCreatedAt().plus(DutyActionProposalConstant.VERDICT_WINDOW);
-        return !now.isBefore(windowEnd);
+        return !now.isBefore(getVerdictWindowEnd());
     }
 }
