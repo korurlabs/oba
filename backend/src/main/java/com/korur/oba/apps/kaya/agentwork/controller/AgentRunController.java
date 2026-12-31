@@ -40,6 +40,8 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.dutyaction.dto.request.DutyActionProposalRequest;
+import com.korur.oba.apps.kaya.dutyaction.service.DutyActionProposalService;
 import com.korur.oba.apps.kaya.dutyjournal.dto.internal.DutyJournalTextsInternal;
 import com.korur.oba.apps.kaya.dutyjournal.service.DutyJournalService;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -54,8 +56,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller an agent's hosted session calls while it works on its own runs: the next run to start, the
- * start that serves the brief, the plan of a plan run, the journal entries of a duty run, the tickets a duty run
- * starts work on, the finish or failure that ends a run, and whether the session may push to a branch. It is the
+ * start that serves the brief, the plan of a plan run, the journal entries, action proposals and ticket starts of a
+ * duty run, the finish or failure that ends a run, and whether the session may push to a branch. It is the
  * agent's side of the agent loop; people use
  * {@link TicketAgentWorkController}, {@link TicketAgentRunController} and {@link AgentRunListController}.
  *
@@ -77,15 +79,15 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * A duty run works for a standing duty a person approved and has no ticket. Its session starts it here too, follows
  * the duty's goal and workflow from the brief, which also serves the latest entries of the duty's journal, writes
- * what it saw, did and why with {@link #addJournalEntry}, starts work on a ticket it made with {@link #startTicket},
- * and ends it with {@link #finishRun} or {@link #failRun}.
+ * what it saw, did and why with {@link #addJournalEntry}, proposes a marketing action with {@link #proposeAction},
+ * starts work on a ticket it made with {@link #startTicket}, and ends it with {@link #finishRun} or {@link #failRun}.
  *
  * It is a separate class because its caller is not a person in the browser but the session, which has no
  * JWT. Every call carries the machine token an admin registered for the agent, and the base path sits under
  * /kaya/delivery, which only a machine token may call. The token names the organization and the machine's
  * user, so the request carries no X-Organization-ID, and the machine's user, the agent, is the caller. The
- * work goes to {@link AgentRunService}, {@link AgentRunQueryService} and {@link DutyJournalService} with that
- * agent, where the people's controllers pass an organization, a board and a ticket.
+ * work goes to {@link AgentRunService}, {@link AgentRunQueryService}, {@link DutyJournalService} and
+ * {@link DutyActionProposalService} with that agent; people's controllers pass an organization, board and ticket.
  *
  * A run is found only in the caller's own organization and only for the agent it belongs to: a person's
  * machine finds no run, and another agent's machine is refused with 403, so a session steered by text it
@@ -95,7 +97,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @RequiredArgsConstructor
 @RequestMapping("/kaya/delivery/agent-runs")
 @Tag(name = "Agent Runs", description = "An agent session's own runs, authenticated by the agent's machine token: "
-        + "next, start, plan, journal, ticket start, finish, fail and push allowance")
+        + "next, start, plan, journal, action proposal, ticket start, finish, fail and push allowance")
 public class AgentRunController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunController.class);
@@ -103,6 +105,7 @@ public class AgentRunController {
     private final AgentRunService agentRunService;
     private final AgentRunQueryService agentRunQueryService;
     private final DutyJournalService dutyJournalService;
+    private final DutyActionProposalService dutyActionProposalService;
     private final LoggingService loggingService;
 
     /**
@@ -378,6 +381,60 @@ public class AgentRunController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.ADD_JOURNAL_ENTRY_COMPLETED);
 
         return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_JOURNAL_ENTRY_ADDED);
+    }
+
+    /**
+     * Stores one marketing action that the calling agent's RUNNING duty run proposes for its duty, for a person to
+     * judge. Nothing is run at a vendor.
+     *
+     * The duty is the one of the run, never one the caller names. The request is not bean validated: a failed bean
+     * validation logs the rejected value, and a proposal may repeat what a customer wrote.
+     * {@link DutyActionProposalService#proposeAction} holds every rule.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param user    the calling agent
+     * @param runId   the run that proposes the action
+     * @param request the kind of action, its values, the reason and the expectation
+     * @return 201 with a message and no data
+     */
+    @PostMapping("/{runId}/action-proposals")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Propose agent run action",
+            description = "Stores a marketing action for the duty of the caller's RUNNING duty run; nothing is run. A "
+                    + "duty has the same kind and values only once, a run proposes at most 20. The answer has no data")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Malformed body, or a run id that is not a UUID"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access, or the run belongs to another agent (KAY_AGW_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAY_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run works on a ticket (KAY_AGW_053), is not RUNNING, "
+                    + "as after a stop of its duty (KAY_AGW_019), its duty is stopped, paused, gone or belongs to "
+                    + "another agent (KAY_AGW_054), the duty already has this action (KAY_DTY_017), or the run "
+                    + "already proposed 20 actions (KAY_DTY_018)"),
+            @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
+            @ApiResponse(responseCode = "422", description = "Unknown kind (KAY_DTY_013), or values (KAY_DTY_014), a "
+                    + "reason (KAY_DTY_015) or an expectation (KAY_DTY_016) that breaks its rules"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> proposeAction(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody DutyActionProposalRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PROPOSE_ACTION_REQUEST);
+
+        dutyActionProposalService.proposeAction(user, runId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PROPOSE_ACTION_COMPLETED);
+
+        return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_ACTION_PROPOSED);
     }
 
     /**

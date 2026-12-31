@@ -130,6 +130,11 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 + "\"reason\":\"Both files are skipped on purpose.\"}";
     }
 
+    private static String proposalBody() {
+        return "{\"kind\":\"ADS_CAMPAIGN_PAUSE\",\"values\":{\"campaign\":\"sample\"},"
+                + "\"reason\":\"No orders.\",\"expectation\":\"Lower costs.\"}";
+    }
+
     /**
      * Lets the plan of the run reach the plan checks: the repository is ACTIVE in Kaya and listed by the GitHub App
      * installation, and the run is started, as the session does before it submits its plan.
@@ -953,19 +958,20 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 number, "https://github.com/" + GITHUB_SPELLING + "/pull/" + number, BRANCH, pushesUsed);
     }
 
-    /** The start, plan, journal, ticket start, finish and fail of the run, each called with the given bearer token. */
+    /** The start, plan, journal, action proposal, ticket start, finish and fail of the run, with the given token. */
     private List<MockHttpServletRequestBuilder> agentCalls(String token) {
         return List.of(
                 asAgent(token, post(AGENT_RUNS + runId + "/start"), startBody("session-other")),
                 asAgent(token, post(AGENT_RUNS + runId + "/plan"), planBody()),
                 asAgent(token, post(AGENT_RUNS + runId + "/journal"), journalBody()),
+                asAgent(token, post(AGENT_RUNS + runId + "/action-proposals"), proposalBody()),
                 asAgent(token, post(AGENT_RUNS + runId + "/ticket-starts"), ticketStartBody()),
                 asAgent(token, post(AGENT_RUNS + runId + "/finish"), null),
                 asAgent(token, post(AGENT_RUNS + runId + "/fail"), failBody()));
     }
 
     /**
-     * The start, plan, journal, ticket start, finish and fail of the run, each called by the tenant's OWNER, the
+     * The start, plan, journal, action proposal, ticket start, finish and fail of the run, called by the OWNER, the
      * agent's owner.
      */
     private List<MockHttpServletRequestBuilder> personCalls() {
@@ -973,6 +979,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 in(tenant, post(AGENT_RUNS + runId + "/start"), ownerJwt(tenant), startBody("session-person")),
                 in(tenant, post(AGENT_RUNS + runId + "/plan"), ownerJwt(tenant), planBody()),
                 in(tenant, post(AGENT_RUNS + runId + "/journal"), ownerJwt(tenant), journalBody()),
+                in(tenant, post(AGENT_RUNS + runId + "/action-proposals"), ownerJwt(tenant), proposalBody()),
                 in(tenant, post(AGENT_RUNS + runId + "/ticket-starts"), ownerJwt(tenant), ticketStartBody()),
                 in(tenant, post(AGENT_RUNS + runId + "/finish"), ownerJwt(tenant), null),
                 in(tenant, post(AGENT_RUNS + runId + "/fail"), ownerJwt(tenant), failBody()));

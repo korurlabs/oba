@@ -2,10 +2,17 @@ package com.korur.oba.dojo.exception.handler.mvc_layer;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
+import org.mockito.Mockito;
+import org.mockito.invocation.Invocation;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
@@ -183,6 +190,9 @@ class GlobalExceptionHandlerUnitTest {
     @Nested
     class UnreadableBody {
 
+        /** A word that stands for anything a client may write in a body. */
+        private static final String MARKER = "zeester";
+
         private MockMvc mockMvc;
 
         /**
@@ -293,6 +303,55 @@ class GlobalExceptionHandlerUnitTest {
                     .andExpect(jsonPath("$.message").value(ExceptionConstant.MSG_MALFORMED_JSON))
                     .andExpect(jsonPath("$.error.code").value(ExceptionApiError.BAD_REQUEST.getCode()))
                     .andExpect(jsonPath("$.error.errorValues.error").value(ExceptionConstant.MSG_MALFORMED_JSON));
+        }
+
+        private static List<Arguments> unreadableBodies() {
+            return List.of(
+                    Arguments.of(Named.of("unknown token", "{\"version\": " + MARKER + "}")),
+                    Arguments.of(Named.of("top-level text", "\"" + MARKER + "\"")),
+                    Arguments.of(Named.of("text for a number", "{\"version\": \"" + MARKER + "\"}")),
+                    Arguments.of(Named.of("unknown text for a boolean", "{\"version\": 1, \"flag\": \"" + MARKER + "\"}")));
+        }
+
+        private void assertLogHoldsNo(String text) {
+            // Without a single log call the scan below would pass and prove nothing.
+            assertFalse(Mockito.mockingDetails(loggingService).getInvocations().isEmpty(), "nothing was logged");
+            for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertFalse(argument instanceof Throwable, "a Throwable reached the log");
+                    assertFalse(String.valueOf(argument).contains(text), text + " reached the log");
+                }
+            }
+        }
+
+        @ParameterizedTest
+        @MethodSource("unreadableBodies")
+        @DisplayName("An unreadable body is logged without its content")
+        void unreadableBody_keepsItsContentOutOfTheLog(String json) throws Exception {
+            // Act: the body is refused.
+            send(json).andExpect(status().isBadRequest());
+
+            // Assert: the refusal is logged, and no log call holds the marker.
+            assertLogHoldsNo(MARKER);
+        }
+
+        @Test
+        @DisplayName("An empty body is answered as malformed JSON")
+        void emptyBody_answers400MalformedJson() throws Exception {
+            // Act and Assert: nothing is sent, so the failure has no cause to read a field from.
+            send("").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(ExceptionConstant.MSG_MALFORMED_JSON));
+        }
+
+        @Test
+        @DisplayName("A missing primitive is logged without any detail of the body")
+        void missingPrimitive_logsNoDetailOfTheBody() throws Exception {
+            // Act: the version is missing, and another field holds the marker.
+            assertRequired(send("{\"flag\": true, \"note\": \"" + MARKER + "\"}"), "version");
+
+            // Assert: the refusal is logged, with neither the marker nor the name of the missing field.
+            assertLogHoldsNo(MARKER);
+            assertLogHoldsNo("version");
         }
     }
 }

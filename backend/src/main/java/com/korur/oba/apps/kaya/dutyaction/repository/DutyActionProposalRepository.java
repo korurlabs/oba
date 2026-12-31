@@ -51,4 +51,22 @@ public interface DutyActionProposalRepository
      * @return true when the duty already has a proposal with this fingerprint
      */
     boolean existsByDutyIdAndFingerprint(UUID dutyId, String fingerprint);
+
+    /**
+     * Purpose:
+     * Counts the actions one run proposed for its duty.
+     *
+     * Bigger picture:
+     * A run may propose only a limited number of actions. The count is a safe basis for that maximum only while the
+     * caller holds the lock on the duty: without it, two proposals at the same moment can both count the same free
+     * place and both take it. So lock the duty first and count after it, in the same transaction.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param runId the run whose proposals are counted
+     * @return the number of proposals of the run, 0 when it has none
+     */
+    long countByRunId(UUID runId);
 }

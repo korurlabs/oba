@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.util.Collection;
@@ -29,8 +30,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Holds the checks of a new proposed action: its kind is on the list, its content can be stored as written, its agent
- * run may propose another one, and its duty does not have the same action yet.
+ * Holds the checks of a new proposed action: its kind is on the list, its values are an object of texts, its content
+ * can be stored as written, its agent run may propose another one, and its duty does not have the same action yet.
  *
  * Bigger picture:
  * A proposal is the untrusted output of an agent. A refusal names the bad part by its error code only: the content may
@@ -83,6 +84,30 @@ public class DutyActionProposalValidator {
             throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_KIND_UNKNOWN);
         }
         return kindOnTheList;
+    }
+
+    /**
+     * Purpose:
+     * Refuses the values of a proposal when they are not a JSON object that holds only texts.
+     *
+     * Bigger picture:
+     * The values arrive as any JSON. A number or a nested object is refused and not turned into text, because the
+     * person who judges the action must see exactly what the agent wrote. An object without values passes here:
+     * {@link #ensureContentStorable(UUID, DutyActionProposalInternal)} refuses it.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param runId  the agent run that proposes the action
+     * @param values the values as the agent wrote them
+     * @throws ValidationException if the values are not an object, are too many or are not all texts
+     */
+    public void ensureValuesAreTexts(UUID runId, JsonNode values) {
+        // The values must be an object that is not too large. This comes first, so no value of a huge object is read.
+        ensureObjectOfAllowedSize(runId, values);
+        // Every value in the object must be a text.
+        ensureEveryValueIsText(runId, values);
     }
 
     /**
@@ -181,6 +206,31 @@ public class DutyActionProposalValidator {
             }
         }
         return null;
+    }
+
+    private void ensureObjectOfAllowedSize(UUID runId, JsonNode values) {
+        // Missing values, another kind of JSON and too many values are all refused as one rule, so they share a code.
+        if (values == null
+                || !values.isObject()
+                || values.size() > DutyActionProposalConstant.MAX_VALUES_PER_PROPOSAL) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED, runId,
+                    ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUES_INVALID.getCode());
+            throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUES_INVALID);
+        }
+    }
+
+    private void ensureEveryValueIsText(UUID runId, JsonNode values) {
+        // Check every value of the object.
+        for (JsonNode value : values.values()) {
+            // Only a JSON text counts, so a number, a boolean, a null, a list and an object are refused.
+            if (!value.isString()) {
+                loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                        DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED, runId,
+                        ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUES_INVALID.getCode());
+                throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUES_INVALID);
+            }
+        }
     }
 
     private void ensureNumberOfValuesAllowed(UUID runId, Map<String, String> values) {
