@@ -95,11 +95,11 @@ func TestProposeActionSendsTheProposal(t *testing.T) {
 	api.Respond("POST "+proposalPath, http.StatusCreated, proposalStored)
 	flush := captureJSON(t)
 
-	out, errOut, err := run(t, proposalArgs(t, map[string]string{
-		"--values-file":      writeFile(t, "values.json", "{ \"text\": \" a < b\\r\\n"+emoji+" \",\r\n \"campaign\": \"sample-campaign\" }\n"),
+	out, errOut, err := run(t, append(proposalArgs(t, map[string]string{
+		"--values-file":      writeFile(t, "values.json", "{ \"text\": \" a < b\\r\\n"+emoji+" \",\r\n \"network\": \"sample-network\" }\n"),
 		"--reason-file":      writeFile(t, "reason.txt", reason),
 		"--expectation-file": writeFile(t, "expectation.txt", expectation),
-	})...)
+	}), "--kind", "SOCIAL_POST_PUBLISH")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,8 +110,8 @@ func TestProposeActionSendsTheProposal(t *testing.T) {
 		t.Errorf("--json = %q, want null", got)
 	}
 	assertProposalSent(t, api, map[string]any{
-		"kind":        "ADS_CAMPAIGN_PAUSE",
-		"values":      map[string]any{"text": " a < b\r\n" + emoji + " ", "campaign": "sample-campaign"},
+		"kind":        "SOCIAL_POST_PUBLISH",
+		"values":      map[string]any{"text": " a < b\r\n" + emoji + " ", "network": "sample-network"},
 		"reason":      reason,
 		"expectation": expectation,
 	})
@@ -209,6 +209,8 @@ func TestProposeActionReportsARefusal(t *testing.T) {
 		"KAY_DTY_016": {http.StatusUnprocessableEntity, "The expectation is not valid.", 1},
 		"KAY_DTY_017": {http.StatusConflict, "The duty already has this action.", 1},
 		"KAY_DTY_018": {http.StatusConflict, "The run has proposed all its actions.", 1},
+		"KAY_DTY_019": {http.StatusUnprocessableEntity, "The value names are not those of the kind.", 1},
+		"KAY_DTY_020": {http.StatusUnprocessableEntity, "A value holds a hidden character.", 1},
 		"KAY_AGW_012": {http.StatusNotFound, "The run was not found.", 2},
 		"KAY_AGW_001": {http.StatusForbidden, "The run belongs to another agent.", 3},
 		"GEN_SYS_001": {http.StatusInternalServerError, "Unexpected error.", 1},
@@ -362,6 +364,32 @@ func TestProposeActionReadsStdinOnce(t *testing.T) {
 				"only one of --values-file, --reason-file and --expectation-file can be -, since stdin is read once")
 			assertNotRepeated(t, errOut, err)
 		})
+	}
+}
+
+// TestProposeActionHelpTellsWhatTheServerTakes checks that the help names the values of every kind
+// and the hidden characters that are refused, so an agent can send a valid proposal the first time,
+// and that it does not promise that a person judges the proposal.
+func TestProposeActionHelpTellsWhatTheServerTakes(t *testing.T) {
+	out, _, err := run(t, "agent-run", "propose-action", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"ADS_CAMPAIGN_PAUSE takes campaign\n",
+		"TAGS_TAG_PAUSE takes tag\n",
+		"SOCIAL_POST_PUBLISH takes network and text\n",
+		"a character that its reader can not see",
+		"an emoji written with a variation selector or a zero-width joiner is refused",
+		"no proposal is judged or run",
+		"KAY_DTY_013 to KAY_DTY_020 exit 1",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the help does not hold %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "person to judge") || strings.Contains(out, "person judges") {
+		t.Errorf("the help says that a person judges a proposal:\n%s", out)
 	}
 }
 
