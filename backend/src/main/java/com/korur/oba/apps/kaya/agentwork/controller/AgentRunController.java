@@ -384,8 +384,8 @@ public class AgentRunController {
     }
 
     /**
-     * Stores one marketing action that the calling agent's RUNNING duty run proposes for its duty, for a person to
-     * judge. Nothing is run at a vendor.
+     * Stores one marketing action that the calling agent's RUNNING duty run proposes for its duty, once it keeps the
+     * fixed rules. The reviewer agent is meant to judge what is stored, but no proposal is judged or run yet.
      *
      * The duty is the one of the run, never one the caller names. The request is not bean validated: a failed bean
      * validation logs the rejected value, and a proposal may repeat what a customer wrote.
@@ -420,8 +420,10 @@ public class AgentRunController {
                     + "another agent (KAY_AGW_054), the duty already has this action (KAY_DTY_017), or the run "
                     + "already proposed 20 actions (KAY_DTY_018)"),
             @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
-            @ApiResponse(responseCode = "422", description = "Unknown kind (KAY_DTY_013), or values (KAY_DTY_014), a "
-                    + "reason (KAY_DTY_015) or an expectation (KAY_DTY_016) that breaks its rules"),
+            @ApiResponse(responseCode = "422", description = "Unknown kind (KAY_DTY_013); values (KAY_DTY_014), a "
+                    + "reason (KAY_DTY_015) or an expectation (KAY_DTY_016) that breaks its rules; values without "
+                    + "exactly the names that the kind takes (KAY_DTY_019); or a value with a hidden character "
+                    + "(KAY_DTY_020)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> proposeAction(

@@ -9,8 +9,9 @@ package com.korur.oba.apps.kaya.dutyaction.constant;
  * The database does not check these limits, so only the checks before a
  * {@link com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal} is stored keep to them. The rules for a text
  * are not repeated here, so they can not drift apart: its length and characters are in
- * {@link com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant}, and the pattern that refuses only spaces is
- * {@link com.korur.oba.apps.kaya.duty.constant.DutyConstant#CONTENT_PATTERN}.
+ * {@link com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant}, the pattern that refuses only spaces is
+ * {@link com.korur.oba.apps.kaya.duty.constant.DutyConstant#CONTENT_PATTERN}, and the pattern that refuses hidden
+ * characters in a value is {@link com.korur.oba.dojo.constant.CommonConstant#VISIBLE_TEXT_PATTERN}.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -26,7 +27,7 @@ public final class DutyActionProposalConstant {
     public static final int MIN_VALUES_PER_PROPOSAL = 1;
     public static final int MAX_VALUES_PER_PROPOSAL = 20;
 
-    // Keeps a run that repeats itself from flooding the people who judge the proposals.
+    // Keeps a run that repeats itself from storing proposals without end.
     public static final int MAX_PROPOSALS_PER_RUN = 20;
 
     // A letter first, then at most 99 letters, digits, underscores, dots or hyphens. Only plain ASCII, so no

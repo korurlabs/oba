@@ -14,11 +14,12 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Stores the marketing actions that an agent on a standing duty proposes, so that a person can judge them.
+ * Stores the marketing actions that an agent on a standing duty proposes, once they keep the fixed rules.
  *
  * Bigger picture:
- * The write side of the duty action domain. A proposal is only put on record: nothing is run at a vendor, and a stored
- * proposal never changes.
+ * The write side of the duty action domain. A proposal is only put on record, and a stored proposal never changes. Code
+ * checks the fixed rules only. The reviewer agent is meant to judge what is stored, but no proposal is judged or run
+ * yet.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -53,7 +54,9 @@ public interface DutyActionProposalService {
      * @return the stored proposal with its generated id and time
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_DTY_013 when the kind is not on
      *         the list; KAY_DTY_014 when the values are not an object of 1 to 20 allowed texts; KAY_DTY_015 when the
-     *         reason is not allowed; KAY_DTY_016 when the expectation is not
+     *         reason is not allowed; KAY_DTY_016 when the expectation is not;
+     *         KAY_DTY_019 when the values do not have exactly the names that the kind takes; KAY_DTY_020 when a value
+     *         holds a hidden character
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the agent's
      *         organization has no such run, or the caller is not an agent
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException KAY_AGW_001 when the run belongs to
