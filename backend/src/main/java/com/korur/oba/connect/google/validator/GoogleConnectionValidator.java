@@ -13,9 +13,11 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.google.constant.GoogleConstant;
+import com.korur.oba.connect.google.dto.api.GoogleApiTokenResponse;
 import com.korur.oba.connect.google.exception.ExceptionDomainGoogleError;
 import com.korur.oba.connect.google.properties.GoogleConnectionProperties;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -26,16 +28,16 @@ import static com.korur.oba.connect.google.constant.validator.GoogleConnectionVa
 /**
  * Purpose:
  * Checks the settings of the deployment's one Google connection: at startup to warn the operator, and before a
- * use to refuse it.
+ * use to refuse it. Also checks the tokens Google answers with.
  *
  * Bigger picture:
  * A log line names the settings an operator must correct, never a value, because each value identifies the
- * Google project.
+ * Google project. A token is never logged either.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-30
- * @updated 2026-12-30
+ * @updated 2026-12-31
  */
 @Component
 @RequiredArgsConstructor
@@ -92,6 +94,29 @@ public class GoogleConnectionValidator {
             throw new ServiceUnavailableException(ExceptionDomainGoogleError.UPS_GOOGLE_NOT_CONFIGURED);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, SETTINGS_CHECKED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures Google's answer to a sign-in call carries a token that can be sent on in a header.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param answer the token answer, null when the body was JSON null
+     * @param step the name of the call, so the log tells an operator which one failed
+     * @throws BadGatewayException GGL_UPS_005 when the token is missing or holds anything but visible ASCII
+     */
+    public void ensureUsableToken(GoogleApiTokenResponse answer, String step) {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_TOKEN, step);
+        // The HTTP client would quote a token it cannot send in its exception, so such a token stops here.
+        if (answer == null || answer.accessToken() == null
+                || !GoogleConstant.TOKEN_PATTERN.matcher(answer.accessToken()).matches()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, TOKEN_UNUSABLE, step);
+            throw new BadGatewayException(ExceptionDomainGoogleError.UPS_GOOGLE_ANSWER_UNREADABLE);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, TOKEN_CHECKED, step);
     }
 
     /** Whether neither setting of the connection is set. The issuer does not count: other connections use it too. */
