@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 
 // 2. Third-party
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +19,9 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.invocation.Invocation;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.MissingNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -39,8 +43,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Proves the checks of a new proposed action: its kind, its content, how many one agent run may propose, and that a
- * duty gets the same action only once.
+ * Proves the checks of a new proposed action: its kind, the shape of its values, its content, how many one agent run
+ * may propose, and that a duty gets the same action only once.
  *
  * Bigger picture:
  * The agent corrects its proposal by the error code alone, so each part must be refused with its own code. The content
@@ -133,6 +137,94 @@ class DutyActionProposalValidatorUnitTest {
                             assertThat(refusal.getMessage()).doesNotContain(RECOGNIZABLE_SENTENCE));
 
             // Assert: nothing handed to the log holds the kind.
+            for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
+                for (Object argument : invocation.getArguments()) {
+                    assertThat(String.valueOf(argument)).doesNotContain(RECOGNIZABLE_SENTENCE);
+                }
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("Checking that the values of a proposed action are an object of texts")
+    class EnsureValuesAreTexts {
+
+        private static final JsonMapper JSON_MAPPER = new JsonMapper();
+
+        // Everything that is not an object of texts. In an object, a good text comes before the bad value.
+        private static List<Arguments> wrongShapes() {
+            return List.of(
+                    Arguments.of(Named.of("nothing at all", null)),
+                    Arguments.of(Named.of("a missing node", MissingNode.getInstance())),
+                    Arguments.of(Named.of("a JSON null", JSON_MAPPER.readTree("null"))),
+                    Arguments.of(Named.of("a text", JSON_MAPPER.readTree("\"Sample text\""))),
+                    Arguments.of(Named.of("a list", JSON_MAPPER.readTree("[\"Sample text\"]"))),
+                    Arguments.of(Named.of("a number", JSON_MAPPER.readTree("5"))),
+                    Arguments.of(Named.of("a boolean", JSON_MAPPER.readTree("true"))),
+                    Arguments.of(Named.of("an object inside", JSON_MAPPER.readTree("{\"a\":\"b\",\"c\":{}}"))),
+                    Arguments.of(Named.of("a list inside", JSON_MAPPER.readTree("{\"a\":\"b\",\"c\":[]}"))),
+                    Arguments.of(Named.of("a number inside", JSON_MAPPER.readTree("{\"a\":\"b\",\"c\":5}"))),
+                    Arguments.of(Named.of("a null inside", JSON_MAPPER.readTree("{\"a\":\"b\",\"c\":null}"))),
+                    Arguments.of(Named.of("a boolean inside", JSON_MAPPER.readTree("{\"a\":\"b\",\"c\":true}"))));
+        }
+
+        // Refused values that hold the recognizable sentence, each in another place.
+        private static List<Arguments> valuesWithARefusedSentence() {
+            return List.of(
+                    Arguments.of(Named.of("instead of the object", JSON_MAPPER.valueToTree(RECOGNIZABLE_SENTENCE))),
+                    Arguments.of(Named.of("in a name", JSON_MAPPER.valueToTree(Map.of(RECOGNIZABLE_SENTENCE, 5)))),
+                    Arguments.of(Named.of("in a list",
+                            JSON_MAPPER.valueToTree(Map.of("a", List.of(RECOGNIZABLE_SENTENCE))))));
+        }
+
+        @ParameterizedTest(name = "{0} values")
+        @ValueSource(ints = {0, 1, 20})
+        @DisplayName("P2: An object of up to 20 texts has the right shape, also when it is empty")
+        void objectOfTexts_passes(int numberOfValues) {
+            // Arrange: every value is a text.
+            JsonNode values = JSON_MAPPER.valueToTree(someValues(numberOfValues));
+
+            // Act and Assert: the values may be read as texts.
+            assertThatCode(() -> dutyActionProposalValidator.ensureValuesAreTexts(runId, values))
+                    .doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("wrongShapes")
+        @DisplayName("P2: Values that are not an object of texts are refused, without details")
+        void wrongShape_isRefused(JsonNode values) {
+            // Act and Assert: the code names the values, and the answer echoes nothing.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureValuesAreTexts(runId, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_014");
+                        assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        assertThat(refusal.getErrorValues()).isNull();
+                    });
+        }
+
+        @Test
+        @DisplayName("P2: An object of more than 20 texts is refused")
+        void moreThanTwentyEntries_areRefused() {
+            // Arrange: every value is a text, but there is one too many.
+            JsonNode values = JSON_MAPPER.valueToTree(someValues(21));
+
+            // Act and Assert: the code names the values.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureValuesAreTexts(runId, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
+                            assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_014"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("valuesWithARefusedSentence")
+        @DisplayName("P6: No part of refused values reaches a log line or the answer")
+        void refusedValues_stayOutOfTheLogsAndTheAnswer(JsonNode values) {
+            // Act and Assert: the message of the refusal does not repeat the sentence.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureValuesAreTexts(runId, values))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
+                            assertThat(refusal.getMessage()).doesNotContain(RECOGNIZABLE_SENTENCE));
+
+            // Assert: the refusal is logged, and nothing handed to the log holds the sentence.
+            assertThat(Mockito.mockingDetails(loggingService).getInvocations()).isNotEmpty();
             for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
                 for (Object argument : invocation.getArguments()) {
                     assertThat(String.valueOf(argument)).doesNotContain(RECOGNIZABLE_SENTENCE);
