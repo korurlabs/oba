@@ -153,7 +153,7 @@ public class GoogleConnectionValidator {
                 && !StringUtils.hasText(properties.analyticsPropertyId());
     }
 
-    /** Whether the Analytics property id is set, but is not a number of 1 to 20 digits. A blank one only leaves the report off. */
+    /** Whether the Analytics property id is set, but is no number of 1 to 20 digits. A blank one is fine. */
     private boolean isPropertyIdMalformed() {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_PROPERTY_ID);
         boolean malformed = StringUtils.hasText(properties.analyticsPropertyId())
