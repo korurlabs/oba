@@ -1,0 +1,97 @@
+package com.korur.oba.apps.kaya.dutyaction.entity;
+
+// 1. Framework-level
+
+// 2. Third-party
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.hibernate.type.SqlTypes;
+
+// 3. Java SDK
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
+import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
+import com.korur.oba.dojo.entity.BaseEntity;
+
+/**
+ * Purpose:
+ * Holds one marketing action that a run of a duty proposed, a row of kaya.duty_action_proposals: the kind of action,
+ * its values, why it is proposed and what is expected of it. The creation time is the time of the proposal.
+ *
+ * Bigger picture:
+ * An action must be judged and run exactly as the agent proposed it, so a proposal is only ever inserted. Hibernate
+ * treats the entity as immutable, every column is excluded from updates and there is no setter for a field of the
+ * proposal, so a stray change can never rewrite what was proposed. The organization, the duty and the run are plain
+ * ids, so a proposal loads no row of another domain.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-31
+ * @updated 2026-12-31
+ */
+@Entity
+@Immutable
+@Table(name = "duty_action_proposals", schema = "kaya")
+@AttributeOverride(name = "updatedAt",
+        column = @Column(name = "updated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE",
+                nullable = false, updatable = false))
+@Getter
+@NoArgsConstructor
+@AllArgsConstructor
+@SuperBuilder
+public class DutyActionProposal extends BaseEntity {
+
+    // -------------Atts-----------//
+
+    // Organization that owns the duty.
+    @Column(name = "organization_id", nullable = false, updatable = false)
+    private UUID organizationId;
+
+    // Duty that the action is proposed for.
+    @Column(name = "duty_id", nullable = false, updatable = false)
+    private UUID dutyId;
+
+    // Run that proposed the action.
+    @Column(name = "run_id", nullable = false, updatable = false)
+    private UUID runId;
+
+    // What the action applies to and with which settings, as a text for each name.
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "action_values", columnDefinition = "jsonb", nullable = false, updatable = false)
+    private Map<String, String> actionValues;
+
+    // Why the agent proposes the action.
+    @Column(name = "reason", length = DutyJournalConstant.TEXT_MAX_LENGTH, nullable = false, updatable = false)
+    private String reason;
+
+    // What the agent expects the action to bring about.
+    @Column(name = "expectation", length = DutyJournalConstant.TEXT_MAX_LENGTH, nullable = false, updatable = false)
+    private String expectation;
+
+    // SHA-256 of the kind and the values, in hexadecimal. The reason is not part of it, so the same action proposed
+    // again for another reason is still recognised as a repeat.
+    @Column(name = "fingerprint", length = 64, nullable = false, updatable = false)
+    private String fingerprint;
+
+    // -------------Enums-----------//
+
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "kind", nullable = false, updatable = false)
+    private DutyActionKind kind;
+}

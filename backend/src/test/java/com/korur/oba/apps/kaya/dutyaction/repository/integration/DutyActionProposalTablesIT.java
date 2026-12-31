@@ -1,0 +1,358 @@
+package com.korur.oba.apps.kaya.dutyaction.repository.integration;
+
+// 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+// 2. Third-party
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+// 3. Java SDK
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.duty.support.DutyFixture;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
+import com.korur.oba.apps.kaya.dutyaction.repository.DutyActionProposalRepository;
+import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
+import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
+import com.korur.oba.support.ObaIntegrationTest;
+
+/**
+ * Purpose:
+ * Proves that the proposal entity maps onto the migrated PostgreSQL schema, that a stored proposal is never changed,
+ * and that the database refuses a proposal that breaks its rules, a repeat of an action for a duty and a delete that
+ * would erase a proposal.
+ *
+ * Bigger picture:
+ * Every step commits, so a read comes from the database and not from the persistence context that wrote it. The
+ * refusals use plain SQL, so no application code can hide a gap in the schema.
+ *
+ * @docType STANDARD
+ * @author oba-agent-1
+ * @since 2026-12-31
+ * @updated 2026-12-31
+ */
+class DutyActionProposalTablesIT extends ObaIntegrationTest {
+
+    private static final int FINGERPRINT_MAX_LENGTH = 64;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Autowired
+    private DutyActionProposalRepository dutyActionProposalRepository;
+
+    private TransactionTemplate transaction;
+    private UUID organizationId;
+    private UUID agentUserId;
+    private UUID personId;
+    private UUID dutyId;
+    private UUID runId;
+
+    @BeforeEach
+    void setUp() {
+        transaction = new TransactionTemplate(transactionManager);
+        organizationId = createOrganization().getId();
+        agentUserId = createUser().getId();
+        personId = createUser().getId();
+        dutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+        runId = DutyFixture.insertRun(jdbcTemplate, organizationId, dutyId, agentUserId, personId,
+                AgentRunState.QUEUED);
+    }
+
+    // Stores a sample proposal of the run for the duty.
+    private UUID insertSampleProposal() {
+        return DutyActionProposalFixture.insertProposal(jdbcTemplate,
+                DutyActionProposalFixture.sampleColumns(organizationId, dutyId, runId));
+    }
+
+    // Stores a sample proposal, except for the named column, which gets the given value.
+    private UUID insertProposalWith(String column, Object value) {
+        Map<String, Object> columns = DutyActionProposalFixture.sampleColumns(organizationId, dutyId, runId);
+        columns.put(column, value);
+        return DutyActionProposalFixture.insertProposal(jdbcTemplate, columns);
+    }
+
+    private long countProposalsOfTheOrganization() {
+        return count("SELECT count(*) FROM kaya.duty_action_proposals WHERE organization_id = ?", organizationId);
+    }
+
+    private void assertRefused(ThrowingCallable write, String expectedMessagePart) {
+        assertThatThrownBy(write)
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining(expectedMessagePart);
+    }
+
+    @Nested
+    @DisplayName("Storing a proposal")
+    class Storing {
+
+        @ParameterizedTest
+        @EnumSource(DutyActionKind.class)
+        @DisplayName("A proposal of every kind with the longest texts reads back as it was stored, with its time")
+        void proposalWithLongestTexts_readsBackAsStoredWithItsTime(DutyActionKind kind) {
+            // Arrange: a proposal whose two texts differ and have the greatest length
+            DutyActionProposal proposal = DutyActionProposal.builder()
+                    .organizationId(organizationId)
+                    .dutyId(dutyId)
+                    .runId(runId)
+                    .actionValues(Map.of("campaign", "sample-campaign", "note", "sample-note"))
+                    .reason("r".repeat(DutyJournalConstant.TEXT_MAX_LENGTH))
+                    .expectation("e".repeat(DutyJournalConstant.TEXT_MAX_LENGTH))
+                    .fingerprint("f".repeat(FINGERPRINT_MAX_LENGTH))
+                    .kind(kind)
+                    .build();
+
+            // Act: the proposal is stored
+            dutyActionProposalRepository.saveAndFlush(proposal);
+
+            // Assert: a later transaction reads the same proposal, and it has a time
+            transaction.executeWithoutResult(status -> {
+                DutyActionProposal stored = entityManager.find(DutyActionProposal.class, proposal.getId());
+                assertThat(stored).isNotSameAs(proposal);
+                assertThat(stored.getCreatedAt()).isNotNull();
+                assertThat(stored.getUpdatedAt()).isNotNull();
+                assertThat(stored).usingRecursiveComparison()
+                        .ignoringFields("createdAt", "updatedAt")
+                        .isEqualTo(proposal);
+            });
+        }
+
+        @Test
+        @DisplayName("The database knows the same kinds of action as the application, in the same order")
+        void enumType_listsTheKindsOfTheJavaEnumInTheirOrder() {
+            // Arrange: the Java names in their declared order
+            List<String> kinds = new ArrayList<>();
+            for (DutyActionKind kind : DutyActionKind.values()) {
+                kinds.add(kind.name());
+            }
+
+            // Act: read the labels of the database type
+            List<String> storedKinds = jdbcTemplate.queryForList(
+                    "SELECT unnest(enum_range(NULL::kaya_duty_action_kind_enum))::text", String.class);
+
+            // Assert: both orders are equal
+            assertThat(storedKinds).containsExactlyElementsOf(kinds);
+        }
+
+        @Test
+        @DisplayName("A duty may have different actions, and another duty may have the same action")
+        void otherFingerprintOrOtherDuty_isStored() {
+            // Arrange: a stored proposal, and a second duty of the organization
+            insertSampleProposal();
+            UUID otherDutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+
+            // Act: another action for the same duty, and the same action for the other duty
+            insertProposalWith("fingerprint", "other-fingerprint");
+            insertProposalWith("duty_id", otherDutyId);
+
+            // Assert: all three proposals are on record
+            assertThat(countProposalsOfTheOrganization()).isEqualTo(3);
+        }
+    }
+
+    @Nested
+    @DisplayName("Changing a stored proposal")
+    class Changing {
+
+        @Test
+        @DisplayName("A change to a loaded proposal never reaches the database")
+        void changedReasonAndValues_leaveTheRowAsItWas() {
+            // Arrange: a stored proposal, and its row as it is now
+            UUID proposalId = insertSampleProposal();
+            Map<String, Object> rowBefore = jdbcTemplate.queryForMap(
+                    "SELECT * FROM kaya.duty_action_proposals WHERE id = ?", proposalId);
+
+            // Act: the reason is changed past the missing setter and a value is added, and the transaction commits
+            transaction.executeWithoutResult(status -> {
+                DutyActionProposal loaded = entityManager.find(DutyActionProposal.class, proposalId);
+                ReflectionTestUtils.setField(loaded, "reason", "Changed reason");
+                loaded.getActionValues().put("budget", "sample-budget");
+            });
+
+            // Assert: every column still holds what it held, the time of the last change included
+            Map<String, Object> rowAfter = jdbcTemplate.queryForMap(
+                    "SELECT * FROM kaya.duty_action_proposals WHERE id = ?", proposalId);
+            assertThat(rowAfter).isEqualTo(rowBefore);
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusing a proposal that breaks a rule")
+    class Refusing {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"ADS_CAMPAIGN_DELETE", "ads_campaign_pause", ""})
+        @DisplayName("Only a kind that is on the list, written exactly, can be proposed")
+        void kindThatIsNotOnTheList_isRefused(String kind) {
+            // Act and Assert: the database type refuses the kind
+            assertRefused(() -> insertProposalWith("kind", kind),
+                    "invalid input value for enum kaya_duty_action_kind_enum");
+
+            // Assert: nothing is stored
+            assertThat(countProposalsOfTheOrganization()).isZero();
+        }
+
+        @Test
+        @DisplayName("A duty cannot have the same action proposed twice, whatever the reason says")
+        void sameActionWithAnotherReason_isRefused() {
+            // Arrange: the duty has a proposal of the action
+            insertSampleProposal();
+
+            // Act and Assert: the second one is refused by the key over duty and fingerprint
+            assertRefused(() -> insertProposalWith("reason", "Another sample reason"),
+                    "duty_action_proposals_duty_id_fingerprint_uk");
+
+            // Assert: the first proposal is still the only one
+            assertThat(countProposalsOfTheOrganization()).isEqualTo(1);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"reason", "expectation"})
+        @DisplayName("No text of a proposal is longer than 2000 characters")
+        void textOf2001Characters_isRefused(String textColumn) {
+            // Arrange: a text that is one character too long
+            String tooLongText = "x".repeat(DutyJournalConstant.TEXT_MAX_LENGTH + 1);
+
+            // Act and Assert: the proposal is refused by the length of its column
+            assertRefused(() -> insertProposalWith(textColumn, tooLongText),
+                    "value too long for type character varying(2000)");
+        }
+
+        @Test
+        @DisplayName("A fingerprint is not longer than 64 characters")
+        void fingerprintOf65Characters_isRefused() {
+            // Arrange: a fingerprint that is one character too long
+            String tooLongFingerprint = "f".repeat(FINGERPRINT_MAX_LENGTH + 1);
+
+            // Act and Assert: the proposal is refused by the length of its column
+            assertRefused(() -> insertProposalWith("fingerprint", tooLongFingerprint),
+                    "value too long for type character varying(64)");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"organization_id", "duty_id", "run_id", "action_values", "reason", "expectation",
+                "fingerprint", "kind"})
+        @DisplayName("A proposal cannot be stored with one of its parts missing")
+        void missingColumn_isRefused(String column) {
+            // Act and Assert: the proposal is refused because that part is missing
+            assertRefused(() -> insertProposalWith(column, null), "null value in column \"" + column + "\"");
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "organization_id, duty_action_proposals_organization_id_fk",
+                "duty_id, duty_action_proposals_duty_id_fk",
+                "run_id, duty_action_proposals_run_id_fk"
+        })
+        @DisplayName("A proposal cannot name an organization, duty or run that does not exist")
+        void unknownReference_isRefused(String column, String foreignKey) {
+            // Act and Assert: the proposal is refused by its key to what it names
+            assertRefused(() -> insertProposalWith(column, UUID.randomUUID()), foreignKey);
+        }
+    }
+
+    @Nested
+    @DisplayName("Deleting what a proposal belongs to")
+    class Deleting {
+
+        @Test
+        @DisplayName("A run that has a proposal cannot be deleted")
+        void runWithAProposal_isNotDeleted() {
+            // Arrange: the run made a proposal
+            insertSampleProposal();
+
+            // Act and Assert: the delete is refused by the key from the proposal to the run
+            assertRefused(() -> jdbcTemplate.update("DELETE FROM kaya.agent_runs WHERE id = ?", runId),
+                    "duty_action_proposals_run_id_fk");
+        }
+
+        @Test
+        @DisplayName("A duty that has a proposal cannot be deleted")
+        void dutyWithAProposal_isNotDeleted() {
+            // Arrange: a duty without a run of its own, because a run would already refuse the delete of its duty
+            UUID dutyWithoutRun = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+            // The duty has a proposal that names the run of the other duty.
+            insertProposalWith("duty_id", dutyWithoutRun);
+
+            // Act and Assert: the delete is refused by the key from the proposal to the duty
+            assertRefused(() -> jdbcTemplate.update("DELETE FROM kaya.duties WHERE id = ?", dutyWithoutRun),
+                    "duty_action_proposals_duty_id_fk");
+        }
+
+        @Test
+        @DisplayName("Deleting the organization deletes its proposals with its duties and runs")
+        void deletedOrganization_takesItsProposalAlong() {
+            // Arrange: the run made a proposal
+            UUID proposalId = insertSampleProposal();
+
+            // Act: the row of the organization is deleted
+            jdbcTemplate.update("DELETE FROM shrine.organizations WHERE id = ?", organizationId);
+
+            // Assert: the proposal is gone
+            assertThat(count("SELECT count(*) FROM kaya.duty_action_proposals WHERE id = ?", proposalId)).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("Looking up whether a duty already has an action")
+    class LookingUp {
+
+        @Test
+        @DisplayName("A proposed action is found by its duty and fingerprint")
+        void proposalOfTheDuty_isFound() {
+            // Arrange: the duty has a proposal
+            insertSampleProposal();
+
+            // Act: the action is looked up
+            boolean found = dutyActionProposalRepository.existsByDutyIdAndFingerprint(dutyId,
+                    DutyActionProposalFixture.FINGERPRINT);
+
+            // Assert: it is found
+            assertThat(found).isTrue();
+        }
+
+        @Test
+        @DisplayName("Neither another action of the duty nor the same action of another duty counts")
+        void otherFingerprintOrOtherDuty_isNotFound() {
+            // Arrange: the duty has a proposal, and a second duty has none
+            insertSampleProposal();
+            UUID otherDutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
+
+            // Act: another action of the duty, and the same action of the other duty, are looked up
+            boolean otherActionFound = dutyActionProposalRepository.existsByDutyIdAndFingerprint(dutyId,
+                    "other-fingerprint");
+            boolean otherDutyFound = dutyActionProposalRepository.existsByDutyIdAndFingerprint(otherDutyId,
+                    DutyActionProposalFixture.FINGERPRINT);
+
+            // Assert: neither is found
+            assertThat(otherActionFound).isFalse();
+            assertThat(otherDutyFound).isFalse();
+        }
+    }
+}
