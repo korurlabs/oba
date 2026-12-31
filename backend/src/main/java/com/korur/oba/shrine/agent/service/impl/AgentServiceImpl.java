@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.machine.service.MachineService;
+import com.korur.oba.apps.skills.machine.service.MachineService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;

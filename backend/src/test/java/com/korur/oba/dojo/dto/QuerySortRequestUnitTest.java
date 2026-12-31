@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.plan.dto.request.PlanQueryRequest;
+import com.korur.oba.apps.skills.plan.dto.request.PlanQueryRequest;
 import com.korur.oba.apps.kazan.vulnerability.dto.request.VulnerabilityQueryRequest;
 import com.korur.oba.apps.otak.event.dto.request.EventQueryRequest;
 import com.korur.oba.apps.otak.event.enums.EventPeriod;

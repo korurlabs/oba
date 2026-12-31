@@ -17,7 +17,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * The inputs and the briefs that serve them live in agent work (Kaya), and the two apps never import each other's
  * packages. This interface sits in shrine, which both may use, so Kaya implements it as a Spring bean,
- * {@link com.korur.oba.apps.kaya.agentwork.helper.KayaAgentChatInputWriter}, and Kazan calls it without knowing
+ * {@link com.korur.oba.apps.skills.agentwork.helper.KayaAgentChatInputWriter}, and Kazan calls it without knowing
  * Kaya. Kazan decides who may give input and for which ticket; this write only stores and removes it.
  */
 public interface AgentChatInputWriter {

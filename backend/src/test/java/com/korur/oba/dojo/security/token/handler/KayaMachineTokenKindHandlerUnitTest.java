@@ -15,8 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
-import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
+import com.korur.oba.apps.skills.machine.dto.MachinePrincipal;
+import com.korur.oba.apps.skills.machine.service.MachineQueryService;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;

@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 
 // 4. Internal
 import com.korur.oba.apps.chat.mock_data.ChatSpaceSeeds;
-import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
+import com.korur.oba.apps.skills.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kazan.dailyupdate.constant.DailyUpdateConstant;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;

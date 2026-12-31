@@ -54,7 +54,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
+import com.korur.oba.apps.skills.agentwork.support.AgentPlanFixture;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestPusherRepository;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;

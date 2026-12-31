@@ -27,15 +27,15 @@ import com.korur.oba.shrine.agent.dto.AgentTicketView;
  * own.
  *
  * Kaya reads through it when it queues and starts a run
- * ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunServiceImpl}), serves the brief and the
- * push rules of a run ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunQueryServiceImpl}),
- * ends orphaned runs ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentRunSweepServiceImpl}),
+ * ({@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunServiceImpl}), serves the brief and the
+ * push rules of a run ({@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunQueryServiceImpl}),
+ * ends orphaned runs ({@link com.korur.oba.apps.skills.agentwork.service.impl.AgentRunSweepServiceImpl}),
  * shows a ticket's runs and the list of runs
- * ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentWorkQueryServiceImpl}), names the ticket of an
- * agent plan ({@link com.korur.oba.apps.kaya.plan.service.impl.PlanQueryServiceImpl}), names the ticket of a
- * recorded session ({@link com.korur.oba.apps.kaya.agentwork.listener.AgentRunSessionListener}) and locks
+ * ({@link com.korur.oba.apps.skills.agentwork.service.impl.AgentWorkQueryServiceImpl}), names the ticket of an
+ * agent plan ({@link com.korur.oba.apps.skills.plan.service.impl.PlanQueryServiceImpl}), names the ticket of a
+ * recorded session ({@link com.korur.oba.apps.skills.agentwork.listener.AgentRunSessionListener}) and locks
  * the ticket before it changes a run
- * ({@link com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock}). Kazan's pull request approval reads the
+ * ({@link com.korur.oba.apps.skills.agentwork.helper.AgentTicketLock}). Kazan's pull request approval reads the
  * key of an agent pull request's ticket through {@link #findAllByIds} as well
  * ({@link com.korur.oba.apps.kazan.pullrequestapproval.service.impl.PullRequestRunLinkQueryServiceImpl}), since
  * that read still names a ticket deleted since.

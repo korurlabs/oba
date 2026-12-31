@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Optional;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
-import com.korur.oba.apps.kaya.machine.service.MachineQueryService;
+import com.korur.oba.apps.skills.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.skills.machine.service.MachineQueryService;
 import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -39,7 +39,7 @@ import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
  * no config, and refuses a disabled or deleted organization itself, under the machine lock. The body
  * cap bounds what a caller may make the server buffer before any controller runs.
  *
- * The principal is the {@link com.korur.oba.apps.kaya.machine.dto.MachinePrincipal} the Kaya
+ * The principal is the {@link com.korur.oba.apps.skills.machine.dto.MachinePrincipal} the Kaya
  * controllers read, built by {@link MachineQueryService#findActivePrincipal}, so a token of a machine
  * that was retired after the token was issued is refused.
  */

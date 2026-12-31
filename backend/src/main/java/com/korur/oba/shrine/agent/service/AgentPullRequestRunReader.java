@@ -23,7 +23,7 @@ import com.korur.oba.shrine.agent.dto.AgentPullRequestRunOwners;
  *
  * The runs and the owner each run recorded live in agent work (Kaya), and the two apps never import each other's
  * packages. This interface sits in shrine, which both may use, so Kaya implements it as a Spring bean,
- * {@link com.korur.oba.apps.kaya.agentwork.helper.KayaAgentPullRequestRunReader}, and Kazan's approval calls it
+ * {@link com.korur.oba.apps.skills.agentwork.helper.KayaAgentPullRequestRunReader}, and Kazan's approval calls it
  * through {@link com.korur.oba.apps.kazan.pullrequestapproval.service.impl.PullRequestRunLinkQueryServiceImpl}
  * without knowing Kaya. Both apps share one database, so the answer holds every run stored so far and Kazan keeps
  * no copy of the runs that could fall behind.
