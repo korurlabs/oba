@@ -40,9 +40,10 @@ public final class DutyActionFingerprintUtil {
      *
      * Bigger picture:
      * The reason and the expectation are not part of the fingerprint, so the same action with another reason is still
-     * a repeat. The kind and the values must have passed the checks of a proposed action first: a text with an
-     * unpaired surrogate turns into a question mark in {@link String#getBytes(java.nio.charset.Charset)}, and two
-     * different values could then look equal.
+     * a repeat. The kind and the values must first have passed the checks of
+     * {@link com.korur.oba.apps.kaya.dutyaction.validator.DutyActionProposalValidator}: a text with an unpaired
+     * surrogate turns into a question mark in {@link String#getBytes(java.nio.charset.Charset)}, and two different
+     * values could then look equal.
      *
      * @docType STANDARD
      * @author oba-agent-1
