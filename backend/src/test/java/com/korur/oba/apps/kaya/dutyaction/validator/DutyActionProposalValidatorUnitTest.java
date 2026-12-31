@@ -85,13 +85,13 @@ class DutyActionProposalValidatorUnitTest {
         // Every way in which a kind can miss the list, with a name for the test report.
         private static List<Arguments> refusedKinds() {
             return List.of(
-                    Arguments.of("missing", null),
-                    Arguments.of("empty", ""),
-                    Arguments.of("unknown", "ADS_CAMPAIGN_DELETE"),
-                    Arguments.of("lower case", "ads_campaign_pause"),
-                    Arguments.of("spaces between the words", "ADS CAMPAIGN PAUSE"),
-                    Arguments.of("a leading space", " ADS_CAMPAIGN_PAUSE"),
-                    Arguments.of("a trailing space", "ADS_CAMPAIGN_PAUSE "));
+                    Arguments.of(Named.of("missing", null)),
+                    Arguments.of(Named.of("empty", "")),
+                    Arguments.of(Named.of("unknown", "ADS_CAMPAIGN_DELETE")),
+                    Arguments.of(Named.of("lower case", "ads_campaign_pause")),
+                    Arguments.of(Named.of("spaces between the words", "ADS CAMPAIGN PAUSE")),
+                    Arguments.of(Named.of("a leading space", " ADS_CAMPAIGN_PAUSE")),
+                    Arguments.of(Named.of("a trailing space", "ADS_CAMPAIGN_PAUSE ")));
         }
 
         @ParameterizedTest
@@ -108,7 +108,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("refusedKinds")
         @DisplayName("P1: A kind that is missing, unknown or not spelled exactly is refused, without details")
-        void kindNotOnTheList_isRefused(String kindOfName, String kind) {
+        void kindNotOnTheList_isRefused(String kind) {
             // Act and Assert: the code names the kind, and the answer echoes nothing.
             assertThatThrownBy(() -> dutyActionProposalValidator.ensureKindOnTheList(runId, kind))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
@@ -240,56 +240,53 @@ class DutyActionProposalValidatorUnitTest {
         // Every name a value may not have, with a name for the test report.
         private static List<Arguments> refusedNames() {
             return List.of(
-                    Arguments.of("missing", null),
-                    Arguments.of("empty", ""),
-                    Arguments.of("starts with a digit", "1campaign"),
-                    Arguments.of("starts with an underscore", "_campaign"),
-                    Arguments.of("a Cyrillic look-alike letter", "c\u0430mpaign"),
-                    Arguments.of("a space inside", "campaign name"),
-                    Arguments.of("a line break inside", "campaign\nname"),
-                    Arguments.of("a line break at the end", "campaign\n"),
-                    Arguments.of("101 characters", "a".repeat(101)));
+                    Arguments.of(Named.of("missing", null)), Arguments.of(Named.of("empty", "")),
+                    Arguments.of(Named.of("starts with a digit", "1campaign")),
+                    Arguments.of(Named.of("starts with an underscore", "_campaign")),
+                    Arguments.of(Named.of("a Cyrillic look-alike letter", "c\u0430mpaign")),
+                    Arguments.of(Named.of("a space inside", "campaign name")),
+                    Arguments.of(Named.of("a line break inside", "campaign\nname")),
+                    Arguments.of(Named.of("a line break at the end", "campaign\n")),
+                    Arguments.of(Named.of("101 characters", "a".repeat(101))));
         }
 
         // Names at the edge of what a value may have, with a name for the test report.
         private static List<Arguments> acceptedNames() {
             return List.of(
-                    Arguments.of("exactly 100 characters", "a".repeat(100)),
-                    Arguments.of("an underscore, a dot and a hyphen", "campaign_name.first-part"));
+                    Arguments.of(Named.of("exactly 100 characters", "a".repeat(100))),
+                    Arguments.of(Named.of("an underscore, a dot and a hyphen", "campaign_name.first-part")));
         }
 
         // Every kind of text a proposal may not hold, with a name for the test report.
         private static List<Arguments> refusedTexts() {
             return List.of(
-                    Arguments.of("missing", null),
-                    Arguments.of("empty", ""),
-                    Arguments.of("only spaces", "   "),
-                    Arguments.of("2000 spaces", " ".repeat(2000)),
-                    Arguments.of("only no-break spaces", NO_BREAK_SPACE.repeat(3)),
-                    Arguments.of("2001 characters", "a".repeat(2001)),
-                    Arguments.of("a NUL inside", "Sample" + NUL + "text"),
-                    Arguments.of("an unpaired surrogate", "Sample" + UNPAIRED_SURROGATE + "text"));
+                    Arguments.of(Named.of("missing", null)),
+                    Arguments.of(Named.of("empty", "")),
+                    Arguments.of(Named.of("only spaces", "   ")),
+                    Arguments.of(Named.of("2000 spaces", " ".repeat(2000))),
+                    Arguments.of(Named.of("only no-break spaces", NO_BREAK_SPACE.repeat(3))),
+                    Arguments.of(Named.of("2001 characters", "a".repeat(2001))),
+                    Arguments.of(Named.of("a NUL inside", "Sample" + NUL + "text")),
+                    Arguments.of(Named.of("an unpaired surrogate", "Sample" + UNPAIRED_SURROGATE + "text")));
         }
 
         // Texts at the edge of what a proposal may hold, with a name for the test report.
         private static List<Arguments> acceptedTexts() {
             return List.of(
-                    Arguments.of("exactly 2000 characters", "a".repeat(2000)),
-                    Arguments.of("2000 emoji", EMOJI.repeat(2000)),
-                    Arguments.of("line breaks", "First line\nSecond line\r\nThird line"),
-                    Arguments.of("an emoji with a variation selector", "Sample " + HEART_WITH_VARIATION_SELECTOR));
+                    Arguments.of(Named.of("exactly 2000 characters", "a".repeat(2000))),
+                    Arguments.of(Named.of("2000 emoji", EMOJI.repeat(2000))),
+                    Arguments.of(Named.of("line breaks", "First line\nSecond line\r\nThird line")),
+                    Arguments.of(Named.of("an emoji with a variation selector", "Sample " + HEART_WITH_VARIATION_SELECTOR)));
         }
 
         // Proposals with one refused part that holds the recognizable sentence, with a name for the test report.
         private static List<Arguments> proposalsWithARefusedSentence() {
             String refusedText = RECOGNIZABLE_SENTENCE + NUL;
             return List.of(
-                    Arguments.of("in a value", aProposalWithValues(Map.of("campaign", refusedText))),
-                    Arguments.of("in a name", aProposalWithValues(Map.of(RECOGNIZABLE_SENTENCE, "sample-campaign"))),
-                    Arguments.of("in the reason",
-                            aProposalWithTexts(refusedText, DutyActionProposalFixture.EXPECTATION)),
-                    Arguments.of("in the expectation",
-                            aProposalWithTexts(DutyActionProposalFixture.REASON, refusedText)));
+                    Arguments.of(Named.of("in a value", aProposalWithValues(Map.of("campaign", refusedText)))),
+                    Arguments.of(Named.of("in a name", aProposalWithValues(Map.of(RECOGNIZABLE_SENTENCE, "sample-campaign")))),
+                    Arguments.of(Named.of("in the reason", aProposalWithTexts(refusedText, DutyActionProposalFixture.EXPECTATION))),
+                    Arguments.of(Named.of("in the expectation", aProposalWithTexts(DutyActionProposalFixture.REASON, refusedText))));
         }
 
         @Test
@@ -338,7 +335,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("refusedNames")
         @DisplayName("P2: A bad name is refused, also after good ones")
-        void badName_isRefused(String kindOfName, String name) {
+        void badName_isRefused(String name) {
             // Arrange: two good values come first, so the check has to read on to the bad name.
             Map<String, String> values = DutyActionProposalFixture.sampleValues();
             values.put(name, "Sample text");
@@ -356,7 +353,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("acceptedNames")
         @DisplayName("P4: A name of up to 100 characters, with underscores, dots and hyphens, is accepted")
-        void allowedName_passes(String kindOfName, String name) {
+        void allowedName_passes(String name) {
             // Arrange: the only value has this name.
             DutyActionProposalInternal proposal = aProposalWithValues(Map.of(name, "Sample text"));
 
@@ -368,7 +365,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("refusedTexts")
         @DisplayName("P2: A value that is missing, blank, too long or not storable is refused, also after good ones")
-        void badValue_isRefused(String kindOfText, String text) {
+        void badValue_isRefused(String text) {
             // Arrange: two good values come first, so the check has to read on to the bad one.
             Map<String, String> values = DutyActionProposalFixture.sampleValues();
             values.put("budget", text);
@@ -386,7 +383,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("refusedTexts")
         @DisplayName("P3: A reason that is missing, blank, too long or not storable is refused with its own code")
-        void badReason_isRefusedWithItsOwnCode(String kindOfText, String reason) {
+        void badReason_isRefusedWithItsOwnCode(String reason) {
             // Arrange: only the reason is bad.
             DutyActionProposalInternal proposal = aProposalWithTexts(reason, DutyActionProposalFixture.EXPECTATION);
 
@@ -402,7 +399,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("refusedTexts")
         @DisplayName("P3: An expectation that is missing, blank, too long or not storable is refused with its own code")
-        void badExpectation_isRefusedWithItsOwnCode(String kindOfText, String expectation) {
+        void badExpectation_isRefusedWithItsOwnCode(String expectation) {
             // Arrange: only the expectation is bad.
             DutyActionProposalInternal proposal = aProposalWithTexts(DutyActionProposalFixture.REASON, expectation);
 
@@ -418,7 +415,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("acceptedTexts")
         @DisplayName("P4: Texts of up to 2000 characters, with line breaks and emoji, are accepted")
-        void storableTexts_pass(String kindOfText, String text) {
+        void storableTexts_pass(String text) {
             // Arrange: the value, the reason and the expectation are all of this kind.
             DutyActionProposalInternal proposal = new DutyActionProposalInternal(
                     DutyActionKind.ADS_CAMPAIGN_PAUSE.name(), Map.of("campaign", text), text, text);
@@ -478,7 +475,7 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("proposalsWithARefusedSentence")
         @DisplayName("P6: No content of a refused proposal reaches a log line or the answer")
-        void refusedContent_staysOutOfTheLogsAndTheAnswer(String place, DutyActionProposalInternal proposal) {
+        void refusedContent_staysOutOfTheLogsAndTheAnswer(DutyActionProposalInternal proposal) {
             // Act and Assert: the message of the refusal repeats no part of the proposal.
             assertThatThrownBy(() -> dutyActionProposalValidator.ensureContentStorable(runId, proposal))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
