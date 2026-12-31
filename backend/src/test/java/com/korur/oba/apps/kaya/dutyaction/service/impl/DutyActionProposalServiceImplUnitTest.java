@@ -138,7 +138,7 @@ class DutyActionProposalServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("The content is checked before the lock, and the duty is locked before the lookup and the count")
+        @DisplayName("Content and rules of the kind are checked before the lock, and lookup and count come after it")
         void allowedProposal_isLookedUpAndCountedOnlyAfterTheLock() {
             // Arrange: the run may propose an action.
             aRunWithRoomForOneProposal();
@@ -146,12 +146,13 @@ class DutyActionProposalServiceImplUnitTest {
             // Act: the agent proposes the action.
             dutyActionProposalService.proposeAction(agent, runId, request);
 
-            // Assert: first the content, then the lock, then the repeat, then the room, then the save.
+            // Assert: first the content, then the rules of the kind, the lock, the repeat, the room and the save.
             InOrder order = inOrder(dutyActionProposalValidator, agentRunQueryService, dutyActionProposalRepository);
             order.verify(dutyActionProposalValidator).ensureKindOnTheList(runId, KIND.name());
             order.verify(dutyActionProposalValidator).ensureValuesAreTexts(runId, request.values());
             order.verify(dutyActionProposalValidator).ensureContentStorable(runId, new DutyActionProposalInternal(
                     KIND.name(), VALUES, REASON_WITH_SPACES, DutyActionProposalFixture.EXPECTATION));
+            order.verify(dutyActionProposalValidator).ensureRulesOfKindKept(runId, KIND, VALUES);
             order.verify(agentRunQueryService).lockRunningDutyRun(agent, runId);
             order.verify(dutyActionProposalRepository).existsByDutyIdAndFingerprint(lockedRun.getDutyId(), FINGERPRINT);
             order.verify(dutyActionProposalValidator).ensureActionNotProposedYet(runId, lockedRun.getDutyId(), false);
@@ -183,6 +184,20 @@ class DutyActionProposalServiceImplUnitTest {
             // Act and Assert: the agent gets the refusal, and neither the run nor the proposals were touched.
             assertThatThrownBy(() -> dutyActionProposalService.proposeAction(agent, runId, request))
                     .isInstanceOf(ValidationException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_014");
+            verifyNoInteractions(agentRunQueryService, dutyActionProposalRepository);
+        }
+
+        @Test
+        @DisplayName("Values that break a rule of their kind lock nothing and store nothing")
+        void brokenRuleOfTheKind_locksAndStoresNothing() {
+            // Arrange: the kind is on the list, but the values do not have the names that it takes.
+            when(dutyActionProposalValidator.ensureKindOnTheList(runId, KIND.name())).thenReturn(KIND);
+            doThrow(new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUE_NAMES_WRONG))
+                    .when(dutyActionProposalValidator).ensureRulesOfKindKept(runId, KIND, VALUES);
+
+            // Act and Assert: the agent gets the refusal, and neither the run nor the proposals were touched.
+            assertThatThrownBy(() -> dutyActionProposalService.proposeAction(agent, runId, request))
+                    .isInstanceOf(ValidationException.class).hasFieldOrPropertyWithValue("errorCode", "KAY_DTY_019");
             verifyNoInteractions(agentRunQueryService, dutyActionProposalRepository);
         }
 
