@@ -35,8 +35,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Bigger picture:
  * A proposal is the untrusted output of an agent. A refusal names the bad part by its error code only: the content may
  * repeat what a customer wrote, so none of it reaches a log line or an answer. An accepted text is kept exactly as
- * written and can hold characters that its reader does not see, such as a zero-width space or a mark that turns the
- * reading direction. Whoever shows a proposal to the person who judges it must make those visible or harmless.
+ * written and can hold characters that its reader does not see, such as a zero-width space, a mark that turns the
+ * reading direction or a control character that a terminal acts on. Whoever shows a proposal to the person who judges
+ * it must make those visible or harmless.
  *
  * @docType STANDARD
  * @author oba-agent-1

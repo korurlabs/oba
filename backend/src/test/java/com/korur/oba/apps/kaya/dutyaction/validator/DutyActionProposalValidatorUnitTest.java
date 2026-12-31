@@ -22,6 +22,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 
 // 3. Java SDK
 import java.util.LinkedHashMap;
@@ -30,11 +32,13 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionProposalExceptionLogConstant;
 import com.korur.oba.apps.kaya.dutyaction.dto.internal.DutyActionProposalInternal;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
@@ -67,7 +71,7 @@ class DutyActionProposalValidatorUnitTest {
     private final UUID runId = UUID.randomUUID();
     private final UUID dutyId = UUID.randomUUID();
 
-    // Takes the refusal logs; the tests only check that no content is in them.
+    // Takes the refusal logs, so the tests can check that a refusal is logged and that no content is in the log.
     @Mock
     private LoggingService loggingService;
 
@@ -132,6 +136,10 @@ class DutyActionProposalValidatorUnitTest {
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
                             assertThat(refusal.getMessage()).doesNotContain(RECOGNIZABLE_SENTENCE));
 
+            // Assert: the refusal is logged with the run and the code.
+            Mockito.verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
+                    eq(DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED), eq(runId), eq("KAY_DTY_013"));
+
             // Assert: nothing handed to the log holds the kind.
             for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
                 for (Object argument : invocation.getArguments()) {
@@ -151,6 +159,8 @@ class DutyActionProposalValidatorUnitTest {
                     Arguments.of("missing", null),
                     Arguments.of("empty", ""),
                     Arguments.of("starts with a digit", "1campaign"),
+                    Arguments.of("starts with an underscore", "_campaign"),
+                    Arguments.of("a Cyrillic look-alike letter", "c\u0430mpaign"),
                     Arguments.of("a space inside", "campaign name"),
                     Arguments.of("a line break inside", "campaign\nname"),
                     Arguments.of("a line break at the end", "campaign\n"),
@@ -190,11 +200,13 @@ class DutyActionProposalValidatorUnitTest {
         private static List<Arguments> proposalsWithARefusedSentence() {
             String refusedText = RECOGNIZABLE_SENTENCE + NUL;
             return List.of(
-                    Arguments.of("in a value", aProposalWithValues(Map.of("campaign", refusedText))),
-                    Arguments.of("in a name", aProposalWithValues(Map.of(RECOGNIZABLE_SENTENCE, "sample-campaign"))),
-                    Arguments.of("in the reason",
+                    Arguments.of("in a value", "KAY_DTY_014",
+                            aProposalWithValues(Map.of("campaign", refusedText))),
+                    Arguments.of("in a name", "KAY_DTY_014",
+                            aProposalWithValues(Map.of(RECOGNIZABLE_SENTENCE, "sample-campaign"))),
+                    Arguments.of("in the reason", "KAY_DTY_015",
                             aProposalWithTexts(refusedText, DutyActionProposalFixture.EXPECTATION)),
-                    Arguments.of("in the expectation",
+                    Arguments.of("in the expectation", "KAY_DTY_016",
                             aProposalWithTexts(DutyActionProposalFixture.REASON, refusedText)));
         }
 
@@ -351,6 +363,22 @@ class DutyActionProposalValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("P3: A value that is there but bad decides the code before a bad reason and expectation")
+        void badValueAndTexts_areRefusedWithTheCodeOfTheValues() {
+            // Arrange: the only value is empty, and both texts are missing.
+            DutyActionProposalInternal proposal = new DutyActionProposalInternal(
+                    DutyActionKind.ADS_CAMPAIGN_PAUSE.name(), Map.of("campaign", ""), null, null);
+
+            // Act and Assert: the code names the values, which are read before the texts.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureContentStorable(runId, proposal))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_014");
+                        assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        assertThat(refusal.getErrorValues()).isNull();
+                    });
+        }
+
+        @Test
         @DisplayName("P3: When the reason and the expectation are both bad, the reason decides the code")
         void badReasonAndExpectation_areRefusedWithTheCodeOfTheReason() {
             // Arrange: the values are fine, and both texts are missing.
@@ -368,12 +396,17 @@ class DutyActionProposalValidatorUnitTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("proposalsWithARefusedSentence")
         @DisplayName("P6: No content of a refused proposal reaches a log line or the answer")
-        void refusedContent_staysOutOfTheLogsAndTheAnswer(String place, DutyActionProposalInternal proposal) {
+        void refusedContent_staysOutOfTheLogsAndTheAnswer(String place, String code,
+                DutyActionProposalInternal proposal) {
             // Act and Assert: the message of the refusal repeats no part of the proposal.
             assertThatThrownBy(() -> dutyActionProposalValidator.ensureContentStorable(runId, proposal))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException refusal) ->
                             assertThat(refusal.getMessage()).doesNotContain(RECOGNIZABLE_SENTENCE, "sample-campaign",
                                     DutyActionProposalFixture.REASON, DutyActionProposalFixture.EXPECTATION));
+
+            // Assert: the refusal is logged with the run and the code.
+            Mockito.verify(loggingService).info(any(), eq(LogLayer.VALIDATOR),
+                    eq(DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED), eq(runId), eq(code));
 
             // Assert: nothing handed to the log holds the refused sentence or one of the other parts.
             for (Invocation invocation : Mockito.mockingDetails(loggingService).getInvocations()) {
