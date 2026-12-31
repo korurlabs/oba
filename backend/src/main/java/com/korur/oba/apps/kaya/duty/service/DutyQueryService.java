@@ -21,7 +21,7 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Reads duties: for a person one duty of an organization in full or a page of them as rows, for another Kaya domain the
- * duty itself or a lock on its row, and for a job of the server the due duties of all organizations.
+ * duty itself, optional or required, or a lock on its row, and for a server job the due duties of all organizations.
  *
  * Bigger picture:
  * The read side of the duty domain. Other domains read duties through it, never through the duty table. For a person's
@@ -33,7 +33,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-31
  */
 public interface DutyQueryService {
 
@@ -100,6 +100,26 @@ public interface DutyQueryService {
      * @return the duty, empty when the organization has no such duty, including a duty of another organization
      */
     Optional<Duty> findDuty(UUID organizationId, UUID dutyId);
+
+    /**
+     * Purpose:
+     * Loads a duty of the organization for another Kaya domain, or refuses with 404.
+     *
+     * Bigger picture:
+     * Takes no user and checks no access, like {@link #findDuty}. The refusal marks the caller's transaction for
+     * rollback, so a caller that still has to save something uses that read instead.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param organizationId the organization of the duty
+     * @param dutyId         the duty id
+     * @return the duty
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_DTY_001 when the organization has
+     *         no such duty, including a duty of another organization
+     */
+    Duty getEntityById(UUID organizationId, UUID dutyId);
 
     /**
      * Purpose:

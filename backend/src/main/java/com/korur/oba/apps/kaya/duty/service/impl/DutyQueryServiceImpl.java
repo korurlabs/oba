@@ -39,8 +39,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Reads duties for a person, one through the duty validator and a page of them through the duty repository, and shapes
- * them with the duty mapper. For another Kaya domain it finds or locks a duty through the duty repository, and for a
- * job of the server it lists the due duties of all organizations.
+ * them with the duty mapper. For another Kaya domain it finds, loads or locks a duty, and for a job of the server it
+ * lists the due duties of all organizations.
  *
  * Bigger picture:
  * In a read for a person an agent is refused before the lookup, so a refused read tells nothing about a duty, not even
@@ -50,7 +50,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-31
  */
 @Service
 @RequiredArgsConstructor
@@ -109,6 +109,17 @@ public class DutyQueryServiceImpl implements DutyQueryService {
         // Record whether the duty was there.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_LOOKED_UP, dutyId,
                 duty.isPresent());
+        return duty;
+    }
+
+    @Override
+    public Duty getEntityById(UUID organizationId, UUID dutyId) {
+        // Record which duty is asked for.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_READING, dutyId);
+        // Only a duty of the organization may be read; any other id is refused as not found.
+        Duty duty = dutyValidator.ensureDutyExists(organizationId, dutyId);
+        // Record that the duty was read.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, DutyServiceLogConstant.DUTY_READ, dutyId);
         return duty;
     }
 
