@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -188,11 +189,13 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
             Map<String, Object> rowBefore = jdbcTemplate.queryForMap(
                     "SELECT * FROM kaya.duty_action_proposals WHERE id = ?", proposalId);
 
-            // Act: the reason is changed past the missing setter and a value is added, and the transaction commits
+            // Act: the reason and the values are changed past the missing setters, and the transaction commits
             transaction.executeWithoutResult(status -> {
                 DutyActionProposal loaded = entityManager.find(DutyActionProposal.class, proposalId);
                 ReflectionTestUtils.setField(loaded, "reason", "Changed reason");
-                loaded.getActionValues().put("budget", "sample-budget");
+                Map<String, String> changedValues = new LinkedHashMap<>(loaded.getActionValues());
+                changedValues.put("budget", "sample-budget");
+                ReflectionTestUtils.setField(loaded, "actionValues", changedValues);
             });
 
             // Assert: every column still holds what it held, the time of the last change included
