@@ -134,6 +134,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     STA_DUTY_ACTION_VERDICT_DUTY_NOT_ACTIVE("KAY_DTY_023", "The duty of this proposed action is stopped, paused or gone, so the action takes no verdict.", ExceptionCategory.STA),
     STA_DUTY_ACTION_ALREADY_JUDGED("KAY_DTY_024", "This proposed action already has a verdict, which can not be changed.", ExceptionCategory.STA),
     STA_DUTY_ACTION_EXPIRED("KAY_DTY_025", "This proposed action got no verdict within 12 hours, so it expired as refused.", ExceptionCategory.STA),
+    NOT_DUTY_ACTION_PROPOSAL_FOUND("KAY_DTY_026", "The proposed action was not found.", ExceptionCategory.NOT),
 
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.

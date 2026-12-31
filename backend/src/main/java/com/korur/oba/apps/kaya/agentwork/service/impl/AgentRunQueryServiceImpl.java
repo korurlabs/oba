@@ -109,6 +109,20 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     @Override
+    public AgentRun getRunOfOrganization(UUID organizationId, UUID runId) {
+        // Record which run is asked for, so a refusal can be traced to its read.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentRunQueryServiceLogConstant.RUN_OF_ORGANIZATION_FINDING, runId);
+        // Look only in the given organization, and refuse a run it does not have.
+        AgentRun run = agentRunValidator.ensureRunFound(
+                agentRunRepository.findByIdAndOrganizationId(runId, organizationId), runId, organizationId);
+        // Record that the run was found.
+        loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
+                AgentRunQueryServiceLogConstant.RUN_OF_ORGANIZATION_FOUND, runId);
+        return run;
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public AgentRun lockRunningDutyRun(User agent, UUID runId) {
         // Record which run is about to be locked, to explain a caller that waits here.

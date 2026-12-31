@@ -57,6 +57,27 @@ public interface AgentRunQueryService {
 
     /**
      * Purpose:
+     * Finds a run of an organization, whoever its agent is, for another domain that has to know about the run.
+     *
+     * Bigger picture:
+     * It does not check who asks. A caller that acts for an agent on that agent's own run uses
+     * {@link #getRunOfAgent} instead, which refuses the run of another agent. The organization comes from a record
+     * the caller already trusts, so a run of another organization is never found.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param organizationId the organization the run belongs to
+     * @param runId          the run
+     * @return the run, in any state
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_AGW_012 when the organization
+     *         has no such run
+     */
+    AgentRun getRunOfOrganization(UUID organizationId, UUID runId);
+
+    /**
+     * Purpose:
      * Finds the running duty run of the calling agent and locks its duty and the run until the caller's transaction
      * ends, so the caller can write for the duty.
      *

@@ -361,6 +361,42 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     @Nested
+    @DisplayName("Reading a run of an organization for another domain")
+    class GetRunOfOrganization {
+
+        private final UUID runId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("The run is returned whichever agent it belongs to")
+        void runOfTheOrganization_isReturned() {
+            // Arrange: the organization has the run of some agent.
+            AgentRun run = AgentRun.builder().id(runId).organizationId(organizationId)
+                    .agentUserId(UUID.randomUUID()).build();
+            when(agentRunRepository.findByIdAndOrganizationId(runId, organizationId)).thenReturn(Optional.of(run));
+
+            // Act: the run is read.
+            AgentRun found = service.getRunOfOrganization(organizationId, runId);
+
+            // Assert: the caller gets the run.
+            assertThat(found).isSameAs(run);
+        }
+
+        @Test
+        @DisplayName("A run the organization does not have is refused with KAY_AGW_012")
+        void missingRun_isRefused() {
+            // Arrange: the organization has no such run.
+            when(agentRunRepository.findByIdAndOrganizationId(runId, organizationId)).thenReturn(Optional.empty());
+
+            // Act: the run is read.
+            Throwable refusal = catchThrowable(() -> service.getRunOfOrganization(organizationId, runId));
+
+            // Assert: it is refused.
+            assertThat(refusal).isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+        }
+    }
+
+    @Nested
     @DisplayName("Finding the agent's next run")
     class FindNext {
 
