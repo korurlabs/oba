@@ -164,7 +164,7 @@ class GoogleConfigUnitTest {
 
     /** The configuration with the real checks behind it, for the given settings. */
     private GoogleConfig aConfig(String providerAudience, String serviceAccount) {
-        GoogleConnectionProperties properties = new GoogleConnectionProperties(providerAudience, serviceAccount);
+        GoogleConnectionProperties properties = new GoogleConnectionProperties(providerAudience, serviceAccount, "");
         return new GoogleConfig(new GoogleConnectionValidator(properties, oidcAssertionService, loggingService));
     }
 }

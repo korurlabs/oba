@@ -32,7 +32,7 @@ import static com.korur.oba.connect.google.constant.validator.GoogleConnectionVa
  *
  * Bigger picture:
  * A log line names the settings an operator must correct, never a value, because each value identifies the
- * Google project. A token is never logged either.
+ * Google project or the Analytics property. A token is never logged either.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -51,13 +51,13 @@ public class GoogleConnectionValidator {
 
     /**
      * Purpose:
-     * Tells the operator which settings are missing when only a part is set. It never throws, so a mistake in
-     * this optional connection does not keep the server from starting.
+     * Tells the operator which settings are missing when only a part is set, and whether the Analytics property id
+     * is malformed. It never throws, so a mistake in this optional connection does not keep the server from starting.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-30
-     * @updated 2026-12-30
+     * @updated 2026-12-31
      */
     public void logIncompleteConfiguration() {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_SETTINGS);
@@ -65,6 +65,11 @@ public class GoogleConnectionValidator {
         if (isConnectionOff()) {
             loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CONNECTION_OFF);
             return;
+        }
+        // A wrong property id stops only the report, so it has its own line and the sign-in is still checked below.
+        if (isPropertyIdMalformed()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, REPORT_NOT_CONFIGURED,
+                    GoogleConstant.ANALYTICS_PROPERTY_ID_KEY);
         }
         // Somebody started to set the connection up, so whatever is still missing is reported.
         List<String> missingKeys = findMissingKeys();
@@ -77,13 +82,14 @@ public class GoogleConnectionValidator {
 
     /**
      * Purpose:
-     * Ensures the connection is completely set up, so nothing is sent to Google with half a configuration.
+     * Ensures the sign-in is completely set up, so nothing is sent to Google with half a configuration. The Analytics
+     * property id does not count, because the sign-in works without it.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-30
-     * @updated 2026-12-30
-     * @throws ServiceUnavailableException GGL_UPS_001 when a setting is missing or invalid, or none is set
+     * @updated 2026-12-31
+     * @throws ServiceUnavailableException GGL_UPS_001 when a sign-in setting is missing or invalid, or none is set
      */
     public void ensureConfigured() {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_SETTINGS);
@@ -94,6 +100,28 @@ public class GoogleConnectionValidator {
             throw new ServiceUnavailableException(ExceptionDomainGoogleError.UPS_GOOGLE_NOT_CONFIGURED);
         }
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, SETTINGS_CHECKED);
+    }
+
+    /**
+     * Purpose:
+     * Ensures the Analytics property id can be used, so no report is asked for without a valid property. It checks
+     * nothing else: the sign-in has its own check, {@link #ensureConfigured()}.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @throws ServiceUnavailableException GGL_UPS_001 when the property id is missing or malformed
+     */
+    public void ensureReportConfigured() {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_REPORT_SETTING);
+        // The log names what an operator must set; the client only learns that the connection is not configured.
+        if (!StringUtils.hasText(properties.analyticsPropertyId()) || isPropertyIdMalformed()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, REPORT_NOT_CONFIGURED,
+                    GoogleConstant.ANALYTICS_PROPERTY_ID_KEY);
+            throw new ServiceUnavailableException(ExceptionDomainGoogleError.UPS_GOOGLE_NOT_CONFIGURED);
+        }
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, REPORT_SETTING_CHECKED);
     }
 
     /**
@@ -119,12 +147,22 @@ public class GoogleConnectionValidator {
         loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, TOKEN_CHECKED, step);
     }
 
-    /** Whether neither setting of the connection is set. The issuer does not count: other connections use it too. */
+    /** Whether no setting of the connection is set. The issuer does not count: other connections use it too. */
     private boolean isConnectionOff() {
-        return !StringUtils.hasText(properties.providerAudience()) && !StringUtils.hasText(properties.serviceAccount());
+        return !StringUtils.hasText(properties.providerAudience()) && !StringUtils.hasText(properties.serviceAccount())
+                && !StringUtils.hasText(properties.analyticsPropertyId());
     }
 
-    /** The names of the settings an operator must still set or correct, empty when the connection can be used. */
+    /** Whether the Analytics property id is set, but is no number of 1 to 20 digits. A blank one is fine. */
+    private boolean isPropertyIdMalformed() {
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, CHECKING_PROPERTY_ID);
+        boolean malformed = StringUtils.hasText(properties.analyticsPropertyId())
+                && !GoogleConstant.ANALYTICS_PROPERTY_ID_PATTERN.matcher(properties.analyticsPropertyId()).matches();
+        loggingService.observe(LOG_PREFIX, LogLayer.VALIDATOR, PROPERTY_ID_CHECKED, malformed);
+        return malformed;
+    }
+
+    /** The names of the sign-in settings an operator must still set or correct, empty when the sign-in can be used. */
     private List<String> findMissingKeys() {
         List<String> missingKeys = new ArrayList<>();
         // Google exchanges a sign-in only for the full name of a provider; any other text counts as missing.

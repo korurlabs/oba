@@ -40,13 +40,14 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static com.korur.oba.connect.google.constant.validator.GoogleConnectionValidatorLogConstant.NOT_CONFIGURED;
+import static com.korur.oba.connect.google.constant.validator.GoogleConnectionValidatorLogConstant.REPORT_NOT_CONFIGURED;
 import static com.korur.oba.connect.google.constant.validator.GoogleConnectionValidatorLogConstant.TOKEN_UNUSABLE;
 
 /**
  * Purpose:
  * Which settings of the Google connection count as missing, and that an operator reads their names while no
- * value reaches a log line or the client. Also which tokens of Google are refused before they are used. The log
- * line is the outcome an operator gets, so it is asserted.
+ * value reaches a log line or the client. Also which Analytics property ids the report accepts, and which tokens
+ * of Google are refused before they are used. The log line is the outcome an operator gets, so it is asserted.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -63,6 +64,8 @@ class GoogleConnectionValidatorUnitTest {
     private static final String AUDIENCE = "//iam.googleapis.com/projects/123456789012"
             + "/locations/global/workloadIdentityPools/example-pool/providers/example-provider";
     private static final String ACCOUNT = "example-reader@example-project.iam.gserviceaccount.com";
+    private static final String PROPERTY_ID_KEY = "OBA_GOOGLE_ANALYTICS_PROPERTY_ID";
+    private static final String PROPERTY_ID = "987654321";
     private static final String STEP = "token exchange";
     private static final String INVALID_SETTINGS =
             "com.korur.oba.connect.google.validator.GoogleConnectionValidatorUnitTest#invalidSettings";
@@ -179,6 +182,74 @@ class GoogleConnectionValidatorUnitTest {
             assertThat(findLevelsAboveDebug()).containsExactly("error");
             assertThat(findLoggedText()).doesNotContain(audience, account);
         }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {" ", "G-987654321"})
+        @DisplayName("A blank or malformed property id does not stop the sign-in")
+        void blankOrMalformedPropertyId_passes(String propertyId) {
+            // Arrange: the sign-in is completely set up.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId(AUDIENCE, ACCOUNT, propertyId);
+
+            // Act and Assert: the use is allowed and nothing is reported.
+            assertThatCode(validator::ensureConfigured).doesNotThrowAnyException();
+            assertThat(findLevelsAboveDebug()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Refusing a report without a usable property id")
+    class EnsureReportConfigured {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1", PROPERTY_ID, "12345678901234567890"})
+        @DisplayName("A number of 1 to 20 digits passes quietly, whatever the sign-in settings are")
+        void digitsOnly_passes(String propertyId) {
+            // Arrange: only the property id is set.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId("", "", propertyId);
+
+            // Act and Assert: the report is allowed and nothing is reported.
+            assertThatCode(validator::ensureReportConfigured).doesNotThrowAnyException();
+            assertThat(findLevelsAboveDebug()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {" ", "example-property", "G-987654321", "properties/987654321", "987654321/1",
+                "987654321\n", "\u0669\u0668\u0667", "\uFF19\uFF18\uFF17", "123456789012345678901"})
+        @DisplayName("A blank property id, or one of another shape, is refused and only its key is logged")
+        void blankOrMalformed_isRefused(String propertyId) {
+            // Arrange: the sign-in is completely set up, but the property id cannot be used.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId(AUDIENCE, ACCOUNT, propertyId);
+
+            // Act: a report is about to be asked for.
+            ServiceUnavailableException refusal = catchThrowableOfType(ServiceUnavailableException.class,
+                    validator::ensureReportConfigured);
+
+            // Assert: the client learns neither a key nor a value.
+            assertRefusedWithoutDetails(refusal);
+            assertThat(refusal.getErrorMessage()).doesNotContain(PROPERTY_ID_KEY);
+            // One error names the property id key and no setting's value.
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR), eq(REPORT_NOT_CONFIGURED),
+                    eq(PROPERTY_ID_KEY));
+            assertThat(findLevelsAboveDebug()).containsExactly("error");
+            assertThat(findLoggedText()).doesNotContain(AUDIENCE, ACCOUNT);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"example-property", "G-987654321", "properties/987654321", "987654321/1",
+                "987654321\n", "\u0669\u0668\u0667", "123456789012345678901"})
+        @DisplayName("A refused property id never reaches the log")
+        void malformed_valueIsNotLogged(String propertyId) {
+            // Arrange: the property id has another shape.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId(AUDIENCE, ACCOUNT, propertyId);
+
+            // Act: a report is about to be asked for.
+            catchThrowableOfType(ServiceUnavailableException.class, validator::ensureReportConfigured);
+
+            // Assert: no log line holds the value.
+            assertThat(findLoggedText()).doesNotContain(propertyId);
+        }
     }
 
     @Nested
@@ -288,6 +359,71 @@ class GoogleConnectionValidatorUnitTest {
             assertThat(findLevelsAboveDebug()).containsExactly("error");
             assertThat(findLoggedText()).doesNotContain(audience, account);
         }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {" ", PROPERTY_ID})
+        @DisplayName("Beside a complete sign-in, a blank or valid property id is not reported")
+        void blankOrValidPropertyId_staysQuiet(String propertyId) {
+            // Arrange: the sign-in is complete.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId(AUDIENCE, ACCOUNT, propertyId);
+
+            // Act: the server has started.
+            validator.logIncompleteConfiguration();
+
+            // Assert: the operator reads nothing about it.
+            assertThat(findLevelsAboveDebug()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("Beside a complete sign-in, a malformed property id is one error that names only its key")
+        void malformedPropertyId_isNamedWithoutValue() {
+            // Arrange: the operator set the measurement id instead of the property id.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId(AUDIENCE, ACCOUNT, "G-987654321");
+
+            // Act: the server has started.
+            validator.logIncompleteConfiguration();
+
+            // Assert: one error names the property id key, and no value is logged.
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR), eq(REPORT_NOT_CONFIGURED),
+                    eq(PROPERTY_ID_KEY));
+            assertThat(findLevelsAboveDebug()).containsExactly("error");
+            assertThat(findLoggedText()).doesNotContain(PROPERTY_ID, AUDIENCE, ACCOUNT);
+        }
+
+        @Test
+        @DisplayName("With only the property id set, one error names the audience and the service account")
+        void onlyPropertyIdSet_namesTheSignInKeys() {
+            // Arrange: the operator set only the property id.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId("", "", PROPERTY_ID);
+
+            // Act: the server has started.
+            validator.logIncompleteConfiguration();
+
+            // Assert: a property id alone is a started setup, so the missing sign-in keys are named.
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR), eq(NOT_CONFIGURED),
+                    eq(List.of(AUDIENCE_KEY, ACCOUNT_KEY)));
+            assertThat(findLevelsAboveDebug()).containsExactly("error");
+            assertThat(findLoggedText()).doesNotContain(PROPERTY_ID);
+        }
+
+        @Test
+        @DisplayName("With only a malformed property id set, both mistakes are reported")
+        void onlyMalformedPropertyIdSet_reportsBoth() {
+            // Arrange: the operator set only a property id of another shape.
+            GoogleConnectionValidator validator = aValidatorWithPropertyId("", "", "G-987654321");
+
+            // Act: the server has started.
+            validator.logIncompleteConfiguration();
+
+            // Assert: one error names the property id key and one the sign-in keys.
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR), eq(REPORT_NOT_CONFIGURED),
+                    eq(PROPERTY_ID_KEY));
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR), eq(NOT_CONFIGURED),
+                    eq(List.of(AUDIENCE_KEY, ACCOUNT_KEY)));
+            assertThat(findLevelsAboveDebug()).containsExactly("error", "error");
+            assertThat(findLoggedText()).doesNotContain(PROPERTY_ID);
+        }
     }
 
     @Nested
@@ -376,8 +512,15 @@ class GoogleConnectionValidatorUnitTest {
     /** The checks on a server with these settings; the issuer is not asked for when the connection is off. */
     private GoogleConnectionValidator aValidator(String audience, String account, boolean issuerConfigured) {
         lenient().when(oidcAssertionService.isConfigured()).thenReturn(issuerConfigured);
-        return new GoogleConnectionValidator(new GoogleConnectionProperties(audience, account), oidcAssertionService,
-                loggingService);
+        return new GoogleConnectionValidator(new GoogleConnectionProperties(audience, account, ""),
+                oidcAssertionService, loggingService);
+    }
+
+    /** The checks on a server with an issuer, these sign-in settings and this property id. */
+    private GoogleConnectionValidator aValidatorWithPropertyId(String audience, String account, String propertyId) {
+        lenient().when(oidcAssertionService.isConfigured()).thenReturn(true);
+        return new GoogleConnectionValidator(new GoogleConnectionProperties(audience, account, propertyId),
+                oidcAssertionService, loggingService);
     }
 
     /** The client learns that the connection is not configured, and neither a key name nor a value. */

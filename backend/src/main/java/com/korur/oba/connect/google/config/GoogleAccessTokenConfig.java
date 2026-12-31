@@ -14,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 
 // 4. Internal
 import com.korur.oba.connect.google.client.GoogleAccessTokenProvider;
+import com.korur.oba.connect.google.client.GoogleRequestSender;
 import com.korur.oba.connect.google.constant.GoogleConstant;
 import com.korur.oba.connect.google.properties.GoogleConnectionProperties;
 import com.korur.oba.connect.google.validator.GoogleConnectionValidator;
@@ -22,7 +23,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Creates the provider that signs in to Google as the deployment's service account.
+ * Creates the sender of requests to Google and the provider that signs in to Google as the deployment's service
+ * account.
  *
  * Bigger picture:
  * The provider gets a REST client of its own with short timeouts and no redirects, so neither an assertion nor a
@@ -42,14 +44,30 @@ public class GoogleAccessTokenConfig {
 
     /**
      * Purpose:
-     * Creates the provider of access tokens; before it repeats a call it waits on the calling thread.
+     * Creates the sender of requests to Google; before it repeats a call it waits on the calling thread.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param objectMapper reads Google's answers
+     * @return the sender
+     */
+    @Bean
+    public GoogleRequestSender googleRequestSender(ObjectMapper objectMapper) {
+        return new GoogleRequestSender(objectMapper, wait -> Thread.sleep(wait), loggingService);
+    }
+
+    /**
+     * Purpose:
+     * Creates the provider of access tokens with its own REST client.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-31
      * @updated 2026-12-31
      * @param restClientBuilder    Spring Boot's REST client builder, a new instance per injection
-     * @param objectMapper         reads Google's answers
+     * @param requestSender        sends both calls of the sign-in and reads their answers
      * @param properties           the settings of the connection
      * @param validator            checks the settings and every answer
      * @param oidcAssertionService the issuer that signs the assertion
@@ -57,7 +75,7 @@ public class GoogleAccessTokenConfig {
      */
     @Bean
     public GoogleAccessTokenProvider googleAccessTokenProvider(RestClient.Builder restClientBuilder,
-                                                               ObjectMapper objectMapper,
+                                                               GoogleRequestSender requestSender,
                                                                GoogleConnectionProperties properties,
                                                                GoogleConnectionValidator validator,
                                                                OidcAssertionService oidcAssertionService) {
@@ -70,7 +88,7 @@ public class GoogleAccessTokenConfig {
         RestClient restClient = restClientBuilder.clone()
                 .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings))
                 .build();
-        return new GoogleAccessTokenProvider(restClient, objectMapper, properties, validator, oidcAssertionService,
-                wait -> Thread.sleep(wait), loggingService);
+        return new GoogleAccessTokenProvider(restClient, requestSender, properties, validator, oidcAssertionService,
+                loggingService);
     }
 }
