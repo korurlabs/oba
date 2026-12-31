@@ -394,7 +394,7 @@ class GoogleAccessTokenProviderUnitTest {
     /** A provider with these settings, the real checks, a fake Google and a pause that records instead of waiting. */
     private void connectWith(String audience, String account, boolean issuerConfigured) {
         lenient().when(oidcAssertionService.isConfigured()).thenReturn(issuerConfigured);
-        GoogleConnectionProperties properties = new GoogleConnectionProperties(audience, account);
+        GoogleConnectionProperties properties = new GoogleConnectionProperties(audience, account, "");
         RestClient.Builder builder = RestClient.builder();
         google = MockRestServiceServer.bindTo(builder).build();
         provider = new GoogleAccessTokenProvider(builder.build(),

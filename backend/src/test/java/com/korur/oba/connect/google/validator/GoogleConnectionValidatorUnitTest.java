@@ -376,8 +376,8 @@ class GoogleConnectionValidatorUnitTest {
     /** The checks on a server with these settings; the issuer is not asked for when the connection is off. */
     private GoogleConnectionValidator aValidator(String audience, String account, boolean issuerConfigured) {
         lenient().when(oidcAssertionService.isConfigured()).thenReturn(issuerConfigured);
-        return new GoogleConnectionValidator(new GoogleConnectionProperties(audience, account), oidcAssertionService,
-                loggingService);
+        return new GoogleConnectionValidator(new GoogleConnectionProperties(audience, account, ""),
+                oidcAssertionService, loggingService);
     }
 
     /** The client learns that the connection is not configured, and neither a key name nor a value. */

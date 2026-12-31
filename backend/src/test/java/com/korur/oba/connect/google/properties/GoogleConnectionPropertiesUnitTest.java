@@ -86,7 +86,8 @@ class GoogleConnectionPropertiesUnitTest {
         @DisplayName("The text shows neither value, nor the number or name of the Google project")
         void bothSet_revealsNothing() {
             // Arrange: both values are set.
-            GoogleConnectionProperties properties = new GoogleConnectionProperties(PROVIDER_AUDIENCE, SERVICE_ACCOUNT);
+            GoogleConnectionProperties properties = new GoogleConnectionProperties(PROVIDER_AUDIENCE, SERVICE_ACCOUNT,
+                    "");
 
             // Act: the settings are printed, as in a log line.
             String printedSettings = properties.toString();

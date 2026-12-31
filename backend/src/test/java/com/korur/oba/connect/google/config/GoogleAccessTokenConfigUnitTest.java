@@ -218,7 +218,7 @@ class GoogleAccessTokenConfigUnitTest {
 
     /** The provider as the application builds it, with complete settings and both Google hosts on the local server. */
     private GoogleAccessTokenProvider aProvider() {
-        GoogleConnectionProperties properties = new GoogleConnectionProperties(AUDIENCE, ACCOUNT);
+        GoogleConnectionProperties properties = new GoogleConnectionProperties(AUDIENCE, ACCOUNT, "");
         GoogleAccessTokenConfig config = new GoogleAccessTokenConfig(loggingService);
         return config.googleAccessTokenProvider(
                 RestClient.builder().requestInterceptor(this::sendToLocalServer),

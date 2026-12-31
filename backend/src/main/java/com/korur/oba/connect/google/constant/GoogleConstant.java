@@ -23,12 +23,14 @@ public final class GoogleConstant {
     }
 
     public static final String PROPERTIES_PREFIX = "oba.integrations.google";
-    // Stands for all settings in a log line or debug view, because each value identifies the Google project.
+    // Stands for all settings in a log line or debug view, because each value identifies the Google project or the
+    // Analytics property.
     public static final String PROPERTIES_HIDDEN_TEXT = "GoogleConnectionProperties[values hidden]";
 
     // The environment variables an operator sets, named in the log when one is missing; never their values.
     public static final String PROVIDER_AUDIENCE_KEY = "OBA_GOOGLE_PROVIDER_AUDIENCE";
     public static final String SERVICE_ACCOUNT_KEY = "OBA_GOOGLE_SERVICE_ACCOUNT";
+    public static final String ANALYTICS_PROPERTY_ID_KEY = "OBA_GOOGLE_ANALYTICS_PROPERTY_ID";
     public static final String ISSUER_URL_KEY = "OBA_OIDC_ISSUER_URL";
 
     // The shape of a whole value, for Matcher.matches(): find() would accept text around a valid value.
@@ -38,6 +40,8 @@ public final class GoogleConstant {
     // the limit a very long value would end the startup check with a StackOverflowError.
     public static final Pattern SERVICE_ACCOUNT_PATTERN = Pattern.compile(
             "[a-z0-9-]++@[a-z0-9-]++(?:\\.[a-z0-9-]++){0,9}\\.iam\\.gserviceaccount\\.com");
+    // Digits only, so a measurement id (G-...) or text that could change a URL is refused.
+    public static final Pattern ANALYTICS_PROPERTY_ID_PATTERN = Pattern.compile("[0-9]{1,20}+");
 
     // Fixed addresses, so no setting can send an assertion or a token to another host.
     public static final String TOKEN_EXCHANGE_URL = "https://sts.googleapis.com/v1/token";
