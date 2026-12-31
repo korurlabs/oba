@@ -397,9 +397,10 @@ class GoogleAccessTokenProviderUnitTest {
         GoogleConnectionProperties properties = new GoogleConnectionProperties(audience, account);
         RestClient.Builder builder = RestClient.builder();
         google = MockRestServiceServer.bindTo(builder).build();
-        provider = new GoogleAccessTokenProvider(builder.build(), JsonMapper.builder().build(), properties,
+        provider = new GoogleAccessTokenProvider(builder.build(),
+                new GoogleRequestSender(JsonMapper.builder().build(), this::recordWait, loggingService), properties,
                 new GoogleConnectionValidator(properties, oidcAssertionService, loggingService), oidcAssertionService,
-                this::recordWait, loggingService);
+                loggingService);
     }
 
     /** Notes the wait. Like Thread.sleep it clears the flag of an interrupted thread and throws. */

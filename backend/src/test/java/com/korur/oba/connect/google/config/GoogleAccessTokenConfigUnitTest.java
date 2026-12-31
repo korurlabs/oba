@@ -219,10 +219,11 @@ class GoogleAccessTokenConfigUnitTest {
     /** The provider as the application builds it, with complete settings and both Google hosts on the local server. */
     private GoogleAccessTokenProvider aProvider() {
         GoogleConnectionProperties properties = new GoogleConnectionProperties(AUDIENCE, ACCOUNT);
-        return new GoogleAccessTokenConfig(loggingService).googleAccessTokenProvider(
-                RestClient.builder().requestInterceptor(this::sendToLocalServer), JsonMapper.builder().build(),
-                properties, new GoogleConnectionValidator(properties, oidcAssertionService, loggingService),
-                oidcAssertionService);
+        GoogleAccessTokenConfig config = new GoogleAccessTokenConfig(loggingService);
+        return config.googleAccessTokenProvider(
+                RestClient.builder().requestInterceptor(this::sendToLocalServer),
+                config.googleRequestSender(JsonMapper.builder().build()), properties,
+                new GoogleConnectionValidator(properties, oidcAssertionService, loggingService), oidcAssertionService);
     }
 
     /** Sends a request for Google to the local server instead, with the same path, headers and body. */
