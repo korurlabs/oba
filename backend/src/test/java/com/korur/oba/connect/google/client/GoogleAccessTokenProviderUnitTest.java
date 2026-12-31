@@ -18,6 +18,7 @@ import org.springframework.web.client.RestClientException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -196,7 +197,7 @@ class GoogleAccessTokenProviderUnitTest {
         @ParameterizedTest(name = "{0}: {1}")
         @MethodSource(PASSING_FAILURES)
         @DisplayName("After one passing failure the same request is sent again and the sign-in succeeds")
-        void onePassingFailure_isRepeated(GoogleCall call, String situation, ResponseCreator failure, String cause) {
+        void onePassingFailure_isRepeated(GoogleCall call, ResponseCreator failure, String cause) {
             // Arrange: the call fails once, then Google accepts it.
             expectSuccessBefore(call);
             expectCall(call, ExpectedCount.once()).andRespond(failure);
@@ -224,8 +225,7 @@ class GoogleAccessTokenProviderUnitTest {
         @ParameterizedTest(name = "{0}: {1}")
         @MethodSource(PASSING_FAILURES)
         @DisplayName("A failure that does not pass ends the sign-in after three attempts")
-        void lastingFailure_endsAfterThreeAttempts(GoogleCall call, String situation, ResponseCreator failure,
-                                                   String cause) {
+        void lastingFailure_endsAfterThreeAttempts(GoogleCall call, ResponseCreator failure, String cause) {
             // Arrange: the call fails every time.
             expectSuccessBefore(call);
             expectCall(call, ExpectedCount.times(3)).andRespond(failure);
@@ -280,7 +280,7 @@ class GoogleAccessTokenProviderUnitTest {
         @ParameterizedTest(name = "{0}: {1}")
         @MethodSource(UNUSABLE_ANSWERS)
         @DisplayName("An answer that cannot be used ends the sign-in at once")
-        void unusableAnswer_isNotRepeated(GoogleCall call, String situation, ResponseCreator answer, String detail) {
+        void unusableAnswer_isNotRepeated(GoogleCall call, ResponseCreator answer, String detail) {
             // Arrange: Google answers the call with something else than a token.
             expectSuccessBefore(call);
             expectCall(call, ExpectedCount.once()).andRespond(answer);
@@ -328,46 +328,46 @@ class GoogleAccessTokenProviderUnitTest {
         }
     }
 
-    /** Failures that can pass, for each call: the call, the situation, the failure and the cause in the log. */
+    /** Failures that can pass, for each call: the call, the named failure and the cause in the log. */
     static List<Arguments> passingFailuresAtEachCall() {
         List<Arguments> failures = new ArrayList<>();
         // Each failure can happen at either call.
         for (GoogleCall call : GoogleCall.values()) {
-            failures.add(Arguments.of(call, "timeout", withException(new SocketTimeoutException(ACCOUNT)),
+            failures.add(Arguments.of(call, Named.of("timeout", withException(new SocketTimeoutException(ACCOUNT))),
                     "ResourceAccessException"));
-            failures.add(Arguments.of(call, "no connection", withException(new ConnectException(ACCOUNT)),
+            failures.add(Arguments.of(call, Named.of("no connection", withException(new ConnectException(ACCOUNT))),
                     "ResourceAccessException"));
-            failures.add(Arguments.of(call, "connection lost while the answer is read",
-                    anAnswerThatBreaksOff(new IOException(ACCOUNT)), "ResourceAccessException"));
-            failures.add(Arguments.of(call, "client error while the answer is read",
-                    anAnswerThatBreaksOff(new RestClientException(ACCOUNT)), "RestClientException"));
+            failures.add(Arguments.of(call, Named.of("connection lost while the answer is read",
+                    anAnswerThatBreaksOff(new IOException(ACCOUNT))), "ResourceAccessException"));
+            failures.add(Arguments.of(call, Named.of("client error while the answer is read",
+                    anAnswerThatBreaksOff(new RestClientException(ACCOUNT))), "RestClientException"));
             // The statuses that ask to come back later.
             for (int status : new int[]{429, 500, 503}) {
-                failures.add(Arguments.of(call, "status " + status,
-                        withStatus(HttpStatus.valueOf(status)).body(ASSERTION + ACCOUNT), String.valueOf(status)));
+                failures.add(Arguments.of(call, Named.of("status " + status,
+                        withStatus(HttpStatus.valueOf(status)).body(ASSERTION + ACCOUNT)), String.valueOf(status)));
             }
         }
         return failures;
     }
 
-    /** Answers without a usable token, for each call: the call, the situation, the answer and the detail logged. */
+    /** Answers without a usable token, for each call: the call, the named answer and the detail logged. */
     static List<Arguments> unusableAnswersAtEachCall() {
         List<Arguments> answers = new ArrayList<>();
         // Each answer can come from either call.
         for (GoogleCall call : GoogleCall.values()) {
-            answers.add(Arguments.of(call, "redirect", withStatus(HttpStatus.TEMPORARY_REDIRECT)
-                    .location(URI.create("https://elsewhere.example.com/" + ACCOUNT)), "307"));
-            answers.add(Arguments.of(call, "over the size limit", anAnswerOfSize(MAX_ANSWER_BYTES + 1),
+            answers.add(Arguments.of(call, Named.of("redirect", withStatus(HttpStatus.TEMPORARY_REDIRECT)
+                    .location(URI.create("https://elsewhere.example.com/" + ACCOUNT))), "307"));
+            answers.add(Arguments.of(call, Named.of("over the size limit", anAnswerOfSize(MAX_ANSWER_BYTES + 1)),
                     String.valueOf(MAX_ANSWER_BYTES)));
-            answers.add(Arguments.of(call, "empty", withSuccess(), "MismatchedInputException"));
-            answers.add(Arguments.of(call, "not JSON", withSuccess(FEDERATED_TOKEN, MediaType.TEXT_PLAIN),
+            answers.add(Arguments.of(call, Named.of("empty", withSuccess()), "MismatchedInputException"));
+            answers.add(Arguments.of(call, Named.of("not JSON", withSuccess(FEDERATED_TOKEN, MediaType.TEXT_PLAIN)),
                     "StreamReadException"));
-            answers.add(Arguments.of(call, "JSON null", withSuccess("null", MediaType.APPLICATION_JSON),
+            answers.add(Arguments.of(call, Named.of("JSON null", withSuccess("null", MediaType.APPLICATION_JSON)),
                     call.step));
-            answers.add(Arguments.of(call, "missing token", withSuccess("{}", MediaType.APPLICATION_JSON),
+            answers.add(Arguments.of(call, Named.of("missing token", withSuccess("{}", MediaType.APPLICATION_JSON)),
                     call.step));
-            answers.add(Arguments.of(call, "blank token",
-                    withSuccess("{\"access_token\":\" \"}", MediaType.APPLICATION_JSON), call.step));
+            answers.add(Arguments.of(call, Named.of("blank token",
+                    withSuccess("{\"access_token\":\" \"}", MediaType.APPLICATION_JSON)), call.step));
         }
         return answers;
     }
