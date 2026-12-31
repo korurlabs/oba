@@ -37,7 +37,7 @@ class DutyActionProposalInternalUnitTest {
         @Test
         @DisplayName("P6: The description holds no kind, name, value, reason or expectation")
         void description_leavesOutEveryPart() {
-            // Arrange: a proposal with a kind, a campaign, a note, a reason and an expectation.
+            // Arrange: a proposal with a kind, a campaign, a reason and an expectation.
             DutyActionProposalInternal proposal = new DutyActionProposalInternal(
                     DutyActionKind.ADS_CAMPAIGN_PAUSE.name(), DutyActionProposalFixture.sampleValues(),
                     DutyActionProposalFixture.REASON, DutyActionProposalFixture.EXPECTATION);

@@ -39,11 +39,18 @@ public final class DutyActionProposalFixture {
     private DutyActionProposalFixture() {
     }
 
-    // The values of a sample action, as a text for each name. The map may be changed.
+    // The values of a sample campaign pause, as a text for each name. The map may be changed.
     public static Map<String, String> sampleValues() {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("campaign", "sample-campaign");
-        values.put("note", "Sample note");
+        return values;
+    }
+
+    // The values of a sample social media post, as a text for each name, network first. The map may be changed.
+    public static Map<String, String> samplePostValues() {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("network", "sample-network");
+        values.put("text", "Sample post");
         return values;
     }
 

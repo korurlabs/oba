@@ -22,6 +22,7 @@ import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionProposalExceptionLo
 import com.korur.oba.apps.kaya.dutyaction.dto.internal.DutyActionProposalInternal;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
+import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -31,14 +32,16 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Holds the checks of a new proposed action: its kind is on the list, its values are an object of texts, its content
- * can be stored as written, its agent run may propose another one, and its duty does not have the same action yet.
+ * can be stored as written, it keeps the fixed rules of its kind, its agent run may propose another one, and its duty
+ * does not have the same action yet.
  *
  * Bigger picture:
  * A proposal is the untrusted output of an agent. A refusal names the bad part by its error code only: the content may
- * repeat what a customer wrote, so none of it reaches a log line or an answer. An accepted text is kept exactly as
- * written and can hold characters that its reader does not see, such as a zero-width space, a mark that turns the
- * reading direction or a control character that a terminal acts on. Whoever shows a proposal to the person who judges
- * it must make those visible or harmless.
+ * repeat what a customer wrote, so none of it reaches a log line or an answer. These checks cover fixed rules only,
+ * not whether the action is a good idea. The reviewer agent is meant to judge that, but no proposal is judged or run
+ * yet. An accepted text is kept exactly as written. The reason and the expectation can hold characters that their
+ * reader does not see, such as a zero-width space, a mark that turns the reading direction or a control character that
+ * a terminal acts on. Whoever shows a proposal must make those visible or harmless.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -53,6 +56,7 @@ public class DutyActionProposalValidator {
     private static final Pattern VALUE_NAME = Pattern.compile(DutyActionProposalConstant.VALUE_NAME_PATTERN);
     private static final Pattern CONTENT = Pattern.compile(DutyConstant.CONTENT_PATTERN);
     private static final Pattern STORABLE_TEXT = Pattern.compile(DutyJournalConstant.STORABLE_TEXT_PATTERN);
+    private static final Pattern VISIBLE_TEXT = Pattern.compile(CommonConstant.VISIBLE_TEXT_PATTERN);
 
     private final LoggingService loggingService;
 
@@ -91,8 +95,8 @@ public class DutyActionProposalValidator {
      * Refuses the values of a proposal when they are not a JSON object that holds only texts.
      *
      * Bigger picture:
-     * The values arrive as any JSON. A number or a nested object is refused and not turned into text, because the
-     * person who judges the action must see exactly what the agent wrote. An object without values passes here:
+     * The values arrive as any JSON. A number or a nested object is refused and not turned into text, because a
+     * stored proposal must hold exactly what the agent wrote. An object without values passes here:
      * {@link #ensureContentStorable(UUID, DutyActionProposalInternal)} refuses it.
      *
      * @docType STANDARD
@@ -117,8 +121,9 @@ public class DutyActionProposalValidator {
      *
      * Bigger picture:
      * The values, the reason and the expectation each have their own error code, so the agent knows which part to
-     * correct. The first bad part decides the code. Content that passes is not changed or trimmed, and it can still
-     * hold invisible characters.
+     * correct. The first bad part decides the code. Content that passes is not changed or trimmed. It can still hold
+     * invisible characters: {@link #ensureRulesOfKindKept(UUID, DutyActionKind, Map)} refuses them in the values, and
+     * they stay allowed in the reason and the expectation.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -129,7 +134,7 @@ public class DutyActionProposalValidator {
      * @throws ValidationException if the values, the reason or the expectation are not allowed
      */
     public void ensureContentStorable(UUID runId, DutyActionProposalInternal proposal) {
-        // The action needs values, but not more than a person can judge. This comes first, so no later step reads
+        // The action needs values, but not more than one proposal may hold. This comes first, so no later step reads
         // values that are missing.
         ensureNumberOfValuesAllowed(runId, proposal.values());
         // Every value must have a plain name.
@@ -147,11 +152,39 @@ public class DutyActionProposalValidator {
 
     /**
      * Purpose:
+     * Refuses the values of a proposal when they do not have exactly the names that its kind takes, or when one of them
+     * holds a character that its reader can not see.
+     *
+     * Bigger picture:
+     * A missing name leaves open what the action is about, and an added one would store a text that no rule covers. A
+     * hidden character makes a value say something else than its reader sees. The names are checked first, so they
+     * decide the code when both rules are broken. The caller must first pass
+     * {@link #ensureContentStorable(UUID, DutyActionProposalInternal)}, which refuses missing values and limits the
+     * length of a text.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param runId  the agent run that proposes the action
+     * @param kind   the kind of the proposed action
+     * @param values the values as the agent wrote them, as a text for each name
+     * @throws ValidationException if the names are not those of the kind or a value holds a hidden character
+     */
+    public void ensureRulesOfKindKept(UUID runId, DutyActionKind kind, Map<String, String> values) {
+        // The values must have the names that the kind takes, no more and no fewer.
+        ensureNamesOfKind(runId, kind, values);
+        // Every value must show its reader all that it holds.
+        ensureEveryValueVisible(runId, values);
+    }
+
+    /**
+     * Purpose:
      * Refuses another proposal of an agent run that already made as many as one run may.
      *
      * Bigger picture:
-     * It keeps a run that repeats itself from flooding the people who judge the proposals. The count is only right
-     * while the caller holds the lock on the duty, because otherwise a second call can add a proposal after the count.
+     * It keeps a run that repeats itself from storing proposals without end. The count is only right while the caller
+     * holds the lock on the duty, because otherwise a second call can add a proposal after the count.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -175,9 +208,9 @@ public class DutyActionProposalValidator {
      * Refuses an action that was already proposed for the duty.
      *
      * Bigger picture:
-     * A person judges the same action only once, whichever run proposes it and for whatever reason. The answer to
-     * whether it was proposed is only right while the caller holds the lock on the duty, because otherwise a second
-     * call can propose the same action after the lookup.
+     * A duty holds the same action only once, whichever run proposes it and for whatever reason. The answer to whether
+     * it was proposed is only right while the caller holds the lock on the duty, because otherwise a second call can
+     * propose the same action after the lookup.
      *
      * @docType STANDARD
      * @author oba-agent-1
@@ -189,7 +222,7 @@ public class DutyActionProposalValidator {
      * @throws ConflictException if the duty already has this action
      */
     public void ensureActionNotProposedYet(UUID runId, UUID dutyId, boolean alreadyProposed) {
-        // The duty already has this action, so a second one would only be judged twice.
+        // The duty already has this action, so a second one would only repeat it.
         if (alreadyProposed) {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     DutyActionProposalExceptionLogConstant.ACTION_ALREADY_PROPOSED, runId, dutyId);
@@ -254,6 +287,29 @@ public class DutyActionProposalValidator {
                         DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED, runId,
                         ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUES_INVALID.getCode());
                 throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUES_INVALID);
+            }
+        }
+    }
+
+    private void ensureNamesOfKind(UUID runId, DutyActionKind kind, Map<String, String> values) {
+        // A missing, an added and a differently spelled name all make the set of names another one.
+        if (!kind.valueNames().equals(values.keySet())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED, runId,
+                    ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUE_NAMES_WRONG.getCode());
+            throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUE_NAMES_WRONG);
+        }
+    }
+
+    private void ensureEveryValueVisible(UUID runId, Map<String, String> values) {
+        // Check the text of every value.
+        for (String text : values.values()) {
+            // One hidden character anywhere in the text is enough to refuse it.
+            if (!VISIBLE_TEXT.matcher(text).matches()) {
+                loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                        DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED, runId,
+                        ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUE_NOT_VISIBLE.getCode());
+                throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_VALUE_NOT_VISIBLE);
             }
         }
     }
