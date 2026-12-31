@@ -50,8 +50,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Proves that a duty is shown only after the check that the organization has it, that a page of duties keeps the paging
- * of what is stored, that an agent is refused before anything is read, that another Kaya domain finds or locks only a
- * duty of its organization, and that the due list asks for the active duties of the given day.
+ * of what is stored, that an agent is refused before anything is read, that another Kaya domain finds, loads or locks
+ * only a duty of its organization, and that the due list asks for the active duties of the given day.
  *
  * Bigger picture:
  * The checks themselves and the shape of the answer have their own tests; this one covers how the service joins them.
@@ -59,7 +59,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-27
- * @updated 2026-12-29
+ * @updated 2026-12-31
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading duties")
@@ -215,6 +215,36 @@ class DutyQueryServiceImplUnitTest {
             // Assert: neither finds a duty.
             assertThat(foreign).isEmpty();
             assertThat(unknown).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Loading a duty that another Kaya domain requires")
+    class GetEntityById {
+
+        @Test
+        @DisplayName("A duty of the organization is answered as it is stored")
+        void dutyOfTheOrganization_isAnswered() {
+            // Arrange: the organization has the duty.
+            Duty duty = Duty.builder().id(dutyId).organizationId(organizationId).build();
+            when(dutyValidator.ensureDutyExists(organizationId, dutyId)).thenReturn(duty);
+
+            // Act: the duty is loaded.
+            Duty loadedDuty = dutyQueryService.getEntityById(organizationId, dutyId);
+
+            // Assert: it is that duty.
+            assertThat(loadedDuty).isSameAs(duty);
+        }
+
+        @Test
+        @DisplayName("A duty that the organization does not have is refused")
+        void dutyNotFound_isRefused() {
+            // Arrange: the organization does not have the duty.
+            NotFoundException refusal = new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_FOUND);
+            when(dutyValidator.ensureDutyExists(organizationId, dutyId)).thenThrow(refusal);
+
+            // Act and Assert: the refusal reaches the caller unchanged.
+            assertThatThrownBy(() -> dutyQueryService.getEntityById(organizationId, dutyId)).isSameAs(refusal);
         }
     }
 

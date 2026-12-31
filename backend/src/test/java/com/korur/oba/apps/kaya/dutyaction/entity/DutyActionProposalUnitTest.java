@@ -97,6 +97,25 @@ class DutyActionProposalUnitTest {
     }
 
     @Nested
+    @DisplayName("Telling when the time for a verdict ends")
+    class GetVerdictWindowEnd {
+
+        @Test
+        @DisplayName("The time for a verdict ends exactly 12 hours after the action was proposed")
+        void storedProposal_endsTwelveHoursAfterItsCreation() {
+            // Arrange: a stored proposal.
+            DutyActionProposal proposal = DutyActionProposal.builder()
+                    .createdAt(Instant.parse("2026-12-31T08:00:00Z")).build();
+
+            // Act: the end of the window is asked for.
+            Instant windowEnd = proposal.getVerdictWindowEnd();
+
+            // Assert: it is 12 hours later, to the second.
+            assertThat(windowEnd).isEqualTo(Instant.parse("2026-12-31T20:00:00Z"));
+        }
+    }
+
+    @Nested
     @DisplayName("Telling whether the time for a verdict is over")
     class IsVerdictWindowOver {
 
