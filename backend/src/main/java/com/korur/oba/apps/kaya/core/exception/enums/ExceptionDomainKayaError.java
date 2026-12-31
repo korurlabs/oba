@@ -129,6 +129,11 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     STA_DUTY_ACTION_RUN_FULL("KAY_DTY_018", "This agent run already proposed 20 actions, which is the most one run may propose.", ExceptionCategory.STA),
     VAL_DUTY_ACTION_VALUE_NAMES_WRONG("KAY_DTY_019", "The values do not have exactly the names that the kind of the proposed action takes. ADS_CAMPAIGN_PAUSE takes campaign, TAGS_TAG_PAUSE takes tag, and SOCIAL_POST_PUBLISH takes network and text.", ExceptionCategory.VAL),
     VAL_DUTY_ACTION_VALUE_NOT_VISIBLE("KAY_DTY_020", "A value of a proposed action holds a character that its reader can not see, such as a zero-width, direction-changing or control character. Tabs and line breaks are allowed. An emoji written with a variation selector or a zero-width joiner is refused too.", ExceptionCategory.VAL),
+    VAL_DUTY_ACTION_VERDICT_REASON_INVALID("KAY_DTY_021", "The reason of a verdict is required, can not be longer than 2000 characters, can not be only spaces or separators and can not hold a NUL character or an unpaired surrogate.", ExceptionCategory.VAL),
+    SEC_DUTY_ACTION_VERDICT_OWN_PROPOSAL("KAY_DTY_022", "An agent can not judge a proposed action of its own run or its own duty.", ExceptionCategory.SEC),
+    STA_DUTY_ACTION_VERDICT_DUTY_NOT_ACTIVE("KAY_DTY_023", "The duty of this proposed action is stopped, paused or gone, so the action takes no verdict.", ExceptionCategory.STA),
+    STA_DUTY_ACTION_ALREADY_JUDGED("KAY_DTY_024", "This proposed action already has a verdict, which can not be changed.", ExceptionCategory.STA),
+    STA_DUTY_ACTION_EXPIRED("KAY_DTY_025", "This proposed action got no verdict within 12 hours, so it expired as refused.", ExceptionCategory.STA),
 
     // ── Agent work (KAY_AGW): runs, plans and pull requests of agents on tickets ──
     // KAY_AGW_007, KAY_AGW_015 and KAY_AGW_030 are retired: they refused decisions on agent plans, which are now plan feedback.
