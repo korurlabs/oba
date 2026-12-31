@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -69,4 +70,22 @@ public interface DutyActionProposalRepository
      * @return the number of proposals of the run, 0 when it has none
      */
     long countByRunId(UUID runId);
+
+    /**
+     * Purpose:
+     * Finds a proposed action of one organization.
+     *
+     * Bigger picture:
+     * The id of a proposal can come from a caller. A proposal of another organization is therefore answered in the same
+     * way as an unknown id, so that the caller can neither act on it nor learn that it exists.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param id             the proposed action
+     * @param organizationId the organization the proposed action must belong to
+     * @return the proposed action, empty when the organization has none with this id
+     */
+    Optional<DutyActionProposal> findByIdAndOrganizationId(UUID id, UUID organizationId);
 }

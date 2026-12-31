@@ -19,9 +19,12 @@ import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionVerdictExceptionLogConstant;
 import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -29,8 +32,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Holds the checks of a verdict on a proposed action: its reason can be stored as written, its reviewer did not
- * propose the action, and the action can still be judged.
+ * Holds the checks of a verdict on a proposed action: it has a decision, its reason can be stored as written, the
+ * action exists, its reviewer did not propose the action, and the action can still be judged.
  *
  * Bigger picture:
  * A verdict can not be changed afterwards, so a wrong one is refused before anything is stored. The reason is
@@ -51,6 +54,32 @@ public class DutyActionVerdictValidator {
     private static final Pattern STORABLE_TEXT = Pattern.compile(DutyJournalConstant.STORABLE_TEXT_PATTERN);
 
     private final LoggingService loggingService;
+
+    /**
+     * Purpose:
+     * Refuses a verdict without a decision.
+     *
+     * Bigger picture:
+     * The column of the decision is required too, but it may not be the one to refuse: the database writes the whole
+     * row of a failed insert to its log, and that row holds the untrusted reason.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param proposalId the proposed action that is judged
+     * @param decision   what the reviewer decided, null when it gave no decision
+     * @throws ValidationException if the decision is missing
+     */
+    public void ensureDecisionGiven(UUID proposalId, DutyActionDecision decision) {
+        // The reviewer did not say whether the action may run.
+        if (decision == null) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionVerdictExceptionLogConstant.VERDICT_NOT_ALLOWED, proposalId,
+                    ExceptionValidationError.FIELD_IS_NULL.getCode());
+            throw new ValidationException(ExceptionValidationError.FIELD_IS_NULL);
+        }
+    }
 
     /**
      * Purpose:
@@ -79,6 +108,34 @@ public class DutyActionVerdictValidator {
                     ExceptionDomainKayaError.VAL_DUTY_ACTION_VERDICT_REASON_INVALID.getCode());
             throw new ValidationException(ExceptionDomainKayaError.VAL_DUTY_ACTION_VERDICT_REASON_INVALID);
         }
+    }
+
+    /**
+     * Purpose:
+     * Refuses a verdict on a proposed action that was not found, and returns the action otherwise.
+     *
+     * Bigger picture:
+     * The caller looks the action up within the organization of the reviewer. An unknown id and an id of another
+     * organization get the same answer, so a reviewer does not learn that the other organization has the action.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2026-12-31
+     * @updated 2026-12-31
+     * @param found      the proposed action as looked up, empty when the organization does not have it
+     * @param proposalId the proposed action that was asked for
+     * @return the proposed action
+     * @throws NotFoundException if the proposed action was not found
+     */
+    public DutyActionProposal ensureProposalFound(Optional<DutyActionProposal> found, UUID proposalId) {
+        // The organization of the reviewer has no such action.
+        if (found.isEmpty()) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionVerdictExceptionLogConstant.PROPOSAL_NOT_FOUND, proposalId,
+                    ExceptionDomainKayaError.NOT_DUTY_ACTION_PROPOSAL_FOUND.getCode());
+            throw new NotFoundException(ExceptionDomainKayaError.NOT_DUTY_ACTION_PROPOSAL_FOUND);
+        }
+        return found.get();
     }
 
     /**

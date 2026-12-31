@@ -20,5 +20,6 @@ public final class DutyActionVerdictExceptionLogConstant {
     }
 
     public static final String VERDICT_NOT_ALLOWED = "Verdict on proposed action {} is refused with {}";
+    public static final String PROPOSAL_NOT_FOUND = "Proposed action {} to judge was not found, refused with {}";
     public static final String REVIEWER_NOT_ALLOWED = "Agent {} may not judge proposed action {}, refused with {}";
 }
