@@ -14,6 +14,7 @@ public final class AgentRunControllerResponseConstant {
     public static final String RESPONSE_RUN_STARTED = "Agent run started successfully";
     public static final String RESPONSE_PLAN_SUBMITTED = "Agent plan submitted successfully";
     public static final String RESPONSE_JOURNAL_ENTRY_ADDED = "Journal entry added successfully";
+    public static final String RESPONSE_ACTION_PROPOSED = "Action proposed successfully";
     public static final String RESPONSE_TICKET_STARTED = "Work on the ticket started successfully";
     public static final String RESPONSE_RUN_FINISHED = "Agent run finished successfully";
     public static final String RESPONSE_RUN_FAILED = "Agent run failure recorded successfully";
