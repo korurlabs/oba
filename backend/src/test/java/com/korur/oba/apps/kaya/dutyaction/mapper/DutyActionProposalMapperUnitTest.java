@@ -92,6 +92,25 @@ class DutyActionProposalMapperUnitTest {
         }
 
         @Test
+        @DisplayName("The values are shown in the order in which they are stored")
+        void storedValues_keepTheirOrder() {
+            // Arrange: names that are stored neither alphabetically nor in hash order.
+            Map<String, String> actionValues = new LinkedHashMap<>();
+            actionValues.put("text", "Sample post");
+            actionValues.put("network", "sample-network");
+            actionValues.put("campaign", "sample-campaign");
+            DutyActionProposal proposal = aProposal(actionValues, DutyActionProposalFixture.REASON,
+                    DutyActionProposalFixture.EXPECTATION);
+            aDutyOfTheOrganization("Sample duty", "Sample goal");
+
+            // Act: the answer is built.
+            DutyActionReviewResponse proposalForReview = dutyActionProposalMapper.toReviewResponse(proposal);
+
+            // Assert: the order is the stored one.
+            assertThat(proposalForReview.values().keySet()).containsExactly("text", "network", "campaign");
+        }
+
+        @Test
         @DisplayName("A hidden character in a value, the reason or the expectation shows as its code point")
         void hiddenCharactersInTheTextsOfTheAgent_showAsMarkers() {
             // Arrange: every text that the agent wrote holds a hidden character.
