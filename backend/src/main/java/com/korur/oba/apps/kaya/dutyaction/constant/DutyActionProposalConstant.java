@@ -6,7 +6,8 @@ import java.time.Duration;
 /**
  * Purpose:
  * Holds the limits of a proposed action: how many values it has, how a value may be named, how many actions one
- * agent run may propose, and how long an action waits for a verdict. It also holds the notice for its reviewer.
+ * agent run may propose, how long an action waits for a verdict, and how many unapproved actions the brief of a run
+ * lists. It also holds the notice for its reviewer.
  *
  * Bigger picture:
  * The database does not check these limits, so only the checks before a
@@ -35,6 +36,9 @@ public final class DutyActionProposalConstant {
 
     // Shorter than a day, so the proposal of a daily run is settled before the next daily run.
     public static final Duration VERDICT_WINDOW = Duration.ofHours(12);
+
+    // A duty can collect refused and expired actions without end, so the brief of a run lists only the newest.
+    public static final int MAX_UNAPPROVED_ACTIONS_IN_BRIEF = 20;
 
     // A letter first, then at most 99 letters, digits, underscores, dots or hyphens. Only plain ASCII, so no
     // look-alike letter of another alphabet gets in.

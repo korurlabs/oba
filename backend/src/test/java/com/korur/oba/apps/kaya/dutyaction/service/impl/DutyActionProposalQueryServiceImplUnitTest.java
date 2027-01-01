@@ -1,31 +1,40 @@
 package com.korur.oba.apps.kaya.dutyaction.service.impl;
 
 // 1. Framework-level
+import org.springframework.data.domain.Limit;
 
 // 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.validator.AgentReviewValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.dutyaction.dto.projection.UnapprovedDutyActionProjection;
 import com.korur.oba.apps.kaya.dutyaction.dto.response.DutyActionReviewResponse;
 import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.apps.kaya.dutyaction.mapper.DutyActionProposalMapper;
 import com.korur.oba.apps.kaya.dutyaction.repository.DutyActionProposalRepository;
 import com.korur.oba.apps.kaya.dutyaction.validator.DutyActionVerdictValidator;
@@ -38,7 +47,8 @@ import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 /**
  * Purpose:
  * Proves that only the reviewer agent reaches a proposed action, that the action is looked up within the organization of
- * that agent, and that only a found action is shaped into an answer.
+ * that agent, and that only a found action is shaped into an answer. Also proves which unapproved actions of a duty are
+ * asked for.
  *
  * Bigger picture:
  * The checks and the shape of the answer have their own tests; this one covers how the service joins them.
@@ -46,11 +56,14 @@ import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Reading a proposed duty action")
 class DutyActionProposalQueryServiceImplUnitTest {
+
+    // Finer than the microseconds that the database keeps.
+    private static final Instant NOW = Instant.parse("2026-10-20T20:15:30.123456789Z");
 
     private final UUID proposalId = UUID.randomUUID();
     private final UUID organizationId = UUID.randomUUID();
@@ -69,8 +82,14 @@ class DutyActionProposalQueryServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    @InjectMocks
     private DutyActionProposalQueryServiceImpl dutyActionProposalQueryService;
+
+    @BeforeEach
+    void setUp() {
+        dutyActionProposalQueryService = new DutyActionProposalQueryServiceImpl(dutyActionProposalRepository,
+                dutyActionProposalMapper, dutyActionVerdictValidator, agentReviewValidator,
+                Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
+    }
 
     @Nested
     @DisplayName("Reading a proposed action for review")
@@ -130,6 +149,38 @@ class DutyActionProposalQueryServiceImplUnitTest {
                     .isSameAs(refusal);
             // Nothing was mapped, so no duty was read either.
             verifyNoInteractions(dutyActionProposalMapper);
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the unapproved actions of a duty")
+    class FindLatestUnapprovedActions {
+
+        @Test
+        @DisplayName("The newest 20 refused and expired actions are read, expired by the rule that closes a verdict")
+        void unapprovedActions_areReadUpToTheEndOfTheVerdictWindow() {
+            // Arrange
+            // Twelve hours before now, without the part of a microsecond.
+            Instant expiredUntil = Instant.parse("2026-10-20T08:15:30.123456Z");
+            // The duty has one unapproved action.
+            UUID dutyId = UUID.randomUUID();
+            List<UnapprovedDutyActionProjection> storedActions = List.of(mock(UnapprovedDutyActionProjection.class));
+            when(dutyActionProposalRepository.findLatestUnapprovedActions(organizationId, dutyId,
+                    DutyActionDecision.REFUSED, expiredUntil, Limit.of(20))).thenReturn(storedActions);
+            // One proposal was made exactly at that time, and one a microsecond later.
+            DutyActionProposal proposalAtTheLimit = DutyActionProposal.builder().createdAt(expiredUntil).build();
+            DutyActionProposal laterProposal = DutyActionProposal.builder()
+                    .createdAt(expiredUntil.plus(1, ChronoUnit.MICROS)).build();
+
+            // Act: the unapproved actions of the duty are read.
+            List<UnapprovedDutyActionProjection> unapprovedActions = dutyActionProposalQueryService
+                    .findLatestUnapprovedActions(organizationId, dutyId);
+
+            // Assert: the stored actions come back as they are.
+            assertThat(unapprovedActions).isSameAs(storedActions);
+            // The time for a verdict is over for the first proposal and not for the second.
+            assertThat(proposalAtTheLimit.isVerdictWindowOver(NOW)).isTrue();
+            assertThat(laterProposal.isVerdictWindowOver(NOW)).isFalse();
         }
     }
 }
