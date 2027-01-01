@@ -46,6 +46,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunJournalRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunUnapprovedActionsRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -69,6 +70,8 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.enums.DutyStatus;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
+import com.korur.oba.apps.kaya.dutyaction.dto.projection.UnapprovedDutyActionProjection;
+import com.korur.oba.apps.kaya.dutyaction.service.DutyActionProposalQueryService;
 import com.korur.oba.apps.kaya.dutyjournal.entity.DutyJournalEntry;
 import com.korur.oba.apps.kaya.dutyjournal.service.DutyJournalQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
@@ -129,6 +132,8 @@ class AgentRunQueryServiceImplUnitTest {
     private DutyQueryService dutyQueryService;
     @Mock
     private DutyJournalQueryService dutyJournalQueryService;
+    @Mock
+    private DutyActionProposalQueryService dutyActionProposalQueryService;
 
     private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
     private final AgentRunProperties agentRunProperties = new AgentRunProperties();
@@ -147,6 +152,7 @@ class AgentRunQueryServiceImplUnitTest {
                 agentPullRequestRepository, agentPullRequestProperties, agentRunProperties, githubApprovalsClient,
                 githubClient, loggingService, agentChatInputQueryService, dutyQueryService,
                 dutyJournalQueryService,
+                dutyActionProposalQueryService,
                 new AgentRunTicketOrDutyLock(new AgentTicketLock(agentTicketReader), dutyQueryService));
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
@@ -476,8 +482,8 @@ class AgentRunQueryServiceImplUnitTest {
     class GetBrief {
 
         @Test
-        @DisplayName("A duty run is served the goal, workflow and journal of its duty, and no ticket, branch or plan")
-        void dutyRun_servesTheGoalWorkflowAndJournalOfItsDuty() {
+        @DisplayName("A duty run gets the goal, workflow, journal and unapproved actions of its duty, and no ticket")
+        void dutyRun_servesTheGoalJournalAndUnapprovedActionsOfItsDuty(@Mock UnapprovedDutyActionProjection action) {
             // Arrange
             // The agent's session has started a run of a duty.
             User agent = agentIn(organizationId);
@@ -492,6 +498,11 @@ class AgentRunQueryServiceImplUnitTest {
             when(dutyJournalQueryService.findLatestEntries(organizationId, dutyRun.getDutyId())).thenReturn(entries);
             AgentRunJournalRef journal = AgentRunJournalRef.builder().notice("Sample notice").build();
             when(agentRunMapper.toJournalRef(entries)).thenReturn(journal);
+            // An action an earlier run of the duty proposed was not approved.
+            when(dutyActionProposalQueryService.findLatestUnapprovedActions(organizationId, dutyRun.getDutyId()))
+                    .thenReturn(List.of(action));
+            AgentRunUnapprovedActionsRef actions = AgentRunUnapprovedActionsRef.builder().notice("Sample").build();
+            when(agentRunMapper.toUnapprovedActionsRef(List.of(action))).thenReturn(actions);
 
             // Act: the agent's session asks for the brief.
             AgentRunBriefResponse brief = service.getBrief(agent, dutyRun.getId());
@@ -502,7 +513,7 @@ class AgentRunQueryServiceImplUnitTest {
                     .deadlineAt(DEADLINE).agentUserId(agent.getId()).agentName("Builder").ownerName("Ada Lovelace")
                     .workflowPath(".agents/workflows/sample-workflow.md").goal("Sample goal").ticket(null)
                     .repository(null).branch(null).approvedPlan(null).earlierPlans(List.of()).chatInputs(List.of())
-                    .journal(journal).build());
+                    .journal(journal).unapprovedActions(actions).build());
             // No ticket, plan or chat input was read.
             verifyNoInteractions(agentTicketReader, agentPlanReader, agentChatInputQueryService);
         }
@@ -534,8 +545,8 @@ class AgentRunQueryServiceImplUnitTest {
                     .ownerName("Ada Lovelace").workflowPath(".agents/workflows/agent-run-build.md").goal(null)
                     .ticket(servedTicket).repository(REPOSITORY).branch(BRANCH).approvedPlan(servedPlan)
                     .earlierPlans(List.of()).chatInputs(List.of()).journal(null).build());
-            // No duty and no journal was read.
-            verifyNoInteractions(dutyQueryService, dutyJournalQueryService);
+            // No duty, journal or unapproved action was read.
+            verifyNoInteractions(dutyQueryService, dutyJournalQueryService, dutyActionProposalQueryService);
         }
 
         @Test
@@ -561,8 +572,8 @@ class AgentRunQueryServiceImplUnitTest {
                     .workflowPath(".agents/workflows/agent-run-plan.md").goal(null).ticket(servedTicket)
                     .repository(null).branch(null).approvedPlan(null).earlierPlans(earlierPlans)
                     .chatInputs(chatInputs).journal(null).build());
-            // No journal was read.
-            verifyNoInteractions(dutyJournalQueryService);
+            // No journal or unapproved action was read.
+            verifyNoInteractions(dutyJournalQueryService, dutyActionProposalQueryService);
         }
 
         // A started run of the agent, whose owner is a person with a name.
