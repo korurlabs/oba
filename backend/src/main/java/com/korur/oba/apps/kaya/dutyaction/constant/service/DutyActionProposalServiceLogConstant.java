@@ -12,7 +12,7 @@ package com.korur.oba.apps.kaya.dutyaction.constant.service;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 public final class DutyActionProposalServiceLogConstant {
 
@@ -26,4 +26,6 @@ public final class DutyActionProposalServiceLogConstant {
     public static final String VALUES_COPIED = "Copied the values of the action that agent run {} proposes, values: {}";
     public static final String REVIEWER_AGENT_READING = "Reviewer agent {} reads proposed action {}";
     public static final String REVIEWER_AGENT_READ = "Reviewer agent {} has read proposed action {}";
+    public static final String UNAPPROVED_ACTIONS_READING = "Reading the latest unapproved actions of duty {}";
+    public static final String UNAPPROVED_ACTIONS_READ = "Read the latest unapproved actions of duty {}, actions: {}";
 }

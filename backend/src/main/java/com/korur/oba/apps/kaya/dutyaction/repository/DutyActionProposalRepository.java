@@ -1,18 +1,25 @@
 package com.korur.oba.apps.kaya.dutyaction.repository;
 
 // 1. Framework-level
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.dutyaction.dto.projection.UnapprovedDutyActionProjection;
 import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 
 /**
  * Purpose:
@@ -25,7 +32,7 @@ import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @Repository
 public interface DutyActionProposalRepository
@@ -88,4 +95,39 @@ public interface DutyActionProposalRepository
      * @return the proposed action, empty when the organization has none with this id
      */
     Optional<DutyActionProposal> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the newest proposed actions of a duty that were refused or that expired without a verdict.
+     *
+     * Bigger picture:
+     * Approved and waiting actions are left out before the limit applies, so they take no place. A verdict is joined
+     * by the proposal alone: if it had to name the same organization too, an approval that names another one would read
+     * as no verdict, and its action as expired. A refusal is compared with the organization instead, so its reason
+     * never reaches another organization.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2027-01-01
+     * @updated 2027-01-01
+     * @param organizationId the organization the proposed actions must belong to
+     * @param dutyId         the duty the actions were proposed for
+     * @param refused        the decision {@link DutyActionDecision#REFUSED}
+     * @param expiredUntil   the latest creation time, itself included, at which a proposal without a verdict is expired
+     * @param limit          the most actions to return
+     * @return the actions, newest proposal first, empty when there are none
+     */
+    @Query("""
+            SELECT p.id AS proposalId, p.createdAt AS proposedAt, p.kind AS kind, p.actionValues AS actionValues,
+                p.reason AS reason, v.reason AS refusalReason, v.createdAt AS decidedAt
+            FROM DutyActionProposal p
+            LEFT JOIN DutyActionVerdict v ON v.proposalId = p.id
+            WHERE p.organizationId = :organizationId AND p.dutyId = :dutyId
+              AND ((v.decision = :refused AND v.organizationId = p.organizationId)
+                OR (v.id IS NULL AND p.createdAt <= :expiredUntil))
+            ORDER BY p.createdAt DESC, p.id DESC
+            """)
+    List<UnapprovedDutyActionProjection> findLatestUnapprovedActions(@Param("organizationId") UUID organizationId,
+            @Param("dutyId") UUID dutyId, @Param("refused") DutyActionDecision refused,
+            @Param("expiredUntil") Instant expiredUntil, Limit limit);
 }

@@ -50,6 +50,7 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.duty.entity.Duty;
 import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
+import com.korur.oba.apps.kaya.dutyaction.service.DutyActionProposalQueryService;
 import com.korur.oba.apps.kaya.dutyjournal.service.DutyJournalQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
@@ -90,6 +91,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final AgentChatInputQueryService agentChatInputQueryService;
     private final DutyQueryService dutyQueryService;
     private final DutyJournalQueryService dutyJournalQueryService;
+    private final DutyActionProposalQueryService dutyActionProposalQueryService;
     private final AgentRunTicketOrDutyLock agentRunTicketOrDutyLock;
 
     @Override
@@ -189,8 +191,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     /**
      * A plan run serves every earlier version of the ticket with all feedback people gave on it, so a replan
      * answers the requested changes and the line comments. A build or fix run serves the approved plan, its
-     * repository and the run's branch. A duty run serves the goal and the latest journal entries of its duty and
-     * none of these.
+     * repository and the run's branch. A duty run serves the goal, the latest journal entries and the latest
+     * refused and expired actions of its duty, and none of these.
      *
      * Only a plan run is served what people asked of the agent about the ticket in Updates; a build or fix run
      * gets none, so their words reach code only inside a plan a person approved.
@@ -235,8 +237,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         return brief.build();
     }
 
-    // The brief of a duty run: the goal and the workflow its duty holds now, and the latest entries of its journal. It
-    // names no ticket, repository, branch or plan, because a duty run has none.
+    // The brief of a duty run: the goal and the workflow its duty holds now, the latest entries of its journal, and its
+    // latest refused and expired actions, so the agent does not build on what was not approved. It names no ticket,
+    // repository, branch or plan, because a duty run has none.
     private AgentRunBriefResponse buildBriefOfDutyRun(User agent, AgentRun run) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.BRIEF_OF_DUTY_RUN_BUILDING,
                 run.getId(), run.getDutyId());
@@ -256,6 +259,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 .chatInputs(List.of())
                 .journal(agentRunMapper.toJournalRef(
                         dutyJournalQueryService.findLatestEntries(run.getOrganizationId(), run.getDutyId())))
+                .unapprovedActions(agentRunMapper.toUnapprovedActionsRef(dutyActionProposalQueryService
+                        .findLatestUnapprovedActions(run.getOrganizationId(), run.getDutyId())))
                 .build();
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.BRIEF_OF_DUTY_RUN_BUILT,
                 run.getId(), run.getDutyId());

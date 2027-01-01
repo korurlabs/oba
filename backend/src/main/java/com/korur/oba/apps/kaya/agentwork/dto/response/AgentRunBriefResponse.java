@@ -23,7 +23,8 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
  * {@link AgentChatInputRef}. A build or fix run never is: input reaches code only inside a plan a person approved.
  *
  * A duty run works for a standing duty and not on a ticket. It is served the duty's goal, workflow and latest journal
- * entries, see {@link AgentRunJournalRef}, and no ticket, repository, branch or plan.
+ * entries, see {@link AgentRunJournalRef}, and the duty's latest refused and expired actions, see
+ * {@link AgentRunUnapprovedActionsRef}. It is served no ticket, repository, branch or plan.
  *
  * The workflow itself reaches the session through the signed release of its repository, which restores a
  * delivered file a branch changed, so the brief names its path and carries no text of its own.
@@ -67,6 +68,9 @@ public record AgentRunBriefResponse(
         List<AgentChatInputRef> chatInputs,
         @Schema(description = "Latest journal entries of the duty the run works for; null for a run on a ticket",
                 nullable = true)
-        AgentRunJournalRef journal
+        AgentRunJournalRef journal,
+        @Schema(description = "Latest refused and expired actions of the duty the run works for; null for a run on a "
+                + "ticket", nullable = true)
+        AgentRunUnapprovedActionsRef unapprovedActions
 ) {
 }

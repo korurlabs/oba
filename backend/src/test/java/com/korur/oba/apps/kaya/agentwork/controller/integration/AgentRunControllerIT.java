@@ -428,8 +428,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     /**
      * The start of a plan run under a released workflow names the path .agents/workflows/agent-run-plan.md in the
-     * brief, and the brief holds exactly its fifteen fields, none of them workflow text, so no workflow text is
-     * served under any key. The run works on a ticket, so its goal and its journal are null.
+     * brief, and the brief holds exactly its sixteen fields, none of them workflow text, so no workflow text is
+     * served under any key. The run works on a ticket, so its goal, journal and unapproved actions are null.
      */
     @Test
     void startRun_releasedWorkflow_namesItsPathInTheBriefAndServesNoText() throws Exception {
@@ -442,10 +442,11 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         Map<String, Object> brief = JsonPath.read(result.getResponse().getContentAsString(), "$.data");
         assertEquals(Set.of("runId", "kind", "deadlineAt", "agentUserId", "agentName", "ownerName", "workflowPath",
                 "goal", "ticket", "repository", "branch", "approvedPlan", "earlierPlans", "chatInputs",
-                "journal"),
+                "journal", "unapprovedActions"),
                 brief.keySet());
         assertNull(brief.get("goal"));
         assertNull(brief.get("journal"));
+        assertNull(brief.get("unapprovedActions"));
     }
 
     /**

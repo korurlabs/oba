@@ -78,9 +78,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *   organization in {@link AgentRunListController}.
  *
  * A duty run works for a standing duty a person approved and has no ticket. Its session starts it here too, follows
- * the duty's goal and workflow from the brief, which also serves the latest entries of the duty's journal, writes
- * what it saw, did and why with {@link #addJournalEntry}, proposes a marketing action with {@link #proposeAction},
- * starts work on a ticket it made with {@link #startTicket}, and ends it with {@link #finishRun} or {@link #failRun}.
+ * the duty's goal and workflow from the brief, which also serves the latest entries of the duty's journal and
+ * its latest refused and expired actions, writes what it saw, did and why with {@link #addJournalEntry}, proposes a
+ * marketing action with {@link #proposeAction}, starts work on a ticket it made with {@link #startTicket}, and ends it
+ * with {@link #finishRun} or {@link #failRun}.
  *
  * It is a separate class because its caller is not a person in the browser but the session, which has no
  * JWT. Every call carries the machine token an admin registered for the agent, and the base path sits under
@@ -219,8 +220,8 @@ public class AgentRunController {
      * file the run follows; the ticket with the title and description the run serves. A build or fix run also
      * gets the repository and branch to push to and the approved plan; a plan run gets every earlier plan
      * version of the ticket with the feedback people gave on it, so a new plan answers that feedback. A duty
-     * run gets the goal, the workflow and the latest journal entries of its duty, and no ticket, repository,
-     * branch or plan.
+     * run gets the goal, the workflow, the latest journal entries and the latest refused and expired actions
+     * of its duty, and no ticket, repository, branch or plan.
      *
      * What a start changes, as {@link AgentRunService#start} does it:
      * - the run moves from {@link com.korur.oba.apps.kaya.agentwork.enums.AgentRunState#QUEUED} to
@@ -243,7 +244,8 @@ public class AgentRunController {
     @Operation(summary = "Start agent run",
             description = "Moves the caller's QUEUED run to RUNNING with the session's id and URL, moves the "
                     + "ticket to IN_PROGRESS in the agent's name and returns the brief. A duty run has no ticket: "
-                    + "its brief holds the goal, workflow and latest journal entries of its duty. "
+                    + "its brief holds the goal, workflow, latest journal entries and latest refused and expired "
+                    + "actions of its duty. "
                     + "Of two starts that race, the second gets 409 and its session ends")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
