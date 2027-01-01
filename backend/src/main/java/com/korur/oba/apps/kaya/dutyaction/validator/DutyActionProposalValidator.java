@@ -8,9 +8,11 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -20,6 +22,9 @@ import com.korur.oba.apps.kaya.duty.constant.DutyConstant;
 import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionProposalConstant;
 import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionProposalExceptionLogConstant;
 import com.korur.oba.apps.kaya.dutyaction.dto.internal.DutyActionProposalInternal;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionVerdict;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -33,12 +38,12 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * Purpose:
  * Holds the checks of a new proposed action: its kind is on the list, its values are an object of texts, its content
  * can be stored as written, it keeps the fixed rules of its kind, its agent run may propose another one, and its duty
- * does not have the same action yet.
+ * does not have the same action or may have it again.
  *
  * Bigger picture:
- * A proposal is the untrusted output of an agent. A refusal names the bad part by its error code only: the content may
- * repeat what a customer wrote, so none of it reaches a log line or an answer. These checks cover fixed rules only,
- * not whether the action is a good idea. The reviewer agent judges that, and
+ * A proposal is the untrusted output of an agent. A refusal gives an error code and, for some repeats, a moment that
+ * Oba computed. The content may repeat what a customer wrote, so none of it reaches a log line or an answer. These
+ * checks cover fixed rules only, not whether the action is a good idea. The reviewer agent judges that, and
  * {@link com.korur.oba.apps.kaya.dutyaction.service.DutyActionVerdictService} stores its verdict. No proposal is run
  * yet. An accepted text is kept exactly as written. The reason and the expectation can hold characters that their
  * reader does not see, such as a zero-width space, a mark that turns the reading direction or a control character that
@@ -47,7 +52,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @Component
 @RequiredArgsConstructor
@@ -206,29 +211,42 @@ public class DutyActionProposalValidator {
 
     /**
      * Purpose:
-     * Refuses an action that was already proposed for the duty.
+     * Refuses an action that the duty already has, unless its latest attempt was refused or expired long enough ago
+     * and comes from an earlier run.
      *
      * Bigger picture:
-     * A duty holds the same action only once, whichever run proposes it and for whatever reason. The answer to whether
-     * it was proposed is only right while the caller holds the lock on the duty, because otherwise a second call can
-     * propose the same action after the lookup.
+     * One refused or unanswered proposal must not block an action for ever, but an approved one must never run twice.
+     * Two refusals tell the agent the first moment for a later run, as the only error value
+     * {@link DutyActionProposalConstant#FIELD_PROPOSABLE_AGAIN_FROM}: KAY_DTY_017 gives the end of the wait for a
+     * verdict, which holds only if no verdict comes before it, and KAY_DTY_028 gives the end of the 7 days after the
+     * refusal. KAY_DTY_027 and KAY_DTY_029 carry no moment.
+     *
+     * The attempt and its verdict are only right while the caller holds the lock on the duty, because otherwise
+     * another call can add one after the lookup. The caller reads the time after it got the lock, so that waiting for
+     * the lock counts too.
      *
      * @docType STANDARD
      * @author oba-agent-1
-     * @since 2026-12-31
-     * @updated 2026-12-31
-     * @param runId           the agent run that proposes the action
-     * @param dutyId          the duty that the run works for
-     * @param alreadyProposed whether the duty already has a proposal with the same kind and values
-     * @throws ConflictException if the duty already has this action
+     * @since 2027-01-01
+     * @updated 2027-01-01
+     * @param runId         the agent run that proposes the action
+     * @param dutyId        the duty that the run works for
+     * @param latestAttempt the latest proposal of the duty with the same kind and values, empty when there is none
+     * @param latestVerdict the verdict on that proposal, empty when it has none
+     * @param now           the current time, from the application clock
+     * @throws ConflictException if the action is approved, waits for a verdict, was refused less than 7 days ago or
+     *         was last proposed by the same run
      */
-    public void ensureActionNotProposedYet(UUID runId, UUID dutyId, boolean alreadyProposed) {
-        // The duty already has this action, so a second one would only repeat it.
-        if (alreadyProposed) {
-            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
-                    DutyActionProposalExceptionLogConstant.ACTION_ALREADY_PROPOSED, runId, dutyId);
-            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_PROPOSED);
-        }
+    public void ensureProposableAgain(UUID runId, UUID dutyId, Optional<DutyActionProposal> latestAttempt,
+            Optional<DutyActionVerdict> latestVerdict, Instant now) {
+        // An approved action stays approved, however long ago that was.
+        ensureNotApproved(runId, dutyId, latestVerdict);
+        // The reviewer can still judge the action, so a second one would only repeat it.
+        ensureNotWaitingForVerdict(runId, dutyId, latestAttempt, latestVerdict, now);
+        // A refusal holds for a while, so the reviewer does not get the same action every day.
+        ensureRefusedLongEnoughAgo(runId, dutyId, latestVerdict, now);
+        // One run never stores the same action twice, so an agent that got no answer can safely repeat its call.
+        ensureRunIsLater(runId, dutyId, latestAttempt);
     }
 
     private DutyActionKind findKindByName(String name) {
@@ -328,6 +346,54 @@ public class DutyActionProposalValidator {
                         DutyActionProposalExceptionLogConstant.PROPOSAL_NOT_ALLOWED, runId, refusal.getCode());
                 throw new ValidationException(refusal);
             }
+        }
+    }
+
+    private void ensureNotApproved(UUID runId, UUID dutyId, Optional<DutyActionVerdict> latestVerdict) {
+        // Only an approval refuses here. A refused action can become free again.
+        if (latestVerdict.isPresent() && latestVerdict.get().getDecision() == DutyActionDecision.APPROVED) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionProposalExceptionLogConstant.ACTION_NOT_PROPOSABLE_AGAIN, runId, dutyId,
+                    ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_APPROVED.getCode());
+            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_APPROVED);
+        }
+    }
+
+    private void ensureNotWaitingForVerdict(UUID runId, UUID dutyId, Optional<DutyActionProposal> latestAttempt,
+            Optional<DutyActionVerdict> latestVerdict, Instant now) {
+        // Without a verdict the action waits until its time is over. From that exact moment it counts as expired.
+        if (latestAttempt.isPresent() && latestVerdict.isEmpty() && !latestAttempt.get().isVerdictWindowOver(now)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionProposalExceptionLogConstant.ACTION_NOT_PROPOSABLE_AGAIN, runId, dutyId,
+                    ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_PROPOSED.getCode());
+            // The agent needs the end of the wait to know when a later run can try again.
+            Map<String, Object> errorValues = Map.of(DutyActionProposalConstant.FIELD_PROPOSABLE_AGAIN_FROM,
+                    latestAttempt.get().getVerdictWindowEnd().toString());
+            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_PROPOSED, errorValues);
+        }
+    }
+
+    private void ensureRefusedLongEnoughAgo(UUID runId, UUID dutyId, Optional<DutyActionVerdict> latestVerdict,
+            Instant now) {
+        // An approval was refused before this check, so a verdict here is a refusal. The exact end of the wait is free.
+        if (latestVerdict.isPresent() && now.isBefore(latestVerdict.get().getProposableAgainFrom())) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionProposalExceptionLogConstant.ACTION_NOT_PROPOSABLE_AGAIN, runId, dutyId,
+                    ExceptionDomainKayaError.STA_DUTY_ACTION_RECENTLY_REFUSED.getCode());
+            // The agent needs the end of the wait to know when a later run can try again.
+            Map<String, Object> errorValues = Map.of(DutyActionProposalConstant.FIELD_PROPOSABLE_AGAIN_FROM,
+                    latestVerdict.get().getProposableAgainFrom().toString());
+            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_RECENTLY_REFUSED, errorValues);
+        }
+    }
+
+    private void ensureRunIsLater(UUID runId, UUID dutyId, Optional<DutyActionProposal> latestAttempt) {
+        // A duty has one open run at a time, so any other run that proposes now is a later one.
+        if (latestAttempt.isPresent() && latestAttempt.get().getRunId().equals(runId)) {
+            loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DutyActionProposalExceptionLogConstant.ACTION_NOT_PROPOSABLE_AGAIN, runId, dutyId,
+                    ExceptionDomainKayaError.STA_DUTY_ACTION_NEEDS_LATER_RUN.getCode());
+            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_NEEDS_LATER_RUN);
         }
     }
 }

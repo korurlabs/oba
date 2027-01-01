@@ -34,20 +34,20 @@ public interface DutyActionProposalService {
      * the proposal come from the run, and the content is stored exactly as given.
      *
      * Bigger picture:
-     * The content is checked first, then the run and its duty, then whether the duty already has the action, and last
+     * The content is checked first, then the run and its duty, then whether the duty may have the action, and last
      * the number of proposals of the run. The first refusal decides the answer and stores nothing. A full run that
-     * repeats an action therefore learns that the action is already on record. The same holds for a caller that got
-     * no answer: it can safely repeat the call.
+     * repeats an action too early therefore learns that first. One run never stores the same action twice, so a
+     * caller that got no answer can safely repeat the call.
      *
      * A caller with its own transaction meets three conditions. The transaction is read-write, because the duty and
      * the run are locked. It has not loaded the duty earlier, because a loaded duty is not refreshed and the check
      * would see its old values. It runs at READ COMMITTED, because at a stricter level the lookup and the count can
-     * miss a proposal that was committed while the call waited for the lock.
+     * miss a proposal or a verdict that was committed while the call waited for the lock.
      *
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-31
-     * @updated 2026-12-31
+     * @updated 2027-01-01
      * @param agent   the calling agent
      * @param runId   the run that proposes the action
      * @param request the proposal as the agent wrote it
@@ -63,8 +63,11 @@ public interface DutyActionProposalService {
      *         another agent
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_053 when the run works on a
      *         ticket; KAY_AGW_019 when the run is not RUNNING; KAY_AGW_054 when the duty of the run is stopped, paused,
-     *         gone or belongs to another agent; KAY_DTY_017 when the duty already has the action; KAY_DTY_018 when the
-     *         run already proposed 20 actions
+     *         gone or belongs to another agent; KAY_DTY_017 when the action waits for a verdict, with the end of that
+     *         wait as proposableAgainFrom, which holds only if no verdict comes before it; KAY_DTY_027 when the action
+     *         is approved; KAY_DTY_028 when it was refused less than 7 days ago, with the end of the 7 days as
+     *         proposableAgainFrom; KAY_DTY_029 when this run made the latest proposal of the action; KAY_DTY_018 when
+     *         the run already proposed 20 actions
      */
     DutyActionProposal proposeAction(User agent, UUID runId, DutyActionProposalRequest request);
 }

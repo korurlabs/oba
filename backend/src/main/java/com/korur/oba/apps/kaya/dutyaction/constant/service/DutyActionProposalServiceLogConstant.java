@@ -24,6 +24,10 @@ public final class DutyActionProposalServiceLogConstant {
     public static final String ACTION_PROPOSED = "Proposed an action for agent run {}";
     public static final String VALUES_COPYING = "Copying the values of the action that agent run {} proposes";
     public static final String VALUES_COPIED = "Copied the values of the action that agent run {} proposes, values: {}";
+    public static final String LATEST_VERDICT_FINDING = "Finding the verdict on the action that agent run {} repeats";
+    public static final String LATEST_VERDICT_FOUND = "Looked up the verdict on the action that agent run {} repeats";
+    public static final String NEXT_ATTEMPT_SELECTING = "Numbering the action that agent run {} proposes";
+    public static final String NEXT_ATTEMPT_SELECTED = "Numbered the action that agent run {} proposes, attempt: {}";
     public static final String REVIEWER_AGENT_READING = "Reviewer agent {} reads proposed action {}";
     public static final String REVIEWER_AGENT_READ = "Reviewer agent {} has read proposed action {}";
     public static final String UNAPPROVED_ACTIONS_READING = "Reading the latest unapproved actions of duty {}";
