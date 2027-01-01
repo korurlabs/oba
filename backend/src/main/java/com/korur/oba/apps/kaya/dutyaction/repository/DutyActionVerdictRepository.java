@@ -24,7 +24,7 @@ import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionVerdict;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @Repository
 public interface DutyActionVerdictRepository
@@ -64,4 +64,25 @@ public interface DutyActionVerdictRepository
      * @return the verdict, empty when the organization has none on this proposal
      */
     Optional<DutyActionVerdict> findByProposalIdAndOrganizationId(UUID proposalId, UUID organizationId);
+
+    /**
+     * Purpose:
+     * Finds the verdict on a proposed action, whatever organization the verdict names.
+     *
+     * Bigger picture:
+     * This decides whether the same action may be proposed again. If the verdict had to name the same organization, an
+     * approval that names another one would read as no verdict, and the approved action as expired.
+     *
+     * The caller therefore takes the id from a proposal of the duty of the run it has locked, and never from a value it
+     * was sent, so that it cannot learn what another organization decided. It uses only the decision and the time of
+     * the verdict, and never reads out the reason.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2027-01-01
+     * @updated 2027-01-01
+     * @param proposalId the proposed action that is judged, of the duty of the locked run
+     * @return the verdict, empty when the proposal has none
+     */
+    Optional<DutyActionVerdict> findByProposalId(UUID proposalId);
 }

@@ -406,7 +406,8 @@ public class AgentRunController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Propose agent run action",
             description = "Stores a marketing action for the duty of the caller's RUNNING duty run; nothing is run. A "
-                    + "duty has the same kind and values only once, a run proposes at most 20. The answer has no data")
+                    + "later run may repeat an action that expired, or that was refused at least 7 days ago. A run "
+                    + "proposes at most 20. The answer has no data")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Malformed body, or a run id that is not a UUID"),
@@ -419,8 +420,10 @@ public class AgentRunController {
                     + "caller is not an agent (KAY_AGW_012)"),
             @ApiResponse(responseCode = "409", description = "The run works on a ticket (KAY_AGW_053), is not RUNNING, "
                     + "as after a stop of its duty (KAY_AGW_019), its duty is stopped, paused, gone or belongs to "
-                    + "another agent (KAY_AGW_054), the duty already has this action (KAY_DTY_017), or the run "
-                    + "already proposed 20 actions (KAY_DTY_018)"),
+                    + "another agent (KAY_AGW_054), or the run already proposed 20 actions (KAY_DTY_018). Or the duty "
+                    + "already has this action: it waits for a verdict, for at most 12 hours (KAY_DTY_017), is "
+                    + "approved (KAY_DTY_027), was refused less than 7 days ago (KAY_DTY_028), or was last proposed "
+                    + "by this same run (KAY_DTY_029)"),
             @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
             @ApiResponse(responseCode = "422", description = "Unknown kind (KAY_DTY_013); values (KAY_DTY_014), a "
                     + "reason (KAY_DTY_015) or an expectation (KAY_DTY_016) that breaks its rules; values without "

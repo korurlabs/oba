@@ -120,8 +120,10 @@ func actionValuesProblem(raw []byte) string {
 // rules of its kind. The reviewer agent can judge a stored proposal; as of today an approval
 // runs nothing. The API answers a stored proposal without data, so the result is nil, which --json
 // prints as null. The call is never repeated: after a lost answer the action may be stored already,
-// and Kaya then refuses the repeat with KAY_DTY_017, so the caller would see a refusal for a stored
-// action.
+// and Kaya then refuses the repeat with KAY_DTY_017, KAY_DTY_027, KAY_DTY_028 or KAY_DTY_029, so
+// the caller would see a refusal for a stored action. After KAY_DTY_017 a later run may propose the
+// action again 12 hours after the proposal, but only if it got no verdict before then; after
+// KAY_DTY_028 it may do so 7 days after the refusal.
 func ProposeAction(ctx context.Context, api *kayaclient.Client, runID string, proposal ActionProposal) (json.RawMessage, error) {
 	data, err := api.AgentRunAction(ctx, runID, "action-proposals", proposal)
 	if err != nil {

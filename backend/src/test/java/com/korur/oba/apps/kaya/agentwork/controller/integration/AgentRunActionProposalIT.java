@@ -38,8 +38,10 @@ import java.util.concurrent.TimeUnit;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.duty.service.DutyService;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
+import com.korur.oba.apps.kaya.dutyaction.support.DutyActionVerdictFixture;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,7 +52,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Purpose:
  * Proves over HTTP and on PostgreSQL that the session of a duty run proposes actions only for its own active duty,
- * each action once and at most 20 per run, and that refused input leaves no trace.
+ * an action again only when its refusal or expiry allows it and at most 20 per run, and that refused input leaves no
+ * trace.
  *
  * Bigger picture:
  * What an agent sends may repeat what a customer wrote, so a refusal must not bring it into a log line or an answer.
@@ -58,7 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @DisplayName("The proposed actions of a duty over HTTP")
 class AgentRunActionProposalIT extends AbstractAgentRunIT {
@@ -158,6 +161,57 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         }
     }
 
+    // Ends the running run and starts the next run of the duty, which the following calls name.
+    private void startTheNextRun() {
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", runId);
+        runId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
+    }
+
+    // The id of the only stored proposal of the test.
+    private UUID storedProposalId() {
+        return jdbcTemplate.queryForObject("SELECT id FROM kaya.duty_action_proposals WHERE organization_id = ?",
+                UUID.class, organizationId);
+    }
+
+    // Moves the only proposal back past the 12 hours in which it can get a verdict.
+    private void expireTheProposal() {
+        jdbcTemplate.update("UPDATE kaya.duty_action_proposals SET created_at = created_at - interval '13 hours' "
+                + "WHERE organization_id = ?", organizationId);
+    }
+
+    // Stores a verdict on the only proposal, with the given decision and reason.
+    private void judgeTheProposal(DutyActionDecision decision, String reason) {
+        Map<String, Object> columns = DutyActionVerdictFixture.sampleColumns(organizationId, storedProposalId(),
+                UUID.fromString(ownerUserId(tenant)));
+        columns.put("decision", decision.name());
+        columns.put("reason", reason);
+        DutyActionVerdictFixture.insertVerdict(jdbcTemplate, columns);
+    }
+
+    // Sends the same proposal twice while a transaction of the test holds the duty, so both wait and then go on;
+    // returns the status and error code of each answer.
+    private List<String> outcomesOfTwoProposalsAtOnce() throws Exception {
+        Callable<ResultActions> proposal = () -> propose(runId, validProposal());
+        List<String> outcomes = new ArrayList<>();
+        ExecutorService executor = pool(2);
+        try {
+            Holder dutyLock = hold(executor, () -> jdbcTemplate.queryForList(
+                    "SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId), true);
+            List<Future<ResultActions>> answers = startAll(executor, List.of(proposal, proposal));
+            awaitBlockedSessions(2);
+            dutyLock.end();
+            for (Future<ResultActions> answer : answers) {
+                MockHttpServletResponse received = answer.get(60, TimeUnit.SECONDS).andReturn().getResponse();
+                outcomes.add(received.getStatus() + " " + JSON.readTree(received.getContentAsString())
+                        .at("/error/code").asString("without an error"));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+        return outcomes;
+    }
+
     @Nested
     @ExtendWith(OutputCaptureExtension.class)
     @DisplayName("Proposing an action for the duty of a run")
@@ -225,45 +279,114 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         void sameActionFromALaterRun_isRefused() throws Exception {
             // Arrange: the run proposed an action and ended, and the next run of the duty is running.
             propose(runId, validProposal()).andExpect(status().isCreated());
-            jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
-                    + "finished_at = now() WHERE id = ?::uuid", runId);
-            String laterRunId = insertDutyRun(dutyId, agentId, AgentRunState.RUNNING);
+            startTheNextRun();
 
             // Act: the later run proposes the same action.
-            ResultActions answer = propose(laterRunId, validProposal());
+            ResultActions answer = propose(runId, validProposal());
 
-            // Assert: the session is told that the duty has the action, and only the first proposal is stored.
-            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_017"));
+            // Assert: the session is told that the duty has the action, and gets no error values.
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_017"))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
+            assertThat(storedProposals()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A later run of the duty proposes an expired action again: 201, stored as attempt 2")
+        void expiredActionFromALaterRun_isStoredAsTheSecondAttempt() throws Exception {
+            // Arrange: the proposal of an earlier run got no verdict in time.
+            propose(runId, validProposal()).andExpect(status().isCreated());
+            expireTheProposal();
+            startTheNextRun();
+
+            // Act: the later run proposes the same action.
+            ResultActions answer = propose(runId, validProposal());
+
+            // Assert: it is accepted as the second attempt, made by the later run.
+            answer.andExpect(status().isCreated());
+            assertThat(jdbcTemplate.queryForObject("SELECT attempt FROM kaya.duty_action_proposals "
+                    + "WHERE run_id = ?::uuid", Integer.class, runId)).isEqualTo(2);
+            assertThat(storedProposals()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("The run of an expired action cannot propose it again: 409 KAY_DTY_029")
+        void expiredActionFromTheSameRun_isRefused() throws Exception {
+            // Arrange: the running run's own proposal got no verdict in time.
+            propose(runId, validProposal()).andExpect(status().isCreated());
+            expireTheProposal();
+
+            // Act: the same run proposes the action again.
+            ResultActions answer = propose(runId, validProposal());
+
+            // Assert: the session is told that only a later run may, and nothing more is stored.
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_029"))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
+            assertThat(storedProposals()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A recently refused action is refused with 409 KAY_DTY_028, and no text of it reaches the log "
+                + "or the answer")
+        void recentlyRefusedAction_isRefusedWithoutContent(CapturedOutput output) throws Exception {
+            // Arrange: the reviewer refused the proposal of an earlier run, and every text holds the marker.
+            String body = markedBody("{\"campaign\":\"" + MARKER + "\"}");
+            propose(machineToken, runId, body).andExpect(status().isCreated());
+            judgeTheProposal(DutyActionDecision.REFUSED, MARKER);
+            startTheNextRun();
+
+            // Act: the later run proposes the same action.
+            ResultActions answer = proposeWithDetailedLog(body);
+
+            // Assert: the session is told why without error values, and no content is repeated.
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_028"))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
+            assertThat(answer.andReturn().getResponse().getContentAsString()).doesNotContain(MARKER);
+            assertThat(output.getAll()).doesNotContain(MARKER);
+            assertThat(storedProposals()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("An approved action is never proposed again: 409 KAY_DTY_027")
+        void approvedActionFromALaterRun_isRefused() throws Exception {
+            // Arrange: the reviewer approved the proposal of an earlier run.
+            propose(runId, validProposal()).andExpect(status().isCreated());
+            judgeTheProposal(DutyActionDecision.APPROVED, DutyActionVerdictFixture.REASON);
+            startTheNextRun();
+
+            // Act: the later run proposes the same action.
+            ResultActions answer = propose(runId, validProposal());
+
+            // Assert: the session is told that the action is approved, and nothing more is stored.
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_027"))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
             assertThat(storedProposals()).isEqualTo(1);
         }
 
         @Test
         @DisplayName("Of two equal proposals at the same moment one is stored, the other gets 409 KAY_DTY_017")
         void sameActionTwiceAtOnce_storesOneProposal() throws Exception {
-            // Arrange: the session sends the same proposal twice.
-            Callable<ResultActions> proposal = () -> propose(runId, validProposal());
-            List<String> outcomes = new ArrayList<>();
-            ExecutorService executor = pool(2);
-
-            // Act: both proposals wait for the duty, whose row a transaction of the test holds, then go on.
-            try {
-                Holder dutyLock = hold(executor, () -> jdbcTemplate.queryForList(
-                        "SELECT id FROM kaya.duties WHERE id = ? FOR UPDATE", dutyId), true);
-                List<Future<ResultActions>> answers = startAll(executor, List.of(proposal, proposal));
-                awaitBlockedSessions(2);
-                dutyLock.end();
-                for (Future<ResultActions> answer : answers) {
-                    MockHttpServletResponse received = answer.get(60, TimeUnit.SECONDS).andReturn().getResponse();
-                    outcomes.add(received.getStatus() + " " + JSON.readTree(received.getContentAsString())
-                            .at("/error/code").asString("without an error"));
-                }
-            } finally {
-                executor.shutdownNow();
-            }
+            // Act: the session sends the same proposal twice at once.
+            List<String> outcomes = outcomesOfTwoProposalsAtOnce();
 
             // Assert: one is stored, and the other is told that the duty has the action.
             assertThat(outcomes).containsExactlyInAnyOrder("201 without an error", "409 KAY_DTY_017");
             assertThat(storedProposals()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("Of two equal repeats of an expired action at the same moment one is stored")
+        void expiredActionTwiceAtOnce_storesOneNewAttempt() throws Exception {
+            // Arrange: the proposal of an earlier run expired.
+            propose(runId, validProposal()).andExpect(status().isCreated());
+            expireTheProposal();
+            startTheNextRun();
+
+            // Act: the later run sends the action twice at once.
+            List<String> outcomes = outcomesOfTwoProposalsAtOnce();
+
+            // Assert: one new attempt is stored, and the other call is told that the action waits for a verdict.
+            assertThat(outcomes).containsExactlyInAnyOrder("201 without an error", "409 KAY_DTY_017");
+            assertThat(storedProposals()).isEqualTo(2);
         }
 
         @Test

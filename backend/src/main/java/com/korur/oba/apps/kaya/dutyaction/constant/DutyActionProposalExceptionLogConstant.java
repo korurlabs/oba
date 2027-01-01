@@ -12,7 +12,7 @@ package com.korur.oba.apps.kaya.dutyaction.constant;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 public final class DutyActionProposalExceptionLogConstant {
 
@@ -20,6 +20,6 @@ public final class DutyActionProposalExceptionLogConstant {
     }
 
     public static final String PROPOSAL_NOT_ALLOWED = "Proposed action of agent run {} is refused with {}";
-    public static final String ACTION_ALREADY_PROPOSED = "Agent run {} proposed an action that duty {} already has";
+    public static final String ACTION_NOT_PROPOSABLE_AGAIN = "Agent run {} may not repeat an action of duty {}: {}";
     public static final String RUN_FULL = "Agent run {} has no room for another proposed action, proposals: {}";
 }

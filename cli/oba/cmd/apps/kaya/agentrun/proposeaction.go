@@ -58,13 +58,21 @@ func newProposeActionCmd() *cobra.Command {
 			"pass the values or a text.\n\n"+
 			"Put no secret and no personal data in the values or in a text.\n\n"+
 			"The call is sent once. After an answer that never came (a timeout or a 5xx), repeating the same call "+
-			"is safe: a duty holds the same kind and values only once. KAY_DTY_017 then means that the duty "+
-			"already has the action. It does not say whether the lost call, an earlier one or another run stored "+
-			"it, nor which reason and expectation were stored.\n\n"+
+			"is safe: one run never stores the same kind and values twice. KAY_DTY_017, KAY_DTY_027, KAY_DTY_028 "+
+			"or KAY_DTY_029 then means that the duty already has the action. It does not say whether the lost "+
+			"call, an earlier one or another run stored it, nor which reason and expectation were stored.\n\n"+
+			"What these codes say about the action the duty already has:\n\n"+
+			"  - KAY_DTY_017: it waits for a verdict. A later run may propose it again 12 hours after the\n"+
+			"    proposal, but only if it got no verdict before then.\n"+
+			"  - KAY_DTY_027: it is approved, so it can not be proposed again.\n"+
+			"  - KAY_DTY_028: it was refused less than 7 days ago. A later run may propose it again 7 days\n"+
+			"    after the refusal.\n"+
+			"  - KAY_DTY_029: this run made its latest proposal, so only a later run may propose it again.\n\n"+
 			"Exit codes: 0 the proposal is stored; 4 the API refused the call with a 409 and an agent work code "+
 			"(KAY_AGW_...); 2 not found; 3 refused; 1 any other error. What they mean for the run:\n\n"+
-			"  - KAY_DTY_013 to KAY_DTY_020 exit 1, and the run can go on. After KAY_DTY_018 it has proposed all\n"+
-			"    the actions it may. A refusal before anything is sent exits 1 too, and the run can go on.\n"+
+			"  - KAY_DTY_013 to KAY_DTY_020 and KAY_DTY_027 to KAY_DTY_029 exit 1, and the run can go on. After\n"+
+			"    KAY_DTY_018 it has proposed all the actions it may. A refusal before anything is sent exits 1\n"+
+			"    too, and the run can go on.\n"+
 			"  - KAY_AGW_019 (the run is not running) and KAY_AGW_054 (its duty is stopped) exit 4: stop working\n"+
 			"    on the run.\n"+
 			"  - KAY_AGW_053 exits 4 too, but it only means that the run works on a ticket. That run is healthy\n"+

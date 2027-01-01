@@ -46,7 +46,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @Entity
 @Immutable
@@ -91,6 +91,11 @@ public class DutyActionProposal extends BaseEntity {
     // again for another reason is still recognised as a repeat.
     @Column(name = "fingerprint", length = 64, nullable = false, updatable = false)
     private String fingerprint;
+
+    // Which proposal of this action for the duty this is: 1 for the first, one more for each time the action is
+    // proposed again. The database accepts each number once for the same duty and fingerprint.
+    @Column(name = "attempt", nullable = false, updatable = false)
+    private int attempt;
 
     // -------------Enums-----------//
 

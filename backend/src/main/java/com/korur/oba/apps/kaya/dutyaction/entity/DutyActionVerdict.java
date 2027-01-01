@@ -18,9 +18,11 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionProposalConstant;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
 import com.korur.oba.dojo.entity.BaseEntity;
@@ -39,7 +41,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @Entity
 @Immutable
@@ -77,4 +79,24 @@ public class DutyActionVerdict extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "decision", nullable = false, updatable = false)
     private DutyActionDecision decision;
+
+    /**
+     * Purpose:
+     * Gives the end of the wait after this stored refusal: its creation time plus
+     * {@link DutyActionProposalConstant#REFUSED_ACTION_WAIT}.
+     *
+     * Bigger picture:
+     * This moment decides whether a later run may propose the action again. It means nothing for an approval, because an
+     * approved action is never proposed again. The method does not look at the decision, so the caller checks that
+     * first.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2027-01-01
+     * @updated 2027-01-01
+     * @return the first moment at which a later run may propose the refused action again
+     */
+    public Instant getProposableAgainFrom() {
+        return getCreatedAt().plus(DutyActionProposalConstant.REFUSED_ACTION_WAIT);
+    }
 }

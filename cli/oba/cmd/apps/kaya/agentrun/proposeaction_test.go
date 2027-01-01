@@ -211,6 +211,9 @@ func TestProposeActionReportsARefusal(t *testing.T) {
 		"KAY_DTY_018": {http.StatusConflict, "The run has proposed all its actions.", 1},
 		"KAY_DTY_019": {http.StatusUnprocessableEntity, "The value names are not those of the kind.", 1},
 		"KAY_DTY_020": {http.StatusUnprocessableEntity, "A value holds a hidden character.", 1},
+		"KAY_DTY_027": {http.StatusConflict, "The duty already has this action, approved.", 1},
+		"KAY_DTY_028": {http.StatusConflict, "The action was refused recently.", 1},
+		"KAY_DTY_029": {http.StatusConflict, "This run made the latest proposal.", 1},
 		"KAY_AGW_012": {http.StatusNotFound, "The run was not found.", 2},
 		"KAY_AGW_001": {http.StatusForbidden, "The run belongs to another agent.", 3},
 		"GEN_SYS_001": {http.StatusInternalServerError, "Unexpected error.", 1},
@@ -369,7 +372,8 @@ func TestProposeActionReadsStdinOnce(t *testing.T) {
 
 // TestProposeActionHelpTellsWhatTheServerTakes checks that the help names the values of every kind
 // and the hidden characters that are refused, so an agent can send a valid proposal the first time,
-// and that it does not promise that a person judges the proposal.
+// that it says how long a waiting and a refused action wait before a later run may propose it, and
+// that it does not promise that a person judges the proposal.
 func TestProposeActionHelpTellsWhatTheServerTakes(t *testing.T) {
 	out, _, err := run(t, "agent-run", "propose-action", "--help")
 	if err != nil {
@@ -382,7 +386,11 @@ func TestProposeActionHelpTellsWhatTheServerTakes(t *testing.T) {
 		"a character that its reader can not see",
 		"an emoji written with a variation selector or a zero-width joiner is refused",
 		"agent can judge a stored proposal; as of today an approval runs nothing.",
-		"KAY_DTY_013 to KAY_DTY_020 exit 1",
+		"KAY_DTY_013 to KAY_DTY_020 and KAY_DTY_027 to KAY_DTY_029 exit 1",
+		"KAY_DTY_017: it waits for a verdict. A later run may propose it again 12 hours after the\n" +
+			"    proposal, but only if it got no verdict before then.\n",
+		"KAY_DTY_028: it was refused less than 7 days ago. A later run may propose it again 7 days\n" +
+			"    after the refusal.\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the help does not hold %q:\n%s", want, out)
