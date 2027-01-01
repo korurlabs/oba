@@ -63,11 +63,10 @@ public interface DutyActionProposalService {
      *         another agent
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_AGW_053 when the run works on a
      *         ticket; KAY_AGW_019 when the run is not RUNNING; KAY_AGW_054 when the duty of the run is stopped, paused,
-     *         gone or belongs to another agent; KAY_DTY_017 when the action waits for a verdict, with the end of that
-     *         wait as proposableAgainFrom, which holds only if no verdict comes before it; KAY_DTY_027 when the action
-     *         is approved; KAY_DTY_028 when it was refused less than 7 days ago, with the end of the 7 days as
-     *         proposableAgainFrom; KAY_DTY_029 when this run made the latest proposal of the action; KAY_DTY_018 when
-     *         the run already proposed 20 actions
+     *         gone or belongs to another agent; KAY_DTY_017 when the action waits for a verdict, which it does for
+     *         at most 12 hours; KAY_DTY_027 when the action is approved; KAY_DTY_028 when it was refused less than
+     *         7 days ago; KAY_DTY_029 when this run made the latest proposal of the action; KAY_DTY_018 when the run
+     *         already proposed 20 actions
      */
     DutyActionProposal proposeAction(User agent, UUID runId, DutyActionProposalRequest request);
 }

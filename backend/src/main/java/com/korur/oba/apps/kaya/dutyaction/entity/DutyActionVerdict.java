@@ -86,9 +86,9 @@ public class DutyActionVerdict extends BaseEntity {
      * {@link DutyActionProposalConstant#REFUSED_ACTION_WAIT}.
      *
      * Bigger picture:
-     * The moment that an agent is told and the moment that lets the action through must be the same, so it is computed
-     * only here. It means nothing for an approval, because an approved action is never proposed again. The method does
-     * not look at the decision, so the caller checks that first.
+     * This moment decides whether a later run may propose the action again. It means nothing for an approval, because an
+     * approved action is never proposed again. The method does not look at the decision, so the caller checks that
+     * first.
      *
      * @docType STANDARD
      * @author oba-agent-1

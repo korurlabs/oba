@@ -421,10 +421,9 @@ public class AgentRunController {
             @ApiResponse(responseCode = "409", description = "The run works on a ticket (KAY_AGW_053), is not RUNNING, "
                     + "as after a stop of its duty (KAY_AGW_019), its duty is stopped, paused, gone or belongs to "
                     + "another agent (KAY_AGW_054), or the run already proposed 20 actions (KAY_DTY_018). Or the duty "
-                    + "already has this action: it waits for a verdict (KAY_DTY_017, where proposableAgainFrom "
-                    + "holds only if no verdict comes before it), is approved (KAY_DTY_027), was refused less than "
-                    + "7 days ago (KAY_DTY_028, with proposableAgainFrom), or was last proposed by this same run "
-                    + "(KAY_DTY_029)"),
+                    + "already has this action: it waits for a verdict, for at most 12 hours (KAY_DTY_017), is "
+                    + "approved (KAY_DTY_027), was refused less than 7 days ago (KAY_DTY_028), or was last proposed "
+                    + "by this same run (KAY_DTY_029)"),
             @ApiResponse(responseCode = "413", description = "KAY_VAL_012: body over 8 MiB"),
             @ApiResponse(responseCode = "422", description = "Unknown kind (KAY_DTY_013); values (KAY_DTY_014), a "
                     + "reason (KAY_DTY_015) or an expectation (KAY_DTY_016) that breaks its rules; values without "

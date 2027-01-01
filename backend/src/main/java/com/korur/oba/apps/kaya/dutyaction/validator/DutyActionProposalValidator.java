@@ -41,9 +41,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * does not have the same action or may have it again.
  *
  * Bigger picture:
- * A proposal is the untrusted output of an agent. A refusal gives an error code and, for some repeats, a moment that
- * Oba computed. The content may repeat what a customer wrote, so none of it reaches a log line or an answer. These
- * checks cover fixed rules only, not whether the action is a good idea. The reviewer agent judges that, and
+ * A proposal is the untrusted output of an agent. A refusal names the bad part by its error code only: the content may
+ * repeat what a customer wrote, so none of it reaches a log line or an answer. These checks cover fixed rules only,
+ * not whether the action is a good idea. The reviewer agent judges that, and
  * {@link com.korur.oba.apps.kaya.dutyaction.service.DutyActionVerdictService} stores its verdict. No proposal is run
  * yet. An accepted text is kept exactly as written. The reason and the expectation can hold characters that their
  * reader does not see, such as a zero-width space, a mark that turns the reading direction or a control character that
@@ -216,10 +216,8 @@ public class DutyActionProposalValidator {
      *
      * Bigger picture:
      * One refused or unanswered proposal must not block an action for ever, but an approved one must never run twice.
-     * Two refusals tell the agent the first moment for a later run, as the only error value
-     * {@link DutyActionProposalConstant#FIELD_PROPOSABLE_AGAIN_FROM}: KAY_DTY_017 gives the end of the wait for a
-     * verdict, which holds only if no verdict comes before it, and KAY_DTY_028 gives the end of the 7 days after the
-     * refusal. KAY_DTY_027 and KAY_DTY_029 carry no moment.
+     * Each refusal gives its error code only. The messages of KAY_DTY_017 and KAY_DTY_028 state in words how long a
+     * later run waits: 12 hours after a proposal that got no verdict, and 7 days after a refusal.
      *
      * The attempt and its verdict are only right while the caller holds the lock on the duty, because otherwise
      * another call can add one after the lookup. The caller reads the time after it got the lock, so that waiting for
@@ -366,10 +364,7 @@ public class DutyActionProposalValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     DutyActionProposalExceptionLogConstant.ACTION_NOT_PROPOSABLE_AGAIN, runId, dutyId,
                     ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_PROPOSED.getCode());
-            // The agent needs the end of the wait to know when a later run can try again.
-            Map<String, Object> errorValues = Map.of(DutyActionProposalConstant.FIELD_PROPOSABLE_AGAIN_FROM,
-                    latestAttempt.get().getVerdictWindowEnd().toString());
-            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_PROPOSED, errorValues);
+            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_PROPOSED);
         }
     }
 
@@ -380,10 +375,7 @@ public class DutyActionProposalValidator {
             loggingService.info(LOG_PREFIX, LogLayer.VALIDATOR,
                     DutyActionProposalExceptionLogConstant.ACTION_NOT_PROPOSABLE_AGAIN, runId, dutyId,
                     ExceptionDomainKayaError.STA_DUTY_ACTION_RECENTLY_REFUSED.getCode());
-            // The agent needs the end of the wait to know when a later run can try again.
-            Map<String, Object> errorValues = Map.of(DutyActionProposalConstant.FIELD_PROPOSABLE_AGAIN_FROM,
-                    latestVerdict.get().getProposableAgainFrom().toString());
-            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_RECENTLY_REFUSED, errorValues);
+            throw new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_RECENTLY_REFUSED);
         }
     }
 

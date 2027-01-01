@@ -23,9 +23,6 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
-import java.time.Duration;
-import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -192,12 +189,6 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         DutyActionVerdictFixture.insertVerdict(jdbcTemplate, columns);
     }
 
-    // The creation time of the only row of the table that belongs to the organization of the test.
-    private Instant createdAtIn(String table) {
-        return jdbcTemplate.queryForObject("SELECT created_at FROM " + table + " WHERE organization_id = ?",
-                OffsetDateTime.class, organizationId).toInstant();
-    }
-
     // Sends the same proposal twice while a transaction of the test holds the duty, so both wait and then go on;
     // returns the status and error code of each answer.
     private List<String> outcomesOfTwoProposalsAtOnce() throws Exception {
@@ -293,10 +284,9 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
             // Act: the later run proposes the same action.
             ResultActions answer = propose(runId, validProposal());
 
-            // Assert: the session is told that the duty has the action and when its wait for a verdict ends.
-            Instant windowEnd = createdAtIn("kaya.duty_action_proposals").plus(Duration.ofHours(12));
+            // Assert: the session is told that the duty has the action, and gets no error values.
             answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_017"))
-                    .andExpect(jsonPath("$.error.errorValues.proposableAgainFrom").value(windowEnd.toString()));
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
             assertThat(storedProposals()).isEqualTo(1);
         }
 
@@ -319,9 +309,25 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
         }
 
         @Test
-        @DisplayName("A recently refused action is refused with 409 KAY_DTY_028 and the end of the 7 days, and no "
-                + "text of it reaches the log or the answer")
-        void recentlyRefusedAction_isRefusedWithItsMomentAndNoContent(CapturedOutput output) throws Exception {
+        @DisplayName("The run of an expired action cannot propose it again: 409 KAY_DTY_029")
+        void expiredActionFromTheSameRun_isRefused() throws Exception {
+            // Arrange: the running run's own proposal got no verdict in time.
+            propose(runId, validProposal()).andExpect(status().isCreated());
+            expireTheProposal();
+
+            // Act: the same run proposes the action again.
+            ResultActions answer = propose(runId, validProposal());
+
+            // Assert: the session is told that only a later run may, and nothing more is stored.
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_029"))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
+            assertThat(storedProposals()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("A recently refused action is refused with 409 KAY_DTY_028, and no text of it reaches the log "
+                + "or the answer")
+        void recentlyRefusedAction_isRefusedWithoutContent(CapturedOutput output) throws Exception {
             // Arrange: the reviewer refused the proposal of an earlier run, and every text holds the marker.
             String body = markedBody("{\"campaign\":\"" + MARKER + "\"}");
             propose(machineToken, runId, body).andExpect(status().isCreated());
@@ -331,10 +337,9 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
             // Act: the later run proposes the same action.
             ResultActions answer = proposeWithDetailedLog(body);
 
-            // Assert: the session learns from when it may try again, and no content is repeated.
-            Instant proposableFrom = createdAtIn("kaya.duty_action_verdicts").plus(Duration.ofDays(7));
+            // Assert: the session is told why without error values, and no content is repeated.
             answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_028"))
-                    .andExpect(jsonPath("$.error.errorValues.proposableAgainFrom").value(proposableFrom.toString()));
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
             assertThat(answer.andReturn().getResponse().getContentAsString()).doesNotContain(MARKER);
             assertThat(output.getAll()).doesNotContain(MARKER);
             assertThat(storedProposals()).isEqualTo(1);
@@ -352,7 +357,8 @@ class AgentRunActionProposalIT extends AbstractAgentRunIT {
             ResultActions answer = propose(runId, validProposal());
 
             // Assert: the session is told that the action is approved, and nothing more is stored.
-            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_027"));
+            answer.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("KAY_DTY_027"))
+                    .andExpect(jsonPath("$.error.errorValues").doesNotExist());
             assertThat(storedProposals()).isEqualTo(1);
         }
 

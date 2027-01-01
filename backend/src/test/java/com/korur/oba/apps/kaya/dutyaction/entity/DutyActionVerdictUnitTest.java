@@ -19,7 +19,8 @@ import java.time.Instant;
  * Pins when a refused action may be proposed again.
  *
  * Bigger picture:
- * The agent is told this moment and is let through from it, so the wait of 7 days must be exact.
+ * A later run is let through from this moment, and the refusal tells the agent 7 days in words, so
+ * the wait must be exact.
  *
  * @docType STANDARD
  * @author oba-agent-1
@@ -42,10 +43,10 @@ class DutyActionVerdictUnitTest {
                     .build();
 
             // Act: the end of the wait is asked for.
-            Instant proposableAgainFrom = refusal.getProposableAgainFrom();
+            Instant waitEnd = refusal.getProposableAgainFrom();
 
             // Assert: it is the same time of day, 7 days later.
-            assertThat(proposableAgainFrom).isEqualTo(Instant.parse("2026-12-08T08:15:30.123456Z"));
+            assertThat(waitEnd).isEqualTo(Instant.parse("2026-12-08T08:15:30.123456Z"));
         }
     }
 }

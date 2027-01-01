@@ -62,11 +62,11 @@ func newProposeActionCmd() *cobra.Command {
 			"or KAY_DTY_029 then means that the duty already has the action. It does not say whether the lost "+
 			"call, an earlier one or another run stored it, nor which reason and expectation were stored.\n\n"+
 			"What these codes say about the action the duty already has:\n\n"+
-			"  - KAY_DTY_017: it waits for a verdict. A later run may propose it again from the moment printed\n"+
-			"    as proposableAgainFrom, but only if it got no verdict before then.\n"+
+			"  - KAY_DTY_017: it waits for a verdict. A later run may propose it again 12 hours after the\n"+
+			"    proposal, but only if it got no verdict before then.\n"+
 			"  - KAY_DTY_027: it is approved, so it can not be proposed again.\n"+
-			"  - KAY_DTY_028: it was refused less than 7 days ago. A later run may propose it again from the\n"+
-			"    moment printed as proposableAgainFrom.\n"+
+			"  - KAY_DTY_028: it was refused less than 7 days ago. A later run may propose it again 7 days\n"+
+			"    after the refusal.\n"+
 			"  - KAY_DTY_029: this run made its latest proposal, so only a later run may propose it again.\n\n"+
 			"Exit codes: 0 the proposal is stored; 4 the API refused the call with a 409 and an agent work code "+
 			"(KAY_AGW_...); 2 not found; 3 refused; 1 any other error. What they mean for the run:\n\n"+

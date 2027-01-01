@@ -152,17 +152,12 @@ class DutyActionProposalServiceIT extends AbstractAgentRunIT {
                 + "ORDER BY attempt", Integer.class, dutyId);
     }
 
-    // The proposal is refused with the code and, when one is given, the moment as its only error value.
-    private void assertProposalRefused(String errorCode, Instant proposableAgainFrom) {
+    // The proposal is refused with the code alone.
+    private void assertProposalRefused(String errorCode) {
         assertThatThrownBy(DutyActionProposalServiceIT.this::proposeSampleAction)
                 .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) -> {
                     assertThat(refusal.getErrorCode()).isEqualTo(errorCode);
-                    if (proposableAgainFrom == null) {
-                        assertThat(refusal.getErrorValues()).isNullOrEmpty();
-                    } else {
-                        assertThat(refusal.getErrorValues())
-                                .isEqualTo(Map.of("proposableAgainFrom", proposableAgainFrom.toString()));
-                    }
+                    assertThat(refusal.getErrorValues()).isNull();
                 });
     }
 
@@ -197,24 +192,23 @@ class DutyActionProposalServiceIT extends AbstractAgentRunIT {
             Duration almostExpired = WINDOW.minus(MICROSECOND);
             return List.of(
                     Arguments.of(Named.of("refused 1 microsecond short of 7 days",
-                            EarlierAttempt.judged(DutyActionDecision.REFUSED, almostWaited)), "KAY_DTY_028",
-                            NOW.plus(MICROSECOND)),
+                            EarlierAttempt.judged(DutyActionDecision.REFUSED, almostWaited)), "KAY_DTY_028"),
                     Arguments.of(Named.of("waiting 1 microsecond short of 12 hours",
-                            EarlierAttempt.unjudged(almostExpired)), "KAY_DTY_017", NOW.plus(MICROSECOND)),
+                            EarlierAttempt.unjudged(almostExpired)), "KAY_DTY_017"),
                     Arguments.of(Named.of("approved 30 days ago",
-                            EarlierAttempt.judged(DutyActionDecision.APPROVED, Duration.ofDays(30))), "KAY_DTY_027",
-                            null));
+                            EarlierAttempt.judged(DutyActionDecision.APPROVED, Duration.ofDays(30))),
+                            "KAY_DTY_027"));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("notFreeYet")
         @DisplayName("A recently refused, a waiting and an approved action are refused, and nothing is stored")
-        void notFreeYet_isRefused(EarlierAttempt earlier, String errorCode, Instant proposableAgainFrom) {
+        void notFreeYet_isRefused(EarlierAttempt earlier, String errorCode) {
             // Arrange: an earlier run made the first attempt.
             store(anEarlierRun(), 1, earlier);
 
-            // Act and Assert: the running run is told why, and from when a later run may try.
-            assertProposalRefused(errorCode, proposableAgainFrom);
+            // Act and Assert: the running run is told why.
+            assertProposalRefused(errorCode);
 
             // Assert: only the first attempt is on record.
             assertThat(storedAttempts()).containsExactly(1);
@@ -228,7 +222,7 @@ class DutyActionProposalServiceIT extends AbstractAgentRunIT {
             store(runId, 1, earlier);
 
             // Act and Assert: only a later run may repeat it.
-            assertProposalRefused("KAY_DTY_029", null);
+            assertProposalRefused("KAY_DTY_029");
 
             // Assert: only the first attempt is on record.
             assertThat(storedAttempts()).containsExactly(1);
@@ -242,7 +236,7 @@ class DutyActionProposalServiceIT extends AbstractAgentRunIT {
             store(anEarlierRun(), 1, EarlierAttempt.judged(DutyActionDecision.REFUSED, Duration.ofDays(30)));
 
             // Act and Assert: the wait counts from yesterday's refusal.
-            assertProposalRefused("KAY_DTY_028", NOW.minus(Duration.ofDays(1)).plus(WAIT));
+            assertProposalRefused("KAY_DTY_028");
 
             // Assert: no third attempt is on record.
             assertThat(storedAttempts()).containsExactly(1, 2);

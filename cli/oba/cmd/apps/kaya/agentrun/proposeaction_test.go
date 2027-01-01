@@ -212,6 +212,7 @@ func TestProposeActionReportsARefusal(t *testing.T) {
 		"KAY_DTY_019": {http.StatusUnprocessableEntity, "The value names are not those of the kind.", 1},
 		"KAY_DTY_020": {http.StatusUnprocessableEntity, "A value holds a hidden character.", 1},
 		"KAY_DTY_027": {http.StatusConflict, "The duty already has this action, approved.", 1},
+		"KAY_DTY_028": {http.StatusConflict, "The action was refused recently.", 1},
 		"KAY_DTY_029": {http.StatusConflict, "This run made the latest proposal.", 1},
 		"KAY_AGW_012": {http.StatusNotFound, "The run was not found.", 2},
 		"KAY_AGW_001": {http.StatusForbidden, "The run belongs to another agent.", 3},
@@ -229,35 +230,6 @@ func TestProposeActionReportsARefusal(t *testing.T) {
 				t.Errorf("exit %d, want %d", got, tc.exit)
 			}
 			// The root command prints the returned error, so the command itself prints nothing.
-			if out != "" || errOut != "" {
-				t.Errorf("stdout %q, stderr %q, want nothing", out, errOut)
-			}
-			assertNotRepeated(t, errOut, err)
-			assertOneProposalCall(t, api)
-		})
-	}
-}
-
-// TestProposeActionPrintsWhenTheActionIsFreeAgain checks that the refusal of a waiting and of a
-// recently refused action ends with the moment the server gave, unchanged, and exits 1: without it
-// the agent can not tell a later run when to propose the action again.
-func TestProposeActionPrintsWhenTheActionIsFreeAgain(t *testing.T) {
-	for code, tc := range map[string]struct{ message, moment string }{
-		"KAY_DTY_017": {"The action waits for a verdict.", "2026-03-04T17:06:07.123456Z"},
-		"KAY_DTY_028": {"The action was refused recently.", "2026-03-11T05:06:07Z"},
-	} {
-		t.Run(code, func(t *testing.T) {
-			api := newAPI(t)
-			api.Respond("POST "+proposalPath, http.StatusConflict, `{"success":false,"error":{"code":"`+code+`","message":"`+tc.message+
-				`","errorValues":{"proposableAgainFrom":"`+tc.moment+`"}}}`)
-
-			out, errOut, err := run(t, proposalArgs(t, nil)...)
-			if want := code + ": " + tc.message + "\n  proposableAgainFrom: " + tc.moment; err == nil || err.Error() != want {
-				t.Errorf("got error %v, want %q", err, want)
-			}
-			if got := exitCode(err); got != 1 {
-				t.Errorf("exit %d, want 1", got)
-			}
 			if out != "" || errOut != "" {
 				t.Errorf("stdout %q, stderr %q, want nothing", out, errOut)
 			}
@@ -400,8 +372,8 @@ func TestProposeActionReadsStdinOnce(t *testing.T) {
 
 // TestProposeActionHelpTellsWhatTheServerTakes checks that the help names the values of every kind
 // and the hidden characters that are refused, so an agent can send a valid proposal the first time,
-// that it says from when a refused action may be proposed again, and that it does not promise that a
-// person judges the proposal.
+// that it says how long a waiting and a refused action wait before a later run may propose it, and
+// that it does not promise that a person judges the proposal.
 func TestProposeActionHelpTellsWhatTheServerTakes(t *testing.T) {
 	out, _, err := run(t, "agent-run", "propose-action", "--help")
 	if err != nil {
@@ -415,10 +387,10 @@ func TestProposeActionHelpTellsWhatTheServerTakes(t *testing.T) {
 		"an emoji written with a variation selector or a zero-width joiner is refused",
 		"agent can judge a stored proposal; as of today an approval runs nothing.",
 		"KAY_DTY_013 to KAY_DTY_020 and KAY_DTY_027 to KAY_DTY_029 exit 1",
-		"KAY_DTY_017: it waits for a verdict. A later run may propose it again from the moment printed\n" +
-			"    as proposableAgainFrom, but only if it got no verdict before then.\n",
-		"KAY_DTY_028: it was refused less than 7 days ago. A later run may propose it again from the\n" +
-			"    moment printed as proposableAgainFrom.\n",
+		"KAY_DTY_017: it waits for a verdict. A later run may propose it again 12 hours after the\n" +
+			"    proposal, but only if it got no verdict before then.\n",
+		"KAY_DTY_028: it was refused less than 7 days ago. A later run may propose it again 7 days\n" +
+			"    after the refusal.\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the help does not hold %q:\n%s", want, out)

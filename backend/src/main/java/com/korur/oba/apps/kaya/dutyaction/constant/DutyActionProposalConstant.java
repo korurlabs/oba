@@ -7,8 +7,7 @@ import java.time.Duration;
  * Purpose:
  * Holds the limits of a proposed action: how many values it has, how a value may be named, how many actions one
  * agent run may propose, how long an action waits for a verdict, how long a refused action stays refused, and how many
- * unapproved actions the brief of a run lists. It also holds the notice for its reviewer and the name of the error
- * value that tells an agent when it may propose an action again.
+ * unapproved actions the brief of a run lists. It also holds the notice for its reviewer.
  *
  * Bigger picture:
  * The database does not check these limits. The checks before a
@@ -44,10 +43,6 @@ public final class DutyActionProposalConstant {
     // Long enough that a daily run does not bring a refused action back to the reviewer every day, and short enough
     // that the action gets another chance once the situation has changed.
     public static final Duration REFUSED_ACTION_WAIT = Duration.ofDays(7);
-
-    // Error value with the first moment at which a later run may propose the same action again. For a refused action
-    // that moment is certain. For an action that waits for a verdict it holds only if no verdict came before it.
-    public static final String FIELD_PROPOSABLE_AGAIN_FROM = "proposableAgainFrom";
 
     // A duty can collect refused and expired actions without end, so the brief of a run lists only the newest.
     public static final int MAX_UNAPPROVED_ACTIONS_IN_BRIEF = 20;
