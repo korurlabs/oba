@@ -40,12 +40,13 @@ public interface DutyActionProposalRepository
 
     /**
      * Purpose:
-     * Tells whether a duty already has a proposal of the same action, whatever reason was given for it.
+     * Finds the latest attempt at the same action for a duty, whatever reason was given for it.
      *
      * Bigger picture:
-     * An action may be proposed only once for a duty. The answer is a safe basis for that only while the caller holds
-     * the lock on the duty: without it, two runs of the check at the same moment can both find nothing and both go on
-     * to store the action. So lock the duty first, then look and store in the same transaction.
+     * Only the latest attempt decides whether the action may be proposed again, and the next one is numbered after it.
+     * The answer is a safe basis for that only while the caller holds the lock on the duty: without it, two calls at
+     * the same moment can both find the same attempt and both go on to store the next one. So lock the duty first, then
+     * look and store in the same transaction.
      *
      * The organization is not part of the search. The caller therefore takes the duty from the run it has locked, and
      * never from a value it was sent, so that it cannot ask about a duty of another organization.
@@ -53,12 +54,12 @@ public interface DutyActionProposalRepository
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-31
-     * @updated 2026-12-31
+     * @updated 2027-01-01
      * @param dutyId      the duty of the locked run
      * @param fingerprint the SHA-256 of the kind and the values of the action, in lower-case hexadecimal
-     * @return true when the duty already has a proposal with this fingerprint
+     * @return the proposal with the highest attempt, empty when the duty has none with this fingerprint
      */
-    boolean existsByDutyIdAndFingerprint(UUID dutyId, String fingerprint);
+    Optional<DutyActionProposal> findFirstByDutyIdAndFingerprintOrderByAttemptDesc(UUID dutyId, String fingerprint);
 
     /**
      * Purpose:
