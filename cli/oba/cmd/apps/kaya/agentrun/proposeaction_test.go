@@ -381,7 +381,7 @@ func TestProposeActionHelpTellsWhatTheServerTakes(t *testing.T) {
 		"SOCIAL_POST_PUBLISH takes network and text\n",
 		"a character that its reader can not see",
 		"an emoji written with a variation selector or a zero-width joiner is refused",
-		"no proposal is judged or run",
+		"agent can judge a stored proposal; as of today an approval runs nothing.",
 		"KAY_DTY_013 to KAY_DTY_020 exit 1",
 	} {
 		if !strings.Contains(out, want) {
