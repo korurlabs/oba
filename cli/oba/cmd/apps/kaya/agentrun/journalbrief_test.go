@@ -26,13 +26,19 @@ const (
 // withJournal is the start answer brief with journal, as JSON, under the key "journal".
 func withJournal(t *testing.T, brief, journal string) string {
 	t.Helper()
+	return withBriefField(t, brief, "journal", journal)
+}
+
+// withBriefField is the start answer brief with value, as JSON, under the top-level key name.
+func withBriefField(t *testing.T, brief, name, value string) string {
+	t.Helper()
 	var answer struct {
 		Data map[string]any `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(brief), &answer); err != nil {
 		t.Fatal(err)
 	}
-	answer.Data["journal"] = json.RawMessage(journal)
+	answer.Data[name] = json.RawMessage(value)
 	return encodeBrief(t, answer.Data)
 }
 
