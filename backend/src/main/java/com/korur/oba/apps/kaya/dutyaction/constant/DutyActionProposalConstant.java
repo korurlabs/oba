@@ -10,8 +10,9 @@ import java.time.Duration;
  * lists. It also holds the notice for its reviewer.
  *
  * Bigger picture:
- * The database does not check these limits, so only the checks before a
- * {@link com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal} is stored keep to them. The rules for a text
+ * The database does not check these limits. The checks before a
+ * {@link com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal} is stored keep to those of a proposal and a run;
+ * the wait for a verdict and the length of the list apply only after that. The rules for a text
  * are not repeated here, so they can not drift apart: its length and characters are in
  * {@link com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant}, the pattern that refuses only spaces is
  * {@link com.korur.oba.apps.kaya.duty.constant.DutyConstant#CONTENT_PATTERN}, and the pattern that refuses hidden
