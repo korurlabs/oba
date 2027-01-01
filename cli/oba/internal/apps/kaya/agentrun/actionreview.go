@@ -105,7 +105,9 @@ func ShowAction(ctx context.Context, api *kayaclient.Client, proposalID string) 
 	if len(data) == 0 {
 		return ActionReview{}, errors.New("the answer carries no proposed action")
 	}
-	var review ActionReview
+	// A null sets the verdict to nil and a missing field leaves it as it is, so an answer that says
+	// nothing about the verdict keeps this empty one, which complete refuses.
+	review := ActionReview{Verdict: &ActionVerdict{}}
 	if err := json.Unmarshal(data, &review); err != nil {
 		return ActionReview{}, errors.New("the answer is not a proposed action")
 	}
@@ -122,10 +124,11 @@ func ShowAction(ctx context.Context, api *kayaclient.Client, proposalID string) 
 	return review, nil
 }
 
-// complete reports whether the answer held every part a verdict rests on. Decoding turns a missing
-// field into an empty text, so without this check a partial action would look whole.
+// complete reports whether the answer held every part a verdict rests on. Decoding leaves the text
+// of a missing field empty, so without this check a partial action would look whole. A nil verdict
+// is no missing part: the answer said that the action is not judged.
 func (r *ActionReview) complete() bool {
-	parts := []string{r.Kind, r.Reason, r.Expectation, r.Duty.ID, r.ProposedAt, r.ExpiresAt}
+	parts := []string{r.Kind, r.Reason, r.Expectation, r.Duty.ID, r.Duty.Name, r.Duty.Goal, r.ProposedAt, r.ExpiresAt}
 	parts = slices.AppendSeq(parts, maps.Values(r.Values))
 	if r.Verdict != nil {
 		parts = append(parts, r.Verdict.Decision, r.Verdict.Reason, r.Verdict.DecidedAt)

@@ -207,7 +207,11 @@ func TestShowActionUnusable(t *testing.T) {
 		data any
 		want string
 	}
+	// Unlike a null verdict, which TestShowActionAnswer accepts, a missing one says nothing.
+	noVerdict := actionData(nil)
+	delete(noVerdict, "verdict")
 	cases := map[string]answer{
+		"missing verdict":  {noVerdict, incomplete},
 		"no data":          {nil, "the answer carries no proposed action"},
 		"a text":           {"secret", noAction},
 		"a list":           {[]string{"secret"}, noAction},
@@ -224,7 +228,7 @@ func TestShowActionUnusable(t *testing.T) {
 			"the answer names a value twice once its hidden characters are marked"},
 	}
 	for _, path := range []string{
-		"kind", "values.campaign", "reason", "expectation", "duty.id", "proposedAt", "expiresAt",
+		"kind", "values.campaign", "reason", "expectation", "duty.id", "duty.name", "duty.goal", "proposedAt", "expiresAt",
 		"verdict.decision", "verdict.reason", "verdict.decidedAt",
 	} {
 		missing := actionData(nil)
