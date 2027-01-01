@@ -218,6 +218,10 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 	if err != nil {
 		return err
 	}
+	data, err = agentrun.WithReadableUnapprovedActions(data)
+	if err != nil {
+		return err
+	}
 	data, err = agentrun.WithWorkflow(data, workflow)
 	if err != nil {
 		return err
