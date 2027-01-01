@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -43,8 +44,8 @@ import com.korur.oba.support.ObaIntegrationTest;
 /**
  * Purpose:
  * Proves that the verdict entity maps onto the migrated PostgreSQL schema, that a stored verdict is never changed by
- * the application, and that the database refuses a verdict that breaks its rules, a second verdict on a proposal and a
- * delete that would erase a verdict.
+ * the application, that a verdict is found only within its organization, and that the database refuses a verdict that
+ * breaks its rules, a second verdict on a proposal and a delete that would erase a verdict.
  *
  * Bigger picture:
  * Every step commits, so a read comes from the database and not from the persistence context that wrote it. The
@@ -53,7 +54,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 class DutyActionVerdictTablesIT extends ObaIntegrationTest {
 
@@ -339,6 +340,58 @@ class DutyActionVerdictTablesIT extends ObaIntegrationTest {
 
             // Assert: none is found
             assertThat(found).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Finding the verdict on a proposal of an organization")
+    class Finding {
+
+        @Test
+        @DisplayName("The organization of a judged proposal finds its verdict")
+        void judgedProposalOfTheOrganization_givesItsVerdict() {
+            // Arrange: the proposal is judged
+            UUID verdictId = insertSampleVerdict();
+
+            // Act: the organization looks for the verdict
+            Optional<DutyActionVerdict> foundVerdict = dutyActionVerdictRepository
+                    .findByProposalIdAndOrganizationId(proposalId, organizationId);
+
+            // Assert: it finds that verdict, with its decision and reason
+            assertThat(foundVerdict).isPresent();
+            assertThat(foundVerdict.get().getId()).isEqualTo(verdictId);
+            assertThat(foundVerdict.get().getDecision()).isEqualTo(DutyActionDecision.APPROVED);
+            assertThat(foundVerdict.get().getReason()).isEqualTo(DutyActionVerdictFixture.REASON);
+        }
+
+        @Test
+        @DisplayName("Another organization does not find the verdict")
+        void otherOrganization_findsNothing() {
+            // Arrange: the proposal is judged, and there is a second organization
+            insertSampleVerdict();
+            UUID otherOrganizationId = createOrganization().getId();
+
+            // Act: the second organization looks for the verdict
+            Optional<DutyActionVerdict> foundVerdict = dutyActionVerdictRepository
+                    .findByProposalIdAndOrganizationId(proposalId, otherOrganizationId);
+
+            // Assert: it finds nothing
+            assertThat(foundVerdict).isEmpty();
+        }
+
+        @Test
+        @DisplayName("The verdict on one proposal is not found for another proposal of the organization")
+        void otherProposal_findsNothing() {
+            // Arrange: one proposal is judged, a second one is not
+            insertSampleVerdict();
+            UUID otherProposalId = insertOtherProposal();
+
+            // Act: the organization looks for a verdict on the second proposal
+            Optional<DutyActionVerdict> foundVerdict = dutyActionVerdictRepository
+                    .findByProposalIdAndOrganizationId(otherProposalId, organizationId);
+
+            // Assert: it finds nothing
+            assertThat(foundVerdict).isEmpty();
         }
     }
 }

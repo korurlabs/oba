@@ -19,6 +19,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -27,14 +28,19 @@ import com.korur.oba.apps.kaya.duty.service.DutyQueryService;
 import com.korur.oba.apps.kaya.dutyaction.constant.DutyActionProposalConstant;
 import com.korur.oba.apps.kaya.dutyaction.dto.response.DutyActionReviewResponse;
 import com.korur.oba.apps.kaya.dutyaction.dto.response.embedded.DutyActionReviewDutyResponse;
+import com.korur.oba.apps.kaya.dutyaction.dto.response.embedded.DutyActionReviewVerdictResponse;
 import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionVerdict;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
+import com.korur.oba.apps.kaya.dutyaction.service.DutyActionVerdictQueryService;
 import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
+import com.korur.oba.apps.kaya.dutyaction.support.DutyActionVerdictFixture;
 
 /**
  * Purpose:
  * Proves what the reviewer agent gets of a stored proposal: the notice, every field, the duty of the organization of the
- * proposal, and a visible marker for each hidden character in a text of the proposing agent.
+ * proposal, the verdict if there is one, and a visible marker for each hidden character in a text that an agent wrote.
  *
  * Bigger picture:
  * A hidden character can hide or reorder words, so a reviewer that does not see it could judge another action than the
@@ -43,7 +49,7 @@ import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Shaping a proposed action for its reviewer")
@@ -58,6 +64,9 @@ class DutyActionProposalMapperUnitTest {
 
     @Mock
     private DutyQueryService dutyQueryService;
+
+    @Mock
+    private DutyActionVerdictQueryService dutyActionVerdictQueryService;
 
     @InjectMocks
     private DutyActionProposalMapper dutyActionProposalMapper;
@@ -145,6 +154,62 @@ class DutyActionProposalMapperUnitTest {
             // Assert: the name is there, still without a value.
             assertThat(proposalForReview.values()).containsExactly(entry("campaign", null));
         }
+
+        @Test
+        @DisplayName("A judged action is shown with the decision, its reason and the time of the verdict")
+        void judgedProposal_isShownWithItsVerdict() {
+            // Arrange
+            // A stored proposal of a duty of the organization.
+            DutyActionProposal proposal = aSampleProposal();
+            aDutyOfTheOrganization("Sample duty", "Sample goal");
+            // The organization has a refusal of this proposal.
+            when(dutyActionVerdictQueryService.findVerdict(organizationId, proposal.getId()))
+                    .thenReturn(Optional.of(aRefusal(DutyActionVerdictFixture.REASON)));
+
+            // Act: the answer is built.
+            DutyActionReviewResponse proposalForReview = dutyActionProposalMapper.toReviewResponse(proposal);
+
+            // Assert: every field of the verdict is shown, and its time is the time at which it was stored.
+            assertThat(proposalForReview.verdict()).isEqualTo(new DutyActionReviewVerdictResponse(
+                    DutyActionDecision.REFUSED, DutyActionVerdictFixture.REASON,
+                    Instant.parse("2026-12-31T09:30:00Z")));
+        }
+
+        @Test
+        @DisplayName("A hidden character in the reason of the verdict shows as its code point")
+        void hiddenCharacterInTheReasonOfTheVerdict_showsAsMarker() {
+            // Arrange
+            // A stored proposal of a duty of the organization.
+            DutyActionProposal proposal = aSampleProposal();
+            aDutyOfTheOrganization("Sample duty", "Sample goal");
+            // The reason of its verdict holds a hidden character.
+            when(dutyActionVerdictQueryService.findVerdict(organizationId, proposal.getId()))
+                    .thenReturn(Optional.of(aRefusal("Sample " + HIDDEN + "verdict")));
+
+            // Act: the answer is built.
+            DutyActionReviewResponse proposalForReview = dutyActionProposalMapper.toReviewResponse(proposal);
+
+            // Assert: the reason shows the marker where the character was.
+            assertThat(proposalForReview.verdict().reason()).isEqualTo("Sample " + MARKER + "verdict");
+        }
+
+        @Test
+        @DisplayName("An action that is not judged is shown without a verdict")
+        void proposalWithoutVerdict_isShownWithoutOne() {
+            // Arrange
+            // A stored proposal of a duty of the organization.
+            DutyActionProposal proposal = aSampleProposal();
+            aDutyOfTheOrganization("Sample duty", "Sample goal");
+            // The organization has no verdict on it.
+            when(dutyActionVerdictQueryService.findVerdict(organizationId, proposal.getId()))
+                    .thenReturn(Optional.empty());
+
+            // Act: the answer is built.
+            DutyActionReviewResponse proposalForReview = dutyActionProposalMapper.toReviewResponse(proposal);
+
+            // Assert: the verdict is missing and no default takes its place.
+            assertThat(proposalForReview.verdict()).isNull();
+        }
     }
 
     // A proposal of a social media post for the duty, stored at a fixed time.
@@ -152,6 +217,18 @@ class DutyActionProposalMapperUnitTest {
         return DutyActionProposal.builder().id(UUID.randomUUID()).organizationId(organizationId).dutyId(dutyId)
                 .kind(DutyActionKind.SOCIAL_POST_PUBLISH).actionValues(actionValues).reason(reason).expectation(expectation)
                 .createdAt(Instant.parse("2026-12-31T08:00:00Z")).build();
+    }
+
+    // A proposal with the sample values and texts, for a test that is not about them.
+    private DutyActionProposal aSampleProposal() {
+        return aProposal(DutyActionProposalFixture.samplePostValues(), DutyActionProposalFixture.REASON,
+                DutyActionProposalFixture.EXPECTATION);
+    }
+
+    // A refusal with the given reason, stored at a fixed time after the proposal.
+    private DutyActionVerdict aRefusal(String reason) {
+        return DutyActionVerdict.builder().decision(DutyActionDecision.REFUSED).reason(reason)
+                .createdAt(Instant.parse("2026-12-31T09:30:00Z")).build();
     }
 
     // The duty is found only within the organization of the proposal.
