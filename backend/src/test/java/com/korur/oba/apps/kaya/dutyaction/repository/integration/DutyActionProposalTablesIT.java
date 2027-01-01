@@ -28,23 +28,27 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.duty.support.DutyFixture;
 import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionVerdict;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyaction.repository.DutyActionProposalRepository;
+import com.korur.oba.apps.kaya.dutyaction.repository.DutyActionVerdictRepository;
 import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
+import com.korur.oba.apps.kaya.dutyaction.support.DutyActionVerdictFixture;
 import com.korur.oba.apps.kaya.dutyjournal.constant.DutyJournalConstant;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Purpose:
  * Proves that the proposal entity maps onto the migrated PostgreSQL schema, that a stored proposal is never changed,
- * and that the database refuses a proposal that breaks its rules, a repeat of an action for a duty and a delete that
- * would erase a proposal.
+ * and that the database refuses a proposal that breaks its rules, a second proposal with the same attempt at an
+ * action and a delete that would erase a proposal.
  *
  * Bigger picture:
  * Every step commits, so a read comes from the database and not from the persistence context that wrote it. The
@@ -53,7 +57,7 @@ import com.korur.oba.support.ObaIntegrationTest;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 class DutyActionProposalTablesIT extends ObaIntegrationTest {
 
@@ -67,6 +71,9 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
 
     @Autowired
     private DutyActionProposalRepository dutyActionProposalRepository;
+
+    @Autowired
+    private DutyActionVerdictRepository dutyActionVerdictRepository;
 
     private TransactionTemplate transaction;
     private UUID organizationId;
@@ -99,6 +106,12 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
         return DutyActionProposalFixture.insertProposal(jdbcTemplate, columns);
     }
 
+    // Stores the given attempt of the sample action.
+    private UUID insertSampleAttempt(Integer attempt) {
+        return DutyActionProposalFixture.insertAttempt(jdbcTemplate,
+                DutyActionProposalFixture.sampleColumns(organizationId, dutyId, runId), attempt);
+    }
+
     private long countProposalsOfTheOrganization() {
         return count("SELECT count(*) FROM kaya.duty_action_proposals WHERE organization_id = ?", organizationId);
     }
@@ -127,6 +140,7 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
                     .expectation("e".repeat(DutyJournalConstant.TEXT_MAX_LENGTH))
                     .fingerprint("f".repeat(FINGERPRINT_MAX_LENGTH))
                     .kind(kind)
+                    .attempt(3)
                     .build();
 
             // Act: the proposal is stored
@@ -142,6 +156,17 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
                         .ignoringFields("createdAt", "updatedAt")
                         .isEqualTo(proposal);
             });
+        }
+
+        @Test
+        @DisplayName("An insert that does not name the attempt, as the previous release does, stores attempt 1")
+        void insertWithoutAttempt_isStoredAsTheFirstAttempt() {
+            // Act: a proposal is stored without naming the attempt
+            UUID proposalId = insertSampleProposal();
+
+            // Assert: it is the first attempt
+            assertThat(jdbcTemplate.queryForObject("SELECT attempt FROM kaya.duty_action_proposals WHERE id = ?",
+                    Integer.class, proposalId)).isEqualTo(1);
         }
 
         @Test
@@ -222,17 +247,26 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
         }
 
         @Test
-        @DisplayName("A duty cannot have the same action proposed twice, whatever the reason says")
-        void sameActionWithAnotherReason_isRefused() {
-            // Arrange: the duty has a proposal of the action
+        @DisplayName("A duty has each attempt at an action only once, and takes the next attempt")
+        void sameAttemptAgain_isRefusedAndTheNextIsStored() {
+            // Arrange: the duty has the first attempt at the action
             insertSampleProposal();
 
-            // Act and Assert: the second one is refused by the key over duty and fingerprint
-            assertRefused(() -> insertProposalWith("reason", "Another sample reason"),
-                    "duty_action_proposals_duty_id_fingerprint_uk");
+            // Act and Assert: a second first attempt is refused by the key over duty, fingerprint and attempt
+            assertRefused(() -> insertSampleAttempt(1), "duty_action_proposals_duty_id_fingerprint_attempt_uk");
 
-            // Assert: the first proposal is still the only one
-            assertThat(countProposalsOfTheOrganization()).isEqualTo(1);
+            // Act: the second attempt is stored
+            insertSampleAttempt(2);
+
+            // Assert: both attempts are on record
+            assertThat(countProposalsOfTheOrganization()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("A proposal cannot be stored with an empty attempt")
+        void missingAttempt_isRefused() {
+            // Act and Assert: naming the attempt without a value does not fall back to the default
+            assertRefused(() -> insertSampleAttempt(null), "null value in column \"attempt\"");
         }
 
         @ParameterizedTest
@@ -323,21 +357,23 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Looking up whether a duty already has an action")
+    @DisplayName("Looking up the latest attempt at an action and its verdict")
     class LookingUp {
 
         @Test
-        @DisplayName("A proposed action is found by its duty and fingerprint")
-        void proposalOfTheDuty_isFound() {
-            // Arrange: the duty has a proposal
-            insertSampleProposal();
+        @DisplayName("The highest attempt is the latest one, whatever the order in which the attempts were stored")
+        void severalAttempts_findsTheHighest() {
+            // Arrange: the third attempt is stored before the others
+            UUID thirdId = insertSampleAttempt(3);
+            insertSampleAttempt(1);
+            insertSampleAttempt(2);
 
-            // Act: the action is looked up
-            boolean found = dutyActionProposalRepository.existsByDutyIdAndFingerprint(dutyId,
-                    DutyActionProposalFixture.FINGERPRINT);
+            // Act: the latest attempt is looked up
+            Optional<DutyActionProposal> latest = dutyActionProposalRepository
+                    .findFirstByDutyIdAndFingerprintOrderByAttemptDesc(dutyId, DutyActionProposalFixture.FINGERPRINT);
 
-            // Assert: it is found
-            assertThat(found).isTrue();
+            // Assert: it is the third one
+            assertThat(latest).map(DutyActionProposal::getId).contains(thirdId);
         }
 
         @Test
@@ -348,14 +384,30 @@ class DutyActionProposalTablesIT extends ObaIntegrationTest {
             UUID otherDutyId = DutyFixture.insertDuty(jdbcTemplate, organizationId, agentUserId, personId);
 
             // Act: another action of the duty, and the same action of the other duty, are looked up
-            boolean otherActionFound = dutyActionProposalRepository.existsByDutyIdAndFingerprint(dutyId,
-                    "other-fingerprint");
-            boolean otherDutyFound = dutyActionProposalRepository.existsByDutyIdAndFingerprint(otherDutyId,
-                    DutyActionProposalFixture.FINGERPRINT);
+            Optional<DutyActionProposal> otherAction = dutyActionProposalRepository
+                    .findFirstByDutyIdAndFingerprintOrderByAttemptDesc(dutyId, "other-fingerprint");
+            Optional<DutyActionProposal> otherDuty = dutyActionProposalRepository
+                    .findFirstByDutyIdAndFingerprintOrderByAttemptDesc(otherDutyId,
+                            DutyActionProposalFixture.FINGERPRINT);
 
             // Assert: neither is found
-            assertThat(otherActionFound).isFalse();
-            assertThat(otherDutyFound).isFalse();
+            assertThat(otherAction).isEmpty();
+            assertThat(otherDuty).isEmpty();
+        }
+
+        @Test
+        @DisplayName("A verdict that names another organization is still found, so it never reads as no verdict")
+        void verdictOfAnotherOrganization_isFoundByItsProposal() {
+            // Arrange: the verdict on the proposal names a second organization
+            UUID proposalId = insertSampleProposal();
+            UUID verdictId = DutyActionVerdictFixture.insertVerdict(jdbcTemplate,
+                    DutyActionVerdictFixture.sampleColumns(createOrganization().getId(), proposalId, personId));
+
+            // Act: the verdict is looked up by the proposal
+            Optional<DutyActionVerdict> verdict = dutyActionVerdictRepository.findByProposalId(proposalId);
+
+            // Assert: it is found
+            assertThat(verdict).map(DutyActionVerdict::getId).contains(verdictId);
         }
     }
 }
