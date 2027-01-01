@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -45,4 +46,22 @@ public interface DutyActionVerdictRepository
      * @return true when the proposal has a verdict
      */
     boolean existsByProposalId(UUID proposalId);
+
+    /**
+     * Purpose:
+     * Finds the verdict on a proposed action of one organization.
+     *
+     * Bigger picture:
+     * A proposal has at most one verdict. A verdict of another organization is answered in the same way as no verdict,
+     * so that a caller never learns what another organization decided.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2027-01-01
+     * @updated 2027-01-01
+     * @param proposalId     the proposed action that is judged
+     * @param organizationId the organization the verdict must belong to
+     * @return the verdict, empty when the organization has none on this proposal
+     */
+    Optional<DutyActionVerdict> findByProposalIdAndOrganizationId(UUID proposalId, UUID organizationId);
 }
