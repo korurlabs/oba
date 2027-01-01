@@ -1,7 +1,7 @@
 // Package agentreview builds the oba kaya agent-review commands, with which the session of the
-// reviewer agent posts its review of a pull request, decides an agent's plan and decides a
-// proposed change to a Kaya pack, as the agent's machine. The session holds no GitHub token: Kaya
-// posts the review on GitHub as the reviewer account.
+// reviewer agent posts its review of a pull request, decides an agent's plan, decides a proposed
+// change to a Kaya pack and judges a proposed marketing action, as the agent's machine. The session
+// holds no GitHub token: Kaya posts the review on GitHub as the reviewer account.
 package agentreview
 
 import (
@@ -27,8 +27,9 @@ import (
 // A plan decision ends with it on a 409 with a plan code:
 // a newer version came, or the plan was decided already. A change command ends with it on a 409
 // with a config code: the pack version left review, or the pack moved on from the version it was
-// proposed on. It is the status the agent-run commands end with when a run cannot go on, so a
-// session reads all of them the same way.
+// proposed on. An action command ends with it on a 409 that says the action takes no verdict any
+// more: it was judged, it expired or its duty is not active. It is the status the agent-run commands
+// end with when a run cannot go on, so a session reads all of them the same way.
 const exitReviewStale = 4
 
 const postHelp = "Posts the review in --body-file, or on stdin with --body-file -, of pull request " +
@@ -109,10 +110,11 @@ const changeDecideHelp = "Decides the proposed pack version --version. --submitt
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-review",
-		Short: "Post the reviewer agent's review of a pull request or decide an agent's plan or a pack change",
+		Short: "Post the reviewer agent's review of a pull request or decide an agent's plan, a pack change or a proposed action",
 		Long: "The commands the reviewer agent's session works with: 'post' posts its review of a pull request, " +
 			"'plan show' and 'plan decide' read and decide a version of an agent's plan, 'change show' and " +
-			"'change decide' read and decide a proposed version of a Kaya pack.",
+			"'change decide' read and decide a proposed version of a Kaya pack, 'action show' and 'action decide' " +
+			"read and judge a proposed marketing action of a duty.",
 	}
 
 	var review agentrun.ReviewRequest
@@ -132,7 +134,7 @@ func NewCmd() *cobra.Command {
 	postCmd.Flags().StringVar(&review.Event, "event", "", "APPROVE or REQUEST_CHANGES (required)")
 	postCmd.Flags().StringVar(&bodyFile, "body-file", "", "the file that holds the review's text, or - for stdin (required)")
 
-	cmd.AddCommand(postCmd, newPlanCmd(), newChangeCmd())
+	cmd.AddCommand(postCmd, newPlanCmd(), newChangeCmd(), newActionCmd())
 	return cmd
 }
 

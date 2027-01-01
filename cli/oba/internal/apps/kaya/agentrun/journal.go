@@ -14,9 +14,9 @@ import (
 	kayaclient "github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 )
 
-// MaxJournalTextLength is the most characters the API takes in one text of a journal entry, and in
-// the reason and the expectation of a proposed action. It counts code points here, not UTF-16 code
-// units as for a plan, so an emoji counts once.
+// MaxJournalTextLength is the most characters the API takes in one text of a journal entry, in the
+// reason and the expectation of a proposed action, and in the reason of a verdict on one. It counts
+// code points here, not UTF-16 code units as for a plan, so an emoji counts once.
 const MaxJournalTextLength = 2000
 
 // Journal holds the latest entries of a duty, newest first, as the brief of a duty run carries
@@ -47,8 +47,8 @@ type JournalTexts struct {
 // space, holds a NUL or is longer than MaxJournalTextLength, before a call is made for it. flag
 // names the text in the errors, and no error repeats the text.
 //
-// The reason and the expectation of a proposed action are read here too, since the API applies the
-// same limits to them.
+// The reason and the expectation of a proposed action and the reason of a verdict on one are read
+// here too, since the API applies the same limits to them.
 //
 // A path that cannot be read is not repeated either: a session may pass the text itself where the
 // path belongs, and the text can hold characters that control the terminal.

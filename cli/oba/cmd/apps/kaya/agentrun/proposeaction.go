@@ -34,7 +34,7 @@ func newProposeActionCmd() *cobra.Command {
 			"its values (--values-file), why the run proposes it (--reason-file) and what it should bring about "+
 			"(--expectation-file). The command is for duty runs only, not for a run that works on a ticket.\n\n"+
 			"The server checks fixed rules and stores a proposal that keeps them; nothing is run. The reviewer "+
-			"agent is meant to judge what is stored, but as of today no proposal is judged or run.\n\n"+
+			"agent can judge a stored proposal; as of today an approval runs nothing.\n\n"+
 			"As of today the kinds are ADS_CAMPAIGN_PAUSE, TAGS_TAG_PAUSE and SOCIAL_POST_PUBLISH. The server "+
 			"decides which it takes, and its refusal of any other (KAY_DTY_013) names the current ones.\n\n"+
 			"The values file holds one JSON object whose values are all texts, so write a number or a boolean in "+
