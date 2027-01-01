@@ -132,6 +132,12 @@ func TestPrintAction(t *testing.T) {
 		duty    = "\n== Duty ==\n  Id: duty-1\n    Name:\n    > Sample duty\n    Goal:\n    > Watch the samples.\n"
 		verdict = "\n== Verdict ==\n  Decision: REFUSED\n  Decided at: 2026-12-31T07:00:00Z\n    Reason:\n    > Too few.\n"
 	)
+	// So many values that a walk of the map in its own order does not come out sorted by chance.
+	unsorted, sorted := map[string]any{}, ""
+	for _, name := range "abcdefghijkl" {
+		unsorted[string(name)] = "v"
+		sorted += "    Value \"" + string(name) + "\":\n    > v\n"
+	}
 	for name, tc := range map[string]struct {
 		changes map[string]any
 		want    string
@@ -139,8 +145,7 @@ func TestPrintAction(t *testing.T) {
 		"with a verdict": {nil, facts + value + reasons + duty + verdict},
 		"without a verdict": {map[string]any{"verdict": nil}, facts + value + reasons + duty +
 			"\n== Verdict ==\n  No verdict is on record. From the expiry time on, the action counts as refused.\n"},
-		"values in sorted order": {map[string]any{"values": map[string]any{"c": "3", "a": "1", "b": "2"}}, facts +
-			"    Value \"a\":\n    > 1\n    Value \"b\":\n    > 2\n    Value \"c\":\n    > 3\n" + reasons + duty + verdict},
+		"values in sorted order": {map[string]any{"values": unsorted}, facts + sorted + reasons + duty + verdict},
 		"several lines": {map[string]any{"reason": "One.\n\nTwo.\n"}, facts + value +
 			"    Reason:\n    > One.\n\n    > Two.\n    Expectation:\n    > It stops.\n" + duty + verdict},
 		"texts that look like the output": {
