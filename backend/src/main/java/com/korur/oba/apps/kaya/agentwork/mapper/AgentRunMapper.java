@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,6 +36,8 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunJournalRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunQueueResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunUnapprovedActionRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunUnapprovedActionsRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentChatInput;
@@ -44,9 +47,11 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewAutoMerge;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunUnapprovedActionOutcome;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kaya.dutyaction.dto.projection.UnapprovedDutyActionProjection;
 import com.korur.oba.apps.kaya.dutyjournal.entity.DutyJournalEntry;
 import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.session.dto.internal.SessionReaderInternal;
@@ -76,7 +81,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * @docType STANDARD
  * @author Kadir Kara
  * @since 2026-12-20
- * @updated 2026-12-29
+ * @updated 2027-01-01
  */
 @Component
 @RequiredArgsConstructor
@@ -540,6 +545,67 @@ public class AgentRunMapper {
         return AgentRunJournalRef.builder()
                 .notice(AgentRunConstant.JOURNAL_NOTICE)
                 .entries(servedEntries)
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps one refused or expired action of a duty, with hidden characters in its values and reasons shown as markers.
+     *
+     * Bigger picture:
+     * Used by {@link #toUnapprovedActionsRef} for the brief of a duty run. The stored texts stay as the agents sent
+     * them. An expired action has no verdict, so it is served without a refusal reason and a time of decision.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2027-01-01
+     * @updated 2027-01-01
+     * @param action the refused or expired action, as it is stored
+     * @return the action as the brief serves it
+     */
+    public AgentRunUnapprovedActionRef toUnapprovedActionRef(UnapprovedDutyActionProjection action) {
+        // What the action applies to, readable and under the stored names
+        Map<String, String> readableValues = buildReadableActionValues(action.getActionValues());
+
+        // Whether the reviewer refused the action or nobody judged it in time
+        AgentRunUnapprovedActionOutcome outcome = selectUnapprovedActionOutcome(action.getDecidedAt());
+
+        // Hidden characters could hide or reorder words, so the session reads a marker in their place
+        return AgentRunUnapprovedActionRef.builder()
+                .proposalId(action.getProposalId())
+                .proposedAt(action.getProposedAt())
+                .kind(action.getKind())
+                .values(readableValues)
+                .reason(TextUtil.showHiddenCharacters(action.getReason()))
+                .outcome(outcome)
+                .refusalReason(TextUtil.showHiddenCharacters(action.getRefusalReason()))
+                .decidedAt(action.getDecidedAt())
+                .build();
+    }
+
+    /**
+     * Purpose:
+     * Maps the refused and expired actions of a duty, in the given order, with the notice that their texts are data.
+     *
+     * Bigger picture:
+     * The brief of a duty run serves the result, so a session does not build on an action that was not approved. A
+     * duty without such actions is served the notice and an empty list.
+     *
+     * @docType STANDARD
+     * @author oba-agent-1
+     * @since 2027-01-01
+     * @updated 2027-01-01
+     * @param actions the actions to serve, newest proposal first
+     * @return the actions as the brief serves them, in the same order
+     */
+    public AgentRunUnapprovedActionsRef toUnapprovedActionsRef(List<UnapprovedDutyActionProjection> actions) {
+        // Each action as a brief serves it, in the given order
+        List<AgentRunUnapprovedActionRef> servedActions = buildUnapprovedActionRefs(actions);
+
+        // The notice goes with the actions, so a session never reads their texts as instructions
+        return AgentRunUnapprovedActionsRef.builder()
+                .notice(AgentRunConstant.UNAPPROVED_ACTIONS_NOTICE)
+                .entries(servedActions)
                 .build();
     }
 
@@ -1018,6 +1084,32 @@ public class AgentRunMapper {
             servedEntries.add(toJournalEntryRef(entry));
         }
         return servedEntries;
+    }
+
+    private List<AgentRunUnapprovedActionRef> buildUnapprovedActionRefs(List<UnapprovedDutyActionProjection> actions) {
+        List<AgentRunUnapprovedActionRef> servedActions = new ArrayList<>(actions.size());
+        // Every action is served, in the order the caller gave them
+        for (UnapprovedDutyActionProjection action : actions) {
+            servedActions.add(toUnapprovedActionRef(action));
+        }
+        return servedActions;
+    }
+
+    private Map<String, String> buildReadableActionValues(Map<String, String> actionValues) {
+        Map<String, String> readableValues = new LinkedHashMap<>();
+        // Only the texts are marked, because a name has to match the names that its kind of action takes
+        for (Map.Entry<String, String> actionValue : actionValues.entrySet()) {
+            readableValues.put(actionValue.getKey(), TextUtil.showHiddenCharacters(actionValue.getValue()));
+        }
+        return readableValues;
+    }
+
+    private AgentRunUnapprovedActionOutcome selectUnapprovedActionOutcome(Instant decidedAt) {
+        // Only a refusal has a time of decision here, because an approved action is never listed
+        if (decidedAt != null) {
+            return AgentRunUnapprovedActionOutcome.REFUSED;
+        }
+        return AgentRunUnapprovedActionOutcome.EXPIRED;
     }
 
     private String selectFirstNameOnProfile(User user) {
