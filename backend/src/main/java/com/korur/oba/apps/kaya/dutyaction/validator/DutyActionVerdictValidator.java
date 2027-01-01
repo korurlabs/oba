@@ -37,13 +37,13 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * Bigger picture:
  * A verdict can not be changed afterwards, so a wrong one is refused before anything is stored. The reason is
- * untrusted text of an agent and reaches no log line or answer. An accepted reason can hold characters that its
+ * untrusted text of an agent and reaches no log line and no refusal. An accepted reason can hold characters that its
  * reader does not see, so whoever shows it must mark them.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @Component
 @RequiredArgsConstructor
@@ -112,7 +112,7 @@ public class DutyActionVerdictValidator {
 
     /**
      * Purpose:
-     * Refuses a verdict on a proposed action that was not found, and returns the action otherwise.
+     * Refuses to read or judge a proposed action that was not found, and returns the action otherwise.
      *
      * Bigger picture:
      * The caller looks the action up within the organization of the reviewer. An unknown id and an id of another
@@ -121,7 +121,7 @@ public class DutyActionVerdictValidator {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-31
-     * @updated 2026-12-31
+     * @updated 2027-01-01
      * @param found      the proposed action as looked up, empty when the organization does not have it
      * @param proposalId the proposed action that was asked for
      * @return the proposed action

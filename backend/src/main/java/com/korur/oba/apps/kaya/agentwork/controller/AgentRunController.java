@@ -385,7 +385,7 @@ public class AgentRunController {
 
     /**
      * Stores one marketing action that the calling agent's RUNNING duty run proposes for its duty, once it keeps the
-     * fixed rules. The reviewer agent is meant to judge what is stored, but no proposal is judged or run yet.
+     * fixed rules. The reviewer agent is meant to judge what is stored, but no proposal is run yet.
      *
      * The duty is the one of the run, never one the caller names. The request is not bean validated: a failed bean
      * validation logs the rejected value, and a proposal may repeat what a customer wrote.
@@ -394,7 +394,7 @@ public class AgentRunController {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-31
-     * @updated 2026-12-31
+     * @updated 2027-01-01
      * @param user    the calling agent
      * @param runId   the run that proposes the action
      * @param request the kind of action, its values, the reason and the expectation
