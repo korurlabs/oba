@@ -28,13 +28,20 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.dutyaction.dto.internal.DutyActionProposalInternal;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionVerdict;
+import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionDecision;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -44,16 +51,16 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Proves the checks of a new proposed action: its kind, the shape of its values, its content, the fixed rules of its
- * kind, how many one agent run may propose, and that a duty gets the same action only once.
+ * kind, how many one agent run may propose, and when a duty may propose the same action again.
  *
  * Bigger picture:
- * The agent corrects its proposal by the error code alone, so each part must be refused with its own code. The content
+ * The agent corrects its proposal by the error code, so each part must be refused with its own code. The content
  * may repeat what a customer wrote, so a refused part must stay out of the logs and the answer.
  *
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Rules of a new proposed action")
@@ -703,25 +710,156 @@ class DutyActionProposalValidatorUnitTest {
     }
 
     @Nested
-    @DisplayName("Checking whether the duty already has the proposed action")
-    class EnsureActionNotProposedYet {
+    @DisplayName("Checking whether the duty may propose the action again")
+    class EnsureProposableAgain {
+
+        private final Instant now = Instant.parse("2026-12-20T08:15:30.123456Z");
+        private final UUID earlierRunId = UUID.randomUUID();
+
+        // Both ways in which an action becomes free, each at its first free moment.
+        private static List<Arguments> freeActions() {
+            return List.of(
+                    Arguments.of(Named.of("refused exactly 7 days ago", Duration.ofDays(8)),
+                            Optional.of(Duration.ofDays(7))),
+                    Arguments.of(Named.of("expired exactly 12 hours ago", Duration.ofHours(12)),
+                            Optional.empty()));
+        }
+
+        // The run of the latest attempt or a later one, right after it and just before the wait is over.
+        private static List<Arguments> runsAndTimesBeforeTheEnd(Duration wait) {
+            Duration almost = wait.minus(1, ChronoUnit.MICROS);
+            return List.of(
+                    Arguments.of(Named.of("the same run", true), Named.of("at once", Duration.ZERO)),
+                    Arguments.of(Named.of("the same run", true), Named.of("one microsecond early", almost)),
+                    Arguments.of(Named.of("a later run", false), Named.of("at once", Duration.ZERO)),
+                    Arguments.of(Named.of("a later run", false), Named.of("one microsecond early", almost)));
+        }
+
+        private static List<Arguments> waitingActions() {
+            return runsAndTimesBeforeTheEnd(Duration.ofHours(12));
+        }
+
+        private static List<Arguments> recentRefusals() {
+            return runsAndTimesBeforeTheEnd(Duration.ofDays(7));
+        }
+
+        // The run that proposes now, or one before it.
+        private UUID aProposingRun(boolean isThisRun) {
+            if (isThisRun) {
+                return runId;
+            }
+            return earlierRunId;
+        }
+
+        // The latest attempt at the action, made by that run so long ago.
+        private Optional<DutyActionProposal> anAttempt(UUID proposingRunId, Duration age) {
+            return Optional.of(DutyActionProposal.builder().runId(proposingRunId).createdAt(now.minus(age)).build());
+        }
+
+        // A verdict of this kind, given so long ago.
+        private Optional<DutyActionVerdict> aVerdict(DutyActionDecision decision, Duration age) {
+            return Optional.of(DutyActionVerdict.builder().decision(decision).createdAt(now.minus(age)).build());
+        }
 
         @Test
         @DisplayName("P5: An action that the duty does not have yet is accepted")
         void newAction_passes() {
             // Act and Assert: the action may be stored.
-            assertThatCode(() -> dutyActionProposalValidator.ensureActionNotProposedYet(runId, dutyId, false))
-                    .doesNotThrowAnyException();
+            assertThatCode(() -> dutyActionProposalValidator.ensureProposableAgain(runId, dutyId, Optional.empty(),
+                    Optional.empty(), now)).doesNotThrowAnyException();
         }
 
-        @Test
-        @DisplayName("P5: An action that the duty already has is refused, without details")
-        void repeatedAction_isRefused() {
-            // Act and Assert: the action conflicts with the one that is there, and the answer echoes nothing.
-            assertThatThrownBy(() -> dutyActionProposalValidator.ensureActionNotProposedYet(runId, dutyId, true))
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("freeActions")
+        @DisplayName("P5: A later run may propose a refused or expired action again once its wait is over")
+        void freeAction_passesForALaterRun(Duration attemptAge, Optional<Duration> refusalAge) {
+            // Arrange: an earlier run made the attempt, and it was refused or nobody judged it.
+            Optional<DutyActionProposal> latestAttempt = anAttempt(earlierRunId, attemptAge);
+            Optional<DutyActionVerdict> latestVerdict = Optional.empty();
+            // A refused attempt has its verdict.
+            if (refusalAge.isPresent()) {
+                latestVerdict = aVerdict(DutyActionDecision.REFUSED, refusalAge.get());
+            }
+            Optional<DutyActionVerdict> verdictOnAttempt = latestVerdict;
+
+            // Act and Assert: the next attempt may be stored.
+            assertThatCode(() -> dutyActionProposalValidator.ensureProposableAgain(runId, dutyId, latestAttempt,
+                    verdictOnAttempt, now)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest(name = "approved {0} days ago")
+        @ValueSource(longs = {0L, 30L})
+        @DisplayName("P5: An approved action is never proposed again, however recent or old the approval is")
+        void approvedAction_isRefusedAsApproved(long daysSinceApproval) {
+            // Arrange: the latest attempt was approved that many days ago.
+            Optional<DutyActionProposal> latestAttempt = anAttempt(earlierRunId, Duration.ofDays(daysSinceApproval));
+            Optional<DutyActionVerdict> approval = aVerdict(DutyActionDecision.APPROVED,
+                    Duration.ofDays(daysSinceApproval));
+
+            // Act and Assert: the refusal names the approval and no moment.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureProposableAgain(runId, dutyId, latestAttempt,
+                    approval, now))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_027");
+                        assertThat(refusal.getErrorValues()).isNull();
+                    });
+        }
+
+        @ParameterizedTest(name = "{0}, {1}")
+        @MethodSource("waitingActions")
+        @DisplayName("P5: An action that waits for a verdict is refused with the end of the wait")
+        void waitingAction_isRefusedWithTheEndOfTheVerdictWindow(boolean isThisRun, Duration age) {
+            // Arrange: the latest attempt has no verdict yet.
+            Optional<DutyActionProposal> latestAttempt = anAttempt(aProposingRun(isThisRun), age);
+            String verdictWindowEnd = latestAttempt.orElseThrow().getVerdictWindowEnd().toString();
+
+            // Act and Assert: the answer holds the end of the wait and nothing else.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureProposableAgain(runId, dutyId, latestAttempt,
+                    Optional.empty(), now))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) -> {
                         assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_017");
                         assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(refusal.getErrorValues())
+                                .isEqualTo(Map.of("proposableAgainFrom", verdictWindowEnd));
+                    });
+        }
+
+        @ParameterizedTest(name = "{0}, {1}")
+        @MethodSource("recentRefusals")
+        @DisplayName("An action refused less than 7 days ago is refused with the end of the 7 days")
+        void recentRefusal_isRefusedWithTheEndOfTheWait(boolean isThisRun, Duration age) {
+            // Arrange: the reviewer refused the attempt that long ago, an hour after the run made it.
+            Optional<DutyActionProposal> latestAttempt = anAttempt(aProposingRun(isThisRun), age.plusHours(1));
+            Optional<DutyActionVerdict> refusedVerdict = aVerdict(DutyActionDecision.REFUSED, age);
+            String endOfTheWait = refusedVerdict.orElseThrow().getProposableAgainFrom().toString();
+
+            // Act and Assert: the answer holds the end of the wait and nothing else.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureProposableAgain(runId, dutyId, latestAttempt,
+                    refusedVerdict, now))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_028");
+                        assertThat(refusal.getErrorValues()).isEqualTo(Map.of("proposableAgainFrom", endOfTheWait));
+                    });
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("freeActions")
+        @DisplayName("The run that made the latest attempt can not make the next one")
+        void freeActionOfTheSameRun_isRefusedAsNeedingALaterRun(Duration attemptAge, Optional<Duration> refusalAge) {
+            // Arrange: this run made the attempt, whose wait is over.
+            Optional<DutyActionProposal> latestAttempt = anAttempt(runId, attemptAge);
+            Optional<DutyActionVerdict> latestVerdict = Optional.empty();
+            // A refused attempt has its verdict.
+            if (refusalAge.isPresent()) {
+                latestVerdict = aVerdict(DutyActionDecision.REFUSED, refusalAge.get());
+            }
+            Optional<DutyActionVerdict> verdictOnAttempt = latestVerdict;
+
+            // Act and Assert: the refusal asks for a later run and names no moment.
+            assertThatThrownBy(() -> dutyActionProposalValidator.ensureProposableAgain(runId, dutyId, latestAttempt,
+                    verdictOnAttempt, now))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException refusal) -> {
+                        assertThat(refusal.getErrorCode()).isEqualTo("KAY_DTY_029");
                         assertThat(refusal.getErrorValues()).isNull();
                     });
         }

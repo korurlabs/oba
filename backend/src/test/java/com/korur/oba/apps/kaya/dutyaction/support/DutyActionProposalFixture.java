@@ -27,7 +27,7 @@ import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 public final class DutyActionProposalFixture {
 
@@ -79,5 +79,17 @@ public final class DutyActionProposalFixture {
                 """, UUID.class, columns.get("organization_id"), columns.get("duty_id"), columns.get("run_id"),
                 columns.get("action_values"), columns.get("reason"), columns.get("expectation"),
                 columns.get("fingerprint"), columns.get("kind"));
+    }
+
+    // Like insertProposal, but names the attempt too, so that a test can store a later or a missing one.
+    public static UUID insertAttempt(JdbcTemplate jdbc, Map<String, Object> columns, Integer attempt) {
+        return jdbc.queryForObject("""
+                INSERT INTO kaya.duty_action_proposals (organization_id, duty_id, run_id, action_values, reason,
+                                                        expectation, fingerprint, kind, attempt)
+                VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?::kaya_duty_action_kind_enum, ?)
+                RETURNING id
+                """, UUID.class, columns.get("organization_id"), columns.get("duty_id"), columns.get("run_id"),
+                columns.get("action_values"), columns.get("reason"), columns.get("expectation"),
+                columns.get("fingerprint"), columns.get("kind"), attempt);
     }
 }

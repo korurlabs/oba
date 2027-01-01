@@ -27,9 +27,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -39,8 +42,10 @@ import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.dutyaction.dto.internal.DutyActionProposalInternal;
 import com.korur.oba.apps.kaya.dutyaction.dto.request.DutyActionProposalRequest;
 import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionProposal;
+import com.korur.oba.apps.kaya.dutyaction.entity.DutyActionVerdict;
 import com.korur.oba.apps.kaya.dutyaction.enums.DutyActionKind;
 import com.korur.oba.apps.kaya.dutyaction.repository.DutyActionProposalRepository;
+import com.korur.oba.apps.kaya.dutyaction.repository.DutyActionVerdictRepository;
 import com.korur.oba.apps.kaya.dutyaction.support.DutyActionProposalFixture;
 import com.korur.oba.apps.kaya.dutyaction.util.DutyActionFingerprintUtil;
 import com.korur.oba.apps.kaya.dutyaction.validator.DutyActionProposalValidator;
@@ -52,7 +57,8 @@ import com.korur.oba.shrine.identity.entity.User;
 /**
  * Purpose:
  * Proves that an action is stored for the duty of the locked run with its content unchanged, that every refusal stores
- * nothing, and that the duty is locked before its proposals are looked up and counted.
+ * nothing, that a repeat is numbered after the latest attempt, and that the duty is locked before its proposals are
+ * looked up and counted.
  *
  * Bigger picture:
  * The rules on the content and on the number of proposals have their own tests; this one covers how the service joins
@@ -61,7 +67,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Proposing an action for a duty")
@@ -89,7 +95,11 @@ class DutyActionProposalServiceImplUnitTest {
     @Mock
     private DutyActionProposalRepository dutyActionProposalRepository;
     @Mock
+    private DutyActionVerdictRepository dutyActionVerdictRepository;
+    @Mock
     private DutyActionProposalValidator dutyActionProposalValidator;
+    @Mock
+    private Clock clock;
     @Mock
     private AgentRunQueryService agentRunQueryService;
     // Takes the log lines; the tests only check that no content is in them.
@@ -132,30 +142,72 @@ class DutyActionProposalServiceImplUnitTest {
             assertThat(newProposal.getValue()).usingRecursiveComparison().isEqualTo(DutyActionProposal.builder()
                     .organizationId(lockedRun.getOrganizationId()).dutyId(lockedRun.getDutyId()).runId(runId)
                     .kind(KIND).actionValues(VALUES).reason(REASON_WITH_SPACES)
-                    .expectation(DutyActionProposalFixture.EXPECTATION).fingerprint(FINGERPRINT).build());
+                    .expectation(DutyActionProposalFixture.EXPECTATION).fingerprint(FINGERPRINT).attempt(1).build());
+            // A new action has no attempt that could have a verdict.
+            verifyNoInteractions(dutyActionVerdictRepository);
             // The caller gets the proposal as it was stored, with its id.
             assertThat(proposedAction).isSameAs(storedProposal);
         }
 
         @Test
+        @DisplayName("A repeat follows the latest attempt, whose verdict and the current time decide if it may")
+        void repeatedAction_isStoredAsTheNextAttempt() {
+            // Arrange
+            // The run may propose, and the duty already tried the action twice.
+            aRunWithRoomForOneProposal();
+            Optional<DutyActionProposal> latestAttempt = Optional.of(DutyActionProposal.builder()
+                    .id(UUID.randomUUID()).attempt(2).build());
+            when(dutyActionProposalRepository.findFirstByDutyIdAndFingerprintOrderByAttemptDesc(
+                    lockedRun.getDutyId(), FINGERPRINT)).thenReturn(latestAttempt);
+            // The latest attempt has a verdict, and the clock shows a known time.
+            Optional<DutyActionVerdict> latestVerdict = Optional.of(DutyActionVerdict.builder().build());
+            when(dutyActionVerdictRepository.findByProposalId(latestAttempt.orElseThrow().getId()))
+                    .thenReturn(latestVerdict);
+            Instant now = Instant.parse("2026-12-20T08:15:30Z");
+            when(clock.instant()).thenReturn(now);
+
+            // Act: the agent proposes the action again.
+            dutyActionProposalService.proposeAction(agent, runId, request);
+
+            // Assert
+            // The attempt, its verdict and the time are what the check decides on.
+            verify(dutyActionProposalValidator).ensureProposableAgain(runId, lockedRun.getDutyId(), latestAttempt,
+                    latestVerdict, now);
+            // The saved proposal is the third attempt.
+            ArgumentCaptor<DutyActionProposal> newProposal = ArgumentCaptor.forClass(DutyActionProposal.class);
+            verify(dutyActionProposalRepository).saveAndFlush(newProposal.capture());
+            assertThat(newProposal.getValue().getAttempt()).isEqualTo(3);
+        }
+
+        @Test
         @DisplayName("Content and rules of the kind are checked before the lock, and lookup and count come after it")
         void allowedProposal_isLookedUpAndCountedOnlyAfterTheLock() {
-            // Arrange: the run may propose an action.
+            // Arrange
+            // The run may propose an action that the duty tried before.
             aRunWithRoomForOneProposal();
+            Optional<DutyActionProposal> latestAttempt = Optional.of(DutyActionProposal.builder()
+                    .id(UUID.randomUUID()).attempt(1).build());
+            when(dutyActionProposalRepository.findFirstByDutyIdAndFingerprintOrderByAttemptDesc(
+                    lockedRun.getDutyId(), FINGERPRINT)).thenReturn(latestAttempt);
 
             // Act: the agent proposes the action.
             dutyActionProposalService.proposeAction(agent, runId, request);
 
-            // Assert: first the content, then the rules of the kind, the lock, the repeat, the room and the save.
-            InOrder order = inOrder(dutyActionProposalValidator, agentRunQueryService, dutyActionProposalRepository);
+            // Assert: content, rules of the kind, lock, attempt, verdict, time, repeat, room and save, in this order.
+            InOrder order = inOrder(dutyActionProposalValidator, agentRunQueryService, dutyActionProposalRepository,
+                    dutyActionVerdictRepository, clock);
             order.verify(dutyActionProposalValidator).ensureKindOnTheList(runId, KIND.name());
             order.verify(dutyActionProposalValidator).ensureValuesAreTexts(runId, request.values());
             order.verify(dutyActionProposalValidator).ensureContentStorable(runId, new DutyActionProposalInternal(
                     KIND.name(), VALUES, REASON_WITH_SPACES, DutyActionProposalFixture.EXPECTATION));
             order.verify(dutyActionProposalValidator).ensureRulesOfKindKept(runId, KIND, VALUES);
             order.verify(agentRunQueryService).lockRunningDutyRun(agent, runId);
-            order.verify(dutyActionProposalRepository).existsByDutyIdAndFingerprint(lockedRun.getDutyId(), FINGERPRINT);
-            order.verify(dutyActionProposalValidator).ensureActionNotProposedYet(runId, lockedRun.getDutyId(), false);
+            order.verify(dutyActionProposalRepository).findFirstByDutyIdAndFingerprintOrderByAttemptDesc(
+                    lockedRun.getDutyId(), FINGERPRINT);
+            order.verify(dutyActionVerdictRepository).findByProposalId(latestAttempt.orElseThrow().getId());
+            order.verify(clock).instant();
+            order.verify(dutyActionProposalValidator).ensureProposableAgain(runId, lockedRun.getDutyId(),
+                    latestAttempt, Optional.empty(), null);
             order.verify(dutyActionProposalRepository).countByRunId(runId);
             order.verify(dutyActionProposalValidator).ensureRunHasRoomForProposal(runId, 19L);
             order.verify(dutyActionProposalRepository).saveAndFlush(any(DutyActionProposal.class));
@@ -215,14 +267,13 @@ class DutyActionProposalServiceImplUnitTest {
         }
 
         @Test
-        @DisplayName("An action the duty already has is refused before the proposals of the run are counted")
-        void actionAlreadyProposed_isRefusedBeforeTheRoomIsCounted() {
-            // Arrange: the duty already has a proposal with the same kind and values, so a repeat is refused.
+        @DisplayName("A refused repeat is answered before the proposals of the run are counted")
+        void refusedRepeat_countsAndStoresNothing() {
+            // Arrange: the check refuses to propose the action again.
             aRunThatMayPropose();
-            when(dutyActionProposalRepository.existsByDutyIdAndFingerprint(lockedRun.getDutyId(), FINGERPRINT))
-                    .thenReturn(true);
             doThrow(new ConflictException(ExceptionDomainKayaError.STA_DUTY_ACTION_ALREADY_PROPOSED))
-                    .when(dutyActionProposalValidator).ensureActionNotProposedYet(runId, lockedRun.getDutyId(), true);
+                    .when(dutyActionProposalValidator).ensureProposableAgain(runId, lockedRun.getDutyId(),
+                            Optional.empty(), Optional.empty(), null);
 
             // Act and Assert: the agent learns of the repeat, and nothing was counted or saved.
             assertThatThrownBy(() -> dutyActionProposalService.proposeAction(agent, runId, request))
