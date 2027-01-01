@@ -27,7 +27,7 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
- * Reads a proposed action for the reviewer agent, shaped by {@link DutyActionProposalMapper}.
+ * Reads a proposed action and the verdict on it for the reviewer agent, shaped by {@link DutyActionProposalMapper}.
  *
  * Bigger picture:
  * The organization comes from the reviewer agent and never from the request. A read takes no lock, so it never holds up
@@ -36,7 +36,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * @docType STANDARD
  * @author oba-agent-1
  * @since 2026-12-31
- * @updated 2026-12-31
+ * @updated 2027-01-01
  */
 @Service
 @RequiredArgsConstructor
@@ -64,7 +64,7 @@ public class DutyActionProposalQueryServiceImpl implements DutyActionProposalQue
                 reviewer.getAgentDetail().getOrganizationId());
         // An unknown action and an action of another organization get the same answer.
         DutyActionProposal proposal = dutyActionVerdictValidator.ensureProposalFound(foundProposal, proposalId);
-        // Add the notice, the duty and the time of expiry, and show hidden characters as markers.
+        // Add the notice, the duty, the time of expiry and the verdict, if any, and show hidden characters as markers.
         DutyActionReviewResponse proposalForReview = dutyActionProposalMapper.toReviewResponse(proposal);
         // Record that the reviewer agent got the action.
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,

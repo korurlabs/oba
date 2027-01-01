@@ -28,7 +28,8 @@ public interface DutyActionProposalQueryService {
 
     /**
      * Purpose:
-     * Gives the configured reviewer agent a proposed action of its own organization, with the duty it is meant for.
+     * Gives the configured reviewer agent a proposed action of its own organization, with the duty it is meant for
+     * and the verdict on it, if there is one.
      *
      * Bigger picture:
      * Any other caller is refused before anything is read. Reading decides nothing, so a proposal that is expired or
@@ -37,7 +38,7 @@ public interface DutyActionProposalQueryService {
      * @docType STANDARD
      * @author oba-agent-1
      * @since 2026-12-31
-     * @updated 2026-12-31
+     * @updated 2027-01-01
      * @param reviewer   the caller, who must be the reviewer agent
      * @param proposalId the proposed action to read
      * @return the proposed action as the reviewer agent reads it
